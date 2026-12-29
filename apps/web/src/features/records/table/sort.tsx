@@ -1,65 +1,146 @@
-import { Menu } from "@base-ui/react/menu";
-import { Check } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Plus, X } from "lucide-react";
+import { useState } from "react";
 
-import { MenuItem, menuSurface } from "@/components/menu";
-import { buttonVariants } from "@/components/ui/button";
+import { Grip, useReorder } from "@/components/reorder";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
-import { sortWords, type Shown, type TableLayout } from "./layout";
+import { FieldList } from "./field-list";
+import { MOST_SORTS, sortWords, type Sort, type TableLayout } from "./layout";
 
-/** The order of a list on a phone, where no column has a heading. */
+/** Amounts are read from the top, and names from A. */
+const fromTheTop = ["number"];
+
+/** What the list is sorted by, one field after the other. */
 export function SortButton({
   kind,
-  columns,
   sort,
   arrange,
-  icon,
 }: {
   kind: string;
-  columns: Shown[];
-  sort: TableLayout["sort"];
+  /** Only fields that the kind has. */
+  sort: Sort[];
   arrange: (change: TableLayout) => void;
-  icon: ReactNode;
 }) {
   const { records } = useSource();
+  const [isAdding, add] = useState(false);
+  const columnOf = (field: string) =>
+    records
+      .cellsOf(kind)
+      .map((name) => records.column({ kind, column: name })!)
+      .find(({ by }) => by === field)!;
+  const change = (next: Sort[]) => arrange({ sort: next });
+  const { list, held, gripOf } = useReorder(
+    sort.map(({ field }) => field),
+    (field, to) => {
+      const from = sort.findIndex((one) => one.field === field);
+      change(sort.toSpliced(from, 1).toSpliced(to, 0, sort[from]!));
+    },
+  );
+  const [first] = sort;
+  const Arrow = !first ? ArrowUpDown : first.descending ? ArrowDown : ArrowUp;
   return (
-    <Menu.Root>
-      <Menu.Trigger
+    <Popover onOpenChange={() => add(false)}>
+      <PopoverTrigger
         aria-label="Sort"
-        className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "size-11 px-0")}
+        className={cn(
+          buttonVariants({ variant: "tool", size: "sm" }),
+          "min-w-0 px-2 @max-lg/page:w-(--ctl-sm) @max-lg/page:px-0! max-sm:h-11! max-sm:w-[34px]!",
+        )}
       >
-        {icon}
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Positioner align="start" sideOffset={4} collisionPadding={8} className="z-50">
-          <Menu.Popup className={cn(menuSurface, "w-72")}>
-            {columns.flatMap(({ name }) => {
-              const { label, by, is } = records.column({ kind, column: name })!;
-              return [false, true].map((descending) => {
-                const isNow = (sort?.field ?? "name") === by && !!sort?.descending === descending;
+        <Arrow aria-hidden />
+        <span className="truncate @max-lg/page:hidden">
+          {first ? columnOf(first.field).label : "Sort"}
+          {sort.length > 1 && ` +${String(sort.length - 1)}`}
+        </span>
+      </PopoverTrigger>
+      <PopoverContent aria-label="Sort" className="w-80 gap-1">
+        {isAdding || !first ? (
+          <FieldList
+            kind={kind}
+            search="Sort by"
+            hide={records
+              .cellsOf(kind)
+              .filter((name) =>
+                sort.some(({ field }) => field === records.column({ kind, column: name })!.by),
+              )}
+            pick={(name) => {
+              const { by, is } = records.column({ kind, column: name })!;
+              change([...sort, { field: by, descending: fromTheTop.includes(is.type) }]);
+              add(false);
+            }}
+          />
+        ) : (
+          <>
+            <ul ref={list} aria-label="Sorted by" className="flex flex-col gap-0.5">
+              {sort.map(({ field, descending }, at) => {
+                const { label, is } = columnOf(field);
+                const Way = descending ? ArrowDown : ArrowUp;
                 return (
-                  <MenuItem
-                    key={`${name} ${String(descending)}`}
-                    aria-current={isNow || undefined}
-                    onClick={() =>
-                      arrange({
-                        sort: by === "name" && !descending ? undefined : { field: by, descending },
-                      })
-                    }
+                  <li
+                    key={field}
+                    className={cn(
+                      "flex min-h-(--ctl-sm) items-center gap-1 rounded-md pr-0.5 max-sm:min-h-11",
+                      held === field && "bg-(--wash-on)",
+                    )}
                   >
-                    <span className="min-w-0 flex-1 truncate">
-                      {label}{" "}
-                      <span className="text-text-2">{sortWords(is)[descending ? 1 : 0]}</span>
-                    </span>
-                    {isNow && <Check aria-hidden />}
-                  </MenuItem>
+                    {sort.length > 1 ? (
+                      <Grip name={label} of={gripOf(field)} />
+                    ) : (
+                      <span className="w-1" />
+                    )}
+                    <span className="min-w-0 flex-1 truncate">{label}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        change(sort.toSpliced(at, 1, { field, descending: !descending }))
+                      }
+                      className="flex h-(--ctl-xs) shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-text-2 hover:bg-(--wash-on) hover:text-foreground max-sm:h-11"
+                    >
+                      {sortWords(is)[descending ? 1 : 0]}
+                      <Way aria-hidden className="size-3" />
+                    </button>
+                    <Button
+                      variant="tool"
+                      size="icon-xs"
+                      aria-label={`Do not sort by ${label}`}
+                      onClick={() => change(sort.toSpliced(at, 1))}
+                    >
+                      <X aria-hidden />
+                    </Button>
+                  </li>
                 );
-              });
-            })}
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
+              })}
+            </ul>
+            {sort.length < MOST_SORTS && (
+              <Button
+                variant="tool"
+                size="sm"
+                className="self-start px-2 text-text-2 max-sm:h-11"
+                onClick={() => add(true)}
+              >
+                <Plus aria-hidden /> Then by another field
+              </Button>
+            )}
+          </>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Says to a screen reader how the table is sorted. */
+export function SortedBy({ kind, sort }: { kind: string; sort: Sort[] }) {
+  const { records } = useSource();
+  const columns = records.cellsOf(kind).map((name) => records.column({ kind, column: name })!);
+  const orders = (sort.length ? sort : [{ field: "name", descending: false }]).flatMap((one) => {
+    const by = columns.find((column) => column.by === one.field);
+    return by ? `${by.label.toLowerCase()}, ${sortWords(by.is)[one.descending ? 1 : 0]}` : [];
+  });
+  return (
+    <p role="status" className="sr-only">
+      {`Sorted by ${orders.join(", then by ")}.`}
+    </p>
   );
 }

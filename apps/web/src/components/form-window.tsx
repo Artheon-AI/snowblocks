@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useRef, type ReactNode, type ComponentProps } from "react";
 
 import { useHeldFocus } from "@/lib/focus";
+import { cn } from "@/lib/utils";
 
 export const field =
   "surface-field h-11 min-w-0 rounded-lg px-2.5 font-normal outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive sm:h-(--ctl)";
@@ -14,16 +15,26 @@ const options =
 export function FormWindow({
   title,
   description,
+  isSheet = false,
   children,
   ...props
-}: { title: string; description?: ReactNode } & ComponentProps<typeof Dialog.Popup>) {
+}: {
+  title: string;
+  description?: ReactNode;
+  /** On a phone it comes from below and is as wide as the screen. */
+  isSheet?: boolean;
+} & ComponentProps<typeof Dialog.Popup>) {
   const popup = useRef<HTMLDivElement>(null);
   const onFocus = useHeldFocus(popup);
   return (
     <Dialog.Popup
       ref={popup}
       onFocus={onFocus}
-      className="centred-window window-middle surface-pop flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-md flex-col gap-(--space-4) overflow-y-auto rounded-2xl p-(--space-4) outline-none"
+      className={cn(
+        "centred-window window-middle surface-pop flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-md flex-col gap-(--space-4) overflow-y-auto rounded-2xl p-(--space-4) outline-none",
+        isSheet &&
+          "max-sm:top-auto max-sm:m-0 max-sm:max-h-[92dvh] max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none",
+      )}
       {...props}
     >
       <div className="flex flex-col gap-1">

@@ -8,10 +8,65 @@ import type { TeamProps } from "@/features/team/types";
 import { ask, privateRequest, type Problem } from "@/lib/api";
 import { managesTeam } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
+import { Unit } from "@/features/workspace/units";
 import { crmSettings, useCrmSettings } from "./settings-query";
+import { useTrashCount } from "./trash-window";
 
 /** How the CRM works for everyone in the workspace. The Owner and Admins change it. */
-export function CrmSettings(props: TeamProps) {
+export function CrmSettings({ people, trash }: { people: TeamProps; trash: () => void }) {
+  const { client, actor, workspace, signedOut } = people;
+  const id = useId();
+  return (
+    <>
+      <section aria-labelledby={id} className="flex flex-col gap-(--space-3)">
+        <h2 id={id} className="type-title w-fit text-lg">
+          Currencies
+        </h2>
+        <dl className="surface-card rounded-xl px-(--space-4)">
+          <Unit setting="currency" {...{ client, actor, signedOut, workspace }} />
+        </dl>
+      </section>
+      <NewContacts {...people} />
+      <Trash open={trash} />
+    </>
+  );
+}
+
+/** What is in the trash, and the way there. */
+function Trash({ open }: { open: () => void }) {
+  const id = useId();
+  const count = useTrashCount();
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-(--space-3)">
+      <h2 id={id} className="type-title w-fit text-lg">
+        Trash
+      </h2>
+      <div className="surface-card flex min-h-(--item-h) items-center justify-between gap-3 rounded-xl px-(--space-4) py-(--space-2-5)">
+        <span className="flex min-w-0 flex-col">
+          <span className="font-medium">
+            {count === undefined
+              ? "Deleted records"
+              : count === 0
+                ? "Empty"
+                : `${count.toLocaleString("en")} ${count === 1 ? "record" : "records"}`}
+          </span>
+          <span className="text-text-2">Kept for 30 days</span>
+        </span>
+        <Button
+          id="open-trash"
+          variant="outline"
+          className="max-sm:h-11"
+          disabled={count === 0}
+          onClick={open}
+        >
+          Open
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function NewContacts(props: TeamProps) {
   const { client, actor, workspace, signedOut, recheck } = props;
   const { workspace_id, membership_id } = workspace;
   const cache = useQueryClient();
@@ -45,7 +100,7 @@ export function CrmSettings(props: TeamProps) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-(--space-3)">
       <h2 id={id} className="type-title w-fit text-lg">
-        General
+        New contacts
       </h2>
       <div className="surface-card flex min-h-[calc(var(--item-h)+4px)] flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl px-(--space-4) py-(--space-2-5)">
         <span id={`${id}-companies`} className="min-w-0 flex-1">

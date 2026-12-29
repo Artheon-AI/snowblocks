@@ -12,6 +12,7 @@ export type WindowName =
   | "share"
   | "remove"
   | "folder"
+  | "trash"
   | "reset"
   | "skip"
   | "finish";

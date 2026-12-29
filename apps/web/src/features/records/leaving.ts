@@ -10,8 +10,13 @@ export type EditorProps = {
   at: At;
   /** What it is called for whoever hears it. */
   label: string;
-  /** In a cell of a table Enter goes down and Tab goes on, as in a spreadsheet. */
-  place: "cell" | "page";
+  /**
+   * In a cell of a table Enter goes down and Tab goes on, as in a spreadsheet. A title and a text
+   * about a record are written over several lines, and Enter is the end of them.
+   */
+  place: "cell" | "page" | "title" | "about";
+  /** An example, for whoever begins with nothing. */
+  hint?: string | undefined;
   /** The letters with which somebody opened a list. They begin its search. */
   typed?: string | undefined;
   /** What was typed is with the engine already, whichever way they leave. */

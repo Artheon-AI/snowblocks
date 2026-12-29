@@ -16,13 +16,19 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 **A save keeps how many records of each kind there are**, in the transaction that takes the next revision. So a list without a filter or a search knows its count at once, and only the others count.
 
+**An order can have several fields**, up to ten. The next one decides between records that are the same by the one before, and the ID comes last.
+
+**A search in a table names the cells that have the text**, and leaves the rows where they are. The answer has their exact number and the first 1,000 records in the order of the list, each with the fields that say it. The others follow once somebody goes behind these, 10,000 at a time. A page knows only the rows it has read, so it could neither count them nor go to the next one by itself. The same search can also leave out all other rows, as it does for an agent and in a terminal.
+
 **The first rows come first, and the IDs follow**, up to 10,000 of them. With the IDs a page knows how long the list is and can scroll to any place. It loads the rows it is about to show.
 
 **A page holds each record once.** A row names the records it is linked to by ID, such as the company of a contact, and the answer brings these along. A company that gets another name has it everywhere at once.
 
-**A filter is a list of conditions**, each with a field, an operator and a value. The same form is in the API and later in saved views. An agent and the command line write a condition as a text, such as `status is customer`. It becomes the same form before it is sent, and a text that cannot be read is refused with what would fit.
+**A filter is a list of conditions**, each with a field, an operator and a value. All of them have to fit. One can have several values, of which one has to fit, and can let in the records that say nothing there. A period such as `this month` is worked out by the server, in the time zone of the workspace. The same form is in the API and later in saved views. An agent and the command line write a condition as a text, such as `status is customer`. It becomes the same form before it is sent, and a text that cannot be read is refused with what would fit.
 
 **Names sort and are found the same way in every language.** `Čapek` stands beside `Capek`, and searching for either finds both. The order is the neutral one of ICU. Text for the search is kept without accents and capital letters, with an index of its trigrams. PostgreSQL brings all three, also in our own packages. The server builds these indexes again when it starts with another version of ICU.
+
+**PostgreSQL neither compiles a list nor gives it several processes.** It compiles a statement that looks expensive, each time anew. For a search in a table that took half a second, ten times as long as the search. Several processes for one list take more time together, and everybody else waits for them.
 
 **The server has PostgreSQL count again soon after much was saved.** PostgreSQL plans each list from what it last counted in a table, and by itself it counts up to a minute late. Until then it reads a workspace that was just filled as if it were empty, which took seconds. So the server looks every five seconds, beside all saves, and runs `ANALYZE` on each table of which 500 rows and 2 percent changed.
 
@@ -32,7 +38,7 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 **A changed record shows at once, and its place and the count follow.** The page runs the list again at the earliest after two seconds, and after ten times as long as the last run took. So an expensive list costs little while an import runs.
 
-**Nothing moves under the hands of a person.** While somebody has a cell selected, rows ticked or a menu open, the order waits until they ask for it. Without that it follows by itself, and the first row they see stays in its place. A record that they just added stands at the top until then, also where the order or the filter would hide it.
+**Nothing moves under the hands of a person.** While somebody has a cell selected, rows ticked or a menu open, the order waits until they ask for it. A selected cell stays with its record in another order. Where that record is not among the known rows, no cell is selected, so no key changes somebody else. Without a selected cell the order follows by itself, and the first row they see stays in its place. A record that they add from the line below the table comes in at once where the order and the filter put it. If it is out of their sight there, a message says that it was added, with an Undo.
 
 **Of two answers about one record, the one with the higher version counts**, however late the other arrives.
 
@@ -59,10 +65,10 @@ With 100,000 contacts, 20,000 companies and the load described below, on a serve
 | --- | --- |
 | The first rows and the count | 100 ms |
 | 10,000 IDs in any order | 250 ms |
-| A search | 150 ms |
+| A search, or where it stands in the table | 150 ms |
 | Save an edit, or open a record | 50 ms |
 
-The load is 29 requests a second beside an import of 2,500 contacts a second. Half of the first rows are sorted by name, as the table opens, and the rest are in nine other orders and filters. **The limits hold for this mix as a whole, not for each order by itself.** `just speed` measures it.
+The load is 29 requests a second beside an import of 2,500 contacts a second. Half of the first rows are sorted by name, as the table opens, and the rest are in twelve other orders and filters. **The limits hold for this mix as a whole, not for each order by itself.** `just speed` measures it.
 
 In a browser on the same machine rows show within 300 ms after a click or the last key of a search. An edit shows in the next frame, no frame takes longer than 50 ms while somebody scrolls, and a colleague sees a change within 1.5 seconds. A script measures it by hand. In CI it would fail by chance. A limit that cannot be met is reported with its numbers and does not move.
 
@@ -71,28 +77,29 @@ In a browser on the same machine rows show within 300 ms after a click or the la
 - Beyond 10,000 a page loads more IDs when somebody scrolls there.
 - A list by a field without an index reads all records of the workspace. With 100,000 that takes about 40 ms, and with a million it would not do.
 - With 29 requests a second and an import of 2,500 contacts a second beside them, the slowest one in twenty took 16 ms for the first rows and the count, 47 ms for 10,000 IDs sorted by company, 34 ms for a search and 3 ms for an edit. That is the time in PostgreSQL alone.
-- Over HTTP, in three runs of two minutes on 28 December 2026, 19 of 20 answers took less than this:
+- Over HTTP 19 of 20 answers took less than this on 28 December 2026. The first run was two minutes long, the second one six minutes beside a browser, and the third two minutes again with a new database:
 
   | Request | Limit | Three runs |
   | --- | --- | --- |
-  | The first rows and the count | 100 ms | 82, 89 and 87 ms |
-  | 10,000 IDs in any order | 250 ms | 126, 142 and 125 ms |
-  | A search | 150 ms | 122, 123 and 122 ms |
-  | Open a record | 50 ms | 8, 8 and 8 ms |
-  | Save an edit | 50 ms | 14, 15 and 14 ms |
+  | The first rows and the count | 100 ms | 77, 81 and 75 ms |
+  | 10,000 IDs in any order | 250 ms | 93, 131 and 123 ms |
+  | Only the rows that a search finds | 150 ms | 119, 117 and **155 ms** |
+  | Where a search stands | 150 ms | 137, **152** and **158 ms** |
+  | Open a record | 50 ms | 6, 8 and 8 ms |
+  | Save an edit | 50 ms | 12, 26 and 12 ms |
 
-- In a browser beside the same load, in three runs with 30 of each on 28 December 2026, 19 of 20 times the rows showed within this:
+- **So the limit of a search does not hold in every run.** What takes long are one or two letters, for which there is no index: `n` alone took 211, 277 and 256 ms. Half of the answers came within 56 ms. The words from three letters on that only this workspace has took 6 to 57 ms. The index covers all workspaces, so a word that is also in every second contact of the import takes longer. With the import the table grows from 200,000 to over a million rows during a run.
+- In a browser beside the same load, with 30 of each on the same day, 19 of 20 times the rows showed within this:
 
-  | What somebody does | Limit | Three runs |
+  | What somebody does | Limit | Took |
   | --- | --- | --- |
-  | Sort by name | 300 ms | 64, 58 and 60 ms |
-  | Sort by the ones created last | 300 ms | 128, 156 and 135 ms |
-  | Filter by status | 300 ms | 151, 134 and 117 ms |
-  | Sort by company | 300 ms | 156, 154 and 127 ms |
-  | Search, from the last key | 300 ms | 237, 235 and 294 ms |
+  | Sort by name | 300 ms | 34 ms |
+  | Sort by the ones created last | 300 ms | 122 ms |
+  | Filter by status | 300 ms | 218 ms |
+  | Sort by company | 300 ms | 131 ms |
+  | Search, from the last key to the cell that was found | 300 ms | 261 ms |
 
-  Each edit showed in the next frame. The longest frame while scrolling took 50, 33 and 17 ms. A search has the least room, because 100 ms of it are the pause after the last key. One of 90 took 343 ms. `just speed --browser` measures it.
-- One more run on the finished code met every limit too. The rows came within 65 ms by name, 141 ms by the ones created last, 107 ms by status, 228 ms by company and 219 ms after a search, and no frame took longer than 33 ms.
-- With only a quarter of the first rows by name they took 98, 96 and 90 ms, so there is little room.
-- Under this load some orders go over 100 ms by themselves. The ones created last took 110, 242 and 89 ms, but that rests on 40, 44 and 32 requests, so on the slowest two of each run. Without other requests none of 219 orders and filters goes over.
+  The page has the list by name already. Each edit showed in the next frame, and no frame took longer than 50 ms while scrolling. Of the search 100 ms are the pause after the last key. A run before the last improvement took 305 ms. `just speed --browser` measures it.
+- With only a quarter of the first rows by name they took 72 ms.
+- Under this load some orders go over 100 ms by themselves, such as 113 ms by company and 124 ms by status and then name. Each rests on 14 to 39 requests, so on the slowest one or two. Without other requests none of 222 orders and filters goes over.
 - Our own package of PostgreSQL needs `pg_trgm`, `unaccent` and ICU. It has them on Linux with both processors and on a Mac, and the account of Snowblocks may create them without being an administrator of the database. The test of a release starts the server on that package, so a missing one stops it.

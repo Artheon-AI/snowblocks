@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "reac
 
 import { workKey, type Work } from "@/sync/work";
 import type { At } from "./edits";
+import type { Found } from "./hits";
 import { createRecords, type RecordsOfPage } from "./records";
 import { requestsOf } from "./requests";
 import type { About, Kind, Query } from "./types";
@@ -45,10 +46,35 @@ export function useRecordsOf(
   });
 }
 
+/** When a record was opened last, and whether that was right after the one before. */
+let opened = -Infinity;
+let isPassing: boolean | undefined;
+/** Show what belongs to an open record. Whoever goes on to the next one at once asks for nothing. */
+function showCalmly(show: () => () => void) {
+  if (isPassing === undefined) {
+    isPassing = performance.now() - opened < 400;
+    opened = performance.now();
+    // Everything of one record comes in the same moment.
+    queueMicrotask(() => (isPassing = undefined));
+  }
+  if (!isPassing) return show();
+  let hide: (() => void) | undefined;
+  const timer = setTimeout(() => (hide = show()), 150);
+  return () => {
+    clearTimeout(timer);
+    hide?.();
+  };
+}
+
 /** One list of records, up to date for as long as this is on screen. */
-export function useList(records: RecordsOfPage, query: Query) {
+export function useList(
+  records: RecordsOfPage,
+  query: Query,
+  /** It is about a record that can be passed by. */
+  isOfOne = false,
+) {
   const list = records.list(query);
-  useEffect(() => list.show(), [list]);
+  useEffect(() => (isOfOne ? showCalmly(() => list.show()) : list.show()), [list, isOfOne]);
   return { list, ...useSyncExternalStore(list.watch, list.get) };
 }
 /**
@@ -66,10 +92,22 @@ export function useChangingList(records: RecordsOfPage, query: Query) {
   if (isOther || !now.isReading) return now;
   return { list: last.list, ...before, isReading: true };
 }
+const nowhere: Found = { hits: [], failed: false };
+/** The cells of a table in which its search stands. Without a query nobody looks for anything. */
+export function useHits(records: RecordsOfPage, query: Query | undefined) {
+  const hits = query && records.hits(query);
+  useEffect(() => hits?.show(), [hits]);
+  const found = useSyncExternalStore(
+    (changed) => hits?.watch(changed) ?? (() => {}),
+    () => hits?.get() ?? nowhere,
+  );
+  return { ...found, readAll: () => hits?.all() ?? Promise.resolve(), retry: () => hits?.retry() };
+}
 /** What happened, up to date for as long as this is on screen. */
 export function useTimeline(records: RecordsOfPage, about: About) {
   const timeline = records.timeline(about);
-  useEffect(() => timeline.show(), [timeline]);
+  const isOfOne = !!about.kind;
+  useEffect(() => (isOfOne ? showCalmly(timeline.show) : timeline.show()), [timeline, isOfOne]);
   return { timeline, ...useSyncExternalStore(timeline.watch, timeline.get) };
 }
 /** Keep these records up to date for as long as this is on screen. */

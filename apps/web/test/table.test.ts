@@ -1,7 +1,8 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { copied, OWN, pasted, theOne } from "../src/features/records/table/clipboard";
 import { actOf, type Spot } from "../src/features/records/table/keys";
+import { saysSo } from "../src/features/records/table/look";
 import type { FieldType } from "../src/sync/records/types";
 
 const none = { keyCode: 0, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false };
@@ -18,7 +19,7 @@ test("on a value a letter types, and on the name it is a command", () => {
   expect(press("n", "value")).toEqual({ do: "write", text: "n" });
   // Space never empties a value.
   for (const spot of ["value", "command"] as const)
-    expect(press(" ", spot)).toEqual({ do: "nothing" });
+    expect(press(" ", spot)).toEqual({ do: "beside" });
 });
 
 test("a letter that takes several keys goes on in the cell that opens", () => {
@@ -38,13 +39,14 @@ test("the keys that move and change", () => {
   expect(press("End", "command")).toEqual({ do: "end", rows: 0, columns: 1 });
   expect(press("PageUp", "value")).toEqual({ do: "page", by: -1 });
   expect(press("Tab", "value", { shiftKey: true })).toEqual({ do: "next", by: -1 });
-  expect(press("Enter", "value")).toEqual({ do: "edit" });
-  expect(press("Enter", "command", { ctrlKey: true })).toEqual({ do: "open" });
+  expect(press("Enter", "value")).toEqual({ do: "enter" });
+  expect(press("F2", "command")).toEqual({ do: "edit" });
   expect(press("Backspace", "value")).toEqual({ do: "clear" });
 });
 
 test("rows are selected on the name and where nobody can type", () => {
-  expect(press("x", "command")).toEqual({ do: "tick" });
+  expect(press("x", "command")).toEqual({ do: "tick", isStretch: false });
+  expect(press("X", "command", { shiftKey: true })).toEqual({ do: "tick", isStretch: true });
   expect(press("x", "value")).toEqual({ do: "write", text: "x" });
   for (const spot of ["value", "command", "nowhere"] as const)
     expect(press("a", spot, { metaKey: true })).toEqual({ do: "all" });
@@ -99,4 +101,30 @@ test("only one cell can be pasted, and nothing changes nothing", () => {
   expect(paste(text, "one\ntwo\n")).toEqual({ problem });
   expect(paste({ ...text, lines: true }, "one\r\ntwo\r\n")).toEqual({ text: "one\ntwo" });
   expect(paste(text, "\n")).toBeUndefined();
+});
+
+test("a cell says what somebody looks for as the server counts it", () => {
+  vi.useFakeTimers({ now: new Date("2026-02-04T12:00:00") });
+  const says = (is: FieldType, own: string, look: string, words = own) =>
+    saysSo(is, own, words, look);
+  expect(says(text, "Žluťoučký kůň", " kun ")).toBe(true);
+  expect(says(text, "Strauß", "strauss")).toBe(true);
+  expect(says({ type: "phone" }, "+420777123456", "00420 777 12")).toBe(true);
+  expect(says({ type: "phone" }, "+420777123456", "ada 777")).toBe(false);
+  expect(says({ type: "number", whole: true }, "12000", "12,000")).toBe(true);
+  // A comma by itself is no number.
+  expect(says({ type: "number", whole: true }, "12000", ",")).toBe(false);
+  expect(says({ type: "date" }, "2026-02-02", "2 feb")).toBe(true);
+  // A day that is near has a name there, and no date.
+  expect(says({ type: "date" }, "2026-02-03", "yester")).toBe(true);
+  expect(says({ type: "date" }, "2026-02-03", "3 feb")).toBe(false);
+  expect(says({ type: "date" }, "2026-02-02", "2026")).toBe(false);
+  expect(says({ type: "date" }, "2024-02-02", "feb 2024")).toBe(true);
+  expect(says({ type: "website" }, "https://www.tools.example/", "https")).toBe(false);
+  expect(says({ type: "website" }, "https://www.tools.example/", "tools.example")).toBe(true);
+  // The ID of an option says nothing to a person.
+  expect(says(status, "p", "p", "Customer")).toBe(false);
+  expect(says(status, "p", "cust", "Customer")).toBe(true);
+  expect(says(text, "Berg", "  ")).toBe(false);
+  vi.useRealTimers();
 });

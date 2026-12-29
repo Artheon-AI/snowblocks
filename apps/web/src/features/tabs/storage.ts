@@ -2,7 +2,7 @@ import type { components } from "@snowblocks/api-client";
 
 import { read, removeKeys, write } from "@/lib/browser-store";
 import { readLayouts } from "@/features/records/table/layout";
-import { isPlace, type Place } from "@/lib/place";
+import { isPlace, isSamePeek, readPeek, type Place } from "@/lib/place";
 import { roleNames } from "@/lib/roles";
 import {
   activeTab,
@@ -29,11 +29,14 @@ const isText = (value: unknown) => typeof value === "string";
 function readSteps(list: unknown, from: string): Step[] | undefined {
   if (!Array.isArray(list)) return undefined;
   const steps = list.map((item, i) =>
-    isPlace(item) ? { step: `${from}${String(i)}`, place: item } : (item as Step | null),
+    isPlace(item) ? { step: `${from}${String(i)}`, place: item } : withPeek(item as Step | null),
   );
   // A newer version can have kinds of places that this one does not know.
   return steps.filter((item) => !!item && isPlace(item.place) && isText(item.step)) as Step[];
 }
+/** A step that this version can show. */
+const withPeek = (item: Step | null) =>
+  item && { ...item, peek: readPeek(item.place, item.peek?.place, item.peek?.as) };
 function readTabs(saved: Partial<Tabs> | null): Tabs | undefined {
   if (!saved || !Array.isArray(saved.tabs)) return undefined;
   const tabs = saved.tabs.map((tab: Tab | null): Tab | undefined => {
@@ -41,7 +44,7 @@ function readTabs(saved: Partial<Tabs> | null): Tabs | undefined {
     const forward = readSteps(tab?.forward, `${tab?.id}-forward-`);
     if (!tab || !back || !forward || !isText(tab.id) || !isPlace(tab.place)) return undefined;
     const step = isText(tab.step) ? tab.step : tab.id;
-    return { id: tab.id, step, place: tab.place, back, forward };
+    return { id: tab.id, step, place: tab.place, peek: withPeek(tab)!.peek, back, forward };
   });
   const isFirst = (tab: Tab | undefined, at: number) =>
     !!tab && tabs.findIndex((other) => other?.id === tab.id) === at;
@@ -106,7 +109,9 @@ const savedTabs = (key: string) =>
   readTabs(parse(read("sessionStorage", key))) ?? readTabs(parse(read("localStorage", key)));
 export const savedDevice = (key: string) => readDevice(parse(read("localStorage", key)));
 const placesIn = ({ tabs }: Tabs) =>
-  tabs.flatMap((tab) => [tab, ...tab.back, ...tab.forward]).map((step) => step.place);
+  tabs
+    .flatMap((tab) => [tab, ...tab.back, ...tab.forward])
+    .flatMap(({ place, peek }) => [place, ...(peek ? [peek.place] : [])]);
 /** Every place that this device keeps of a workspace. */
 export function savedPlaces(actor: Actor, member: Member) {
   const key = keyFor(actor, member);
@@ -126,36 +131,54 @@ export function resume(actor: Actor, member: Member) {
   if (!saved) return { search: {}, state: {} };
   const tab = activeTab(saved);
   return {
-    search: searchFor(tab.place),
+    search: searchFor(tab),
     state: { position: positionOf(tab, member), resumed: true },
   };
 }
 /** What this window had, or the window used last, moved to where the address leads. */
-export function start(key: string, place: Place | undefined, position: Position | undefined): Tabs {
+export function start(
+  key: string,
+  at: Pick<Step, "place" | "peek"> | undefined,
+  position: Position | undefined,
+): Tabs {
   const saved = savedTabs(key);
-  if (!place) return saved ?? start(key, "home", undefined);
-  if (saved) return arrive(saved, place, position);
-  if (position) return arrive({ tabs: [], active: "" }, place, position);
+  if (!at) return saved ?? start(key, { place: "home" }, undefined);
+  if (saved) return arrive(saved, at, position);
+  if (position) return arrive({ tabs: [], active: "" }, at, position);
   const tab = newTab("home");
-  return visit({ tabs: [tab], active: tab.id }, place);
+  return visit({ tabs: [tab], active: tab.id }, at.place, at.peek);
 }
 
+const isSameSpot = (one: Step, other: Step) =>
+  one.place === other.place && isSamePeek(one.peek, other.peek);
 /** Forget places that no longer exist. A page someone asked for stays, so it can say so. */
 export function prune(layout: Tabs, gone: (place: Place) => boolean, asked: boolean): Tabs {
   const { tabs, active } = layout;
-  const stays = (tab: Tab) => (asked && tab.id === active) || !gone(tab.place);
-  if (tabs.every((tab) => stays(tab) && ![...tab.back, ...tab.forward].some((s) => gone(s.place))))
+  const isAsked = (tab: Tab) => asked && tab.id === active;
+  const stays = (tab: Tab) => isAsked(tab) || !gone(tab.place);
+  /** The page stays without the record that was over it. */
+  const isAlone = ({ peek }: Step) => !!peek && gone(peek.place);
+  const isLeft = (step: Step) => gone(step.place) || isAlone(step);
+  if (
+    tabs.every(
+      (tab) =>
+        stays(tab) &&
+        (isAsked(tab) || !isAlone(tab)) &&
+        ![...tab.back, ...tab.forward].some(isLeft),
+    )
+  )
     return layout;
-  const trail = (steps: Step[], from: Place) => {
-    const kept = steps.filter((item) => !gone(item.place));
+  const without = <T extends Step>(step: T): T =>
+    isAlone(step) ? { ...step, peek: undefined } : step;
+  const trail = (steps: Step[], from: Step) => {
+    const kept = steps.filter((item) => !gone(item.place)).map(without);
     // Two visits can meet once the place between them is gone.
-    return kept.filter((item, i) => item.place !== (kept[i - 1]?.place ?? from));
+    return kept.filter((item, i) => !isSameSpot(item, kept[i - 1] ?? from));
   };
-  const left = tabs.filter(stays).map((tab) => ({
-    ...tab,
-    back: trail(tab.back, tab.place),
-    forward: trail(tab.forward, tab.place),
-  }));
+  const left = tabs
+    .filter(stays)
+    .map((tab) => (isAsked(tab) ? tab : without(tab)))
+    .map((tab) => ({ ...tab, back: trail(tab.back, tab), forward: trail(tab.forward, tab) }));
   if (!left.length) left.push(newTab("home"));
   if (left.some((tab) => tab.id === active)) return { tabs: left, active };
   const before = tabs

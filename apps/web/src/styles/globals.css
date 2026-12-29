@@ -48,7 +48,25 @@
     animation: sb-fade-in var(--dur-instant) linear both;
   }
 }
+/* A record that opens beside the page. */
+@utility sheet-in {
+  animation: sb-sheet-in var(--dur-base) var(--ease-enter) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: sb-fade-in var(--dur-instant) linear both;
+  }
+}
 /* The shape of what is loading, with a slow sweep. */
+/* Scrolls without a bar of its own. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+/* Marks what just changed, then lets go. */
+@utility flash {
+  animation: sb-flash var(--dur-highlight) var(--ease-enter) both;
+}
 @utility skeleton {
   background:
     linear-gradient(100deg, transparent 30%, var(--wash-on) 50%, transparent 70%) 0 0 / 300% 100%,
@@ -383,9 +401,11 @@ html {
   --list-w: 240px;
   /* Rows: a page or a choice, a menu entry, a search result, a line of facts, and a person or
    * a thing with buttons. */
+  --mark-lg: 44px;
   --row-h: 28px;
   --menu-h: 36px;
   --result-h: 36px;
+  --th-h: 32px;
   --line-h: 40px;
   --item-h: 48px;
   /* Bars inside a window, and its search field. */
@@ -395,12 +415,14 @@ html {
   --ctl-lg: 36px;
   --ctl: 32px;
   --ctl-sm: 28px;
+  --ctl-xs: 24px;
   /* Blank space, named after the step of --spacing it has here. Compact gives back about a
    * quarter of the small ones and a third of the large ones. */
   --space-1-5: 6px;
   --space-2: 8px;
   --space-2-5: 10px;
   --space-3: 12px;
+  --space-3-5: 14px;
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
@@ -476,9 +498,11 @@ html {
     --bar-start: 14px;
     --head-h: 36px;
     --list-w: 216px;
+    --mark-lg: 36px;
     --row-h: 24px;
     --menu-h: 28px;
     --result-h: 28px;
+    --th-h: 28px;
     --line-h: 32px;
     --item-h: 40px;
     --strip-h: 32px;
@@ -490,6 +514,7 @@ html {
     --space-2: 6px;
     --space-2-5: 6px;
     --space-3: 8px;
+    --space-3-5: 10px;
     --space-4: 12px;
     --space-5: 14px;
     --space-6: 16px;
@@ -568,6 +593,21 @@ html {
   from {
     opacity: 0;
     transform: translateY(-4px) scale(0.98);
+  }
+}
+@keyframes sb-flash {
+  0%,
+  30% {
+    background-color: var(--wash-press);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+@keyframes sb-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
   }
 }
 @keyframes sb-fade-in {

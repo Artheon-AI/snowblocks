@@ -23,6 +23,7 @@ const limits = {
   rows: 100,
   ids: 250,
   search: 150,
+  hits: 150,
   open: 50,
   edit: 50,
   import: Infinity,
@@ -32,7 +33,8 @@ type Group = keyof typeof limits;
 const rates: Record<Group, number> = {
   rows: 6,
   ids: 3,
-  search: 5,
+  search: 1,
+  hits: 4,
   open: 10,
   edit: 5,
   import: 5,
@@ -40,7 +42,8 @@ const rates: Record<Group, number> = {
 const titles: Record<Group, string> = {
   rows: "First rows and count",
   ids: "10,000 IDs",
-  search: "Search",
+  search: "Only what a search finds",
+  hits: "Where a search stands",
   open: "Open a record",
   edit: "Save an edit",
   import: "Import of 500",
@@ -295,7 +298,7 @@ const ask = <Answer>(who: Context, what: string, more: object) =>
 type List = { called: string; asks: Record<string, unknown> };
 const by = (field: string, descending = false, kind = "contact"): List => ({
   called: `${kind === "contact" ? "" : "companies "}by ${field}${descending ? ", last first" : ""}`,
-  asks: { kind, sort: { field, descending } },
+  asks: { kind, sort: [{ field, descending }] },
 });
 const only = (field: string, is: string, value: unknown = null, kind = "contact"): List => ({
   called: `${kind === "contact" ? "" : "companies "}${field} ${is.replaceAll("_", " ")}`,
@@ -304,6 +307,16 @@ const only = (field: string, is: string, value: unknown = null, kind = "contact"
 const search = (text: string): List => ({
   called: `“${text}”`,
   asks: { kind: "contact", search: text },
+});
+/** What a table shows at the beginning. */
+const shown = [
+  ...["name", "companies.job_title", "main_company", "status", "main_email", "main_phone"],
+  ...["owner", "added_by"],
+];
+/** By several fields, or in one of several, or with nothing said there. */
+const more = (called: string, asks: object): List => ({
+  called,
+  asks: { kind: "contact", ...asks },
 });
 const both = (one: List, other: List): List => ({
   called: `${one.called}, ${other.called}`,
@@ -331,6 +344,7 @@ async function every(who: Context) {
     after: "2026-01-01",
     in_last: 30,
     more_than_ago: 30,
+    during: "this month",
   };
   for (const kind of ["contact", "company"]) {
     const { fields } = await ask<{ fields: Field[] }>(who, "fields", { kind });
@@ -351,7 +365,7 @@ async function every(who: Context) {
   return lists;
 }
 
-type Mix = { rows: List[]; ids: List[]; search: List[] };
+type Mix = { rows: List[]; ids: List[]; search: List[]; hits: List[] };
 async function mixes(who: Context) {
   const { fields } = await ask<{ fields: Field[] }>(who, "fields", {
     kind: "contact",
@@ -361,16 +375,26 @@ async function mixes(who: Context) {
   const others = [
     ...[by("name", true), by("main_company"), by("status"), by("own.note"), by("owner")],
     ...[by("created_at", true), customer],
+    more("by status, then name, last first", {
+      sort: [
+        { field: "status", descending: false },
+        { field: "name", descending: true },
+      ],
+    }),
+    more("two statuses", {
+      where: [{ field: "status", is: "is", value: status?.slice(1, 3).map(({ id }) => id) }],
+    }),
+    more("no owner", { where: [{ field: "owner", is: "empty", value: null }] }),
     ...[both(customer, by("created_at", true)), only("companies.job_title", "contains", "advis")],
   ];
+  const words = ["nora", "capek", "north", "no", "n", "601", "zzzz", "capek north", "stonebakery"];
   const mix = (names: number): Mix => ({
     rows: [...Array<List>(names).fill(by("name")), ...others],
     ids: ["name", "main_company", "status", "own.note", "owner", "emails"]
       .map((field) => by(field))
       .concat(by("name", true)),
-    search: ["nora", "capek", "north", "no", "n", "601", "zzzz", "capek north", "stonebakery"].map(
-      search,
-    ),
+    search: words.map(search),
+    hits: words.map((word) => more(search(word).called, { search: word, shown })),
   });
   return { half: mix(others.length), quarter: mix(others.length / 3) };
 }
@@ -429,6 +453,7 @@ async function load(people: Context[], importer: Context, ids: string[], mix: Mi
     rows: () => list("list", mix.rows),
     ids: () => list("ids", mix.ids),
     search: () => list("list", mix.search),
+    hits: () => list("hits", mix.hits),
     open: () => ({ called: "", work: open }),
     // Whoever changes something has it open, and says what they saw.
     edit: () => {

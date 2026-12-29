@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.id AS \"id!\" FROM unnest($1::uuid[], $2::text[]) o (id, name)\n                WHERE fold(o.name) LIKE $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "dc476548b5453e3d37dfe701203841401f31a8ff53bbff7ce4e9150ff22334f4"
+}

@@ -1,28 +1,36 @@
 import { Menu } from "@base-ui/react/menu";
-import { Copy, Link2, Maximize2, PanelTop, Trash2 } from "lucide-react";
+import { Copy, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
+import { OpenItems } from "@/features/records/open-items";
 import { useSource } from "@/features/records/source";
 import { goneFrom } from "@/features/records/way";
-import { useInstanceOrigin } from "@/lib/desktop";
-import { recordPlace, type RecordKind } from "@/lib/place";
+import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
+import { MOST_AT_ONCE } from "@/sync/records/acts";
 import type { Query } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
 
-/** The row that a menu is about, and where it opens: at a cell, or where the pointer is. */
-export type MenuAt = { id: string; anchor: Element | { getBoundingClientRect: () => DOMRect } };
+/** The rows that a menu is about, and where it opens: at a cell, or where the pointer is. */
+export type MenuAt = {
+  ids: string[];
+  anchor: Element | { getBoundingClientRect: () => DOMRect };
+};
 
-/** What can be done with one row. */
+/** What can be done with a row, or with all that are ticked. */
 export function RowMenu({
   kind,
+  many,
   query,
   at,
   close,
   say,
+  remove,
 }: {
   kind: RecordKind;
+  /** What several of them are called. */
+  many: string;
   /** The list that somebody goes through who opens the record. */
   query: Query;
   /** Missing while it is closed. */
@@ -31,53 +39,57 @@ export function RowMenu({
   close: () => void;
   /** Something that did not work. */
   say: (what: string) => void;
+  /** Delete several, as one change. */
+  remove: (ids: string[]) => void;
 }) {
-  const { records, canEdit, open } = useSource();
-  const origin = useInstanceOrigin();
+  const { records, canEdit } = useSource();
   // It stays the same while the menu fades out.
   const [last, setLast] = useState(at);
   if (at && at !== last) setLast(at);
-  const isGone = useOf(records, last?.id ?? "", () => !!last && !!goneFrom(records, last.id));
+  const [id = "", ...others] = last?.ids ?? [];
+  const isGone = useOf(records, id, () => !!id && !!goneFrom(records, id));
   if (!last) return null;
-  const { id, anchor } = last;
-  const link = `${origin}${window.location.pathname}?page=${recordPlace(kind, id)}`;
-  const copy = (text: string) =>
-    void navigator.clipboard.writeText(text).catch(() => say("Could not copy it."));
+  const count = others.length + 1;
   return (
     <Menu.Root open={!!at} onOpenChange={(isOpen) => !isOpen && close()}>
       <Menu.Portal>
         <Menu.Positioner
-          anchor={anchor}
+          anchor={last.anchor}
           align="start"
           sideOffset={4}
           collisionPadding={8}
           className="z-50"
         >
           <Menu.Popup
-            aria-label="Row"
+            aria-label={count > 1 ? "Selected rows" : "Row"}
             finalFocus={false}
-            className={cn(menuSurface, "outline-none")}
+            className={cn(menuSurface, "w-52 outline-none")}
           >
-            <MenuItem onClick={() => open(kind, id, { from: query })}>
-              <Maximize2 aria-hidden /> Open
-            </MenuItem>
-            <MenuItem onClick={() => open(kind, id, { from: query, separate: true })}>
-              <PanelTop aria-hidden /> Open in new tab
-            </MenuItem>
-            <MenuRule />
-            <MenuItem onClick={() => copy(records.called(id) ?? "")}>
-              <Copy aria-hidden /> Copy name
-            </MenuItem>
-            <MenuItem onClick={() => copy(link)}>
-              <Link2 aria-hidden /> Copy link
-            </MenuItem>
-            {canEdit && !isGone && (
+            {count === 1 && (
               <>
+                <OpenItems {...{ kind, id }} from={query} />
                 <MenuRule />
-                <MenuItem onClick={() => records.delete({ kind, id })}>
-                  <Trash2 aria-hidden /> Delete
+                <MenuItem
+                  onClick={() =>
+                    void navigator.clipboard
+                      .writeText(records.called(id) ?? "")
+                      .catch(() => say("Could not copy it."))
+                  }
+                >
+                  <Copy aria-hidden /> Copy name
                 </MenuItem>
+                {canEdit && !isGone && <MenuRule />}
               </>
+            )}
+            {canEdit && !isGone && (
+              <MenuItem
+                tone="danger"
+                disabled={count > MOST_AT_ONCE}
+                onClick={() => (count > 1 ? remove(last.ids) : records.delete({ kind, id }))}
+              >
+                <Trash2 aria-hidden /> Delete
+                {count > 1 && ` ${count.toLocaleString("en")} ${many.toLowerCase()}`}
+              </MenuItem>
             )}
           </Menu.Popup>
         </Menu.Positioner>

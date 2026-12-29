@@ -1,6 +1,3 @@
-import { createClientWith } from "@snowblocks/api-client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ComponentProps } from "react";
 import { expect, it } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -10,11 +7,12 @@ import { contacts } from "@/features/crm/contacts";
 import { RecordPage } from "@/features/crm/record-page";
 import { FieldLine } from "@/features/records/field-line";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
-import { RecordsProvider, useSource } from "@/features/records/source";
+import { useSource } from "@/features/records/source";
 import { RecordTable } from "@/features/records/table/record-table";
 import { createRecords } from "@/sync/records/records";
-import type { EditField, Field, Problem, Query, RecordData } from "@/sync/records/types";
+import type { EditField, Field, Problem, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
+import { InCrm, type Opened } from "./in-crm";
 
 const about = (field: string, name = field) => ({
   ...{ field, name, needed: false, made: false },
@@ -56,15 +54,13 @@ function Rows({ columns }: { columns: { name: string; width: number }[] }) {
     <RecordTable
       {...{ query, rows, columns }}
       kind="contact"
-      sort={undefined}
-      arrange={() => {}}
-      asked={undefined}
-      begun={undefined}
-      ticks={undefined}
-      filter={() => {}}
-      start={undefined}
-      leave={() => {}}
-      label="Contacts"
+      many="Contacts"
+      widthOf={() => 300}
+      sort={[]}
+      look=""
+      {...{ asked: undefined, found: undefined, start: undefined, opened: undefined }}
+      {...{ ticks: undefined, closePeek: undefined, after: null }}
+      {...{ arrange: () => {}, filter: () => {}, leave: () => {}, remove: () => {} }}
     />
   );
 }
@@ -72,13 +68,13 @@ function Rows({ columns }: { columns: { name: string; width: number }[] }) {
 async function open({
   canEdit = true,
   columns = ["name"],
-  trail,
+  hasPage = false,
   ...own
 }: Record<string, unknown> & {
   canEdit?: boolean;
   columns?: string[];
-  /** Show the whole page of the contact, opened from this list. */
-  trail?: Query;
+  /** Show the whole page of the contact. */
+  hasPage?: boolean;
 }) {
   let revision = 1;
   const ada = {
@@ -117,6 +113,7 @@ async function open({
         const all = kind === "company" ? companies.filter(fits) : [structuredClone(ada)];
         return Promise.resolve({ ...point(), count: all.length, records: all, next: null });
       },
+      hits: () => Promise.resolve(undefined),
       ids: () => Promise.resolve({ ...point(), ids: ["ada"], next: null }),
       read: () => Promise.resolve({ ...point(), records: [structuredClone(ada)] }),
       save: (_, __, ___, edits) => {
@@ -135,36 +132,26 @@ async function open({
     { restored: () => {}, unsaved: () => {} },
   );
   await Promise.all(["contact", "company"].map(records.learn));
-  const client = createClientWith("https://north.example.test", () =>
-    Promise.resolve(Response.json(people.map((one) => ({ ...one, role: "member" })))),
-  );
-  const team = {
-    ...{ client, actor: { instance_id: "one", account_id: "nora" }, workspace: {} },
-    ...{ signedOut: () => {}, recheck: () => {} },
-  } as unknown as ComponentProps<typeof RecordsProvider>["people"];
   records.list({ kind: "contact" }).show();
   await expect.poll(() => records.get("ada")).toBeDefined();
-  const opened: string[] = [];
+  const opened: Opened[] = [];
   await render(
-    <QueryClientProvider client={new QueryClient()}>
-      <RecordsProvider
-        {...{ records, canEdit }}
-        people={team}
-        open={(_, id) => void opened.push(id)}
-      >
-        {trail && (
-          <RecordPage kind="contact" id="ada" trail={trail} add={undefined} erased={() => {}} />
-        )}
-        <dl className="w-80">
-          {columns.map((column) => (
-            <FieldLine key={column} at={{ kind: "contact", id: "ada", column }} />
-          ))}
-        </dl>
-        <div className="flex h-96 w-200 flex-col">
-          <Rows columns={columns.slice(0, 2).map((name) => ({ name, width: 300 }))} />
-        </div>
-      </RecordsProvider>
-    </QueryClientProvider>,
+    <InCrm {...{ records, canEdit, opened }} members={people}>
+      {hasPage && (
+        <RecordPage
+          {...{ kind: "contact", id: "ada", part: undefined, under: "page", isCovered: false }}
+          {...{ setPart: () => {}, leave: () => {} }}
+        />
+      )}
+      <dl className="w-80">
+        {columns.map((column) => (
+          <FieldLine key={column} at={{ kind: "contact", id: "ada", column }} />
+        ))}
+      </dl>
+      <div className="flex h-96 w-200 flex-col">
+        <Rows columns={columns.slice(0, 2).map((name) => ({ name, width: 300 }))} />
+      </div>
+    </InCrm>,
   );
   return {
     ...{ sent, records, opened },
@@ -184,6 +171,8 @@ const all = navigator.platform.startsWith("Mac") ? "{Meta>}a{/Meta}" : "{Control
 const change = (name: string) => page.getByRole("button", { name: `Change ${name}`, exact: true });
 const line = (name: string) => page.getByRole("definition").filter({ has: change(name) });
 const last = (p: { sent: EditField[][] }) => p.sent.at(-1)?.map(({ field, want }) => [field, want]);
+/** All values of all lines, the first ones first. */
+const said = () => [...document.querySelectorAll("dl dd")].map((dd) => dd.textContent).join(" ");
 const hasKeyboard = (name: string) => expect.element(change(name)).toHaveFocus();
 
 it("changes a value of each type where it stands", async () => {
@@ -219,13 +208,13 @@ it("changes a value of each type where it stands", async () => {
     ["linkedin", "linkedin.com/in/ada"],
   ]);
   await change("started").click();
-  await userEvent.fill(page.getByLabelText("started", { exact: true }), "2027-03-01");
+  await userEvent.fill(page.getByLabelText("started", { exact: true }), "2040-03-01");
   await userEvent.keyboard("{Enter}");
-  expect(last(p)).toEqual([["started", "2027-03-01"]]);
-  await expect.poll(() => text(line("started"))).toContain("1 Mar 2027");
+  expect(last(p)).toEqual([["started", "2040-03-01"]]);
+  await expect.poll(() => text(line("started"))).toContain("1 Mar 2040");
   expect(await write("status", "cus")).toEqual([["status", "c"]]);
   expect(await write("owner", "mia")).toEqual([["owner", "mia"]]);
-  await expect.poll(() => text(line("owner"))).toContain("Mia Lind");
+  await expect.poll(() => text(line("owner"))).toContain("Mia");
   // It can have nobody, and Escape leaves everything as it was.
   await change("owner").click();
   await page.getByRole("option", { name: "Nobody" }).click();
@@ -243,31 +232,39 @@ it("adds one more value, makes it the main one and removes the other", async () 
     main_email: "ada@one.example",
     columns: ["main_email"],
   });
-  const add = page.getByRole("button", { name: "Add another email address" }).first();
+  // The first one more is in the menu of the field.
+  await page.getByRole("button", { name: /^More about (?!ada)/ }).click();
+  const add = page.getByRole("button", { name: "Add another email address" });
   await add.click();
   await userEvent.keyboard("ada@two.example{Enter}");
   await expect.element(add).toHaveFocus();
   expect(last(p)).toEqual([["emails", "ada@two.example"]]);
-  const act = async (value: string, name: string) => {
-    await page.getByRole("button", { name: `More for ${value}` }).click();
+  await expect.element(page.getByText("ada@two.example is added")).toBeVisible();
+  const act = async (value: string, name: string, next = add) => {
+    await page.getByRole("button", { name: `More about ${value}` }).click();
     await page.getByRole("menuitem", { name }).click();
-    await expect.element(add).toHaveFocus();
+    await expect.element(next).toHaveFocus();
   };
   await act("ada@two.example", "Make it the main one");
   expect(last(p)).toEqual([["main_email", "ada@two.example"]]);
-  await expect.poll(() => text(page.getByRole("definition"))).toMatch(/^ada@two.*ada@one/);
-  await act("ada@one.example", "Remove");
+  await expect.poll(said).toMatch(/^ada@two.*ada@one/);
+  // It was the last other one, so the keyboard goes to the one that is left.
+  await act("ada@one.example", "Remove", change("email"));
   expect(p.sent.at(-1)).toEqual([{ field: "emails", saw: "ada@one.example", want: null }]);
-  await expect.poll(() => text(page.getByRole("definition"))).not.toContain("ada@one");
-  // One that is refused stays until its person gives it up.
+  await expect.poll(said).not.toContain("ada@one");
+  // One that is refused can be changed right there, until its person gives it up.
   p.refuse("invalid");
+  await page.getByRole("button", { name: "More about email" }).click();
   await add.click();
   await userEvent.keyboard("not one{Enter}");
   await expect.element(page.getByText("This is not an email address.")).toBeVisible();
-  await expect.element(change("not one")).toBeVisible();
-  await page.getByRole("button", { name: "Discard" }).click();
-  await expect.element(change("not one")).not.toBeInTheDocument();
-  await expect.element(add).toHaveFocus();
+  const field = page.getByRole("textbox", { name: "Another email address" });
+  await expect.element(field).toHaveValue("not one");
+  await expect.element(field).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(field).not.toBeInTheDocument();
+  expect(p.records.needing()).toEqual([]);
+  await expect.element(change("email")).toHaveFocus();
 });
 
 it("links another company and says what the contact does there", async () => {
@@ -275,8 +272,9 @@ it("links another company and says what the contact does there", async () => {
     ...{ companies: [{ id: "berg", job_title: "CEO" }], main_company: "berg" },
     columns: ["main_company"],
   });
-  await expect.poll(() => text(line("company"))).toMatch(/Berg.*CEO/);
-  await page.getByRole("button", { name: "Add another company" }).first().click();
+  await expect.poll(() => text(line("company"))).toContain("Berg");
+  await page.getByRole("button", { name: "More about company" }).click();
+  await page.getByRole("button", { name: "Add another company" }).click();
   // One that is linked already is not offered again.
   await expect.element(page.getByRole("option", { name: "Lind Studio" })).toBeVisible();
   expect(page.getByRole("option", { name: "Berg" }).query()).toBeNull();
@@ -308,8 +306,7 @@ it("does not show a company in the trash, and keeps the link to it", async () =>
     ...{ companies: [{ id: "old", job_title: "CEO" }, { id: "berg" }], main_company: "old" },
     columns: ["main_company"],
   });
-  const all = page.getByRole("definition");
-  await expect.poll(() => text(all)).toMatch(/^Add(?!.*(Old|CEO)).*Berg/);
+  await expect.poll(said).toMatch(/^Add(?!.*(Old|CEO)).*Berg/);
   await change("company").click();
   await page.getByRole("option", { name: "Lind Studio" }).click();
   await expect
@@ -318,7 +315,7 @@ it("does not show a company in the trash, and keeps the link to it", async () =>
       ["companies", { id: "lind" }],
       ["main_company", "lind"],
     ]);
-  await expect.poll(() => text(all)).toMatch(/^Lind Studio(?!.*Old).*Berg/);
+  await expect.poll(said).toMatch(/^L?Lind Studio(?!.*Old).*Berg/);
 });
 
 it("changes a choice and every address in a cell, and goes on to the next one", async () => {
@@ -386,22 +383,26 @@ it("offers nothing to change to whoever may only read, and says who left", async
     columns: ["owner", "main_email", "location"],
   });
   const lines = page.getByRole("definition");
-  await expect.poll(() => text(lines.nth(0))).toMatch(/Otto Vale.*left/);
+  await expect.poll(() => text(lines.nth(0))).toMatch(/Otto.*left/);
   await expect.poll(() => text(lines.nth(2))).toContain("None");
-  expect(lines.getByRole("button").query()).toBeNull();
+  expect(lines.getByRole("button", { name: /^(Change|Add)/ }).query()).toBeNull();
 });
 
 it("shows the status of the company on the page of a contact, and does not change it there", async () => {
   const p = await open({
     ...{ companies: [{ id: "berg", job_title: "CEO" }], main_company: "berg", columns: [] },
-    trail: { kind: "contact" },
+    hasPage: true,
   });
-  const status = page.getByRole("definition").filter({ hasText: "This is the status of" });
   // Their own one is another, and nobody sees it.
-  await expect.poll(() => text(status)).toBe("CustomerThis is the status of Berg.");
-  expect(status.getByRole("button").query()).toBeNull();
-  await status.getByRole("link", { name: "Berg" }).click();
-  expect(p.opened).toEqual(["berg"]);
+  const about = page.getByRole("button", { name: "More about status" });
+  const status = page.getByRole("definition").filter({ has: about });
+  await expect.poll(() => text(status)).toBe("Customer");
+  expect(change("status").query()).toBeNull();
+  await about.click();
+  await expect.element(page.getByText("The status of the company")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await page.getByRole("link", { name: "Berg" }).first().click();
+  expect(p.opened).toEqual([{ place: "record-company-berg" }]);
   // Without a company it is theirs.
   await change("company").click();
   p.other([
@@ -414,7 +415,7 @@ it("shows the status of the company on the page of a contact, and does not chang
 });
 
 it("shows the empty fields when somebody asks, and keeps one that they filled in", async () => {
-  await open({ columns: [], trail: { kind: "contact" } });
+  await open({ columns: [], hasPage: true });
   await expect.element(change("notes")).not.toBeInTheDocument();
   await page.getByRole("button", { name: /^\d+ empty fields$/ }).click();
   await change("notes").click();

@@ -1,32 +1,52 @@
 import { expect, it } from "vitest";
 
-import { around, conditionOf, firstOf, operatorsOf } from "../src/features/records/table/condition";
-import type { Field } from "../src/sync/records/types";
+import {
+  conditionsOf,
+  newFilter,
+  operatorsOf,
+  valuesOf,
+  waysOf,
+  type Filter,
+} from "../src/features/records/table/condition";
+import type { Column, Field } from "../src/sync/records/types";
 
-it("takes only what the instance can be asked", () => {
-  const say = (type: Field["type"], is: "is" | "contains" | "in_last" | "empty", text: string) => {
-    const read = conditionOf("one", type, is, text);
-    return read && ("problem" in read ? "problem" : read.condition.value);
-  };
-  expect(say("text", "contains", " Oslo ")).toBe("Oslo");
-  // Nothing is there yet, which is no mistake.
-  expect(say("text", "contains", "  ")).toBeUndefined();
-  expect(say("text", "contains", "x".repeat(201))).toBe("problem");
-  expect(say("number", "is", "12,000")).toBe(12_000);
-  expect(say("number", "is", "many")).toBe("problem");
-  expect(["30", "0", "1.5", "36501"].map((days) => say("moment", "in_last", days))).toEqual([
-    ...[30, "problem", "problem", "problem"],
+const about = (type: string, more: object = {}) =>
+  ({ asks: "one", is: { type }, ...more }) as unknown as Column;
+const filter = (is: Filter["is"], value: Filter["value"], more: Partial<Filter> = {}): Filter => ({
+  ...{ id: "1", field: "one", is, value },
+  ...more,
+});
+
+it("asks the instance only for what is finished", () => {
+  const asked = (type: string, ...all: Filter[]) => conditionsOf(all, () => about(type));
+  expect(asked("text", filter("contains", " Oslo "))).toEqual([
+    { field: "one", is: "contains", value: "Oslo" },
   ]);
-  expect(conditionOf("one", "text", "empty", "left over")).toEqual({
-    condition: { field: "one", is: "empty" },
-  });
+  expect(asked("text", filter("contains", "  "), filter("contains", ""))).toEqual([]);
+  expect(asked("choice", filter("is", []))).toEqual([]);
+  expect(asked("choice", filter("is", ["a"]), filter("is_not", ["a", "b"]))).toEqual([
+    { field: "one", is: "is", value: "a" },
+    { field: "one", is: "is_not", value: ["a", "b"] },
+  ]);
+  expect(asked("number", filter("more_than", "12,000"))).toEqual([
+    { field: "one", is: "more_than", value: 12_000 },
+  ]);
+  expect(asked("number", filter("more_than", "many"))).toEqual([]);
+  // What was typed before is not asked for, and nobody can want nothing or something else.
+  expect(asked("text", filter("empty", "left over", { orEmpty: true }))).toEqual([
+    { field: "one", is: "empty" },
+  ]);
+  expect(asked("choice", filter("is", ["a"], { orEmpty: true }))).toEqual([
+    { field: "one", is: "is", value: "a", or_empty: true },
+  ]);
+  // The field is gone since.
+  expect(conditionsOf([filter("contains", "Oslo")], () => undefined)).toEqual([]);
 });
 
 it("knows how a field can be asked about, also one inside another", () => {
   const field = (name: string, more: object) =>
     ({ field: name, name, needed: false, made: false, type: "text", ...more }) as unknown as Field;
   const fields = [
-    field("created_at", { operators: ["before", "after", "in_last"] }),
     field("companies", {
       operators: ["is"],
       parts: [field("job_title", { operators: ["contains"] })],
@@ -35,10 +55,30 @@ it("knows how a field can be asked about, also one inside another", () => {
   expect(operatorsOf(fields, "job_title")).toEqual(["contains"]);
   expect(operatorsOf(fields, "name")).toContain("contains");
   expect(operatorsOf(fields, "gone")).toEqual([]);
-  expect(firstOf(operatorsOf(fields, "created_at"))).toBe("in_last");
 });
 
-it("reads as a sentence", () => {
-  expect(around("in_last", "1")).toEqual(["in the last", "day"]);
-  expect(around("more_than_ago", "30")).toEqual(["more than", "days ago"]);
+it("offers more ways for a day than there are words", () => {
+  const all: Filter["is"][] = ["before", "after", "in_last", "more_than_ago", "during", "empty"];
+  const [column, today] = [about("moment", { made: true }), "2026-12-16"];
+  const start = newFilter(column, all);
+  expect([start.is, start.value]).toEqual(["more_than_ago", 30]);
+  const ways = waysOf(column, all, { ...start, value: 60 }, today);
+  // So many days stay when only the way changes.
+  expect(ways.map(({ is, value }) => [is, value])).toEqual([
+    ["more_than_ago", 60],
+    ["in_last", 60],
+    ["during", "this month"],
+    ["before", today],
+    ["after", today],
+    ["empty", ""],
+  ]);
+});
+
+it("starts a new record with what the filters name alone", () => {
+  const all = [
+    filter("is", ["a"], { field: "owner" }),
+    filter("is", ["a", "b"], { field: "industry" }),
+    filter("is_not", ["a"], { field: "source" }),
+  ];
+  expect(valuesOf(all)).toEqual({ owner: "a" });
 });

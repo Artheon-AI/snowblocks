@@ -1,15 +1,12 @@
-import { createClientWith } from "@snowblocks/api-client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ComponentProps } from "react";
 import { expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
 import { kinds } from "@/features/crm/kinds";
 import { Stepper } from "@/features/crm/stepper";
-import { RecordsProvider } from "@/features/records/source";
 import { createRecords } from "@/sync/records/records";
 import type { News } from "@/sync/records/types";
+import { InCrm } from "./in-crm";
 
 /** So many come in one answer. */
 const PART = 1000;
@@ -24,7 +21,7 @@ it("finds a record again that moved far down, and looks for none that left the l
   const records = createRecords(
     kinds,
     {
-      ...{ save: nothing, history: nothing, fields: nothing, similar: nothing },
+      ...{ hits: nothing, save: nothing, history: nothing, fields: nothing, similar: nothing },
       ...{ add: nothing, move: nothing, undo: nothing, erase: nothing },
       list: () =>
         Promise.resolve({
@@ -50,19 +47,13 @@ it("finds a record again that moved far down, and looks for none that left the l
     const news: News = { ...point(), known: true, changed, many: [] };
     records.hear(before, news);
   };
-  const people = {
-    client: createClientWith("https://north.example.test", () =>
-      Promise.resolve(Response.json([])),
-    ),
-    ...{ actor: { instance_id: "one", account_id: "nora" }, workspace: {} },
-    ...{ signedOut: () => {}, recheck: () => {} },
-  } as unknown as ComponentProps<typeof RecordsProvider>["people"];
   await render(
-    <QueryClientProvider client={new QueryClient()}>
-      <RecordsProvider {...{ records, people, canEdit: true, open: () => {} }}>
-        <Stepper kind="contact" id="id-1" trail={{ kind: "contact" }} />
-      </RecordsProvider>
-    </QueryClientProvider>,
+    <InCrm records={records}>
+      <Stepper
+        {...{ kind: "contact", id: "id-1", as: "page" }}
+        trail={{ query: { kind: "contact" }, isOpener: true }}
+      />
+    </InCrm>,
   );
   await expect.element(page.getByText("2 of 5,000 in Contacts")).toBeVisible();
   const others = ids.filter((id) => id !== "id-1");

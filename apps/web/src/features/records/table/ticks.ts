@@ -4,9 +4,8 @@ import { goneFrom } from "@/features/records/way";
 import { MOST_AT_ONCE } from "@/sync/records/acts";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { useShown } from "@/sync/records/use-records";
-import type { RowsHeld } from "./use-rows-held";
 
-type State = { scope: string; ids: ReadonlySet<string>; wantsAll: boolean };
+type State = { scope: string; ids: ReadonlySet<string>; wantsAll: boolean; last?: string };
 const none: ReadonlySet<string> = new Set();
 
 /**
@@ -15,7 +14,11 @@ const none: ReadonlySet<string> = new Set();
  */
 export function useTicks(
   records: RecordsOfPage,
-  { ids: listed, count = 0, isReading }: Pick<RowsHeld, "ids" | "count" | "isReading">,
+  {
+    ids: listed,
+    count = 0,
+    isReading,
+  }: { ids: string[]; count: number | undefined; isReading: boolean },
   /** What the list is asked for. */
   scope: string,
 ) {
@@ -49,11 +52,20 @@ export function useTicks(
     /** The IDs that are missing are on their way. */
     isWaiting: wantsAll,
     isAll: ids.size > 0 && isKnown && listed.every((id) => ids.has(id) || isGone(id)),
-    toggle(id: string) {
+    /** A stretch goes from the last one that they ticked to this one. */
+    toggle(id: string, isStretch = false) {
       if (isReading || isGone(id)) return;
       const next = new Set(ids);
-      if (!next.delete(id)) next.add(id);
-      setState({ scope, ids: next, wantsAll: false });
+      const [from, to] = [listed.indexOf(state.last ?? ""), listed.indexOf(id)];
+      const all =
+        isStretch && from >= 0
+          ? listed.slice(Math.min(from, to), Math.max(from, to) + 1).filter((one) => !isGone(one))
+          : [id];
+      for (const one of all) {
+        if (ids.has(id)) next.delete(one);
+        else next.add(one);
+      }
+      setState({ scope, ids: next, wantsAll: false, last: id });
     },
     all: () => setState({ ...state, wantsAll: true }),
     clear: () => setState({ scope, ids: none, wantsAll: false }),

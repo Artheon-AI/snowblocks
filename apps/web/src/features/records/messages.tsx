@@ -15,10 +15,12 @@ import { useSource } from "./source";
 import { howMany, StayedValue } from "./stayed";
 
 /** What a message is about: something that this person did, or that there was nothing to undo. */
-type About = { act?: string };
+type About = { act?: string; said?: string; step?: string | undefined };
 /** So long a message stays. Pointing at it, or having the keyboard in it, holds it. */
 const LONG_ENOUGH = 10_000;
 const NOTHING = "nothing-to-undo";
+/** What was done with a button, of which there is one message at a time. */
+const SAID = "said";
 
 /** What was said of each act already, so that nobody hears it again on the next page. */
 const saidOf = new WeakMap<RecordsOfPage, Map<string, Act["state"]>>();
@@ -61,6 +63,28 @@ export function useUndoLast() {
   };
 }
 
+/** Says something also where there are no records yet. */
+export function useTell() {
+  const { add } = Toast.useToastManager<About>();
+  return (said: string, step?: string) =>
+    void add({ id: SAID, data: { said, step }, timeout: LONG_ENOUGH });
+}
+/** Says that something was done where nobody sees it by itself. A change has an Undo beside it. */
+export function useSay() {
+  const { records } = useSource();
+  const tell = useTell();
+  return (said: string, isChange = false) => tell(said, isChange ? records.lastStep() : undefined);
+}
+/** Puts a text where somebody can paste it from, and says so. */
+export function useCopied() {
+  const say = useSay();
+  return (text: string, said: string) =>
+    void navigator.clipboard.writeText(text).then(
+      () => say(said),
+      () => say("Could not copy"),
+    );
+}
+
 /** Says what became of everything that this person did, wherever they went meanwhile. */
 export function Messages() {
   const { records, open } = useSource();
@@ -74,6 +98,15 @@ export function Messages() {
   }, [records, acts, add, close]);
   const shown = useRef(toasts);
   useEffect(() => void (shown.current = toasts), [toasts]);
+  // Its Undo is about what they did last, so it goes with the next thing that they do.
+  useEffect(
+    () =>
+      records.watchMade(() => {
+        const said = shown.current.find(({ id }) => id === SAID);
+        if (said?.data?.step && said.data.step !== records.lastStep()) close(SAID);
+      }),
+    [records, close],
+  );
   // The messages go with the page. What nobody read or dismissed is there again on the next one.
   useEffect(
     () => () => {
@@ -87,7 +120,7 @@ export function Messages() {
   );
   return (
     <Toast.Portal>
-      <Toast.Viewport className="fixed inset-x-2 bottom-12 z-10 flex flex-col items-center gap-2 outline-none sm:inset-x-auto sm:left-1/2 sm:w-96 sm:-translate-x-1/2">
+      <Toast.Viewport className="fixed inset-x-2 bottom-12 z-60 flex flex-col items-center gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96">
         {toasts.map((toast) => {
           const act = acts.find(({ id }) => id === toast.data?.act);
           return (
@@ -100,6 +133,23 @@ export function Messages() {
             >
               {act ? (
                 <Message act={act} />
+              ) : toast.data?.said ? (
+                <Bar
+                  actions={
+                    toast.data.step && (
+                      <Action
+                        act={() => {
+                          close(SAID);
+                          if (records.lastStep() === toast.data?.step) records.undoLast();
+                        }}
+                      >
+                        Undo
+                      </Action>
+                    )
+                  }
+                >
+                  {toast.data.said}
+                </Bar>
               ) : (
                 toast.id === NOTHING && (
                   <Bar
@@ -114,7 +164,7 @@ export function Messages() {
                       </Action>
                     }
                   >
-                    Nothing to undo here
+                    Nothing to undo
                   </Bar>
                 )
               )}
@@ -160,7 +210,8 @@ function Message({ act }: { act: Act }) {
   const { what, does, target, state, unsaved, change, undone, taken } = act;
   const id = "id" in what ? what.id : what.did === "edited" ? what.at.id : undefined;
   const others = [...(undone?.stayed ?? []), ...(taken ?? []).flatMap(({ has }) => has ?? [])];
-  const ids = [...(id ? [id] : []), ...others.map((one) => one.id)].join(" ");
+  const { brought } = act;
+  const ids = [id, brought?.id, ...others.map((one) => one.id)].filter(Boolean).join(" ");
   useShown(
     records,
     useMemo(() => (ids ? ids.split(" ") : []), [ids]),
@@ -171,12 +222,10 @@ function Message({ act }: { act: Act }) {
   };
   /** The page of a run or of a large change names what stayed, one by one. */
   const isLarge = does === "undo" && (what.did === "run" || what.did === "save");
-  const isBack = state === "done" && isThere(act) && "id" in what;
   return (
     <Bar
       actions={
         <>
-          {isBack && <Action act={go(() => open(what.kind as RecordKind, what.id))}>Open</Action>}
           {state === "done" && change && canEdit && (
             <Action act={go(() => records.undo(change, what))}>Undo</Action>
           )}
@@ -191,6 +240,11 @@ function Message({ act }: { act: Act }) {
       }
     >
       <Words act={act} />
+      {brought && (
+        <p className="text-text-2">
+          With the {brought.kind} <NameOf id={brought.id} missing={`an erased ${brought.kind}`} />
+        </p>
+      )}
     </Bar>
   );
 }
@@ -211,31 +265,32 @@ function Outcome({ act }: { act: Act }) {
       const all = `${what.ids.length.toLocaleString("en")} ${what.called}`;
       return isThere(act) ? `${all} are back` : `${all} are in the trash`;
     }
-    // Nobody hears their name again.
     case "erased":
-      return `The ${what.kind} is erased`;
+      return `${act.called ?? `The ${what.kind}`} is erased`;
     case "edited": {
       const name = <NameOf id={what.at.id} missing={`an erased ${what.at.kind}`} />;
-      const label = small(records.column(what.at)?.label ?? "value");
+      // The column of the name is called after the whole record.
+      const label =
+        what.at.column === "name" ? "name" : small(records.column(what.at)?.label ?? "value");
       return isAgain ? (
         <>
           Changed the {label} of {name} again
         </>
       ) : (
         <>
-          Took back the {label} of {name}
+          Undone: changed the {label} of {name}
         </>
       );
     }
     case "changed": {
       const name = <NameOf id={what.id} missing={`an erased ${what.kind}`} />;
-      return isAgain ? <>The change of {name} counts again</> : <>Took back a change of {name}</>;
+      return isAgain ? <>The change of {name} counts again</> : <>Undone: changed {name}</>;
     }
     case "save": {
       const count = what.records.toLocaleString("en");
       return isAgain
         ? `The change of ${count} records counts again`
-        : `Took back a change of ${count} records`;
+        : `Undone: changed ${count} records`;
     }
     case "run": {
       const all = undone?.changes ?? what.changes;
@@ -265,7 +320,7 @@ function Words({ act }: { act: Act }) {
     return does === "undo" ? (
       "Could not confirm that this was taken back"
     ) : does === "erase" ? (
-      `Could not confirm that the ${act.what.did === "erased" ? act.what.kind : "record"} is erased`
+      `Could not confirm that ${act.called ?? "the record"} is erased`
     ) : (
       <>
         Could not confirm that <Outcome act={act} />

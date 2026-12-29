@@ -24,15 +24,19 @@ export function Editor(props: EditorProps) {
 
 const looks = {
   // The cell around it has the outline.
-  cell: "w-full min-w-0 bg-card px-(--space-3) font-normal outline-none",
-  page: "w-full min-w-0 rounded-md bg-card px-2 outline-2 outline-ring",
+  cell: "w-full min-w-0 bg-popover px-2 font-normal outline-none",
+  page: "w-full min-w-0 rounded-md bg-popover px-2 outline-2 -outline-offset-2 outline-ring",
+  title: "block w-full min-w-0 rounded-md bg-popover px-1.5 outline-2 outline-ring",
+  about: "block w-full min-w-0 rounded-md bg-popover px-1.5 outline-2 outline-ring",
 };
 
-function Typed({ at, label, place, leave, controlRef, is }: EditorProps & { is: FieldType }) {
+function Typed({ at, label, place, hint, leave, controlRef, is }: EditorProps & { is: FieldType }) {
   const { records } = useSource();
   const cell = useCell(records, at);
   const own = useRef<HTMLElement>(null);
   const hasLines = is.type === "text" && is.lines;
+  /** A name stands on as many lines as it needs, and is one all the same. */
+  const isTall = hasLines || place === "title";
   const isRead = useOf(records, at.id, () => !!records.get(at.id));
   useLayoutEffect(() => {
     const element = own.current!;
@@ -50,7 +54,7 @@ function Typed({ at, label, place, leave, controlRef, is }: EditorProps & { is: 
     let to: Leaving | undefined;
     if (key === "Escape") to = "here";
     // On a page a long text gets another line, because a phone has no other key for it.
-    else if (key === "Enter" && !(hasLines && (place === "cell" ? shiftKey : !all))) to = "down";
+    else if (key === "Enter" && !(hasLines && (place === "page" ? !all : shiftKey))) to = "down";
     // From a cell with a question Tab goes to its answers, and on a page to what comes next.
     else if (key === "Tab" && place === "cell" && !needsYou(cell)) to = shiftKey ? "left" : "right";
     // A list or a table around it has other uses for these keys. Those of the page, such as the
@@ -67,23 +71,28 @@ function Typed({ at, label, place, leave, controlRef, is }: EditorProps & { is: 
   const shared = {
     ...{ "aria-label": label, "aria-invalid": needsYou(cell), autoComplete: "off" },
     spellCheck: is.type === "text",
-    placeholder: isRead ? undefined : "Loading…",
+    placeholder: isRead ? hint : "Loading…",
     onKeyDown: keydown,
   };
-  if (hasLines)
+  if (isTall)
     return (
       <textarea
         ref={own as RefObject<HTMLTextAreaElement>}
         {...shared}
-        rows={place === "cell" ? 4 : 3}
+        rows={place === "title" ? 1 : place === "about" ? 2 : place === "cell" ? 4 : 3}
         value={cell.text}
-        onChange={(event) => records.type(at, event.target.value, true)}
+        onChange={({ target }) =>
+          // Somebody can paste a name with a new line in it.
+          records.type(at, hasLines ? target.value : target.value.replace(/\s*\n\s*/g, " "), true)
+        }
         className={cn(
           looks[place],
-          "field-sizing-content resize-none py-1.5",
+          "field-sizing-content resize-none placeholder:text-text-3",
           place === "cell"
-            ? "absolute top-0 left-0 z-20 max-h-64 min-h-full w-[max(100%,22rem)] rounded-md shadow-(--sh-pop) outline-2 outline-ring outline-solid"
-            : "block max-h-[50dvh]",
+            ? "absolute top-0 left-0 z-20 max-h-64 min-h-full w-[max(100%,22rem)] rounded-md py-1.5 shadow-(--sh-pop) outline-2 outline-ring outline-solid"
+            : place === "page"
+              ? "block max-h-[50dvh] py-1"
+              : "max-h-[50dvh]",
         )}
       />
     );
@@ -111,7 +120,7 @@ function Typed({ at, label, place, leave, controlRef, is }: EditorProps & { is: 
       autoCapitalize={is.type === "text" ? undefined : "none"}
       value={cell.text}
       onChange={(event) => records.type(at, event.target.value, true)}
-      className={cn(looks[place], height)}
+      className={cn(looks[place], height, "placeholder:text-text-3")}
     />
   );
 }

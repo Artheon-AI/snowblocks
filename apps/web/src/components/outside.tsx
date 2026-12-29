@@ -51,6 +51,7 @@ export function LaunchFailure({ error }: { error: unknown }) {
  */
 export function OutsideLink({
   href,
+  target = "_blank",
   ...props
 }: ComponentProps<"a"> & { href: string | undefined }) {
   const { failure, launch } = useLaunch();
@@ -64,7 +65,7 @@ export function OutsideLink({
       <a
         {...props}
         {...(href ? { href } : { role: "link", tabIndex: 0, "aria-disabled": true })}
-        target="_blank"
+        target={target}
         rel="noopener noreferrer"
         onClick={follow}
         onAuxClick={follow}

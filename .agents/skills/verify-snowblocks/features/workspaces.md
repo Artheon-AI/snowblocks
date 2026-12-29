@@ -16,7 +16,7 @@ People work in one or more separate workspaces. An instance administrator create
 
 - Switch: **Tidewell, Switch workspace** in the heading, or **Switch workspace** in the account menu, or search.
 - Create: **New workspace** in the same menu, in search, or in **Settings** under **Snowblocks instance**. Signed out, **Join or create a workspace**.
-- Everything else: **Settings**, then **Workspace**. **Rename**, **Picture**, **Time zone** and **Currency** are at the top, the rest at the end.
+- Everything else: **Settings**, then **Workspace**. **Rename**, **Picture** and **Time zone** are at the top, the rest at the end. The currency is under **Settings**, then **CRM**.
 
 ## Commands and tools
 
@@ -86,7 +86,7 @@ just snowblocks workspace edit --time-zone Mars -w Tidewell --as nora
 just snowblocks workspace edit --time-zone UTC --currency EUR -w Tidewell --as nora
 ```
 
-An open **Settings → Workspace** of Mia shows both new values without a reload. Mia is refused with `forbidden`, and the zone that nobody knows with `invalid_time_zone`. In a browser as `nora`, **Time zone** and **Currency** open a list with a search. As `mia` they are plain text.
+An open **Settings → Workspace** of Mia shows the new time zone and **Settings → CRM** the currency, without a reload. Mia is refused with `forbidden`, and the zone that nobody knows with `invalid_time_zone`. In a browser as `nora`, **Time zone** and **Workspace currency** open a list with a search. As `mia` they are plain text.
 
 In browsers, sign in as `mia`, and as `adam` in another session. As Adam choose **Rename**, fill **Workspace name** and **Save**. Mia's heading changes without a reload. As Mia, **Settings** then **Workspace** has no **Rename**, and **Leave…** at the end. As Adam it has **Transfer…** and **Delete…**, which asks for the name of the workspace. Rename it back.
 

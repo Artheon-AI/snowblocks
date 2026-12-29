@@ -37,7 +37,7 @@ const line = { type: "text", longest: 200, lines: false } as const;
 /** Some of the fields of a contact, as the server describes them. */
 const fields: Field[] = [
   { ...about("first_name", "First name"), ...line },
-  { ...about("last_name", "Last name"), ...line },
+  { ...about("last_name", "Last name"), ...line, needed: true },
   { ...about("emails", "Email addresses"), type: "email", most: 20 },
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },
   {
@@ -85,7 +85,7 @@ function page(count = 3) {
     put(`id-${String(i)}`, { first_name, last_name, main_email, emails: [main_email] } as Contact);
   }
   /** The list in the database: a search in the name, conditions with `is`, and an order. */
-  const order = ({ sort, where = [], search = "", trash }: Query) => {
+  const order = ({ sort: [sort] = [], where = [], search = "", trash }: Query) => {
     const says = (record: RecordData, field: string) =>
       (record as unknown as Record<string, string | undefined>)[field] ?? "";
     const [by, up] = [sort?.field ?? "name", sort?.descending ? -1 : 1];
@@ -182,6 +182,14 @@ function page(count = 3) {
       const next = from + 10_000 < all.length ? String(from + 10_000) : null;
       const ids = all.slice(from, from + 10_000);
       return answer({ revision, mark: mark(), ids, next, depends_on: needs(query) });
+    },
+    // Two rows at a time, where the name says it, and the address as well.
+    hits: (query, cursor) => {
+      const [from, all] = [Number(cursor ?? 0), order(query)];
+      const next = from + 2 < all.length ? String(from + 2) : null;
+      const hits = all.slice(from, from + 2).map((id) => ({ id, fields: [0, 1] }));
+      const count = all.length * 2;
+      return answer({ revision, mark: mark(), count, hits, next, depends_on: needs(query) });
     },
     read: (ids) => {
       asked.read.push(ids);
@@ -327,7 +335,7 @@ test("an edit shows at once, is saved, and shows what was saved then", async () 
   expect(p.list.get()).toEqual({
     ids: ["id-0", "id-1", "id-2"],
     count: 3,
-    ...{ isReading: false, failed: false, isWaiting: false },
+    ...{ isBeginning: false, isReading: false, failed: false, isWaiting: false },
   });
   expect(p.heard.woken).toBe(1);
   p.records.type(p.at("id-0"), "Ada Lovelace");
@@ -395,6 +403,27 @@ test("a conflict shows while somebody types, says who it was, and stays until th
   expect(p.saved("id-0")!.emails).toEqual(["ada@new.example"]);
 });
 
+test("a search has its first cells, all of them once somebody goes on, and hears of changes", async () => {
+  const p = page();
+  await p.open();
+  const hits = p.records.hits({ kind: "contact", search: "n" });
+  const at = () => hits.get().hits.map(({ id, at }) => `${id} ${String(at)}`);
+  hits.show();
+  await wait(0);
+  // Ada King and Bea Long.
+  expect([hits.get().count, at()]).toEqual([4, ["id-0 0", "id-0 1", "id-1 0", "id-1 1"]]);
+  p.other("id-2", "name", "Cy Nunn");
+  await p.news();
+  await wait(2000);
+  expect([hits.get().count, at().length]).toEqual([6, 4]);
+  await hits.all();
+  expect(at().slice(4)).toEqual(["id-2 0", "id-2 1"]);
+  p.other("id-0", "name", "Ada Moss");
+  await p.news();
+  await wait(2000);
+  expect([hits.get().count, at()]).toEqual([4, ["id-1 0", "id-1 1", "id-2 0", "id-2 1"]]);
+});
+
 test("a company that changes is read again while one of its contacts is in sight", async () => {
   const mark = "one";
   let revision = 1;
@@ -410,6 +439,7 @@ test("a company that changes is read again while one of its contacts is in sight
     {
       ...{
         ids: unused,
+        hits: unused,
         save: unused,
         history: unused,
         list: unused,
@@ -772,7 +802,7 @@ const kind = "contact";
 test("lists with different queries live beside each other, and the same one is there once", async () => {
   const p = page();
   await p.open();
-  const last = p.records.list({ kind, sort: { field: "name", descending: true } });
+  const last = p.records.list({ kind, sort: [{ field: "name", descending: true }] });
   const ada = p.records.list({ kind, where: [{ field: "first_name", is: "is", value: "Ada" }] });
   const long = p.records.list({ kind, search: " long " });
   const none = p.records.list({ kind, search: "nobody" });
@@ -783,12 +813,15 @@ test("lists with different queries live beside each other, and the same one is t
   expect(ids).toEqual([["id-0", "id-1", "id-2"], ["id-2", "id-1", "id-0"], ["id-0"], ["id-1"], []]);
   expect(none.get()).toMatchObject({ count: 0, isReading: false, failed: false });
   // An empty filter, an empty search and the order that it has anyway say nothing.
-  const same = { sort: { field: "name" }, where: [], search: " " };
+  const same = { sort: [{ field: "name" }], where: [], search: " " };
   expect(p.records.list({ kind, ...same })).toBe(p.list);
   expect(p.records.list({ kind, search: "long" })).toBe(long);
+  // Several have the same name, and what comes behind it counts among them.
+  const both = { sort: [{ field: "name" }, { field: "last_name" }] };
+  expect(p.records.list({ kind, ...both })).not.toBe(p.list);
   expect(p.queries.slice(0, 2)).toEqual([
     { kind },
-    { kind, sort: { field: "name", descending: true } },
+    { kind, sort: [{ field: "name", descending: true }] },
   ]);
 });
 
@@ -810,6 +843,16 @@ test("a list runs again after a change of the kinds that its answer names, and n
   await wait(5000);
   expect(p.queries.length).toBe(3);
   expect(found.get().ids).toEqual([]);
+});
+
+test("a list runs again once the days of the workspace begin at another hour", async () => {
+  const p = page();
+  await p.open();
+  await wait(5000);
+  expect(p.asked.list).toBe(1);
+  p.records.otherDays();
+  await wait(5000);
+  expect(p.asked.list).toBe(2);
 });
 
 test("a change during the first run of a list makes it run again", async () => {
@@ -1195,6 +1238,33 @@ test("a refused edit names nobody who was erased, and no trash that they left", 
   expect(p.records.cell(p.at("id-2"))).toMatchObject({ text: "Cy Typed", problem: "missing" });
 });
 
+test("a name that somebody emptied is there again", async () => {
+  const p = page();
+  await p.open();
+  await p.edit("id-0", "last_name", " ");
+  expect(p.records.cell(p.at("id-0", "last_name"))).toEqual({ text: "King", saved: "King" });
+  expect(p.asked.save).toEqual([]);
+});
+
+test("what the trash refused is saved once somebody brings the record back", async () => {
+  const p = page();
+  await p.open();
+  p.records.show(["id-2"]);
+  await settled();
+  p.records.deleteAll([{ kind: "contact", id: "id-2" }], "contacts");
+  await wait(0);
+  await p.news();
+  p.refuse({ problem: "trashed" });
+  await p.edit("id-2", "main_email", "cy@typed.example");
+  expect(p.records.cell(p.at("id-2", "main_email")).problem).toBe("trashed");
+  p.refuse(undefined);
+  p.records.restore({ kind: "contact", id: "id-2" });
+  await wait(0);
+  await p.news();
+  expect(p.records.cell(p.at("id-2", "main_email")).state).toBeUndefined();
+  expect(p.saved("id-2")?.main_email).toBe("cy@typed.example");
+});
+
 test("a job title stays with its person when the record or its company is gone", async () => {
   const p = page();
   await p.open();
@@ -1254,7 +1324,14 @@ test("a company that was erased can be replaced, although its contact is no newe
   const records = createRecords(
     [contacts],
     {
-      ...{ ids: nothing, save: nothing, history: nothing, list: nothing, fields: nothing },
+      ...{
+        ids: nothing,
+        hits: nothing,
+        save: nothing,
+        history: nothing,
+        list: nothing,
+        fields: nothing,
+      },
       ...{ similar: nothing, add: nothing, move: nothing, undo: nothing, erase: nothing },
       read(ids) {
         const ada = { ...contact, ...(!isErased && { companies: [{ id: "berg" }] }) };

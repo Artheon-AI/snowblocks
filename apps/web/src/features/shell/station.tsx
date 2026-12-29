@@ -10,21 +10,20 @@ import {
   type RefObject,
 } from "react";
 
-import { Centred } from "@/components/centred";
 import type { Pictured } from "@/components/person";
-import { Button } from "@/components/ui/button";
 import { Scrim } from "@/components/window";
 import { useAddresses } from "@/features/address/queries";
 import { AgentSettings } from "@/features/agents/agent-settings";
 import { AddApps } from "@/features/blocks/add-apps";
-import { BlockPage } from "@/features/blocks/block-page";
 import { BlockSettings } from "@/features/blocks/block-settings";
 import { EditBlock } from "@/features/blocks/edit-block";
 import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useBlocks } from "@/features/blocks/use-blocks";
-import { CrmPage, type Trails } from "@/features/crm/crm-page";
+import { CrmAround } from "@/features/crm/around";
 import { CrmSettings } from "@/features/crm/crm-settings";
 import { kinds, recordKinds } from "@/features/crm/kinds";
+import { CountOf, CrmMenu, NewInCrm } from "@/features/crm/page-menus";
+import { TrashWindow } from "@/features/crm/trash-window";
 import { createViews } from "@/features/records/table/views";
 import type { Arrange } from "@/features/rail/arrange";
 import { FolderSettings } from "@/features/rail/folder-settings";
@@ -41,7 +40,7 @@ import { useLook, useTheme } from "@/lib/appearance";
 import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
-import { blockIn } from "@/lib/place";
+import { blockIn, recordIn, viewOf } from "@/lib/place";
 import { addTitle, managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
 import { useUpdating } from "@/lib/updating";
 import { cn } from "@/lib/utils";
@@ -52,9 +51,8 @@ import { WORKSPACE, type Block } from "@/sync/types";
 import { useOpenForm } from "@/sync/unsaved";
 import type { Edit } from "@/sync/work";
 import { AccountMenu } from "./account-menu";
-import { HelpPage } from "./help-page";
-import { HomePage } from "./home-page";
 import { LogOutNotice, useLogOut } from "./log-out";
+import { OpenPage } from "./open-page";
 import { OwnerNotice } from "./owner-notice";
 import { PageList, ResizeHandle, ShowStart } from "./page-list";
 import { PhoneMenu } from "./phone-menu";
@@ -64,7 +62,7 @@ import { isQuestion, Questions } from "./questions";
 import { SearchWindow } from "./search-window";
 import { SettingsWindow, type SettingsPage } from "./settings-window";
 import { StaleNotice } from "./stale-notice";
-import { FirstOffer, startApps, StartPage, StartTile, useOffer } from "./start";
+import { FirstOffer, startApps, StartTile, useOffer } from "./start";
 import { TitleBar } from "./title-bar";
 import { TopBar } from "./top-bar";
 import { useShortcuts } from "./use-shortcuts";
@@ -131,9 +129,7 @@ export default function Station({
   const renaming = useRenaming(list);
   const [before] = useState(() => device.current.places);
   const nav = useNavigation(actor, current, list, before);
-  const [trails] = useState<Trails>(() => new Map());
   const [views] = useState(createViews);
-  const home = nav.tab.place === "home";
   const block = blockIn(nav.tab.place);
   const starting = nav.tab.place === "start";
   const section = nav.unavailable ? undefined : sectionOf(nav.tab.place);
@@ -146,6 +142,9 @@ export default function Station({
   /** The edit in the form. It is gone from the list once it is saved. */
   const [editing, setEditing] = useState<string>();
   const sheet = useRef<HTMLDivElement>(null);
+  /** Where the page of the CRM puts what belongs to the header, and a record beside it. */
+  const [headEnd, setHeadEnd] = useState<HTMLElement | null>(null);
+  const [side, setSide] = useState<HTMLElement | null>(null);
   const windows = useWindows(sheet);
   const { menu, windowName, visible, open, hide, openedBy, finalFocus } = windows;
   /** The section whose pages the menu of a phone also has. */
@@ -158,7 +157,11 @@ export default function Station({
   const pick: typeof nav.go = (place, separate) => {
     hide();
     // The menu of a phone opens everything in the same tab.
-    return nav.go(place, separate && !(visible && windowName === "menu"));
+    const apart = separate && !(visible && windowName === "menu");
+    const record = recordIn(place);
+    // A record opens over the page with all of its kind, the way they like it there.
+    if (record) return nav.open(place, { over: recordKinds[record.kind].page, separate: !!apart });
+    return nav.go(place, apart);
   };
   function search() {
     openedBy(document.activeElement);
@@ -176,7 +179,9 @@ export default function Station({
     if (reviewed?.state === "refused") list.discard(reviewed.id);
     renaming.leave();
   }
-  function settings(next: SettingsPage = "You", control = document.activeElement) {
+  /** What they are in decides which page of the settings opens first. */
+  const own: SettingsPage = section?.section === crm ? "CRM" : "You";
+  function settings(next: SettingsPage = own, control = document.activeElement) {
     openedBy(control);
     setSettingsPage(next);
     open("settings");
@@ -268,7 +273,7 @@ export default function Station({
   const rail = {
     nav,
     pick,
-    settings: (from: Element | null) => settings("You", from),
+    settings: (from: Element | null) => settings(own, from),
     list,
     arrange,
     add: () => add(),
@@ -278,8 +283,31 @@ export default function Station({
       <AccountMenu {...{ person, switcher, theme, pick, logOut, addresses }} shown={setInMenu} />
     ),
   };
+  function trash() {
+    openedBy(document.activeElement);
+    open("trash");
+  }
+  const crmHead = (
+    <>
+      <CrmMenu
+        title={crm.title}
+        openTab={() => nav.go(crm.pages[0], true)}
+        trash={trash}
+        settings={() => settings("CRM")}
+      />
+      <NewInCrm picked={hide} />
+    </>
+  );
   const pagesOf = (of: Section) => (
-    <PageList {...{ nav, pick }} section={of}>
+    <PageList
+      {...{ nav, pick }}
+      section={of}
+      head={of === crm && crmHead}
+      countOf={(place) => {
+        const kind = viewOf(place);
+        return kind !== "changes" && list.records && <CountOf records={list.records} kind={kind} />;
+      }}
+    >
       {of === help && manages && !offered && <ShowStart show={() => pick("start")} />}
     </PageList>
   );
@@ -295,220 +323,200 @@ export default function Station({
   const updating = useUpdating(client);
   const stale = !updating && (unchecked || list.outdated || (list.failed && !!list.blocks));
   return (
-    // Windows lie over everything in here, whatever layer it has.
-    <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
-      <TitleBar {...{ nav, search, addresses, manageAddress }} blocks={list.blocks} />
-      {current.role === "owner" && !nav.start && !starting && (
-        <FirstOffer {...{ people, list, nav }} />
-      )}
-      {/* Said from here, because the menu that did it may be gone. One that is still open
+    <CrmAround {...{ people, nav }} records={list.records}>
+      {/* Windows lie over everything in here, whatever layer it has. */}
+      <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
+        <TitleBar {...{ nav, search, addresses, manageAddress }} blocks={list.blocks} />
+        {current.role === "owner" && !nav.start && !starting && (
+          <FirstOffer {...{ people, list, nav }} />
+        )}
+        {/* Said from here, because the menu that did it may be gone. One that is still open
           hides everything from a screen reader except what has this attribute. */}
-      <p role="status" aria-live="polite" className="sr-only">
-        {said}
-      </p>
-      <div className="flex min-h-0 flex-1" onFocus={onFocus}>
-        <div className="hidden sm:flex">
-          <Rail {...rail} />
-        </div>
-        <div
-          id="sheet"
-          ref={sheet}
-          tabIndex={-1}
-          role="tabpanel"
-          aria-labelledby={"tab-" + nav.active}
-          className="flex min-w-0 flex-1 overflow-hidden bg-panel outline-none sm:surface-panel sm:mr-(--inset) sm:mb-(--inset) sm:rounded-panel"
-        >
-          {section && (
-            <div className="hidden sm:flex">
-              <div className="flex w-(--list-w) border-r border-hair" style={{ width: nav.width }}>
-                {pagesOf(section.section)}
-              </div>
-              <ResizeHandle nav={nav} />
-            </div>
-          )}
-          <div className="flex min-w-0 flex-1 flex-col">
-            <TopBar
-              {...{ nav, switcher, menu, search }}
-              blocks={list.blocks}
-              missing={missing}
-              openMenu={() => {
-                setListed(section?.section);
-                open("menu");
-              }}
-              openTabs={() => {
-                openedBy(document.activeElement);
-                open("tabs");
-              }}
-            />
-            <LogOutNotice {...{ logOut, inMenu }} />
-            {stale && (
-              <StaleNotice
-                outdated={list.outdated}
-                retry={() => {
-                  list.refresh();
-                  recheck();
-                }}
-              />
-            )}
-            <OwnerNotice {...{ nav, workspace: current }} leave={() => sheet.current?.focus()} />
-            {missing ? (
-              <Centred role="alert">
-                <h2 className="type-title text-lg">Page unavailable</h2>
-                <Button variant="outline" className="max-sm:h-11" onClick={() => pick("home")}>
-                  Go Home
-                </Button>
-              </Centred>
-            ) : block ? (
-              <BlockPage
-                key={block}
-                id={block}
-                list={list}
-                home={() => pick("home")}
-                back={() => arrange.back(block)}
-                edit={change("edit", block)}
-                share={change("share", block)}
-                remove={change("remove", block)}
-              />
-            ) : home ? (
-              <HomePage
-                {...{ person, search, list, pick, arrived }}
-                add={rail.add}
-                name={current.name}
-                recent={nav.recent}
-                names={nav.names}
-              />
-            ) : starting ? (
-              <StartPage
-                {...{ people, list, addresses, manageAddress }}
-                add={() => add("apps")}
-                invite={() => {
-                  openedBy(document.activeElement);
-                  open("invite");
-                }}
-                end={(how) => {
-                  openedBy(document.activeElement);
-                  open(how);
-                }}
-              />
-            ) : section?.section === crm ? (
-              <CrmPage {...{ people, nav, trails, views }} records={list.records} />
-            ) : (
-              <HelpPage shortcuts={nav.tab.place === "shortcuts"} role={current.role} />
-            )}
+        <p role="status" aria-live="polite" className="sr-only">
+          {said}
+        </p>
+        <div className="flex min-h-0 flex-1" onFocus={onFocus}>
+          <div className="hidden sm:flex">
+            <Rail {...rail} />
           </div>
-        </div>
-        <UnsavedEdits {...{ list, review, reviewed }} workspace={current}>
-          {!inDrawer && takenOff}
-          {switcher.canCreate && !visible && (
-            <VersionNotice
-              {...people}
-              open={() => settings("Snowblocks instance")}
-              leave={() => sheet.current?.focus()}
-            />
-          )}
-        </UnsavedEdits>
-      </div>
-      <Dialog.Root
-        open={visible && !asking}
-        // A stray click must not throw away what someone typed.
-        disablePointerDismissal={form}
-        onOpenChange={(value) => {
-          if (!value && !sending) close();
-        }}
-      >
-        <Dialog.Portal>
-          <Scrim className={cn(windowName === "menu" && "backdrop-blur-xs")} />
-          {windowName === "menu" ? (
-            <PhoneMenu
-              rail={rail}
-              here={section?.section}
-              listed={listed}
-              list={setListed}
-              pages={listed && pagesOf(listed)}
-              notice={takenOff}
-              finalFocus={() => menu.current ?? sheet.current}
-            />
-          ) : windowName === "tabs" ? (
-            <PhoneTabs {...{ nav, close, finalFocus }} blocks={list.blocks} />
-          ) : windowName === "add" || windowName === "apps" ? (
-            <AddApps
-              {...{ list, close, finalFocus }}
-              title={windowName === "apps" ? startApps : addTitle(current.role)}
-              workspace={current}
-              pending={sending}
-              setPending={setSending}
-            />
-          ) : windowName === "invite" ? (
-            <Invite {...{ people, close, finalFocus }} setPending={setSending} />
-          ) : windowName === "edit" && target ? (
-            <EditBlock
-              {...{ list, close, finalFocus }}
-              opened={target}
-              workspace={current}
-              editing={editing}
-              setEditing={setEditing}
-            />
-          ) : windowName === "folder" && folder ? (
-            <FolderSettings key={folderId} {...{ folder, close, finalFocus }} act={arrange.act} />
-          ) : windowName === "settings" || (asking && windows.fromSettings) ? (
-            // Settings are still closing while a question takes their place.
-            <SettingsWindow
-              page={settingsPage}
-              setPage={setSettingsPage}
-              initialFocus={windows.settingsFocus}
-              {...{
-                person,
-                sessions,
-                instance,
-                theme,
-                look,
-                switcher,
-              }}
-              finalFocus={asking ? false : finalFocus}
-              agents={<AgentSettings {...{ client, actor, signedOut }} />}
-              team={team(current)}
-              crm={<CrmSettings {...people} />}
-              details={
-                <WorkspaceDetails
-                  {...{ client, actor, signedOut, list, renaming }}
-                  workspace={current}
+          <div
+            id="sheet"
+            ref={sheet}
+            tabIndex={-1}
+            role="tabpanel"
+            aria-labelledby={"tab-" + nav.active}
+            className="flex min-w-0 flex-1 overflow-hidden bg-panel outline-none sm:surface-panel sm:mr-(--inset) sm:mb-(--inset) sm:rounded-panel"
+          >
+            {section && (
+              <div className="hidden sm:flex">
+                <div
+                  className="flex w-(--list-w) border-r border-hair"
+                  style={{ width: nav.width }}
+                >
+                  {pagesOf(section.section)}
+                </div>
+                <ResizeHandle nav={nav} />
+              </div>
+            )}
+            <div className="@container/body relative flex min-w-0 flex-1">
+              <div className="flex min-w-0 flex-1 flex-col">
+                <TopBar
+                  {...{ nav, switcher, menu, search }}
+                  end={setHeadEnd}
+                  blocks={list.blocks}
+                  missing={missing}
+                  openMenu={() => {
+                    setListed(section?.section);
+                    open("menu");
+                  }}
+                  openTabs={() => {
+                    openedBy(document.activeElement);
+                    open("tabs");
+                  }}
                 />
-              }
-              blocks={
-                manages && (
-                  <BlockSettings {...{ list, change }} workspace={current} add={rail.add} />
-                )
-              }
-            />
-          ) : (
-            <SearchWindow
-              {...{ list, switcher, settings, pick, finalFocus }}
-              add={rail.add}
-              recent={nav.recent}
-              searchContacts={(search, newTab) => {
-                const tab = pick(recordKinds.contact.page, newTab);
-                views.ask(tab, "contact", { where: [], search });
-              }}
-            />
-          )}
-        </Dialog.Portal>
-      </Dialog.Root>
-      <Questions
-        {...{ asking, list, close, finalFocus }}
-        workspace={current}
-        target={live ?? target}
-        pending={sending}
-        setPending={setSending}
-        end={() => {
-          nav.note({ start: "over" });
-          pick("home");
-        }}
-        reset={() => {
-          arrange.act({ reset: true });
-          close();
-        }}
-        removed={(id) => leave.current?.(id)}
-      />
-    </main>
+                <LogOutNotice {...{ logOut, inMenu }} />
+                {stale && (
+                  <StaleNotice
+                    outdated={list.outdated}
+                    retry={() => {
+                      list.refresh();
+                      recheck();
+                    }}
+                  />
+                )}
+                <OwnerNotice
+                  {...{ nav, workspace: current }}
+                  leave={() => sheet.current?.focus()}
+                />
+                <OpenPage
+                  {...{ nav, people, person, switcher, list, pick, arrange, addresses }}
+                  {...{ manageAddress, search, arrived, views, headEnd, side, trash, add }}
+                  isMissing={missing}
+                  isCovered={visible}
+                  show={(window) => {
+                    openedBy(document.activeElement);
+                    open(window);
+                  }}
+                />
+              </div>
+              <div ref={setSide} className="contents" />
+            </div>
+          </div>
+          <UnsavedEdits {...{ list, review, reviewed }} workspace={current}>
+            {!inDrawer && takenOff}
+            {switcher.canCreate && !visible && (
+              <VersionNotice
+                {...people}
+                open={() => settings("Snowblocks instance")}
+                leave={() => sheet.current?.focus()}
+              />
+            )}
+          </UnsavedEdits>
+        </div>
+        <Dialog.Root
+          open={visible && !asking}
+          // A stray click must not throw away what someone typed.
+          disablePointerDismissal={form}
+          onOpenChange={(value) => {
+            if (!value && !sending) close();
+          }}
+        >
+          <Dialog.Portal>
+            <Scrim className={cn(windowName === "menu" && "backdrop-blur-xs")} />
+            {windowName === "menu" ? (
+              <PhoneMenu
+                rail={rail}
+                here={section?.section}
+                listed={listed}
+                list={setListed}
+                pages={listed && pagesOf(listed)}
+                notice={takenOff}
+                finalFocus={() => menu.current ?? sheet.current}
+              />
+            ) : windowName === "tabs" ? (
+              <PhoneTabs {...{ nav, close, finalFocus }} blocks={list.blocks} />
+            ) : windowName === "add" || windowName === "apps" ? (
+              <AddApps
+                {...{ list, close, finalFocus }}
+                title={windowName === "apps" ? startApps : addTitle(current.role)}
+                workspace={current}
+                pending={sending}
+                setPending={setSending}
+              />
+            ) : windowName === "invite" ? (
+              <Invite {...{ people, close, finalFocus }} setPending={setSending} />
+            ) : windowName === "edit" && target ? (
+              <EditBlock
+                {...{ list, close, finalFocus }}
+                opened={target}
+                workspace={current}
+                editing={editing}
+                setEditing={setEditing}
+              />
+            ) : windowName === "folder" && folder ? (
+              <FolderSettings key={folderId} {...{ folder, close, finalFocus }} act={arrange.act} />
+            ) : windowName === "trash" && list.records ? (
+              <TrashWindow {...{ close, finalFocus }} />
+            ) : windowName === "settings" || (asking && windows.fromSettings) ? (
+              // Settings are still closing while a question takes their place.
+              <SettingsWindow
+                page={settingsPage}
+                setPage={setSettingsPage}
+                initialFocus={windows.settingsFocus}
+                {...{
+                  person,
+                  sessions,
+                  instance,
+                  theme,
+                  look,
+                  switcher,
+                }}
+                finalFocus={asking ? false : finalFocus}
+                agents={<AgentSettings {...{ client, actor, signedOut }} />}
+                team={team(current)}
+                crm={list.records && <CrmSettings {...{ people, trash }} />}
+                details={
+                  <WorkspaceDetails
+                    {...{ client, actor, signedOut, list, renaming }}
+                    workspace={current}
+                  />
+                }
+                blocks={
+                  manages && (
+                    <BlockSettings {...{ list, change }} workspace={current} add={rail.add} />
+                  )
+                }
+              />
+            ) : (
+              <SearchWindow
+                {...{ list, switcher, settings, pick, finalFocus }}
+                add={rail.add}
+                recent={nav.recent}
+                searchContacts={(search, newTab) => {
+                  const tab = pick(recordKinds.contact.page, newTab);
+                  views.ask(tab, "contact", { filters: [], search, only: true });
+                }}
+              />
+            )}
+          </Dialog.Portal>
+        </Dialog.Root>
+        <Questions
+          {...{ asking, list, close, finalFocus }}
+          workspace={current}
+          target={live ?? target}
+          pending={sending}
+          setPending={setSending}
+          end={() => {
+            nav.note({ start: "over" });
+            pick("home");
+          }}
+          reset={() => {
+            arrange.act({ reset: true });
+            close();
+          }}
+          removed={(id) => leave.current?.(id)}
+        />
+      </main>
+    </CrmAround>
   );
 }

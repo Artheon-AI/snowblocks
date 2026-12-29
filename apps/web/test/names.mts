@@ -145,13 +145,13 @@ export async function browserNames(database: Postgres, browser: Browser) {
   assert.equal(await cam.page.getByRole("button", { name: /picture/ }).count(), 0);
 
   // Nor the time zone and the currency, and a page that shows them has the new ones at once.
-  await cam.says("Euro (EUR)");
+  await cam.says("UTC");
   const from = { time_zone: "UTC", currency: "EUR" };
   const to = { time_zone: "Europe/Prague", currency: "CZK" };
   await expect(await north.send("settings", { workspace: north.context, from, to }), 204);
-  await cam.says("Czech Koruna (CZK)");
   await cam.says("Europe/Prague");
   await cam.page.getByRole("button", { name: "CRM", exact: true }).tap();
+  await cam.says("Czech Koruna");
   await cam.page.getByText("On", { exact: true }).waitFor();
   const off = { workspace: north.context, creates_companies: false };
   await expect(await north.send("crm/settings/change", off), 204);

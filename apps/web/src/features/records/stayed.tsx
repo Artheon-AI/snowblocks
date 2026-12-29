@@ -1,9 +1,8 @@
 import { textOf, titleOf } from "@/sync/records/columns";
 import type { Stayed, Undone } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
-import { small } from "./changes";
+import { oneOf, small } from "./changes";
 import { Named, Said } from "./sentence";
-import { oneOf } from "./several";
 import { useSource } from "./source";
 
 /** Something that an undo left as it was: what is there, what the undo wanted, and why. */

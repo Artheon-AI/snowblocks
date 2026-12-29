@@ -180,10 +180,17 @@ pub fn follow(url: &Url, open: impl FnOnce(&str) -> std::io::Result<()>) -> bool
     if is_allowed_webview_navigation(url) {
         return true;
     }
-    if !is_external_page(url) || open(url.as_str()).is_err() {
-        tracing::warn!("Blocked a link that cannot open in the system browser");
+    if !leaves(url) || open(url.as_str()).is_err() {
+        tracing::warn!("Blocked a link that cannot open outside of the app");
     }
     false
+}
+
+/// Whether somebody can follow this link out of the app: to a web page, or to an email address or a
+/// phone number, which the system gives to the app that writes or calls.
+#[must_use]
+pub fn leaves(url: &Url) -> bool {
+    is_external_page(url) || matches!(url.scheme(), "mailto" | "tel")
 }
 
 /// A link that opens a new window goes to the system browser. Only web pages

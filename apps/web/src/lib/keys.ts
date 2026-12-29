@@ -7,3 +7,17 @@ export const modifier = () => (/^(Mac|iP)/.test(navigator.platform) ? "⌘" : "C
  * and the page around them goes on.
  */
 export const left = '[inert]:not([role="tabpanel"], #sheet [inert], [data-limited])';
+
+/**
+ * What takes the keyboard for itself. A message does not. A record that is open in a window has
+ * keys of its own.
+ */
+const windowsOver = (isInPeek: boolean) =>
+  `${left}, [role="menu"], [role="dialog"]:not([aria-modal="false"])${isInPeek ? ":not([data-peek])" : ""}`;
+/** Whether a window is open that a key could be for. */
+export const hasWindow = (isInPeek = false) => !!document.querySelector(windowsOver(isInPeek));
+/** Whether a key belongs to what somebody types in, or to a window that is open. */
+export const isElsewhere = ({ target }: Event, isInPeek = false) =>
+  hasWindow(isInPeek) ||
+  (target instanceof HTMLElement &&
+    !!target.closest("input:not([type=checkbox]), textarea, [contenteditable], [role=listbox]"));

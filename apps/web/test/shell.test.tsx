@@ -866,12 +866,12 @@ it("shows everyone the settings and the members, and only the Owner and Admins c
     const user = open();
     const settings = await inSettings(user, "Workspace");
     await settings.findByText("bo@example.test");
-    settings.getByText("Euro (EUR)");
     const zone = settings.queryByRole("combobox", { name: "Time zone" });
     expect(!!zone, who).toBe(manages);
     expect(!!settings.queryByRole("heading", { name: "Invitations" }), who).toBe(manages);
     await user.click(settings.getByRole("button", { name: "CRM" }));
     await settings.findByText("Create the company of a new contact");
+    settings.getByText("Euro (EUR)");
     await waitFor(() =>
       expect(!!settings.queryByRole("switch", { checked: true }), who).toBe(manages),
     );

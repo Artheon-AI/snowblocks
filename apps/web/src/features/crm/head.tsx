@@ -1,89 +1,158 @@
 import { Menu } from "@base-ui/react/menu";
-import { Link, MoreHorizontal, SquareArrowOutUpRight, Trash2 } from "lucide-react";
-import type { ReactNode } from "react";
+import { Bot, Copy, MoreHorizontal, Trash2 } from "lucide-react";
 
-import { useCopy } from "@/components/copy";
 import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
+import { buttonVariants } from "@/components/ui/button";
+import { useCopied } from "@/features/records/messages";
+import { OpenItems } from "@/features/records/open-items";
 import { Place } from "@/features/records/place";
 import { RecordLink } from "@/features/records/record-link";
 import { RecordMark } from "@/features/records/record-mark";
 import { useShown, useSource } from "@/features/records/source";
 import { useInstanceOrigin } from "@/lib/desktop";
 import { recordPlace, type RecordKind } from "@/lib/place";
+import { cn } from "@/lib/utils";
 import { cellOf } from "@/sync/records/columns";
 import { useCell, useOf } from "@/sync/records/use-records";
-import { recordKinds } from "./kinds";
 
-/** Who or what the page is about. */
-export function Head({ kind, id, stepper }: { kind: RecordKind; id: string; stepper: ReactNode }) {
-  const { records, canEdit, open } = useSource();
+type About = {
+  kind: RecordKind;
+  id: string;
+  /** Where the record is open. */
+  under: "page" | "peek";
+  /** Closes the peek, or leads to all of its kind. */
+  leave: () => void;
+};
+
+/** Who or what the record is about, and what can be done with all of it. */
+export function Head({
+  wide,
+  ...about
+}: About & {
+  /** Across the whole page, with the buttons at its end. */
+  wide: boolean;
+}) {
+  const { kind, id } = about;
+  const { records, canEdit } = useSource();
   const name = useOf(records, id, () => records.called(id));
-  const page = `${useInstanceOrigin()}${window.location.pathname}?page=${recordPlace(kind, id)}`;
-  const { said, copy } = useCopy(page);
+  const buttons = (
+    <div className="flex shrink-0 items-center gap-1.5">
+      <More {...about} />
+    </div>
+  );
   return (
-    <div className="flex min-w-0 items-start gap-3">
-      <RecordMark {...{ kind, name }} className="size-10 text-base max-sm:size-11" />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <h2 className="-ml-2 text-lg leading-snug font-semibold sm:text-xl">
-          <Place key={id} at={{ kind, id, column: "name" }} label="name" empty="No name" />
-        </h2>
-        <p className="text-pretty wrap-anywhere text-text-2">
+    <div className="flex min-w-0 flex-col gap-(--space-3)">
+      <div className="flex items-start gap-3">
+        <RecordMark
+          {...{ kind, name }}
+          className={cn("size-(--mark-lg) text-base", kind === "company" && "rounded-xl")}
+        />
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 self-center">
+          <h2 className={cn("type-title", wide ? "text-xl" : "text-lg")}>
+            <Place
+              at={{ kind, id, column: "name" }}
+              label="name"
+              look="title"
+              empty={name ?? "No name"}
+            />
+          </h2>
           {kind === "contact" ? <WhatTheyDo id={id} /> : <Domain id={id} />}
-        </p>
+        </div>
+        {/* In a narrow place the buttons that write to somebody need a line below the name. */}
+        {buttons}
       </div>
-      <div className="flex shrink-0 items-center gap-1">
-        {stepper}
-        <span role="status" className="text-xs text-text-2 empty:hidden">
-          {said}
-        </span>
-        <Menu.Root>
-          <Menu.Trigger
-            aria-label={`More for this ${recordKinds[kind].one.toLowerCase()}`}
-            className="grid size-(--ctl-sm) place-items-center rounded-md text-icon hover:bg-(--wash-on) hover:text-foreground max-sm:size-11"
-          >
-            <MoreHorizontal aria-hidden className="size-4" />
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-50">
-              <Menu.Popup className={menuSurface}>
-                <MenuItem onClick={copy}>
-                  <Link aria-hidden /> Copy link
-                </MenuItem>
-                <MenuItem onClick={() => open(kind, id, { separate: true })}>
-                  <SquareArrowOutUpRight aria-hidden /> Open in new tab
-                </MenuItem>
-                {canEdit && (
-                  <>
-                    <MenuRule />
-                    <MenuItem onClick={() => records.delete({ kind, id })}>
-                      <Trash2 aria-hidden /> Delete
-                    </MenuItem>
-                  </>
-                )}
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
-      </div>
+      {kind === "company" && <Description id={id} canEdit={canEdit} />}
     </div>
   );
 }
 
-/** Such as "Adviser at Berg", where Berg leads to its page. */
+/** What the company does, in a sentence or two. */
+function Description({ id, canEdit }: { id: string; canEdit: boolean }) {
+  const { records } = useSource();
+  const at = { kind: "company", id, column: "description" };
+  const { text, state } = useCell(records, at);
+  if (!text && !state && !canEdit) return null;
+  return (
+    <div className="max-w-prose text-pretty text-text-2">
+      <Place
+        {...{ at }}
+        label="description"
+        look="about"
+        empty="Add a description"
+        hint="What they do"
+      />
+    </div>
+  );
+}
+
+/** Such as "Adviser at Berg", where Berg opens the company. */
 function WhatTheyDo({ id }: { id: string }) {
   const { records } = useSource();
   const at = { kind: "contact", id, column: "companies" };
   const company = useShown(records.column(at)!.is, useCell(records, at).text);
   const title = useCell(records, { ...at, column: cellOf.title("companies") }).text;
-  if (!company) return "Contact";
+  if (!company) return null;
   return (
-    <>
+    <p className="text-pretty wrap-anywhere text-text-2">
       {title && `${title} at `}
-      <RecordLink kind="company" id={company} />
-    </>
+      <RecordLink kind="company" id={company} className="text-foreground" />
+    </p>
   );
 }
 function Domain({ id }: { id: string }) {
   const { records } = useSource();
-  return useCell(records, { kind: "company", id, column: "domains" }).text || "Company";
+  const { text } = useCell(records, { kind: "company", id, column: "domains" });
+  return <p className="truncate text-text-2">{text || "Company"}</p>;
+}
+
+function More({ kind, id, under, leave }: About) {
+  const { records, canEdit } = useSource();
+  const copied = useCopied();
+  const page = `${useInstanceOrigin()}${window.location.pathname}?page=${recordPlace(kind, id)}`;
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        aria-label="More"
+        className={buttonVariants({ variant: "tool", size: "icon-sm" })}
+      >
+        <MoreHorizontal aria-hidden />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-50">
+          <Menu.Popup className={cn(menuSurface, "w-52 outline-none")}>
+            <OpenItems {...{ kind, id }} isOpenAs={under} />
+            <MenuRule />
+            <MenuItem onClick={() => copied(page, "Link copied")}>
+              <Copy aria-hidden /> Copy link
+            </MenuItem>
+            <MenuItem
+              onClick={() =>
+                // The tools of an agent and the command line find a record by this.
+                copied(
+                  `Snowblocks ${kind} ${records.called(id) ?? ""}, ID ${id}`,
+                  "Reference copied",
+                )
+              }
+            >
+              <Bot aria-hidden /> Copy for your agent
+            </MenuItem>
+            {canEdit && (
+              <>
+                <MenuRule />
+                <MenuItem
+                  tone="danger"
+                  onClick={() => {
+                    records.delete({ kind, id });
+                    leave();
+                  }}
+                >
+                  <Trash2 aria-hidden /> Delete
+                </MenuItem>
+              </>
+            )}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
 }

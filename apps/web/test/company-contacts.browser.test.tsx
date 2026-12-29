@@ -1,16 +1,15 @@
-import { createClientWith } from "@snowblocks/api-client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ComponentProps } from "react";
+import { useState } from "react";
 import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
 import { kinds } from "@/features/crm/kinds";
 import { RecordPage } from "@/features/crm/record-page";
-import { RecordsProvider, type Opening } from "@/features/records/source";
+import { recordPlace } from "@/lib/place";
 import { createRecords } from "@/sync/records/records";
 import type { Field, Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
+import { InCrm, type Opened } from "./in-crm";
 
 const about = (field: string, name: string) => ({
   ...{ field, name, needed: false, made: false },
@@ -28,6 +27,8 @@ const fields: Record<string, Field[]> = {
   company: [
     { ...about("name", "Name"), ...line },
     { ...about("domains", "Domains"), type: "domain", most: 20 },
+    { ...about("main_domain", "Main domain"), type: "main", of: "domains" },
+    { ...about("description", "Description"), ...line, lines: true },
   ],
 };
 type Contact = RecordData & { companies: { id: string; job_title?: string }[] };
@@ -50,11 +51,7 @@ const few = [
 /** The page of a company with these contacts. */
 async function open(
   contacts: Contact[],
-  {
-    trail,
-    canEdit = true,
-    answers = true,
-  }: { trail?: Query; canEdit?: boolean; answers?: boolean } = {},
+  { canEdit = true, answers = true }: { canEdit?: boolean; answers?: boolean } = {},
 ) {
   const companies = ["berg", "lind"].map((id) => ({ kind: "company", id, version: 1, name: id }));
   const now = { answers, contacts };
@@ -70,6 +67,7 @@ async function open(
         const answer = { ...point, count: all.length, records: all.slice(0, 50), next };
         return Promise.resolve(now.answers ? answer : undefined);
       },
+      hits: () => Promise.resolve(undefined),
       ids: (_, from) =>
         Promise.resolve({
           ...point,
@@ -91,54 +89,31 @@ async function open(
     { restored: () => {}, unsaved: () => {} },
   );
   records.show(["berg"]);
-  const people = {
-    client: createClientWith("https://north.example.test", () =>
-      Promise.resolve(Response.json([])),
-    ),
-    ...{ actor: { instance_id: "one", account_id: "nora" }, workspace: {} },
-    ...{ signedOut: () => {}, recheck: () => {} },
-  } as unknown as ComponentProps<typeof RecordsProvider>["people"];
-  const opened: [string, Opening | undefined][] = [];
-  let hears: ((id: string) => void) | undefined;
+  const opened: Opened[] = [];
+  function Page() {
+    const [part, setPart] = useState<string>();
+    return (
+      <div className="flex h-150 w-full flex-col">
+        <RecordPage
+          {...{ kind: "company", id: "berg", part, setPart }}
+          {...{ under: "page", isCovered: false, leave: () => {} }}
+        />
+      </div>
+    );
+  }
   await render(
-    <QueryClientProvider client={new QueryClient()}>
-      <RecordsProvider
-        {...{ people, records, canEdit }}
-        open={(_, id, how) => void opened.push([id, how])}
-      >
-        <div className="flex h-150 w-250 flex-col">
-          <RecordPage
-            erased={() => {}}
-            {...{ kind: "company", id: "berg", trail }}
-            add={
-              canEdit
-                ? (company, added) => {
-                    expect(company).toBe("berg");
-                    hears = added;
-                  }
-                : undefined
-            }
-          />
-        </div>
-      </RecordsProvider>
-    </QueryClientProvider>,
+    <InCrm {...{ records, canEdit, opened }} place={recordPlace("company", "berg")}>
+      <Page />
+    </InCrm>,
   );
-  return {
-    ...{ now, asked, opened },
-    /** The window saved this one, and the list hears of it later. */
-    saves(one: Contact) {
-      now.contacts = [...now.contacts, one];
-      hears!(one.id);
-    },
-  };
+  return { now, asked, opened };
 }
 const tab = (name: string) => page.getByRole("tab", { name: new RegExp(`^${name}`) });
 const lines = () => [...document.querySelectorAll("li")].map((one) => one.innerText.split("\n"));
 
 it("shows everybody who works at a company with their job title there", async () => {
   await page.viewport(1200, 700);
-  // They came here from a contact of the whole list, which this page needs no more.
-  const p = await open(few, { trail: { kind: "contact" } });
+  const p = await open(few);
   // What happened comes first.
   await expect.element(tab("Activity")).toHaveAttribute("aria-selected", "true");
   await expect.element(tab("Contacts")).toHaveTextContent("Contacts4");
@@ -152,37 +127,17 @@ it("shows everybody who works at a company with their job title there", async ()
   const query = { kind: "contact", where: [{ field: "companies", is: "is", value: "berg" }] };
   expect(p.asked).toEqual([query]);
   await page.getByRole("link", { name: /Bo Ek/ }).click();
-  expect(p.opened).toEqual([["bo", { from: query, separate: false }]]);
+  expect(p.opened).toEqual([{ place: "record-contact-bo" }]);
 });
 
-it("goes on in the contacts when somebody comes back from one of them", async () => {
+it("starts a new contact at this company", async () => {
   await page.viewport(1200, 700);
-  await open(few, {
-    trail: { kind: "contact", where: [{ field: "companies", is: "is", value: "berg" }] },
-  });
-  await expect.element(tab("Contacts")).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => lines().length).toBe(4);
-});
-
-it("keeps a new contact first until somebody leaves the tab", async () => {
-  await page.viewport(1200, 700);
-  const p = await open(few);
+  await open(few);
   await tab("Contacts").click();
   await expect.poll(() => lines().length).toBe(4);
   await userEvent.keyboard("n");
-  p.saves(contact("zoe", "Zoë Lind"));
-  const names = () => lines().map(([, ...said]) => said.slice(0, -1).join(" "));
-  const old = ["Ada Holm", "Bo Ek", "Cleo Dahl", "Dan Falk"];
-  await expect.poll(names).toEqual(["Zoë Lind New", ...old]);
-  // They chose another company in the window.
-  await page.getByRole("button", { name: "New contact" }).click();
-  p.saves(contact("yan", "Yan", { companies: [{ id: "lind" }] }));
-  await page.getByRole("button", { name: "New contact" }).click();
-  p.saves(contact("xi", "Xi Lund"));
-  await expect.poll(names).toEqual(["Xi Lund New", "Zoë Lind New", ...old]);
-  await tab("Activity").click();
-  await tab("Contacts").click();
-  await expect.poll(names).toEqual(old);
+  await expect.element(page.getByRole("dialog", { name: "New contact" })).toBeVisible();
+  await expect.element(page.getByLabelText("Company")).toHaveTextContent("bberg");
 });
 
 it("draws only the lines in sight of five thousand", async () => {
@@ -208,7 +163,7 @@ it("says that nobody is there, and offers a Viewer nothing", async () => {
   await page.viewport(1200, 700);
   await open([], { canEdit: false });
   await tab("Contacts").click();
-  await expect.element(page.getByText("Nobody here yet")).toBeVisible();
+  await expect.element(page.getByText("No contacts yet")).toBeVisible();
   expect(page.getByRole("button", { name: "New contact" }).query()).toBeNull();
   expect(tab("Contacts").element().textContent).toBe("Contacts");
 });

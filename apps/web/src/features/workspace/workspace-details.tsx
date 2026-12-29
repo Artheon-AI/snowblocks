@@ -18,7 +18,7 @@ import { useWhileShown } from "@/lib/while-shown";
 import { inForm } from "@/sync/edits";
 import { WORKSPACE, type Editable } from "@/sync/types";
 import { accessChanged } from "./queries";
-import { Units } from "./units";
+import { Unit } from "./units";
 
 type Workspace = components["schemas"]["Workspace"];
 
@@ -147,7 +147,7 @@ export function WorkspaceDetails({
             </dd>
           </div>
         )}
-        <Units {...{ client, actor, signedOut, workspace }} />
+        <Unit setting="time_zone" {...{ client, actor, signedOut, workspace }} />
       </dl>
       <Dialog.Root
         open={renaming.open && !!now}

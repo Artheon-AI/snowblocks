@@ -300,7 +300,8 @@ export function createEdits({
     if (!draft) return;
     if (!draft.saw) return void drafts.set(keyOf(at), { ...draft, isLeft: true });
     drafts.delete(keyOf(at));
-    add(cellOf(draft), draft.saw, draft.text.trim());
+    // A name that somebody emptied is there again.
+    if (!columnOf(at).needed || draft.text.trim()) add(cellOf(draft), draft.saw, draft.text.trim());
     changed(at.id);
   }
   /** What they typed in this record before it was read is about this from now on. */
@@ -417,6 +418,10 @@ export function createEdits({
       // Somebody else saved the same. That leaves nothing to choose.
       for (const edit of of(edits, id))
         if (edit.state === "refused" && says(edit)) queue.discard(edit.id);
+      // Only the trash was in the way, and somebody brought the record back.
+      if (store.get(id) && !store.get(id)!.trashed_at)
+        for (const { problem, at, saw, want } of of(edits, id))
+          if (problem === "trashed") add(at, saw, want);
       queue.look();
     },
     /**

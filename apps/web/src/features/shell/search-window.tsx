@@ -34,7 +34,7 @@ import { inText, useDesktop, useInstanceHost } from "@/lib/desktop";
 import { blockPlace, type Place } from "@/lib/place";
 import { addTitle, managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
-import { placeLook } from "./place-look";
+import { CrmIcon, placeLook } from "./place-look";
 import { crm, help, places } from "./places";
 import { scopes, type Scope } from "./settings-window";
 
@@ -81,7 +81,12 @@ export function SearchWindow({
   const input = useRef<HTMLInputElement>(null);
   const options = useRef<HTMLDivElement>(null);
   const { current } = switcher;
-  const command = (title: string, description: string, Icon: LucideIcon, run: () => void) => ({
+  const command = (
+    title: string,
+    description: string,
+    Icon: LucideIcon | typeof CrmIcon,
+    run: () => void,
+  ) => ({
     id: title.replaceAll(" ", "-"),
     title,
     description,
@@ -160,9 +165,9 @@ export function SearchWindow({
         scope === "You"
           ? "Theme, password and active sessions"
           : scope === "Workspace"
-            ? "Name, time zone, currency and your role"
+            ? "Name, time zone and your role"
             : scope === "CRM"
-              ? "What a new contact creates"
+              ? "Currency, and what a new contact creates"
               : switcher.canCreate
                 ? "Address, accounts and new workspaces"
                 : "Address and your account",

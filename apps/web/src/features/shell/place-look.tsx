@@ -1,13 +1,16 @@
 import { History } from "lucide-react";
 import type { ReactNode } from "react";
 
+import crmMark from "@/assets/marks/crm.svg";
+import { Mark } from "@/components/mark";
 import { BlockMark } from "@/features/blocks/block-mark";
 import { recordKinds } from "@/features/crm/kinds";
 import { RecordMark } from "@/features/records/record-mark";
 import type { Names } from "@/features/tabs/use-names";
 import { blockIn, changesIn, recordIn, type Place } from "@/lib/place";
+import { cn } from "@/lib/utils";
 import type { Shown } from "@/sync/edits";
-import { places } from "./places";
+import { crm, places, sectionOf } from "./places";
 
 /** How a place is named in a tab, in the list of tabs and at the top of a phone. */
 export function placeLook(
@@ -22,7 +25,7 @@ export function placeLook(
     const isGone = names.has(place) && name === undefined;
     return {
       title: name ?? (isGone ? `Unavailable ${one.toLowerCase()}` : one),
-      icon: <RecordMark kind={record.kind} name={name} />,
+      icon: <RecordMark kind={record.kind} name={name} className="size-4 text-[9px]" />,
     };
   }
   if (changesIn(place)) return { title: "Changes", icon: <History aria-hidden /> };
@@ -37,4 +40,19 @@ export function placeLook(
     title: blocks ? "Unavailable block" : "Block",
     icon: <span aria-hidden className="size-4 shrink-0 rounded-xs bg-(--wash-press)" />,
   };
+}
+/** The sign of the CRM on its tile, in the size of an icon. */
+export const CrmIcon = ({ className }: { className?: string }) => (
+  <span
+    aria-hidden
+    data-c="blue"
+    className={cn("tile grid size-4 shrink-0 place-items-center rounded-xs", className)}
+  >
+    <Mark src={crmMark} className="size-2.5" />
+  </span>
+);
+/** The same in a tab, where every page of the CRM has its sign. */
+export function tabLook(...[place, blocks, names]: Parameters<typeof placeLook>) {
+  const look = placeLook(place, blocks, names);
+  return sectionOf(place)?.section === crm ? { ...look, icon: <CrmIcon /> } : look;
 }

@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
-    All, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Loaded, Pending, Row, Table,
-    Type, name_of_domain, named, said,
+    All, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Loaded, Pending, Row, Says,
+    Table, Type, name_of_domain, named, said,
 };
 
 const NAME: Field = Field::once("name");
@@ -67,13 +67,29 @@ const FIELDS: &[Description] = &[
     Description::new("website", "Website", Type::Website),
     Description::new(DOMAINS, "Domains", Type::Domain)
         .several(MOST)
-        .elsewhere(DOMAINS_IN),
+        .elsewhere(DOMAINS_IN)
+        .says(Says {
+            joins: &[],
+            sql: "r.search LIKE ? AND (SELECT fold(v.written) FROM identities v
+                WHERE v.workspace_id = r.workspace_id AND v.company_id = r.id AND v.type = 'domain'
+                ORDER BY v.key LIMIT 1) LIKE ?",
+            word: None,
+            ids: None,
+        }),
     Description::choice("industry", "Industry"),
     Description::new("employees", "Employees", Type::Count),
     LOCATION,
     Description::new(EMAILS, "Email addresses", Type::Email)
         .several(MOST)
-        .elsewhere(EMAILS_IN),
+        .elsewhere(EMAILS_IN)
+        .says(Says {
+            joins: &[],
+            sql: "r.search LIKE ? AND (SELECT fold(v.written) FROM identities v
+                WHERE v.workspace_id = r.workspace_id AND v.company_id = r.id AND v.type = 'email'
+                ORDER BY v.key LIMIT 1) LIKE ?",
+            word: None,
+            ids: None,
+        }),
     Description::new("phones", "Phones", Type::Phone)
         .several(MOST)
         .elsewhere(PHONES_IN),
@@ -96,6 +112,7 @@ impl Kind for Companies {
             name: "companies",
             row: "company_row",
             beside: &[],
+            called: None,
         }
     }
 

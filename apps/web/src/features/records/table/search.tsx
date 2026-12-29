@@ -1,78 +1,101 @@
-import { Search, X } from "lucide-react";
+import { ChevronDown, ChevronUp, ListFilter, RotateCw, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import type { Finds } from "./use-finds";
 
 /** So long nobody types before the list is asked for. */
 export const PAUSE = 100;
 
-/** What they typed, once they pause. Nothing at all does not wait. */
-export function usePaused(text: string) {
-  const [late, setLate] = useState(text);
+/** What they typed or chose, once they pause. Something empty does not wait. */
+export function usePaused<T extends string | unknown[]>(now: T): T {
+  const [late, setLate] = useState(now);
   useEffect(() => {
-    const timer = setTimeout(() => setLate(text), text ? PAUSE : 0);
+    const timer = setTimeout(() => setLate(now), now.length ? PAUSE : 0);
     return () => clearTimeout(timer);
-  }, [text]);
-  return text && late;
+  }, [now]);
+  return now.length ? late : now;
 }
 
-/** The search in a table. It opens to a field, and stays one while something is in it. */
+/** "2 of 14", or only how many there are for whoever stands at none of them. */
+function said({ at, count }: Finds) {
+  if (count === undefined) return "";
+  if (!count) return "Nothing";
+  const all = count.toLocaleString("en");
+  return at === undefined ? `${all} found` : `${(at + 1).toLocaleString("en")} of ${all}`;
+}
+
+/**
+ * The search in a table. Closed it is an icon. It goes from one cell that says it to the next, or
+ * shows only the rows that have one.
+ */
 export function SearchField({
   label,
   text,
   search,
-  goOn,
+  only,
+  setOnly,
+  finds,
+  close,
+  toTable,
   opened,
 }: {
   label: string;
   text: string;
   search: (text: string) => void;
-  /** To the first row that was found. */
-  goOn: () => void;
+  only: boolean;
+  /** Missing where the search always leaves out the other rows, as on a phone. */
+  setOnly: ((only: boolean) => void) | undefined;
+  /** Missing while it leaves out the other rows. */
+  finds: Finds | undefined;
+  /** Nobody looks for anything any more. */
+  close: () => void;
+  /** The keyboard goes on in the table. */
+  toTable: () => void;
   /** Each time it is another object, somebody wants to type here. */
   opened: object | undefined;
 }) {
-  const [isOpen, setOpen] = useState(false);
+  const [isOpen, setOpen] = useState(!!text);
   const field = useRef<HTMLInputElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
   const [known, setKnown] = useState(opened);
   if (known !== opened) {
     setKnown(opened);
     setOpen(true);
   }
   useEffect(() => {
-    if (opened) field.current?.select();
+    if (!opened) return;
+    field.current?.focus();
+    field.current?.select();
   }, [opened]);
-  function close() {
+  function leave() {
     setOpen(false);
-    // The field is gone only after this.
-    setTimeout(() => button.current?.focus());
+    close();
   }
   if (!isOpen && !text)
     return (
       <Button
-        ref={button}
-        variant="ghost"
-        size="sm"
-        className="max-sm:size-11 max-sm:px-0"
+        variant="tool"
+        size="icon-sm"
         aria-label={label}
         aria-keyshortcuts="Meta+F Control+F"
+        title={`${label}  ⌘F`}
         onClick={() => {
           // A phone shows its keyboard only for a field that gets it during the tap.
           flushSync(() => setOpen(true));
           field.current?.focus();
         }}
       >
-        <Search aria-hidden /> <span className="max-sm:hidden">{label}</span>
+        <Search aria-hidden />
       </Button>
     );
+  const isAlone = !finds?.count || (finds.count === 1 && finds.at !== undefined);
   return (
-    <div className="relative w-56 max-sm:mr-1 max-sm:min-w-0 max-sm:flex-1">
-      <Search
-        aria-hidden
-        className="pointer-events-none absolute inset-y-0 left-2.5 my-auto size-3.5 text-icon"
-      />
+    <div
+      role="search"
+      className="surface-field flex h-(--ctl-sm) w-72 min-w-0 items-center gap-0.5 rounded-lg pr-0.5 pl-2 max-sm:h-11 max-sm:flex-1"
+    >
+      <Search aria-hidden className="mr-1 size-3.5 shrink-0 text-icon" />
       <input
         ref={field}
         type="text"
@@ -85,35 +108,81 @@ export function SearchField({
         spellCheck={false}
         autoComplete="off"
         onChange={(event) => search(event.target.value)}
-        // It can be there because of its text alone, and stays when that is cleared.
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
+        onBlur={() => !text && setOpen(false)}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
-          if (event.key === "Enter" || event.key === "ArrowDown") goOn();
-          else if (event.key !== "Escape") return;
-          else if (text) search("");
-          else close();
+          if (event.key === "Escape") leave();
+          else if (event.key === "Enter" && finds) finds.step(event.shiftKey ? -1 : 1);
+          else if (event.key === "Enter" || event.key === "ArrowDown") toTable();
+          else return;
           event.preventDefault();
+          event.stopPropagation();
         }}
-        className="surface-field h-(--ctl-sm) w-full rounded-lg pr-8 pl-8 text-xs outline-offset-1 focus-visible:outline-2 max-sm:h-11"
+        className="min-w-0 flex-1 bg-transparent outline-none max-sm:text-base"
       />
-      {text && (
-        <button
-          type="button"
-          aria-label="Clear the search"
-          title="Clear the search"
-          // The keyboard stays in the field.
-          data-no-focus
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            search("");
-            field.current?.focus();
-          }}
-          className="absolute inset-y-0 right-0 grid w-8 cursor-pointer place-items-center rounded-lg text-icon hover:text-foreground max-sm:w-11"
+      {text && finds && (
+        <>
+          <span role="status" className="shrink-0 px-1 text-xs text-text-2 tabular-nums">
+            {finds.failed ? "Could not search" : said(finds)}
+          </span>
+          {finds.failed && (
+            <Button
+              variant="tool"
+              size="icon-xs"
+              aria-label="Retry"
+              title="Retry"
+              onClick={finds.retry}
+            >
+              <RotateCw aria-hidden />
+            </Button>
+          )}
+          <Button
+            variant="tool"
+            size="icon-xs"
+            aria-label="Previous"
+            title="Previous  ⇧↵"
+            disabled={isAlone}
+            focusableWhenDisabled
+            onClick={() => finds.step(-1)}
+          >
+            <ChevronUp aria-hidden />
+          </Button>
+          <Button
+            variant="tool"
+            size="icon-xs"
+            aria-label="Next"
+            title="Next  ↵"
+            disabled={isAlone}
+            focusableWhenDisabled
+            onClick={() => finds.step(1)}
+          >
+            <ChevronDown aria-hidden />
+          </Button>
+        </>
+      )}
+      {text && setOnly && (
+        <Button
+          variant="tool"
+          size="icon-xs"
+          aria-label="Show only these rows"
+          title="Show only these rows"
+          aria-pressed={only}
+          className="aria-pressed:bg-(--wash-press) aria-pressed:[&_svg]:text-foreground"
+          onClick={() => setOnly(!only)}
         >
-          <X aria-hidden className="size-3.5" />
-        </button>
+          <ListFilter aria-hidden />
+        </Button>
+      )}
+      {text && (
+        <Button
+          variant="tool"
+          size="icon-xs"
+          aria-label="Close the search"
+          title="Close the search  Esc"
+          onClick={leave}
+        >
+          <X aria-hidden />
+        </Button>
       )}
     </div>
   );

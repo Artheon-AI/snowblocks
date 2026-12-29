@@ -55,36 +55,37 @@ export async function renameContact(place: Place, id: string, want: string) {
 
 /** What the table of contacts shows, or its lines on a phone, without an address. Runs in the page. */
 export function table() {
-  const rows = Array.from(document.querySelectorAll('[role="grid"] [role="rowgroup"] > *'));
   const place = (row: Element) => Number(row.getAttribute("aria-rowindex"));
-  const placeOf = (line: Element) => Number(line.closest("li")!.getAttribute("aria-posinset"));
+  const placeOf = (line: Element) => Number(line.getAttribute("aria-posinset"));
   /** What a cell says, or what somebody types in it. */
   const says = (cell: Element) =>
     cell.querySelector("input")?.value ?? cell.querySelector(".truncate")?.textContent ?? "";
-  const count = Array.from(document.querySelectorAll('#sheet p[role="status"]'), (p) =>
-    /^([\d,]+) contacts?$/.exec(p.textContent),
-  ).find((found) => found);
-  const lines = Array.from(document.querySelectorAll<HTMLElement>('#sheet a[id^="line-"]'));
+  const lines = Array.from(document.querySelectorAll('#sheet li:has(> [id^="line-"])'));
   if (lines.length)
     return {
-      count: count ? Number(count[1]!.replaceAll(",", "")) : undefined,
+      count: Number(lines[0]!.getAttribute("aria-setsize")),
       rows: lines
         .toSorted((a, b) => placeOf(a) - placeOf(b))
-        .map((line) => ({
-          ...{ id: line.id.slice(5), name: says(line), email: undefined },
-          // Below the name. Without a company their address stands there.
-          company: line.lastElementChild?.children[1]?.textContent ?? "",
-        })),
+        .map((line) => {
+          const press = line.querySelector('[id^="line-"]')!;
+          // Nothing is in it until its record is there.
+          const [name, below] = press.firstElementChild?.children ?? [];
+          return {
+            ...{ id: press.id.slice(5), name: name && says(name) },
+            ...{ email: undefined, company: below?.textContent },
+          };
+        }),
     };
+  const foot = document.querySelector('#sheet [role="grid"] p[role="status"]')?.textContent;
+  const count = /^Count([\d,]+)$/.exec(foot ?? "")?.[1];
   return {
-    count: count ? Number(count[1]!.replaceAll(",", "")) : undefined,
-    rows: rows
+    count: count ? Number(count.replaceAll(",", "")) : undefined,
+    rows: Array.from(document.querySelectorAll<HTMLElement>("#sheet [data-row]"))
       .toSorted((a, b) => place(a) - place(b))
       .map((row) => {
         const cell = (column: string) => row.querySelector(`[id$="-${column}"]`)!;
         return {
-          id: /^cell-(.*)-name$/.exec(cell("name").id)![1]!,
-          name: says(cell("name")),
+          ...{ id: row.dataset.row!, name: says(cell("name")) },
           email: says(cell("main_email")),
           company: says(cell("main_company")),
         };
@@ -98,7 +99,7 @@ export const asTable = ({ count, records, linked }: Contacts, rows: number, isPh
     const company = linked.find((one) => one.id === main_company)?.name ?? "";
     return {
       ...{ id, name: name || main_email || "No name", email: isPhone ? undefined : main_email },
-      company: company || (isPhone ? main_email : ""),
+      company,
     };
   }),
 });
@@ -141,6 +142,39 @@ export function recordCopies(workspace: string, table: string) {
   };
 }
 
+/** The CRM leads to its companies, and its list from there to the contacts. */
+export async function openContacts(page: Page) {
+  const contacts = page
+    .getByRole("navigation", { name: "CRM pages" })
+    .getByRole("button", { name: /^Contacts/ });
+  const crm = page.locator('button[aria-label="CRM"]:visible').first();
+  // On a phone the list is in the menu, which a press on the CRM closes.
+  const menu = page.getByRole("button", { name: "Open navigation" });
+  const isPhone = (page.viewportSize()?.width ?? 0) < 640;
+  const list = async () => {
+    if (isPhone && (await menu.isVisible())) await menu.press("Enter");
+    await crm.waitFor();
+  };
+  await list();
+  if (!(await contacts.isVisible())) {
+    await crm.press("Enter");
+    if (isPhone) await menu.waitFor();
+    await list();
+  }
+  await contacts.press("Enter");
+  const lines = page.locator('#sheet [id^="line-"]');
+  await page.getByRole("grid", { name: "Contacts" }).or(lines.first()).waitFor();
+}
+/** The window with everything that was deleted, from the menu of the page that is open. */
+export async function openTrash(page: Page) {
+  await page.getByRole("button", { name: /^More for (contacts|companies)$/ }).press("Enter");
+  await page.getByRole("menuitem", { name: /^Trash/ }).press("Enter");
+  const window = page.getByRole("dialog", { name: "Trash", exact: true });
+  const nothing = window.getByText("Nothing is in the trash.");
+  await window.getByRole("listitem").or(nothing).first().waitFor();
+  return window;
+}
+
 /** Drives the table of one page, by the ID of a contact. */
 export function driver(page: Page) {
   const button = (name: string | RegExp) =>
@@ -149,19 +183,32 @@ export function driver(page: Page) {
   return {
     cell,
     input: page.locator('[role="grid"] input:not([type="checkbox"])'),
-    async open() {
-      await button("CRM").first().press("Enter");
-      const lines = page.locator('#sheet a[id^="line-"]');
-      await page.getByRole("grid", { name: "Contacts" }).or(lines.first()).waitFor();
-    },
-    /** The link to the page of a contact, in the table or on a phone. */
+    open: () => openContacts(page),
+    /** The table has so many rows. */
+    counts: (count: number) =>
+      page
+        .getByRole("grid")
+        .getByRole("status")
+        .filter({ hasText: new RegExp(`^Count\\s*${count.toLocaleString("en")}$`) })
+        .waitFor(),
+    /** What opens a contact, in the table or on a phone. */
     link: (id: string) =>
       cell(id)
-        .getByRole("link", { name: "Open" })
+        .getByRole("button")
+        .first()
         .or(page.locator(`[id="line-${id}"]`)),
+    /** The window for a new one has a button above the table, and the table has one of its own. */
+    adds: () => button("New contact").first().press("Enter"),
+    /** Another press on a cell that is selected opens it, and one on a name opens the record. */
+    async select(id: string, column = "name") {
+      const isSelected = (await cell(id, column).getAttribute("aria-selected")) === "true";
+      if (isSelected) await page.getByRole("grid").focus();
+      else await cell(id, column).click({ position: { x: 4, y: 4 } });
+    },
     /** Begin to change a cell and type, without leaving it. */
     async type(id: string, text: string, column = "name") {
-      await cell(id, column).dblclick();
+      await this.select(id, column);
+      await page.keyboard.press("F2");
       await cell(id, column).locator("input").fill(text);
     },
     async edit(id: string, text: string, column = "name") {
@@ -204,6 +251,14 @@ async function activityOf(
 ) {
   const list = (c: Person) => c.page.getByRole("list", { name: "Activity" });
   const says = (c: Person) => list(c).getByRole("paragraph").allInnerTexts();
+  /** What happened on one day is one line, which each of them opens. */
+  const look = async () => {
+    for (const c of [dev, cam])
+      await list(c)
+        .getByRole("button", { name: /made \d+ changes/, expanded: false })
+        .first()
+        .press("Enter");
+  };
   /** Wait until both read the same, with this at the top. */
   async function same(newest: string) {
     for (let waited = 0; ; waited += 25) {
@@ -217,6 +272,7 @@ async function activityOf(
     const record = { id: of, edit: [{ field, saw: null, want }], ...(kind && { kind }) };
     await expect(await saveContacts(north, [record]), 200);
   };
+  await look();
   await edit(undefined, id, "location", "Oslo");
   const all = await same("alex set the location to Oslo");
   assert(all.includes("cam made ida@second.example the main email address"), all.join("\n"));
@@ -234,10 +290,11 @@ async function activityOf(
   }));
   await expect(await saveContacts(north, some), 200);
   for (const c of [dev, cam]) await c.page.goto(link("company", berg));
+  await look();
   await edit("company", berg, "location", "Turku");
   await same("alex set the location to Turku");
   await edit(undefined, some[3]!.id, "location", "Bergen");
-  assert.equal((await same("alex set the location to Bergen for Zed 3")).length, 25);
+  assert.equal((await same("alex set the location of Zed 3 to Bergen")).length, 25);
   await dev.button("Show older").press("Enter");
   await list(dev).getByText("added this company").waitFor();
   assert.equal((await says(dev)).length, 33);
@@ -246,12 +303,8 @@ async function activityOf(
   await list(dev).getByText("Boats").waitFor();
   assert.equal((await says(dev)).length, 34);
   await dev.button("More about location").press("Enter");
-  await dev.page.getByRole("menuitem", { name: "History" }).press("Enter");
-  const window = dev.page.getByRole("dialog", { name: "History of location" });
-  await window.getByText("alex set the location to Turku").waitFor();
-  assert.equal(await window.getByRole("paragraph").count(), 1);
+  await dev.says(/^Filled in by alex/);
   await dev.page.keyboard.press("Escape");
-  await window.waitFor({ state: "detached" });
   // Nobody needs them in the table any more.
   await expect(
     await saveContacts(
@@ -276,8 +329,14 @@ async function pageOfARecord(
   const both = [dev, cam];
   const title = (c: typeof dev) => c.page.locator("#sheet h2");
   const link = (kind: string, id: string) => `${address}?page=record-${kind}-${id}`;
-  await dev.cell(id).getByRole("link", { name: "Open" }).press("Enter");
-  await dev.says(/^\d of \d in Contacts$/);
+  await dev.select(id);
+  await dev.page.keyboard.press("Space");
+  const beside = dev.page
+    .getByRole("complementary", { name: "Idalia" })
+    .or(dev.page.locator("[data-peek]"));
+  await beside.getByText(/^\d of \d in Contacts$/).waitFor();
+  await dev.button("Open as a page").press("Enter");
+  await dev.page.getByRole("grid").waitFor({ state: "detached" });
   // The other one has the link.
   await cam.page.goto(link("contact", id));
   const place = async (c: typeof dev, change: string, text: string) => {
@@ -290,12 +349,13 @@ async function pageOfARecord(
   await cam.page.getByRole("tab", { name: "Ida Page" }).waitFor();
   await title(cam).getByText("Ida Page", { exact: true }).waitFor();
   // Several addresses, and another main one.
+  await dev.button("More about email").press("Enter");
   await dev.button("Add another email address").press("Enter");
   await dev.page.keyboard.type("ida@second.example");
   await dev.page.keyboard.press("Enter");
-  await cam.button("More for ida@second.example").press("Enter");
+  await cam.button("More about ida@second.example").press("Enter");
   await cam.page.getByRole("menuitem", { name: "Make it the main one" }).press("Enter");
-  await dev.button("More for ida@falk.example").press("Enter");
+  await dev.button("More about ida@falk.example").press("Enter");
   await dev.page.getByRole("menuitem", { name: "Remove" }).press("Enter");
   await cam.page.getByText("ida@falk.example").waitFor({ state: "detached" });
   const saved = async () => (await contactsOf(north)).records.find((one) => one.id === id);
@@ -330,35 +390,41 @@ async function pageOfARecord(
 async function lookingFor(north: Place, dev: Person, ida: string) {
   const { page } = dev;
   const search = page.getByRole("searchbox", { name: "Search contacts" });
-  const chosen = page.getByRole("group", { name: "Selected rows" });
+  const chosen = page.getByRole("toolbar", { name: "Selected rows" });
   const all = (await contactsOf(north)).count;
-  const only = async (count: number) => dev.says(new RegExp(`^${String(count)} contacts?$`));
-  // Two rows are ticked, and a search clears them.
+  // Two rows are ticked. A search goes to the cells that say it, and leaves them ticked.
   await page.getByRole("grid").press("ArrowDown");
   for (const key of ["x", "ArrowDown", "x"]) await page.keyboard.press(key);
   await chosen.getByText("2 selected").waitFor();
   await page.keyboard.press("ControlOrMeta+f");
   await page.keyboard.type("wen");
-  await only(1);
+  await page
+    .getByRole("search")
+    .getByText(/^1 of \d$/)
+    .waitFor();
+  await dev.counts(all);
+  assert.equal(await chosen.count(), 1);
+  // Once it leaves out the other rows, nobody sees which ones are ticked.
+  await dev.button("Show only these rows").press("Enter");
+  await dev.counts(1);
   assert.equal(await chosen.count(), 0, "Rows that nobody sees are still selected");
-  // Whom somebody adds stands first, also where the search has no place for them.
-  const added = page.getByRole("rowheader").getByText("Quill Hidden");
-  await dev.button("New contact").press("Enter");
-  await page.getByRole("textbox", { name: "Name or email address" }).fill("Quill Hidden");
+  // Whom somebody adds opens at once, also where the search has no place for them.
+  await dev.adds();
+  await page.getByRole("textbox", { name: "Name or email address" }).last().fill("Quill Hidden");
   await page.keyboard.press("Enter");
+  const added = page.getByRole("complementary", { name: "Quill Hidden" });
   await added.waitFor();
-  await only(2);
-  await dev.button("Update rows").press("Enter");
-  await only(1);
+  await page.keyboard.press("Escape");
+  await added.waitFor({ state: "detached" });
+  await dev.counts(1);
   // Another page and back finds the same search.
   await dev.button("Home").press("Enter");
   await dev.open();
   assert.equal(await search.inputValue(), "wen");
-  await only(1);
+  await dev.counts(1);
   await search.press("Escape");
-  await only(all + 1);
+  await dev.counts(all + 1);
   // A condition, and then a search as well.
-  await search.press("Escape");
   await page.keyboard.press("/");
   await page.getByRole("combobox", { name: "Filter by" }).fill("Location");
   await page
@@ -367,17 +433,19 @@ async function lookingFor(north: Place, dev: Person, ida: string) {
     .waitFor();
   await page.keyboard.press("Enter");
   await page.getByRole("textbox", { name: "Location" }).fill("oslo");
-  await page.keyboard.press("Enter");
-  await only(1);
+  await page.keyboard.press("Escape");
+  await dev.counts(1);
   await dev.stand([ida]);
   await page.keyboard.press("ControlOrMeta+f");
   await page.keyboard.type("nobody at all");
-  await dev.says("Nothing matches “nobody at all”");
-  await page.locator("main").getByRole("button", { name: "Clear the search" }).last().click();
-  await only(1);
+  await page.getByRole("search").getByText("Nothing", { exact: true }).waitFor();
+  await dev.button("Show only these rows").press("Enter");
+  await dev.says("Nothing matches “nobody at all”.");
+  await dev.button("Clear the search").press("Enter");
+  await dev.counts(1);
   await page.reload();
   await dev.open();
-  await only(all + 1);
+  await dev.counts(all + 1);
   assert.equal(await page.getByRole("list", { name: "Filters" }).count(), 0);
   // Search everywhere has no contacts, and leads to the table that looks for them: over what the
   // table looks for now, and in a tab of its own.
@@ -393,7 +461,7 @@ async function lookingFor(north: Place, dev: Person, ida: string) {
       .waitFor();
     await everywhere.press(enter);
     await everywhere.waitFor({ state: "detached" });
-    await only(1);
+    await dev.counts(1);
     assert.equal(await search.inputValue(), text);
   }
   const kept = await page.evaluate(() => JSON.stringify(localStorage) + location.href);
@@ -402,15 +470,18 @@ async function lookingFor(north: Place, dev: Person, ida: string) {
   await everywhere.press("Escape");
   await everywhere.waitFor({ state: "detached" });
   await page
-    .getByRole("button", { name: /^Close / })
+    .getByRole("button", { name: /^Close (Contacts|Companies)/ })
     .last()
     .press("Enter");
-  await only(1);
+  await dev.counts(1);
   await search.press("Escape");
-  await only(all + 1);
+  await dev.counts(all + 1);
+  // The search leaves its cell selected, and until they let go of it the count waits.
+  await page.keyboard.press("Escape");
+  await page.getByRole("gridcell", { selected: true }).first().waitFor({ state: "detached" });
   const quill = (await contactsOf(north)).records.find(({ name }) => name === "Quill Hidden")!;
   await expect(await saveContacts(north, [{ id: quill.id, trash: true }]), 200);
-  await only(all);
+  await dev.counts(all);
 }
 
 /** Rows go to the trash and come back as one, and the others stay where they are meanwhile. */
@@ -421,20 +492,19 @@ async function deletingInTheTable(north: Place, { dev, cam }: Record<"dev" | "ca
   await expect(await saveContacts(north, adding), 200);
   const [one, two, three, four, five] = ids as [string, string, string, string, string];
   for (const c of [dev, cam]) await c.stand(ids);
-  const ticked = (c: Person) => c.page.getByRole("group", { name: "Selected rows" });
-  const says = (count: number) => dev.says(new RegExp(`^${String(count)} contacts$`));
+  const ticked = (c: Person) => c.page.getByRole("toolbar", { name: "Selected rows" });
   // Cam wants to do something with two of them.
-  await cam.cell(two).click();
+  await cam.select(two);
   for (const key of ["x", "ArrowDown", "ArrowDown", "ArrowDown", "x"])
     await cam.page.keyboard.press(key);
   await ticked(cam).getByText("2 selected").waitFor();
-  await dev.cell(two).click();
+  await dev.select(two);
   for (const key of ["x", "ArrowDown", "x", "ArrowDown", "x"]) await dev.page.keyboard.press(key);
   await ticked(dev).getByText("3 selected").waitFor();
   await ticked(dev).getByRole("button", { name: "Delete" }).press("Enter");
   await dev.page.getByRole("dialog", { name: "3 contacts are in the trash" }).waitFor();
   await dev.stand([one, five]);
-  await says(before + 2);
+  await dev.counts(before + 2);
   await ticked(dev).waitFor({ state: "detached" });
   // One of those that Cam selected is gone, and nothing else moves for Cam.
   await ticked(cam).getByText("1 selected").waitFor();
@@ -457,7 +527,7 @@ async function deletingInTheTable(north: Place, { dev, cam }: Record<"dev" | "ca
   await dev.page.keyboard.press("ControlOrMeta+z");
   await dev.page.getByRole("dialog", { name: "3 contacts are back" }).waitFor();
   await dev.stand(ids);
-  await says(before + 5);
+  await dev.counts(before + 5);
   assert.deepEqual(await history(), [
     ["save", 3],
     ["save", 3],
@@ -466,7 +536,7 @@ async function deletingInTheTable(north: Place, { dev, cam }: Record<"dev" | "ca
 
   // One of them, from its menu. Taking back a name moves no row either.
   await dev.edit(one, "Zz 0");
-  await dev.cell(four).click();
+  await dev.select(four);
   await dev.page.keyboard.press("Shift+F10");
   await dev.page.getByRole("menuitem", { name: "Delete" }).press("Enter");
   await dev.page.getByRole("dialog", { name: "Aa 3 is in the trash" }).waitFor();
@@ -488,7 +558,7 @@ async function deletingInTheTable(north: Place, { dev, cam }: Record<"dev" | "ca
   // Dev changed something here, so for Dev they stay until then.
   await dev.page.getByRole("grid").press("Escape");
   await dev.button("Update rows").click();
-  for (const c of [dev, cam]) await c.says(new RegExp(`^${String(before)} contacts$`));
+  for (const c of [dev, cam]) await c.counts(before);
 }
 
 /** Somebody is added once, also when the answer is lost, and not when they are there already. */
@@ -500,14 +570,14 @@ async function addingAContact(
   const before = (await contactsOf(north)).count;
   const line = (name: string) => dev.page.getByRole("textbox", { name, exact: true });
   const who = line("Name or email address");
-  await dev.button("New contact").press("Enter");
+  await dev.adds();
   await who.fill("Wen Unlike");
   await dev.button("Add contact").waitFor();
   await who.fill("ida typed");
   await dev.says("Might be the same");
   await dev.button("Add anyway").waitFor();
   await who.fill("aaron@fjord.example");
-  await dev.says("Will create the company Fjord");
+  await dev.says("aaron@fjord.example, Fjord, a new company");
   await line("Job title").fill("Adviser");
   // The instance saves it, and nobody hears.
   const saves: string[] = [];
@@ -520,18 +590,18 @@ async function addingAContact(
   await line("Job title").press("Enter");
   await dev.says("Could not confirm that this was saved. Try again. Nobody is added twice.");
   await dev.button("Try again").press("Enter");
-  await dev.page.getByText("aaron@fjord.example is added").waitFor();
+  await dev.page.getByText("Aaron is added").waitFor();
   assert.equal(saves.length, 2);
   assert.equal(saves[0], saves[1], "It asked for something else than before");
 
-  await dev.button("New contact").press("Enter");
+  await dev.adds();
   await who.fill("AARON@fjord.example");
   await dev.says("Already here");
-  assert(await dev.button("Add contact").isDisabled(), "The same address can be added again");
+  assert.equal(await dev.button("Add contact").count(), 0, "The same address can be added again");
   await who.fill("Abel Lund");
-  await line("Email address").fill("abel@fjord.example");
-  await dev.says("Will be linked to Fjord");
-  await line("Email address").press("Enter");
+  await line("Email").fill("abel@fjord.example");
+  await dev.says("abel@fjord.example, Fjord");
+  await line("Email").press("Enter");
   await dev.page.getByText("Abel Lund is added").waitFor();
   await dev.page.unroute("**/records/save");
   assert.equal((await contactsOf(north)).count, before + 2);
@@ -547,27 +617,22 @@ async function addingAContact(
   assert.equal(aaron?.companies[0]?.job_title, "Adviser");
   assert.equal(abel?.companies[0]?.id, aaron.companies[0]?.id);
 
-  // They stand first until Dev asks for the order of now, and no reload brings them back there.
-  await dev.stand([ids[1]!, ids[0]!]);
-  assert.equal(await dev.page.getByRole("rowheader").getByText("New", { exact: true }).count(), 2);
-  await dev.says(new RegExp(`^${String(before + 2)} contacts$`));
-  await dev.button("Update rows").press("Enter");
+  // They stand where the order puts them, and no reload brings them elsewhere.
+  await dev.counts(before + 2);
   await dev.stand((await contactsOf(north)).records.slice(0, 10).map(({ id }) => id));
-  assert.equal(await dev.page.getByRole("rowheader").getByText("New", { exact: true }).count(), 0);
 
   // Somebody in the trash is named and does not keep their address.
   await expect(await saveContacts(north, [{ id: ids[0]!, trash: true }]), 200);
-  await dev.button("New contact").press("Enter");
+  await dev.adds();
   await who.fill("aaron@fjord.example");
   await dev.says("Is in the trash");
-  await dev.says("A contact without a name has the same email address. 30 days left.");
-  await dev.button("Bring back No name").press("Enter");
+  await dev.button("Bring back Aaron").press("Enter");
   await who.waitFor({ state: "detached" });
-  await dev.page.getByText("aaron@fjord.example is back").waitFor();
+  await dev.page.getByText("Aaron is back").waitFor();
   assert.equal((await contactsOf(north)).count, before + 2);
-  await dev.says(new RegExp(`^${String(before + 2)} contacts$`));
+  await dev.counts(before + 2);
   await expect(await saveContacts(north, [{ id: ids[0]!, trash: true }]), 200);
-  await dev.button("New contact").press("Enter");
+  await dev.adds();
   await who.fill("aaron@fjord.example");
   await dev.says("Is in the trash");
   await dev.button("Add anyway").press("Enter");
@@ -586,32 +651,36 @@ async function addingAContact(
   await who.press("Escape");
   await who.waitFor({ state: "detached" });
   await tab.and(dev.page.locator(":focus")).waitFor();
+  const beside = (name: string) => dev.page.getByRole("complementary", { name });
   for (const name of ["Zed Fjord", "Yan Fjord"]) {
     await dev.button("New contact").waitFor();
     await dev.page.keyboard.press("n");
     await who.fill(name);
     await line("Job title").fill("Skipper");
     await line("Job title").press("Enter");
-    await contacts.getByRole("listitem").first().getByText(name).waitFor();
+    await contacts.getByRole("listitem").getByText(name).waitFor();
     await who.waitFor({ state: "detached" });
+    // It opens over the page of the company, which has the keys again once it is closed.
+    await beside(name).waitFor();
+    await dev.page.keyboard.press("Escape");
+    await beside(name).waitFor({ state: "detached" });
   }
   const names = async () =>
     (await contacts.getByRole("listitem").allInnerTexts()).map((it) => it.split("\n").slice(1));
   assert.deepEqual(await names(), [
-    ["Yan Fjord", "New", "Skipper"],
-    ["Zed Fjord", "New", "Skipper"],
+    ["Aaron", "aaron@fjord.example"],
     ["Abel Lund", "abel@fjord.example"],
-    ["aaron@fjord.example", "aaron@fjord.example"],
+    ["Yan Fjord", "Skipper"],
+    ["Zed Fjord", "Skipper"],
   ]);
   await contacts.getByRole("link", { name: "Abel Lund" }).press("Enter");
-  await dev.says("1 of 4 in Fjord");
+  await dev.says("2 of 4 in Fjord");
   await dev.page.keyboard.press("j");
+  await dev.says("3 of 4 in Fjord");
+  await dev.page.goBack();
   await dev.says("2 of 4 in Fjord");
   await dev.page.goBack();
-  await dev.says("1 of 4 in Fjord");
-  await dev.page.goBack();
-  await contacts.getByText("Abel Lund").waitFor();
-  assert.equal(await contacts.getByText("New", { exact: true }).count(), 0);
+  await beside("Abel Lund").waitFor({ state: "detached" });
   await dev.open();
 }
 
@@ -636,6 +705,8 @@ export async function browserContacts(database: Postgres, browser: Browser) {
   );
   assert(dev && cam);
   await dev.button("CRM").press("Enter");
+  await dev.says("No companies yet");
+  await dev.button(/^Contacts/).press("Enter");
   await dev.says("No contacts yet");
 
   // The first one appears by itself.
@@ -645,10 +716,10 @@ export async function browserContacts(database: Postgres, browser: Browser) {
   });
   await expect(await saveContacts(north, [adding(ida, "Ida", "ida@falk.example")]), 200);
   await dev.shows(ida, "Ida");
-  await dev.says("1 contact");
+  await dev.counts(1);
   const others = [adding(wen, "Wen", "wen@li.example"), adding(bea, "Bea", "bea@long.example")];
   await expect(await saveContacts(north, others), 200);
-  await dev.says("3 contacts");
+  await dev.counts(3);
   await cam.open();
   assert.deepEqual(await cam.page.evaluate(table), asTable(await contactsOf(north), 3));
 
@@ -775,9 +846,9 @@ export async function browserContacts(database: Postgres, browser: Browser) {
   ]).then((response) => expect(response, 200));
   await dev.shows(ida, "Idalia Imported");
   // The order and the count wait until nobody has a cell under their hands.
-  assert.equal(await dev.page.getByText("3 contacts", { exact: true }).count(), 1);
+  assert.equal((await dev.page.evaluate(table)).count, 3);
   await dev.page.getByRole("grid").press("Escape");
-  await dev.says("303 contacts");
+  await dev.counts(303);
   await dev.page.getByRole("grid").press("ArrowDown");
   for (let i = 0; i < 60; i++) await dev.page.keyboard.press("ArrowDown");
   await dev.page.getByText("Z 058", { exact: true }).waitFor();

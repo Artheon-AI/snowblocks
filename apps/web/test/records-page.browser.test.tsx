@@ -1,6 +1,4 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { createClientWith } from "@snowblocks/api-client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ComponentProps } from "react";
 import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -9,12 +7,13 @@ import { render } from "vitest-browser-react";
 import { AddRecord } from "@/features/crm/add-record";
 import { kinds } from "@/features/crm/kinds";
 import { RecordsPage } from "@/features/crm/records-page";
-import { RecordsProvider } from "@/features/records/source";
 import type { TableLayout } from "@/features/records/table/layout";
+import type { Spot } from "@/features/records/table/views";
 import { AskBeforeLeaving } from "@/sync/losing";
 import { createRecords } from "@/sync/records/records";
 import type { Added, Field, SimilarTo } from "@/sync/records/types";
 import "@/styles/globals.css";
+import { InCrm, type Opened } from "./in-crm";
 
 const about = (field: string, name: string) => ({
   ...{ field, name, needed: false, made: false },
@@ -36,13 +35,18 @@ const fields: Field[] = [
 const people = ["Ada", "Bea", "Cy"].map((name, at) => ({
   ...{ kind: "contact", id: `id-${String(at)}`, version: 1, name, first_name: name },
 }));
-const only = (...names: string[]): TableLayout => ({
+const columns = (...names: string[]): TableLayout => ({
   columns: names.map((name) => ({ name, width: 200 })),
 });
 type Asked = ComponentProps<typeof RecordsPage>["asked"];
 
 /** All contacts, or the window for a new one, on a server that does what `now` says. */
-async function open({ layout = only("name", "main_email"), isAdding = false } = {}) {
+async function open({
+  layout = columns("name", "main_email"),
+  isAdding = false,
+  /** The search leaves out the other rows. */
+  only = true,
+} = {}) {
   const point = { revision: 1, mark: "one" };
   const nobody = { linked: [], people: [] };
   const now = {
@@ -51,14 +55,35 @@ async function open({ layout = only("name", "main_email"), isAdding = false } = 
     letGo: [] as (() => void)[],
     similar: { similar: [], links_to: null } as SimilarTo | undefined,
     added: undefined as Added | undefined,
+    /** So much is not known to be saved, as logging out and the other workspaces say it. */
+    unsaved: 0,
   };
   const sent: object[] = [];
+  const added: typeof people = [];
   let saves = 0;
   const nothing = () => Promise.resolve(undefined);
   const records = createRecords(
     kinds,
     {
-      ...{ ids: nothing, history: nothing, move: nothing, undo: nothing, erase: nothing },
+      ...{
+        ids: nothing,
+        history: nothing,
+        move: nothing,
+        undo: nothing,
+        erase: nothing,
+      },
+      // Every one of them has an "a" in its address, and Ada has one in her name as well.
+      hits: ({ search }) => {
+        const hits =
+          search === "a"
+            ? [
+                { id: "id-0", fields: [0, 1] },
+                { id: "id-1", fields: [1] },
+              ]
+            : [];
+        const count = hits.length && 3;
+        return Promise.resolve({ ...point, depends_on: ["contact"], next: null, count, hits });
+      },
       async list({ search }) {
         if (now.isOffline) return undefined;
         if (search) await new Promise<void>((go) => now.letGo.push(go));
@@ -67,68 +92,81 @@ async function open({ layout = only("name", "main_email"), isAdding = false } = 
         return { ...answer, count: found.length, records: found };
       },
       read: (ids) =>
-        Promise.resolve({ ...point, ...nobody, records: people.filter((p) => ids.includes(p.id)) }),
+        Promise.resolve({
+          ...{ ...point, ...nobody },
+          records: [...people, ...added].filter((p) => ids.includes(p.id)),
+        }),
       save: () => (saves++, Promise.resolve({ problem: "invalid" })),
       fields: () => Promise.resolve(fields),
       similar: () => Promise.resolve(now.similar),
       add: (_, all) => {
         sent.push(...all);
+        for (const { id } of all)
+          added.push({
+            ...{ kind: "contact", id, version: 1 },
+            name: "Dina Moe",
+            first_name: "Dina",
+          });
         return Promise.resolve(now.added);
       },
     },
-    { restored: () => {}, unsaved: () => {} },
+    { restored: () => {}, unsaved: (count) => (now.unsaved = count) },
   );
   await Promise.all(["contact", "company"].map(records.learn));
-  const team = {
-    client: createClientWith("https://north.example.test", () =>
-      Promise.resolve(Response.json([])),
-    ),
-    ...{ actor: { instance_id: "one", account_id: "nora" }, workspace: {} },
-    ...{ signedOut: () => {}, recheck: () => {} },
-  } as unknown as ComponentProps<typeof RecordsProvider>["people"];
-  const opened: string[] = [];
-  function Page({ canEdit }: { canEdit: boolean }) {
-    const [asked, ask] = useState<Asked>({ where: [], search: "" });
-    const shared = { records, canEdit, people: team };
+  const opened: Opened[] = [];
+  let spot: Spot | undefined;
+  function Page({ canEdit, isAway = false }: { canEdit: boolean; isAway?: boolean }) {
+    const [asked, ask] = useState<Asked>({ filters: [], search: "", only });
     return (
-      <RecordsProvider {...shared} open={(_, id) => void opened.push(id)}>
+      <InCrm {...{ records, canEdit, opened }}>
+        <AskBeforeLeaving />
         <div className="flex h-96 w-200 flex-col">
-          <RecordsPage
-            {...{ kind: "contact", layout, asked, start: undefined, add: undefined }}
-            ask={(change) => ask((before) => ({ ...before, ...change }))}
-            arrange={() => {}}
-            leave={() => {}}
-          />
+          {!isAway && (
+            <RecordsPage
+              {...{ kind: "contact", layout, asked, start: spot, opened: undefined }}
+              closePeek={undefined}
+              trash={() => {}}
+              ask={(change) => ask((before) => ({ ...before, ...change }))}
+              arrange={() => {}}
+              leave={(now) => (spot = now)}
+            />
+          )}
         </div>
         <Dialog.Root open={isAdding}>
           <Dialog.Portal>
             <AddRecord
-              {...{ kind: "contact", company: undefined, finalFocus: () => false }}
-              added={(id) => void opened.push(id)}
+              {...{ kind: "contact", finalFocus: () => false }}
+              added={() => {}}
               close={() => {}}
             />
           </Dialog.Portal>
         </Dialog.Root>
-      </RecordsProvider>
+      </InCrm>
     );
   }
-  const cache = new QueryClient();
-  const drawn = (canEdit: boolean) => (
-    <QueryClientProvider client={cache}>
-      <AskBeforeLeaving />
-      <Page canEdit={canEdit} />
-    </QueryClientProvider>
+  const drawn = (canEdit: boolean, isAway = false, workspace = "north") => (
+    <Page key={workspace} {...{ canEdit, isAway }} />
   );
   await page.viewport(1200, 700);
   const { rerender } = await render(drawn(true));
   if (!isAdding) {
-    await expect.element(page.getByText("3 contacts")).toBeVisible();
+    await counts(3);
     (page.getByRole("grid").element() as HTMLElement).focus();
   }
   const say = { now, sent, opened, records, saves: () => saves };
-  return { ...say, may: (canEdit: boolean) => rerender(drawn(canEdit)) };
+  return {
+    ...say,
+    may: (canEdit: boolean) => rerender(drawn(canEdit)),
+    /** They look at another page, or at this one again. */
+    goes: (isAway: boolean) => rerender(drawn(true, isAway)),
+    /** They were in another workspace, and nothing of the page is left. */
+    returns: () => rerender(drawn(true, false, "again")),
+  };
 }
 const selected = page.getByText(/ selected$/);
+/** The line below the table says so many. */
+const counts = (many: number) =>
+  expect.element(page.getByText(new RegExp(`^Count\\s*${String(many)}$`))).toBeVisible();
 
 it("selects no row of the last search while the next one is read", async () => {
   const p = await open();
@@ -142,36 +180,60 @@ it("selects no row of the last search while the next one is read", async () => {
   await userEvent.keyboard("{ArrowDown}x");
   expect(page.getByText("3 selected").query()).toBeNull();
   p.now.letGo.forEach((go) => go());
-  await expect.element(page.getByText("1 contact", { exact: true })).toBeVisible();
+  await counts(1);
   // Whoever asked for all of them gets those that they see then.
   await expect.element(selected).toHaveTextContent("1 selected");
 });
 
-it("goes to a row only for the search that Enter was pressed in", async () => {
-  const p = await open();
+it("changes nothing in a row that makes way for others", async () => {
+  const p = await open({ layout: columns("name", "location") });
+  await userEvent.keyboard("{ArrowDown}{ArrowUp}{ArrowUp}{ArrowRight}");
+  await expect
+    .element(page.getByRole("grid"))
+    .toHaveAttribute("aria-activedescendant", "cell-id-0-location");
+  await page.getByRole("button", { name: "Search contacts" }).click();
+  await page.getByRole("searchbox").or(page.getByRole("textbox")).fill("Cy");
+  await expect.poll(() => p.now.letGo.length).toBe(1);
+  (page.getByRole("grid").element() as HTMLElement).focus();
+  await userEvent.keyboard("Oslo");
+  expect(p.records.cell({ kind: "contact", id: "id-0", column: "location" }).text).toBe("");
+  await userEvent.keyboard("{ArrowLeft}{Enter}");
+  expect(p.opened).toEqual([]);
+});
+
+it("goes from one cell that says it to the next, and on into the table", async () => {
+  await open({ only: false });
+  const grid = page.getByRole("grid");
+  await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}");
   const field = page.getByRole("searchbox");
-  const find = async (text: string, name: string) => {
-    await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}");
-    await expect.element(field).toHaveFocus();
-    await userEvent.keyboard(`{ControlOrMeta>}a{/ControlOrMeta}${text}`);
-    const before = p.now.letGo.length;
-    await expect.poll(() => p.now.letGo.length).toBe(before + 1);
-    p.now.letGo.at(-1)!();
-    await expect.element(page.getByText("1 contact", { exact: true })).toBeVisible();
-    await expect.element(page.getByText(name)).toBeVisible();
-    await expect.element(field).toHaveFocus();
-  };
-  await find("Bea", "Bea");
+  await expect.element(field).toHaveFocus();
+  await userEvent.keyboard("a");
+  const search = page.getByRole("search");
+  const says = (text: string) =>
+    expect.poll(() => search.getByRole("status").query()?.textContent).toBe(text);
+  const isAt = (cell: string) =>
+    expect.element(grid).toHaveAttribute("aria-activedescendant", `cell-${cell}`);
+  await says("1 of 3");
+  await isAt("id-0-name");
   await userEvent.keyboard("{Enter}");
-  await expect.element(page.getByRole("grid")).toHaveFocus();
-  await find("Cy", "Cy");
-  await userEvent.keyboard("{Enter}");
-  await expect.element(page.getByRole("grid")).toHaveFocus();
-  // An open cell lets the keyboard go as well.
-  await userEvent.keyboard("{Enter}");
-  await expect.element(page.getByRole("textbox", { name: "Contact" })).toHaveFocus();
-  await find("Ada", "Ada");
-  expect(p.saves()).toBe(0);
+  await says("2 of 3");
+  await isAt("id-0-main_email");
+  await userEvent.keyboard("{Enter}{Enter}");
+  await says("1 of 3");
+  await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+  await says("3 of 3");
+  await isAt("id-1-main_email");
+  await expect.element(field).toHaveFocus();
+  // Every row is still there.
+  await counts(3);
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(grid).toHaveFocus();
+  await isAt("id-1-main_email");
+  await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}zz");
+  await says("Nothing");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(search).not.toBeInTheDocument();
+  await expect.element(grid).toHaveFocus();
 });
 
 it("clears the selected rows with the first letter of another search", async () => {
@@ -198,7 +260,7 @@ it("offers nothing to do with the selected rows to whoever only reads by now", a
 });
 
 it("shows what was not saved also where the table has no place for it", async () => {
-  const p = await open({ layout: only("name", "location") });
+  const p = await open({ layout: columns("name", "location") });
   const refused = async (id: string, column: string) => {
     p.records.set({ kind: "contact", id, column }, "half typed");
     await expect.poll(() => p.records.needing().length).toBeGreaterThan(0);
@@ -215,7 +277,7 @@ it("shows what was not saved also where the table has no place for it", async ()
   await expect.poll(() => strip.query()?.textContent).toContain(said);
   await refused("id-1", "location");
   await page.getByRole("button", { name: "Bea, location" }).click();
-  expect(p.opened).toEqual(["id-1"]);
+  expect(p.opened).toEqual([{ place: "record-contact-id-1" }]);
   for (const button of strip.getByRole("button", { name: "Discard" }).elements())
     (button as HTMLElement).click();
   p.records.useSaved({ kind: "contact", id: "id-1", column: "location" });
@@ -236,6 +298,82 @@ it("says that the rows are old when it could not read them again", async () => {
   p.now.isOffline = false;
   await page.getByRole("button", { name: "Retry" }).click();
   await expect.element(page.getByText(/^Could not update this list/)).not.toBeInTheDocument();
+});
+
+it("keeps what somebody typed under the table while they are on another page", async () => {
+  const p = await open();
+  const line = page.getByRole("textbox", { name: "New contact" });
+  const start = page.getByRole("grid").getByRole("button", { name: "New contact" });
+  await start.click();
+  await userEvent.keyboard("Dina Moe{Enter}Eli");
+  // Nobody answers.
+  await expect.element(page.getByText(/^Could not confirm/)).toBeVisible();
+  await p.goes(true);
+  await expect.element(line).not.toBeInTheDocument();
+  await p.goes(false);
+  await expect.element(line).toHaveValue("Eli");
+  const name = { id: "x", kind: "contact", field: "name", reason: "invalid" };
+  p.now.added = { problem: "invalid", problems: [name] } as unknown as Added;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect.element(page.getByText("This name is too long.")).toBeVisible();
+  // They change it once the line is free.
+  expect(page.getByRole("button", { name: "Edit" }).query()).toBeNull();
+  await line.fill("");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect.element(line).toHaveValue("Dina Moe");
+  expect(p.sent).toHaveLength(2);
+  expect(p.sent[0]).toEqual(p.sent[1]);
+});
+
+it("keeps a line under the table over another workspace, and counts it as not saved", async () => {
+  const p = await open();
+  await page.getByRole("grid").getByRole("button", { name: "New contact" }).click();
+  await userEvent.keyboard("Dina Moe{Enter}Eli");
+  await expect.element(page.getByText(/^Could not confirm/)).toBeVisible();
+  expect(p.now.unsaved).toBe(2);
+  await p.returns();
+  const line = page.getByRole("textbox", { name: "New contact" });
+  await expect.element(line).toHaveValue("Eli");
+  await expect.element(page.getByText(/^Could not confirm/)).toBeVisible();
+  await line.fill("");
+  await page.getByRole("button", { name: "Leave out Dina Moe" }).click();
+  expect(p.now.unsaved).toBe(0);
+});
+
+it("comes back to the cell of the person and not to the one that the search found", async () => {
+  const p = await open({ only: false });
+  await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}a");
+  const grid = page.getByRole("grid");
+  await expect.element(grid).toHaveAttribute("aria-activedescendant", "cell-id-0-name");
+  await userEvent.click(document.getElementById("cell-id-2-main_email")!);
+  await expect.element(grid).toHaveAttribute("aria-activedescendant", "cell-id-2-main_email");
+  await p.goes(true);
+  await expect.element(grid).not.toBeInTheDocument();
+  await p.goes(false);
+  await expect.element(page.getByRole("search").getByText("1 of 3")).toBeVisible();
+  await expect.element(grid).toHaveAttribute("aria-activedescendant", "cell-id-2-main_email");
+});
+
+it("says that somebody was added whom the table does not show", async () => {
+  const p = await open();
+  p.now.added = { revision: 2, mark: "two", also: [] } as unknown as Added;
+  await page.getByRole("grid").getByRole("button", { name: "New contact" }).click();
+  await userEvent.keyboard("Dina Moe{Enter}");
+  await expect.element(page.getByText(/ is added$/)).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Undo" })).toBeVisible();
+});
+
+it("brings back only whoever fits what stands there now", async () => {
+  const p = await open({ isAdding: true });
+  const twin = { kind: "contact", id: "old", name: "Ada Holm", because: ["name"] };
+  const trashed = { ...twin, trashed_at: "2026-01-05T10:00:00Z" };
+  p.now.similar = { similar: [{ records: [trashed] }], links_to: null } as unknown as SimilarTo;
+  await page.getByLabelText("Name or email address").fill("Ada Holm");
+  const back = page.getByRole("button", { name: "Bring back Ada Holm" });
+  await expect.element(back).toBeEnabled();
+  p.now.similar = undefined;
+  await page.getByLabelText("Name or email address").fill("Ada Lind");
+  await expect.element(back).toHaveAttribute("aria-disabled", "true");
 });
 
 it("adds nobody before it could ask who is there already", async () => {

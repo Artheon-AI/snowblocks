@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { useRef, type MouseEvent } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { useSource } from "@/features/records/source";
@@ -19,15 +19,15 @@ export function TickAll({
     <div
       role="columnheader"
       aria-colindex={1}
-      className="sticky left-0 z-10 grid place-items-center bg-panel pl-2"
+      className="sticky left-0 z-10 grid place-items-center bg-panel pl-1.5"
     >
       <Checkbox
         tabIndex={-1}
-        aria-label="Select all"
+        aria-label="Select every row"
         checked={ticks.isAll}
         indeterminate={isTicking && !ticks.isAll}
         {...keyboard}
-        onCheckedChange={() => (isTicking ? ticks.clear() : ticks.all())}
+        onCheckedChange={() => (ticks.isAll ? ticks.clear() : ticks.all())}
       />
     </div>
   );
@@ -45,23 +45,26 @@ export function Tick({
   isTicked: boolean;
   /** Somebody ticks rows now, so the empty ones show too. */
   isShown: boolean;
-  toggle: () => void;
+  /** With Shift it is a stretch of rows. */
+  toggle: (isStretch: boolean) => void;
 }) {
   const { records } = useSource();
+  const hasShift = useRef(false);
   const name = useOf(records, id, () => records.called(id));
   const isGone = useOf(records, id, () => !!goneFrom(records, id));
   return (
     <div
       role="gridcell"
       aria-colindex={1}
-      className="sticky left-0 z-10 grid place-items-center bg-panel pl-2 group-hover/row:bg-[linear-gradient(var(--wash-hover),var(--wash-hover))] group-aria-selected/row:bg-[linear-gradient(var(--wash-on),var(--wash-on))]"
+      onPointerDownCapture={(event) => void (hasShift.current = event.shiftKey)}
+      className="sticky left-0 z-10 grid place-items-center bg-panel pl-1.5 group-hover/row:bg-[linear-gradient(var(--wash-hover),var(--wash-hover))] group-data-on/row:bg-[linear-gradient(var(--wash-on),var(--wash-on))]"
     >
       {!isGone && (
         <Checkbox
           tabIndex={-1}
           aria-label={`Select ${name ?? ""}`}
           checked={isTicked}
-          onCheckedChange={toggle}
+          onCheckedChange={() => toggle(hasShift.current)}
           {...keyboard}
           className={
             isTicked || isShown

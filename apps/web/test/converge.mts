@@ -8,6 +8,8 @@ import { add, added, addOwn, sales, visit, type Block, type Place } from "./bloc
 import {
   asTable,
   contactsOf,
+  openContacts,
+  openTrash,
   recordCopies,
   renameContact,
   saveContacts,
@@ -163,7 +165,8 @@ export function look(): Look {
     workspace: switcher && nameOf(switcher, /, Switch workspace$/),
     ended: /Your access to this workspace ended/.test(document.body.textContent ?? ""),
     ...{ rail, blocks },
-    tabs: Array.from(document.querySelectorAll('[role="tab"]'), (tab) =>
+    // A record has tabs of its own, without a title.
+    tabs: Array.from(document.querySelectorAll('[role="tab"][title]'), (tab) =>
       tab.getAttribute("title")!,
     ),
     page: address
@@ -205,9 +208,9 @@ function watch() {
       if (cell.querySelector('[title="Not saved"]')) now.add(text);
     }
     // A phone has lines, and a name is changed on the page of its contact.
-    for (const line of Array.from(document.querySelectorAll('#sheet a[id^="line-"]')))
+    for (const line of Array.from(document.querySelectorAll('#sheet [id^="line-"]')))
       see(line.id.slice(5), line.querySelector(".truncate")?.textContent ?? "");
-    const title = document.querySelector("#sheet h2:has(button, input)");
+    const title = document.querySelector("h2:has([aria-label='Change name'], input)");
     if (title?.querySelector('[title="Not saved"]'))
       now.add(
         title.querySelector("input")?.value ?? title.querySelector("button + span")!.textContent,
@@ -270,42 +273,43 @@ function tidy() {
   return "";
 }
 
-/** The same for the contacts, where a question is about a cell. Afterwards no cell is selected. */
+/**
+ * The same for the contacts, where a question is about a cell. Afterwards no cell is selected, and
+ * no contact is open over the table.
+ */
 function tidyContacts() {
-  const press = (button: HTMLButtonElement | undefined) => button?.click();
-  // A phone has lines, and questions are on the page of a contact.
-  const lines = document.querySelector('#sheet a[id^="line-"]');
-  const page = document.querySelector("#sheet h2 [aria-label='Change name'], #sheet h2 input");
-  const grid =
-    document.querySelector<HTMLElement>('[role="grid"]') ??
-    (lines || page ? document.querySelector<HTMLElement>("#sheet") : undefined);
-  if (!grid) return "no table";
-  const named = (...names: string[]) =>
-    Array.from(grid.querySelectorAll("button")).find((b) => names.includes(b.textContent.trim()));
-  const answer = named("Use saved", "Discard", "Try again");
+  const press = (button: HTMLButtonElement | null | undefined) => button?.click();
+  const named = (box: Element, ...names: string[]) =>
+    Array.from(box.querySelectorAll("button")).find((b) => names.includes(b.textContent.trim()));
+  const answerIn = (box: Element) => named(box, "Use saved", "Discard", "Try again");
+  const peek = document.querySelector("[data-peek]");
+  if (peek) {
+    const answer = answerIn(peek);
+    if (answer) {
+      press(answer);
+      return "a question about a contact";
+    }
+    if (peek.querySelector('[title="Saving…"]')) return "something unsaved";
+    press(peek.querySelector<HTMLButtonElement>('[aria-label="Close"]'));
+    return "a contact";
+  }
+  const sheet = document.querySelector<HTMLElement>("#sheet")!;
+  const grid = sheet.querySelector<HTMLElement>('[role="grid"]');
+  // A phone has lines, and questions are at the contact.
+  if (!grid && !sheet.querySelector('[id^="line-"]')) return "no table";
   const asked = document.querySelector('section[aria-label="Not saved"]');
   if (asked) {
-    press(answer ?? asked.querySelector("button") ?? undefined);
+    press((grid && answerIn(grid)) ?? answerIn(asked) ?? asked.querySelector("button"));
     return asked.textContent;
   }
-  if (page && answer) {
-    press(answer);
-    return "a question on a page";
-  }
-  if (grid.querySelector('[title="Saving…"]')) return "something unsaved";
-  if (page) {
-    history.back();
-    return "a page";
-  }
+  if (sheet.querySelector('[title="Saving…"]')) return "something unsaved";
   // Whoever changed something keeps their rows until they ask for the order of now.
-  const update = Array.from(document.querySelectorAll("button")).find(
-    (b) => b.textContent.trim() === "Update rows",
-  );
+  const update = named(document.body, "Update rows");
   if (update) {
     press(update);
     return "an order of before";
   }
-  if (!grid.querySelector('[aria-selected="true"]')) return "";
+  if (!grid?.querySelector('[aria-selected="true"]')) return "";
   grid.focus();
   grid.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   return "a cell";
@@ -826,10 +830,13 @@ export async function converging(database: Postgres, browser: Browser) {
         await button("Rename").press("Enter");
       }
       async function showContacts() {
-        await drawer();
-        await page.locator('button[aria-label="CRM"]:visible').first().press("Enter");
-        const lines = page.locator('#sheet a[id^="line-"]');
-        await page.getByRole("grid", { name: "Contacts" }).or(lines.first()).waitFor();
+        await openContacts(page);
+      }
+      /** Another press on a cell that is selected would open it. */
+      async function select(id: string, column = "name") {
+        const cell = page.locator(`[id="cell-${id}-${column}"]`);
+        if ((await cell.getAttribute("aria-selected")) !== "true")
+          await cell.click({ position: { x: 8, y: 8 } });
       }
       async function changeInTable(id: string, column: "name" | "main_email") {
         await showContacts();
@@ -838,11 +845,12 @@ export async function converging(database: Postgres, browser: Browser) {
           await page.locator(`[id="line-${id}"]`).press("Enter");
           await button("Change name").press("Enter");
         } else {
-          const cell = page.locator(`[id="cell-${id}-${column}"]`);
-          await cell.click({ position: { x: 8, y: 8 } });
+          await select(id, column);
           await page.getByRole("grid").press("F2");
         }
-        const field = isPhone ? "#sheet h2 input" : '[role="grid"] input:not([type="checkbox"])';
+        const field = isPhone
+          ? "[data-peek] h2 input"
+          : '[role="grid"] input:not([type="checkbox"])';
         const next = column === "name" ? `N${String(++made)}` : `n${String(++made)}@people.example`;
         const typed = await page.waitForFunction(
           ([next, field]) => {
@@ -1105,14 +1113,14 @@ export async function converging(database: Postgres, browser: Browser) {
         /** Delete a contact on its page or bring it back, and half of the time think again. */
         async move() {
           const { id, name } = moving.pick(loose);
-          const link = page.locator(`[id="cell-${id}-name"] a`);
+          const link = page.locator(`[id="cell-${id}-name"] button`);
           await showContacts();
           const row = page.locator(`[data-row="${id}"]`);
           const isThere = (await row.count()) && !(await row.getByText("In the trash").count());
           if (isThere && moving.upTo(2)) {
-            await page.locator(`[id="cell-${id}-name"]`).click({ position: { x: 8, y: 8 } });
-            await page.keyboard.press("x");
-            const ticked = page.getByRole("group", { name: "Selected rows" });
+            await select(id);
+            await page.getByRole("grid").press("x");
+            const ticked = page.getByRole("toolbar", { name: "Selected rows" });
             await ticked.getByRole("button", { name: "Delete" }).press("Enter");
             count(tally, "contacts deleted in the table");
             await page
@@ -1133,13 +1141,13 @@ export async function converging(database: Postgres, browser: Browser) {
             const recent = page.getByRole("region", { name: "Recently visited" });
             await recent.getByRole("button", { name }).press("Enter");
           }
-          const title = page.locator("#sheet h2").getByText(name, { exact: true });
+          const title = page.locator("h2").getByText(name, { exact: true });
           await title.waitFor();
           const restore = button("Restore");
           const isBack = await restore.isVisible();
           if (isBack) await restore.press("Enter");
           else {
-            await button("More for this contact").press("Enter");
+            await button("More").press("Enter");
             await page.getByRole("menuitem", { name: "Delete" }).press("Enter");
           }
           count(tally, isBack ? "contacts brought back" : "contacts deleted");
@@ -1593,36 +1601,59 @@ export async function converging(database: Postgres, browser: Browser) {
     async function comparePages(c: Client) {
       const { href } = new URL(c.page.url());
       const other = await c.page.context().newPage();
-      const read = async (page: Page) => {
+      /** What a page says, with everything in it that can be opened. */
+      const read = async (page: Page, isTrash: boolean) => {
+        if (isTrash) {
+          const window = page.getByRole("dialog", { name: "Trash", exact: true });
+          if (!(await window.isVisible())) await openTrash(page);
+          return window.innerText();
+        }
         const sheet = page.locator("#sheet");
-        const nobody = sheet.getByText("No contacts in the trash", { exact: true });
-        await sheet.getByRole("listitem").or(nobody).first().waitFor();
+        await sheet.getByRole("listitem").first().waitFor();
         await page.locator("#sheet .skeleton").first().waitFor({ state: "detached" });
+        await page.evaluate(async () => {
+          const closed = () =>
+            Array.from(
+              document.querySelectorAll<HTMLElement>(
+                '[aria-label="Activity"] button[aria-expanded="false"]',
+              ),
+            );
+          for (let all = closed(); all.length; all = closed()) {
+            all.forEach((button) => button.click());
+            await new Promise((drawn) => setTimeout(drawn, 50));
+          }
+        });
         const text = await page.locator("#sheet").innerText();
         // Only who came from a list has a place in it.
-        return text.replace(/^\d+ of \d+ in .*\n+/m, "");
+        return text.replace(/^[\d,]+ of [\d,]+ in .*\n+/m, "");
       };
       for (const place of [
+        "crm-contacts",
         "crm-changes",
-        "crm-trash",
         ...loose.map(({ id }) => `record-contact-${id}`),
       ]) {
+        const isTrash = place === "crm-contacts";
         const to = new URL(`?page=${place}`, href).href;
         // Without a reload, as somebody goes there by themselves.
         await c.page.evaluate((to) => {
           history.pushState({}, "", to);
           window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
         }, to);
-        const isSame = await until(`${c.who} has another ${place}`, 10000, async () => {
-          // A page that trusts no answer any more reads for ever.
-          if (await c.page.locator("#sheet .skeleton").count()) return "it still loads";
-          await other.goto(to);
-          const fresh = await read(other);
-          const shown = await read(c.page);
-          return shown === fresh ? "" : `${shown}\nand not\n${fresh}`;
-        });
+        const isSame = await until(
+          `${c.who} has another ${isTrash ? "trash" : place}`,
+          10000,
+          async () => {
+            // A page that trusts no answer any more reads for ever.
+            if (await c.page.locator("#sheet .skeleton").count()) return "it still loads";
+            await other.goto(to);
+            const fresh = await read(other, isTrash);
+            const shown = await read(c.page, isTrash);
+            return shown === fresh ? "" : `${shown}\nand not\n${fresh}`;
+          },
+        );
         // The others would only say the same.
         if (!isSame) break;
+        if (isTrash) await c.leave();
       }
       await other.close();
       const told = await c.page.getByText(/^Could not confirm/).count();

@@ -1,10 +1,11 @@
 import type { RecordKind } from "@/lib/place";
 import type { Adding, RecordData, SimilarTo } from "@/sync/records/types";
 import { contacts } from "./contacts";
+import { readLine } from "./naming";
 
-/** What somebody typed about a new contact or a new company. */
+/** What somebody said about a new contact or a new company. */
 export type Draft = {
-  /** A name, or else the address of a contact or the website of a company. */
+  /** The first line: a name, or the address of a contact or the website of a company. */
   who: string;
   email: string;
   phone: string;
@@ -13,45 +14,70 @@ export type Draft = {
   title: string;
   website: string;
   status: string;
-  owner: string;
+  /** Undefined is whoever adds it, and empty nobody. */
+  owner: string | undefined;
   industry: string;
   location: string;
+  /** What else it starts with, such as what the filters of the table ask for. */
+  also: Record<string, unknown>;
 };
 export const empty: Draft = {
   ...{ who: "", email: "", phone: "", company: undefined, title: "", website: "" },
-  ...{ status: "", owner: "", industry: "", location: "" },
+  ...{ status: "", owner: undefined, industry: "", location: "", also: {} },
 };
+/**
+ * What a new one starts with where a table is filtered, so that it stays in it. `values` are the
+ * values that a filter names alone, by their field.
+ */
+export function draftFor(kind: RecordKind, values: Record<string, string>): Partial<Draft> {
+  const { owner, companies, emails, phones, domains: _, ...rest } = values;
+  const known = owner === undefined ? {} : { owner };
+  if (kind === "contact") {
+    // It has the status of its company.
+    const { status: _, ...also } = rest;
+    return {
+      ...{ ...known, also },
+      ...(companies && { company: companies }),
+      ...(emails && { email: emails }),
+      ...(phones && { phone: phones }),
+    };
+  }
+  const { status, industry, location, website, ...also } = rest;
+  const own = Object.entries({ status, industry, location, website }).filter(([, one]) => one);
+  return { ...known, ...Object.fromEntries(own), also };
+}
 /** The company that the server finds for the address, or would add. */
 export type Known = NonNullable<SimilarTo["links_to"]>;
 
-const isEmail = (text: string) => /^[^\s@]+@[^\s@]+$/.test(text);
-const isWebsite = (text: string) =>
-  /^(https?:\/\/)?[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(\/\S*)?$/iu.test(text);
-
-/** Whether the first line is the address or the website, and no name. */
-export function isAddress(kind: RecordKind, { who, website }: Draft) {
-  return kind === "contact" ? isEmail(who.trim()) : !website.trim() && isWebsite(who.trim());
+/** What the first line says, or else the field with the address. */
+export function readDraft(kind: RecordKind, { who, email, website }: Draft) {
+  if (kind === "contact") return readLine(kind, who) ?? readLine(kind, email);
+  // Some are called like their website, and say it in both.
+  return who.trim() && website.trim() ? { name: who.trim() } : readLine(kind, who || website);
 }
 
 /** The fields of the new record, as far as somebody said them. */
 export function asked(kind: RecordKind, draft: Draft): Record<string, unknown> {
-  const who = draft.who.trim();
-  const byAddress = isAddress(kind, draft);
-  const all: Record<string, unknown> = {};
-  const put = (field: string, value: string) => {
-    if (value.trim()) all[field] = value.trim();
+  const read = readDraft(kind, draft);
+  const all: Record<string, unknown> = { ...draft.also };
+  const put = (field: string, value: string | undefined) => {
+    if (value?.trim()) all[field] = value.trim();
   };
+  if (draft.owner !== undefined) all["owner"] = draft.owner || null;
   if (kind === "company") {
-    put(byAddress ? "website" : "name", who);
-    for (const field of ["website", "status", "owner", "industry", "location"] as const)
-      put(field, draft[field]);
+    put("name", read?.name);
+    put("website", draft.website.trim() || read?.website);
+    for (const field of ["status", "industry", "location"] as const) put(field, draft[field]);
     return all;
   }
-  if (!byAddress)
-    for (const { field, want } of contacts.columns!["name"]!.edit({} as RecordData, who))
+  if (read?.name)
+    for (const { field, want } of contacts.columns!["name"]!.edit({} as RecordData, read.name))
       all[field] = want;
-  const emails = [byAddress ? who : "", draft.email.trim()].filter(Boolean);
-  if (emails.length) all["emails"] = emails;
+  // What was typed in its own field is the main one.
+  const [first, second] = [draft.email.trim(), read?.email ?? ""].filter(Boolean);
+  // Letter case makes no other address.
+  const isOther = second?.toLowerCase() !== first?.toLowerCase();
+  if (first) all["emails"] = [first, ...(second && isOther ? [second] : [])];
   if (draft.phone.trim()) all["phones"] = [draft.phone.trim()];
   if (draft.company !== undefined)
     all["companies"] = draft.company ? [linkTo(draft.company, draft)] : [];
@@ -64,7 +90,7 @@ const linkTo = (id: string, { title }: Draft) => ({
 
 /**
  * What to save. The server finds the company of an address by itself. Only with a job title the
- * window has to say which one it is, and adds one that is not there yet in the same save.
+ * page has to say which one it is, and adds one that is not there yet in the same save.
  */
 export function saving(
   kind: RecordKind,

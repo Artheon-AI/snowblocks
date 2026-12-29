@@ -527,9 +527,12 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   // An older read is still on its way when the removal commits, and so is its reply.
   await button("Remove from workspace").press("Enter");
   const oldList = await nextRequest(page, "**/blocks").holdsReply();
-  await page.route(/\/changes$/, (route) => route.fulfill(startOver), { times: 1 });
+  // The page may drop an answer to go on asking, so each question gets this one until it reads.
+  const changes = /\/changes$/;
+  await page.route(changes, (route) => route.fulfill(startOver).catch(() => {}));
   await alex.recheck();
   await oldList.done;
+  await page.unroute(changes);
   const removal = await nextRequest(page, "**/blocks/remove").holdsReply();
   await confirm.getByRole("button", { name: "Remove" }).press("Enter");
   await removal.done;

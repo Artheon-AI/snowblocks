@@ -1,6 +1,8 @@
 import { createActs } from "./acts";
 import { cellsOf, columnOf } from "./columns";
 import { createEdits, type At } from "./edits";
+import { createHits, type Hits } from "./hits";
+import { createLines } from "./lines";
 import { createList, plainQuery, type List } from "./list";
 import { createStore } from "./store";
 import { createTimeline, type Timeline } from "./timeline";
@@ -38,7 +40,7 @@ export function createRecords(
   }: {
     /** The database went back to a copy. */
     restored: () => void;
-    /** How many cells and acts have something that is not known to be saved. */
+    /** How many cells, acts and lines have something that is not known to be saved. */
     unsaved: (count: number) => void;
     /** Where the undos of runs are kept that are not finished. */
     undos?: Undos;
@@ -53,7 +55,34 @@ export function createRecords(
     leaving.set(one, setTimeout(go, KEPT));
   }
   const leaving = new WeakMap<object, ReturnType<typeof setTimeout>>();
+  /** The one with this key, which is let go a while after nobody looks at it any more. */
+  function keep<T extends { isShown: () => boolean; show: () => () => void }>(
+    all: Map<string, T>,
+    key: string,
+    make: () => T,
+  ): T {
+    const known = all.get(key);
+    if (known) return known;
+    const made = make();
+    const one: T = {
+      ...made,
+      show() {
+        // It can have been let go while its page was only hidden.
+        if (!all.has(key)) all.set(key, one);
+        const hide = made.show();
+        return () => {
+          hide();
+          letGo(all, key, one);
+        };
+      },
+    };
+    all.set(key, one);
+    // Also one that nobody ever looks at.
+    letGo(all, key, one);
+    return one;
+  }
   const lists = new Map<string, List>();
+  const hits = new Map<string, Hits>();
   const timelines = new Map<string, Timeline>();
   /** The cells with something that is not known to be saved. */
   let open: At[] = [];
@@ -63,7 +92,8 @@ export function createRecords(
   const seen = new Map<string, RecordData | undefined>();
   /** The cells of a record that are open, as the same list while they are the same. */
   const openIn = new Map<string, At[]>();
-  const count = () => unsaved(open.length + acts.unfinished());
+  const count = () => unsaved(open.length + acts.unfinished() + lines.unsaved());
+  const lines = createLines(() => count());
   function changed(id: string) {
     const [now, next] = [edits.unsaved(), edits.needing()];
     const isMore = now.length !== open.length;
@@ -182,50 +212,21 @@ export function createRecords(
     /** The list that asks for this. It is let go a while after nobody looks at it any more. */
     list(query: Query): List {
       const plain = plainQuery(query);
-      const key = JSON.stringify(plain);
-      const known = lists.get(key);
-      if (known) return known;
-      const made = createList(plain, { requests, store });
-      const list: List = {
-        ...made,
-        show() {
-          // It can have been let go while its page was only hidden.
-          if (!lists.has(key)) lists.set(key, list);
-          const hide = made.show();
-          return () => {
-            hide();
-            letGo(lists, key, list);
-          };
-        },
-      };
-      lists.set(key, list);
-      // Also one that nobody ever looks at.
-      letGo(lists, key, list);
-      return list;
+      return keep(lists, JSON.stringify(plain), () => createList(plain, { requests, store }));
+    },
+    /** The cells of a table in which its search stands. */
+    hits(query: Query): Hits {
+      const plain = plainQuery(query);
+      return keep(hits, JSON.stringify(plain), () => createHits(plain, { requests, store }));
     },
     /** What happened, by what it is about. */
     timeline(about: About): Timeline {
-      const key = JSON.stringify(about);
-      const known = timelines.get(key);
-      if (known) return known;
       const joined = kinds.find(({ name }) => name === about.kind)?.joins;
-      const made = createTimeline(about, {
-        ...{ requests, store, kinds: (!about.fields && joined) || [] },
-      });
-      const timeline: Timeline = {
-        ...made,
-        show() {
-          if (!timelines.has(key)) timelines.set(key, timeline);
-          const hide = made.show();
-          return () => {
-            hide();
-            letGo(timelines, key, timeline);
-          };
-        },
-      };
-      timelines.set(key, timeline);
-      letGo(timelines, key, timeline);
-      return timeline;
+      return keep(timelines, JSON.stringify(about), () =>
+        createTimeline(about, {
+          ...{ requests, store, kinds: (!about.fields && joined) || [] },
+        }),
+      );
     },
     /** Keep these records up to date while somebody looks at them. */
     show: (ids: string[]) => store.show(() => ids),
@@ -245,8 +246,11 @@ export function createRecords(
     person: store.person,
     find,
     similar: requests.similar,
-    /** Add new records. Whoever got no answer asks again with the same operation. */
-    async add(operation: string, records: Adding[]) {
+    /**
+     * Add new records, of which the last one is what somebody is after. Whoever got no answer asks
+     * again with the same operation. `isSeen` finds out whether they see it by itself.
+     */
+    async add(operation: string, records: Adding[], isSeen?: () => Promise<boolean>) {
       const began = store.history();
       const answer = await requests.add(operation, records);
       // It was added before the database went back to a copy, and may not be in that.
@@ -254,7 +258,10 @@ export function createRecords(
       if (answer && "also" in answer) {
         store.rely(answer);
         const { kind, id } = records.at(-1)!;
-        acts.added({ kind, id }, answer);
+        const others = [...records.slice(0, -1), ...answer.also].filter((one) => one.id !== id);
+        acts.added({ kind, id }, answer, { brought: others[0], isSeen });
+        const ids = [id, ...others.map((one) => one.id)];
+        lists.forEach((list) => list.admit(ids));
         // The lists learn of it by the news.
         wake();
       }
@@ -265,6 +272,8 @@ export function createRecords(
     hasNoFields: (kind: string) => learning.get(kind) === "failed",
     learn,
     column,
+    /** The cell that says more about one of this kind where people choose one by its name. */
+    besideName: (kind: string) => kinds.find(({ name }) => name === kind)?.beside,
     /** The cells that a table of this kind can have a column of. */
     cellsOf: (kind: string) =>
       cellsOf(
@@ -294,6 +303,7 @@ export function createRecords(
     type: edits.type,
     leave: edits.leave,
     finish: edits.finish,
+    settled: edits.settled,
     set: edits.set,
     cancel: edits.cancel,
     keepMine: edits.keepMine,
@@ -303,6 +313,8 @@ export function createRecords(
       acts.askAgain();
     },
     needing: () => needing,
+    /** What somebody typed under a table to add it. */
+    lines,
 
     /** What this person did to whole records or took back, the last one last. */
     acts: acts.all,
@@ -311,29 +323,32 @@ export function createRecords(
     ...{ erase: acts.erase, undo: acts.undo },
     /** The undo of a run that somebody can go on with. */
     undoing: (run: string) => undos.get(run),
-    ...{ undoLast: acts.undoLast, stop: acts.stop, goOn: acts.goOn },
+    ...{ lastStep: acts.lastStep, undoLast: acts.undoLast, stop: acts.stop, goOn: acts.goOn },
     nameOf: edits.nameOf,
 
     /** What the page says that it knows when it asks for news. */
     point: store.point,
+    /** The days of the workspace begin at another hour now, so a list by days can have others. */
+    otherDays: () =>
+      [lists, hits].forEach((all) => all.forEach((one) => one.hear([...fields.keys()]))),
     /** The server answered this membership, with what changed since `asked` if that was said. */
     hear(asked: Relied | undefined, news: News | undefined) {
       if (asked && news && store.hear(asked, news)) {
         const kinds = [...news.changed.map((r) => r.kind), ...news.many];
         if (news.known) {
           // An undo that put nothing back changed no record, and so no list.
-          if (kinds.length) lists.forEach((list) => list.hear(kinds));
+          if (kinds.length) [lists, hits].forEach((all) => all.forEach((one) => one.hear(kinds)));
           timelines.forEach((timeline) => timeline.hear(news));
         } else {
           edits.restored();
           acts.restored();
           for (const kind of fields.keys()) void learn(kind);
-          lists.forEach((list) => list.restart());
+          [lists, hits].forEach((all) => all.forEach((one) => one.restart()));
           timelines.forEach((timeline) => timeline.restart());
           restored();
         }
       }
-      lists.forEach((list) => list.retry());
+      [lists, hits].forEach((all) => all.forEach((one) => one.retry()));
       timelines.forEach((timeline) => timeline.retry());
       for (const [kind, state] of learning) if (state === "failed") void learn(kind);
       store.load();

@@ -1,0 +1,302 @@
+import { Calculator, Copy, Eraser, MoreHorizontal, Plus, RotateCcw } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { agoOf, fullDate } from "@/lib/dates";
+import { cellOf, textsOf } from "@/sync/records/columns";
+import type { At } from "@/sync/records/edits";
+import type { Change } from "@/sync/records/types";
+import { useCell, useFields, useSeen, useShown, useTimeline } from "@/sync/records/use-records";
+import { earlierIn, namedIn, partsOf, type Earlier } from "./changes";
+import { partOfEditor } from "./leaving";
+import { useCopied, useSay } from "./messages";
+import { personIn, useShown as useShownText, useSource, wordsOf } from "./source";
+import { Face, whoIs } from "./who";
+
+type Edited = Extract<Change, { entry: "change" }>;
+/** Adding one more, where a record can have several. */
+type Another = { name: string; add: () => void };
+/** What the server fills in by itself, and what that is. */
+const workedOut: Record<string, string> = {
+  created_at: "The day it was added",
+  added_by: "Whoever added it",
+};
+
+/**
+ * What stands behind one value: who filled it in, what it was before, and what can be done with it.
+ * It opens from the dots beside the value, or with a right press on its line.
+ */
+export function FieldMenu({
+  open,
+  setOpen,
+  ...about
+}: {
+  at: At;
+  label: string;
+  another?: Another | undefined;
+  /** Where a value comes from that is changed elsewhere. */
+  source?: string | undefined;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}) {
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        aria-label={`More about ${about.label.toLowerCase()}`}
+        title="History and more"
+        className="absolute top-[calc(var(--row-h)/2)] right-0.5 grid size-(--ctl-xs) -translate-y-1/2 place-items-center rounded-md bg-panel text-icon opacity-0 group-hover/line:opacity-100 hover:text-foreground focus-visible:opacity-100 aria-expanded:opacity-100 max-sm:top-5.5 max-sm:size-9 pointer-coarse:opacity-70"
+      >
+        <MoreHorizontal aria-hidden className="size-3.5" />
+      </PopoverTrigger>
+      <PopoverContent {...partOfEditor} align="end" className="w-72">
+        <Inside {...about} close={() => setOpen(false)} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const Row = ({
+  icon,
+  children,
+  onClick,
+}: {
+  icon: ReactNode;
+  children: ReactNode;
+  onClick: () => void;
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="flex h-(--ctl-sm) w-full shrink-0 items-center gap-2 rounded-md px-2 text-left -outline-offset-2 hover:bg-(--wash-hover) max-sm:h-11 [&>svg]:size-3.5 [&>svg]:text-icon"
+  >
+    {icon}
+    {children}
+  </button>
+);
+
+function Inside({
+  at,
+  label,
+  another,
+  source,
+  close,
+}: {
+  at: At;
+  label: string;
+  another?: Another | undefined;
+  source?: string | undefined;
+  close: () => void;
+}) {
+  const from = useSource();
+  const { records, canEdit } = from;
+  const [say, copied] = [useSay(), useCopied()];
+  const column = records.column(at)!;
+  const { is, of, needed, made, fields: own } = column;
+  const text = useShownText(is, useCell(records, at).text);
+  const seen = useSeen(records, at.id);
+  const words = wordsOf(from, is, text);
+  const isOpen = canEdit && !made && !source;
+  const worked = source ?? (made ? (workedOut[at.column] ?? "Filled in by Snowblocks") : undefined);
+  const set = (cell: string, next: string, said: string) => {
+    records.set({ ...at, column: cell }, next);
+    say(said, true);
+    close();
+  };
+  return (
+    <>
+      <div className="flex items-start gap-2 px-2 py-1.5">
+        {worked ? (
+          <>
+            <Calculator aria-hidden className="mt-0.5 size-4 shrink-0 text-icon" />
+            <p className="text-pretty text-text-2">{worked}</p>
+          </>
+        ) : (
+          <Origin {...{ at }} isEmpty={!text} />
+        )}
+      </div>
+      {text && (
+        <div className="border-t border-hair pt-1">
+          <Row
+            icon={<Copy aria-hidden />}
+            onClick={() => {
+              copied(words, `${label} copied`);
+              close();
+            }}
+          >
+            Copy
+          </Row>
+          {isOpen && another && (
+            <Row
+              icon={<Plus aria-hidden />}
+              onClick={() => {
+                close();
+                another.add();
+              }}
+            >
+              {another.name}
+            </Row>
+          )}
+          {isOpen && !needed && (
+            <Row
+              icon={<Eraser aria-hidden />}
+              onClick={() =>
+                set(
+                  at.column,
+                  "",
+                  // Another one takes the place of the main one.
+                  of && !isTitle(at) && seen && textsOf(seen, of).length > 1
+                    ? `${words} is removed`
+                    : `${label} is empty`,
+                )
+              }
+            >
+              Empty
+            </Row>
+          )}
+        </div>
+      )}
+      {!worked && (
+        <Before
+          {...{ at }}
+          about={of ? [of] : own}
+          restore={
+            isOpen
+              ? (one) => set(one.comesBack(), one.text, `${label} is back to what it was`)
+              : undefined
+          }
+        />
+      )}
+    </>
+  );
+}
+const isTitle = ({ column }: At) => column.includes("#");
+
+/** The changes of one cell, the newest first. A line that only took another one back is not one. */
+function useOwnChanges(at: At) {
+  const { records } = useSource();
+  const { of, main, fields: own } = records.column(at)!;
+  const about = { kind: at.kind, id: at.id, fields: of ? [of, ...(main ? [main] : [])] : own };
+  const { entries, failed } = useTimeline(records, about);
+  const { fields } = useFields(records, at.kind);
+  const known = (entries ?? []).filter(
+    (entry): entry is Edited =>
+      entry.entry === "change" &&
+      !entry.undoes &&
+      // What somebody is at a company is saved with the company, and has a line of its own.
+      (!fields ||
+        entry.what !== "edited" ||
+        partsOf(entry, fields, about.fields).some(
+          (part) => part.column.includes("#") === isTitle(at) || (isTitle(at) && !!part.title),
+        )),
+  );
+  useShown(records, [...new Set(known.flatMap(namedIn))]);
+  return { known, fields, isRead: !!entries, failed };
+}
+
+/** Who filled it in, and when. */
+function Origin({ at, isEmpty }: { at: At; isEmpty: boolean }) {
+  const source = useSource();
+  const { records } = source;
+  const { known, isRead, failed } = useOwnChanges(at);
+  const first = known.find(({ in_force, what }) => in_force && what === "edited");
+  if (!isRead)
+    return (
+      <p role="status" className="text-text-3">
+        {failed ? "Could not load its history." : "Loading…"}
+      </p>
+    );
+  const record = records.get(at.id) as
+    | { added_by?: string; added_with?: string; created_at?: string }
+    | undefined;
+  const adder = record?.added_by ? personIn(source, record.added_by)?.person : undefined;
+  if (!first && (isEmpty || !record?.created_at))
+    return <p className="text-text-2">Never filled in</p>;
+  const by = first ?? { person: adder ?? null, agent: record?.added_with ?? null };
+  const when = first?.at ?? record!.created_at!;
+  const hadOne = !!first?.fields.some(({ before }) => before != null);
+  const how = isEmpty ? "Emptied by" : hadOne ? "Changed by" : "Filled in by";
+  return (
+    <>
+      <Face entry={by} />
+      <p className="min-w-0 flex-1 text-pretty wrap-anywhere">
+        {how} {whoIs(by)}
+        <time dateTime={when} title={fullDate(when)} className="block text-xs text-text-3">
+          {agoOf(when)}
+        </time>
+      </p>
+    </>
+  );
+}
+
+/** What it was, once for each value, without what it is now. */
+function Before({
+  at,
+  about,
+  restore,
+}: {
+  at: At;
+  about: string[];
+  restore: ((one: Earlier) => void) | undefined;
+}) {
+  const source = useSource();
+  const { records } = source;
+  const { known, fields } = useOwnChanges(at);
+  const seen = useSeen(records, at.id);
+  if (!fields || !seen) return null;
+  const { kind } = at;
+  const { through } = records.column(at)!;
+  const title =
+    isTitle(at) && through ? shownBy(at, records.cell({ ...at, column: through }).text) : "";
+  /** Whether it can be put there, and is not there now. */
+  const isMissing = ({ is, text, shows }: Earlier) => {
+    if (records.column({ kind, column: shows })!.read(seen) === text) return false;
+    if (is.type === "link") return !!records.get(text) && !records.get(text)!.trashed_at;
+    if (is.type === "person") return personIn(source, text)?.left === false;
+    return !!wordsOf(source, is, text);
+  };
+  const older = known
+    .flatMap((entry) => earlierIn(entry, fields, about).map((one) => ({ ...one, entry })))
+    .filter((one) => (title ? one.shows === title : !one.shows.includes("#")) && isMissing(one));
+  const once = older.filter(
+    ({ text }, index) => older.findIndex((other) => other.text === text) === index,
+  );
+  if (!once.length) return null;
+  return (
+    <div className="mt-1 border-t border-hair pt-1">
+      <p className="px-2 pt-1 pb-0.5 text-xs text-text-3">Before</p>
+      <ul className="max-h-56 overflow-y-auto">
+        {once.map((one) => (
+          <li
+            key={`${one.entry.id} ${one.text}`}
+            className="flex items-start gap-2 rounded-md px-2 py-1"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="line-clamp-2 wrap-anywhere">
+                {wordsOf(source, one.is, one.text)}
+              </span>
+              <span className="block truncate text-xs text-text-3">
+                Until {agoOf(one.entry.at).toLowerCase()}, {whoIs(one.entry)}
+              </span>
+            </span>
+            {restore && (
+              <button
+                type="button"
+                aria-label={`Restore ${wordsOf(source, one.is, one.text)}`}
+                onClick={() => restore(one)}
+                className="flex h-(--ctl-xs) shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-text-2 hover:bg-(--wash-on) hover:text-foreground max-sm:h-9"
+              >
+                <RotateCcw aria-hidden className="size-3" />
+                Restore
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+/** The cell of a job title with the company that it is at, as the history names it. */
+const shownBy = ({ column }: At, main: string) => {
+  const [field = "", which] = column.split("#");
+  return cellOf.title(field, which || main);
+};

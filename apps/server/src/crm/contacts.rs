@@ -8,7 +8,7 @@ use uuid::Uuid;
 use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
     All, Beside, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Loaded, Pending, Row,
-    Table, Type, named, said,
+    Says, Table, Type, named, said,
 };
 
 const FIRST_NAME: Field = Field::once("first_name");
@@ -35,6 +35,51 @@ const MAIN_COMPANY: Elsewhere = Elsewhere {
     all: None,
     reads: Some("company"),
 };
+const AT_MAIN_COMPANY: Says = Says {
+    joins: &[MAIN],
+    sql: "m.id IN (SELECT k.id FROM companies k
+        WHERE k.workspace_id = $1 AND k.search LIKE ? AND fold(k.name) LIKE ?)",
+    word: None,
+    ids: Some(
+        "SELECT v.contact_id FROM companies k JOIN contact_companies v
+            ON v.workspace_id = k.workspace_id AND v.company_id = k.id
+        WHERE k.workspace_id = $1 AND k.search LIKE ?",
+    ),
+};
+/// The key of an address is what somebody wrote in small letters, unless its domain has others than
+/// those from a to z.
+const MAIN_EMAIL: Says = Says {
+    joins: &[],
+    sql: "r.search LIKE ? AND CASE WHEN r.main_email LIKE '%xn--%' THEN (SELECT fold(v.written)
+            FROM identities v WHERE v.workspace_id = r.workspace_id AND v.contact_id = r.id
+            AND v.type = 'email' AND v.key = r.main_email)
+        ELSE r.main_email END LIKE ?",
+    word: Some(
+        "CASE WHEN r.main_email LIKE '%xn--%' THEN (SELECT fold(v.written)
+            FROM identities v WHERE v.workspace_id = r.workspace_id AND v.contact_id = r.id
+            AND v.type = 'email' AND v.key = r.main_email)
+        ELSE r.main_email END LIKE ?",
+    ),
+    ids: None,
+};
+/// Whoever has no name is called by their address. `alike` is the name as `fold` makes it, with
+/// spaces for everything between its letters and digits.
+const CALLED: Says = Says {
+    joins: &[],
+    sql: "r.search LIKE ? AND CASE WHEN r.name IS NOT NULL THEN fold(r.name)
+        WHEN r.main_email LIKE '%xn--%' THEN (SELECT fold(v.written)
+            FROM identities v WHERE v.workspace_id = r.workspace_id AND v.contact_id = r.id
+            AND v.type = 'email' AND v.key = r.main_email)
+        ELSE r.main_email END LIKE ?",
+    word: Some(
+        "CASE WHEN r.name IS NOT NULL THEN r.alike
+        WHEN r.main_email LIKE '%xn--%' THEN (SELECT fold(v.written)
+            FROM identities v WHERE v.workspace_id = r.workspace_id AND v.contact_id = r.id
+            AND v.type = 'email' AND v.key = r.main_email)
+        ELSE r.main_email END LIKE ?",
+    ),
+    ids: None,
+};
 /// Whoever has a company has its status.
 const SHOWN_STATUS: Elsewhere = Elsewhere {
     value: "coalesce(m.status, r.status)",
@@ -56,6 +101,19 @@ const AT_COMPANY: &[Description] =
                     from: WORKS_AT,
                 }),
                 reads: Some("company"),
+            })
+            .says(Says {
+                joins: &[MAIN],
+                // PostgreSQL works out the titles once. It takes long for a row without a company.
+                sql: "m.id IS NOT NULL AND (r.id, m.id) IN (SELECT v.contact_id, v.company_id
+                    FROM contact_companies v WHERE v.workspace_id = $1
+                        AND v.job_title IS NOT NULL AND fold(v.job_title) LIKE ?)",
+                word: None,
+                ids: Some(
+                    "SELECT v.contact_id FROM contact_companies v
+                    WHERE v.workspace_id = $1 AND v.job_title IS NOT NULL
+                        AND fold(v.job_title) LIKE ?",
+                ),
             }),
     ];
 
@@ -75,9 +133,11 @@ const FIELDS: &[Description] = &[
             }),
             ..MAIN_COMPANY
         })
+        .says(AT_MAIN_COMPANY)
         .parts(AT_COMPANY),
     Description::new("main_company", "Main company", Type::MainOf(COMPANIES))
-        .elsewhere(MAIN_COMPANY),
+        .elsewhere(MAIN_COMPANY)
+        .says(AT_MAIN_COMPANY),
     Description::new(EMAILS, "Email addresses", Type::Email)
         .several(MOST)
         .elsewhere(Elsewhere::several(
@@ -87,8 +147,9 @@ const FIELDS: &[Description] = &[
                 from: "FROM identities v WHERE v.workspace_id = r.workspace_id
                     AND v.contact_id = r.id AND v.type = 'email'",
             },
-        )),
-    Description::new("main_email", "Main email address", Type::MainOf(EMAILS)),
+        ))
+        .says(MAIN_EMAIL),
+    Description::new("main_email", "Main email address", Type::MainOf(EMAILS)).says(MAIN_EMAIL),
     Description::new(PHONES, "Phones", Type::Phone)
         .several(MOST)
         .elsewhere(Elsewhere::several(
@@ -127,6 +188,7 @@ impl Kind for Contacts {
                     WHERE l.workspace_id = $1 AND k.trashed_at IS NULL AND ",
                 search: "k.search",
             }],
+            called: Some(CALLED),
         }
     }
 

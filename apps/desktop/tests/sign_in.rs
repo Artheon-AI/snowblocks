@@ -1364,7 +1364,11 @@ async fn a_busy_vault_entry_does_not_hold_up_another_installation() {
 async fn opening_a_page_checks_the_destination_again_and_reports_a_failed_launch() {
     let desk = desk().await;
     let page = "https://crm.example/pipeline?view=1#top";
-    desk.host.open_page(page).await.expect("open");
+    // The address and the number of a contact open the program that writes or calls.
+    let opened = [page, "mailto:ada@example.com", "tel:+420777123456"];
+    for page in opened {
+        desk.host.open_page(page).await.expect("open");
+    }
     for refused in [
         "file:///etc/passwd",
         "javascript:alert(1)",
@@ -1381,7 +1385,7 @@ async fn opening_a_page_checks_the_destination_again_and_reports_a_failed_launch
             "{refused}"
         );
     }
-    assert_eq!(*desk.opened.lock().expect("opened"), [page]);
+    assert_eq!(*desk.opened.lock().expect("opened"), opened);
 
     let store = mock::Store::new().expect("store");
     let broken = Host::new(store, "test", &desk.dir, None, |_| {

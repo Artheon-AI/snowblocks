@@ -1,3 +1,4 @@
+import { Dialog } from "@base-ui/react/dialog";
 import { Toast } from "@base-ui/react/toast";
 import { createClientWith } from "@snowblocks/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -7,7 +8,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
 import { kinds } from "@/features/crm/kinds";
-import { TrashPage } from "@/features/crm/trash-page";
+import { TrashWindow } from "@/features/crm/trash-window";
 import { Messages } from "@/features/records/messages";
 import { RecordsProvider } from "@/features/records/source";
 import { createRecords } from "@/sync/records/records";
@@ -23,7 +24,7 @@ const fields: Field[] = [
 ];
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 
-/** The trash of a workspace with two contacts in it, and no company. */
+/** The trash of a workspace with two contacts and a company in it. */
 async function open(role: { canEdit: boolean; canErase: boolean }, refuses?: "not_trashed") {
   let revision = 1;
   const contact = (id: string, name: string, days: number) => {
@@ -32,7 +33,11 @@ async function open(role: { canEdit: boolean; canErase: boolean }, refuses?: "no
     return { ...is, trashed_at: daysAgo(days) } as RecordData;
   };
   let there: RecordData[] = [];
-  let trash = [contact("ida", "Ída Falk", 3.5), contact("nobody", "", 29.5)];
+  const berg = { kind: "company", id: "berg", version: 1, name: "Berg s.r.o." };
+  let trash = [
+    ...[contact("ida", "Ída Falk", 3.5), contact("nobody", "", 29.5)],
+    { ...berg, trashed_at: daysAgo(1.5) } as RecordData,
+  ];
   const point = () => ({ revision, mark: String(revision), linked: [], people: [] });
   const asked: unknown[] = [];
   const nothing = () => Promise.resolve(undefined);
@@ -44,10 +49,17 @@ async function open(role: { canEdit: boolean; canErase: boolean }, refuses?: "no
   const records = createRecords(
     kinds,
     {
-      ...{ ids: nothing, similar: nothing, add: nothing, undo: nothing, save: nothing },
+      ...{
+        ids: nothing,
+        hits: nothing,
+        similar: nothing,
+        add: nothing,
+        undo: nothing,
+        save: nothing,
+      },
       history: nothing,
       list: ({ kind, trash: isTrash }) => {
-        const all = isTrash && kind === "contact" ? trash : [];
+        const all = isTrash ? trash.filter((one) => one.kind === kind) : [];
         const list = { records: all, count: all.length, next: null, depends_on: [kind] };
         return Promise.resolve({ ...point(), ...list });
       },
@@ -82,64 +94,60 @@ async function open(role: { canEdit: boolean; canErase: boolean }, refuses?: "no
     <QueryClientProvider client={new QueryClient()}>
       <RecordsProvider {...{ people, records, ...role }} open={() => {}}>
         <Toast.Provider>
-          <div className="flex h-150 w-250 flex-col">
-            <TrashPage start="contact" opened={() => {}} />
-          </div>
+          <Dialog.Root defaultOpen>
+            <Dialog.Portal>
+              <TrashWindow close={() => {}} finalFocus={() => null} />
+            </Dialog.Portal>
+          </Dialog.Root>
           <Messages />
         </Toast.Provider>
       </RecordsProvider>
     </QueryClientProvider>,
   );
-  await expect.element(page.getByText("27 days left").last()).toBeVisible();
+  await expect.poll(() => said(1)).toContain("Contact, 27 days left");
   return asked;
 }
+const lines = page.getByRole("list", { name: "Deleted records" }).getByRole("listitem");
+const said = (at: number) => lines.elements()[at]?.textContent;
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 
-it("says who is in the trash, and for how long, and brings them back", async () => {
+it("says what is in the trash, the last one first, and brings it back", async () => {
   const asked = await open({ canEdit: true, canErase: false });
-  await expect.element(page.getByRole("tab", { name: "Contacts 2" })).toBeVisible();
-  await expect.element(page.getByText("Less than a day left").last()).toBeVisible();
-  await expect.element(page.getByText("ida@holm.example")).toBeVisible();
+  expect(said(0)).toContain("Berg s.r.o.Company, 29 days left");
+  expect(said(2)).toContain("Contact, 1 day left");
   // Only the Owner and Admins erase.
-  expect(button("More for Ída Falk").query()).toBeNull();
+  expect(button("Erase Ída Falk now").query()).toBeNull();
   await button("Restore Ída Falk").click();
   await expect.element(page.getByText("Ída Falk is back")).toBeVisible();
-  await expect.element(page.getByRole("tab", { name: "Contacts 1" })).toBeVisible();
+  await expect.poll(() => lines.elements()).toHaveLength(2);
   expect(asked).toEqual([["back", "ida"]]);
-  await page.getByRole("tab", { name: "Companies" }).click();
-  await expect.element(page.getByText("No companies in the trash")).toBeVisible();
 });
 
 it("offers a Viewer nothing but to read", async () => {
   await open({ canEdit: false, canErase: false });
-  await expect.element(page.getByRole("link", { name: /^Ída Falk/ })).toBeVisible();
-  expect(page.getByRole("button").elements()).toHaveLength(0);
+  expect(lines.getByRole("button").elements()).toHaveLength(0);
 });
 
-it("erases only somebody whose name was typed, and says their name nowhere after it", async () => {
+it("erases only somebody whose name was typed", async () => {
   const asked = await open({ canEdit: true, canErase: true });
-  await button("More for Ída Falk").click();
-  await page.getByRole("menuitem", { name: "Erase now" }).click();
-  await expect.element(page.getByText("Erase Ída Falk for good?")).toBeVisible();
+  await button("Erase Ída Falk now").click();
+  await expect.element(page.getByText("Type Ída Falk to confirm")).toBeVisible();
   await userEvent.keyboard("Ida{Enter}");
-  await expect.element(page.getByText("That is not what the contact is called.")).toBeVisible();
+  await expect.element(button("Erase now")).toHaveAttribute("aria-disabled", "true");
   expect(asked).toEqual([]);
   await userEvent.keyboard(" falk{Enter}");
-  await expect.element(page.getByText("The contact is erased")).toBeVisible();
-  await expect.element(page.getByRole("tab", { name: "Contacts 1" })).toBeVisible();
+  await expect.element(page.getByText("Ída Falk is erased")).toBeVisible();
+  await expect.poll(() => lines.elements()).toHaveLength(2);
   expect(asked).toEqual([["erase", "ida"]]);
-  await expect.poll(() => document.body.textContent).not.toMatch(/falk/i);
   // Whoever has no name is called by the address.
-  await button("More for nobody@holm.example").click();
-  await page.getByRole("menuitem", { name: "Erase now" }).click();
+  await button("Erase nobody@holm.example now").click();
   await userEvent.keyboard("nobody@holm.example{Enter}");
-  await expect.element(page.getByText("No contacts in the trash")).toBeVisible();
+  await expect.poll(() => lines.elements()).toHaveLength(1);
 });
 
 it("says so when somebody else brought them back before", async () => {
   await open({ canEdit: true, canErase: true }, "not_trashed");
-  await button("More for Ída Falk").click();
-  await page.getByRole("menuitem", { name: "Erase now" }).click();
+  await button("Erase Ída Falk now").click();
   await userEvent.keyboard("ida falk{Enter}");
   await expect
     .element(page.getByText("This is not in the trash any more, so it stays."))

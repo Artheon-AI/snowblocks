@@ -30,7 +30,10 @@ export function useWindows(sheet: RefObject<HTMLElement | null>) {
   }
   /** Note what to return to. A window opened from another one replaces it. */
   function openedBy(control: Element | null) {
-    if (!visible) opener.current = control;
+    // The line of a menu goes away with it, and the button of the menu stays.
+    const from = control?.closest("[role=menu]")?.getAttribute("aria-labelledby");
+    const button = from ? document.getElementById(from) : null;
+    if (!visible) opener.current = button ?? control;
     // On a phone the button is in the menu, which goes away.
     else if (windowName === "menu") opener.current = menu.current;
   }

@@ -1,16 +1,22 @@
 import { useSyncExternalStore } from "react";
 
-import type { Query } from "@/sync/records/types";
+import type { Filter } from "./condition";
 
-type Where = NonNullable<Query["where"]>;
 /** What somebody looks for in the table of a kind. */
-export type Asked = { where: Where; search: string };
+export type Asked = {
+  filters: Filter[];
+  search: string;
+  /** The search leaves out every other row, and does not go from one cell to the next. */
+  only: boolean;
+};
 /** Where they were in it: the first row in sight, and the selected cell. */
 export type Spot = {
   top?: { id: string; row: number } | undefined;
   cell?: { id: string; column: string } | undefined;
+  /** The cell in which this search stood. */
+  found?: { search: string; id: string; column: string } | undefined;
 };
-const nothing: Asked = { where: [], search: "" };
+const nothing: Asked = { filters: [], search: "", only: false };
 
 /**
  * What each tab looks for in its tables, and where it was. It is only in memory, because a search
@@ -26,7 +32,9 @@ export function createViews() {
     /** Look for something else there, also while the tab shows it. */
     ask(tab: string, kind: string, change: Partial<Asked>) {
       asked.set(keyOf(tab, kind), { ...views.asked(tab, kind), ...change });
-      spots.delete(keyOf(tab, kind));
+      // A search that only marks cells leaves the rows as they are.
+      if (!("search" in change) || asked.get(keyOf(tab, kind))?.only)
+        spots.delete(keyOf(tab, kind));
       watching.forEach((changed) => changed());
     },
     spot: (tab: string, kind: string) => spots.get(keyOf(tab, kind)),

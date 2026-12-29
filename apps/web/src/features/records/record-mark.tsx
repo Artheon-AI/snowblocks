@@ -18,8 +18,8 @@ export function RecordMark({
     <span
       aria-hidden
       className={cn(
-        "grid size-4 shrink-0 place-items-center bg-(--wash-press) text-[9px] leading-none font-semibold text-foreground uppercase",
-        kind === "company" ? "rounded-[22%]" : "rounded-full",
+        "grid size-5 shrink-0 place-items-center bg-(--wash-press) text-[10px] leading-none font-medium text-foreground uppercase",
+        kind === "company" ? "rounded-[22%] font-semibold" : "rounded-full",
         className,
       )}
     >

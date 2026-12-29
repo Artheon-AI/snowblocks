@@ -7,6 +7,12 @@ import { worksIn, type Work } from "./work";
 export type Unfinished = Record<string, number>;
 
 const count = ({ edits, rail, unsaved }: Work) => edits.length + rail.acts.length + unsaved;
+const unfinishedIn = (cache: QueryClient): Unfinished =>
+  Object.fromEntries(
+    worksIn(cache).flatMap(([{ membership_id }, work]) =>
+      work && count(work) ? [[membership_id, count(work)]] : [],
+    ),
+  );
 /** The same for every instance that has one of these caches. */
 export function useUnfinished(caches: QueryClient[]) {
   const text = useSyncExternalStore(
@@ -14,16 +20,7 @@ export function useUnfinished(caches: QueryClient[]) {
       const ends = caches.map((cache) => cache.getQueryCache().subscribe(changed));
       return () => ends.forEach((end) => end());
     },
-    () =>
-      JSON.stringify(
-        caches.map((cache) =>
-          Object.fromEntries(
-            worksIn(cache).flatMap(([{ membership_id }, work]) =>
-              work && count(work) ? [[membership_id, count(work)]] : [],
-            ),
-          ),
-        ),
-      ),
+    () => JSON.stringify(caches.map(unfinishedIn)),
   );
   return JSON.parse(text) as Unfinished[];
 }
@@ -53,14 +50,14 @@ export function useLosing(caches: QueryClient | QueryClient[]) {
  */
 export function useAskBeforeLeaving() {
   const cache = useQueryClient();
-  const isLosing = !!unsaved(useUnfinished([cache])[0]!);
   useEffect(() => {
+    // It looks when they leave. Nothing on the page has to be drawn again for it before that.
     const ask = (event: BeforeUnloadEvent) => {
-      if (isLosing || formsOf(cache).typed) event.preventDefault();
+      if (unsaved(unfinishedIn(cache)) || formsOf(cache).typed) event.preventDefault();
     };
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
-  }, [cache, isLosing]);
+  }, [cache]);
 }
 
 type Forms = { open: number; typed: number; later?: (() => void) | undefined };
@@ -116,6 +113,7 @@ export function isInUse(cache: QueryClient) {
   const fields = document.querySelectorAll<HTMLInputElement>("input, textarea");
   return (
     formsOf(cache).open > 0 ||
+    formsOf(cache).typed > 0 ||
     worksIn(cache).some(([, work]) => work && count(work) > 0) ||
     [...fields].some(({ type, value }) => !["checkbox", "radio"].includes(type) && value !== "")
   );

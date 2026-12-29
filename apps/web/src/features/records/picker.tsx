@@ -1,4 +1,5 @@
-import { ChevronDown } from "lucide-react";
+import { Combobox } from "@base-ui/react/combobox";
+import { Check, ChevronDown } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -15,10 +16,13 @@ import { cellOf, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType } from "@/sync/records/types";
-import { useCell, useSeen } from "@/sync/records/use-records";
+import { useCell, useSeen, useShown as useShownRecords } from "@/sync/records/use-records";
+import { oneOf } from "./changes";
 import { partOfEditor, type EditorProps } from "./leaving";
+import { useSay } from "./messages";
+import { RecordMark } from "./record-mark";
 import { isTrashed, useShown, useSource, wordsOf } from "./source";
-import { Dot, Value } from "./value";
+import { Dot, isStatus, Value } from "./value";
 
 /** So long nobody types before records are looked for. */
 const PAUSE = 150;
@@ -39,7 +43,8 @@ function fits(name: string, text: string) {
 
 /** Everything that this field can say, as far as it is known here. */
 function useOffer(is: FieldType, text: string, taken: string[], isOpen: boolean): Offer {
-  const { records, members } = useSource();
+  const source = useSource();
+  const { records, members } = source;
   const kind = is.type === "link" ? is.kind : undefined;
   const [answer, setAnswer] = useState<{
     text: string;
@@ -61,7 +66,12 @@ function useOffer(is: FieldType, text: string, taken: string[], isOpen: boolean)
     if (is.type === "choice")
       return {
         items: is.options.map((option) => ({
-          ...{ value: option.id, label: option.name, mark: <Dot option={option} /> },
+          ...{ value: option.id, label: option.name },
+          mark: isStatus(is) && (
+            <span className="mx-1 flex">
+              <Dot option={option} />
+            </span>
+          ),
         })),
       };
     if (is.type === "person") {
@@ -80,10 +90,24 @@ function useOffer(is: FieldType, text: string, taken: string[], isOpen: boolean)
     const isLast = answer.text !== text;
     const items = found.found
       .filter(({ id, name }) => !taken.includes(id) && (!isLast || fits(name, text)))
-      .map(({ id, name }) => ({ value: id, label: name || "No name" }));
+      .map(({ id, name }) => ({
+        ...{ value: id, label: name || "No name" },
+        mark: <RecordMark kind={kind!} name={name || "No name"} />,
+        note: noteOf(source, kind!, id),
+      }));
     if (isLast && !items.length) return { items, status: "Searching…" };
     return { items, status: found.isAll ? undefined : "Type to find another one." };
-  }, [is, members, answer, taken, text]);
+  }, [source, is, kind, members, answer, taken, text]);
+}
+/** What tells one record from another one with the same name, such as where a contact works. */
+function noteOf(source: Parameters<typeof wordsOf>[0], kind: string, id: string) {
+  const { records } = source;
+  const column = records.besideName(kind);
+  if (!column || !records.fields(kind)) return undefined;
+  const at = { kind, id, column };
+  const { is } = records.column(at)!;
+  const { text } = records.cell(at);
+  return isTrashed(records, is, text) ? undefined : wordsOf(source, is, text) || undefined;
 }
 
 const none: string[] = [];
@@ -96,12 +120,14 @@ export function Choice({
   taken = none,
   typed = "",
   startsOpen = false,
+  isBare = false,
   choose,
   closed,
   onKeyDown,
   onListKeyDown,
   className,
   children,
+  isLeft,
   ...trigger
 }: {
   is: FieldType;
@@ -115,10 +141,14 @@ export function Choice({
   /** The first letters of the search. */
   typed?: string;
   startsOpen?: boolean;
+  /** It stands in the place of the value and looks like it. */
+  isBare?: boolean;
   choose: (value: string, isByKey: boolean) => void;
   /** The list went without a choice. */
   closed?: (how: "away" | "escape" | "other") => void;
   onListKeyDown?: (event: KeyboardEvent) => void;
+  /** It goes together with its list, and whoever put it here takes the keyboard. */
+  isLeft?: () => boolean;
 } & Omit<ComponentProps<typeof ComboboxTrigger>, "aria-label" | "className" | "is"> & {
     className: string;
   }) {
@@ -128,6 +158,7 @@ export function Choice({
   const { items, status } = useOffer(is, text, taken, isOpen);
   const empty: Item[] = nothing && !text ? [{ value: "", label: nothing }] : [];
   const isLink = is.type === "link";
+  const isShort = !isLink && !text && !status && items.length <= 7;
   const chosen = now ? { value: now, label: wordsOf(source, is, now) } : null;
   return (
     <ComboboxRoot
@@ -172,18 +203,117 @@ export function Choice({
         {...trigger}
       >
         <span className="flex min-w-0 flex-1">{children ?? <Value is={is} text={now} />}</span>
-        <ChevronDown aria-hidden className="size-3.5 shrink-0 text-icon" />
+        {!isBare && <ChevronDown aria-hidden className="size-3.5 shrink-0 text-icon" />}
       </ComboboxTrigger>
       <ComboboxList
         {...partOfEditor}
         align="start"
         aria-label={label}
+        isShort={isShort}
+        className={isBare ? "w-60" : "w-(--anchor-width) min-w-56"}
         search={isLink ? `Find a ${is.kind}` : `Search ${label.toLowerCase()}`}
         empty={status && !items.length ? "" : undefined}
         status={status}
+        finalFocus={() => !isLeft?.()}
         {...(onListKeyDown && { onKeyDown: onListKeyDown })}
       />
     </ComboboxRoot>
+  );
+}
+
+/** So few that nobody needs to search among them. */
+const FEW = 7;
+/**
+ * Several options, people or records, of which any can be chosen. It stands in something that is
+ * open already, such as a filter.
+ */
+export function PickMany({
+  is,
+  label,
+  value,
+  most,
+  pick,
+}: {
+  is: FieldType;
+  label: string;
+  value: string[];
+  /** So many can be chosen. */
+  most: number;
+  pick: (value: string[]) => void;
+}) {
+  const source = useSource();
+  const { records } = source;
+  const [text, setText] = useState("");
+  const isLink = is.type === "link";
+  const { items: offered, status } = useOffer(is, text, none, true);
+  // What is chosen stands first when the list opens, and holds still after that.
+  const [first] = useState(value);
+  useShownRecords(records, isLink ? first : none);
+  const itemOf = (id: string): Item =>
+    offered.find((one) => one.value === id) ?? {
+      ...{ value: id, label: wordsOf(source, is, id) },
+      ...(isLink && { mark: <RecordMark kind={is.kind} name={records.called(id)} /> }),
+    };
+  const isLong = isLink || offered.length > FEW;
+  const items =
+    isLong && !text
+      ? [...first.map(itemOf), ...offered.filter((one) => !first.includes(one.value))]
+      : offered.filter((one) => isLink || fits(one.label, text));
+  return (
+    <Combobox.Root
+      inline
+      open
+      multiple
+      items={items}
+      filter={null}
+      value={value.map(itemOf)}
+      isItemEqualToValue={(a: Item, b: Item) => a.value === b.value}
+      autoHighlight={"always" as unknown as boolean}
+      inputValue={text}
+      onInputValueChange={(next, { reason }) => {
+        if (reason === "input-change" || reason === "input-clear") setText(next);
+      }}
+      onValueChange={(next: Item[]) => {
+        if (next.length <= most) pick(next.map((one) => one.value));
+      }}
+    >
+      <Combobox.Input
+        autoFocus
+        aria-label={isLink ? `Find a ${is.kind}` : `Search ${label.toLowerCase()}`}
+        placeholder={isLink ? `Find a ${is.kind}` : "Search"}
+        readOnly={!isLong}
+        className={
+          isLong
+            ? "mb-1 h-(--ctl-sm) shrink-0 rounded-md bg-(--wash) px-2 text-base outline-none placeholder:text-text-3 max-sm:h-11 sm:text-[length:inherit]"
+            : // Something has the keyboard, so that the arrows work in a short list too.
+              "sr-only"
+        }
+      />
+      <Combobox.Empty className="py-4 text-center text-text-2 empty:hidden">
+        {status ? "" : "Nothing found"}
+      </Combobox.Empty>
+      <Combobox.List className="max-h-72 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain data-empty:hidden">
+        {(item: Item) => (
+          <Combobox.Item
+            key={item.value}
+            value={item}
+            className="flex min-h-(--ctl-sm) cursor-pointer items-center gap-2 rounded-md px-2 py-1 outline-none select-none data-highlighted:bg-(--wash-on) max-sm:min-h-11"
+          >
+            {item.mark}
+            <span className="truncate">{item.label}</span>
+            {item.note && <span className="min-w-0 flex-1 truncate text-text-3">{item.note}</span>}
+            <Combobox.ItemIndicator
+              render={<Check aria-hidden className="ml-auto size-4 shrink-0" />}
+            />
+          </Combobox.Item>
+        )}
+      </Combobox.List>
+      {(status ?? value.length >= most) && (
+        <p role="status" className="px-2 py-1.5 text-pretty text-text-2">
+          {value.length >= most ? `${String(most)} are the most that one filter can have.` : status}
+        </p>
+      )}
+    </Combobox.Root>
   );
 }
 
@@ -199,13 +329,20 @@ export function chooseIn(records: RecordsOfPage, at: At, next: string) {
 }
 
 /** Chooses the value of a cell. What somebody chooses is saved at once. */
-export function Picker({ at, label, place, typed = "", leave, controlRef }: EditorProps) {
-  const { records } = useSource();
+export function Picker({ at, label, place, typed = "", leave: left, controlRef }: EditorProps) {
+  const source = useSource();
+  const { records } = source;
+  const say = useSay();
   const column = records.column(at)!;
-  const { is, needed, of } = column;
+  const { is, needed, of, main } = column;
   const now = useShown(is, useCell(records, at).text);
   const seen = useSeen(records, at.id);
   const trigger = useRef<HTMLButtonElement>(null);
+  const isLeft = useRef(false);
+  const leave: typeof left = (to) => {
+    isLeft.current = true;
+    left(to);
+  };
   useEffect(() => {
     if (controlRef) controlRef.current = trigger.current;
   }, [controlRef]);
@@ -213,17 +350,26 @@ export function Picker({ at, label, place, typed = "", leave, controlRef }: Edit
     () => (of && seen ? textsOf(seen, of).filter((one) => one !== now) : []),
     [of, seen, now],
   );
-  /** Whoever has a company already sees all of them behind the list, with their job titles. */
-  const hasMore = !!of && !column.isOne && !!now;
+  /**
+   * Whoever has a company already sees all of them behind the list of a cell, with their job titles.
+   * On a page they stand below each other.
+   */
+  const hasMore = place === "cell" && !!of && !column.isOne && !!now;
   return (
     <Choice
       {...{ is, label, now, taken, typed }}
       ref={trigger}
+      isLeft={() => isLeft.current}
       autoFocus
+      isBare
       startsOpen={!hasMore || !!typed}
       nothing={needed || !now ? undefined : is.type === "person" ? "Nobody" : "Leave empty"}
       choose={(next, isByKey) => {
-        if (next !== now) chooseIn(records, at, next);
+        if (next !== now) {
+          chooseIn(records, at, next);
+          if (next && place !== "cell" && at.column === main)
+            say(`${wordsOf(source, is, next)} is the main ${oneOf[is.type] ?? "one"}`, true);
+        }
         leave(place === "cell" && isByKey ? "down" : "here");
       }}
       closed={(how) => {
@@ -243,8 +389,8 @@ export function Picker({ at, label, place, typed = "", leave, controlRef }: Edit
       }}
       className={
         place === "cell"
-          ? "h-full bg-card px-(--space-3) outline-none"
-          : "h-(--row-h) rounded-md bg-card px-2 outline-2 outline-ring max-sm:h-11"
+          ? "h-full px-2 outline-none"
+          : "h-(--row-h) rounded-md px-2 outline-2 -outline-offset-2 outline-ring max-sm:h-11"
       }
     />
   );

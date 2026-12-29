@@ -29,16 +29,18 @@ const choices = {
 };
 const texts = {
   time_zone: { name: "Time zone", search: "Search time zones" },
-  currency: { name: "Currency", search: "Search currencies" },
+  currency: { name: "Workspace currency", search: "Search currencies" },
 };
 
-/** The time zone and the currency of a workspace, as two rows of its details. */
-export function Units({
+/** The time zone or the currency of a workspace, as a row of its settings. */
+export function Unit({
+  setting,
   client,
   actor,
   signedOut,
   workspace,
 }: {
+  setting: Setting;
   client: SnowblocksApiClient;
   actor: components["schemas"]["AccountContext"];
   signedOut: () => void;
@@ -48,13 +50,13 @@ export function Units({
   const whileShown = useWhileShown();
   const id = useId();
   /** What they chose, until the instance has it. */
-  const [chosen, setChosen] = useState<{ setting: Setting; value: string }>();
-  const [failure, setFailure] = useState<{ setting: Setting; why: Problem }>();
+  const [chosen, setChosen] = useState<string>();
+  const [failure, setFailure] = useState<Problem>();
   const { workspace_id, membership_id, time_zone, currency } = workspace;
 
-  async function choose(setting: Setting, value: string) {
-    if (chosen) return;
-    setChosen({ setting, value });
+  async function choose(value: string) {
+    if (chosen !== undefined) return;
+    setChosen(value);
     setFailure(undefined);
     const from = { time_zone, currency };
     const why = await ask(
@@ -74,44 +76,35 @@ export function Units({
     // What the instance has now is shown, whatever was asked for.
     await accessChanged(cache);
     setChosen(undefined);
-    if (why) setFailure({ setting, why });
+    setFailure(why);
   }
-  return (["time_zone", "currency"] as const).map((setting) => {
-    const value = workspace[setting];
-    const saving = chosen?.setting === setting;
-    const labelled = `${id}-${setting}`;
-    return (
-      <div
-        key={setting}
-        className="flex min-h-[calc(var(--item-h)+4px)] flex-wrap items-center justify-between gap-x-4 gap-y-2 py-(--space-2-5)"
-      >
-        <dt id={labelled}>{texts[setting].name}</dt>
-        <dd className="min-w-0">
-          {managesTeam(workspace.role) ? (
-            <Combobox
-              aria-labelledby={labelled}
-              aria-busy={saving}
-              className="max-w-full"
-              items={choices[setting]}
-              value={saving ? chosen.value : value}
-              choose={(next) => void choose(setting, next)}
-              search={texts[setting].search}
-              readOnly={!!chosen}
-            />
-          ) : (
-            <span className="font-medium wrap-anywhere">{label[setting](value)}</span>
-          )}
-        </dd>
-        {failure?.setting === setting && (
-          <div className="w-full">
-            <Alert>
-              {refusals[failure.why] ?? "Could not confirm that this is saved. Try again."}
-            </Alert>
-          </div>
+  const labelled = `${id}-label`;
+  return (
+    <div className="flex min-h-[calc(var(--item-h)+4px)] flex-wrap items-center justify-between gap-x-4 gap-y-2 py-(--space-2-5)">
+      <dt id={labelled}>{texts[setting].name}</dt>
+      <dd className="min-w-0">
+        {managesTeam(workspace.role) ? (
+          <Combobox
+            aria-labelledby={labelled}
+            aria-busy={chosen !== undefined}
+            className="max-w-full"
+            items={choices[setting]}
+            value={chosen ?? workspace[setting]}
+            choose={(next) => void choose(next)}
+            search={texts[setting].search}
+            readOnly={chosen !== undefined}
+          />
+        ) : (
+          <span className="font-medium wrap-anywhere">{label[setting](workspace[setting])}</span>
         )}
-      </div>
-    );
-  });
+      </dd>
+      {failure && (
+        <div className="w-full">
+          <Alert>{refusals[failure] ?? "Could not confirm that this is saved. Try again."}</Alert>
+        </div>
+      )}
+    </div>
+  );
 }
 
 const refusals: Partial<Record<Problem, string>> = {

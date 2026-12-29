@@ -1,15 +1,6 @@
 import { useEffect, useEffectEvent } from "react";
 
-import { left } from "@/lib/keys";
-
-/** What takes the keyboard for itself. A message does not. */
-const windows = `${left}, [role="menu"], [role="dialog"]:not([aria-modal="false"])`;
-
-/** Whether a key belongs to what somebody types in, or to a window that is open. */
-const isElsewhere = ({ target }: KeyboardEvent) =>
-  !!document.querySelector(windows) ||
-  (target instanceof HTMLElement &&
-    !!target.closest("input, textarea, [contenteditable], [role=listbox]"));
+import { hasWindow, isElsewhere } from "@/lib/keys";
 
 /** Hear a key wherever the keyboard is. */
 function useKeydown(heard: (event: KeyboardEvent) => void) {
@@ -21,12 +12,12 @@ function useKeydown(heard: (event: KeyboardEvent) => void) {
   }, []);
 }
 
-/** ⌘Z, or Ctrl and Z. In a text that somebody types it belongs to the browser. */
+/** ⌘Z, or Ctrl and Z, also in the peek. In a text that somebody types it belongs to the browser. */
 export function useUndoKey(undo: (() => void) | undefined) {
   useKeydown((event) => {
     const { key, metaKey, ctrlKey, altKey, shiftKey, repeat } = event;
     const isUndo = key.toLowerCase() === "z" && metaKey !== ctrlKey && !altKey && !shiftKey;
-    if (!undo || !isUndo || event.defaultPrevented || isElsewhere(event)) return;
+    if (!undo || !isUndo || event.defaultPrevented || isElsewhere(event, true)) return;
     event.preventDefault();
     // Whoever holds it down takes back one thing.
     if (!repeat) undo();
@@ -34,26 +25,30 @@ export function useUndoKey(undo: (() => void) | undefined) {
 }
 
 /** Letters that do something on a page of the CRM, while nobody types and no window is open. */
-export function useKeys(acts: Record<string, (() => void) | undefined>) {
+export function useKeys(
+  acts: Record<string, ((isHeld: boolean) => void) | undefined>,
+  /** They are about the record in the peek, which can be a window itself. */
+  isInPeek = false,
+) {
   useKeydown((event) => {
     const act = acts[event.key.toLowerCase()];
     const isTaken =
       event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing;
-    if (!act || isTaken || isElsewhere(event)) return;
+    if (!act || isTaken || isElsewhere(event, isInPeek)) return;
     event.preventDefault();
-    act();
+    act(event.repeat);
   });
 }
 
-/** ⌘F searches here. In the search itself it is the one of the browser. */
+/** ⌘F searches here. In the search itself it marks what is there, to type something else. */
 export function useFind(find: () => void) {
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     const isFind = event.key.toLowerCase() === "f" && (event.metaKey || event.ctrlKey);
     if (!isFind || event.shiftKey || event.altKey || event.defaultPrevented) return;
     const at = event.target instanceof Element ? event.target : document.body;
     // The list of a cell closes when the keyboard leaves it.
-    const isBlocked = document.querySelector(windows) && !at.closest("[data-editor]");
-    if (isBlocked || at.closest("[role=searchbox]")) return;
+    const isBlocked = hasWindow() && !at.closest("[data-editor]");
+    if (isBlocked) return;
     event.preventDefault();
     find();
   });

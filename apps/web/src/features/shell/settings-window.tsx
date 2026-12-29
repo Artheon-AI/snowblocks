@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Building2, ContactRound, Plus, Server, Settings, UserRound } from "lucide-react";
+import { Building2, Plus, Server, Settings, UserRound } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { PersonPicture, type Pictured } from "@/components/person";
@@ -10,12 +10,13 @@ import { Close, Window } from "@/components/window";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import type { useLook, useTheme } from "@/lib/appearance";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
+import { CrmIcon } from "./place-look";
 
 export type Scope = "You" | "Workspace" | "CRM" | "Snowblocks instance";
 export const scopes = {
   You: UserRound,
   Workspace: Building2,
-  CRM: ContactRound,
+  CRM: CrmIcon,
   "Snowblocks instance": Server,
 };
 /** The first page of each scope has its name. */

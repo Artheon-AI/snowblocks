@@ -234,10 +234,7 @@ pub(super) async fn follow(
             coalesce(
                 (SELECT c.rate FROM workspace_currencies c
                     WHERE c.workspace_id = w.id AND c.currency = $2),
-                (SELECT b.rate FROM bank_rate($2, w.currency) b),
-                (SELECT round(t.factor, 60) / o.factor FROM currency_factors t
-                    JOIN currency_factors o ON o.workspace_id = w.id AND o.currency = w.currency
-                    WHERE t.workspace_id = w.id AND t.currency = $2)
+                (SELECT b.rate FROM bank_rate($2, w.currency) b)
             )::text AS rate,
             EXISTS (SELECT FROM deals d WHERE d.workspace_id = w.id AND d.currency IS NOT NULL)
                 OR EXISTS (SELECT FROM deal_endings e

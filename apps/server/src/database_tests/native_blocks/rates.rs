@@ -585,6 +585,14 @@ async fn another_currency_needs_a_rate_once_something_is_worth_anything() {
     moved(&office, "ISK", "KWD").await;
     assert_eq!(others(&office).await, json!([["ISK", "0.0025", true]]));
     assert_eq!(sums(&office).await, ("25".to_owned(), 0));
+    // What it was worth on an earlier way is no rate of today, so that is asked for again.
+    sets(&office, "ISK", "0.0025", "daily").await;
+    let refused = moves(&office, "KWD", "ISK").await;
+    assert_eq!(
+        refused,
+        (StatusCode::CONFLICT, json!({ "error": "no_rate" }))
+    );
+    assert_eq!(others(&office).await, json!([["ISK", null, false]]));
 }
 
 #[tokio::test]

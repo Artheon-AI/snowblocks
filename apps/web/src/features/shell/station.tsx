@@ -42,12 +42,13 @@ import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
 import { blockIn, recordIn, viewOf } from "@/lib/place";
-import { addTitle, managesTeam } from "@/lib/roles";
+import { addTitle, managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
 import { useUpdating } from "@/lib/updating";
 import { cn } from "@/lib/utils";
+import { inForm } from "@/sync/edits";
 import { foldersIn } from "@/sync/layout";
 import type { Reopened } from "@/sync/reopen";
-import { WORKSPACE } from "@/sync/types";
+import { WORKSPACE, type Block } from "@/sync/types";
 import { useOpenForm } from "@/sync/unsaved";
 import type { Edit } from "@/sync/work";
 import { AccountMenu } from "./account-menu";
@@ -65,7 +66,6 @@ import { StaleNotice } from "./stale-notice";
 import { FirstOffer, startApps, StartTile, useOffer } from "./start";
 import { TitleBar } from "./title-bar";
 import { TopBar } from "./top-bar";
-import { useBlockWindow } from "./use-block-window";
 import { useShortcuts } from "./use-shortcuts";
 import { useWindows } from "./use-windows";
 
@@ -139,14 +139,16 @@ export default function Station({
   const state = useLocation({ select: (next) => next.state });
   const [arrived] = useState(!!state.arrived);
   const [sending, setSending] = useState(false);
+  /** The block being edited, shared or removed, as it was when the person asked. */
+  const [target, setTarget] = useState<Block>();
+  /** The edit in the form. It is gone from the list once it is saved. */
+  const [editing, setEditing] = useState<string>();
   const sheet = useRef<HTMLDivElement>(null);
   /** Where the page of the CRM puts what belongs to the header, and a record beside it. */
   const [headEnd, setHeadEnd] = useState<HTMLElement | null>(null);
   const [side, setSide] = useState<HTMLElement | null>(null);
   const windows = useWindows(sheet);
   const { menu, windowName, visible, open, hide, openedBy, finalFocus } = windows;
-  const changing = useBlockWindow(list, current.role, windows);
-  const { change, target, live } = changing;
   /** The section whose pages the menu of a phone also has. */
   const [listed, setListed] = useState<Section>();
   const narrow = useNarrow();
@@ -170,7 +172,8 @@ export default function Station({
     switcher.refresh();
   }
   /** The edit that the form is about. Its notice would say the same beside it. */
-  const reviewed = renaming.edit ?? changing.edit;
+  const reviewed =
+    renaming.edit ?? (visible && windowName === "edit" ? inForm(list.edits, editing) : undefined);
   function close() {
     hide();
     // Whoever closes the form after reading that it was refused gives it up. An
@@ -206,6 +209,22 @@ export default function Station({
   if (visible && windowName === "folder" && !folder) hide();
   const { isFlat, said, notice, ...arranging } = useArranging(list, nav);
   const takenOff = notice && <TakenOffNotice taken={notice} />;
+  /** Open the form or the question about a block, if they may change it. */
+  const change: Arrange["change"] = (what, id) => {
+    const found = (what === "edit" ? list.blocks : list.saved)?.find((b) => b.block_id === id);
+    if (!found || !managesBlock(current.role, found)) return undefined;
+    if (what === "share" && !sharesBlock(current.role, found, list.saved!)) return undefined;
+    return (opener = document.activeElement) => {
+      openedBy(opener);
+      setTarget(found);
+      // One that needs a decision comes first.
+      const unfinished = list.edits.find(
+        (e) => e.block_id === id && (e.state === "refused" || e.state === "unknown"),
+      );
+      setEditing(unfinished?.id);
+      open(what);
+    };
+  };
   const arrange: Arrange = {
     ...arranging,
     settings(id, opener = document.activeElement) {
@@ -222,6 +241,8 @@ export default function Station({
     change,
   };
   const asking = visible && isQuestion(windowName) && windowName;
+  // Nobody removes a name or an address that may not exist.
+  const live = list.saved?.find((b) => b.block_id === target?.block_id);
   // Once the block is gone or everyone's, by whoever, nothing is left to ask. This is for good.
   const isDone = (asking === "remove" && !live) || (asking === "share" && !live?.personal);
   if (isDone && !sending && list.blocks) hide();
@@ -246,7 +267,10 @@ export default function Station({
       settings("Workspace");
       return renaming.start();
     }
-    changing.review(edit);
+    openedBy(document.activeElement);
+    setTarget(list.blocks?.find((b) => b.block_id === edit.block_id) ?? (edit.before as Block));
+    setEditing(edit.id);
+    open("edit");
   }
   const rail = {
     nav,
@@ -428,8 +452,8 @@ export default function Station({
                 {...{ list, close, finalFocus }}
                 opened={target}
                 workspace={current}
-                editing={changing.editing}
-                setEditing={changing.setEditing}
+                editing={editing}
+                setEditing={setEditing}
               />
             ) : windowName === "folder" && folder ? (
               <FolderSettings key={folderId} {...{ folder, close, finalFocus }} act={arrange.act} />

@@ -36,6 +36,7 @@ import type { Goal } from "./use-finds";
 import { useClipboard } from "./use-clipboard";
 import { useHold, type RowsHeld } from "./use-rows-held";
 import { useRows } from "./use-rows";
+import { useRowsInPlace } from "./use-rows-in-place";
 import type { Spot } from "./views";
 
 /** How wide the column with the ticks is, and the one that adds a column. */
@@ -206,23 +207,7 @@ export function RecordTable({
     if (ids.includes(sought.id)) goTo(sought, { isQuiet: true });
   }
 
-  // When the list gets another order, the row in which somebody works stays where it is, or else
-  // the first one in sight.
-  const before = useRef({ list, ids });
-  useLayoutEffect(() => {
-    const [{ list: from, ids: old }, at] = [before.current, box.current!];
-    before.current = { list, ids };
-    // Another list begins at its first row.
-    if (from !== list) return void (at.scrollTop = 0);
-    if (old === ids) return;
-    const first = Math.floor(at.scrollTop / height);
-    const own = old.indexOf(selected?.id ?? "");
-    const isInSight = own >= first && own * height < at.scrollTop + at.clientHeight;
-    const was = isInSight ? own : first;
-    const now = ids.indexOf(old[was] ?? "");
-    // At the top they want to see what comes first.
-    if (now >= 0 && (isInSight || first)) at.scrollTop += (now - was) * height;
-  }, [list, ids, height, selected?.id]);
+  useRowsInPlace(box, rows, height, selected);
 
   // The cell of a record stays selected in another list, wherever it stands there. Where it does
   // not, or so far down that nobody knows, no cell is selected, because the keys would change

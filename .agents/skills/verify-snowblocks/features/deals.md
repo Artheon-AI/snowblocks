@@ -5,7 +5,7 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 ## Sub-features
 
 - **A deal is about somebody:** a company, a contact or both, up to 50 contacts. Without anybody it is refused, and so is taking away the last one. Once both were erased, it can still be changed and moved.
-- **The name** is that of the company or else of the first contact, until somebody gives it one. A deal whose name is emptied gets that name again, and keeps the one it has if all of them are in the trash. A contact without a name goes by the address.
+- **The name** is that of the company or else of the first contact, until somebody gives it one. A deal whose name is emptied in a terminal gets that name again, and keeps the one it has if all of them are in the trash. A contact without a name goes by the address.
 - **A company or a contact that nobody has** comes with the deal, with `new_company=` and `new_contact=`, as one change. A new contact then works at the company of the deal.
 - **What a contact does in a deal** is their role there: Decides, Signs, Uses it, On our side or Introduced us. It has a history and an undo like every value.
 - **The stage** is New, Meeting, Proposal or Negotiation, and a new deal starts in the first. [Won and Lost](#won-lost-open-again-and-paused) close it, and the app does not offer them. An unknown stage, type or role is refused with those that there are.
@@ -16,7 +16,7 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 - **A list of deals** ends with their number, their sum and what is expected by the chance of their stages. It can be sorted by the value and compared with one amount, always the whole one.
 - **Searching** finds a deal by its name, its company and its contacts, but not by those in the trash.
 - **Two deals with one name** are look-alikes only at the same company. A name that fits several is refused with the company of each, and the list in a terminal says the stage and the company behind each ID.
-- **In the app** deals are a [board](#the-board) and [tables](#the-tables-of-deals), with a tab for each view. People change them [in a table](#changing-deals-in-a-table). Nobody adds a deal there or moves one on the board yet. A search with Cmd+K finds the page and the deals that somebody opened lately.
+- **In the app** deals are a [board](#the-board) and [tables](#the-tables-of-deals), with a tab for each view. People change them [in a table](#changing-deals-in-a-table). They move one on [its page](#the-page-of-a-deal), and nobody adds one there yet. A search with Cmd+K finds the page and the deals that somebody opened lately.
 - **Whoever is in the trash** is not shown in a deal, without a word about it, and stands there again once they are back.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 
@@ -155,7 +155,7 @@ The undo puts Trial end back into Proposal. Marlund stays a customer, with `beca
 
 - **A closed deal keeps its rate.** Win one in pounds, type another rate, and `sums` stay the same. An open deal follows. One that closed without a rate takes the first that somebody types or the bank gives.
 - **A pause** ends by itself on its day, in the time zone of the workspace, and nothing is written for it.
-- **A deal that was lost and is open again** has `lost_before`, the day, and `lost_before_because`. An undo of the opening empties both.
+- **A deal that was lost and is open again** has `lost_before`, the day, `lost_before_because` and `lost_before_note`. An undo of the opening empties all three.
 - **An amount each month** gives a won deal `runs_until`, that many months after `closed`.
 
 ### The pipeline in one answer
@@ -312,7 +312,24 @@ Nothing here yet.
 
 ### The page of a deal
 
-Nothing here yet.
+It opens from a card, a table or `?page=record-deal-<ID>`, and beside a table as well. A page of 700 px and more has the details at its side. Beside a table and on a phone they are a tab.
+
+- **The head** has the name, which can be changed, and the company below it. Whoever empties the name gets the old one back. A deal without a company has nothing below its name.
+- **The bar** has every open stage with the days that the deal was there, or its chance. The present one counts from the last entry and is amber once it is over its target. The ones before it add up all their stays. The first day is **Today**. Under 416 px the parts have no names, and the stage stands below them.
+- **A press on a stage** moves the deal, also back, and opens a closed one again. The bar is one stop of Tab, the arrows go from stage to stage, and Enter moves the deal. A move that somebody else was faster with is asked about in the details, or below the bar where those are not on screen.
+- **Below the bar** stands `50% chance, €9,000 expected` in the currency of the deal, and `3 days over the target`. A paused deal says until when. A closed one says `Won 12 Oct after 72 days` or `Lost 22 Nov: price` with the note. One that was lost before says that too.
+- **The details** always have stage, value, expected close, owner, company and contacts. Others without a value are behind **2 empty fields**, where one goes that was just emptied. What only a lost or closed deal says is there for no other one. Contacts stand on one line, as `Ines Castell +1`, and what they do in the deal is not said here.
+- **The arrows** go through the list or the board that it was opened from. Otherwise an open deal is among **Open deals**, and a closed one among all.
+
+To see it, open these from the table above: Larkspur is over its target, Solvang is paused, Corran is won, Marivela is lost, Tarn was lost before and Stonewold is in pounds. As Mia, a Viewer, nothing on the page opens, and an empty field says **None**.
+
+```sh
+just snowblocks record show "Halden Robotics, pilot" -w Tidewell --as mia
+just snowblocks pipeline move "Halden Robotics, pilot" --to Negotiation -w Tidewell --as felix
+just snowblocks option edit stage Meeting --name "First call" -w Tidewell --as nora
+```
+
+`days_in_stage` is the number on the bar, on the card and in the table, and `days_before` has the stages before it, New 8 and Meeting 8. With the page open, the second command moves the bar to **Negotiation, Today**, and the third renames a part of it. Give Meeting its name back.
 
 ### Contacts with roles, and the deals of a company or a contact
 

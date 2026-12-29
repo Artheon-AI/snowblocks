@@ -6,6 +6,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { asOurselves } from "./docker.ts";
 import { portProblem } from "./ports.ts";
 
 // Measures the limits of docs/adr/0019-lists-of-any-size.md over HTTP: a release build of the
@@ -111,7 +112,7 @@ async function build() {
   ]);
   await long("docker", [
     ...["run", "--rm", "--init", "--cpus", String(Math.ceil(availableParallelism() / 3))],
-    ...["--user", `${String(process.getuid!())}:${String(process.getgid!())}`],
+    ...asOurselves(),
     ...["-e", "HOME=/tmp", "-e", "CARGO_TARGET_DIR=/target", "-e", "CARGO_NET_OFFLINE=true"],
     ...["-v", `${process.cwd()}:/src:ro`, "-v", `${target}:/target`, "-w", "/src"],
     ...["-v", `${cargoHome}/registry:/usr/local/cargo/registry:ro`, image],

@@ -71,7 +71,7 @@ async function open({ canEdit = true } = {}) {
       <div className="flex h-150 w-250 flex-col">
         <RecordPage
           {...{ kind: "contact", id: "ada", part: undefined, under: "page", isCovered: false }}
-          {...{ setPart: () => {}, leave: () => {} }}
+          {...{ setPart: () => {}, leave: () => {}, toAll: () => {} }}
         />
       </div>
     </InCrm>,

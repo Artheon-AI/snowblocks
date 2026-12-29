@@ -396,8 +396,10 @@ export async function converging(database: Postgres, browser: Browser) {
       const form = page.getByRole("dialog", { name: /^(Edit |Rename workspace$)/ });
       const now = () => page.evaluate(look);
       const drawer = async () => {
-        if (who === "phone" && (await button("Open navigation").isVisible()))
-          await button("Open navigation").tap();
+        if (who !== "phone") return;
+        // The page of a record has the way back in its place.
+        if (await button("Back").isVisible()) await button("Back").tap();
+        if (await button("Open navigation").isVisible()) await button("Open navigation").tap();
       };
       const tile = (id: string) => page.locator(`nav [data-drag="${id}"]:visible`);
       const anyBlock = async (fits: (block: Look["blocks"][string]) => boolean = () => true) => {
@@ -441,9 +443,7 @@ export async function converging(database: Postgres, browser: Browser) {
           await select(id, column);
           await page.getByRole("grid").press("F2");
         }
-        const field = isPhone
-          ? "[data-peek] h2 input"
-          : '[role="grid"] input:not([type="checkbox"])';
+        const field = isPhone ? "#sheet h2 input" : '[role="grid"] input:not([type="checkbox"])';
         const next = column === "name" ? `N${String(++made)}` : `n${String(++made)}@people.example`;
         const typed = await page.waitForFunction(
           ([next, field]) => {

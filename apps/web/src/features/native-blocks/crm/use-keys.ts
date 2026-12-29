@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent } from "react";
 
+import { isFree } from "@/lib/focus";
+
 import { hasWindow, isElsewhere } from "@/lib/keys";
 
 /** Hear a key wherever the keyboard is. */
@@ -24,9 +26,12 @@ export function useUndoKey(undo: (() => void) | undefined) {
   });
 }
 
-/** Letters that do something on a page of the CRM, while nobody types and no window is open. */
+/**
+ * Keys that do something on a page of the CRM, while nobody types and no window is open. An arrow is
+ * only for the record in the peek, and elsewhere it goes through a table or scrolls.
+ */
 export function useKeys(
-  acts: Record<string, ((isHeld: boolean) => void) | undefined>,
+  acts: Record<string, (() => void) | undefined>,
   /** They are about the record in the peek, which can be a window itself. */
   isInPeek = false,
 ) {
@@ -35,8 +40,26 @@ export function useKeys(
     const isTaken =
       event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing;
     if (!act || isTaken || isElsewhere(event, isInPeek)) return;
+    if (
+      event.key.startsWith("Arrow") &&
+      !isFree() &&
+      !document.activeElement?.closest("[data-peek]")
+    )
+      return;
     event.preventDefault();
-    act(event.repeat);
+    act();
+  });
+}
+
+/** Escape leads from the page of a record back to where somebody opened it. */
+export function useLeaveKey(leave: (() => void) | undefined) {
+  useKeydown((event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+    if (!leave || isElsewhere(event)) return;
+    event.preventDefault();
+    // A tab of the app can have the keyboard, and they go on in the list.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    leave();
   });
 }
 

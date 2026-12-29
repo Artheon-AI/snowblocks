@@ -44,7 +44,7 @@ A block stands for an app that your team uses. It opens the app in a new tab and
 
 ## Contacts and companies
 
-A workspace keeps the people it knows. **CRM** below **Home** shows them in a table that everyone works in at once, and you see what others change as they do it. Select a cell and type, or press Enter to change what is there. Enter saves it and Esc takes it back. **New contact** or N adds somebody. A click on a name opens everything about them beside the table, and from there as a page of its own. How a table opens its records is up to you. **Help** lists all the keys. Your agent can do the same, and so can a terminal, where `snowblocks record --help` shows the commands.
+A workspace keeps the people it knows. **CRM** below **Home** shows them in a table that everyone works in at once, and you see what others change as they do it. Select a cell and type, or press Enter to change what is there. Enter saves it and Esc takes it back. **New contact** or N adds somebody. A click on a name opens their page, and Esc brings you back to where you were in the table. The icon in the row, or Space, opens them beside the table. **Help** lists all the keys. Your agent can do the same, and so can a terminal, where `snowblocks record --help` shows the commands.
 
 - **Several people can edit one contact.** Different fields are all saved. If somebody changed the same field meanwhile, yours is not saved. You see both values and who the other one is from, and choose.
 - **What is not saved stays with you.** Above the table stands which cells wait for you, also after you lost the connection. Closing or reloading the page loses them, and signing out says so first.

@@ -92,7 +92,7 @@ async function open(role: { canEdit: boolean; canErase: boolean }, refuses?: "no
   await page.viewport(1000, 700);
   await render(
     <QueryClientProvider client={new QueryClient()}>
-      <RecordsProvider {...{ people, records, ...role }} open={() => {}}>
+      <RecordsProvider {...{ people, records, ...role }} open={() => {}} beside={() => {}}>
         <Toast.Provider>
           <Dialog.Root defaultOpen>
             <Dialog.Portal>

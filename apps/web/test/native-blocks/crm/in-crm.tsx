@@ -3,12 +3,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { CrmAround } from "@/features/native-blocks/crm/around";
+import { createViews, type Views } from "@/features/records/table/views";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
 import type { Place } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
 
-export type Opened = { place: Place; as?: string; separate?: boolean };
+export type Opened = { place: Place; isBeside?: boolean; separate?: boolean };
 
 /** What the CRM has around its pages, for Nora, in one tab. It notes what is opened. */
 export function InCrm({
@@ -18,6 +19,7 @@ export function InCrm({
   opened = [],
   members = [],
   nav: given,
+  views,
   children,
 }: {
   records: RecordsOfPage;
@@ -28,15 +30,21 @@ export function InCrm({
   members?: object[];
   /** For a page that is shown where it was opened. */
   nav?: Navigation;
+  views?: Views;
   children: ReactNode;
 }) {
   const [cache] = useState(() => new QueryClient());
+  const [own] = useState(createViews);
+  const tab = { id: "tab", step: "one", place, back: [], forward: [] };
   const nav = (given ?? {
-    ...{ active: "tab", tab: { id: "tab", step: "one", place, back: [], forward: [] } },
-    go: (to: Place) => void opened.push({ place: to }),
-    open(to: Place, { as, separate }: { as?: string; separate?: boolean } = {}) {
-      opened.push({ place: to, ...(as && { as }), ...(separate && { separate }) });
-      return "tab";
+    ...{ active: tab.id, tab },
+    go(to: Place, separate = false) {
+      opened.push({ place: to, ...(separate && { separate }) });
+      return tab;
+    },
+    beside(to: Place) {
+      opened.push({ place: to, isBeside: true });
+      return tab;
     },
   }) as unknown as Navigation;
   const people = {
@@ -49,7 +57,9 @@ export function InCrm({
   } as unknown as TeamProps;
   return (
     <QueryClientProvider client={cache}>
-      <CrmAround {...{ records, people, nav }}>{children}</CrmAround>
+      <CrmAround {...{ records, people, nav }} views={views ?? own}>
+        {children}
+      </CrmAround>
     </QueryClientProvider>
   );
 }

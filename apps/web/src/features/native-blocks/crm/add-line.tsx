@@ -34,7 +34,7 @@ export function AddLine({
   /** They leave the line with Esc, and the keyboard goes on elsewhere. */
   end: () => void;
 }) {
-  const { records, open } = useSource();
+  const { records, beside } = useSource();
   const { text, sent, setText, save, drop } = useLine(kind);
   // What they typed before they went elsewhere is there again, and the keyboard is where it was.
   const [state, setState] = useState<"closed" | "kept" | "open">(text ? "kept" : "closed");
@@ -112,7 +112,7 @@ export function AddLine({
           {twin && (
             <button
               type="button"
-              onClick={() => open(twin.kind as RecordKind, twin.id)}
+              onClick={() => beside(twin.kind as RecordKind, twin.id)}
               className={cn(small, "text-text-2")}
             >
               <RecordMark kind={twin.kind} name={twin.name || "No name"} />
@@ -162,7 +162,7 @@ export function AddLine({
               size="sm"
               onClick={() => {
                 drop(it);
-                open(it.has!.kind as RecordKind, it.has!.id);
+                beside(it.has!.kind as RecordKind, it.has!.id);
               }}
             >
               Open

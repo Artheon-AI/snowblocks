@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
 import { Activity } from "@/features/records/activity";
 import { Fixed, useSource } from "@/features/records/source";
+import { isFree } from "@/lib/focus";
 import { useWidth } from "@/lib/narrow";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
@@ -25,13 +26,15 @@ type About = {
   under: "page" | "peek";
   /** Another record is open over it, and has the keys. */
   isCovered: boolean;
-  /** Closes the peek, or leads to all of its kind. */
+  /** Closes the peek, or leads back to where they opened the page. */
   leave: () => void;
+  /** Leads to all of its kind. */
+  toAll: () => void;
 };
 
 /** A contact or a company. One in the trash can be read there, and brought back. */
 export function RecordPage(about: About) {
-  const { kind, id, leave, under } = about;
+  const { kind, id, leave, toAll, under } = about;
   const { records } = useSource();
   const trashedAt = useOf(records, id, () => records.get(id)?.trashed_at ?? undefined);
   const isGone = useOf(records, id, () => records.isGone(kind, id));
@@ -50,17 +53,48 @@ export function RecordPage(about: About) {
           This {recordKinds[kind].one.toLowerCase()} is not there
         </h2>
         <p className="text-pretty text-text-2">It was erased, or the link is not right.</p>
-        <Button variant="outline" className="max-sm:h-11" onClick={leave}>
+        <Button
+          variant="outline"
+          className="max-sm:h-11"
+          onClick={under === "peek" ? leave : toAll}
+        >
           {under === "peek" ? "Close" : `All ${recordKinds[kind].many.toLowerCase()}`}
         </Button>
       </Centred>
     );
   return (
-    <div ref={page} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+    <div
+      ref={page}
+      tabIndex={-1}
+      data-holds={under === "page" ? "" : undefined}
+      className="flex min-h-0 flex-1 flex-col outline-none"
+    >
       {trashedAt && <InTheTrash {...{ kind, id, trashedAt, leave }} />}
       <Fixed when={!!trashedAt}>
         <Body key={id} {...about} />
       </Fixed>
+    </div>
+  );
+}
+
+/** What scrolls on the page. It has the keyboard until somebody chooses something, so the arrows scroll. */
+function Scroller({
+  under,
+  className,
+  children,
+}: Pick<About, "under"> & { className: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const isPage = under === "page";
+  useLayoutEffect(() => {
+    if (isPage && isFree()) box.current!.focus({ preventScroll: true });
+  }, [isPage]);
+  return (
+    <div
+      ref={box}
+      {...(isPage && { tabIndex: -1, "data-holds": "", "data-keeps": "part" })}
+      className={cn("page-scroll relative min-h-0 flex-1 overflow-y-auto outline-none", className)}
+    >
+      {children}
     </div>
   );
 }
@@ -117,7 +151,7 @@ function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
     const shown = { id: place, role: "tabpanel", "aria-label": open.name };
     if (isNarrow)
       return (
-        <div className="page-scroll @container relative min-h-0 flex-1 overflow-y-auto">
+        <Scroller {...{ under }} className="@container">
           <div className="flex flex-col gap-(--space-4) px-(--space-4) pt-(--space-4) pb-(--space-3)">
             {head}
           </div>
@@ -125,7 +159,7 @@ function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
           <div {...shown} className="px-(--space-4) pt-(--space-4) pb-(--space-10)">
             {open.shows}
           </div>
-        </div>
+        </Scroller>
       );
     return (
       <>
@@ -133,15 +167,15 @@ function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
         <div className="flex min-h-0 flex-1">
           <div className="@container flex min-w-0 flex-1 flex-col">
             <PartRow {...row} className="px-(--space-6)" />
-            <div
-              {...shown}
-              className="page-scroll relative min-h-0 flex-1 overflow-y-auto px-(--space-6) pt-(--space-5) pb-(--space-10)"
-            >
-              <div className="mx-auto max-w-3xl">{open.shows}</div>
-            </div>
+            <Scroller {...{ under }} className="px-(--space-6) pt-(--space-5) pb-(--space-10)">
+              <div {...shown} className="mx-auto max-w-3xl">
+                {open.shows}
+              </div>
+            </Scroller>
           </div>
           <aside
             aria-label="Details"
+            data-keeps="details"
             className={cn(
               "page-scroll relative shrink-0 overflow-y-auto border-l border-hair",
               width < 860 ? "w-72 p-(--space-4)" : "w-80 p-(--space-5)",

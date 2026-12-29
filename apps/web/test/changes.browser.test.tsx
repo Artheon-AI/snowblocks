@@ -107,6 +107,7 @@ async function open(
         {...{ people: team, canEdit }}
         records={engine}
         open={(_, id) => void opened.push(id)}
+        beside={() => {}}
       >
         <div className="flex h-150 w-250 flex-col">
           <ChangesPage id={id} />

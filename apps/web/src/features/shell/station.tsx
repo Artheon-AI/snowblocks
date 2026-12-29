@@ -41,7 +41,7 @@ import { useLook, useTheme } from "@/lib/appearance";
 import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
-import { blockIn, recordIn, viewOf } from "@/lib/place";
+import { blockIn, viewOf } from "@/lib/place";
 import { addTitle, managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
 import { useUpdating } from "@/lib/updating";
 import { cn } from "@/lib/utils";
@@ -131,7 +131,7 @@ export default function Station({
   const renaming = useRenaming(list);
   const [before] = useState(() => device.current.places);
   const nav = useNavigation(actor, current, list, before);
-  const [views] = useState(createViews);
+  const [views] = useState(() => createViews(nav.key));
   const block = blockIn(nav.tab.place);
   const starting = nav.tab.place === "start";
   const section = nav.unavailable ? undefined : sectionOf(nav.tab.place);
@@ -160,9 +160,6 @@ export default function Station({
     hide();
     // The menu of a phone opens everything in the same tab.
     const apart = separate && !(visible && windowName === "menu");
-    const record = recordIn(place);
-    // A record opens over the page with all of its kind, the way they like it there.
-    if (record) return nav.open(place, { over: recordKinds[record.kind].page, separate: !!apart });
     return nav.go(place, apart);
   };
   function search() {
@@ -325,7 +322,7 @@ export default function Station({
   const updating = useUpdating(client);
   const stale = !updating && (unchecked || list.outdated || (list.failed && !!list.blocks));
   return (
-    <CrmAround {...{ people, nav }} records={list.records}>
+    <CrmAround {...{ people, nav, views }} records={list.records}>
       {/* Windows lie over everything in here, whatever layer it has. */}
       <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
         <TitleBar {...{ nav, search, addresses, manageAddress }} blocks={list.blocks} />
@@ -345,6 +342,7 @@ export default function Station({
             id="sheet"
             ref={sheet}
             tabIndex={-1}
+            data-holds=""
             role="tabpanel"
             aria-labelledby={"tab-" + nav.active}
             className="flex min-w-0 flex-1 overflow-hidden bg-panel outline-none sm:surface-panel sm:mr-(--inset) sm:mb-(--inset) sm:rounded-panel"
@@ -496,7 +494,7 @@ export default function Station({
                 recent={nav.recent}
                 searchContacts={(search, newTab) => {
                   const tab = pick(recordKinds.contact.page, newTab);
-                  views.ask(tab, "contact", { filters: [], search, only: true });
+                  views.ask(tab.id, "contact", { filters: [], search, only: true });
                 }}
               />
             )}

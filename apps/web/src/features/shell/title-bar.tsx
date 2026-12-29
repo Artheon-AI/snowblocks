@@ -5,6 +5,7 @@ import { AddressMenu } from "@/features/address/address-menu";
 import type { useAddresses } from "@/features/address/queries";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
+import { letGo } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 import { tabLook } from "./place-look";
 import { help, sectionOf } from "./places";
@@ -50,7 +51,10 @@ export function TitleBar({
           aria-label="Back"
           title="Back"
           disabled={!nav.tab.back.length}
-          onClick={() => nav.step("back")}
+          onClick={(event) => {
+            letGo(event);
+            nav.step("back");
+          }}
         >
           <ArrowLeft />
         </button>
@@ -60,7 +64,10 @@ export function TitleBar({
           aria-label="Forward"
           title="Forward"
           disabled={!nav.tab.forward.length}
-          onClick={() => nav.step("forward")}
+          onClick={(event) => {
+            letGo(event);
+            nav.step("forward");
+          }}
         >
           <ArrowRight />
         </button>

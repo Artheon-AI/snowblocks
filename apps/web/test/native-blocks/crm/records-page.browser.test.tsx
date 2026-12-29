@@ -8,7 +8,7 @@ import { AddRecord } from "@/features/native-blocks/crm/add-record";
 import { kinds } from "@/features/native-blocks/crm/kinds";
 import { RecordsPage } from "@/features/native-blocks/crm/records-page";
 import type { TableLayout } from "@/features/records/table/layout";
-import type { Spot } from "@/features/records/table/views";
+import type { Spot } from "@/features/records/way-back";
 import { AskBeforeLeaving } from "@/sync/losing";
 import { createRecords } from "@/sync/records/records";
 import type { Added, Field, SimilarTo } from "@/sync/records/types";
@@ -136,7 +136,7 @@ async function open({
           <Dialog.Portal>
             <AddRecord
               {...{ kind: "contact", finalFocus: () => false }}
-              added={() => {}}
+              show={() => {}}
               close={() => {}}
             />
           </Dialog.Portal>

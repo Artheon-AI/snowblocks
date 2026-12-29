@@ -96,7 +96,7 @@ async function open(
       <div className="flex h-150 w-full flex-col">
         <RecordPage
           {...{ kind: "company", id: "berg", part, setPart }}
-          {...{ under: "page", isCovered: false, leave: () => {} }}
+          {...{ under: "page", isCovered: false, leave: () => {}, toAll: () => {} }}
         />
       </div>
     );

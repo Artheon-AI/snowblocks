@@ -33,7 +33,7 @@ const lineOf: Record<string, Name> = {
 export function AddRecord({
   kind,
   known: start,
-  added,
+  show,
   close,
   finalFocus,
 }: {
@@ -41,12 +41,13 @@ export function AddRecord({
   /** What is known already, such as where a new contact works. */
   known?: Partial<Draft> | undefined;
   /** It is saved under this ID. */
-  added: (id: string) => void;
+  /** Closes the window and opens the new one, or the one that is here already. */
+  show: (kind: RecordKind, id: string) => void;
   close: () => void;
   /** Whether the keyboard goes back to where it was. */
   finalFocus: () => HTMLElement | boolean;
 }) {
-  const { records, open, me } = useSource();
+  const { records, me } = useSource();
   const { fields } = useFields(records, kind);
   const [draft, setDraft] = useState<Draft>({ ...empty, ...start });
   const [answer, setAnswer] = useState<{ about: string; found: SimilarTo }>();
@@ -97,10 +98,7 @@ export function AddRecord({
     setWrong({ [name]: why });
     form.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
   };
-  const openTwin = () => {
-    close();
-    open(twin!.kind as RecordKind, twin!.id);
-  };
+  const openTwin = () => show(twin!.kind as RecordKind, twin!.id);
 
   async function send() {
     setState("saving");
@@ -108,7 +106,7 @@ export function AddRecord({
     const result = await records.add(operation, all);
     if (!result) return setState("unknown");
     sent.current = undefined;
-    if ("also" in result) return added(all.at(-1)!.id);
+    if ("also" in result) return show(kind, all.at(-1)!.id);
     setState(undefined);
     const [problem] = result.problems;
     if (problem?.reason === "taken" || problem?.reason === "missing") {

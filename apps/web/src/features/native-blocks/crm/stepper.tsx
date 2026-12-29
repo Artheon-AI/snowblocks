@@ -4,10 +4,10 @@ import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 import { Button } from "@/components/ui/button";
 import { NameOf } from "@/features/records/record-link";
 import { useSource } from "@/features/records/source";
-import type { OpenIn } from "@/features/records/table/layout";
+import { goneFrom } from "@/features/records/way";
 import type { RecordKind } from "@/lib/place";
 import type { Query } from "@/sync/records/types";
-import { useList } from "@/sync/records/use-records";
+import { useList, useShown } from "@/sync/records/use-records";
 import type { Trail } from "./around";
 import { companyIn } from "./company-contacts";
 import { recordKinds } from "./kinds";
@@ -22,8 +22,6 @@ const MOST = 10_000;
 type About = {
   kind: RecordKind;
   id: string;
-  /** How the next one opens. */
-  as: OpenIn;
   isInPeek?: boolean;
   /** The keys are for another record that is in front of this one. */
   isSilent?: boolean;
@@ -34,10 +32,11 @@ type About = {
  * opened the record, or else about the table under it, or about all of its kind.
  */
 export function Stepper({ trail, ...about }: About & { trail: Trail | undefined }) {
-  const { kind } = about;
+  const { kind, id } = about;
   const all = <In key={`all ${kind}`} {...about} query={{ kind }} most={MOST} />;
   if (trail?.query.kind !== kind) return all;
-  const { query, isOpener } = trail;
+  const { query, fixed, isOpener } = trail;
+  if (fixed) return fixed.ids.includes(id) ? <Steps {...{ ...about, ...fixed }} /> : all;
   // Whoever is not among all of them is nowhere else.
   const otherwise = (!!query.where?.length || !!query.search) && all;
   const most = isOpener ? Infinity : MOST;
@@ -45,14 +44,10 @@ export function Stepper({ trail, ...about }: About & { trail: Trail | undefined 
 }
 
 function In({
-  kind,
-  id,
-  as,
-  isInPeek = false,
-  isSilent = false,
   query,
   most,
   otherwise = null,
+  ...about
 }: About & {
   query: Query;
   /** So many of the list are read to find it. */
@@ -60,10 +55,10 @@ function In({
   /** Stands there when it is not in the list. */
   otherwise?: ReactNode;
 }) {
-  const { records, open } = useSource();
+  const { id } = about;
+  const { records } = useSource();
   const { list, ids, count } = useList(records, query);
   const at = ids.indexOf(id);
-  const company = companyIn(query);
   const [seen, setSeen] = useState<{ id: string; count: number }>();
   if (at >= 0 && count !== undefined && (seen?.id !== id || seen.count !== count))
     setSeen({ id, count });
@@ -74,30 +69,56 @@ function In({
   useEffect(() => {
     if (at >= 0 || !isAll) void list.reach(at < 0 ? ids.length : at);
   }, [list, ids, at, isAll]);
-  /** Whoever holds the key down only passes the ones on the way. */
-  function step(to: number, isHeld = false) {
-    const next = ids[at + to];
-    if (at >= 0 && next) open(kind, next, { as, isPassed: isHeld });
-  }
-  const isThere = at >= 0 && !isSilent;
-  useKeys(
-    isThere ? { j: (isHeld) => step(1, isHeld), k: (isHeld) => step(-1, isHeld) } : {},
-    isInPeek,
-  );
   if (at < 0) return isAll ? otherwise : null;
+  return <Steps {...{ ...about, ids, count }} company={companyIn(query)} />;
+}
+
+function Steps({
+  kind,
+  id,
+  isInPeek = false,
+  isSilent = false,
+  ids,
+  count,
+  company,
+}: About & {
+  ids: string[];
+  count: number | undefined;
+  /** The one whose contacts these are. */
+  company?: string | undefined;
+}) {
+  const { records, open, beside } = useSource();
+  const at = ids.indexOf(id);
+  useShown(
+    records,
+    [ids[at - 1], ids[at + 1]].flatMap((one) => one ?? []),
+  );
+  function step(by: 1 | -1) {
+    // One that is in the trash since still has its row in a table where somebody works.
+    let next = at + by;
+    while (ids[next] && goneFrom(records, ids[next]!)) next += by;
+    if (ids[next]) (isInPeek ? beside : open)(kind, ids[next]!, { isNext: true });
+  }
+  const [down, up] = [() => step(1), () => step(-1)];
+  const arrows = isInPeek && { arrowdown: down, arrowup: up };
+  useKeys(isSilent ? {} : { j: down, k: up, ...arrows }, isInPeek);
   if (count === undefined || count < 2) return null;
+  const place = (
+    <span className="truncate px-1 tabular-nums max-sm:hidden">
+      {(at + 1).toLocaleString("en")} of {count.toLocaleString("en")} in{" "}
+      {company ? <NameOf id={company} /> : recordKinds[kind].many}
+    </span>
+  );
   return (
     <div className="flex min-w-0 items-center gap-0.5 text-xs text-text-2">
-      <span className="truncate px-1 tabular-nums max-sm:hidden">
-        {(at + 1).toLocaleString("en")} of {count.toLocaleString("en")} in{" "}
-        {company ? <NameOf id={company} /> : recordKinds[kind].many}
-      </span>
-      <Step label="Previous" letter="K" disabled={at === 0} onClick={() => step(-1)}>
+      {!isInPeek && place}
+      <Step label="Previous" letter="K" disabled={at === 0} onClick={up}>
         <ChevronUp aria-hidden />
       </Step>
-      <Step label="Next" letter="J" disabled={at >= ids.length - 1} onClick={() => step(1)}>
+      <Step label="Next" letter="J" disabled={at >= ids.length - 1} onClick={down}>
         <ChevronDown aria-hidden />
       </Step>
+      {isInPeek && place}
     </div>
   );
 }

@@ -28,7 +28,8 @@ import { Ticked } from "@/features/records/table/ticked";
 import { useTicks } from "@/features/records/table/ticks";
 import { useFinds } from "@/features/records/table/use-finds";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
-import type { Asked, Spot } from "@/features/records/table/views";
+import type { Asked } from "@/features/records/table/views";
+import type { Spot } from "@/features/records/way-back";
 import { useNarrow } from "@/lib/narrow";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
@@ -136,6 +137,7 @@ function Known({
     records,
     { ids, count, isReading: isLate },
     JSON.stringify([where, hides && asked.search]),
+    start?.ticked,
   );
   /** The cell of the table that shows this one, such as that of all addresses for the second. */
   const columnFor = (at: At) => {
@@ -176,7 +178,10 @@ function Known({
   useFind(() => openSearch({}));
   // Also those of the other kind, which somebody opened over this table.
   const needing = useNeeding(records);
-  const shared = { ...{ kind, many, query, rows, columns, sort, start, leave } };
+  const shared = {
+    ...{ kind, many, query, rows, columns, sort, start },
+    leave: (spot: Spot) => leave({ ...spot, ...(ticks.ids.size && { ticked: [...ticks.ids] }) }),
+  };
   const remove = (some: string[]) => {
     records.deleteAll(
       some.map((id) => ({ kind, id })),

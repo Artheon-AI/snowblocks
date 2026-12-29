@@ -2,7 +2,7 @@ import type { components } from "@snowblocks/api-client";
 
 import { read, removeKeys, write } from "@/lib/browser-store";
 import { readLayouts } from "@/features/records/table/layout";
-import { isPlace, isSamePeek, readPeek, type Place } from "@/lib/place";
+import { isPlace, readPeek, type Place } from "@/lib/place";
 import { roleNames } from "@/lib/roles";
 import {
   activeTab,
@@ -34,9 +34,18 @@ function readSteps(list: unknown, from: string): Step[] | undefined {
   // A newer version can have kinds of places that this one does not know.
   return steps.filter((item) => !!item && isPlace(item.place) && isText(item.step)) as Step[];
 }
-/** A step that this version can show. */
-const withPeek = (item: Step | null) =>
-  item && { ...item, peek: readPeek(item.place, item.peek?.place, item.peek?.as) };
+/** A step that this version can show. Once a record beside a page was saved with how it was shown. */
+function withPeek(item: Step | null): Step | null {
+  if (!item) return null;
+  const { step, place, isOpened } = item;
+  const peek = (item.peek as Step | undefined)?.place ?? item.peek;
+  return {
+    step,
+    place,
+    peek: readPeek(place, peek),
+    ...(isOpened === true && { isOpened }),
+  };
+}
 function readTabs(saved: Partial<Tabs> | null): Tabs | undefined {
   if (!saved || !Array.isArray(saved.tabs)) return undefined;
   const tabs = saved.tabs.map((tab: Tab | null): Tab | undefined => {
@@ -44,7 +53,7 @@ function readTabs(saved: Partial<Tabs> | null): Tabs | undefined {
     const forward = readSteps(tab?.forward, `${tab?.id}-forward-`);
     if (!tab || !back || !forward || !isText(tab.id) || !isPlace(tab.place)) return undefined;
     const step = isText(tab.step) ? tab.step : tab.id;
-    return { id: tab.id, step, place: tab.place, peek: withPeek(tab)!.peek, back, forward };
+    return { ...withPeek(tab)!, id: tab.id, step, back, forward };
   });
   const isFirst = (tab: Tab | undefined, at: number) =>
     !!tab && tabs.findIndex((other) => other?.id === tab.id) === at;
@@ -88,10 +97,12 @@ export function parse(text: string | null) {
 export function keyFor(actor: Actor, { workspace_id, membership_id }: Member) {
   return `snowblocks:layout:${actor.instance_id}:${actor.account_id}:${workspace_id}:${membership_id}`;
 }
-/** What `keyFor` put together. */
+/** What a browser tab keeps of the way back, see `createWayBack`, by the key of its layout. */
+export const wayKeyFor = (key: string) => key.replace(":layout:", ":way:");
+/** What `keyFor` and `wayKeyFor` put together. */
 function partsOf(key: string) {
   const [app, kind, instance, account, workspace, membership] = key.split(":");
-  return app === "snowblocks" && kind === "layout"
+  return app === "snowblocks" && (kind === "layout" || kind === "way")
     ? { instance, account, workspace, membership }
     : undefined;
 }
@@ -111,7 +122,7 @@ export const savedDevice = (key: string) => readDevice(parse(read("localStorage"
 const placesIn = ({ tabs }: Tabs) =>
   tabs
     .flatMap((tab) => [tab, ...tab.back, ...tab.forward])
-    .flatMap(({ place, peek }) => [place, ...(peek ? [peek.place] : [])]);
+    .flatMap(({ place, peek }) => [place, ...(peek ? [peek] : [])]);
 /** Every place that this device keeps of a workspace. */
 export function savedPlaces(actor: Actor, member: Member) {
   const key = keyFor(actor, member);
@@ -146,18 +157,17 @@ export function start(
   if (saved) return arrive(saved, at, position);
   if (position) return arrive({ tabs: [], active: "" }, at, position);
   const tab = newTab("home");
-  return visit({ tabs: [tab], active: tab.id }, at.place, at.peek);
+  return visit({ tabs: [tab], active: tab.id }, at);
 }
 
-const isSameSpot = (one: Step, other: Step) =>
-  one.place === other.place && isSamePeek(one.peek, other.peek);
+const isSameSpot = (one: Step, other: Step) => one.place === other.place && one.peek === other.peek;
 /** Forget places that no longer exist. A page someone asked for stays, so it can say so. */
 export function prune(layout: Tabs, gone: (place: Place) => boolean, asked: boolean): Tabs {
   const { tabs, active } = layout;
   const isAsked = (tab: Tab) => asked && tab.id === active;
   const stays = (tab: Tab) => isAsked(tab) || !gone(tab.place);
-  /** The page stays without the record that was over it. */
-  const isAlone = ({ peek }: Step) => !!peek && gone(peek.place);
+  /** The page stays without the record that was beside it. */
+  const isAlone = ({ peek }: Step) => !!peek && gone(peek);
   const isLeft = (step: Step) => gone(step.place) || isAlone(step);
   if (
     tabs.every(

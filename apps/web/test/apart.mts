@@ -293,12 +293,10 @@ export async function apart(
       const own = contacts.records.find(({ id }) => id === ida)!.name;
       // The menu of a phone gives the keyboard back when it closes. A click waits for that.
       await c.contacts.link(ida).click();
-      await c.page.locator("[data-peek] h2").getByText(own, { exact: true }).waitFor();
-      // On a phone it lies over everything else.
-      if (c.phone) {
-        await c.button("Close").press("Enter");
-        await c.page.locator("[data-peek]").waitFor({ state: "detached" });
-      }
+      await c.page.locator("#sheet h2").getByText(own, { exact: true }).waitFor();
+      if (c.phone) await c.button("Back").press("Enter");
+      else await c.page.keyboard.press("Escape");
+      await c.contacts.link(ida).waitFor();
       if (!c.phone) await seesChanges(c, own.split(" ").at(-1)!);
       if (block) await c.open(block.block_id);
       if (c.phone) return;

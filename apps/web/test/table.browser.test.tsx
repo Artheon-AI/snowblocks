@@ -8,7 +8,12 @@ import { render } from "vitest-browser-react";
 
 import { kinds } from "@/features/native-blocks/crm/kinds";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
-import { RecordsProvider, useSource, type Opening } from "@/features/records/source";
+import {
+  RecordsProvider,
+  useSource,
+  type Opening,
+  type OpeningBeside,
+} from "@/features/records/source";
 import { RecordTable } from "@/features/records/table/record-table";
 import { Ticked } from "@/features/records/table/ticked";
 import { useTicks } from "@/features/records/table/ticks";
@@ -212,7 +217,7 @@ async function open({
     ...{ client, actor: { instance_id: "one", account_id: "nora" }, workspace: {} },
     ...{ signedOut: () => {}, recheck: () => {} },
   } as unknown as ComponentProps<typeof RecordsProvider>["people"];
-  const opened: [string, Opening | undefined][] = [];
+  const opened: [string, Opening | OpeningBeside | undefined, "beside"?][] = [];
   const cache = new QueryClient();
   const drawn = (canEdit: boolean, query?: Query) => (
     <QueryClientProvider client={cache}>
@@ -220,6 +225,7 @@ async function open({
         {...{ records, canEdit }}
         people={team}
         open={(_, one, how) => void opened.push([one, how])}
+        beside={(_, one, how) => void opened.push([one, how, "beside"])}
       >
         <Toast.Provider>
           <div className="flex h-96 w-200 flex-col">
@@ -329,7 +335,7 @@ it("goes to every place with the keyboard, and leaves with Tab once no cell is s
   // On its name Enter opens it, and Space opens it beside the table from every cell.
   await goes(" {Home}{Enter}", "0 name");
   expect(p.opened).toEqual([
-    ["id-0", { from: usual, as: "side" }],
+    ["id-0", { from: usual, isToggle: true }, "beside"],
     ["id-0", { from: usual }],
   ]);
   await goes("{Escape}", undefined);

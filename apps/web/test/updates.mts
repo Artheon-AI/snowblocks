@@ -67,7 +67,8 @@ export function updates(database: Postgres, releases: string, to: string) {
         behind?: () => Promise<unknown>;
       } = {},
     ) {
-      began.began = Math.floor(Date.now() / 1000);
+      // Commands tell two updates apart by this second. The real service rests between them.
+      began.began = Math.max(Math.floor(Date.now() / 1000), began.began + 1);
       say("stopping", true);
       await running.stop();
       await meanwhile?.();

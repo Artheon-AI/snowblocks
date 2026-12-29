@@ -389,7 +389,9 @@ async fn the_settings_of_the_crm_are_the_same_inside_as_over_http() {
         .step(&viewer, &["crm", "show"], json!({}), &NOBODY, "")
         .await;
     assert_eq!(shown["crm"]["currency"], "ISK");
-    assert_eq!(shown["crm"]["other_currencies"], json!([]));
+    let old =
+        json!([{ "currency": "EUR", "rate": "142.857142857143", "typed": true, "old": false }]);
+    assert_eq!(shown["crm"]["other_currencies"], old);
 }
 
 #[tokio::test]

@@ -562,6 +562,35 @@ async fn another_currency_for_the_workspace_changes_no_deal_and_the_way_back_giv
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+async fn a_mistyped_rate_is_corrected_until_a_deal_closed_in_that_currency() {
+    let office = Office::open().await;
+    let own = adds(&office, "100", "EUR").await;
+    close(&office, &own, "1", "EUR").await;
+    let first = listed(&office).await;
+    let last = async |typed: &str, to: &str| {
+        sets(&office, "ISK", typed, to).await;
+        moved(&office, "EUR", "ISK").await;
+        // The old currency joins the others, also without an open deal in it.
+        assert_eq!(others(&office).await[0][0], "EUR");
+        let there = listed(&office).await["worth"][&own].clone();
+        moved(&office, "ISK", "EUR").await;
+        assert_eq!(listed(&office).await["worth"], first["worth"]);
+        there
+    };
+    assert_eq!(last("none", "0.07").await, "1428.57");
+    assert_eq!(last("0.07", "0.007").await, "14285.71");
+    moved(&office, "EUR", "ISK").await;
+    let other = adds(&office, "5000", "ISK").await;
+    close(&office, &other, "1", "ISK").await;
+    let first = listed(&office).await;
+    moved(&office, "ISK", "EUR").await;
+    sets(&office, "ISK", "0.007", "0.01").await;
+    moved(&office, "EUR", "ISK").await;
+    assert_eq!(listed(&office).await["worth"], first["worth"]);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
 async fn another_currency_needs_a_rate_once_something_is_worth_anything() {
     let office = Office::open().await;
     // Nothing is worth anything yet, so whoever sets up a workspace just chooses.

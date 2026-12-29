@@ -222,8 +222,9 @@ pub(super) async fn change(
 }
 
 /// The workspace gets another currency, `to`, and has its old one until this is over. No deal
-/// changes. What closed deals kept leads there through one factor, which is saved once: whoever goes
-/// back to an earlier currency finds the first one, and so the first numbers.
+/// changes. What closed deals kept leads there through one factor. It stays once a deal closed in
+/// that currency, so whoever goes back finds the first numbers. Until then the rate of today
+/// replaces it, so that nobody has to live with one that was mistyped.
 pub(super) async fn follow(
     db: &mut PgConnection,
     workspace: Uuid,
@@ -279,7 +280,10 @@ pub(super) async fn follow(
         "INSERT INTO currency_factors (workspace_id, currency, factor)
         SELECT $1, $3, round(f.factor * $4::text::numeric, 60)
         FROM currency_factors f WHERE f.workspace_id = $1 AND f.currency = $2
-        ON CONFLICT DO NOTHING",
+        ON CONFLICT (workspace_id, currency) DO UPDATE SET factor = EXCLUDED.factor
+        WHERE NOT EXISTS (SELECT FROM deals d WHERE d.workspace_id = $1 AND d.rate_to = $3)
+            AND NOT EXISTS (SELECT FROM deal_endings e
+                WHERE e.workspace_id = $1 AND e.rate_to = $3)",
         workspace,
         now.own,
         to,
@@ -290,13 +294,10 @@ pub(super) async fn follow(
     // A typed rate led to the old currency. Where the bank has none, dropping it would lose what
     // those deals are worth, so it is worked out for the new one.
     sqlx::query!(
-        "WITH used AS (SELECT $2::text AS currency, 1::numeric AS rate
-                WHERE EXISTS (SELECT FROM deals d WHERE d.workspace_id = $1 AND d.currency = $2)
-                    OR EXISTS (SELECT FROM deal_endings e
-                        WHERE e.workspace_id = $1 AND e.currency = $2)),
+        "WITH old AS (SELECT $2::text AS currency, 1::numeric AS rate WHERE $5),
             led AS (SELECT c.currency, c.rate FROM workspace_currencies c
                 WHERE c.workspace_id = $1 AND c.currency <> $3 AND c.rate IS NOT NULL
-                UNION ALL SELECT * FROM used),
+                UNION ALL SELECT * FROM old),
             gone AS (DELETE FROM workspace_currencies
                 WHERE workspace_id = $1 AND currency = $3)
         INSERT INTO workspace_currencies (workspace_id, currency, rate)
@@ -308,6 +309,7 @@ pub(super) async fn follow(
         now.own,
         to,
         rate,
+        now.needed,
     )
     .execute(db)
     .await?;

@@ -40,8 +40,8 @@ Date: 2026-12-29. Status: accepted.
 
 **Another currency for the workspace changes no deal.** Each keeps its amount and its currency. Without a rate between the old currency and the new one it asks for one first, unless nothing in the workspace has a value yet.
 
-- For the rates that closed deals kept, the workspace saves one factor for each currency that it ever had: what one of it was worth in the first of them, when it came. A factor never changes. So whoever goes back to an earlier currency gets the first numbers to the cent, whichever way they went and whatever the rates are by then.
-- The old currency joins the others if a deal is in it.
+- For the rates that closed deals kept, the workspace saves one factor for each currency that it ever had: what one of it was worth in the first of them, when it came. Once a deal closed in that currency, its factor never changes. So whoever goes back to it gets the first numbers to the cent, whichever way they went and whatever the rates are by then. Until then the workspace takes the rate of today each time it comes there, so a rate that somebody mistyped can still be corrected.
+- The old currency joins the others, unless nothing had a value yet.
 - Typed rates led to the old currency. Each becomes the rate of the day where the bank has one, and is worked out for the new currency where it has none. Dropping it there would lose what those deals are worth.
 - An open deal follows the rates of today before and after.
 

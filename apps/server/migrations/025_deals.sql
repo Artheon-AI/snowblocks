@@ -250,8 +250,8 @@ CREATE TABLE workspace_currencies (
 CREATE TRIGGER announce AFTER INSERT OR UPDATE OR DELETE ON workspace_currencies
     FOR EACH ROW EXECUTE FUNCTION announce('workspace_id');
 -- What one of each currency that the workspace ever had was worth in the first of them, when it
--- came. So the rates that closed deals kept still lead somewhere, and no deal changes. Nothing here
--- changes when the workspace goes back to one of them, so that gives the first numbers again.
+-- came. So the rates that closed deals kept still lead somewhere, and no deal changes. One in which
+-- a deal closed never changes, so going back to it gives the first numbers again.
 CREATE TABLE currency_factors (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
     currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),

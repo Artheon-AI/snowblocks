@@ -110,8 +110,8 @@ CREATE TABLE deals (
     lost_because uuid,
     lost_note text,
     try_again_on date,
-    -- The rate that counted then, to which currency it leads, of which day it is, and who gave it.
-    -- Empty for a deal that closed without one.
+    -- The rate that counted then, to which currency it leads, and of which day it is. Empty for a
+    -- deal that closed without one. In the currency of the workspace it is 1, and nobody gave it.
     rate numeric CHECK (rate > 0),
     rate_to text,
     rate_of date,
@@ -134,7 +134,10 @@ CREATE TABLE deals (
     CHECK (closed IS NOT NULL
         OR num_nonnulls(lost_in, lost_because, lost_note, try_again_on, rate) = 0),
     CHECK (closed IS NULL OR paused_until IS NULL),
-    CHECK (num_nonnulls(rate, rate_to, rate_of, rate_by) IN (0, 4))
+    CHECK (num_nonnulls(rate, rate_to, rate_of) IN (0, 3)),
+    CHECK (rate IS NULL OR currency IS NOT NULL),
+    CHECK (rate IS NULL OR rate_to <> currency OR rate = 1),
+    CHECK ((rate_by IS NULL) = (rate IS NULL OR rate_to = currency))
 ) WITH (autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_insert_scale_factor = 0.02,
     autovacuum_analyze_scale_factor = 0.02);
 CREATE INDEX deals_by_name ON deals (workspace_id, name, id) INCLUDE (stage)
@@ -209,7 +212,10 @@ CREATE TABLE deal_endings (
     CHECK (ended = 'lost' OR num_nonnulls(lost_in, lost_because, lost_note, try_again_on) = 0),
     CHECK ((currency IS NULL) = (once IS NULL AND monthly IS NULL)),
     CHECK ((monthly IS NULL) = (months IS NULL)),
-    CHECK (num_nonnulls(rate, rate_to, rate_of, rate_by) IN (0, 4))
+    CHECK (num_nonnulls(rate, rate_to, rate_of) IN (0, 3)),
+    CHECK (rate IS NULL OR currency IS NOT NULL),
+    CHECK (rate IS NULL OR rate_to <> currency OR rate = 1),
+    CHECK ((rate_by IS NULL) = (rate IS NULL OR rate_to = currency))
 );
 CREATE INDEX deal_endings_of_change ON deal_endings (workspace_id, revision, deal_id);
 

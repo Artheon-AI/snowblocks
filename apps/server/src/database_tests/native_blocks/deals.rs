@@ -304,6 +304,118 @@ async fn each_stage_begins_a_stay_and_an_undo_takes_it_out() {
     stayed(&[&all[..], &[("Negotiation", true)]].concat()).await;
 }
 
+/// Two servers can have different clocks.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn no_stay_begins_before_the_one_that_it_ends() {
+    let office = Office::open().await;
+    let stages = &Options::of(&office, "stage").await;
+    let id = &add(&office, json!({ "company": { "new": "Berg" } })).await;
+    let deal: Uuid = id.parse().unwrap();
+    let pool = office.db.pool().unwrap();
+    sqlx::query!(
+        "UPDATE deal_stays SET entered_at = entered_at + interval '1 hour' WHERE deal_id = $1",
+        deal,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    moves(&office, &office.business.owner, stages, id, "Meeting").await;
+    let began = sqlx::query_scalar!(
+        r#"SELECT moment(entered_at) AS "at!" FROM deal_stays WHERE deal_id = $1 ORDER BY number"#,
+        deal,
+    );
+    let began = began.fetch_all(pool).await.unwrap();
+    assert_eq!(began.len(), 2);
+    assert_eq!(began[0], began[1]);
+}
+
+/// One that closed in the currency of the workspace is not taken for one that closed without a
+/// rate, which gets the first that arrives.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_kept_rate_is_whole_and_says_who_gave_it() {
+    let office = Office::open().await;
+    let id = add(&office, json!({ "company": { "new": "Berg" } })).await;
+    let id: Uuid = id.parse().unwrap();
+    let day = Some("2026-12-01");
+    for (currency, rate, to, of, by, fits) in [
+        (Some("EUR"), None, None, None, None, true),
+        (
+            Some("USD"),
+            Some("0.9"),
+            Some("EUR"),
+            day,
+            Some("bank"),
+            true,
+        ),
+        (
+            Some("USD"),
+            Some("0.9"),
+            Some("EUR"),
+            day,
+            Some("person"),
+            true,
+        ),
+        (Some("EUR"), Some("1"), Some("EUR"), day, None, true),
+        (None, None, None, None, None, true),
+        // Nobody gave it, or somebody gave none.
+        (Some("USD"), Some("0.9"), Some("EUR"), day, None, false),
+        (
+            Some("EUR"),
+            Some("1"),
+            Some("EUR"),
+            day,
+            Some("bank"),
+            false,
+        ),
+        (Some("EUR"), None, None, None, Some("bank"), false),
+        (Some("EUR"), Some("0.9"), Some("EUR"), day, None, false),
+        // A part of it is missing, or the amount.
+        (Some("EUR"), Some("1"), None, day, None, false),
+        (Some("USD"), Some("0.9"), None, day, Some("bank"), false),
+        (
+            Some("USD"),
+            Some("0.9"),
+            Some("EUR"),
+            None,
+            Some("bank"),
+            false,
+        ),
+        (Some("EUR"), None, Some("EUR"), day, None, false),
+        (None, Some("0.9"), Some("EUR"), day, Some("bank"), false),
+        (None, Some("1"), Some("EUR"), day, None, false),
+    ] {
+        let now = sqlx::query!(
+            "UPDATE deals SET closed = '2026-12-01', once = CASE WHEN $2::text IS NOT NULL THEN 5 END,
+                currency = $2, rate = $3::text::numeric, rate_to = $4, rate_of = $5::text::date,
+                rate_by = $6 WHERE id = $1",
+            id, currency, rate, to, of, by,
+        );
+        let earlier = sqlx::query!(
+            "INSERT INTO deal_endings (workspace_id, deal_id, number, ended, closed, once, currency,
+                rate, rate_to, rate_of, rate_by)
+            SELECT workspace_id, id, 1 + (SELECT count(*) FROM deal_endings), 'won', '2026-12-01',
+                CASE WHEN $2::text IS NOT NULL THEN 5 END, $2, $3::text::numeric, $4,
+                $5::text::date, $6 FROM deals WHERE id = $1",
+            id, currency, rate, to, of, by,
+        );
+        for (table, query) in [("deals", now), ("deal_endings", earlier)] {
+            let done = query.execute(office.db.pool().unwrap()).await;
+            let refused = done
+                .as_ref()
+                .err()
+                .and_then(|error| error.as_database_error());
+            assert_eq!(
+                done.is_ok(),
+                fits,
+                "{table} {currency:?} {rate:?} {to:?} {of:?} {by:?}"
+            );
+            assert!(fits || refused.unwrap().is_check_violation(), "{done:?}");
+        }
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn whoever_moves_a_deal_second_hears_who_moved_it_where() {

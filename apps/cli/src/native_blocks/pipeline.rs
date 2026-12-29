@@ -14,7 +14,9 @@ pub(crate) const GROUP: Group = Group {
     commands: &[
         Entry::of(
             &shared::SHOW,
-            "Examples:\n  \
+            "Won and Lost are of this month and of the last 91 days. record list says how to write a\n\
+             condition and an order.\n\n\
+             Examples:\n  \
              NAME pipeline show\n  \
              NAME pipeline show --where \"owner is felix\" --sort \"value desc\"\n  \
              NAME pipeline show --search lind --where \"expected_close is this month\"",
@@ -24,11 +26,12 @@ pub(crate) const GROUP: Group = Group {
         .with(one_condition_each),
         Entry::of(
             &shared::MOVE,
-            "Examples:\n  \
+            "Won and Lost begin with what closed last, so nobody chooses a place there.\n\n\
+             Examples:\n  \
              NAME pipeline move \"Lind pilot\" --to Meeting\n  \
              NAME pipeline move \"Lind pilot\" --to Meeting --below \"Berg pilot\"\n  \
              NAME pipeline move \"Lind pilot\" --above \"Berg pilot\"\n  \
-             NAME pipeline move \"Lind pilot\" --to Lost --lost-because \"Too expensive\"",
+             NAME pipeline move \"Lind pilot\" --to Lost --lost-because Price",
             &["deal"],
             moved,
         ),
@@ -62,7 +65,7 @@ fn worth(of: &Value, ended: bool) -> String {
 
 fn shown(answer: &Value, here: &Here) -> Text {
     let title = format!("Pipeline in {}", text(&answer["workspace"]["name"]));
-    let mut board = Text::title(&title, "");
+    let mut rows = Vec::new();
     for stage in all(&answer["stages"]) {
         let ended = stage["last_91_days"].is_object();
         let of = if ended { &stage["this_month"] } else { stage };
@@ -70,7 +73,7 @@ fn shown(answer: &Value, here: &Here) -> Text {
         if ended {
             says += " this month";
         }
-        let mut rows = vec![Row::new(text(&stage["stage"]), &says)];
+        rows.push(Row::new(text(&stage["stage"]), &says));
         if ended {
             let recent = &stage["last_91_days"];
             rows.push(Row::new("Last 91 days", &worth(recent, true)).inside(true));
@@ -90,10 +93,11 @@ fn shown(answer: &Value, here: &Here) -> Text {
             let about = about.into_iter().filter(|one| !one.is_empty());
             Row::new(name(deal), &about.collect::<Vec<_>>().join(", ")).inside(true)
         }));
-        board = board.rows(&rows);
     }
     let list = format!("record list deal{}", asked(answer));
-    board.next(&here.command(&list))
+    Text::title(&title, "")
+        .rows(&rows)
+        .next(&here.command(&list))
 }
 
 fn moved(answer: &Value, here: &Here) -> Text {

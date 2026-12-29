@@ -164,7 +164,7 @@ async fn exactly(
     Ok(same.cloned().collect())
 }
 
-/// Those that a search finds, if nothing has exactly this.
+/// Those that a search finds, if nothing has exactly this, or else those with almost this name.
 async fn close(
     work: &mut Work<'_>,
     place: &Place,
@@ -178,7 +178,23 @@ async fn close(
         let list = work.look("listRecords", input).await?;
         close.extend(with_companies(&list).into_iter().take(FEW));
     }
-    Ok(close)
+    if !close.is_empty() {
+        return Ok(close);
+    }
+    let mut like = Vec::new();
+    for kind in kinds {
+        let input = json!({
+            "workspace": place.context, "called": { "kind": kind, "name": search },
+        });
+        let said = work.look("findSimilar", input).await?;
+        let ids = all(&said["closest"]).iter().take(FEW);
+        like.extend(ids.map(|one| one["id"].clone()));
+    }
+    if like.is_empty() {
+        return Ok(close);
+    }
+    let like: Vec<_> = like.iter().collect();
+    Ok(with_companies(&read(work, place, &like, None).await?))
 }
 
 #[cfg(test)]

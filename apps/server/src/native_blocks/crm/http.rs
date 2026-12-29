@@ -10,7 +10,7 @@ use super::pipeline::{self, ListPipelineStage, Pipeline, PipelineIds, ReadPipeli
 use super::rates::ask_if_due;
 use super::settings::{self, ChangeCrmSettings, CrmSettings};
 use crate::bank::Bank;
-use crate::platform::{Database, Failure, WorkspaceContext, request, session_token};
+use crate::platform::{Database, Failure, WorkspaceContext, readable, request, session_token};
 use crate::records::Kinds;
 
 pub(crate) fn routes() -> OpenApiRouter<Database> {
@@ -108,6 +108,7 @@ async fn change_crm_settings(
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
+        (status = 409, description = "The page is from an earlier version of the server. Load it again.", body = Failure),
         (status = 503, body = Failure)
     )
 )]
@@ -122,9 +123,9 @@ async fn read_pipeline(
         let (instance, mut input) = request::<ReadPipeline>(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         input.workspace = input.workspace.at(&workspace_id)?;
-        pipeline::read(&database, kinds, &input, token)
-            .await
-            .map(Json)
+        let found = pipeline::read(&database, kinds, &input, token).await?;
+        readable(&headers)?;
+        Ok::<_, Failure>(Json(found))
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -143,6 +144,7 @@ async fn read_pipeline(
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
+        (status = 409, description = "The page is from an earlier version of the server. Load it again.", body = Failure),
         (status = 503, body = Failure)
     )
 )]
@@ -157,9 +159,9 @@ async fn list_pipeline_stage(
         let (instance, mut input) = request::<ListPipelineStage>(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         input.workspace = input.workspace.at(&workspace_id)?;
-        pipeline::stage(&database, kinds, &input, token)
-            .await
-            .map(Json)
+        let found = pipeline::stage(&database, kinds, &input, token).await?;
+        readable(&headers)?;
+        Ok::<_, Failure>(Json(found))
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)

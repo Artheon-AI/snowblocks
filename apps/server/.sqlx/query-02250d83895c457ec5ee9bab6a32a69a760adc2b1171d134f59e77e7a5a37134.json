@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.id FROM deals d CROSS JOIN LATERAL\n                    (SELECT similarity(fold(d.name), fold($2)) AS much) s\n                WHERE d.workspace_id = $1 AND d.trashed_at IS NULL AND s.much > 0.25\n                ORDER BY s.much DESC, d.name, d.id LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "02250d83895c457ec5ee9bab6a32a69a760adc2b1171d134f59e77e7a5a37134"
+}

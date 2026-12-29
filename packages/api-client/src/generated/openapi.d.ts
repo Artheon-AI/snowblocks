@@ -909,6 +909,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/crm/pipeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shows the board of deals to every member of the workspace: for each stage how many deals there are,
+         *     what they are worth, and the first cards.
+         */
+        post: operations["readPipeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/crm/pipeline/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lists the IDs of the deals in one stage, in the order of the board. */
+        post: operations["listPipelineStage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/crm/settings": {
         parameters: {
             query?: never;
@@ -1669,6 +1706,14 @@ export interface components {
         CancelReset: {
             account_id: string;
             actor: components["schemas"]["AccountContext"];
+        };
+        /** @description Where a card goes in its column. If the other one is not there any more, it goes on top. */
+        CardPlace: {
+            /** @description Directly below the record with this ID. */
+            below: string;
+        } | {
+            /** @description Directly above it. */
+            above: string;
         };
         ChangeAdministrator: {
             /** @description Who becomes an administrator or stops being one. */
@@ -2494,6 +2539,17 @@ export interface components {
             kind: string;
             name: string;
         };
+        /** @description One stage of the same board, and from where. */
+        ListPipelineStage: {
+            /** @description What `next` was in the answer before. None for the beginning. */
+            cursor?: string | null;
+            search?: string | null;
+            sort?: components["schemas"]["Sort"][];
+            /** @description The ID of the stage. */
+            stage: string;
+            where?: components["schemas"]["FilterCondition"][];
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         /** @description Which list, and from where. */
         ListRecords: {
             /** @description What `next` was in the answer before. None for the beginning. */
@@ -2632,6 +2688,79 @@ export interface components {
             /** @description What they type to sign in. Nobody else on the instance has the same one. */
             username: string;
         };
+        Pipeline: {
+            /** @description The kinds whose records decide what is on the board and in which order. */
+            depends_on: string[];
+            /** @description The records that those link to. */
+            linked: components["schemas"]["Record"][];
+            /** @description Why the deals were lost that are in the column of Lost. */
+            lost_because: components["schemas"]["PipelineReason"][];
+            /** @description Names this revision in this history. */
+            mark: string;
+            /** @description Everybody whom the fields of the records name. */
+            people: components["schemas"]["RecordPerson"][];
+            /** @description The first cards of all stages. */
+            records: components["schemas"]["Record"][];
+            /**
+             * Format: int64
+             * @description All of it is as it was at this revision.
+             */
+            revision: number;
+            /** @description In their order. One that the team removed is there only while deals are in it. */
+            stages: components["schemas"]["PipelineStage"][];
+            /**
+             * @description What each of these records is worth in the currency of the workspace, by its ID. One is left
+             *     out if it has no value, or if nobody knows the rate for its currency.
+             */
+            worth: components["schemas"]["BTreeMap"];
+        };
+        PipelineEnded: {
+            /**
+             * Format: int64
+             * @description How many there are altogether, whenever they closed.
+             */
+            ever: number;
+            /** @description Those that closed this month. */
+            month: components["schemas"]["PipelineMonth"];
+        };
+        PipelineIds: {
+            /** @description As in the answer with the whole board. */
+            depends_on: string[];
+            /** @description Up to 10,000, in the order of the board. */
+            ids: string[];
+            mark: string;
+            /** @description Where to go on. None after the last one. */
+            next?: string | null;
+            /** Format: int64 */
+            revision: number;
+        };
+        PipelineMonth: {
+            /** Format: int64 */
+            count: number;
+            sums: components["schemas"]["RecordSums"];
+        };
+        PipelineReason: {
+            /** Format: int64 */
+            count: number;
+            /** @description The ID of its option. None for those of which nobody said why, such as some of an import. */
+            reason?: string | null;
+        };
+        PipelineStage: {
+            /**
+             * Format: int64
+             * @description How many deals fit, also those of which only the number is here. Of Won and Lost it is those
+             *     that closed in the last three months.
+             */
+            count: number;
+            ended?: components["schemas"]["PipelineEnded"] | null;
+            /** @description The first cards, in their order. */
+            ids: string[];
+            /** @description Where `listPipelineStage` goes on. None after the last one. */
+            next?: string | null;
+            /** @description The ID of its option. */
+            stage: string;
+            sums: components["schemas"]["RecordSums"];
+        };
         /**
          * @description A change that was committed, and with it everything before it. Another history can
          *     have the same position but never the same mark, see `migrations/003_blocks.sql`.
@@ -2668,6 +2797,21 @@ export interface components {
              *     has what happened to the contacts that are linked to it now as well.
              */
             id?: string | null;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        /** @description What a person looks at on the board. It is said as for a list of deals. */
+        ReadPipeline: {
+            search?: string | null;
+            /**
+             * @description Without it an open stage has the order by hand, with new ones on top. Won and Lost always
+             *     begin with what closed last.
+             */
+            sort?: components["schemas"]["Sort"][];
+            /**
+             * @description Won and Lost keep their columns also where a condition says which stages somebody does not
+             *     want to see.
+             */
+            where?: components["schemas"]["FilterCondition"][];
             workspace: components["schemas"]["WorkspaceContext"];
         };
         ReadRecords: {
@@ -2847,6 +2991,11 @@ export interface components {
         };
         /** @description What changed since that revision. */
         RecordNews: {
+            /**
+             * @description The columns of a board in which somebody put cards in order, as the IDs of their options. No
+             *     record changed for it.
+             */
+            arranged: string[];
             /** @description Up to 200 records that changed. Read again what is on screen. */
             changed: components["schemas"]["ChangedRecord"][];
             /**
@@ -3017,7 +3166,7 @@ export interface components {
         };
         /** @enum {string} */
         Role: "owner" | "admin" | "editor" | "viewer";
-        /** @description One record, with one of `add`, `edit` and `trash`. */
+        /** @description One record, with one of `add`, `edit`, `trash` and `place`. Beside an `edit` there can be a `place`. */
         SaveRecord: {
             /**
              * @description The fields of a new record. A field that it can have several of takes a list. A link whose
@@ -3035,6 +3184,7 @@ export interface components {
             id?: string | null;
             /** @description Such as `contact`. */
             kind: string;
+            place?: components["schemas"]["CardPlace"] | null;
             /**
              * @description `true` puts it in the trash. It keeps everything that it says, and others can have its
              *     addresses. `false` brings it back, without those that somebody else has by then.
@@ -3060,6 +3210,7 @@ export interface components {
              *     back it is what it came back without.
              */
             replaced: components["schemas"]["ReplacedField"][];
+            stood?: components["schemas"]["CardPlace"] | null;
             /** @description Who has the addresses now that it came back without. */
             taken?: components["schemas"]["TakenValue"][];
             /**
@@ -6722,6 +6873,120 @@ export interface operations {
                 };
             };
             /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    readPipeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadPipeline"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pipeline"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    listPipelineStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListPipelineStage"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineIds"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;

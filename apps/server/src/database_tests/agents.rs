@@ -9,6 +9,7 @@ mod deals;
 mod door;
 mod finding;
 mod newcomers;
+mod pipeline;
 mod records;
 mod roles;
 mod work;

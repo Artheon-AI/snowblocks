@@ -406,6 +406,28 @@ impl Kind for Deals {
         Box::pin(people::let_go(db, workspace, these, gone))
     }
 
+    fn close<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        name: &'a str,
+        limit: i64,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar!(
+                "SELECT d.id FROM deals d CROSS JOIN LATERAL
+                    (SELECT similarity(fold(d.name), fold($2)) AS much) s
+                WHERE d.workspace_id = $1 AND d.trashed_at IS NULL AND s.much > 0.25
+                ORDER BY s.much DESC, d.name, d.id LIMIT $3",
+                workspace,
+                name,
+                limit,
+            )
+            .fetch_all(db)
+            .await?)
+        })
+    }
+
     /// Two deals with one name at different companies are no duplicates.
     fn alike<'a>(
         &'a self,

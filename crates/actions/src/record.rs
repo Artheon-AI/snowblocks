@@ -402,7 +402,7 @@ async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
 }
 
 /// These records as they are now or were at a version, with the names of those that they name.
-async fn read(
+pub(crate) async fn read(
     work: &mut Work<'_>,
     place: &Place,
     ids: &[&Value],

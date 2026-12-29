@@ -69,6 +69,7 @@ pub(crate) struct News {
     pub(crate) many: Vec<String>,
     /// The columns of a board in which somebody put cards in order, as the IDs of their options. No
     /// record changed for it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) arranged: Vec<String>,
 }
 

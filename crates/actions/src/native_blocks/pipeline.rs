@@ -4,10 +4,10 @@ use serde_json::{Value, json};
 
 use crate::action::{Action, Argument, Effect, Group, Kind, Need, Run};
 use crate::outcome::{Outcome, Problem};
-use crate::record::asked;
 use crate::record::changes::changed;
 use crate::record::find::found;
-use crate::record::names::{Names, all};
+use crate::record::names::{Names, all, offered};
+use crate::record::{asked, read};
 use crate::text;
 use crate::work::{MEMBERS, Place, Work};
 
@@ -26,11 +26,10 @@ pub const GROUP: Group = Group {
 
 pub const SHOW: Action = Action {
     name: "show",
-    about: "Shows each stage with its number of deals, its sums and its first deals.",
-    more: "What is asked goes as in {record list}. Won and Lost are of this month and the last 91 \
-           days, with the reasons for losing.",
+    about: "Shows each stage with its number of deals, sums and first deals, and why deals were lost.",
+    more: "",
     arguments: &[
-        Argument::text("search", "WORDS", "In names and the like"),
+        Argument::text("search", "WORDS", "As in a list"),
         Argument::new("where", "CONDITION", Kind::Texts, "Such as owner is nora"),
         Argument::text("sort", "FIELD", "Else as on the board"),
     ],
@@ -44,14 +43,14 @@ pub const SHOW: Action = Action {
 
 pub const MOVE: Action = Action {
     name: "move",
-    about: "Moves a deal to a stage, to a place in its column, or both.",
-    more: "Without a place it goes on top.",
+    about: "Moves a deal to a stage, a place in its column, or both.",
+    more: "",
     arguments: &[
-        Argument::text(DEAL, "DEAL", "Its name or ID").needed(Need::Required),
-        Argument::text("to", "STAGE", "Else it stays in its stage"),
-        Argument::text("below", "DEAL", "Another deal there").not_with(&["above"]),
-        Argument::text("above", "DEAL", "The same").not_with(&["below"]),
-        Argument::text(LOST_BECAUSE, "REASON", "Lost needs one"),
+        Argument::text(DEAL, "DEAL", "Name or ID").needed(Need::Required),
+        Argument::text("to", "STAGE", "Else it stays in its own"),
+        Argument::text("below", "DEAL", "Else on top").not_with(&["above"]),
+        Argument::text("above", "DEAL", "A deal there").not_with(&["below"]),
+        Argument::text(LOST_BECAUSE, "REASON", "For Lost"),
     ],
     in_workspace: true,
     operations: &["saveRecords"],
@@ -164,9 +163,7 @@ async fn moved(work: &mut Work<'_>) -> Result<Value, Outcome> {
     names.describe(work, DEAL).await?;
     let ids = [Some(&id), other.as_ref().map(|(_, other)| other)];
     let ids: Vec<Value> = ids.into_iter().flatten().map(|id| (**id).into()).collect();
-    let input = json!({ "workspace": place.context, "ids": ids });
-    let found = work.look("readRecords", input).await?;
-    names.learn(&found);
+    names.learn(&read(work, &place, &ids.iter().collect::<Vec<_>>(), None).await?);
     let deal = names.record_of(&ids[0]).filter(|one| one["kind"] == DEAL);
     let Some(deal) = deal.cloned() else {
         let message = "This workspace has no deal with this ID.";
@@ -186,8 +183,21 @@ async fn moved(work: &mut Work<'_>) -> Result<Value, Outcome> {
         let next = work.said("Leave out {below} and {above}. Nothing was moved.");
         return Err(Problem::new("usage", message, next).into());
     }
+    let because = work.text(LOST_BECAUSE);
+    if because.is_none() && means(&names, &stage) == "lost" && deal[STAGE] != stage {
+        let reasons = names
+            .field(DEAL, LOST_BECAUSE)
+            .into_iter()
+            .flat_map(offered);
+        let reasons = reasons.map(|one| json!({ "name": one["name"] })).collect();
+        let message = "A lost deal needs a reason, so nothing was moved.";
+        let next = work.said("Give one of these as {lost_because}.");
+        return Err(Problem::new("usage", message, next)
+            .with("choices", reasons)
+            .into());
+    }
     let mut set = json!({ STAGE: names.said(DEAL, STAGE, &stage) });
-    if let Some(because) = work.text(LOST_BECAUSE) {
+    if let Some(because) = because {
         set[LOST_BECAUSE] = because.into();
     }
     let given = [json!({ "id": id, "set": set })];
@@ -201,8 +211,7 @@ async fn moved(work: &mut Work<'_>) -> Result<Value, Outcome> {
     // Only to say where it was, for whoever wants it back there.
     if let Some((side, was)) = saved["stood"].as_object().and_then(|one| one.iter().next()) {
         let mut names = Names::new(&place);
-        let input = json!({ "workspace": place.context, "ids": [was] });
-        names.learn(&work.call("readRecords", input).await.unwrap_or_default());
+        names.learn(&read(work, &place, &[was], None).await.unwrap_or_default());
         saved["stood"] = json!({ side: names.name_of(was) });
     }
     let stands = stands(work, &place, &stage, &ids).await;

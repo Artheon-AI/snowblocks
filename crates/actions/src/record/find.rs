@@ -76,12 +76,13 @@ fn offered(records: &[Value]) -> Value {
 }
 
 /// The records of an answer. One with one company says its name there, because two deals can have the
-/// same one.
+/// same one. Nobody is shown a company in the trash.
 fn with_companies(answer: &Value) -> Vec<Value> {
     let named = |one: &Value| {
         let mut one = one.clone();
         let mut linked = all(&answer["linked"]).iter();
-        let company = linked.find(|other| other["id"] == one["company"]["id"]);
+        let company = linked
+            .find(|other| other["id"] == one["company"]["id"] && other["trashed_at"].is_null());
         if let Some(company) = company.filter(|_| one["company"].is_object()) {
             one["company"]["name"] = company["name"].clone();
         }
@@ -163,4 +164,22 @@ async fn close(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec<V
         close.extend(with_companies(&list).into_iter().take(FEW));
     }
     Ok(close)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_deals_are_told_apart_by_companies_that_are_not_in_the_trash() {
+        let deal = |id, company| json!({ "id": id, "kind": "deal", "name": "Pilot", "company": { "id": company } });
+        let answer = json!({
+            "records": [deal("d1", "c1"), deal("d2", "c2")],
+            "linked": [{ "id": "c1", "name": "Fjord" },
+                { "id": "c2", "name": "Secret", "trashed_at": "2030-01-31" }],
+        });
+        let offered = offered(&with_companies(&answer)).to_string();
+        assert!(offered.contains("deal, Fjord"), "{offered}");
+        assert!(!offered.contains("Secret"), "{offered}");
+    }
 }

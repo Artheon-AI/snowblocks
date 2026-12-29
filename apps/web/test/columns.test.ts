@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { contacts } from "../src/features/crm/contacts";
+import { contacts } from "../src/features/native-blocks/crm/contacts";
 import { cellOf, cellsOf, columnOf, edited, isClash } from "../src/sync/records/columns";
 import type { Field, RecordData } from "../src/sync/records/types";
 

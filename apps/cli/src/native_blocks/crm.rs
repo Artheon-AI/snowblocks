@@ -1,6 +1,6 @@
 //! The group `crm` in a terminal.
 use serde_json::Value;
-use snowblocks_actions::crm as shared;
+use snowblocks_actions::native_blocks::crm as shared;
 
 use crate::ask::text;
 use crate::output::Here;

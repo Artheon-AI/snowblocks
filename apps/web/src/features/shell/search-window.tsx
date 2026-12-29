@@ -27,7 +27,7 @@ import { BlockMark } from "@/features/blocks/block-mark";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { goElsewhere, useElsewhere } from "@/features/connections/elsewhere";
-import { recordKinds } from "@/features/crm/kinds";
+import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { inText, useDesktop, useInstanceHost } from "@/lib/desktop";

@@ -2,8 +2,8 @@ import { expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { kinds } from "@/features/crm/kinds";
-import { Stepper } from "@/features/crm/stepper";
+import { kinds } from "@/features/native-blocks/crm/kinds";
+import { Stepper } from "@/features/native-blocks/crm/stepper";
 import { createRecords } from "@/sync/records/records";
 import type { News } from "@/sync/records/types";
 import { InCrm } from "./in-crm";

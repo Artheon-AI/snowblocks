@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import crmMark from "@/assets/marks/crm.svg";
 import { Mark } from "@/components/mark";
 import { BlockMark } from "@/features/blocks/block-mark";
-import { recordKinds } from "@/features/crm/kinds";
+import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import { RecordMark } from "@/features/records/record-mark";
 import type { Names } from "@/features/tabs/use-names";
 import { blockIn, changesIn, recordIn, type Place } from "@/lib/place";

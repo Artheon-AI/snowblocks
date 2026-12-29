@@ -2,7 +2,7 @@ import { createClientWith } from "@snowblocks/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
-import { CrmAround } from "@/features/crm/around";
+import { CrmAround } from "@/features/native-blocks/crm/around";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
 import type { Place } from "@/lib/place";

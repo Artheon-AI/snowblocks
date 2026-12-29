@@ -2,7 +2,7 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { accounts, ownAccount } from "@/features/account/queries";
 import { agents } from "@/features/agents/queries";
-import { crmSettings } from "@/features/crm/settings-query";
+import { crmSettings } from "@/features/native-blocks/crm/settings-query";
 import { privateRequest } from "@/lib/api";
 import { useWhileShown } from "@/lib/while-shown";
 import type { TeamProps } from "./types";

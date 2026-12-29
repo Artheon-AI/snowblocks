@@ -4,9 +4,9 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { AddRecord } from "@/features/crm/add-record";
-import { kinds } from "@/features/crm/kinds";
-import { RecordsPage } from "@/features/crm/records-page";
+import { AddRecord } from "@/features/native-blocks/crm/add-record";
+import { kinds } from "@/features/native-blocks/crm/kinds";
+import { RecordsPage } from "@/features/native-blocks/crm/records-page";
 import type { TableLayout } from "@/features/records/table/layout";
 import type { Spot } from "@/features/records/table/views";
 import { AskBeforeLeaving } from "@/sync/losing";

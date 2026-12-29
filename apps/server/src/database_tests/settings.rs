@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::actions::joins;
 use super::names::mark;
 use super::{Business, Guest, Person, connect};
-use crate::crm;
+use crate::native_blocks::crm;
 use crate::platform::{Database, Failure, WorkspaceContext, secret};
 use crate::workspaces::{change_settings, create, open};
 

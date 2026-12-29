@@ -6,7 +6,7 @@ import { type Person } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
-import { recordKinds } from "@/features/crm/kinds";
+import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { blockIn, recordIn, type Place, type RecordKind } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";

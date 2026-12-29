@@ -640,7 +640,7 @@ async fn an_agent_takes_back_a_long_run_in_short_answers() {
     let admin = &business.admin;
     crate::records::save(
         &door.db,
-        crate::crm::KINDS,
+        crate::native_blocks::crm::KINDS,
         request,
         &admin.token,
         &admin.context.workspace_id,

@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { contacts } from "../src/features/crm/contacts";
+import { contacts } from "../src/features/native-blocks/crm/contacts";
 import { columnOf } from "../src/sync/records/columns";
 import { createRecords } from "../src/sync/records/records";
 import { useChangingList } from "../src/sync/records/use-records";

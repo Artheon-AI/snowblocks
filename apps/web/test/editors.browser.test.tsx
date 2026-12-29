@@ -2,9 +2,9 @@ import { expect, it } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { companies as companyKind } from "@/features/crm/companies";
-import { contacts } from "@/features/crm/contacts";
-import { RecordPage } from "@/features/crm/record-page";
+import { companies as companyKind } from "@/features/native-blocks/crm/companies";
+import { contacts } from "@/features/native-blocks/crm/contacts";
+import { RecordPage } from "@/features/native-blocks/crm/record-page";
 import { FieldLine } from "@/features/records/field-line";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import { useSource } from "@/features/records/source";
@@ -12,7 +12,7 @@ import { RecordTable } from "@/features/records/table/record-table";
 import { createRecords } from "@/sync/records/records";
 import type { EditField, Field, Problem, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
-import { InCrm, type Opened } from "./in-crm";
+import { InCrm, type Opened } from "./native-blocks/crm/in-crm";
 
 const about = (field: string, name = field) => ({
   ...{ field, name, needed: false, made: false },

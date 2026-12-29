@@ -13,7 +13,7 @@ const isStatus = ({ type, property, name }: Node) =>
 const layers = ["routes", "app", "features", "sync", "components", "lib"];
 const src = path.join(import.meta.dirname, "../apps/web/src");
 /** The features that are a block, or hold those of others. */
-const blocks = ["blocks", "crm"];
+const blocks = ["blocks", "native-blocks"];
 const isBlock = (feature: string | undefined) => blocks.includes(feature ?? "");
 /** The folder a file of the web app is in, and the feature if it has one. */
 function placeOf(file: string) {

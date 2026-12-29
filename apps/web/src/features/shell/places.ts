@@ -1,6 +1,6 @@
 import { BookOpen, Building2, Flag, History, Home, Keyboard, Users } from "lucide-react";
 
-import { recordKinds } from "@/features/crm/kinds";
+import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import { changesIn, recordIn, type Place } from "@/lib/place";
 
 /** Pages every workspace has. Blocks are places too, described by their own records. */

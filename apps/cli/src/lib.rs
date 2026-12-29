@@ -6,7 +6,8 @@
 //! What someone can do is in the table of `crates/actions`, which the server uses too. Here is how
 //! it looks in a terminal, and what only a terminal does.
 //!
-//! - `terminal` has a command for each action. Each group has a file, like `block`.
+//! - `terminal` has a command for each action. Each group has a file, like `block`, and
+//!   that of a native block is in `native_blocks`.
 //! - `work` is what such a command works with: the person, what they typed and the workspace.
 //! - `client` runs the shared actions as one person, over HTTP.
 //! - `link` says who can open a link that hands someone access, for `invite` and `admin`.
@@ -40,7 +41,6 @@ mod browser;
 mod choice;
 mod client;
 mod commands;
-mod crm;
 mod instance;
 mod instances;
 mod invite;
@@ -50,6 +50,7 @@ mod link;
 mod login;
 mod logout;
 mod member;
+mod native_blocks;
 mod output;
 mod picture;
 mod program;

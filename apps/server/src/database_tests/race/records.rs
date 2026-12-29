@@ -7,7 +7,7 @@
 use uuid::Uuid;
 
 use super::*;
-use crate::crm::KINDS;
+use crate::native_blocks::crm::KINDS;
 use crate::records::{SaveRecords, Saved, Unsaved, save};
 
 /// Everybody writes to these few contacts and companies, and wants these few addresses for them.

@@ -68,15 +68,18 @@ for (const file of new Glob("src/**/*.{rs,sql}").scanSync({ cwd: server })) {
 }
 
 // Every kind of record is saved by the same code, so that code asks a kind and never knows one.
-const kinds = [...new Glob("src/crm/*.rs").scanSync({ cwd: server })].flatMap((file) => {
-  const text = readFileSync(path.join(server, file), "utf8");
-  const names = [...text.matchAll(/fn name\(&self\) -> &'static str \{\s*"(\w+)"/g)];
-  // The file is called like its table.
-  return names.flatMap((name) => [name[1]!, path.basename(file, ".rs")]);
-});
-if (!kinds.length) problems.push("No kind of record was found in src/crm, so nothing was checked.");
+const kinds = [...new Glob("src/native_blocks/**/*.rs").scanSync({ cwd: server })].flatMap(
+  (file) => {
+    const text = readFileSync(path.join(server, file), "utf8");
+    const names = [...text.matchAll(/fn name\(&self\) -> &'static str \{\s*"(\w+)"/g)];
+    // The file is called like its table.
+    return names.flatMap((name) => [name[1]!, path.basename(file, ".rs")]);
+  },
+);
+if (!kinds.length)
+  problems.push("No kind of record was found in src/native_blocks, so nothing was checked.");
 const namesKind = new RegExp(
-  String.raw`\bcrate::crm\b|(?:\b|_)(?:${kinds.join("|")})(?:\b|_)`,
+  String.raw`\bnative_blocks\b|(?:\b|_)(?:${kinds.join("|")})(?:\b|_)`,
   "i",
 );
 for (const file of new Glob("src/**/*.rs").scanSync({ cwd: server })) {

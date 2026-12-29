@@ -1,6 +1,13 @@
 import { expect, test } from "vitest";
 
-import { asked, draftFor, empty, saving, type Draft, type Known } from "../src/features/crm/draft";
+import {
+  asked,
+  draftFor,
+  empty,
+  saving,
+  type Draft,
+  type Known,
+} from "../../../src/features/native-blocks/crm/draft";
 
 const draft = (own: Partial<Draft>): Draft => ({ ...empty, ...own });
 const ids = ["own", "new"] as const;

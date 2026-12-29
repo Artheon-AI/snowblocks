@@ -6,7 +6,8 @@
 //!
 //! - `action` is the table: what an action takes, what it does and what a refusal means.
 //! - Each group in it has a file, such as `block`. To add an action, write it there and name it in
-//!   `GROUP`. A new group is also named in `action::GROUPS`.
+//!   `GROUP`. A new group is also named in `action::GROUPS`. One that belongs to a native block is
+//!   in `native_blocks`.
 //! - `client` is what whoever runs an action has to provide.
 //! - `work` is what an action works with: what it was given, the workspace and the API.
 //! - `lookup` finds what belongs to a name, and `meaning` fills in what a client knows by itself.
@@ -24,12 +25,12 @@ pub mod admin;
 pub mod agent;
 pub mod block;
 pub mod client;
-pub mod crm;
 pub mod invite;
 pub mod link;
 pub mod lookup;
 pub mod meaning;
 pub mod member;
+pub mod native_blocks;
 pub mod operations;
 pub mod outcome;
 pub mod person;

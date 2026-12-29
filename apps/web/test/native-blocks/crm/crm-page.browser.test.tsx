@@ -3,8 +3,8 @@ import { expect, it } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { CrmPage } from "@/features/crm/crm-page";
-import { kinds } from "@/features/crm/kinds";
+import { CrmPage } from "@/features/native-blocks/crm/crm-page";
+import { kinds } from "@/features/native-blocks/crm/kinds";
 import type { TableLayout } from "@/features/records/table/layout";
 import { createViews } from "@/features/records/table/views";
 import type { Navigation } from "@/features/tabs/use-navigation";

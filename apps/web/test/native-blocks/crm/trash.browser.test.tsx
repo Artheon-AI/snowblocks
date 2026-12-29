@@ -7,8 +7,8 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { kinds } from "@/features/crm/kinds";
-import { TrashWindow } from "@/features/crm/trash-window";
+import { kinds } from "@/features/native-blocks/crm/kinds";
+import { TrashWindow } from "@/features/native-blocks/crm/trash-window";
 import { Messages } from "@/features/records/messages";
 import { RecordsProvider } from "@/features/records/source";
 import { createRecords } from "@/sync/records/records";

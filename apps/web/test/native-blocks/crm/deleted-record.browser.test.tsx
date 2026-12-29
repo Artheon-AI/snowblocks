@@ -2,8 +2,8 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { kinds } from "@/features/crm/kinds";
-import { RecordPage } from "@/features/crm/record-page";
+import { kinds } from "@/features/native-blocks/crm/kinds";
+import { RecordPage } from "@/features/native-blocks/crm/record-page";
 import { createRecords } from "@/sync/records/records";
 import type { Field, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";

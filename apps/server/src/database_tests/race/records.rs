@@ -309,13 +309,25 @@ impl Office {
 
 type Told = (Order, Vec<Saved>);
 
+/// What was saved and cut off so far.
+#[derive(Default)]
+struct Tally {
+    saved: Mutex<HashMap<What, usize>>,
+    cut_off: AtomicUsize,
+}
+
+/// A lot of each.
+fn enough(saved: &HashMap<What, usize>) -> bool {
+    saved.len() == WHAT_IS_SAVED && saved.values().all(|count| *count > OF_EACH)
+}
+
 /// Send each save twice at once, and give up on some of them at some moment.
 async fn write(
     writer: usize,
     office: Arc<Office>,
     db: Database,
     stop: Arc<AtomicBool>,
-    cut_off: Arc<AtomicUsize>,
+    tally: Arc<Tally>,
 ) -> Vec<Told> {
     let who = if writer.is_multiple_of(3) {
         &office.business.owner
@@ -343,7 +355,7 @@ async fn write(
         let (once, again) =
             tokio::join!(timeout(moment, order.send(&db, who)), order.send(&db, who));
         if once.is_err() {
-            cut_off.fetch_add(1, Relaxed);
+            tally.cut_off.fetch_add(1, Relaxed);
         }
         let answers: Vec<_> = once.into_iter().chain([again]).collect();
         // Two that wait for each other show here, because PostgreSQL ends one of them.
@@ -356,7 +368,12 @@ async fn write(
         // Whoever finds a deal where they want it saves nothing, and it can move on before the repeat.
         let saved =
             |one: &Result<Saved, Unsaved>| matches!(one, Ok(saved) if saved.revision.is_some());
-        if order.what != What::Move && answers.iter().any(saved) {
+        let was_saved = answers.iter().any(saved);
+        if was_saved && order.what != What::Want {
+            let mut saved = tally.saved.lock().unwrap();
+            *saved.entry(order.what).or_default() += 1;
+        }
+        if order.what != What::Move && was_saved {
             let refused = |one: &&Result<Saved, Unsaved>| matches!(one, Err(Unsaved::Refused(_)));
             assert_eq!(answers.iter().find(refused), None, "The repeat was refused");
         }
@@ -501,7 +518,7 @@ async fn no_change_to_a_record_is_lost_or_saved_after_access_ended() {
     let (db, more, side) = tokio::join!(connect(), connect(), connect());
     let office = Arc::new(Office::open(&side).await);
     let stop = Arc::new(AtomicBool::new(false));
-    let cut_off = Arc::new(AtomicUsize::new(0));
+    let tally = Arc::new(Tally::default());
     let mut writers = JoinSet::new();
     for writer in 0..WRITERS {
         writers.spawn(write(
@@ -509,12 +526,15 @@ async fn no_change_to_a_record_is_lost_or_saved_after_access_ended() {
             office.clone(),
             if writer.is_multiple_of(2) { &db } else { &more }.clone(),
             stop.clone(),
-            cut_off.clone(),
+            tally.clone(),
         ));
     }
     let reader = tokio::spawn(read(side.clone(), office.clone(), stop.clone()));
     let mut late: HashMap<Ending, i64> = HashMap::new();
-    for how in ENDINGS.into_iter().cycle().take(ROUNDS) {
+    for (round, how) in ENDINGS.into_iter().cycle().take(MOST_ROUNDS).enumerate() {
+        if round >= ROUNDS && enough(&tally.saved.lock().unwrap()) {
+            break;
+        }
         sleep(Duration::from_millis(15)).await;
         end(&side, &office.business, how).await;
         let saved = office.saved_by_admin(&side).await;
@@ -587,15 +607,12 @@ async fn no_change_to_a_record_is_lost_or_saved_after_access_ended() {
             *whats.entry(order.what).or_default() += usize::from(saved.contains_key(&order.id));
         }
     }
-    let cut_off = cut_off.load(Relaxed);
+    let cut_off = tally.cut_off.load(Relaxed);
     println!(
         "{} saved ({whats:?}), {answers} answers, {cut_off} cut off",
         saved.len()
     );
     // It was a race: a lot of each was saved, repeated and cut off.
-    assert!(
-        whats.len() == WHAT_IS_SAVED && whats.values().all(|count| *count > OF_EACH),
-        "{whats:?}"
-    );
+    assert!(enough(&whats), "Too few of a kind: {whats:?}");
     assert!(answers > saved.len() && cut_off > WRITERS);
 }

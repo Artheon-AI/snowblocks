@@ -590,7 +590,7 @@ async function namingANewCompany(
   const named = async () =>
     (await contactsOf(north)).linked.filter(({ name }) => name === "Quay North").length;
   assert.equal(await named(), 1, "There are two of the same company");
-  const { dev, cam } = people;
+  const { dev } = people;
   await dev.page.keyboard.press("ControlOrMeta+z");
   await dev.page.getByText(/^Undone: changed the company/).waitFor();
   await Promise.all(both.map(({ c }) => c.shows(contacts.cam, "Quay North", column)));

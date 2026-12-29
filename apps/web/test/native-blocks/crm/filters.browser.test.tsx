@@ -91,6 +91,8 @@ const chips = (...said: string[]) =>
     .toEqual(said);
 /** Opens the fields, chooses this one, and waits until it asks for the value. */
 async function filterBy(field: string) {
+  // A key of the page does nothing while the last window is still closing.
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await userEvent.keyboard("/");
   await expect.element(page.getByRole("combobox", { name: "Filter by" })).toHaveFocus();
   await userEvent.keyboard(`${field}{Enter}`);

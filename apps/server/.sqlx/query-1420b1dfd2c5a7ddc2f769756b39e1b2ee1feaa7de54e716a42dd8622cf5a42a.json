@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SAVEPOINT held",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "1420b1dfd2c5a7ddc2f769756b39e1b2ee1feaa7de54e716a42dd8622cf5a42a"
+}

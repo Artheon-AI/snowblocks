@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE record_options SET name = name || ' now', place = 100 - place\n        WHERE workspace_id = $1 AND list IN ('stage', 'lost_because')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4889aedd33236b282b724dc95570cf0df15e15c010413e9386c19a0d8a52920b"
+}

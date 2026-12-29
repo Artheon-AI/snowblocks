@@ -29,13 +29,28 @@ Results ask how many deals were won, where they get lost and how long they stay 
 
 **Every way to lose a deal needs a reason, and the server asks for it,** in the app, the command line and for agents. Without one the statistic about lost deals says nothing. Only an import may bring deals without one.
 
-**A won deal makes its company a customer in the same save,** whoever wins it and wherever. A workspace can turn that off. The undo leaves the status alone if somebody changed it since, or if another won deal of the company remains.
+**A won deal makes its company a customer in the same save,** whoever wins it and wherever. A workspace can turn that off. The undo leaves the status alone if somebody changed it since, or if another deal of the company was won since.
 
 **The day on which a deal closed can be corrected, but not to one that lies ahead.** A deal won on Friday and entered on Monday would otherwise count in the wrong month for good. The correction changes no stay and no rate, and stands in the history like any other.
 
 **A closed deal can be opened again, or go straight from lost to won. The ending that it had is kept as a row of its own:** won or lost, the day, the stage it was lost in, the reason and the note, the day to try again, the value and [its rate](0022-money-and-rates.md). The deal itself holds only its present ending. A lost deal goes back to the stage it was lost in, a won one to the last open stage. If that stage is gone, it goes to the first one, because the last would make the expected total too high. The company stays a customer.
 
-**Undoing is not reopening.** It takes the ending away as if it had never been, as far as nobody changed anything since.
+**Undoing is not reopening.** It takes the ending away as if it had never been, as far as nobody changed anything since. The day, the reason and what else belongs to an ending go or stay together with the stage. For a win the undo then does this:
+
+| Changed since the win | Goes back | Stays |
+| --- | --- | --- |
+| Nothing | The stage, the place, the days, the pause and the status of the company. The day it closed and its rate go | |
+| The rate of the day or a typed one | All of that | The deal follows the new rate |
+| The value | All of that | The new value |
+| The day it closed was corrected | All of that, and the day goes | |
+| Somebody gave the company another status | The deal | The status |
+| Another deal of the company was won | The deal | Customer |
+| The setting for customers | All of that | The setting |
+| The deal was moved or opened again | The status of the company, unless another deal of it was won since | The deal |
+| The old stage was removed | The deal, into the first open stage | |
+| The company is in the trash or erased | The deal | The company |
+
+A pause whose day has passed does not come back.
 
 | Alternative | Why not |
 | --- | --- |

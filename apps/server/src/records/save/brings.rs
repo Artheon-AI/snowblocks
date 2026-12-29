@@ -98,7 +98,7 @@ pub(super) fn link(
             Some(Whom::New(mut fields)) => {
                 join_domain(brings.kind.fields(), &Fields::new(), &mut fields);
                 // Whoever adds the one adds the other. The kind says everything else.
-                let made = brings.kind.fields().iter().filter(|of| of.made);
+                let made = brings.kind.fields().iter().filter(|of| of.made.is_some());
                 start(made, &Map::new(), actor, &mut fields);
                 holders.insert(domain, (brings.kind.name().to_owned(), brings.id));
                 also.push(Done {

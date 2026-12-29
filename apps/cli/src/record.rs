@@ -413,7 +413,8 @@ fn because(all: &Value) -> String {
 /// Who was added by the same save, because one of its records names them.
 fn also(answer: &Value) -> impl Iterator<Item = Row> {
     let also = answer["also"].as_array().into_iter().flatten();
-    also.map(|one| {
+    let added = also.filter(|one| one["replaced"].is_null());
+    added.map(|one| {
         let label = format!("Also added {}", text(&one["name"]));
         Row::new(&label, text(&one["id"]))
     })
@@ -465,7 +466,19 @@ fn added(answer: &Value, here: &Here) -> Text {
             done = done.line(&line).rows(&similar);
         }
     }
+    let done = also_changed(done, answer);
     done.next(&here.command(&next))
+}
+
+/// Whoever changed because of this, such as a company that became a customer.
+fn also_changed(done: Text, answer: &Value) -> Text {
+    let also = answer["also"].as_array().into_iter().flatten();
+    also.fold(done, |done, one| match changes(answer, &one["replaced"]) {
+        rows if rows.is_empty() => done,
+        rows => done
+            .line(&format!("Also changed {}", name(one)))
+            .rows(&rows),
+    })
 }
 
 fn or_nothing(value: &Value, reads: &Value) -> String {
@@ -510,6 +523,7 @@ fn edited(answer: &Value, here: &Here) -> Text {
         all.fold(many, |text, one| text.line(&says(one)).rows(&changes(one)))
     };
     let done = done.rows(&also(answer).collect::<Vec<_>>());
+    let done = also_changed(done, answer);
     done.next(&here.command(&next))
 }
 
@@ -618,7 +632,10 @@ pub(crate) fn problems(all: &[Value], answer: &Value) -> Vec<Row> {
             _ => format!("{want} cannot be saved"),
         };
         let field = one["field"].as_str()?;
-        let field = capital(&field.trim_start_matches("own.").replace('_', " "));
+        let field = labelled(answer, field).map_or_else(
+            || capital(&field.trim_start_matches("own.").replace('_', " ")),
+            |one| text(&one[1]).to_owned(),
+        );
         let at = one["at"].as_u64().unwrap_or_default() + 1;
         // Where there are many, somebody has to find the one it is about.
         let label = if several {
@@ -783,18 +800,20 @@ mod tests {
                     "changed": { "person": { "username": "mia", "name": "Mia Lee" }, "agent": "Helper" } }),
                 json!({ "at": 0, "reason": "taken", "field": "emails", "want": "n@x.example", "has": { "id": "c2", "name": "Omar" } }),
                 json!({ "at": 0, "reason": "too_many", "field": "contacts", "want": null }),
+                json!({ "at": 0, "reason": "invalid", "field": "lost_note", "want": "No" }),
                 json!({ "at": 0, "reason": "missing" }),
             ],
-            &Value::Null,
+            &json!({ "labels": [["lost_note", "Note on losing"]] }),
         );
         assert_eq!(
             Text::default().rows(&rows).render(false),
             "
-  Last name  you want Holm, and it says Berg now
-  Stage      you want Meeting, and Mia Lee (mia) with Helper changed it to
-             Proposal
-  Emails     n@x.example belongs to Omar, c2
-  Contacts   too many
+  Last name       you want Holm, and it says Berg now
+  Stage           you want Meeting, and Mia Lee (mia) with Helper changed it to
+                  Proposal
+  Emails          n@x.example belongs to Omar, c2
+  Contacts        too many
+  Note on losing  No cannot be saved
 
 "
         );

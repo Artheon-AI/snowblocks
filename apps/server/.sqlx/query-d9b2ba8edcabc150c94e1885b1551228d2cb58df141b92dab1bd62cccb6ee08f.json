@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT day(e.closed) AS \"closed!\", e.ended AS \"ended!\", o.name AS \"why?\" FROM deal_endings e\n            LEFT JOIN record_options o ON o.workspace_id = e.workspace_id AND o.id = e.lost_because\n            WHERE e.workspace_id = $1 AND e.deal_id = $2 AND e.counts ORDER BY e.number",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "closed!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "ended!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deal_endings",
+            "name": "ended"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "why?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "record_options",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      true
+    ]
+  },
+  "hash": "d9b2ba8edcabc150c94e1885b1551228d2cb58df141b92dab1bd62cccb6ee08f"
+}

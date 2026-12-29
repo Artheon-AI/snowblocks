@@ -188,6 +188,7 @@ mod tests {
             name: "Host".to_owned(),
             colour: "blue".to_owned(),
             means: None,
+            removed: false,
         }];
         let list = "role".into();
         let link = Link {

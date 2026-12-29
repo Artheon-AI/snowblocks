@@ -1,6 +1,6 @@
 //! Adds and changes records. What is said here in names goes to the API in IDs, all records in one
 //! save, so that all of them are saved or none.
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
@@ -87,20 +87,20 @@ pub(super) async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
         added
     });
     let added: Vec<_> = added.collect();
+    let labels = labels(&names, [&kind.into()].into_iter(), &also);
     Ok(json!({
         "workspace": place.shown, "kind": kind, "change": saved["mark"], "records": added,
-        "also": also,
-        "labels": names.labels(kind),
+        "also": also, "labels": labels,
     }))
 }
 
-/// Who was added with these records. A link to somebody whom another person added in the meantime
-/// gets its name here as well.
+/// Who was added with these records, and who changed because of them, with what was replaced there.
+/// A link to somebody whom another person added in the meantime gets its name here as well.
 async fn also(work: &mut Work<'_>, place: &Place, names: &mut Names<'_>, saved: &Value) -> Value {
     let also = all(&saved["also"]);
-    let replaced = all(&saved["records"]).iter();
-    let replaced = replaced.flat_map(|one| all(&one["replaced"]));
-    let linked = replaced.map(|one| &one["after"]["id"]);
+    let fields = all(&saved["records"]).iter();
+    let fields = fields.flat_map(|one| all(&one["replaced"]));
+    let linked = fields.map(|one| &one["after"]["id"]);
     let ids = also.iter().map(|one| &one["id"]).chain(linked);
     let mut ids: Vec<_> = ids
         .filter(|id| id.is_string() && names.record_of(id).is_none())
@@ -110,12 +110,34 @@ async fn also(work: &mut Work<'_>, place: &Place, names: &mut Names<'_>, saved: 
     for ids in ids.chunks(PART) {
         names.learn(&read(work, place, ids, None).await.unwrap_or_default());
     }
+    for one in also.iter().filter(|one| has_changed(one)) {
+        // All of it is saved by now, and without this the fields have only their keys.
+        let _ = names.describe(work, text(&one["kind"])).await;
+    }
     let also = also.iter().map(|one| {
         let mut also = names.name_of(&one["id"]);
         also["kind"] = one["kind"].clone();
+        if has_changed(one) {
+            also["replaced"] = replaced(names, text(&one["kind"]), &one["replaced"]);
+        }
         also
     });
     also.collect()
+}
+
+fn has_changed(also: &Value) -> bool {
+    !all(&also["replaced"]).is_empty()
+}
+
+/// What the fields are called of these records and of those that changed because of them.
+fn labels<'a>(names: &Names<'_>, kinds: impl Iterator<Item = &'a Value>, also: &'a Value) -> Value {
+    let also = all(also).iter().filter(|one| has_changed(one));
+    let kinds: BTreeSet<_> = kinds
+        .chain(also.map(|one| &one["kind"]))
+        .map(text)
+        .collect();
+    let labels = kinds.into_iter().map(|kind| names.labels(kind));
+    labels.flat_map(|labels| all(&labels).to_vec()).collect()
 }
 
 /// Without what the same answer or its reader knows anyway: who added it, and when.
@@ -277,12 +299,7 @@ pub(super) async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
         })
     });
     let saved: Vec<_> = saved.collect();
-    let kinds: HashSet<_> = saved.iter().map(|one| text(&one["kind"])).collect();
-    let labels = kinds.into_iter().flat_map(|kind| {
-        let labels = names.labels(kind);
-        labels.as_array().cloned().unwrap_or_default()
-    });
-    let labels: Vec<_> = labels.collect();
+    let labels = labels(&names, saved.iter().map(|one| &one["kind"]), &also);
     Ok(json!({
         "workspace": place.shown, "change": change, "records": saved, "also": also,
         "labels": labels,

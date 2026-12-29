@@ -1,3 +1,4 @@
+import { offered } from "@/sync/records/columns";
 import type { Column, FieldType } from "@/sync/records/types";
 
 /** The kind of text on the clipboard that keeps what a value is, for a paste in Snowblocks. */
@@ -45,8 +46,9 @@ export function pasted(
   if (!name) return undefined;
   const same = readOwn(own);
   if (is.type === "choice") {
-    const id = same?.type === "choice" && is.options.find((one) => one.id === same.text)?.id;
-    return id ? { text: id } : theOne(is.options, name, `${label} has no option “${name}”.`);
+    const options = offered(is.options);
+    const id = same?.type === "choice" && options.find((one) => one.id === same.text)?.id;
+    return id ? { text: id } : theOne(options, name, `${label} has no option “${name}”.`);
   }
   if (is.type === "person") {
     const id = same?.type === "person" && members.find((one) => one.id === same.text)?.id;

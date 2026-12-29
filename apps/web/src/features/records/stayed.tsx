@@ -56,6 +56,7 @@ export function StayedValue({ one }: { one: Stayed }) {
       )}
       {because === "changed" && !isGone && "It changed since."}
       {because === "invalid" && "The field does not take this any more."}
+      {because === "holds" && "Another deal of theirs is won."}
       {because === "missing" && "It is not there any more."}
       {because === "trashed" && "That is in the trash."}
       {because === "erased" && "That was erased."}

@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashSet};
 use serde_json::{Value, json};
 
 use super::changes::PART;
-use super::names::{Names, all};
+use super::names::{Names, all, offered};
 use super::read;
 use crate::outcome::Outcome;
 use crate::text;
@@ -49,6 +49,12 @@ pub(super) async fn save_with(
             }
             let said = said_about(names, &problems[0]);
             let said = said.map(|(message, next)| (message, work.said(next)));
+            if lacks_a_reason(&problems[0]) {
+                let reasons = names.field("deal", "lost_because").into_iter();
+                let reasons = reasons.flat_map(offered);
+                let reasons = reasons.map(|one| json!({ "name": one["name"] }));
+                more.insert("choices".to_owned(), reasons.collect());
+            }
             let (message, next) = said.unwrap_or((message, next));
             if !problems.is_null() {
                 more.insert("problems".to_owned(), with_names(names, &problems));
@@ -94,6 +100,51 @@ fn currencies(known: &[Value]) -> String {
     }
 }
 
+/// Whether somebody loses a deal and does not say why.
+fn lacks_a_reason(problem: &Value) -> bool {
+    problem["kind"] == "deal"
+        && problem["field"] == "lost_because"
+        && problem["reason"] == "invalid"
+        && problem["want"].is_null()
+}
+
+/// What a deal says only while it is open, or only once it is closed.
+fn about_the_end(problem: &Value) -> Option<(&'static str, &'static str)> {
+    let is = (text(&problem["kind"]), text(&problem["reason"]));
+    if is != ("deal", "invalid") {
+        return None;
+    }
+    // Something that is no day at all is another problem.
+    let day = problem["want"].is_null() || text(&problem["want"]).len() == "2026-12-31".len();
+    Some(match text(&problem["field"]) {
+        "stage" if problem["want"].is_null() => (
+            "An open deal always has a stage, so nothing was saved.",
+            "Choose the one that it goes to.",
+        ),
+        "lost_because" if lacks_a_reason(problem) => (
+            "A lost deal needs a reason, so nothing was saved.",
+            "Give one of these as lost_because.",
+        ),
+        "lost_because" | "lost_note" => (
+            "Only a lost deal says why it was lost, so nothing was saved.",
+            "Give it together with the stage Lost, or leave it out.",
+        ),
+        "try_again_on" if day => (
+            "Only a lost deal has a day to try again, so nothing was saved.",
+            "Give it together with the stage Lost. An open deal can be paused with paused_until.",
+        ),
+        "paused_until" if day => (
+            "Only an open deal can be paused, and until tomorrow or later, so nothing was saved.",
+            "Give a later day, or leave it out for a deal that is closed.",
+        ),
+        "closed" if day => (
+            "Closed is the day on which a deal was won or lost, so nothing was saved.",
+            "A closed deal always has one, and it is today or earlier. An open deal has none.",
+        ),
+        _ => return None,
+    })
+}
+
 /// Say what is in the way. The first problem says it best, and all of them are in the answer.
 fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static str)> {
     let field = names.field(text(&problem["kind"]), text(&problem["field"]));
@@ -130,9 +181,9 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static st
              {crm edit}.",
         ));
     }
-    let wants = |option: &&Value| option["id"] == problem["want"];
-    let options = field.map_or(&[][..], |field| all(&field["options"]));
-    let ends = options.iter().find(wants).map(|one| text(&one["means"]));
+    if let Some((message, next)) = about_the_end(problem) {
+        return Some((message.to_owned(), next));
+    }
     let (message, next) = match (text(&problem["reason"]), is) {
         ("changed", _) => (
             "Someone changed this meanwhile, so nothing was saved.",
@@ -175,10 +226,6 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static st
         ("invalid", "link") if problem["kind"] == "deal" && problem["want"].is_null() => (
             "A deal is about somebody, so nothing was saved.",
             "Choose a company or a contact.",
-        ),
-        ("invalid", "choice") if matches!(ends, Some("won" | "lost")) => (
-            "Winning and losing a deal comes later, so nothing was saved.",
-            "Choose another stage.",
         ),
         ("invalid", _) => (
             "One of these values cannot be saved, so nothing was saved.",

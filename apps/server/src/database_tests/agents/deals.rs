@@ -54,19 +54,6 @@ async fn a_deal_comes_with_its_company_and_goes_through_its_stages() {
     let refused = tool("record_edit", stage("Offer")).await;
     let choices: Vec<_> = refused["choices"].as_array().unwrap().iter().collect();
     assert_eq!(choices.len(), 6, "{refused}");
-    for end in ["Won", "lost"] {
-        let refused = tool("record_edit", stage(end)).await;
-        assert!(
-            refused["message"].as_str().unwrap().contains("comes later"),
-            "{refused}"
-        );
-        let new = json!({ "kind": "deal", "records": [{ "company": "Fjellpost", "stage": end }] });
-        let refused = tool("record_add", new).await;
-        assert!(
-            refused["message"].as_str().unwrap().contains("comes later"),
-            "{refused}"
-        );
-    }
     let moved = tool("record_edit", stage("proposal")).await;
     let said = json!([{ "field": "stage", "before": "New", "after": "Proposal" }]);
     assert_eq!(moved["records"][0]["replaced"], said);
@@ -100,6 +87,137 @@ async fn a_deal_comes_with_its_company_and_goes_through_its_stages() {
         ["restored", "deleted", "edited", "edited", "added"],
         "{told}"
     );
+}
+
+/// "The pilot with Halden is lost, too expensive, try again in March."
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_loss_is_one_change_with_its_reason() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let theirs = agent(&door, &business.owner).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, &business.owner).await;
+    let typed = async |line: &[&str]| server.typed(&business.owner.token, line).await;
+    let tool = async |tool: &str, given: Value| call(&door, &theirs, tool, given).await.0;
+    let set = |set: Value| json!({ "records": [{ "id": "Halden, pilot", "set": set }] });
+    let shown = async || typed(&["record", "show", "Halden, pilot"]).await["record"].take();
+
+    typed(&[
+        "record",
+        "add",
+        "deal",
+        "name=Halden, pilot",
+        "new_company=Halden",
+        "stage=Proposal",
+    ])
+    .await;
+    // Without a reason it hears which ones there are.
+    let refused = tool("record_edit", set(json!({ "stage": "Lost" }))).await;
+    let message = "A lost deal needs a reason, so nothing was saved.";
+    assert_eq!(refused["message"], message, "{refused}");
+    assert!(
+        refused["choices"].to_string().contains("\"Price\""),
+        "{refused}"
+    );
+    let lost = json!({ "stage": "Lost", "lost_because": "Price", "lost_note": "Too expensive",
+        "try_again_on": "2031-03-01" });
+    let saved = tool("record_edit", set(lost)).await;
+    let now = shown().await;
+    assert_eq!(
+        (&now["stage"], &now["lost_in"]),
+        (&json!("Lost"), &json!("Proposal"))
+    );
+    tool("record_undo", json!({ "id": saved["change"] })).await;
+    let now = shown().await;
+    assert_eq!(now["stage"], "Proposal");
+    for field in [
+        "lost_because",
+        "lost_note",
+        "try_again_on",
+        "lost_in",
+        "closed",
+    ] {
+        assert_eq!(now[field], Value::Null, "{field}");
+    }
+
+    // Each of these says what is in the way in words of its own.
+    for (field, says) in [
+        ("lost_because=Price", "Only a lost deal says why"),
+        ("lost_note=Too much", "Only a lost deal says why"),
+        ("try_again_on=2031-03-01", "Only a lost deal has a day"),
+        ("paused_until=2020-01-01", "Only an open deal can be paused"),
+        ("closed=2020-01-01", "Closed is the day on which"),
+        ("stage=", "An open deal always has a stage"),
+    ] {
+        let refused = typed(&["record", "edit", "Halden, pilot", field]).await;
+        let message = refused["message"].as_str().unwrap();
+        assert!(message.starts_with(says), "{field}: {refused}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_win_says_who_is_a_customer_now_and_what_an_undo_leaves() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let theirs = agent(&door, &business.owner).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, &business.owner).await;
+    let typed = async |line: &[&str]| server.typed(&business.owner.token, line).await;
+    let tool = async |tool: &str, given: Value| call(&door, &theirs, tool, given).await.0;
+
+    let new = json!({ "kind": "deal", "records": [{ "name": "Halden, pilot", "new_company": "Halden" }] });
+    let company = tool("record_add", new).await["also"][0]["id"].take();
+    // A win names the company, and its undo says why something stays.
+    let won = tool(
+        "record_edit",
+        json!({ "records": [{ "id": "Halden, pilot", "set": { "stage": "won" } }] }),
+    )
+    .await;
+    let also = json!([{ "id": company, "name": "Halden", "kind": "company", "replaced": [
+        { "field": "status", "before": "Prospect", "after": "Customer" }] }]);
+    assert_eq!(won["also"], also, "{won}");
+    let second = [
+        "record",
+        "add",
+        "deal",
+        "name=Second",
+        "company=Halden",
+        "stage=Won",
+    ];
+    assert_eq!(typed(&second).await["also"], json!([]));
+    let undone = typed(&["record", "undo", won["change"].as_str().unwrap()]).await;
+    let stayed = &undone["stayed"][0];
+    assert_eq!(
+        [
+            &stayed["name"],
+            &stayed["because"],
+            &stayed["now"],
+            &stayed["why"]
+        ],
+        [
+            "Halden",
+            "holds",
+            "Customer",
+            "another deal of this company is won"
+        ],
+        "{undone}"
+    );
+
+    let nothing = typed(&["crm", "edit"]).await;
+    assert_eq!(nothing["error"], "usage", "{nothing}");
+    let off = typed(&["crm", "edit", "--won-makes-customer", "off"]).await;
+    assert_eq!(off["crm"]["won_makes_customer"], "off", "{off}");
+    let third = ["record", "add", "deal", "new_company=Lind", "stage=Won"];
+    typed(&third).await;
+    let lind = tool("record_show", json!({ "record": "Lind" })).await;
+    assert!(
+        lind["error"].is_string() || lind["record"]["status"] == "Prospect",
+        "{lind}"
+    );
+    let shown = tool("crm_show", json!({})).await;
+    assert_eq!(shown["crm"]["won_makes_customer"], "off");
 }
 
 #[tokio::test]

@@ -142,6 +142,11 @@ fn stays(answer: &Value, one: &Value) -> Row {
         "missing" => format!("{want} is not here any more"),
         "trashed" => "is in the trash".to_owned(),
         "erased" => "was erased".to_owned(),
+        "holds" => format!(
+            "stays {}, because {}",
+            or_nothing(&one["now"]),
+            text(&one["why"])
+        ),
         "linked" => "others are linked to it since".to_owned(),
         _ => format!("cannot be {want} any more"),
     };
@@ -308,10 +313,12 @@ mod tests {
             one.as_object_mut().unwrap().extend(all);
             one
         };
-        let answer = json!({ "undo": "u1", "changes": 1200, "stayed_count": 9, "stayed": [
+        let answer = json!({ "undo": "u1", "changes": 1200, "stayed_count": 10, "stayed": [
             one("changed", json!({ "field": "last_name", "label": "Last name", "want": "Lind", "now": "Holm" })),
             one("taken", json!({ "field": "emails", "label": "Email addresses", "want": "i@x.example",
                 "has": { "id": "c2", "name": "Omar" } })),
+            one("holds", json!({ "field": "status", "label": "Status", "want": "Prospect",
+                "now": "Customer", "why": "another deal of this company is won" })),
             one("linked", json!({})),
             one("erased", json!({ "name": null })),
         ] });
@@ -324,6 +331,8 @@ mod tests {
 
   Ina, Last name        says Holm now, and said Lind
   Ina, Email addresses  i@x.example belongs to Omar, c2
+  Ina, Status           stays Customer, because another deal of this company is
+                        won
   Ina                   others are linked to it since
   c1                    was erased
 

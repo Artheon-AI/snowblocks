@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE workspaces SET time_zone = 'Pacific/Pago_Pago' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "383cc0dbec4e596175838f1ec952ab9a94809ef7ec5cdab57dc4abe0bae3ce63"
+}

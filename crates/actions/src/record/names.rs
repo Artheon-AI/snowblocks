@@ -191,7 +191,7 @@ impl<'p> Names<'p> {
             return Ok(Value::Null);
         }
         match text(&field["type"]) {
-            "choice" => Ok(chosen(field, given)?),
+            "choice" => Ok(chosen(field, given, self.only_asks)?),
             "person" => self.person(work, given).await,
             "link" => self.link(work, field, given).await,
             "main" if self.is_link(&field["of"]) => {
@@ -454,7 +454,7 @@ fn says(field: &Value, given: &Value, mut link: Value) -> Result<Value, Problem>
         let given = &given[key];
         if !is_nothing(given) {
             link[key] = match text(&part["type"]) {
-                "choice" => chosen(part, given)?,
+                "choice" => chosen(part, given, false)?,
                 _ => given.clone(),
             };
         }
@@ -550,16 +550,26 @@ fn carries(field: &Value, given: &Value) -> Result<(), Problem> {
     .with("choices", iter::once(to).chain(parts).collect()))
 }
 
-/// The ID of the option that somebody named.
-fn chosen(field: &Value, given: &Value) -> Result<Value, Problem> {
+/// The options that somebody can choose, and not those that the team removed.
+pub(super) fn offered(field: &Value) -> impl Iterator<Item = &Value> {
+    let options = all(&field["options"]).iter();
+    options.filter(|one| one["removed"] != true)
+}
+
+/// The ID of the option that somebody named. A question can also name one that was removed.
+fn chosen(field: &Value, given: &Value, only_asks: bool) -> Result<Value, Problem> {
     let wanted = given.as_str().unwrap_or_default().trim();
-    let options = all(&field["options"]);
+    let options: Vec<_> = if only_asks {
+        all(&field["options"]).to_vec()
+    } else {
+        offered(field).cloned().collect()
+    };
     let same = |one: &&Value| text(&one["name"]).to_lowercase() == wanted.to_lowercase();
     let mut like: Vec<_> = options.iter().filter(same).collect();
     if let (Some(only), true) = (like.pop(), like.is_empty()) {
         return Ok(only["id"].clone());
     }
-    Ok(one("choice", wanted, options, "id", "name")?["id"].take())
+    Ok(one("choice", wanted, &options, "id", "name")?["id"].take())
 }
 
 /// What an option is called. Any other value is what it says.
@@ -612,7 +622,12 @@ mod tests {
         let wrong = carries(guests, &wrong).unwrap_err();
         assert_eq!(wrong.error, "no_field");
         assert_eq!(
-            chosen(&names.fields("visit")[0]["parts"][0], &"speaker".into()).ok(),
+            chosen(
+                &names.fields("visit")[0]["parts"][0],
+                &"speaker".into(),
+                false
+            )
+            .ok(),
             Some("r1".into())
         );
         assert_eq!(

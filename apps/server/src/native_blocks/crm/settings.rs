@@ -10,6 +10,8 @@ use crate::platform::{Database, Failure, Role, Turn, WorkspaceContext, digest};
 pub(crate) struct CrmSettings {
     /// Whether a new contact brings the company of their address along, if it is not there yet.
     creates_companies: bool,
+    /// Whether the company of a deal becomes a customer when that is won.
+    won_makes_customer: bool,
     /// The currency of the workspace, by its ISO code.
     currency: String,
     /// Those that a deal can be in as well, by their codes.
@@ -24,6 +26,8 @@ pub(crate) struct ChangeCrmSettings {
     workspace: WorkspaceContext,
     /// Missing if it stays as it is.
     creates_companies: Option<bool>,
+    /// Missing if it stays as it is.
+    won_makes_customer: Option<bool>,
     /// Missing if they stay as they are.
     currency: Option<ChangeCurrency>,
 }
@@ -36,7 +40,8 @@ pub(crate) async fn read(
 ) -> Result<CrmSettings, Failure> {
     let row = sqlx::query!(
         r#"SELECT actor.membership_id AS "membership?", w.id AS "workspace?", w.currency AS "currency?",
-            coalesce(s.creates_companies, true) AS "creates_companies!"
+            coalesce(s.creates_companies, true) AS "creates_companies!",
+            coalesce(s.won_makes_customer, true) AS "won_makes_customer!"
         FROM active_membership($1,$2,$3,$4,$5) actor
         LEFT JOIN workspaces w ON w.id = actor.workspace_id
         LEFT JOIN crm_settings s ON s.workspace_id = actor.workspace_id"#,
@@ -53,6 +58,7 @@ pub(crate) async fn read(
     let (id, currency) = row.workspace.zip(row.currency).ok_or(Failure::Forbidden)?;
     Ok(CrmSettings {
         creates_companies: row.creates_companies,
+        won_makes_customer: row.won_makes_customer,
         currency,
         currencies: rates::read(db, id).await?,
         asks_bank: bank.is_asked(),
@@ -68,12 +74,16 @@ pub(crate) async fn change(
     let workspace = input.workspace.at(route)?;
     let mut turn = Turn::take(db, &workspace, token, Role::manages).await?;
     let id = turn.workspace;
-    if let Some(wanted) = input.creates_companies {
+    if input.creates_companies.is_some() || input.won_makes_customer.is_some() {
         sqlx::query!(
-            "INSERT INTO crm_settings (workspace_id, creates_companies) VALUES ($1, $2)
-        ON CONFLICT (workspace_id) DO UPDATE SET creates_companies = EXCLUDED.creates_companies",
+            "INSERT INTO crm_settings AS s (workspace_id, creates_companies, won_makes_customer)
+            VALUES ($1, coalesce($2, true), coalesce($3, true))
+            ON CONFLICT (workspace_id) DO UPDATE SET
+                creates_companies = coalesce($2, s.creates_companies),
+                won_makes_customer = coalesce($3, s.won_makes_customer)",
             id,
-            wanted,
+            input.creates_companies,
+            input.won_makes_customer,
         )
         .execute(turn.db())
         .await?;

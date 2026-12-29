@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT found.company AS \"company!\", o.id::text AS \"customer!\"\n        FROM unnest($2::uuid[], $3::boolean[], $4::uuid[]) AS w (deal, said, company)\n        LEFT JOIN deals d ON d.workspace_id = $1 AND d.id = w.deal\n        LEFT JOIN record_options s ON s.workspace_id = $1 AND s.id = d.stage\n        CROSS JOIN LATERAL (SELECT CASE WHEN w.said THEN w.company ELSE d.company END) found (company)\n        JOIN record_options o ON o.workspace_id = $1 AND o.list = 'status'\n            AND o.means = 'customer' AND o.removed_at IS NULL\n        WHERE found.company IS NOT NULL AND s.means IS DISTINCT FROM 'won'\n            AND NOT EXISTS (SELECT FROM crm_settings c\n                WHERE c.workspace_id = $1 AND NOT c.won_makes_customer)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "company!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "customer!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "BoolArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "4f2c9c1e4e25c23767d30a1dfa9eae8820e19096bbac34c2459a9c5c94e22d75"
+}

@@ -1,4 +1,9 @@
 //! What a deal keeps to, as a program sends it to the routes.
+mod endings;
+mod kept_rates;
+mod rates;
+mod undone_wins;
+
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -12,6 +17,10 @@ use super::super::{Business, Person};
 struct Options(Value);
 
 impl Options {
+    fn new(options: &Value) -> Self {
+        Self(options.clone())
+    }
+
     /// Those of a field, or of a part of one, such as `contacts.role`.
     async fn of(office: &Office, field: &str) -> Self {
         let asked = json!({ "kind": "deal" });
@@ -638,45 +647,6 @@ async fn whoever_moves_a_deal_second_hears_who_moved_it_where() {
         .await;
     assert_eq!(problems[0]["changed"]["agent"], "Helper");
     assert_eq!(problems[0]["changed"]["person"], entry["person"]);
-}
-
-#[tokio::test]
-#[ignore = "needs PostgreSQL: just test-database"]
-async fn nobody_wins_or_loses_a_deal_yet() {
-    let office = Office::open().await;
-    let owner = &office.business.owner;
-    let stages = &Options::of(&office, "stage").await;
-    let berg = company(&office, "Berg").await;
-    let id = &add(&office, json!({ "company": { "id": berg } })).await;
-    for end in ["Won", "Lost"] {
-        let new = deal(json!({ "company": { "id": berg }, "stage": stages.id(end) }));
-        let there = json!([{ "field": "stage", "saw": stages.id("New"), "want": stages.id(end) }]);
-        for asked in [json!([new]), edit("deal", id, there)] {
-            let problems = office.refused(owner, asked).await;
-            assert_eq!(problems.len(), 1);
-            assert_eq!(problems[0]["reason"], "invalid");
-            assert_eq!(problems[0]["field"], "stage");
-            assert_eq!(&problems[0]["want"], stages.id(end));
-        }
-    }
-    // An undo leaves it where it is, too. Only an option that means something else since leads there.
-    let moved = moves(&office, owner, stages, id, "Meeting").await["mark"].clone();
-    for (name, means) in [("Won", None), ("New", Some("won"))] {
-        sqlx::query!(
-            "UPDATE record_options SET most_days = NULL, means = $3
-            WHERE workspace_id = $1 AND list = 'stage' AND name = $2",
-            office.business.workspace,
-            name,
-            means,
-        )
-        .execute(office.db.pool().unwrap())
-        .await
-        .unwrap();
-    }
-    let undone = undo(&office, &moved).await;
-    assert_eq!(undone["stayed"][0]["because"], "invalid", "{undone}");
-    assert_eq!(&office.read(owner, id).await["stage"], stages.id("Meeting"));
-    assert_eq!(stays(&office, stages, id).await.len(), 2);
 }
 
 #[tokio::test]

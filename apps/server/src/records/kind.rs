@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::field::{Description, Says, Type, find as described, id_in};
+use super::field::{Choice, Description, Says, Type, find as described, id_in};
 use super::query::Worth;
 use super::save::Replaced;
 use crate::platform::Failure;
@@ -202,26 +202,45 @@ pub(crate) struct Around<'a> {
     /// What the records are called to which this save links, and its own, but none in the trash.
     /// None if there is no save yet.
     pub(super) names: Option<&'a HashMap<Uuid, String>>,
+    /// Which day it is in the workspace. Empty if there is no save yet.
+    pub(super) today: &'a str,
+    /// Whether this puts back what was there. Then nothing follows from it anew, and what does not go
+    /// together any more is left out.
+    pub(super) undoes: bool,
 }
 
 impl<'a> Around<'a> {
     /// For a record of which nobody asks where it leads.
     pub(crate) const fn alone(fields: &'a [Description]) -> Self {
-        let names = None;
-        Self { fields, names }
+        Self {
+            fields,
+            names: None,
+            today: "",
+            undoes: false,
+        }
+    }
+
+    pub(crate) const fn today(&self) -> &'a str {
+        self.today
+    }
+
+    pub(crate) const fn undoes(&self) -> bool {
+        self.undoes
+    }
+
+    /// The options of this field, in their order, also those that the team removed.
+    pub(crate) fn options(&self, field: &Field) -> &'a [Choice] {
+        match described(self.fields, &field.name).map(|of| &of.is) {
+            Some(Type::Choice { options, .. }) => options,
+            _ => &[],
+        }
     }
 
     /// What Snowblocks knows the option by that this field says.
     pub(crate) fn meaning(&self, fields: &Fields, field: &Field) -> Option<&'a str> {
-        let Type::Choice { options, .. } = &described(self.fields, &field.name)?.is else {
-            return None;
-        };
         let chosen = id_in(fields.get(field)?)?;
-        options
-            .iter()
-            .find(|one| one.id == chosen)?
-            .means
-            .as_deref()
+        let mut options = self.options(field).iter();
+        options.find(|one| one.id == chosen)?.means.as_deref()
     }
 
     /// What the record is called that this value leads to, which is empty for one without a name.
@@ -248,6 +267,47 @@ impl<'a> Change<'a> {
         });
         all.filter_map(|(record, _)| Some((record.id, record.fields.get(field)?)))
     }
+
+    /// Those that were there before, with what this field said and says.
+    pub(crate) fn turned(
+        &self,
+        field: &'a Field,
+    ) -> impl Iterator<Item = (Uuid, Option<&'a Value>, Option<&'a Value>)> {
+        let all = self.records.iter().filter(|(record, _)| record.version > 1);
+        all.map(|(record, replaced)| {
+            let now = record.fields.get(field);
+            let one = replaced.iter().find(|one| one.field == field.name);
+            let was = one.map_or(now, |one| one.before.as_ref());
+            (record.id, was, now)
+        })
+    }
+}
+
+/// What a save wants to change about one record, as far as other records can follow from it.
+pub(crate) struct Wish {
+    pub(crate) id: Uuid,
+    /// None where it takes something away.
+    pub(crate) fields: BTreeMap<Field, Option<Value>>,
+}
+
+/// What another record says because of a save, without anybody naming it there.
+pub(crate) struct Follows {
+    pub(crate) kind: &'static str,
+    pub(crate) id: Uuid,
+    pub(crate) field: Field,
+    pub(crate) says: Value,
+}
+
+/// What an undo is about to take back.
+pub(crate) struct Undoing<'a> {
+    /// The change.
+    pub(crate) revision: i64,
+    /// Those of the kind, each with a field and what the change made it say.
+    pub(crate) said: Vec<(Uuid, &'a Field, &'a Value)>,
+    /// All records of the change, of any kind.
+    pub(crate) records: Vec<Uuid>,
+    /// Those of them that stay as they are.
+    pub(crate) stay: Vec<Uuid>,
 }
 
 pub(crate) trait Kind: Sync {
@@ -276,6 +336,39 @@ pub(crate) trait Kind: Sync {
     /// The field that `settle` fills with what a linked record is called, when somebody empties it.
     fn borrows(&self) -> Option<Field> {
         None
+    }
+
+    /// The fields that go with this one. An undo that has to leave this one as it is leaves them too,
+    /// and names only this one.
+    fn goes_with(&self, _field: &str) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// Whether another record can follow from this wish. Then the save asks `follows_from`.
+    fn leads_on(&self, _around: &Around<'_>, _wish: &Wish) -> bool {
+        false
+    }
+
+    /// What other records say because of these wishes. The engine holds those records and puts it
+    /// into the same change, unless somebody says something else there in the same save.
+    fn follows_from<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _wishes: &'a [Wish],
+    ) -> Pending<'a, Vec<Follows>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// The fields that an undo may not put back because something else still brings about what they
+    /// say.
+    fn still_so<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _undoing: &'a Undoing<'a>,
+    ) -> Pending<'a, Vec<(Uuid, Field)>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
 
     /// Hold these records until the save ends, in the order of their IDs, with

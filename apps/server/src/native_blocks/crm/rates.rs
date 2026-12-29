@@ -9,6 +9,7 @@ use tokio::time::{Duration, sleep};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::deals;
 use crate::bank::{Bank, Published, Refusal};
 use crate::platform::{Database, Failure, Write, after};
 
@@ -52,15 +53,15 @@ pub(crate) struct ChangeCurrency {
     to: String,
 }
 
-/// Ask the bank each time it has something new, until the server stops.
+/// Ask the bank each time it has something new, until the server stops. Deals that closed without a
+/// rate take one also if the bank is never asked.
 pub(crate) async fn ask_daily(db: Database, bank: Bank) {
-    if !bank.is_asked() {
-        return;
-    }
     let asking = async {
         loop {
             // Without a database or the internet a later round comes to it.
             let _ = ask_if_due(&db, &bank).await;
+            // One that closed in the very moment in which a rate arrived saw none.
+            let _ = keep_first(&db).await;
             sleep(ROUND).await;
         }
     };
@@ -132,8 +133,29 @@ async fn keep(db: &Database, published: &Published) -> Result<bool, Failure> {
     )
     .execute(write.db())
     .await?;
+    keep_everywhere(write.db()).await?;
     write.commit().await?;
     Ok(true)
+}
+
+/// Give every closed deal without a rate the first one that is there.
+pub(crate) async fn keep_first(db: &Database) -> Result<(), Failure> {
+    let mut write = Write::begin(db).await?;
+    keep_everywhere(write.db()).await?;
+    write.commit().await
+}
+
+async fn keep_everywhere(db: &mut PgConnection) -> Result<(), Failure> {
+    let workspaces = sqlx::query_scalar!(
+        "SELECT DISTINCT workspace_id FROM deals
+        WHERE closed IS NOT NULL AND rate IS NULL AND currency IS NOT NULL ORDER BY workspace_id",
+    )
+    .fetch_all(&mut *db)
+    .await?;
+    for workspace in workspaces {
+        deals::keep_rates(db, workspace).await?;
+    }
+    Ok(())
 }
 
 /// The other currencies of a workspace, by their codes. Friday's rate counts on a Tuesday after two
@@ -216,8 +238,9 @@ pub(super) async fn change(
         currency,
         (to != DAILY).then_some(to),
     )
-    .execute(db)
+    .execute(&mut *db)
     .await?;
+    deals::keep_rates(db, workspace).await?;
     Ok(())
 }
 

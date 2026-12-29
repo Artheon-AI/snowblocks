@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE deal_endings SET counts = false\n            WHERE workspace_id = $1 AND revision = ANY($2) AND deal_id = ANY($3) AND counts",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8Array",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d888ea87d3899322ed1956010c19f3a5172541619ec2fb7084bd29a4a33977e2"
+}

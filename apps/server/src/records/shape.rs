@@ -13,7 +13,11 @@ use super::query::{Operator, operators};
 use crate::platform::{Database, Failure, WorkspaceContext};
 
 /// The fields of every kind, with the options that this workspace has for them.
-pub(crate) struct Shape(HashMap<&'static str, Vec<Description>>);
+pub(crate) struct Shape {
+    fields: HashMap<&'static str, Vec<Description>>,
+    /// Which day it is in the workspace.
+    pub(super) today: String,
+}
 
 impl Shape {
     pub(super) async fn read(
@@ -22,8 +26,8 @@ impl Shape {
         workspace: Uuid,
     ) -> Result<Self, Failure> {
         let rows = sqlx::query!(
-            "SELECT id, list, name, colour, means FROM record_options
-            WHERE workspace_id = $1 ORDER BY list, place, id",
+            r#"SELECT id, list, name, colour, means, removed_at IS NOT NULL AS "removed!"
+            FROM record_options WHERE workspace_id = $1 ORDER BY list, place, id"#,
             workspace,
         )
         .fetch_all(&mut *db)
@@ -35,6 +39,7 @@ impl Shape {
                 name: row.name,
                 colour: row.colour,
                 means: row.means,
+                removed: row.removed,
             });
         }
         let own = sqlx::query!(
@@ -52,7 +57,14 @@ impl Shape {
             ORDER BY place, currency"#,
             workspace,
         )
-        .fetch_all(db)
+        .fetch_all(&mut *db)
+        .await?;
+        let today = sqlx::query_scalar!(
+            r#"SELECT day((now() AT TIME ZONE time_zone)::date) AS "today!"
+            FROM workspaces WHERE id = $1"#,
+            workspace,
+        )
+        .fetch_one(db)
         .await?;
         let mut all: HashMap<_, _> = kinds
             .iter()
@@ -82,7 +94,7 @@ impl Shape {
                     most: None,
                     needed: false,
                     starts: Start::Empty,
-                    made: false,
+                    made: None,
                     searched: false,
                     stored: Stored::Own,
                     says: None,
@@ -102,12 +114,12 @@ impl Shape {
             }
             fill(&mut field.is, &options);
         }
-        Ok(Self(all))
+        Ok(Self { fields: all, today })
     }
 
     /// The fields of this kind, in the order in which people read them.
     pub(super) fn of(&self, kind: &dyn Kind) -> &[Description] {
-        self.0.get(kind.name()).map_or(&[], Vec::as_slice)
+        self.fields.get(kind.name()).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -284,7 +296,7 @@ impl DescribedField {
             is: (&one.is).into(),
             most: one.most,
             needed: one.needed,
-            made: one.made,
+            made: one.made.is_some(),
             operators: operators(all, one),
             parts: one.parts().iter().map(part).collect(),
         }

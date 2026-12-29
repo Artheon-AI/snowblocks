@@ -7,10 +7,11 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
+use super::deals::still_customers;
 use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
     All, Around, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Loaded, Pending, Row,
-    Says, Table, Type, name_of_domain, named, said,
+    Says, Table, Type, Undoing, name_of_domain, named, said,
 };
 
 const NAME: Field = Field::once("name");
@@ -148,6 +149,18 @@ impl Kind for Companies {
 
     fn title(&self, fields: &Fields) -> String {
         said(fields, &NAME).to_owned()
+    }
+
+    fn still_so<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        undoing: &'a Undoing<'a>,
+    ) -> Pending<'a, Vec<(Uuid, Field)>> {
+        Box::pin(async move {
+            let still = still_customers(db, workspace, undoing).await?.into_iter();
+            Ok(still.map(|id| (id, Field::once("status"))).collect())
+        })
     }
 
     fn lock<'a>(

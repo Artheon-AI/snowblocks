@@ -2,7 +2,7 @@
 //! in the group `record`.
 use serde_json::{Value, json};
 
-use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
+use crate::action::{Action, Argument, Effect, Group, Kind, Refusal, Run};
 use crate::outcome::{Outcome, Problem};
 use crate::rate;
 use crate::text;
@@ -58,8 +58,13 @@ pub const EDIT: Action = Action {
             "WANTED",
             Kind::Choice(&["on", "off"]),
             "Whether a new contact creates its company",
-        )
-        .needed(Need::Without("currency")),
+        ),
+        Argument::new(
+            "won_makes_customer",
+            "WANTED",
+            Kind::Choice(&["on", "off"]),
+            "Whether the company of a won deal becomes a customer",
+        ),
         Argument::text(
             "currency",
             "CODE",
@@ -82,13 +87,10 @@ pub const EDIT: Action = Action {
 
 /// The settings, as people call them.
 fn said(saved: &Value) -> Value {
-    let on = if saved["creates_companies"] == true {
-        "on"
-    } else {
-        "off"
-    };
+    let on = |key: &str| if saved[key] == true { "on" } else { "off" };
     json!({
-        "create_companies": on, "currency": saved["currency"],
+        "create_companies": on("creates_companies"),
+        "won_makes_customer": on("won_makes_customer"), "currency": saved["currency"],
         "other_currencies": saved["currencies"], "asks_bank": saved["asks_bank"],
     })
 }
@@ -114,10 +116,22 @@ async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
             return Err(Problem::new("usage", "A rate belongs to a currency.", next).into());
         }
     };
+    let switches = [
+        ("create_companies", "creates_companies"),
+        ("won_makes_customer", "won_makes_customer"),
+    ];
+    let switches = switches.map(|(name, key)| (key, work.text(name)));
+    if change.is_none() && switches.iter().all(|(_, wanted)| wanted.is_none()) {
+        let next = "Give create_companies or won_makes_customer, on or off, or a currency with its \
+                    rate.";
+        return Err(Problem::new("usage", "It is not clear what to change.", next).into());
+    }
     let place = work.workspace().await?;
     let mut values = json!({ "workspace": place.context });
-    if let Some(wanted) = work.text("create_companies") {
-        values["creates_companies"] = (wanted == "on").into();
+    for (key, wanted) in switches {
+        if let Some(wanted) = wanted {
+            values[key] = (wanted == "on").into();
+        }
     }
     if let Some((code, to)) = &change {
         let saved = work.find("getCrmSettings", &place).await?;

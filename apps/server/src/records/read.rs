@@ -7,7 +7,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::answer::{Reading, Record, Somebody, values};
-use super::field::find as described;
+use super::field::{Made, find as described};
 use super::kind::{Field, Fields, Kind, Kinds, Loaded};
 use super::query::{Each, each};
 use super::save::Replaced;
@@ -135,6 +135,11 @@ async fn roll_back(
             put_back(*kind, &mut record.fields, &one);
         }
         record.version = change.version - 1;
+        // Nobody kept what is only worked out.
+        let kept = |field: &Field| {
+            described(kind.fields(), &field.name).is_none_or(|of| of.made != Some(Made::Read))
+        };
+        record.fields.retain(|field, _| kept(field));
     }
     Ok(())
 }

@@ -4,7 +4,7 @@
 //!
 //! After a change to `src/records/save/options.rs`, take away either way of holding the options and
 //! watch this fail: alone for whoever changes one, and shared for whoever says one. After a change to
-//! `ahead.rs`, take away that it forgets what somebody changed since, and what an erased person was in.
+//! `ahead.rs`, take away that it forgets what somebody changed since.
 use uuid::Uuid;
 
 use super::super::records::{Office, saving};

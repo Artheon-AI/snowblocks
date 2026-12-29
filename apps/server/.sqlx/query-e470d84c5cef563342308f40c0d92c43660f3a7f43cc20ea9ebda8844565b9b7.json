@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT revision, record_id, what = 'erased' AS \"erased!\" FROM changed_records\n            WHERE workspace_id = $1 AND revision > $2",
+  "query": "SELECT revision, record_id FROM changed_records\n            WHERE workspace_id = $1 AND revision > $2",
   "describe": {
     "columns": [
       {
@@ -24,12 +24,6 @@
             "name": "record_id"
           }
         }
-      },
-      {
-        "ordinal": 2,
-        "name": "erased!",
-        "type_info": "Bool",
-        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -40,9 +34,8 @@
     },
     "nullable": [
       false,
-      false,
-      null
+      false
     ]
   },
-  "hash": "29802b684da9da8b129ca62d5eb28e510810fc1cdb8da4ce408683799b704b2a"
+  "hash": "e470d84c5cef563342308f40c0d92c43660f3a7f43cc20ea9ebda8844565b9b7"
 }

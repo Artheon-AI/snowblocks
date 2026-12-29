@@ -72,11 +72,12 @@ impl Ahead {
         Ok(self.records)
     }
 
-    /// Forget those that somebody changed since.
+    /// Forget those that somebody changed since. The history also names whatever an erased record goes
+    /// out of.
     async fn leave_out(&mut self, write: &mut Write, workspace: Uuid) -> Result<(), Failure> {
         let since = sqlx::query!(
-            r#"SELECT revision, record_id, what = 'erased' AS "erased!" FROM changed_records
-            WHERE workspace_id = $1 AND revision > $2"#,
+            "SELECT revision, record_id FROM changed_records
+            WHERE workspace_id = $1 AND revision > $2",
             workspace,
             self.revision,
         )
@@ -85,10 +86,6 @@ impl Ahead {
         for one in since {
             self.revision = self.revision.max(one.revision);
             self.records.remove(&one.record_id);
-            // Whoever is erased goes out of others too, and their history does not say it of each.
-            if one.erased {
-                self.records.clear();
-            }
         }
         Ok(())
     }

@@ -625,6 +625,82 @@ async fn a_move_into_a_stage_that_goes_is_in_the_removal_or_hears_of_it() {
     }
 }
 
+/// The removal read its deals by then, and has to look again at what somebody changed since.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a transaction of the test holds what the removal waits for"
+)]
+async fn a_removal_keeps_what_was_changed_and_erased_while_it_began() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let berg = company(office, "Berg").await;
+    let id = sales.sells(&berg, "New").await;
+    let other = sales.sells(&berg, "New").await;
+    let saw = office.read(owner, &other).await["name"].clone();
+    let gone = office.add(owner, json!({ "first_name": "Ivo" })).await;
+    let joins = json!([{ "field": "contacts", "want": { "id": gone } }]);
+    office.save(owner, edit("deal", &id, joins)).await;
+    trash(office, "contact", &gone, true).await;
+    let mut held = office.db.pool().unwrap().begin().await.unwrap();
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        format!("{}/options", office.business.workspace),
+    )
+    .execute(&mut *held)
+    .await
+    .unwrap();
+    let meanwhile = async {
+        until_waiting(&mut held, 1).await;
+        erase(office, &gone).await;
+        let name = json!([{ "field": "name", "saw": saw, "want": "Other" }]);
+        office.save(owner, edit("deal", &other, name)).await;
+        held.commit().await.unwrap();
+    };
+    let (removed, ()) = tokio::join!(sales.drops("New", "Meeting"), meanwhile);
+    assert_eq!(removed["records"], 2);
+    assert_eq!(office.read(owner, &other).await["name"], "Other");
+    assert_eq!(office.read(owner, &id).await["contacts"], Value::Null);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a transaction of the test holds a deal until both wait"
+)]
+async fn a_new_deal_does_not_start_in_a_stage_that_just_goes() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let berg = company(office, "Berg").await;
+    let id = sales.sells(&berg, "New").await;
+    let mut held = office.db.pool().unwrap().begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM deals WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+        office.business.workspace,
+        id.parse::<Uuid>().unwrap(),
+    )
+    .fetch_one(&mut *held)
+    .await
+    .unwrap();
+    let turn = Notify::new();
+    let adds = async {
+        turn.notified().await;
+        let new = json!([{ "kind": "deal", "add": { "company": { "id": berg } } }]);
+        office.save(owner, new).await
+    };
+    let release = async {
+        until_waiting(&mut held, 1).await;
+        turn.notify_one();
+        until_waiting(&mut held, 2).await;
+        held.commit().await.unwrap();
+    };
+    let (_, added, ()) = tokio::join!(sales.drops("New", "Meeting"), adds, release);
+    let new = added["records"][0]["id"].as_str().unwrap();
+    assert_eq!(sales.stage(new).await, "Meeting");
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn open_pages_hear_that_an_option_changed() {

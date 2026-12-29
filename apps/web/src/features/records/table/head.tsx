@@ -13,7 +13,7 @@ import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
 import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
 import { AddColumn } from "./columns";
-import { fittingWidth, sortWords, type Shown, type Sort } from "./layout";
+import { fittingWidth, isCounted, sortWords, type Shown, type Sort } from "./layout";
 
 /** No column gets wider by itself, however long a text in it is. */
 const WIDEST_FIT = 480;
@@ -248,7 +248,7 @@ function Heading({
           className={cn(
             "flex w-full min-w-0 cursor-pointer items-center gap-1 px-2 text-left -outline-offset-2 hover:bg-(--wash-hover) hover:text-foreground aria-expanded:bg-(--wash-on) aria-expanded:text-foreground",
             isName && !hasLead && "pl-(--space-4)",
-            (is.type === "number" || is.type === "money") && "justify-end",
+            isCounted(is) && "justify-end",
           )}
         >
           <span className="truncate">{label}</span>

@@ -29,8 +29,8 @@ use crate::platform::Failure;
 pub(super) use self::condition::operators;
 pub(crate) use self::condition::{Condition, Operator};
 pub(crate) use self::order::Sort;
-pub(super) use self::sums::each;
 pub(crate) use self::sums::{Each, Share, Sums, Worth};
+pub(super) use self::sums::{Valued, each};
 
 const MOST_CONDITIONS: usize = 20;
 /// The most fields that one list is sorted by.
@@ -89,6 +89,8 @@ pub(super) struct Query<'a> {
     /// The first one counts most. There is always one.
     order: Vec<By<'a>>,
     conditions: Vec<Fits<'a>>,
+    /// One of these is enough. Without any they say nothing.
+    any: Vec<Fits<'a>>,
     words: Vec<Word>,
     seen: Option<Seen<'a>>,
     trash: bool,
@@ -148,7 +150,9 @@ pub(super) struct Asked<'a> {
     pub(super) shown: &'a [String],
     pub(super) time_zone: Option<&'a str>,
     pub(super) sort: &'a [Sort],
+    /// All of these have to fit, and one of `any`.
     pub(super) conditions: &'a [Condition],
+    pub(super) any: &'a [Condition],
     pub(super) trash: bool,
     /// What else a board asks for.
     pub(super) board: OnBoard<'a>,
@@ -215,7 +219,7 @@ impl<'a> Query<'a> {
                 several.collect::<Result<_, Failure>>()?
             }
         };
-        if asked.conditions.len() > MOST_CONDITIONS
+        if asked.conditions.len() + asked.any.len() > MOST_CONDITIONS
             || asked.shown.len() > MOST_SHOWN
             || order.len() > MOST_SORTS
         {
@@ -234,6 +238,8 @@ impl<'a> Query<'a> {
         let fits = |one: &Condition| fits(all, one);
         let conditions = asked.conditions.iter().chain(asked.board.also).map(fits);
         let mut conditions = conditions.collect::<Result<Vec<_>, Failure>>()?;
+        let any = asked.any.iter().map(fits);
+        let mut any = any.collect::<Result<Vec<_>, Failure>>()?;
         let cuts = asked.board.cuts.iter().map(|cut| {
             let when = cut.when.as_ref().map(fits).transpose()?;
             Ok((field(cut.field)?, when))
@@ -244,7 +250,8 @@ impl<'a> Query<'a> {
             return Err(Failure::InvalidRequest);
         }
         let search = search.replace(char::is_control, " ");
-        let texts = conditions.iter_mut().filter_map(|one| match &mut one.test {
+        let every = conditions.iter_mut().chain(&mut any);
+        let texts = every.filter_map(|one| match &mut one.test {
             Test::Contains(text) => Some(text),
             _ => None,
         });
@@ -271,11 +278,22 @@ impl<'a> Query<'a> {
             kind,
             order,
             conditions,
+            any,
             words: words.into_iter().map(Word::new).collect(),
             seen,
             trash: asked.trash,
             cuts,
         })
+    }
+
+    /// The fields that a record is asked for, whether all of it has to fit or a part.
+    fn asked(&self) -> impl Iterator<Item = &'a Description> {
+        self.conditions.iter().chain(&self.any).map(|one| one.field)
+    }
+
+    /// Whether it has every record of the kind that is not in the trash, or all that are.
+    fn takes_all(&self) -> bool {
+        self.conditions.is_empty() && self.any.is_empty() && self.words.is_empty()
     }
 
     /// The cells that the search looks at because a table shows them.
@@ -286,9 +304,7 @@ impl<'a> Query<'a> {
     /// The kinds whose records decide what is in the list and in which order.
     pub(super) fn depends_on(&self) -> Vec<&'static str> {
         let fields = self
-            .conditions
-            .iter()
-            .map(|one| one.field)
+            .asked()
             .chain(self.cells().map(|cell| cell.field))
             .chain(self.order.iter().map(|by| by.field));
         let mut kinds: Vec<_> = fields
@@ -323,8 +339,7 @@ impl<'a> Query<'a> {
         // Without a condition the count and the first rows each take the shortest way, which is
         // often an index alone. With one it is worked out once for both. Whoever only counts reads
         // it once anyway.
-        let is_whole = self.conditions.is_empty() && self.words.is_empty();
-        let is_whole = is_whole || matches!(with, With::Parts);
+        let is_whole = self.takes_all() || matches!(with, With::Parts);
         all.sql(", found AS ")
             .sql(if is_whole { "NOT " } else { "" });
         all.sql("MATERIALIZED (");
@@ -373,6 +388,11 @@ impl<'a> Query<'a> {
             all.sql(" AND ");
             one.write(&mut all)?;
         }
+        for (at, one) in self.any.iter().enumerate() {
+            all.sql(if at == 0 { " AND (" } else { " OR " });
+            one.write(&mut all)?;
+        }
+        all.sql(if self.any.is_empty() { "" } else { ")" });
         self.narrow(&mut all)?;
         let Some(seen) = &self.seen else {
             for word in &self.words {
@@ -405,8 +425,7 @@ impl<'a> Query<'a> {
         let cuts = self.cuts.iter();
         let cuts =
             cuts.flat_map(|(field, when)| [Some(*field), when.as_ref().map(|one| one.field)]);
-        let fields = self.conditions.iter().map(|one| one.field);
-        let fields = fields.chain(cuts.flatten());
+        let fields = self.asked().chain(cuts.flatten());
         let fields = fields.chain(order.iter().map(|by| by.field));
         let joins = fields.flat_map(|field| match field.stored {
             Stored::Elsewhere(at) => at.joins,
@@ -444,7 +463,7 @@ impl<'a> Query<'a> {
         let table = self.kind.table();
         let mut all = self.found(workspace)?;
         // Every save keeps how many there are, and only a part of them has to be counted.
-        if self.conditions.is_empty() && self.words.is_empty() && !self.trash {
+        if self.takes_all() && !self.trash {
             all.sql("SELECT coalesce((SELECT c.count FROM record_counts c WHERE c.workspace_id = $1 AND c.kind = ");
             all.bind(self.kind.name()).sql("), 0)");
         } else {

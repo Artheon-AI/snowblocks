@@ -7,7 +7,7 @@ import type { At } from "./edits";
 import type { Found } from "./hits";
 import { createRecords, type RecordsOfPage } from "./records";
 import { requestsOf } from "./requests";
-import type { About, Kind, Query } from "./types";
+import type { About, Aside, Kind, Query } from "./types";
 import { undosOf } from "./undos";
 
 /**
@@ -173,6 +173,15 @@ export const useOf = <T extends string | number | boolean | undefined>(
   id: string,
   part: () => T,
 ) => useSyncExternalStore((changed) => records.watch(id, changed), part);
+/** What a cell says beside its value, in the time zone of the workspace. */
+export function useAside(records: RecordsOfPage, at: At, zone: string) {
+  // A text stays the same, so the cell is drawn again only when it says something else.
+  const said = useOf(records, at.id, () => {
+    const aside = records.aside(at, zone);
+    return aside && JSON.stringify(aside);
+  });
+  return useMemo(() => (said ? (JSON.parse(said) as Aside) : undefined), [said]);
+}
 /** One record with what this person did to it. */
 export const useSeen = (records: RecordsOfPage, id: string) =>
   useSyncExternalStore(

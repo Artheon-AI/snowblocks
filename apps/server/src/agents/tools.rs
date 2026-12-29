@@ -209,8 +209,9 @@ mod tests {
         // of the pipeline. Two thirds of that is what any tool with their eight arguments takes.
         // The last 510 are the three tools for stages and reasons. No tool says any more that it
         // changes something, which gave 190 back.
+        // 70 are the argument for conditions of which one is enough, in the two tools that list.
         assert!(
-            tokens < 7_600,
+            tokens < 7_670,
             "The tools take some {tokens} tokens. Say it in fewer words, move what only a person \
              in a terminal needs to the help of the command, or raise this and say why."
         );

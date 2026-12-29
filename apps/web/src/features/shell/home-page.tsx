@@ -8,11 +8,12 @@ import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import type { Navigation } from "@/features/tabs/use-navigation";
+import { dayFor, dayLabel } from "@/lib/days";
 import { blockIn, recordIn, type Place, type RecordKind } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { useOf } from "@/sync/records/use-records";
-import { placeLook } from "./place-look";
-import { sectionOf } from "./places";
+import { CrmIcon, placeLook } from "./place-look";
+import { crm, sectionOf } from "./places";
 
 export function HomePage({
   person,
@@ -21,6 +22,7 @@ export function HomePage({
   add,
   search,
   recent,
+  visited,
   names,
   list,
   pick,
@@ -32,6 +34,7 @@ export function HomePage({
   add: () => void;
   search: () => void;
   recent: Navigation["recent"];
+  visited: Navigation["visited"];
   names: Navigation["names"];
   list: WorkspaceBlocks;
   pick: Navigation["go"];
@@ -56,7 +59,7 @@ export function HomePage({
               </span>
             </button>
           </div>
-          <Recent {...{ recent, names, list, pick, add }} />
+          <Recent {...{ recent, visited, names, list, pick, add }} />
         </div>
       </div>
     </div>
@@ -70,11 +73,12 @@ function KindOf({ records, kind, id }: { records: RecordsOfPage; kind: RecordKin
 /** What this person opened last here. Each place is described by its own record. */
 function Recent({
   recent,
+  visited,
   names,
   list,
   pick,
   add,
-}: Pick<Parameters<typeof HomePage>[0], "recent" | "names" | "list" | "pick" | "add">) {
+}: Pick<Parameters<typeof HomePage>[0], "recent" | "visited" | "names" | "list" | "pick" | "add">) {
   const cards = recent.flatMap((place): { place: Place; note: ReactNode }[] => {
     const record = recordIn(place);
     if (record) {
@@ -83,7 +87,12 @@ function Recent({
       return [{ place, note: <KindOf {...record} records={list.records!} /> }];
     }
     const id = blockIn(place);
-    if (id === undefined) return [{ place, note: sectionOf(place)?.section.title }];
+    if (id === undefined) {
+      const section = sectionOf(place)?.section;
+      const at = section === crm && visited[place];
+      const day = at && dayLabel(dayFor(new Date(at)));
+      return [{ place, note: [section?.title, day].filter(Boolean).join(" · ") }];
+    }
     if (list.gone(id)) return [];
     const block = list.blocks?.find((b) => b.block_id === id);
     return [
@@ -120,6 +129,7 @@ function Recent({
             if (note === undefined)
               return <li key={place} aria-hidden className="skeleton h-22 rounded-xl" />;
             const { title, icon } = placeLook(place, list.blocks, names);
+            const isOfCrm = !recordIn(place) && sectionOf(place)?.section === crm;
             return (
               // Two columns on a phone, so four cards.
               <li key={place} className="nth-[n+5]:@max-xl:hidden">
@@ -128,7 +138,7 @@ function Recent({
                   onClick={(event) => pick(place, event.metaKey || event.ctrlKey)}
                   className="press flex h-22 w-full flex-col justify-between rounded-xl bg-(--wash) p-3 text-left hover:bg-(--wash-on) [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon"
                 >
-                  {icon}
+                  {isOfCrm ? <CrmIcon /> : icon}
                   <span className="flex w-full min-w-0 flex-col gap-0.5">
                     <span className="truncate font-medium">{title}</span>
                     <span className="truncate text-xs text-text-2">{note}</span>

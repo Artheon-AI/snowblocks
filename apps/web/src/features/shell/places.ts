@@ -1,10 +1,10 @@
 import { BookOpen, Flag, History, Home, Keyboard, type LucideIcon } from "lucide-react";
 
-import { allOf, listedKinds, recordKinds } from "@/features/native-blocks/crm/kinds";
-import { changesIn, recordIn, type Place, type RecordsPlace } from "@/lib/place";
+import { allOf, kindNames, recordKinds } from "@/features/native-blocks/crm/kinds";
+import { changesIn, pageOf, recordIn, type Place, type RecordsPlace } from "@/lib/place";
 
 type Page = { title: string; icon: LucideIcon; description: string };
-const all = listedKinds.map((kind) => recordKinds[kind]);
+const all = kindNames.map((kind) => recordKinds[kind]);
 const ofRecords = Object.fromEntries(
   all.map(({ page, many, pageIcon, description }) => [
     page,
@@ -63,7 +63,7 @@ export function sectionOf(
   if (record) {
     return { section: crm, title: recordKinds[record.kind].many, page: allOf(record.kind).page };
   }
-  const known = changesIn(place) ? "crm-changes" : place;
+  const known = changesIn(place) ? "crm-changes" : pageOf(place);
   for (const section of sections) {
     const page = [...section.pages, ...(section.below ?? [])].find((one) => one === known);
     if (page) return { section, page, title: places[page].title };

@@ -156,7 +156,8 @@ pub(crate) struct Choice {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     pub(crate) removed: bool,
-    /// The numbers that only the options of its list have, such as `chance`.
+    /// The numbers that only the options of its list have, such as `chance`, or `most_days`: so many
+    /// days a record is meant to have it, and longer is worth a look.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     #[schema(required = false)]
     pub(crate) numbers: BTreeMap<String, i64>,
@@ -198,6 +199,8 @@ pub(crate) enum Type {
     },
     /// A moment in UTC, at which something happened.
     Moment,
+    /// Since when something is so, and for how many days by now. A list compares the days.
+    Days,
     /// The ID of one of these options, which `Shape` reads from this list.
     Choice {
         list: Cow<'static, str>,
@@ -449,7 +452,7 @@ impl Type {
                 Ok(once(day))
             }
             // Nobody types it.
-            Self::Moment => Err(Invalid),
+            Self::Moment | Self::Days => Err(Invalid),
             Self::Choice { options, .. } => {
                 let chosen = id_or_nothing(value)?;
                 if chosen.is_some_and(|id| options.iter().all(|one| one.id != id)) {

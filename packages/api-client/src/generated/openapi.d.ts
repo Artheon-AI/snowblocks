@@ -2343,7 +2343,10 @@ export interface components {
             /** @description What Snowblocks knows it by, such as `customer`. */
             means?: string | null;
             name: string;
-            /** @description The numbers that only the options of its list have, such as `chance`. */
+            /**
+             * @description The numbers that only the options of its list have, such as `chance`, or `most_days`: so many
+             *     days a record is meant to have it, and longer is worth a look.
+             */
             numbers?: {
                 [key: string]: number;
             };
@@ -2385,6 +2388,9 @@ export interface components {
         } | {
             /** @enum {string} */
             type: "moment";
+        } | {
+            /** @enum {string} */
+            type: "days";
         } | {
             options: components["schemas"]["FieldOption"][];
             /** @enum {string} */
@@ -2630,6 +2636,8 @@ export interface components {
         };
         /** @description One stage of the same board, and from where. */
         ListPipelineStage: {
+            /** @description Of these one is enough, beside all of `where`. Both together are up to 20. */
+            any?: components["schemas"]["FilterCondition"][];
             /** @description What `next` was in the answer before. None for the beginning. */
             cursor?: string | null;
             search?: string | null;
@@ -2641,6 +2649,8 @@ export interface components {
         };
         /** @description Which list, and from where. */
         ListRecords: {
+            /** @description Of these one is enough, beside all of `where`. Both together are up to 20. */
+            any?: components["schemas"]["FilterCondition"][];
             /** @description What `next` was in the answer before. None for the beginning. */
             cursor?: string | null;
             /** @description Such as `contact`. */
@@ -2928,6 +2938,8 @@ export interface components {
         };
         /** @description What a person looks at on the board. It is said as for a list of deals. */
         ReadPipeline: {
+            /** @description Of these one is enough, beside all of `where`. Both together are up to 20. */
+            any?: components["schemas"]["FilterCondition"][];
             search?: string | null;
             /**
              * @description Without it an open stage has the order by hand, with new ones on top. Won and Lost always

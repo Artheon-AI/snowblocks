@@ -1,11 +1,15 @@
 import type { Ref } from "react";
 
+import { sayAmount, sayWhole } from "@/lib/amounts";
 import { cn } from "@/lib/utils";
+import type { Sums } from "@/sync/records/list";
 
-/** Stays below the rows of a table: how many there are, and whether some are missing. */
+/** Stays below the rows of a table: how many there are, what they are worth, and whether some are missing. */
 export function Foot({
   ref,
   count,
+  sums,
+  sumAt,
   known,
   failed,
   isTicked,
@@ -13,6 +17,9 @@ export function Foot({
 }: {
   ref: Ref<HTMLDivElement>;
   count: number;
+  /** What all of them are worth together, and the column under which that stands, from 0. */
+  sums: Sums | undefined;
+  sumAt: number;
   /** How many of them the table has. */
   known: number;
   failed: boolean;
@@ -36,6 +43,22 @@ export function Foot({
         <span className="text-text-3">Count</span>
         <span className="truncate font-medium text-foreground">{count.toLocaleString("en")}</span>
       </p>
+      {sums && sumAt > 0 && count > 0 && !failed && (
+        <p
+          title={
+            sayAmount(sums.total, sums.currency) +
+            (sums.without_rate
+              ? `, without ${sums.without_rate.toLocaleString("en")} in a currency that has no rate`
+              : "")
+          }
+          style={{ gridColumn: sumAt + (isTicked ? 2 : 1) }}
+          className="flex min-w-0 items-center justify-end px-2"
+        >
+          <span className="truncate font-medium text-foreground tabular-nums">
+            {sayWhole(sums.total, sums.currency)}
+          </span>
+        </p>
+      )}
       {failed && (
         <p
           role="alert"

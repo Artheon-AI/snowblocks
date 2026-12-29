@@ -49,9 +49,13 @@ function readLayout(saved: TableLayout | null): TableLayout {
   };
 }
 
+/** Whether it is an amount or a number, which stands at the right. */
+export const isCounted = ({ type }: FieldType) =>
+  type === "number" || type === "money" || type === "days";
 /** What the two orders of a column are called. */
-export function sortWords({ type }: FieldType): [up: string, down: string] {
-  if (type === "number" || type === "money") return ["Smallest first", "Largest first"];
+export function sortWords(is: FieldType): [up: string, down: string] {
+  const { type } = is;
+  if (isCounted(is)) return ["Smallest first", "Largest first"];
   if (type === "date" || type === "moment") return ["Earliest first", "Latest first"];
   if (type === "choice") return ["First to last", "Last to first"];
   return ["A to Z", "Z to A"];

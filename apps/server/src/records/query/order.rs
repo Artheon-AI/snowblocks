@@ -56,7 +56,7 @@ fn cast(field: &Description, is: &Type) -> &'static str {
         Type::Count => "::bigint",
         Type::Number if matches!(field.stored, Stored::Own) => "::jsonb",
         Type::Number | Type::Money { .. } => "::numeric",
-        Type::Choice { .. } => "::int",
+        Type::Choice { .. } | Type::Days => "::int",
         Type::Moment => "::timestamptz",
     }
 }

@@ -11,21 +11,21 @@ import {
 
 import { useTell } from "@/features/records/messages";
 import { invalid } from "@/features/records/notice";
-import type { ListedKind } from "@/lib/place";
 import { emptyLine, type Line, type Sent } from "@/sync/records/lines";
 import type { RecordsOfPage } from "@/sync/records/records";
+import type { AddedKind } from "./kinds";
 
 type Lines = {
-  of: (kind: ListedKind) => Line;
-  type: (kind: ListedKind, text: string) => void;
+  of: (kind: AddedKind) => Line;
+  type: (kind: AddedKind, text: string) => void;
   save: (it: Sent) => Promise<void>;
   drop: (it: Sent) => void;
   /** The line is on screen until the answer is called. */
-  show: (kind: ListedKind) => () => void;
+  show: (kind: AddedKind) => () => void;
 };
 const InLines = createContext<Lines | null>(null);
 /** The line that adds one of this kind, wherever somebody went in between. */
-export function useLine(kind: ListedKind) {
+export function useLine(kind: AddedKind) {
   const lines = use(InLines);
   if (!lines) throw new Error("This is only inside of KeepsLines");
   const { show } = lines;
@@ -74,17 +74,17 @@ export function KeepsLines({
   const say = useTell();
   const lined = records?.lines;
   const all = useSyncExternalStore(lined?.watch ?? never, lined?.all ?? none);
-  const shown = useRef(new Set<ListedKind>());
+  const shown = useRef(new Set<AddedKind>());
   const latest = useRef(say);
   useEffect(() => void (latest.current = say));
-  const show = useCallback((kind: ListedKind) => {
+  const show = useCallback((kind: AddedKind) => {
     shown.current.add(kind);
     return () => void shown.current.delete(kind);
   }, []);
   const lines = useMemo(() => {
-    const change = (kind: ListedKind, next: (line: Line) => Partial<Line>) =>
+    const change = (kind: AddedKind, next: (line: Line) => Partial<Line>) =>
       records?.lines.change(kind, next);
-    const kindOf = (it: Sent) => it.one.kind as ListedKind;
+    const kindOf = (it: Sent) => it.one.kind as AddedKind;
     const put = (it: Sent) =>
       change(kindOf(it), ({ sent }) => {
         const isThere = sent.some(({ operation }) => operation === it.operation);

@@ -4,6 +4,7 @@ import {
   activeTab,
   arrive,
   closePeek,
+  lastOf,
   move,
   newTab,
   positionOf,
@@ -163,4 +164,14 @@ it("shows what an entry of the browser says, once its step went on to another re
   const next = swap(first, { place: contact("b") });
   const back = { ...next, tabs: next.tabs.map((tab) => move(tab, "back", 1)) };
   expect(activeTab(arrive(back, { place: contact("a") }, position)).place).toBe(contact("a"));
+});
+
+it("leads to the view of a page that somebody had open last in this tab", () => {
+  const way = { tabs: [newTab("crm-deals-won")], active: "" };
+  way.active = way.tabs[0]!.id;
+  const home = visit(way, { place: "home" });
+  expect(lastOf(activeTab(home), "crm-deals")).toBe("crm-deals-won");
+  const lost = visit(home, { place: "crm-deals-lost" });
+  expect(lastOf(activeTab(visit(lost, { place: "home" })), "crm-deals")).toBe("crm-deals-lost");
+  expect(lastOf(newTab("home"), "crm-deals")).toBe("crm-deals");
 });

@@ -256,6 +256,9 @@ async fn an_earlier_workspace_gets_what_a_deal_can_be() {
     assert_eq!(options(there, "'stage'").await, stages);
     let of_deals = "'stage', 'type', 'lost_because', 'role'";
     assert_eq!(options(there, of_deals).await, options(new, of_deals).await);
+    // The tab with the renewals finds them by that, whatever a team calls them.
+    let types = options(there, "'type'").await;
+    assert!(types.ends_with("Renewal violet 3 renewal"), "{types}");
     assert_eq!(options(there, "'source'").await, "");
     let statuses = options(there, "'status'").await;
     assert!(

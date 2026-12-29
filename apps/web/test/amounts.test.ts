@@ -5,6 +5,7 @@ import {
   readMoney,
   sayMoney,
   sayShort,
+  sayWhole,
   totalOf,
   typeMoney,
   type Money,
@@ -30,4 +31,10 @@ it("takes one amount by itself for a filter", () => {
   expect(readAmount("€18.5k")).toBe("18500");
   expect(readAmount("600 a month")).toBeUndefined();
   expect(readAmount("many")).toBeUndefined();
+});
+
+it("says a sum in whole units, rounded and not cut off", () => {
+  expect(sayWhole("72681.50", "EUR")).toBe("€72,682");
+  expect(sayWhole("72681.49", "EUR")).toBe("€72,681");
+  expect(sayWhole("0", "EUR")).toBe("€0");
 });

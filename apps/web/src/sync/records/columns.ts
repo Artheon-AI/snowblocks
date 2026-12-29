@@ -59,6 +59,8 @@ export const textOf = (value: unknown): string => {
   if (value == null) return "";
   if (typeof value !== "object") return String(value as string);
   if (isMoney(value)) return typeMoney(value);
+  // How many days that is by now is for whoever shows it.
+  if ("since" in value) return String(value.since);
   const { id = "", new: name } = value as Link;
   return name === undefined ? id : newText(name);
 };
@@ -249,7 +251,10 @@ export function cellsOf(kind: Kind, fields: Field[]): string[] {
     ...fields.flatMap((is) => {
       if (is.type === "main" || inside.includes(is.field)) return [];
       const main = fields.find((one) => one.type === "main" && one.of === is.field);
-      return [...(is.parts ?? []).map((part) => cellOf.part(part.field)), (main ?? is).field];
+      const parts = (is.parts ?? []).map((part) => cellOf.part(part.field));
+      // What a link says stands before the main one, such as a job title before its company, and
+      // after all of them where none is the main one.
+      return main ? [...parts, main.field] : [is.field, ...parts];
     }),
   ];
 }

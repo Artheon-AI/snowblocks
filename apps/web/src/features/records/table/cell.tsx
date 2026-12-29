@@ -16,7 +16,8 @@ import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
-import { useCell, useOf } from "@/sync/records/use-records";
+import { useAside, useCell, useOf } from "@/sync/records/use-records";
+import { isCounted } from "./layout";
 import { saysSo } from "./look";
 
 /** What can be pressed in a question or a note below a cell. The keyboard gets there with Tab. */
@@ -88,6 +89,7 @@ export const TableCell = memo(function TableCell({
   const way = useOf(records, id, () => wayOf(records, at, canEdit));
   const isRead = useOf(records, id, () => !!records.get(id) || records.isMissing(id));
   const isGone = useOf(records, id, () => !!goneFrom(records, id));
+  const aside = useAside(records, at, source.zone);
   const several = !!of && !through && !isBorrowed;
   const others = useOf(records, id, () => (several ? othersOf(records, at).length : 0));
   /** Something beside the first value waits for them, which only the editor shows. */
@@ -180,14 +182,14 @@ export const TableCell = memo(function TableCell({
           className={cn(
             "flex min-w-0 flex-1 items-center gap-1.5 px-2",
             isFirst && "gap-2 in-[[data-reads]]:pl-(--space-4)",
-            (is.type === "number" || is.type === "money") && "justify-end",
+            isCounted(is) && "justify-end",
             isGone && "opacity-55",
           )}
         >
           {column === "name" ? (
             <Name {...{ kind, id, records, press, isOpened }} name={shown} />
           ) : (
-            <Value is={is} text={shown} opens="press" />
+            <Value {...{ is, aside }} text={shown} opens="press" />
           )}
           {others > 0 && <span className="shrink-0 font-normal text-text-3">+{others}</span>}
         </span>

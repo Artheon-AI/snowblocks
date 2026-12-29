@@ -39,6 +39,10 @@ pub(crate) struct ReadPipeline {
     #[serde(default, rename = "where")]
     #[schema(max_items = 20)]
     conditions: Vec<Condition>,
+    /// Of these one is enough, beside all of `where`. Both together are up to 20.
+    #[serde(default)]
+    #[schema(max_items = 20)]
+    any: Vec<Condition>,
 }
 
 /// One stage of the same board, and from where.
@@ -60,6 +64,10 @@ pub(crate) struct ListPipelineStage {
     #[serde(default, rename = "where")]
     #[schema(max_items = 20)]
     conditions: Vec<Condition>,
+    /// Of these one is enough, beside all of `where`. Both together are up to 20.
+    #[serde(default)]
+    #[schema(max_items = 20)]
+    any: Vec<Condition>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -144,18 +152,20 @@ pub(crate) struct PipelineIds {
 }
 
 /// One part of the board: which deals are in it, and their order.
-struct Of {
+struct Of<'a> {
     conditions: Vec<Condition>,
+    any: &'a [Condition],
     sort: Vec<Sort>,
     also: Vec<Condition>,
 }
 
-impl Of {
+impl Of<'_> {
     fn cards<'a>(&'a self, search: Option<&'a str>) -> Cards<'a> {
         Cards {
             search,
             sort: &self.sort,
             conditions: &self.conditions,
+            any: self.any,
             also: &self.also,
         }
     }
@@ -170,10 +180,14 @@ fn is(field: &str, ids: &[Uuid]) -> Condition {
     Condition::new(field, Operator::Is, ids)
 }
 
+/// What the person asks for: all of the first conditions, and one of the others.
+type Wanted<'a> = (&'a [Condition], &'a [Condition]);
+
 /// Those that are open in these stages.
-fn open(conditions: &[Condition], sort: &[Sort], stages: &[Uuid]) -> Of {
+fn open<'a>((conditions, any): Wanted<'a>, sort: &[Sort], stages: &[Uuid]) -> Of<'a> {
     Of {
         conditions: conditions.to_vec(),
+        any,
         sort: sort.to_vec(),
         also: vec![is(BOARD.field, stages)],
     }
@@ -182,7 +196,7 @@ fn open(conditions: &[Condition], sort: &[Sort], stages: &[Uuid]) -> Of {
 /// Those that ended in one of these ways in the last three months. A view of what is still open
 /// leaves out Won and Lost, and these two columns are there to show them. So that condition does not
 /// count here.
-fn ended(conditions: &[Condition], sort: &[Sort], stages: &[Uuid]) -> Of {
+fn ended<'a>((conditions, any): Wanted<'a>, sort: &[Sort], stages: &[Uuid]) -> Of<'a> {
     let conditions = conditions.iter();
     let conditions = conditions.filter(|one| !one.leaves_out(BOARD.field));
     let mut by = vec![Sort::new("closed", true)];
@@ -193,6 +207,7 @@ fn ended(conditions: &[Condition], sort: &[Sort], stages: &[Uuid]) -> Of {
     let recent = Condition::new("closed", Operator::InLast, RECENT);
     Of {
         conditions: conditions.cloned().collect(),
+        any,
         sort: by,
         also: vec![is(BOARD.field, stages), recent],
     }
@@ -210,7 +225,7 @@ pub(super) async fn read(
 ) -> Result<Pipeline, Failure> {
     let mut board = ReadBoard::open(db, kinds, "deal", &input.workspace, token).await?;
     let (search, sort) = (input.search.as_deref(), &input.sort[..]);
-    let conditions = &input.conditions[..];
+    let wanted = (&input.conditions[..], &input.any[..]);
     let stages = offered(board.options(BOARD.field));
     let (over, going): (Vec<_>, Vec<_>) = stages.iter().partition(|one| one.means.is_some());
     let (over, going) = (ids(over), ids(going));
@@ -221,14 +236,14 @@ pub(super) async fn read(
     let lost = lost.ok_or(Failure::Unavailable)?.id;
     let reasons = offered(board.options(LOST_BECAUSE));
 
-    let of = open(conditions, sort, &going);
+    let of = open(wanted, sort, &going);
     let by = vec![(cut(BOARD.field, None), going.clone())];
     let mut parts = HashMap::new();
     for part in board.parts(of.cards(search), by).await? {
         parts.extend(part);
     }
     let mut heads = board.heads(of.cards(search), going, FIRST).await?;
-    let of = ended(conditions, sort, &over);
+    let of = ended(wanted, sort, &over);
     // This month always lies within the last 91 days.
     let month = Condition::new("closed", Operator::During, "this month");
     let is_lost = is(BOARD.field, &[lost]);
@@ -319,11 +334,11 @@ pub(super) async fn stage(
     let mut all = stages.iter();
     let stage = all.find(|one| one.id.to_string() == input.stage);
     let stage = stage.ok_or(Failure::InvalidRequest)?;
-    let (conditions, sort) = (&input.conditions[..], &input.sort[..]);
+    let (wanted, sort) = ((&input.conditions[..], &input.any[..]), &input.sort[..]);
     let of = if stage.means.is_some() {
-        ended(conditions, sort, &[stage.id])
+        ended(wanted, sort, &[stage.id])
     } else {
-        open(conditions, sort, &[stage.id])
+        open(wanted, sort, &[stage.id])
     };
     let rest = board
         .rest(of.cards(input.search.as_deref()), input.cursor.as_deref())

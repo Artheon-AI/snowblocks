@@ -9,7 +9,7 @@ use crate::outcome::{Outcome, Problem};
 use crate::record::changes::changed;
 use crate::record::find::found;
 use crate::record::names::{Names, all, offered};
-use crate::record::{asked, read};
+use crate::record::{ANY, asked, read};
 use crate::text;
 use crate::work::{MEMBERS, Place, Work};
 
@@ -33,6 +33,7 @@ pub const SHOW: Action = Action {
     arguments: &[
         Argument::text("search", "WORDS", "As in a list"),
         Argument::new("where", "CONDITION", Kind::Texts, "Such as owner is nora"),
+        ANY,
         Argument::text("sort", "FIELD", "Else as on the board"),
     ],
     in_workspace: true,
@@ -70,7 +71,7 @@ async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let asked = asked(work, &mut names, DEAL).await?;
     let input = json!({
         "workspace": place.context, "search": asked["search"], "where": asked["where"],
-        "sort": asked["sort"],
+        "any": asked["any"], "sort": asked["sort"],
     });
     let board = work.call("readPipeline", input).await?;
     names.learn(&board);
@@ -80,6 +81,7 @@ async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "workspace": place.shown,
         "search": work.text("search"),
         "conditions": work.texts("where"),
+        "any": work.texts("any"),
         "sort": work.text("sort"),
         "stages": stages,
     }))

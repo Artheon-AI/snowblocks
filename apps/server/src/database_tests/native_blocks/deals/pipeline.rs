@@ -492,6 +492,7 @@ async fn the_numbers_of_a_column_are_those_of_a_list() {
         json!({ "where": [large] }),
         json!({ "where": [mine, large], "search": "pilot" }),
         json!({ "where": [{ "field": "value", "is": "empty" }] }),
+        json!({ "where": [mine], "any": [large, { "field": "name", "is": "contains", "value": "OTHER" }] }),
     ] {
         let all = board.ask(asked.clone()).await;
         for name in ["New", "Meeting", "Proposal", "Negotiation"] {

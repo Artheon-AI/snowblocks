@@ -1,3 +1,4 @@
+import { daysSince, todayIn } from "@/lib/days";
 import { createActs } from "./acts";
 import { calledBy, cellsOf, columnOf, textsOf } from "./columns";
 import { createEdits, type At } from "./edits";
@@ -220,6 +221,10 @@ export function createRecords(
 
   /** Ask at once what changed. */
   const wake = () => ask();
+  function seenOf(id: string) {
+    if (!seen.has(id)) seen.set(id, edits.seen(id));
+    return seen.get(id);
+  }
   return {
     wake,
     /** Whoever follows changes says how to ask at once. */
@@ -308,9 +313,25 @@ export function createRecords(
     borrows: ({ kind, column }: Pick<At, "kind" | "column">) =>
       kinds.find(({ name }) => name === kind)?.borrows?.[column],
     /** A record with what this person did to it. The same object while it says the same. */
-    seen(id: string) {
-      if (!seen.has(id)) seen.set(id, edits.seen(id));
-      return seen.get(id);
+    seen: seenOf,
+    /** What a cell says beside its value. `zone` is the one of the workspace. */
+    aside({ kind, id, column: name }: At, zone: string) {
+      const aside = kinds.find((one) => one.name === kind)?.aside;
+      const record = aside && seenOf(id);
+      if (!record) return undefined;
+      const of = fields.get(kind) ?? [];
+      const money = of.find((one) => one.type === "money");
+      return aside(name, record, {
+        today: todayIn(zone),
+        daysSince: (moment) => daysSince(moment, zone),
+        option(field) {
+          const is = of.find((one) => one.field === field);
+          const chosen = (record as Record<string, unknown>)[field];
+          return is?.type === "choice" ? is.options.find((one) => one.id === chosen) : undefined;
+        },
+        worth: store.worth(id),
+        currency: money?.type === "money" ? money.currencies[0] : undefined,
+      });
     },
     /** The cells of a record with something that is not known to be saved. */
     open(id: string) {
@@ -359,7 +380,10 @@ export function createRecords(
     otherRates() {
       const all = [...fields].filter(([, of]) => of.some((one) => one.type === "money"));
       const kinds = all.map(([kind]) => kind);
-      for (const kind of kinds) void learn(kind);
+      for (const kind of kinds) {
+        void learn(kind);
+        store.outdate(kind);
+      }
       if (kinds.length) [lists, hits].forEach((all) => all.forEach((one) => one.hear(kinds)));
     },
     /** The server answered this membership, with what changed since `asked` if that was said. */

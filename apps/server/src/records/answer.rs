@@ -67,6 +67,16 @@ impl Record {
             fields,
         }
     }
+
+    pub(super) const fn id(&self) -> Uuid {
+        self.id
+    }
+
+    /// The same with a field that the answer worked out.
+    pub(super) fn with(mut self, field: &str, value: Value) -> Self {
+        self.fields.insert(field.to_owned(), value);
+        self
+    }
 }
 
 /// Somebody whom a record names by the ID of their account.

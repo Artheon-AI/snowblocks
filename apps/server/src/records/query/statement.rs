@@ -78,7 +78,7 @@ impl Statement {
         self.sql(")")
     }
 
-    /// The value of a field, or of several the one that counts first.
+    /// The value of a field, or of several the one that counts first. Of money it is all of it.
     pub(super) fn value(&mut self, field: &Description) -> Result<&mut Self, Failure> {
         Ok(match (&field.stored, &field.key) {
             (Stored::Column, std::borrow::Cow::Borrowed(key)) => self.sql("r.").sql(key),
@@ -91,7 +91,11 @@ impl Statement {
                     "(r.own->>"
                 };
                 let key = key.strip_prefix("own.").unwrap_or(key).to_owned();
-                self.sql(gives).bind(key).sql(")")
+                if matches!(field.is, Type::Money { .. }) {
+                    self.sql("(r.own->").bind(key).sql("->>'total')::numeric")
+                } else {
+                    self.sql(gives).bind(key).sql(")")
+                }
             }
             (Stored::Column, _) => return Err(Failure::Unavailable),
         })

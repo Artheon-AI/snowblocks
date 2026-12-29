@@ -5,6 +5,7 @@ mod written;
 
 use clap::Arg;
 use serde_json::Value;
+use snowblocks_actions::amount::{Amount, Money};
 use snowblocks_actions::person::called;
 use snowblocks_actions::record as shared;
 use snowblocks_actions::words::time;
@@ -30,6 +31,7 @@ pub(crate) const GROUP: Group = Group {
              NAME record list contact --where \"status is Customer\"\n  \
              NAME record list contact --where \"owner is not felix\"\n  \
              NAME record list company --where \"employees more than 50\"\n  \
+             NAME record list deal --where \"value more than 18k\" --sort \"value desc\"\n  \
              NAME record list contact --trash",
             &["kind"],
             listed,
@@ -50,6 +52,7 @@ pub(crate) const GROUP: Group = Group {
              NAME record add contact name=\"Omar Berg\" new_company=Berg\n  \
              NAME record add company name=Lind domains=lind.example status=Customer\n  \
              NAME record add deal name=Pilot company=Lind new_contact=\"Nora Lind\"\n  \
+             NAME record add deal company=Lind value=\"1,500 + 600/month for 24 months\"\n  \
              echo '[{\"name\":\"Nora\",\"companies\":[\"Lind\",\"Berg\"]}]' |\n    \
              NAME record add contact -",
             &["kind", "records"],
@@ -180,6 +183,8 @@ fn said_as(value: &Value, reads: &Value) -> String {
             };
             called(value) + left
         }
+        // Only money has a currency.
+        Value::Object(one) if one.contains_key("currency") => priced(value),
         Value::Object(_) => {
             let name = match text(&value["name"]) {
                 "" => text(&value["id"]),
@@ -198,6 +203,52 @@ fn said_as(value: &Value, reads: &Value) -> String {
         }
         other => other.to_string(),
     }
+}
+
+/// A value in money, with all of it where somebody would have to work that out.
+fn priced(value: &Value) -> String {
+    let Some(money) = Money::of(value) else {
+        return value.to_string();
+    };
+    match money.monthly {
+        Some(_) => format!("{}, {} in total", money.said(), total(value)),
+        None => money.said(),
+    }
+}
+
+/// All of a value in money.
+fn total(value: &Value) -> String {
+    amount(&value["total"], &value["currency"])
+}
+
+/// An exact amount of an answer, as a person reads it.
+fn amount(exact: &Value, currency: &Value) -> String {
+    Amount::exact(text(exact)).map_or_default(|amount| amount.said(text(currency)))
+}
+
+/// What a list is worth, below its last record. A kind that is worth nothing has no sums.
+fn worth(answer: &Value) -> Option<String> {
+    let sums = Some(&answer["sums"]).filter(|sums| sums.is_object())?;
+    let count = answer["count"].as_i64().filter(|count| *count > 0)?;
+    let kind = text(&answer["kind"]);
+    let what = if count == 1 {
+        kind.to_owned()
+    } else {
+        several(kind)
+    };
+    let of = |part: &str| amount(&sums[part], &sums["currency"]);
+    let said = format!(
+        "{count} {what}, {}, {} expected",
+        of("total"),
+        of("expected")
+    );
+    Some(match sums["without_rate"].as_i64() {
+        Some(1..) => format!(
+            "{said}. {} in another currency left out, because nobody knows the rate",
+            sums["without_rate"]
+        ),
+        _ => said,
+    })
 }
 
 fn labelled<'a>(answer: &'a Value, field: &str) -> Option<&'a Value> {
@@ -266,7 +317,12 @@ fn listed(answer: &Value, here: &Here) -> Text {
             let since = record["trashed_at"].as_str();
             let since = since.map(|at| format!("since {}", time(at)));
             // Two deals can have one name.
-            let about = [text(&record["stage"]), text(&record["company"]["name"])];
+            let value = total(&record["value"]);
+            let about = [
+                text(&record["stage"]),
+                &value,
+                text(&record["company"]["name"]),
+            ];
             let about = [id, since.as_deref().unwrap_or_default()]
                 .into_iter()
                 .chain(about);
@@ -274,7 +330,10 @@ fn listed(answer: &Value, here: &Here) -> Text {
             Row::new(name(record), &about.join(", "))
         })
         .collect();
-    let list = title.rows(&rows);
+    let mut list = title.rows(&rows);
+    if let Some(worth) = worth(answer) {
+        list = list.line(&worth);
+    }
     let asked = asked(answer);
     match answer["cursor"].as_str() {
         Some(cursor) => {
@@ -609,13 +668,15 @@ mod tests {
         let answer = json!({
             "workspace": { "name": "North" }, "kind": "deal", "trash": false, "count": 2,
             "records": [
-                { "id": "d1", "name": "Pilot", "stage": "New", "company": { "id": "k1", "name": "Berg" } },
+                { "id": "d1", "name": "Pilot", "stage": "New", "company": { "id": "k1", "name": "Berg" },
+                    "value": { "monthly": "833.333333", "months": 12, "currency": "EUR", "total": "10000" } },
                 { "id": "d2", "name": "Pilot", "stage": "Proposal" },
             ],
+            "sums": { "currency": "EUR", "total": "10000", "expected": "1000.50", "without_rate": 0 },
         });
         let text = rendered(listed, &answer);
         assert!(
-            text.contains("  Pilot  d1, New, Berg\n  Pilot  d2, Proposal\n"),
+            text.contains("  Pilot  d1, New, €10,000, Berg\n  Pilot  d2, Proposal\n\n  2 deals, €10,000, €1,000.50 expected\n"),
             "{text}"
         );
     }
@@ -631,6 +692,18 @@ mod tests {
             "Nora, Decides; Omar, Signs; Zoe"
         );
         assert_eq!(said(&[&zoe, &zoe]), "Zoe, Zoe");
+    }
+
+    #[test]
+    fn a_value_is_said_in_words_with_all_of_it() {
+        let year = json!({ "monthly": "833.333333", "months": 12, "currency": "EUR",
+            "total": "10000", "worth": "10000" });
+        assert_eq!(
+            said(&year),
+            "€833.33 a month for 12 months, €10,000 in total"
+        );
+        let once = json!({ "once": "1250.50", "currency": "USD", "total": "1250.50" });
+        assert_eq!(said(&once), "$1,250.50 one-off");
     }
 
     #[test]

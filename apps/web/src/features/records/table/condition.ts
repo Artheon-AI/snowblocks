@@ -1,6 +1,7 @@
 import { addDays, periodDays, wholeDay, type Day } from "@/lib/days";
+import { readAmount } from "@/lib/amounts";
 import { valueFrom } from "@/sync/records/columns";
-import type { Column, Field, Query } from "@/sync/records/types";
+import type { Column, Field, FieldType, Query } from "@/sync/records/types";
 
 export type Condition = NonNullable<Query["where"]>[number];
 export type Operator = Condition["is"];
@@ -86,6 +87,13 @@ export function daysAsked({ is, value }: Filter, today: Day): string {
   return days ? [...new Set(days)].map(wholeDay).join(" to ") : "";
 }
 
+/** What an amount is compared with. Nothing if what somebody typed is none. */
+export function amountFrom(is: FieldType, typed: string) {
+  if (is.type === "money") return readAmount(typed);
+  const number = valueFrom(is, typed);
+  return typeof number === "number" ? number : undefined;
+}
+
 type About = Pick<Column, "is" | "asks" | "made" | "needed">;
 /** Whether nothing at all is something that the field can say. */
 export const canBeEmpty = ({ made, needed }: About) => !made && !needed;
@@ -156,8 +164,8 @@ export function conditionsOf(
       const text = value.trim();
       return text ? [{ field, is, value: text, ...more }] : [];
     }
-    const number = valueFrom(column.is, value);
-    return typeof number === "number" ? [{ field, is, value: number, ...more }] : [];
+    const amount = amountFrom(column.is, value);
+    return amount === undefined ? [] : [{ field, is, value: amount, ...more }];
   });
 }
 

@@ -2,6 +2,7 @@
 //! `docs/adr/0023-stages-stays-and-endings.md` says what a deal remembers.
 mod people;
 mod stays;
+mod worth;
 
 use serde_json::{Value, json};
 use sqlx::PgConnection;
@@ -12,7 +13,7 @@ use self::people::{AT_COMPANY, COMPANY, CONTACTS, ROLE, WITH};
 use super::{ADDED_BY, ADDED_WITH, CREATED, OWNER, SOURCE, place};
 use crate::records::{
     Around, Beside, Change, Description, Elsewhere, Field, Fields, Kind, Link, Loaded, Pending,
-    Row, Start, Table, Type, said,
+    Row, Start, Table, Type, Worth, said,
 };
 
 const NAME: Field = Field::once("name");
@@ -27,6 +28,7 @@ const FIELDS: &[Description] = &[
     Description::choice("stage", "Stage")
         .needed()
         .starts(Start::First),
+    worth::VALUE,
     Description::new(
         "expected_close",
         "Expected close",
@@ -144,6 +146,10 @@ impl Kind for Deals {
         said(fields, &NAME).to_owned()
     }
 
+    fn worth(&self) -> Option<Worth> {
+        Some(worth::WORTH)
+    }
+
     fn borrows(&self) -> Option<Field> {
         Some(NAME)
     }
@@ -198,18 +204,23 @@ impl Kind for Deals {
             sqlx::query!(
                 "WITH given AS (SELECT * FROM jsonb_to_recordset($2)
                         AS g (id uuid, version bigint, name text, company uuid, stage uuid,
-                            expected_close date, owner uuid, type uuid, source uuid,
+                            value jsonb, expected_close date, owner uuid, type uuid, source uuid,
                             paused_until date, own jsonb, added_by uuid, added_with text,
                             trashed_at timestamptz, search text)),
-                    changed AS (UPDATE deals d SET version = g.version, name = g.name,
+                    changed AS (UPDATE deals d SET once = (g.value->>'once')::numeric,
+                        monthly = (g.value->>'monthly')::numeric,
+                        months = (g.value->>'months')::smallint,
+                        currency = g.value->>'currency', version = g.version, name = g.name,
                         company = g.company, stage = g.stage, expected_close = g.expected_close,
                         owner = g.owner, type = g.type, source = g.source,
                         paused_until = g.paused_until, own = g.own, trashed_at = g.trashed_at,
                         search = fold(g.search)
                     FROM given g WHERE d.workspace_id = $1 AND d.id = g.id AND g.version > 1)
-                INSERT INTO deals (workspace_id, id, version, name, company, stage, expected_close,
-                    owner, type, source, paused_until, own, added_by, added_with, search)
-                SELECT $1, g.id, g.version, g.name, g.company, g.stage, g.expected_close, g.owner,
+                INSERT INTO deals (workspace_id, id, version, name, company, stage, once, monthly,
+                    months, currency, expected_close, owner, type, source, paused_until, own, added_by, added_with, search)
+                SELECT $1, g.id, g.version, g.name, g.company, g.stage,
+                    (g.value->>'once')::numeric, (g.value->>'monthly')::numeric,
+                    (g.value->>'months')::smallint, g.value->>'currency', g.expected_close, g.owner,
                     g.type, g.source, g.paused_until, g.own, g.added_by, g.added_with,
                     fold(g.search)
                 FROM given g WHERE g.version = 1 ORDER BY g.id",

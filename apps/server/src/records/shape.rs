@@ -42,8 +42,12 @@ impl Shape {
             WHERE workspace_id = $1 ORDER BY kind, place, key",
             workspace,
         )
-        .fetch_all(db)
+        .fetch_all(&mut *db)
         .await?;
+        let currency =
+            sqlx::query_scalar!("SELECT currency FROM workspaces WHERE id = $1", workspace)
+                .fetch_one(db)
+                .await?;
         let mut all: HashMap<_, _> = kinds
             .iter()
             .map(|kind| (kind.name(), kind.fields().to_vec()))
@@ -52,6 +56,9 @@ impl Shape {
             let is = match &*row.r#type {
                 "text" => Type::line(LONGEST_TEXT),
                 "number" => Type::Number,
+                "money" => Type::Money {
+                    currencies: Vec::new(),
+                },
                 // Nobody knows what a team notes there.
                 "date" => Type::Date { ahead: true },
                 "person" => Type::Person,
@@ -77,6 +84,9 @@ impl Shape {
             }
         }
         for field in all.values_mut().flatten() {
+            if let Type::Money { currencies } = &mut field.is {
+                *currencies = vec![currency.clone()];
+            }
             fill(&mut field.is, &options);
         }
         Ok(Self(all))
@@ -171,6 +181,12 @@ enum DescribedType {
         /// Whether it is a whole number from 0.
         whole: bool,
     },
+    /// `once`, `monthly` with `months`, or both, and `currency`. An amount is an exact text of up to
+    /// six decimals, such as `833.333333`. An answer also has the `total`, rounded to cents.
+    Money {
+        /// The first one is that of the workspace.
+        currencies: Vec<String>,
+    },
     /// Such as `2026-12-27`.
     Date,
     /// Such as `2026-12-27T09:30:00.000Z`.
@@ -214,6 +230,9 @@ impl From<&Type> for DescribedType {
             },
             Type::Count => Self::Number { whole: true },
             Type::Number => Self::Number { whole: false },
+            Type::Money { currencies } => Self::Money {
+                currencies: currencies.clone(),
+            },
             Type::Date { .. } => Self::Date,
             Type::Moment => Self::Moment,
             Type::Choice { options, .. } => Self::Choice {

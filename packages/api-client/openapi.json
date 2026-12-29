@@ -6773,6 +6773,15 @@
         },
         "additionalProperties": false
       },
+      "BTreeMap": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "propertyNames": {
+          "type": "string"
+        }
+      },
       "Block": {
         "type": "object",
         "required": [
@@ -9045,6 +9054,29 @@
           },
           {
             "type": "object",
+            "description": "`once`, `monthly` with `months`, or both, and `currency`. An amount is an exact text of up to\nsix decimals, such as `833.333333`. An answer also has the `total`, rounded to cents.",
+            "required": [
+              "currencies",
+              "type"
+            ],
+            "properties": {
+              "currencies": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The first one is that of the workspace."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "money"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Such as `2026-12-27`.",
             "required": [
               "type"
@@ -9253,7 +9285,7 @@
             "description": "Those that say nothing there fit too. Only with an operator that compares."
           },
           "value": {
-            "description": "What to compare with, if the operator needs it: a text, a number, a day such as `2026-12-27`,\nan ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of\nIDs, of which one has to fit, or none."
+            "description": "What to compare with, if the operator needs it: a text, a number, an amount of money as its\nexact text, a day such as `2026-12-27`, an ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of\nIDs, of which one has to fit, or none."
           }
         },
         "additionalProperties": false
@@ -9945,6 +9977,10 @@
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
+          },
+          "worth": {
+            "type": "boolean",
+            "description": "Whether to say what the records are worth, for a kind that has a value in money."
           }
         },
         "additionalProperties": false
@@ -10337,6 +10373,10 @@
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
+          },
+          "worth": {
+            "type": "boolean",
+            "description": "Whether to say what they are worth now, for a kind that has a value in money."
           }
         },
         "additionalProperties": false
@@ -10793,6 +10833,21 @@
             "type": "integer",
             "format": "int64",
             "description": "All of it is as it was at this revision."
+          },
+          "sums": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordSums",
+                "description": "What the whole list is worth, if somebody asked for it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "worth": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "What each of these records is worth in the currency of the workspace, by its ID. One is left\nout if it has no value, or if nobody knows the rate for its currency."
           }
         }
       },
@@ -10971,6 +11026,34 @@
           "not_trashed"
         ]
       },
+      "RecordSums": {
+        "type": "object",
+        "description": "What all records of a list are worth together, in the currency of the workspace.",
+        "required": [
+          "currency",
+          "total",
+          "expected",
+          "without_rate"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string",
+            "description": "What each is worth times the chance that it comes."
+          },
+          "total": {
+            "type": "string",
+            "description": "An exact text, such as `15900.50`."
+          },
+          "without_rate": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many are left out, because nobody knows a rate for their currency."
+          }
+        }
+      },
       "Records": {
         "type": "object",
         "required": [
@@ -11008,6 +11091,10 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "worth": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "What each is worth in the currency of the workspace, by its ID, if somebody asked for it. One\nis left out if it has no value, or if nobody knows the rate for its currency."
           }
         }
       },

@@ -15,7 +15,7 @@ import { readDays } from "../src/features/records/table/typed-days";
 import type { Column, Field } from "../src/sync/records/types";
 
 const about = (type: string, more: object = {}) =>
-  ({ asks: "one", is: { type }, ...more }) as unknown as Column;
+  ({ asks: "one", is: { type, currencies: ["EUR"] }, ...more }) as unknown as Column;
 const filter = (is: Filter["is"], value: Filter["value"], more: Partial<Filter> = {}): Filter => ({
   ...{ id: "1", field: "one", is, value },
   ...more,
@@ -36,6 +36,11 @@ it("asks the instance only for what is finished", () => {
     { field: "one", is: "more_than", value: 12_000 },
   ]);
   expect(asked("number", filter("more_than", "many"))).toEqual([]);
+  expect(asked("money", filter("more_than", "€12.5k"), filter("less_than", "1.250,50"))).toEqual([
+    { field: "one", is: "more_than", value: "12500" },
+    { field: "one", is: "less_than", value: "1250.50" },
+  ]);
+  expect(asked("money", filter("more_than", "600 a month"))).toEqual([]);
   // What was typed before is not asked for, and nobody can want nothing or something else.
   expect(asked("text", filter("empty", "left over", { orEmpty: true }))).toEqual([
     { field: "one", is: "empty" },

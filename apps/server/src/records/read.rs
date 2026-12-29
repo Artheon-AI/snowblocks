@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::answer::{Reading, Record, Somebody, values};
 use super::field::find as described;
 use super::kind::{Field, Fields, Kind, Kinds, Loaded};
+use super::query::{Each, each};
 use super::save::Replaced;
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext, Write, id};
@@ -25,6 +26,9 @@ pub(crate) struct ReadRecords {
     /// How each of them was at this version. None for how it is now.
     #[schema(minimum = 1)]
     version: Option<i64>,
+    /// Whether to say what they are worth now, for a kind that has a value in money.
+    #[serde(default)]
+    worth: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -35,6 +39,11 @@ pub(crate) struct Found {
     /// Those that are there or in the trash, in the order of the request. One that is missing was
     /// never here.
     pub(crate) records: Vec<Record>,
+    /// What each is worth in the currency of the workspace, by its ID, if somebody asked for it. One
+    /// is left out if it has no value, or if nobody knows the rate for its currency.
+    #[serde(skip_serializing_if = "Each::is_empty")]
+    #[schema(required = false)]
+    worth: Each,
     /// The records that those link to, as they are now.
     linked: Vec<Record>,
     /// Everybody whom the fields of the records name.
@@ -62,7 +71,16 @@ pub(crate) async fn read(
     let records: Vec<_> = ids.iter().filter_map(|id| records.remove(id)).collect();
     let known = records.iter().map(|(_, record)| record.id).collect();
     let shape = Shape::read(reading.write.db(), kinds, at).await?;
+    let mut worth = Each::new();
+    if input.worth {
+        for kind in kinds {
+            let ids = records.iter().filter(|(of, _)| of.name() == kind.name());
+            let ids = ids.map(|(_, record)| record.id).collect();
+            worth.extend(each(reading.write.db(), at, *kind, ids).await?);
+        }
+    }
     Ok(Found {
+        worth,
         people: reading.people(&shape, &values(&records)).await?,
         linked: reading.linked(kinds, &values(&records), &known).await?,
         records: records

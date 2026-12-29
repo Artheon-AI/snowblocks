@@ -192,6 +192,7 @@ impl Cell<'_> {
             | Type::Person
             | Type::Count
             | Type::Number
+            | Type::Money { .. }
             | Type::Date { .. }
             | Type::Moment => Finding::Reading,
             Type::Profile { .. } | Type::Website
@@ -283,6 +284,16 @@ impl Statement {
                     self.value(field)?
                         .sql(")::text LIKE ")
                         .bind(anywhere(&number));
+                }
+            }
+            Type::Money { .. } => {
+                // A cell shows all of it, with its sign and with commas.
+                let amount = text.replace([',', ' ', '€', '$', '£'], "");
+                if amount.is_empty() {
+                    self.sql("false");
+                } else {
+                    self.sql("amount(").value(field)?;
+                    self.sql(") LIKE ").bind(anywhere(&amount));
                 }
             }
             Type::Date { .. } | Type::Moment => match &seen.now {

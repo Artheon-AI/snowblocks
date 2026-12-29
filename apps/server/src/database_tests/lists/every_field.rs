@@ -78,6 +78,7 @@ impl Known {
             let text = value.as_str().map(str::to_lowercase);
             Some(match field["type"].as_str().unwrap() {
                 "number" => Key::Number(value.as_f64()?),
+                "money" => Key::Number(total(value)),
                 "choice" => {
                     let mut options = field["options"].as_array().unwrap().iter();
                     let at = options.position(|one| one["id"] == *value)?;
@@ -154,6 +155,8 @@ impl Known {
             }),
             "is" => any(&|one| one == with || is_among(one, with)),
             "is_not" => !any(&|one| one == with || is_among(one, with)),
+            "more_than" if field["type"] == "money" => any(&|one| total(one) > amount(with)),
+            "less_than" if field["type"] == "money" => any(&|one| total(one) < amount(with)),
             "more_than" => any(&|one| one.as_f64() > with.as_f64()),
             "less_than" => any(&|one| one.as_f64() < with.as_f64()),
             "before" => any(&|one| day(one) < day(with)),
@@ -216,9 +219,20 @@ impl Known {
                 })
                 .collect(),
             "before" | "after" => said.map(|one| json!(one.as_str().unwrap()[..10])).collect(),
+            _ if field["type"] == "money" => said.map(|one| one["total"].clone()).collect(),
             _ => said.cloned().collect(),
         }
     }
+}
+
+/// An exact text as a number, which is near enough for these.
+fn amount(text: &Value) -> f64 {
+    text.as_str().unwrap().parse().unwrap()
+}
+
+/// All of a value in money.
+fn total(value: &Value) -> f64 {
+    amount(&value["total"])
 }
 
 fn text(value: &Value) -> &str {
@@ -260,8 +274,8 @@ async fn add_fields(office: &Office) {
     sqlx::query!(
         "WITH fields AS (INSERT INTO record_fields (workspace_id, kind, key, name, type, place)
             SELECT $1, kind, 'own.' || type, type, type, place
-            FROM unnest(ARRAY['contact', 'company', 'deal']) kind, unnest(ARRAY['choice', 'number', 'date',
-                'person', 'text']) WITH ORDINALITY own (type, place))
+            FROM unnest(ARRAY['contact', 'company', 'deal']) kind, unnest(ARRAY['choice', 'number', 'money',
+                'date', 'person', 'text']) WITH ORDINALITY own (type, place))
         INSERT INTO record_options (workspace_id, list, name, colour, place)
         SELECT $1, kind || '.own.choice', name, 'amber', place
         FROM unnest(ARRAY['contact', 'company', 'deal']) kind,
@@ -324,6 +338,15 @@ fn both(mut one: Value, team: Value) -> Value {
     one
 }
 
+/// An amount once, one for each month, and both.
+fn money(at: usize) -> Value {
+    match at % 3 {
+        0 => json!({ "once": (at * 70 % 900).to_string() }),
+        1 => json!({ "monthly": "83.333333", "months": at % 5 + 1 }),
+        _ => json!({ "once": "9.50", "monthly": at.to_string(), "months": 12 }),
+    }
+}
+
 /// Every kind, a company in the trash, values that are equal and records that say little.
 async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
     let Business { owner, admin, .. } = &office.business;
@@ -349,6 +372,7 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
         json!({
             "own.choice": choose(&format!("{kind}.own.choice"), at, 3),
             "own.number": every(at, 4, json!(at.wrapping_mul(7) % 11)),
+            "own.money": every(at, 4, money(at + 1)),
             "own.date": every(at, 5, json!(days[at % days.len()])),
             "own.person": every(at, 3, people[at % 2].clone()),
             "own.text": every(at, 4, json!(format!("size {}", at % 5))),
@@ -396,6 +420,7 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
         let own = json!({
             "name": format!("{} {}", words[(at / 2) % 6], at % 5),
             "stage": choose("deal.stage", at % 4, 99),
+            "value": every(at, 4, money(at)),
             "expected_close": every(at, 3, json!(days[at % days.len()])),
             "paused_until": every(at, 4, json!(days[(at + 3) % days.len()])),
             "type": choose("deal.type", at, 4),

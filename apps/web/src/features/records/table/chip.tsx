@@ -6,6 +6,7 @@ import { MenuChoice, MenuRule, menuSurface } from "@/components/menu";
 import { calledAmong } from "@/components/person";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { personIn, useSource, wordsOf } from "@/features/records/source";
+import { readAmount, sayAmount } from "@/lib/amounts";
 import { shortDay, todayIn } from "@/lib/days";
 import { asList } from "@/lib/press-outside";
 import { cn } from "@/lib/utils";
@@ -76,6 +77,9 @@ function useSaid(column: Column | undefined, filter: Filter): [way: string, valu
       return `${daysOf(Number(value))}${end}`;
     }
     if (is === "before" || is === "after") return shortDay(String(value), todayIn(source.zone));
+    // Every list compares amounts in the currency of the workspace.
+    if (column.is.type === "money")
+      return sayAmount(readAmount(String(value)) ?? "0", column.is.currencies[0]);
     return is === "during" ? String(value) : wordsOf(source, column.is, String(value));
   }
   return [words[is], said()];

@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::answer::{Reading, Record, Somebody, values};
 use super::cursor::Cursor;
 use super::kind::{Kind, Kinds, find};
-use super::query::{Asked, Condition, Query, Sort};
+use super::query::{Asked, Condition, Each, Query, Sort, Sums, each};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext};
 
@@ -53,6 +53,9 @@ pub(crate) struct ListRecords {
     /// Whether to list the trash, and not what is outside of it.
     #[serde(default)]
     trash: bool,
+    /// Whether to say what the records are worth, for a kind that has a value in money.
+    #[serde(default)]
+    worth: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -64,6 +67,14 @@ pub(crate) struct List {
     mark: String,
     /// How many records the whole list has.
     count: i64,
+    /// What the whole list is worth, if somebody asked for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sums: Option<Sums>,
+    /// What each of these records is worth in the currency of the workspace, by its ID. One is left
+    /// out if it has no value, or if nobody knows the rate for its currency.
+    #[serde(skip_serializing_if = "Each::is_empty")]
+    #[schema(required = false)]
+    worth: Each,
     /// The next ones, in their order.
     records: Vec<Record>,
     /// The records that those link to.
@@ -184,8 +195,16 @@ pub(super) async fn list(
         .map(|one| (kind, one.loaded(fields)));
     let records: Vec<_> = records.collect();
     let known = records.iter().map(|(_, record)| record.id).collect();
+    let (mut sums, mut worth) = (None, Each::new());
+    if input.worth {
+        let ids = records.iter().map(|(_, record)| record.id).collect();
+        sums = query.sums(reading.write.db(), workspace).await?;
+        worth = each(reading.write.db(), workspace, kind, ids).await?;
+    }
     Ok(List {
         count,
+        sums,
+        worth,
         people: reading.people(shape, &values(&records)).await?,
         linked: reading.linked(kinds, &values(&records), &known).await?,
         records: records

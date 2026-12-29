@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH given AS (SELECT * FROM jsonb_to_recordset($2)\n                        AS g (id uuid, version bigint, name text, company uuid, stage uuid,\n                            value jsonb, expected_close date, owner uuid, type uuid, source uuid,\n                            paused_until date, own jsonb, added_by uuid, added_with text,\n                            trashed_at timestamptz, search text)),\n                    changed AS (UPDATE deals d SET once = (g.value->>'once')::numeric,\n                        monthly = (g.value->>'monthly')::numeric,\n                        months = (g.value->>'months')::smallint,\n                        currency = g.value->>'currency', version = g.version, name = g.name,\n                        company = g.company, stage = g.stage, expected_close = g.expected_close,\n                        owner = g.owner, type = g.type, source = g.source,\n                        paused_until = g.paused_until, own = g.own, trashed_at = g.trashed_at,\n                        search = fold(g.search)\n                    FROM given g WHERE d.workspace_id = $1 AND d.id = g.id AND g.version > 1)\n                INSERT INTO deals (workspace_id, id, version, name, company, stage, once, monthly,\n                    months, currency, expected_close, owner, type, source, paused_until, own, added_by, added_with, search)\n                SELECT $1, g.id, g.version, g.name, g.company, g.stage,\n                    (g.value->>'once')::numeric, (g.value->>'monthly')::numeric,\n                    (g.value->>'months')::smallint, g.value->>'currency', g.expected_close, g.owner,\n                    g.type, g.source, g.paused_until, g.own, g.added_by, g.added_with,\n                    fold(g.search)\n                FROM given g WHERE g.version = 1 ORDER BY g.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d8dc1ccd4418122cee417512eabb71bf2a277d519ec1213e80305ae92fb6ba66"
+}

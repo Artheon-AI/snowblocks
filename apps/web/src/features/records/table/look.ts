@@ -1,3 +1,4 @@
+import { readMoney, totalOf } from "@/lib/amounts";
 import { bareAddress } from "@/lib/links";
 import { dayFor, dayLabel, isDay } from "@/lib/days";
 import { fold } from "@/lib/fold";
@@ -26,6 +27,11 @@ export function saysSo(
     case "number": {
       const number = sought.replaceAll(",", "");
       return !!number && text.includes(number);
+    }
+    case "money": {
+      const amount = sought.replace(/[, €$£]/g, "");
+      const read = readMoney(text);
+      return !!amount && typeof read !== "string" && totalOf(read).includes(amount);
     }
     case "date":
     case "moment": {

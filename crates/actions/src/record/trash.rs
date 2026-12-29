@@ -19,6 +19,14 @@ const MOST_NAMED: usize = 5;
 pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let id = work.given("id");
+    if !is_id(text(id)) {
+        let message = format!(
+            "This takes the ID of a change, and \"{}\" is none.",
+            text(id)
+        );
+        let next = work.said("{record history} says the ID of each change of a record.");
+        return Err(Problem::new("usage", message, next).into());
+    }
     let mut input = json!({ "workspace": place.context, "id": id });
     if let Some(undo) = work.text("undo") {
         input["operation_id"] = undo.into();

@@ -76,7 +76,8 @@ pub const LIST: Action = Action {
             "CONDITION",
             Kind::Texts,
             "All have to fit. FIELD OPERATOR VALUE, such as owner is not nora (also those with \
-             none), status is Customer or Partner, phones is empty, created_at in the last 30 days",
+             none), status is Customer or Partner, phones is empty, value more than 18k, created_at in \
+             the last 30 days",
         ),
         Argument::text("sort", "FIELD", "Such as status, created_at desc"),
         Argument::flag("trash", "The trash instead"),
@@ -118,7 +119,8 @@ pub const ADD: Action = Action {
     more: "{record fields} says what they can have. Options, people and companies go by name \
            and have to be there. new_company and new_contact add one that nobody has yet, in the \
            same change. The company of an email address is added by itself. also has them. A deal \
-           is about a company or a contact, and without a name it is called like them. similar \
+           is about a company or a contact, and without a name it is called like them. Its value \
+           is such as 18k or 1,500 + 600/month for 24 months. similar \
            names records that may be the same.",
     arguments: &[
         KIND,
@@ -282,11 +284,12 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let mut input = asked(work, &mut names, kind).await?;
     input["workspace"] = place.context.clone();
     input["trash"] = trash.into();
+    input["worth"] = true.into();
     let mut list = work.call("listRecords", input).await?;
     names.learn(&list);
     let records = all(&list["records"]).iter();
     let records: Vec<_> = records.map(|one| without_made(&names, one)).collect();
-    Ok(json!({
+    let mut answer = json!({
         "workspace": place.shown,
         "kind": kind,
         "trash": trash,
@@ -296,7 +299,12 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "count": list["count"],
         "records": records,
         "cursor": list["next"].take(),
-    }))
+    });
+    // Not every kind is worth something.
+    if list["sums"].is_object() {
+        answer["sums"] = list["sums"].take();
+    }
+    Ok(answer)
 }
 
 /// Which records somebody asked for, as the API takes it. Nothing is sent if a part of it cannot be
@@ -356,6 +364,10 @@ async fn compared(
     field: &Value,
     value: &Value,
 ) -> Result<Value, Outcome> {
+    // It was read with its operator.
+    if field["type"] == "money" {
+        return Ok(value.clone());
+    }
     let mut value = names.value(work, field, value).await?;
     // A link is another record with what the link says.
     Ok(if value.is_object() {
@@ -390,7 +402,8 @@ async fn read(
     ids: &[&Value],
     version: Option<u64>,
 ) -> Result<Value, Outcome> {
-    let input = json!({ "workspace": place.context, "ids": ids, "version": version });
+    let input =
+        json!({ "workspace": place.context, "ids": ids, "version": version, "worth": true });
     work.look("readRecords", input).await
 }
 
@@ -530,6 +543,10 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
         }
         _ if field["made"] == true => "",
         "date" => "Such as 2026-12-27",
+        "money" => {
+            "Such as 18k, 600 a month, 1,500 + 600/month for 24 months, or JSON with once, monthly, \
+             months and currency. Without months it is for 12"
+        }
         "person" => "A username. {member list} has them",
         "link" => &link,
         "domain" => "Such as berg.example, but none that many share",

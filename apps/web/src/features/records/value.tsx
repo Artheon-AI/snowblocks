@@ -2,6 +2,7 @@ import { ExternalLink } from "lucide-react";
 
 import { OutsideLink } from "@/components/outside";
 import { PersonName, PersonPicture } from "@/components/person";
+import { readMoney, sayAmount, sayMoney, totalOf } from "@/lib/amounts";
 import { bareAddress, callTo, mailTo } from "@/lib/links";
 import { dayFor, dayLabel, isDay, wholeDay } from "@/lib/days";
 import { cn } from "@/lib/utils";
@@ -100,6 +101,15 @@ export function Value({
         <NameOf id={text} className={line} />
       </span>
     );
+  if (is.type === "money") {
+    const read = readMoney(text);
+    if (typeof read !== "string")
+      return (
+        <span title={sayMoney(read)} className={cn(line, "tabular-nums")}>
+          {sayAmount(totalOf(read), read.currency)}
+        </span>
+      );
+  }
   if (is.type === "moment" || (is.type === "date" && isDay(text))) {
     const day = is.type === "date" ? text : dayFor(new Date(text));
     return (

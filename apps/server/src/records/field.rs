@@ -1,6 +1,7 @@
 //! What a field is. There is one description for each, whoever made it, and its type decides how a
 //! value is read, checked, compared and told. `docs/adr/0021-fields-and-values.md` says why.
 mod link;
+mod money;
 mod value;
 
 use std::borrow::Cow;
@@ -145,6 +146,10 @@ pub(crate) enum Type {
     Count,
     /// Any number.
     Number,
+    /// Amounts in one of these currencies, which `Shape` reads. The first is that of the workspace.
+    Money {
+        currencies: Vec<String>,
+    },
     /// A day such as `2026-12-27`, the same everywhere.
     Date {
         /// Whether it can lie ahead. Then a list can be asked for the days that come.
@@ -381,6 +386,7 @@ impl Type {
                 }
             },
             Self::Number => Ok(once(number(value)?)),
+            Self::Money { currencies } => money::read(value, currencies),
             Self::Date { .. } => {
                 let day = text(value, LONGEST_NAME)?;
                 if day.is_some_and(|day| !is_day(day)) {
@@ -463,6 +469,13 @@ pub(super) fn settle(
         if let Type::MainOf(of) = one.is
             && let Some(of) = find(all, of)
             && !keep_main(all, one, of, before, after)
+        {
+            wrong.push((one.key.clone().into_owned(), Reason::Invalid));
+        }
+        let place = one.field(String::new());
+        if let Type::Money { currencies } = &one.is
+            && let Some(value) = after.get(&place)
+            && !money::is_offered(currencies, before.get(&place), value)
         {
             wrong.push((one.key.clone().into_owned(), Reason::Invalid));
         }

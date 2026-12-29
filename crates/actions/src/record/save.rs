@@ -109,6 +109,18 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static st
             "Leave some of them out.",
         ));
     }
+    let currency = &problem["want"]["currency"];
+    let known = field.map_or(&[][..], |field| all(&field["currencies"]));
+    if is == "money" && currency.is_string() && !known.contains(currency) {
+        let known: Vec<_> = known.iter().map(text).collect();
+        return Some((
+            format!(
+                "This workspace has amounts in {} only, so nothing was saved.",
+                known.join(", ")
+            ),
+            "Write the amount in that currency, or leave the currency out.",
+        ));
+    }
     let wants = |option: &&Value| option["id"] == problem["want"];
     let options = field.map_or(&[][..], |field| all(&field["options"]));
     let ends = options.iter().find(wants).map(|one| text(&one["means"]));
@@ -142,6 +154,10 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static st
             "This domain cannot be saved, so nothing was saved.",
             "One that many share, such as that of a mail service, stands for no company. Leave it \
              out.",
+        ),
+        ("invalid", "money") => (
+            "Not an amount, so nothing was saved.",
+            "The answer says which. {record fields} says how to write it.",
         ),
         ("invalid", "") if problem["kind"] == "contact" && problem["field"] == "name" => (
             "This contact cannot be saved, so nothing was saved.",

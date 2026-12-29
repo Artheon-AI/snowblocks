@@ -10,7 +10,7 @@ export const usual = ["value", "contacts", "expected_close", "owner", "days_in_s
 const said = ["name", "stage", "company", "paused_until", "closed", "lost_in", "try_again_on"];
 const never = new Set([
   ...said,
-  ...["lost_because", "lost_note", "lost_before", "lost_before_because"],
+  ...["lost_because", "lost_note", "lost_before", "lost_before_because", "lost_before_note"],
   // Which part each contact has is not said, and neither is with what program somebody works.
   ...["contacts.role", "added_with"],
 ]);

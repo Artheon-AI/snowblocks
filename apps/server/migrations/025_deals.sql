@@ -484,6 +484,20 @@ CREATE FUNCTION runs_until(closed date, monthly numeric, months smallint) RETURN
 CREATE FUNCTION days_since(since timestamptz, zone text) RETURNS integer LANGUAGE sql STABLE PARALLEL SAFE
     RETURN (statement_timestamp() AT TIME ZONE zone)::date - (since AT TIME ZONE zone)::date;
 
+-- For how many days a deal was in each stage before this stay, by the stage. One that it was in more
+-- often has them added up, and one where nobody knows a part of them is not there.
+CREATE FUNCTION days_before(now deal_stays, zone text) RETURNS jsonb LANGUAGE sql STABLE AS $$
+    SELECT jsonb_object_agg(b.stage, b.days) FROM (
+        SELECT t.stage, sum(t.days) AS days FROM (
+            SELECT s.number, s.stage,
+                (lead(s.entered_at) OVER (ORDER BY s.number) AT TIME ZONE zone)::date
+                    - (s.entered_at AT TIME ZONE zone)::date AS days
+            FROM deal_stays s
+            WHERE s.workspace_id = now.workspace_id AND s.deal_id = now.deal_id AND s.counts
+                AND s.number <= now.number) t
+        WHERE t.number < now.number GROUP BY t.stage HAVING count(*) = count(t.days)) b
+$$;
+
 CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
     SELECT jsonb_strip_nulls(jsonb_build_object('id', d.id, 'version', d.version,
         'trashed_at', moment(d.trashed_at),
@@ -501,7 +515,8 @@ CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
             'type', d.type, 'source', d.source,
             'days_in_stage', (SELECT CASE WHEN s.entered_at IS NOT NULL THEN
                     jsonb_build_object('since', moment(s.entered_at),
-                        'days', days_since(s.entered_at, w.time_zone)) END
+                        'days', days_since(s.entered_at, w.time_zone),
+                        'before', days_before(s, w.time_zone)) END
                 FROM deal_stays s JOIN workspaces w ON w.id = s.workspace_id
                 WHERE s.workspace_id = d.workspace_id AND s.deal_id = d.id AND s.counts
                 ORDER BY s.number DESC LIMIT 1),
@@ -514,7 +529,7 @@ CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
             'created_at', moment(d.created_at), 'added_by', d.added_by,
             'added_with', d.added_with)
             || coalesce((SELECT jsonb_build_object('lost_before', day(e.closed),
-                    'lost_before_because', e.lost_because)
+                    'lost_before_because', e.lost_because, 'lost_before_note', e.lost_note)
                 FROM deal_endings e
                 WHERE e.workspace_id = d.workspace_id AND e.deal_id = d.id
                     AND e.counts AND e.ended = 'lost'

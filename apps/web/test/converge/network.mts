@@ -4,7 +4,10 @@ import type { Page, Request, Route } from "playwright";
 
 import type { Place } from "../blocks.mts";
 import type { Random } from "./random.mts";
-import { count, type Tally } from "./tally.mts";
+
+/** Counted, to know that a run did what it says. */
+export type Tally = Record<string, number>;
+export const count = (tally: Tally, what: string) => void (tally[what] = (tally[what] ?? 0) + 1);
 
 /** Rewrites what a page sends, or what it is answered. */
 export type Rewriting = {

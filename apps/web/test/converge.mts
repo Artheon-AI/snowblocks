@@ -16,11 +16,10 @@ import {
   table,
   type Contact,
 } from "./contacts.mts";
-import { faults, network, type Rewriting } from "./converge/network.mts";
+import { count, faults, network, type Rewriting, type Tally } from "./converge/network.mts";
 import { look, tidy, tidyContacts, watch, type Look, type Watched } from "./converge/page.mts";
 import { random } from "./converge/random.mts";
 import { expectedRail, readAll } from "./converge/saved.mts";
-import { count, type Tally } from "./converge/tally.mts";
 import { deviceOf, type Device } from "./device.mts";
 import { invitee, inviter } from "./invitations.mts";
 import { holder } from "./ownership.mts";

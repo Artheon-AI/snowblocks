@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync, statSync } from "node:fs";
 import { createServer as createHttpServer, type RequestListener } from "node:http";
@@ -62,14 +62,24 @@ export async function stand(answer: (...request: Parameters<RequestListener>) =>
   };
 }
 
+/**
+ * A port that nobody has, for a server that starts in a moment. It is below the ports that systems
+ * hand out by themselves. Any connection could take one of those meanwhile.
+ */
 export async function freePort() {
-  const probe = createServer().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const address = probe.address();
-  assert(address && typeof address !== "string");
-  probe.close();
-  await once(probe, "close");
-  return address.port;
+  for (let tries = 0; tries < 100; tries++) {
+    const port = randomInt(12_000, 32_000);
+    const probe = createServer().listen(port, "127.0.0.1");
+    const isFree = await once(probe, "listening").then(
+      () => true,
+      () => false,
+    );
+    if (!isFree) continue;
+    probe.close();
+    await once(probe, "close");
+    return port;
+  }
+  throw new Error("No port is free.");
 }
 
 export function issueCode(database: Postgres, name: string) {

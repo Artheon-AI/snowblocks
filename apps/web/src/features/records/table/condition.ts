@@ -1,4 +1,4 @@
-import type { Day } from "@/lib/days";
+import { addDays, periodDays, wholeDay, type Day } from "@/lib/days";
 import { valueFrom } from "@/sync/records/columns";
 import type { Column, Field, Query } from "@/sync/records/types";
 
@@ -34,16 +34,36 @@ export const words: Record<Operator, string> = {
   ...{ contains: "contains", is: "is", is_not: "is not" },
   ...{ more_than: "is more than", less_than: "is less than" },
   ...{ before: "is before", after: "is after" },
-  ...{ in_last: "is in the last", more_than_ago: "is more than", during: "is" },
+  ...{ in_last: "is in the last", in_next: "is in the next" },
+  ...{ more_than_ago: "is more than", during: "is" },
   ...{ empty: "is empty", filled: "is filled in" },
 };
 /** Stretches of time that somebody names. */
 export const periods = [
-  ...["today", "this week", "last week", "next week", "this month", "last month", "next month"],
+  ...["today", "tomorrow", "this week", "last week", "next week"],
+  ...["this month", "last month", "next month"],
   ...["this quarter", "last quarter", "next quarter", "this year", "last year"],
 ];
+/** Those that a field can be asked for. One whose days never lie ahead has none that is to come. */
+export const periodsOf = (operators: Operator[]) =>
+  operators.includes("in_next")
+    ? periods
+    : periods.filter((period) => period !== "tomorrow" && !period.startsWith("next "));
 export const isBlank = ({ is, value }: Filter) =>
   is !== "empty" && is !== "filled" && (typeof value === "number" ? value < 1 : !value.length);
+
+/** From which day to which one it asks, such as for "next month". The server has the same rules. */
+export function daysAsked({ is, value }: Filter, today: Day): string {
+  const days =
+    is === "during" && value
+      ? periodDays(String(value), today)
+      : is === "in_last"
+        ? [addDays(today, -Number(value)), today]
+        : is === "in_next"
+          ? [today, addDays(today, Number(value))]
+          : undefined;
+  return days ? [...new Set(days)].map(wholeDay).join(" to ") : "";
+}
 
 type About = Pick<Column, "is" | "asks" | "made" | "needed">;
 const isDated = ({ is: { type } }: About) => type === "date" || type === "moment";
@@ -60,6 +80,7 @@ export function waysOf(
   const all: [Operator, string, Filter["value"]][] = [
     ["more_than_ago", "more than … ago", days],
     ["in_last", "in the last …", days],
+    ["in_next", "in the next …", days],
     ["during", "in a period", "this month"],
     ["before", "before a day", day],
     ["after", "after a day", day],

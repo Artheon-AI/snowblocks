@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { dayLabel, readDay } from "../src/lib/days";
+import { dayIn, dayLabel, readDay } from "../src/lib/days";
 
 // A Wednesday.
 const now = "2026-12-16";
@@ -45,4 +45,10 @@ test("a day is called as somebody says it", () => {
   expect(
     ["2026-12-16", "2026-12-15", "2026-12-18", "2026-11-09", "2026-01-05"].map(called),
   ).toEqual(["Today", "Yesterday", "Friday", "9 Nov", "5 Jan 2026"]);
+});
+
+test("a day begins where the workspace is", () => {
+  const at = new Date("2026-12-31T23:30:00Z");
+  expect(dayIn(at, "Europe/Prague")).toBe("2027-01-01");
+  expect(dayIn(at, "America/New_York")).toBe("2026-12-31");
 });

@@ -12,12 +12,32 @@ const timeOf = (day: Day) => Date.parse(`${day}T00:00:00Z`);
 const dayAt = (time: number): Day => new Date(time).toISOString().slice(0, 10);
 const made = (year: number, month: number, day: number) => dayAt(Date.UTC(year, month - 1, day));
 
+/** The first and the last day of today, tomorrow, or this, last or next week, month, quarter or year. */
+export function periodDays(period: string, now: Day): [first: Day, last: Day] {
+  if (period === "today") return [now, now];
+  if (period === "tomorrow") return [addDays(now, 1), addDays(now, 1)];
+  const [which, unit] = period.split(" ") as [string, string];
+  const by = which === "last" ? -1 : which === "next" ? 1 : 0;
+  if (unit === "week") {
+    const monday = addDays(now, by * 7 - placeInWeek(now));
+    return [monday, addDays(monday, 6)];
+  }
+  const long = unit === "month" ? 1 : unit === "quarter" ? 3 : 12;
+  const first = monthFrom(now, by * long - ((Number(now.slice(5, 7)) - 1) % long));
+  return [first, addDays(monthFrom(first, long), -1)];
+}
+
 /** The day that it is at this moment for whoever looks. */
 export function dayFor(at: Date): Day {
   const two = (part: number) => String(part).padStart(2, "0");
   return `${String(at.getFullYear())}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
 }
 export const today = () => dayFor(new Date());
+/** The day that it is there. */
+export const todayIn = (timeZone: string): Day => dayIn(new Date(), timeZone);
+/** The day that it was there at this moment. */
+export const dayIn = (at: Date, timeZone: string): Day =>
+  new Intl.DateTimeFormat("en-CA", { timeZone, dateStyle: "short" }).format(at);
 export const isDay = (text: string) => {
   const time = /^\d{4}-\d\d-\d\d$/.test(text) ? timeOf(text) : NaN;
   return !isNaN(time) && dayAt(time) === text;

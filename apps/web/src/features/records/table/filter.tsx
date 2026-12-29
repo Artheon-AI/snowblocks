@@ -4,12 +4,21 @@ import { useRef, useState, type RefObject } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { personIn, shortName, useSource, wordsOf } from "@/features/records/source";
-import { dayLabel } from "@/lib/days";
+import { dayLabel, todayIn } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Column } from "@/sync/records/types";
 import { useShown } from "@/sync/records/use-records";
-import { isBlank, MOST, newFilter, operatorsOf, takesEmpty, words, type Filter } from "./condition";
+import {
+  daysAsked,
+  isBlank,
+  MOST,
+  newFilter,
+  operatorsOf,
+  takesEmpty,
+  words,
+  type Filter,
+} from "./condition";
 import { FieldList } from "./field-list";
 import { Asked } from "./filter-value";
 
@@ -161,7 +170,7 @@ function Chip({
   change: (filter: Filter) => void;
   remove: () => void;
 }) {
-  const { records } = useSource();
+  const { records, zone } = useSource();
   const [isOpen, setOpen] = useState(isFresh);
   const column = askedOf(records, kind, filter.field);
   const label = column?.label ?? filter.field;
@@ -170,6 +179,7 @@ function Chip({
       <Popover open={isOpen && !!column} onOpenChange={setOpen}>
         <PopoverTrigger
           data-chip=""
+          title={daysAsked(filter, todayIn(zone)) || undefined}
           onKeyDown={(event) => {
             if (event.key !== "Backspace" && event.key !== "Delete") return;
             event.preventDefault();

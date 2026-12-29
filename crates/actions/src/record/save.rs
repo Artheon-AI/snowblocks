@@ -1,5 +1,5 @@
 //! Sends changes to the API, and says with names what is in the way when it refuses them.
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use serde_json::{Value, json};
 
@@ -48,10 +48,18 @@ pub(super) async fn save_with(
                 names.learn(&read(work, place, &changed, None).await.unwrap_or_default());
             }
             let said = said_about(names, &problems[0]);
-            let said = said.map(|(message, next)| (message.to_owned(), work.said(next)));
+            let said = said.map(|(message, next)| (message, work.said(next)));
             let (message, next) = said.unwrap_or((message, next));
             if !problems.is_null() {
                 more.insert("problems".to_owned(), with_names(names, &problems));
+                let kinds: BTreeSet<_> = all(&problems)
+                    .iter()
+                    .map(|one| text(&one["kind"]))
+                    .collect();
+                let labels = kinds
+                    .into_iter()
+                    .flat_map(|kind| all(&names.labels(kind)).to_vec());
+                more.insert("labels".to_owned(), labels.collect());
             }
             Err(Outcome::Refused {
                 reason,
@@ -78,10 +86,19 @@ fn with_names(names: &Names<'_>, problems: &Value) -> Value {
 }
 
 /// Say what is in the way. The first problem says it best, and all of them are in the answer.
-fn said_about(names: &Names<'_>, problem: &Value) -> Option<(&'static str, &'static str)> {
+fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static str)> {
     let field = names.field(text(&problem["kind"]), text(&problem["field"]));
     let is = field.map_or("", |field| text(&field["type"]));
-    Some(match (text(&problem["reason"]), is) {
+    if (text(&problem["reason"]), is) == ("missing", "link") {
+        let kind = field.map_or("", |field| text(&field["kind"]));
+        return Some((
+            format!(
+                "The {kind} that a field names is not here or in the trash, so nothing was saved."
+            ),
+            "The answer says which field. Name another one there.",
+        ));
+    }
+    let (message, next) = match (text(&problem["reason"]), is) {
         ("changed", _) => (
             "Someone changed this meanwhile, so nothing was saved.",
             "The answer has both values. Look at the record again with {record show}, then decide.",
@@ -121,5 +138,6 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(&'static str, &'sta
             "The answer says which. {record fields} says what each field takes.",
         ),
         _ => return None,
-    })
+    };
+    Some((message.to_owned(), next))
 }

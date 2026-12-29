@@ -7,7 +7,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::answer::Reading;
-use super::field::{Choice, Description, LONGEST_TEXT, Start, Stored, Type};
+use super::field::{Choice, Description, LONGEST_TEXT, Part, Start, Stored, Type};
 use super::kind::{Kind, Kinds, find};
 use super::query::{Operator, operators};
 use crate::platform::{Database, Failure, WorkspaceContext};
@@ -72,14 +72,11 @@ impl Shape {
                     searched: false,
                     stored: Stored::Own,
                     says: None,
-                    parts: &[],
                 });
             }
         }
         for field in all.values_mut().flatten() {
-            if let Type::Choice { list, options: all } = &mut field.is {
-                *all = options.get(&**list).cloned().unwrap_or_default();
-            }
+            fill(&mut field.is, &options);
         }
         Ok(Self(all))
     }
@@ -87,6 +84,21 @@ impl Shape {
     /// The fields of this kind, in the order in which people read them.
     pub(super) fn of(&self, kind: &dyn Kind) -> &[Description] {
         self.0.get(kind.name()).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// Give a choice its options, also one that a link says.
+fn fill(is: &mut Type, options: &HashMap<String, Vec<Choice>>) {
+    match is {
+        Type::Choice { list, options: all } => {
+            *all = options.get(&**list).cloned().unwrap_or_default();
+        }
+        Type::Link(link) => {
+            for part in link.parts.to_mut() {
+                fill(&mut part.is.is, options);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -123,16 +135,25 @@ struct DescribedField {
     made: bool,
     /// How a list filters by it. It sorts by every field.
     operators: &'static [Operator],
-    /// What each value says beside itself. A list sorts and filters by it like by a field.
+    /// What a link says about both ends. A list sorts and filters by it like by a field.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     parts: Vec<FieldPart>,
 }
 
 #[derive(Serialize, ToSchema)]
 struct FieldPart {
-    /// Such as `companies.job_title`.
+    /// What a list calls it: the field and what the link calls it, with a dot between.
     field: String,
+    /// What the link calls it.
+    called: String,
+    /// What people call it.
     name: String,
+    /// What to offer while it is empty.
+    add: &'static str,
+    /// How it reads with the record that the link leads to. `{part}` and `{record}` stand for them.
+    reads: &'static str,
+    #[serde(flatten)]
+    is: DescribedType,
     operators: &'static [Operator],
 }
 
@@ -165,9 +186,13 @@ enum DescribedType {
     Profile,
     Domain,
     Website,
-    /// `id` of a record of this kind, and `job_title`.
+    /// `id` of a record of this kind, and each of `parts` as it is `called`.
     Link {
         kind: &'static str,
+        /// The list is in the order in which they were added, and each has its `place` there, which
+        /// can be left out. False if it is not there.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        ordered: bool,
     },
     /// One of the values of the field `of`. Of a link it is the ID.
     Main {
@@ -175,42 +200,55 @@ enum DescribedType {
     },
 }
 
+impl From<&Type> for DescribedType {
+    fn from(is: &Type) -> Self {
+        match is {
+            Type::Text { longest, lines } => Self::Text {
+                longest: *longest,
+                lines: *lines,
+            },
+            Type::Count => Self::Number { whole: true },
+            Type::Number => Self::Number { whole: false },
+            Type::Date => Self::Date,
+            Type::Moment => Self::Moment,
+            Type::Choice { options, .. } => Self::Choice {
+                options: options.clone(),
+            },
+            Type::Person => Self::Person,
+            Type::Email => Self::Email,
+            Type::Phone => Self::Phone,
+            Type::Profile { .. } => Self::Profile,
+            Type::Domain => Self::Domain,
+            Type::Website => Self::Website,
+            Type::Link(link) => Self::Link {
+                kind: link.kind,
+                ordered: link.ordered,
+            },
+            Type::MainOf(of) => Self::Main { of },
+        }
+    }
+}
+
 impl DescribedField {
     fn new(all: &[Description], one: &Description) -> Self {
-        let parts = one.parts.iter().map(|part| FieldPart {
-            field: part.key.to_string(),
-            name: part.name.to_string(),
-            operators: operators(all, part),
-        });
+        let part = |part: &Part| FieldPart {
+            field: part.is.key.to_string(),
+            called: part.key().to_owned(),
+            name: part.is.name.to_string(),
+            add: part.add,
+            reads: part.reads,
+            is: (&part.is.is).into(),
+            operators: operators(all, &part.is),
+        };
         Self {
             field: one.key.to_string(),
             name: one.name.to_string(),
-            is: match &one.is {
-                Type::Text { longest, lines } => DescribedType::Text {
-                    longest: *longest,
-                    lines: *lines,
-                },
-                Type::Count => DescribedType::Number { whole: true },
-                Type::Number => DescribedType::Number { whole: false },
-                Type::Date => DescribedType::Date,
-                Type::Moment => DescribedType::Moment,
-                Type::Choice { options, .. } => DescribedType::Choice {
-                    options: options.clone(),
-                },
-                Type::Person => DescribedType::Person,
-                Type::Email => DescribedType::Email,
-                Type::Phone => DescribedType::Phone,
-                Type::Profile { .. } => DescribedType::Profile,
-                Type::Domain => DescribedType::Domain,
-                Type::Website => DescribedType::Website,
-                Type::Link { kind } => DescribedType::Link { kind },
-                Type::MainOf(of) => DescribedType::Main { of },
-            },
+            is: (&one.is).into(),
             most: one.most,
             needed: one.needed,
             made: one.made,
             operators: operators(all, one),
-            parts: parts.collect(),
+            parts: one.parts().iter().map(part).collect(),
         }
     }
 }

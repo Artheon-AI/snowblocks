@@ -25,7 +25,7 @@ Date: 2026-12-27. Status: accepted.
 - **A date is a day** without a time, such as `2026-12-27`, and the same everywhere.
 - **A moment is kept in UTC** and shown in the time zone of whoever looks.
 - **Money is an exact decimal with its currency.** It travels as a text, because a number in JavaScript loses digits. The value of a deal is one value with an amount once, one each month, the months and the currency. [ADR 22](0022-money-and-rates.md) says how it is read, rounded and added up.
-- **A link can say something about both ends**, such as the job title of a contact at a company, or the role of a contact in a deal.
+- **A link can say something about both ends**, such as the job title of a contact at a company, or the role of a contact in a deal. The description of the link says which, with its words, so the engine, the commands and the page name none of them.
 - **A workspace has a time zone and a currency.** The time zone is under **Settings → Workspace**, and the currency under **Settings → CRM**, whose amounts it is for. Everyone's filter "added since 1 December" then finds the same records. A new workspace takes the time zone of the browser and the euro.
 - **A contact has a first and a last name**, shown and typed as one. The first space divides them, and a person can correct it. The last name can be empty.
 

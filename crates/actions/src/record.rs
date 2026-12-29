@@ -352,7 +352,7 @@ async fn compared(
     value: &Value,
 ) -> Result<Value, Outcome> {
     let mut value = names.value(work, field, value).await?;
-    // A link is another record with what somebody is there.
+    // A link is another record with what the link says.
     Ok(if value.is_object() {
         value["id"].take()
     } else {
@@ -480,9 +480,35 @@ async fn fields(work: &mut Work<'_>) -> Result<Value, Outcome> {
 /// What the first and the last name together can be asked.
 const NAME_OPERATORS: &[&str] = &["contains", "empty", "filled"];
 
+/// What a link says beside where it leads, without the words of a page.
+fn part(part: &Value) -> Value {
+    let options = all(&part["options"]).iter().map(|one| one["name"].clone());
+    let options: Vec<_> = options.collect();
+    let mut said =
+        json!({ "field": part["field"], "name": part["name"], "operators": part["operators"] });
+    if !options.is_empty() {
+        said["options"] = options.into();
+    }
+    said
+}
+
 /// A field with what somebody has to know who writes it.
 fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
     let mut said = field.clone();
+    let mut link = "A name or an ID".to_owned();
+    let keys = all(&field["parts"])
+        .iter()
+        .map(|part| text(&part["called"]));
+    for (at, key) in keys.enumerate() {
+        if at == 0 {
+            link = format!("{link}, or JSON with {}", text(&field["kind"]));
+        }
+        link = format!("{link} and {key}");
+    }
+    let parts = all(&field["parts"]);
+    if !parts.is_empty() {
+        said["parts"] = parts.iter().map(part).collect();
+    }
     let about = match text(&field["type"]) {
         "choice" => {
             let options = all(&field["options"]).iter().map(|one| one["name"].clone());
@@ -496,7 +522,7 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
         _ if field["made"] == true => "",
         "date" => "Such as 2026-12-27",
         "person" => "A username. {member list} has them",
-        "link" => "A name or an ID, or JSON with company and job_title",
+        "link" => &link,
         "domain" => "Such as berg.example, but none that many share",
         _ => "",
     };

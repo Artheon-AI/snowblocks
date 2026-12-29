@@ -48,10 +48,10 @@ fn kept<'a>(all: &'a [Description], field: &'a Description) -> &'a Type {
 
 /// The field that a list can sort or filter by.
 fn listed<'a>(all: &'a [Description], key: &str) -> Option<&'a Description> {
-    let parts = all.iter().flat_map(|field| field.parts);
+    let parts = all.iter().flat_map(Description::parts);
     let mut every = all
         .iter()
-        .chain(parts)
+        .chain(parts.map(|part| &part.is))
         .chain((key == "name").then_some(&NAME));
     every.find(|one| one.key == key)
 }

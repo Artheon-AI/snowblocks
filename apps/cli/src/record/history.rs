@@ -5,7 +5,7 @@ use serde_json::Value;
 use snowblocks_actions::person::called;
 use snowblocks_actions::words::time;
 
-use super::{changes, name, records, said, whose};
+use super::{changes, name, or_nothing, reads, records, whose};
 use crate::ask::text;
 use crate::output::Here;
 use crate::text::{Row, Text};
@@ -118,7 +118,7 @@ pub(super) fn undone(answer: &Value, here: &Here) -> Text {
         count(&answer["changes"], "change")
     ));
     if !stayed.is_empty() {
-        let rows: Vec<_> = stayed.iter().map(stays).collect();
+        let rows: Vec<_> = stayed.iter().map(|one| stays(answer, one)).collect();
         done = done.line("This stays as it is:").rows(&rows);
     }
     let all = answer["stayed_count"].as_u64().unwrap_or_default();
@@ -130,11 +130,9 @@ pub(super) fn undone(answer: &Value, here: &Here) -> Text {
 }
 
 /// What an undo left as it is, and why.
-fn stays(one: &Value) -> Row {
-    let or_nothing = |value: &Value| match said(value) {
-        value if value.is_empty() => "nothing".to_owned(),
-        value => value,
-    };
+fn stays(answer: &Value, one: &Value) -> Row {
+    let reads = reads(answer, text(&one["field"]));
+    let or_nothing = |value: &Value| or_nothing(value, reads);
     let want = or_nothing(&one["want"]);
     let whole = one["field"].is_null();
     let says = match text(&one["because"]) {

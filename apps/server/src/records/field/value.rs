@@ -128,32 +128,6 @@ pub(super) fn profile_key(written: &str, paths: &[&str]) -> Option<String> {
     paths.contains(&&*of).then(|| format!("{of}/{who}"))
 }
 
-/// The record that a link leads to, and what somebody is there.
-pub(super) fn link(value: &Value) -> Result<Option<Read>, Invalid> {
-    let (to, title) = match value {
-        Value::Null => return Ok(None),
-        Value::String(_) => (value, None),
-        Value::Object(parts) => {
-            let known = |part: &String| part == "id" || part == "job_title";
-            if !parts.keys().all(known) {
-                return Err(Invalid);
-            }
-            let title = parts.get("job_title").unwrap_or(&Value::Null);
-            (parts.get("id").ok_or(Invalid)?, text(title, LONGEST_NAME)?)
-        }
-        _ => return Err(Invalid),
-    };
-    let to = to.as_str().and_then(id).ok_or(Invalid)?;
-    let mut value = json!({ "id": to });
-    if let Some(title) = title {
-        value["job_title"] = title.into();
-    }
-    Ok(Some(Read {
-        key: to.to_string(),
-        value,
-    }))
-}
-
 /// The ID in a value that is one, or in a link.
 pub(in crate::records) fn id_in(value: &Value) -> Option<Uuid> {
     value.as_str().or_else(|| value["id"].as_str()).and_then(id)

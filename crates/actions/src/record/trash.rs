@@ -40,10 +40,12 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
         .iter()
         .map(|one| text(&one["kind"]))
         .collect();
+    let mut labels = Vec::new();
     for kind in kinds {
         // The changes are taken back by now, so this may not say that nothing happened. Without it
         // the fields have only their keys.
         let _ = names.describe(work, kind).await;
+        labels.extend_from_slice(all(&names.labels(kind)));
     }
     let stayed = all(&undone["stayed"]).iter().map(|one| {
         let (kind, field) = (text(&one["kind"]), text(&one["field"]));
@@ -67,7 +69,7 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     Ok(json!({
         "workspace": place.shown, "id": id, "undo": undone["undo"], "changes": undone["changes"],
         "records": undone["records"], "left": undone["left"], "stayed": stayed,
-        "stayed_count": undone["stayed_count"], "next": next,
+        "stayed_count": undone["stayed_count"], "next": next, "labels": labels,
     }))
 }
 

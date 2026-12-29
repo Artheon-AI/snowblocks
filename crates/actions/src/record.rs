@@ -15,12 +15,13 @@ pub use self::names::called;
 
 use std::collections::BTreeSet;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use self::changes::{replaced, without_made};
 use self::condition::Condition;
 use self::names::{Names, all, offered};
 use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
+use crate::native_blocks::pipeline::option::sentence;
 use crate::outcome::{Outcome, Problem};
 use crate::text;
 use crate::work::{MEMBERS, Place, Work};
@@ -52,6 +53,11 @@ pub const GROUP: Group = Group {
             reason: "operation_reused",
             message: "This operation ID stands for another change already.",
             next: "Run it again without the ID.",
+        },
+        Refusal {
+            reason: "options_for_admins",
+            message: "This changed a stage or a reason, and only the Owner and Admins take that back.",
+            next: "Ask one of them. Nothing was taken back.",
         },
     ],
 };
@@ -459,6 +465,10 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
         for one in entry["records"].as_array_mut().into_iter().flatten() {
             one["name"] = names.name_of(&one["id"])["name"].take();
         }
+        let count = entry["count"].as_i64();
+        if let Some(options) = entry["options"].as_array() {
+            entry["options"] = options.iter().map(|one| sentence(one, count)).collect();
+        }
         // Only the few that were taken back say so.
         let Some(entry) = entry.as_object_mut() else {
             continue;
@@ -533,6 +543,16 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
         let kind = text(&field["kind"]);
         link = format!("{link}. {word} in its place adds a {kind} that nobody has yet");
     }
+    let called = |means: &str| {
+        let one = offered(field).find(|one| one["means"] == means);
+        one.map_or("", |one| text(&one["name"]))
+    };
+    let ends = format!(
+        "{} and {} close the deal, and any other one opens it again. Null opens a lost one where it \
+         was, and a won one in the last open stage",
+        called("won"),
+        called("lost")
+    );
     let parts = all(&field["parts"]);
     if !parts.is_empty() {
         said["parts"] = parts.iter().map(part).collect();
@@ -540,14 +560,18 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
     let about = match text(&field["type"]) {
         "choice" => {
             said["options"] = offered(field).map(|one| one["name"].clone()).collect();
+            let numbers = offered(field).filter(|one| one["numbers"].is_object());
+            let numbers: Map<_, _> = numbers
+                .map(|one| (text(&one["name"]).to_owned(), one["numbers"].clone()))
+                .collect();
+            if !numbers.is_empty() {
+                said["numbers"] = numbers.into();
+            }
             match (kind, text(&field["field"])) {
                 ("contact", "status") => {
                     "That of the main company. Only a contact without one has its own"
                 }
-                ("deal", "stage") => {
-                    "Won and Lost close the deal, and any other one opens it again. Null opens a \
-                     lost one where it was, and a won one in the last open stage"
-                }
+                ("deal", "stage") => &ends,
                 ("deal", "lost_because") => "Only for a lost deal, which needs one",
                 _ => "",
             }

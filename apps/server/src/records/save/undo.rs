@@ -3,36 +3,35 @@
 //!
 //! Nothing marks what was taken back. A change is in force until one that is in force undoes it,
 //! see `in_force` in the migration. So an undo is undone like everything else.
+mod stayed;
+
 use std::collections::{BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::types::Json;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use self::stayed::{Stayed, answer, keep};
 use super::decide::fit;
 use super::enter::By;
-use super::options::{self, KEPT, Returned};
-use super::read::{identity_of, read};
-use super::request::{EditField, Holder, Replaced};
+use super::options;
+use super::read::read;
+use super::request::{EditField, Replaced};
 use super::store::store;
-use super::whose::who_has;
 use super::{
-    Actor, Asked, Beside, Found, Given, Kept, MOST, Move, Read, Stays, Undoes, What, Yields, record,
+    Actor, Asked, Beside, Found, Given, MOST, Move, Read, Stays, Undoes, What, Yields, record,
 };
 use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest, id};
-use crate::records::answer::{Reading, Record, Said, Somebody};
+use crate::records::answer::{Reading, Record, Somebody};
 use crate::records::field::{Description, find as described, id_in};
 use crate::records::kind::{Kind, Kinds, Undoing, find};
-use crate::records::options::{ChangedOption, OptionName};
+use crate::records::options::ChangedOption;
 use crate::records::shape::Shape;
 
 /// Each change is a save of its own, and a request may not take longer than twelve seconds.
 const LONG_ENOUGH: Duration = Duration::from_secs(5);
-/// So many of those that stayed are in an answer.
-const FEW: i64 = 20;
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -61,6 +60,7 @@ pub(crate) struct Undone {
     /// How many changes are left. Repeat the request until there are none.
     left: i64,
     /// What it did to options of the team.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     options: Vec<ChangedOption>,
     /// What stayed as it is, up to 20.
     stayed: Vec<Stayed>,
@@ -74,27 +74,6 @@ pub(crate) struct Undone {
     revision: i64,
     /// Names this revision in this history.
     mark: String,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-#[schema(as = StayedField)]
-struct Stayed {
-    /// Such as `contact`, or `option` for an option of the team.
-    kind: String,
-    #[schema(value_type = String)]
-    id: Uuid,
-    /// None if it is about the whole record.
-    field: Option<String>,
-    /// What the undo wanted there. None if it wanted nothing there.
-    want: Option<Value>,
-    /// What is there now.
-    now: Option<Value>,
-    because: Stays,
-    /// Who has the address now.
-    has: Option<Holder>,
-    /// Which option it is.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    option: Option<OptionName>,
 }
 
 /// One record in a change, with what takes it back.
@@ -257,7 +236,7 @@ async fn take_back(
     let has_options = !changed.is_empty();
     options::hold(&mut write, actor.workspace, has_options).await?;
     let mut back = replaced_by(&mut write, kinds, actor.workspace, undoes.revision).await?;
-    let mut returned = Returned::default();
+    let mut returned = options::Returned::default();
     if has_options {
         // Many records can have moved with an option.
         write.extend().await?;
@@ -529,179 +508,4 @@ async fn still_so(
         }
     }
     Ok(())
-}
-
-/// Remember what stayed, for the answer. What an older change of the same run could put back after
-/// all is no longer in it.
-async fn keep(
-    write: &mut Write,
-    workspace: Uuid,
-    undoes: &Undoes,
-    (read, returned): (&[Read<'_>], &Returned),
-) -> Result<(), Failure> {
-    let option = |id: Uuid, field: &str, want: Option<&Value>, because: Option<Stays>| {
-        serde_json::json!({
-            "kind": KEPT, "id": id, "field": field, "key": "", "want": want, "because": because,
-        })
-    };
-    let fits = returned.fits.iter();
-    let mut rows: Vec<_> = fits
-        .map(|(id, field)| option(*id, field, None, None))
-        .collect();
-    let kept = returned.kept.iter();
-    rows.extend(
-        kept.map(|(id, field, want, because)| option(*id, field, want.as_ref(), Some(*because))),
-    );
-    for one in read {
-        let row = |field: Option<&Kept>, name: &str, key: &str| {
-            serde_json::json!({
-                "kind": one.asked.kind.name(), "id": one.asked.id, "field": name, "key": key,
-                "want": field.and_then(|kept| kept.want.as_ref()),
-                "because": field.map(|kept| kept.because),
-            })
-        };
-        if let What::Change(edits, _) = &one.what {
-            let fits = edits.iter();
-            let fits = fits.filter(|edit| {
-                one.kept
-                    .iter()
-                    .all(|kept| kept.field.as_ref() != Some(&edit.field))
-            });
-            rows.extend(fits.map(|edit| row(None, &edit.field.name, &edit.field.key)));
-        }
-        if one.kept.iter().all(|kept| kept.field.is_some()) {
-            rows.push(row(None, "", ""));
-        }
-        rows.extend(one.kept.iter().map(|kept| match &kept.field {
-            Some(field) => row(Some(kept), &field.name, &field.key),
-            None => row(Some(kept), "", ""),
-        }));
-    }
-    if rows.is_empty() {
-        return Ok(());
-    }
-    sqlx::query!(
-        "WITH given AS (SELECT * FROM jsonb_to_recordset($3)
-                AS g (kind text, id uuid, field text, key text, want jsonb, because text)),
-            fits AS (DELETE FROM record_undo_kept k USING given g
-                WHERE k.workspace_id = $1 AND k.run = $2 AND k.record_id = g.id
-                    AND k.field = g.field AND k.key = g.key AND g.because IS NULL)
-        INSERT INTO record_undo_kept
-            AS k (workspace_id, run, kind, record_id, field, key, want, because, changes)
-        SELECT $1, $2, g.kind, g.id, g.field, g.key, g.want, g.because, ARRAY[$4::bigint]
-        FROM given g WHERE g.because IS NOT NULL
-        ON CONFLICT (workspace_id, run, record_id, field, key)
-            DO UPDATE SET want = excluded.want, because = excluded.because,
-                changes = k.changes || excluded.changes",
-        workspace,
-        undoes.run,
-        Value::Array(rows),
-        undoes.revision,
-    )
-    .execute(write.db())
-    .await?;
-    Ok(())
-}
-
-async fn answer(
-    reading: &mut Reading,
-    kinds: Kinds,
-    wanted: Uuid,
-    run: Uuid,
-) -> Result<Undone, Failure> {
-    let counts = sqlx::query!(
-        r#"SELECT (SELECT count(*) FROM record_changes
-                WHERE workspace_id = $1 AND run = $2) AS "changes!",
-            (SELECT count(*) FROM record_changes c JOIN changed_records r
-                ON r.workspace_id = $1 AND r.revision = c.revision
-                WHERE c.workspace_id = $1 AND c.run = $2) AS "records!",
-            (SELECT count(*) FROM record_undo_kept
-                WHERE workspace_id = $1 AND run = $2) AS "stayed!""#,
-        reading.workspace,
-        run,
-    )
-    .fetch_one(reading.write.db())
-    .await?;
-    let rows = sqlx::query!(
-        "SELECT kind, record_id, field, key, want, because FROM record_undo_kept
-        WHERE workspace_id = $1 AND run = $2 ORDER BY record_id, field, key LIMIT $3",
-        reading.workspace,
-        run,
-        FEW,
-    )
-    .fetch_all(reading.write.db())
-    .await?;
-    let ids: Vec<_> = rows.iter().map(|row| row.record_id).collect();
-    let records = reading.records(kinds, &ids).await?;
-    let of_options = rows.iter().filter(|row| row.kind == KEPT);
-    let of_options: Vec<_> = of_options.map(|row| row.record_id).collect();
-    let options = options::now(&mut reading.write, kinds, reading.workspace, &of_options).await?;
-    let mut stayed = Vec::new();
-    for row in rows {
-        let now = records.get(&row.record_id).and_then(|(_, record)| {
-            let mut all = record.fields.iter();
-            all.find(|(field, _)| field.name == row.field && field.key == row.key)
-        });
-        let option = options.get(&row.record_id);
-        stayed.push(Stayed {
-            now: match option {
-                Some((_, option)) => option.said(&row.field),
-                None => now.map(|(_, value)| value.clone()),
-            },
-            option: option.map(|(list, one)| OptionName {
-                list: (*list).to_owned(),
-                name: one.option.name.clone(),
-            }),
-            kind: row.kind,
-            id: row.record_id,
-            field: Some(row.field).filter(|field| !field.is_empty()),
-            want: row.want,
-            because: serde_json::from_value(row.because.into())
-                .map_err(|_| Failure::Unavailable)?,
-            has: None,
-        });
-    }
-    let taken = stayed.iter_mut().filter_map(|one| {
-        let (field, want) = (one.field.as_ref()?, one.want.as_ref()?);
-        let identity = identity_of(find(kinds, &one.kind)?, field, want)?;
-        (one.because == Stays::Taken).then_some((identity, &mut one.has))
-    });
-    let mut taken: Vec<_> = taken.collect();
-    let identities = taken.iter().map(|(identity, _)| identity.clone()).collect();
-    let has = who_has(&mut reading.write, reading.workspace, kinds, identities).await?;
-    for (identity, holder) in &mut taken {
-        **holder = has.get(identity).cloned();
-    }
-    let values = stayed.iter().flat_map(|one| {
-        let kind = find(kinds, &one.kind);
-        let both = one.want.iter().chain(&one.now);
-        both.filter_map(move |value| Some((kind?, one.field.as_deref()?, value)))
-    });
-    let values: Vec<Said<'_>> = values.collect();
-    let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
-    let people = reading.people(&shape, &values).await?;
-    let known = records.keys().copied().collect();
-    let mut linked = reading.linked(kinds, &values, &known).await?;
-    linked.extend(records.values().map(|(kind, one)| Record::new(*kind, one)));
-    let did = sqlx::query_scalar!(
-        r#"SELECT options AS "options!: Json<Vec<ChangedOption>>" FROM record_changes
-        WHERE workspace_id = $1 AND run = $2 AND options IS NOT NULL ORDER BY revision"#,
-        reading.workspace,
-        run,
-    )
-    .fetch_all(reading.write.db())
-    .await?;
-    Ok(Undone {
-        undo: run,
-        options: did.into_iter().flat_map(|Json(all)| all).collect(),
-        changes: counts.changes,
-        records: counts.records,
-        left: i64::try_from(left(reading, wanted, run).await?.len()).unwrap_or(i64::MAX),
-        people,
-        linked,
-        stayed_count: counts.stayed,
-        stayed,
-        revision: reading.revision,
-        mark: reading.mark.clone(),
-    })
 }

@@ -1303,6 +1303,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/records/options/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds, changes or removes one option of a choice, for the Owner and Admins.
+         * @description Whoever removes one gives its records another one in the same change, however many there are.
+         *     `undoRecords` takes all of it back.
+         */
+        post: operations["changeOption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/records/read": {
         parameters: {
             query?: never;
@@ -1762,6 +1783,8 @@ export interface components {
             /** @description Whether it still counts. One that was taken back does not. */
             in_force: boolean;
             of_run?: components["schemas"]["ChangesOfRun"] | null;
+            /** @description The options of the team that it changed. */
+            options?: components["schemas"]["ChangedOption"][];
             person?: components["schemas"]["Person"] | null;
             /** Format: int64 */
             revision: number;
@@ -1779,6 +1802,24 @@ export interface components {
             from: string;
             /** @description 1 to 100 characters. Spaces around it are left out. */
             name: string;
+        };
+        /** @description One change of a list: one of `add`, `edit` and `remove`. */
+        ChangeOption: {
+            add?: components["schemas"]["OptionSays"] | null;
+            /** @description As in a save. */
+            agent?: string | null;
+            edit?: components["schemas"]["OptionSays"] | null;
+            /**
+             * @description Which option to edit or remove. For a new one it can be left out, or a client chooses a random
+             *     UUID.
+             */
+            id?: string | null;
+            /** @description Such as `stage`. A field with a choice says which list it has. */
+            list: string;
+            /** @description A random UUID. The same request with the same one is done once. */
+            operation_id: string;
+            remove?: components["schemas"]["RemoveOption"] | null;
+            workspace: components["schemas"]["WorkspaceContext"];
         };
         ChangePassword: {
             actor: components["schemas"]["AccountContext"];
@@ -1811,6 +1852,19 @@ export interface components {
             agent?: string | null;
             at: string;
             person?: components["schemas"]["Person"] | null;
+        };
+        /** @description What a change did to an option, with what it was called then. */
+        ChangedOption: {
+            /**
+             * @description `name`, `colour`, `place`, `removed` and the numbers of its list, as far as they changed. A
+             *     place says only whether it moved.
+             */
+            fields: components["schemas"]["ReplacedField"][];
+            id: string;
+            list: string;
+            name: string;
+            to?: components["schemas"]["OtherOption"] | null;
+            what: components["schemas"]["OptionDid"];
         };
         ChangedRecord: {
             id: string;
@@ -2111,6 +2165,37 @@ export interface components {
             error: "history_unavailable";
         } | {
             /** @enum {string} */
+            error: "option_unknown";
+        } | {
+            /** @enum {string} */
+            error: "option_name_taken";
+        } | {
+            /** @enum {string} */
+            error: "option_limit";
+            most: number;
+        } | {
+            /** @enum {string} */
+            error: "last_option";
+        } | {
+            /** @enum {string} */
+            error: "option_fixed";
+        } | {
+            /** @enum {string} */
+            error: "option_used";
+            /** Format: int64 */
+            records: number;
+            /** @description The one to offer first. */
+            to?: string | null;
+            /**
+             * Format: int64
+             * @description Those of them that are in the trash.
+             */
+            trashed: number;
+        } | {
+            /** @enum {string} */
+            error: "options_for_admins";
+        } | {
+            /** @enum {string} */
             error: "change_unknown";
         } | {
             /** @enum {string} */
@@ -2258,6 +2343,10 @@ export interface components {
             /** @description What Snowblocks knows it by, such as `customer`. */
             means?: string | null;
             name: string;
+            /** @description The numbers that only the options of its list have, such as `chance`. */
+            numbers?: {
+                [key: string]: number;
+            };
             /** @description Whether the team removed it. Then nobody is offered it, and what has it already still says it. */
             removed?: boolean;
         };
@@ -2429,6 +2518,9 @@ export interface components {
         }) | (components["schemas"]["RecordsChange"] & {
             /** @enum {string} */
             entry: "save";
+        }) | (components["schemas"]["ChangeMade"] & {
+            /** @enum {string} */
+            entry: "options";
         });
         /** @description An invitation as managers see it. Its link was only ever shown to whoever made it. */
         Invitation: {
@@ -2654,6 +2746,40 @@ export interface components {
             /** @description The last part of the link. */
             request: string;
         };
+        /** @description What a change of an option did, also when it is repeated. */
+        OptionChanged: {
+            /** @description Names this revision in this history. Give it to `undoRecords` to take the change back. */
+            mark?: string | null;
+            option?: components["schemas"]["ChangedOption"] | null;
+            /**
+             * Format: int64
+             * @description How many records got another option, also in the trash.
+             */
+            records: number;
+            /**
+             * Format: int64
+             * @description None if it already was like this, so nothing changed.
+             */
+            revision?: number | null;
+        };
+        /** @enum {string} */
+        OptionDid: "added" | "edited" | "removed" | "restored";
+        /** @description An option that an undo left as it is. */
+        OptionName: {
+            list: string;
+            /** @description As it is called now. */
+            name: string;
+        };
+        OptionSays: {
+            colour?: string | null;
+            /** @description Up to 60 characters. No other one in the list is called the same. */
+            name?: string | null;
+            /** @description What only the options of this list have, such as `chance`. Null empties one. */
+            numbers?: {
+                [key: string]: number | null;
+            };
+            place?: components["schemas"]["CardPlace"] | null;
+        };
         /** @description Another currency of the workspace. */
         OtherCurrency: {
             /** @description By its ISO code, such as `GBP`. */
@@ -2669,6 +2795,10 @@ export interface components {
             rate?: string | null;
             /** @description Whether somebody typed it. Otherwise it is the rate of the day. */
             typed: boolean;
+        };
+        OtherOption: {
+            id: string;
+            name: string;
         };
         /**
          * @description The colour of a block's tile.
@@ -2703,7 +2833,7 @@ export interface components {
              * @description All of it is as it was at this revision.
              */
             revision: number;
-            /** @description In their order. One that the team removed is there only while deals are in it. */
+            /** @description In their order. */
             stages: components["schemas"]["PipelineStage"][];
             /**
              * @description What each of these records is worth in the currency of the workspace, by its ID. One is left
@@ -3004,6 +3134,11 @@ export interface components {
             many: string[];
             /** @description Names this revision in this history. */
             mark: string;
+            /**
+             * @description Whether an option changed that records can say. Ask again what the fields are, and read lists
+             *     again that are sorted by one or say what is expected.
+             */
+            options?: boolean;
             /** Format: int64 */
             revision: number;
         };
@@ -3035,7 +3170,7 @@ export interface components {
             want?: unknown;
         };
         /** @enum {string} */
-        RecordProblemReason: "invalid" | "too_many" | "changed" | "taken" | "missing" | "used" | "trashed" | "not_trashed";
+        RecordProblemReason: "invalid" | "removed" | "too_many" | "changed" | "taken" | "missing" | "used" | "trashed" | "not_trashed";
         /** @description What all records of a list are worth together, in the currency of the workspace. */
         RecordSums: {
             currency: string;
@@ -3101,6 +3236,10 @@ export interface components {
             /** @description The member to remove, not the person asking. */
             membership_id: string;
             workspace: components["schemas"]["WorkspaceContext"];
+        };
+        RemoveOption: {
+            /** @description The option that its records get. Needed if any record has it, also in the trash. */
+            to?: string | null;
         };
         RemovePhoto: {
             actor: components["schemas"]["AccountContext"];
@@ -3373,9 +3512,11 @@ export interface components {
             field?: string | null;
             has?: components["schemas"]["RecordName"] | null;
             id: string;
+            /** @description Such as `contact`, or `option` for an option of the team. */
             kind: string;
             /** @description What is there now. */
             now?: unknown;
+            option?: components["schemas"]["OptionName"] | null;
             /** @description What the undo wanted there. None if it wanted nothing there. */
             want?: unknown;
         };
@@ -3385,7 +3526,7 @@ export interface components {
          * @description Why it stays.
          * @enum {string}
          */
-        StaysBecause: "changed" | "taken" | "missing" | "invalid" | "trashed" | "erased" | "linked" | "holds";
+        StaysBecause: "changed" | "taken" | "missing" | "invalid" | "trashed" | "erased" | "linked" | "holds" | "last";
         /** @description An address that somebody else has now. */
         TakenValue: {
             field: string;
@@ -3449,6 +3590,8 @@ export interface components {
             linked: components["schemas"]["Record"][];
             /** @description Names this revision in this history. */
             mark: string;
+            /** @description What it did to options of the team. */
+            options?: components["schemas"]["ChangedOption"][];
             /** @description Everybody whom those values name. */
             people: components["schemas"]["RecordPerson"][];
             /**
@@ -8405,6 +8548,93 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    changeOption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeOption"];
+            };
+        };
+        responses: {
+            /** @description What this operation did, also when it is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptionChanged"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for the Owner and Admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The list has no such option any more. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The list does not allow it, records have the option, or the operation ID already stands for something else. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not a name of an option. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
             503: {
                 headers: {
                     [name: string]: unknown;

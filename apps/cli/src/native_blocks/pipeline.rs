@@ -1,4 +1,6 @@
 //! The group `pipeline` in a terminal.
+pub(crate) mod option;
+
 use serde_json::Value;
 use snowblocks_actions::native_blocks::pipeline as shared;
 

@@ -583,7 +583,19 @@ fn fields(answer: &Value, here: &Here) -> Text {
     let rows: Vec<_> = all
         .filter(|one| one["made"] != true)
         .map(|one| {
-            let options = one["options"].as_array().into_iter().flatten().map(text);
+            let options = one["options"].as_array().into_iter().flatten();
+            let options = options.map(|option| {
+                let name = text(option);
+                let numbers = &one["numbers"][name];
+                let chance = numbers["chance"].as_i64().map(|one| format!("{one}%"));
+                let days = numbers["most_days"].as_i64();
+                let days = days.map(|days| format!("{days} days"));
+                let says: Vec<_> = chance.into_iter().chain(days).collect();
+                match &says[..] {
+                    [] => name.to_owned(),
+                    says => format!("{name} ({})", says.join(", ")),
+                }
+            });
             let options = options.collect::<Vec<_>>().join(", ");
             let most = one["most"].as_u64();
             let parts = [
@@ -632,6 +644,7 @@ pub(crate) fn problems(all: &[Value], answer: &Value) -> Vec<Row> {
             }
             "missing" => format!("{want} is not in this workspace"),
             "too_many" => "too many".to_owned(),
+            "removed" => format!("{want} was removed"),
             _ if one["want"].is_null() => "cannot be saved like this".to_owned(),
             _ => format!("{want} cannot be saved"),
         };

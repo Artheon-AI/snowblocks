@@ -56,7 +56,7 @@ impl List for Stages {
             }
             if !after.numbers.contains_key(CHANCE) {
                 let last = open.last().and_then(|one| one.numbers.get(CHANCE));
-                let halfway = (last.copied().unwrap_or_default() + 100) / 2;
+                let halfway = last.copied().unwrap_or_default().midpoint(100);
                 after.numbers.insert(CHANCE.to_owned(), halfway);
             }
         }

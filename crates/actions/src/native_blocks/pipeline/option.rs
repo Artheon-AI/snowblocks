@@ -1,0 +1,539 @@
+//! The group `option`: the stages that a deal goes through and the reasons for losing one, as a team
+//! changes them. Also how a history says such a change.
+use serde_json::{Map, Value, json};
+
+use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
+use crate::lookup::one;
+use crate::outcome::{Outcome, Problem};
+use crate::record::names::{Names, all, offered};
+use crate::text;
+use crate::work::{Place, Work};
+
+const DEAL: &str = "deal";
+const WHO: &str = "Only the Owner and Admins of a workspace can change its stages and reasons.";
+const STAGE: &str = "stage";
+const LOST_BECAUSE: &str = "lost_because";
+const COLOURS: &[&str] = &[
+    "blue", "violet", "amber", "teal", "orange", "pink", "slate", "green", "red",
+];
+
+pub const GROUP: Group = Group {
+    name: "option",
+    about: "Adds, changes and removes the stages of deals and the reasons for losing one.",
+    actions: &[ADD, EDIT, REMOVE],
+    refusals: &[
+        Refusal {
+            reason: "invalid_name",
+            message: "This name does not work, so nothing was saved.",
+            next: "Use 1 to 60 characters.",
+        },
+        Refusal {
+            reason: "option_unknown",
+            message: "Someone removed one of these meanwhile, so nothing was saved.",
+            next: "{record fields} lists those that there are.",
+        },
+        Refusal {
+            reason: "operation_reused",
+            message: "This operation ID stands for another change already.",
+            next: "Run it again without the ID.",
+        },
+    ],
+};
+
+const KIND: Argument =
+    Argument::new("kind", "KIND", Kind::Choice(&["stage", "reason"]), "").needed(Need::Required);
+const OPTION: Argument = Argument::text("option", "NAME", "Its name or ID").needed(Need::Required);
+const BEFORE: Argument =
+    Argument::text("before", "OTHER", "Which one it stands before").not_with(&["after"]);
+const AFTER: Argument = Argument::text("after", "OTHER", "Or after").not_with(&["before"]);
+const COLOUR: Argument = Argument::new("colour", "COLOUR", Kind::Choice(COLOURS), "");
+const CHANCE: Argument = Argument::text("chance", "PERCENT", "Of a stage, 0 to 100");
+const DAYS: Argument = Argument::text(
+    "days",
+    "DAYS",
+    "After so many days in a stage a deal stands out. Or none",
+);
+
+pub const ADD: Action = Action {
+    name: "add",
+    about: "Adds a stage or a reason.",
+    more: "A stage goes behind the open ones, with a chance between the last one and Won.",
+    arguments: &[
+        KIND,
+        Argument::text("name", "NAME", "Up to 60 characters").needed(Need::Required),
+        BEFORE,
+        AFTER,
+        COLOUR,
+        CHANCE,
+        DAYS,
+    ],
+    in_workspace: true,
+    operations: &["changeOption"],
+    effect: Effect::Changes,
+    who: WHO,
+    look: Some("record fields deal"),
+    run: Run::Everywhere(|work| Box::pin(add(work))),
+};
+
+pub const EDIT: Action = Action {
+    name: "edit",
+    about: "Changes a stage or a reason for everybody.",
+    more: "Won and Lost take only another name.",
+    arguments: &[
+        KIND,
+        OPTION,
+        Argument::text("name", "NAME", "Another name"),
+        BEFORE,
+        AFTER,
+        COLOUR,
+        CHANCE,
+        DAYS,
+    ],
+    in_workspace: true,
+    operations: &["changeOption"],
+    effect: Effect::Changes,
+    who: WHO,
+    look: Some("record fields deal"),
+    run: Run::Everywhere(|work| Box::pin(edit(work))),
+};
+
+pub const REMOVE: Action = Action {
+    name: "remove",
+    about: "Removes a stage or a reason, and gives its deals another one.",
+    more: "{record undo} brings all of it back.",
+    arguments: &[
+        KIND,
+        OPTION,
+        Argument::text("to", "OTHER", "What its deals get. Needed if it has any"),
+    ],
+    in_workspace: true,
+    operations: &["changeOption"],
+    effect: Effect::Removes,
+    who: WHO,
+    look: Some("record fields deal"),
+    run: Run::Everywhere(|work| Box::pin(remove(work))),
+};
+
+/// What somebody calls the options of a list.
+fn noun(list: &str) -> &str {
+    match list {
+        LOST_BECAUSE => "reason",
+        list => list,
+    }
+}
+
+/// The list that an action is about, with its options.
+struct Asked<'p> {
+    place: &'p Place,
+    /// What the API calls the list.
+    list: &'static str,
+    offered: Vec<Value>,
+}
+
+impl<'p> Asked<'p> {
+    async fn read(work: &mut Work<'_>, place: &'p Place) -> Result<Self, Outcome> {
+        let list = match work.text("kind") {
+            Some(STAGE) => STAGE,
+            _ => LOST_BECAUSE,
+        };
+        let mut names = Names::new(place);
+        names.describe(work, DEAL).await?;
+        let field = names.known(DEAL, list)?;
+        Ok(Self {
+            place,
+            list,
+            offered: offered(&field).cloned().collect(),
+        })
+    }
+
+    /// The one that somebody named in this argument.
+    fn named(&self, work: &Work<'_>, argument: &str) -> Result<Option<&Value>, Problem> {
+        let Some(wanted) = work.text(argument).map(str::trim) else {
+            return Ok(None);
+        };
+        let same = |one: &&Value| text(&one["name"]).to_lowercase() == wanted.to_lowercase();
+        let mut like = self.offered.iter().filter(same);
+        if let (Some(only), None) = (like.next(), like.next()) {
+            return Ok(Some(only));
+        }
+        let found = one(noun(self.list), wanted, &self.offered, "id", "name");
+        let found = found.map_err(|problem| problem.with("argument", argument.into()))?;
+        Ok(self.offered.iter().find(|one| one["id"] == found["id"]))
+    }
+
+    /// What a new option or another one says, as the API takes it.
+    fn says(&self, work: &Work<'_>) -> Result<Map<String, Value>, Problem> {
+        let mut says = Map::new();
+        for part in ["name", "colour"] {
+            says.extend(work.text(part).map(|text| (part.to_owned(), text.into())));
+        }
+        for (argument, side) in [("before", "above"), ("after", "below")] {
+            if let Some(other) = self.named(work, argument)? {
+                says.insert("place".to_owned(), json!({ side: other["id"] }));
+            }
+        }
+        let mut numbers = Map::new();
+        for (argument, name, from, to) in
+            [("chance", "chance", 0, 100), ("days", "most_days", 1, 9999)]
+        {
+            let Some(typed) = work.text(argument).map(str::trim) else {
+                continue;
+            };
+            let empties = name == "most_days" && typed.eq_ignore_ascii_case("none");
+            let number = typed.trim_end_matches('%').trim_end().parse::<i64>().ok();
+            let number = number.filter(|number| (from..=to).contains(number));
+            if number.is_none() && !empties {
+                let message = work.said(&format!("{{{argument}}} is no such number."));
+                let or = if name == "most_days" { ", or none" } else { "" };
+                let next = format!("Give a whole number from {from} to {to}{or}.");
+                return Err(Problem::new("usage", message, next));
+            }
+            numbers.insert(name.to_owned(), number.into());
+        }
+        if !numbers.is_empty() {
+            if self.list != STAGE {
+                let message = "A reason has no chance and no days, so nothing was saved.";
+                return Err(Problem::new("usage", message, "Leave them out."));
+            }
+            says.insert("numbers".to_owned(), numbers.into());
+        }
+        Ok(says)
+    }
+
+    /// Send it, and say what became of the list.
+    async fn change(
+        &self,
+        work: &mut Work<'_>,
+        id: Option<&Value>,
+        what: &str,
+        wish: Value,
+    ) -> Result<Value, Outcome> {
+        let mut input = json!({ "workspace": self.place.context, "list": self.list });
+        if let Some(id) = id {
+            input["id"] = id.clone();
+        }
+        input[what] = wish;
+        let done = work.call("changeOption", input).await;
+        let done = done.map_err(|outcome| self.explained(work, outcome))?;
+        let mut answer = json!({
+            "workspace": self.place.shown, "change": done["mark"], "kind": noun(self.list),
+            "deals": done["records"],
+            "did": Value::Null,
+        });
+        if !done["option"].is_null() {
+            answer["did"] = sentence(&done["option"], done["records"].as_i64()).into();
+        }
+        // It is saved by now, so nothing that fails here may say anything else.
+        let mut names = Names::new(self.place);
+        if names.describe(work, DEAL).await.is_ok()
+            && let Some(field) = names.field(DEAL, self.list)
+        {
+            answer["options"] = offered(field).map(short).collect();
+        }
+        Ok(answer)
+    }
+
+    /// Whether this argument names an option that Snowblocks knows by what it means.
+    fn is_fixed(&self, work: &Work<'_>, argument: &str) -> bool {
+        let one = self.named(work, argument).ok().flatten();
+        one.is_some_and(|one| !one["means"].is_null())
+    }
+
+    /// What Won and Lost are called here.
+    fn ends(&self) -> String {
+        let ends = self.offered.iter().filter(|one| !one["means"].is_null());
+        let ends: Vec<_> = ends.map(|one| text(&one["name"])).collect();
+        ends.join(" and ")
+    }
+
+    /// Say why it was refused, with what this list has.
+    fn explained(&self, work: &Work<'_>, outcome: Outcome) -> Outcome {
+        let Outcome::Refused {
+            reason,
+            status,
+            message,
+            next,
+            mut more,
+        } = outcome
+        else {
+            return outcome;
+        };
+        let kind = noun(self.list);
+        let called = |argument: &str| {
+            let one = self.named(work, argument).ok().flatten();
+            one.map_or_default(|one| text(&one["name"]).to_owned())
+        };
+        let said = match &*reason {
+            "option_used" => {
+                let count = |key: &str| more.get(key).and_then(Value::as_i64).unwrap_or_default();
+                let (all, trashed) = (count("records"), count("trashed"));
+                let option = called("option");
+                let have = match (kind, all) {
+                    (STAGE, 1) => format!("1 deal is in {option}"),
+                    (STAGE, all) => format!("{all} deals are in {option}"),
+                    (_, 1) => format!("1 deal was lost because of {option}"),
+                    (_, all) => format!("{all} deals were lost because of {option}"),
+                };
+                let trash = match trashed {
+                    0 => String::new(),
+                    trashed if trashed == all => ", in the trash".to_owned(),
+                    trashed => format!(", {trashed} of them in the trash"),
+                };
+                let to = more.remove("to").unwrap_or_default();
+                let to = self.offered.iter().find(|one| one["id"] == to);
+                let to = to.map_or_default(|one| text(&one["name"]));
+                more.insert("to".to_owned(), to.into());
+                Some((
+                    format!("{have}{trash}, so it stays."),
+                    work.said(&format!(
+                        "Say in {{to}} which {kind} they get. {to} is the nearest one."
+                    )),
+                ))
+            }
+            "last_option" if kind == STAGE => Some((
+                "It is the last open stage, and a deal needs one, so it stays.".to_owned(),
+                work.said(
+                    "Add another one first with {option add}, or give this one another name.",
+                ),
+            )),
+            "last_option" => Some((
+                "It is the last reason, and a lost deal needs one, so it stays.".to_owned(),
+                work.said(
+                    "Add another one first with {option add}, or give this one another name.",
+                ),
+            )),
+            "option_fixed" => {
+                let ends = self.ends();
+                Some(if self.is_fixed(work, "option") {
+                    (
+                        format!("{ends} always stay the last stages, so nothing was saved."),
+                        "Only their names can change.".to_owned(),
+                    )
+                } else if self.is_fixed(work, "to") {
+                    (
+                        format!("No deal ends because its stage goes, so {ends} do not take them."),
+                        work.said("Name an open stage in {to}."),
+                    )
+                } else {
+                    (
+                        format!("An open stage stands before {ends}, so nothing was saved."),
+                        "Name an open stage that it stands beside.".to_owned(),
+                    )
+                })
+            }
+            "option_limit" => {
+                let most = more.get("most").cloned().unwrap_or_default();
+                let what = ["reasons", "open stages"][usize::from(kind == STAGE)];
+                Some((
+                    format!("There are {most} {what} already, which is the most."),
+                    work.said("Remove one first with {option remove}."),
+                ))
+            }
+            "option_name_taken" => Some((
+                format!(
+                    "There is a {kind} called {} already, so nothing was saved.",
+                    work.text("name").unwrap_or_default().trim()
+                ),
+                "Choose another name.".to_owned(),
+            )),
+            _ => None,
+        };
+        let (message, next) = said.unwrap_or((message, next));
+        Outcome::Refused {
+            reason,
+            status,
+            message,
+            next,
+            more,
+        }
+    }
+}
+
+/// An option without what only a page needs.
+fn short(one: &Value) -> Value {
+    let mut said = json!({ "name": one["name"], "colour": one["colour"] });
+    for number in ["chance", "most_days"] {
+        if let Some(value) = one["numbers"].get(number) {
+            said[number] = value.clone();
+        }
+    }
+    said
+}
+
+async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let place = work.workspace().await?;
+    let asked = Asked::read(work, &place).await?;
+    let says = asked.says(work)?;
+    asked.change(work, None, "add", says.into()).await
+}
+
+async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let place = work.workspace().await?;
+    let asked = Asked::read(work, &place).await?;
+    let id = asked.named(work, "option")?.map(|one| one["id"].clone());
+    let says = asked.says(work)?;
+    if says.is_empty() {
+        let message = "It is not clear what to change.";
+        let next = work.said("Give {name}, {before}, {after}, {colour}, {chance} or {days}.");
+        return Err(Problem::new("usage", message, next).into());
+    }
+    asked.change(work, id.as_ref(), "edit", says.into()).await
+}
+
+async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let place = work.workspace().await?;
+    let asked = Asked::read(work, &place).await?;
+    let id = asked.named(work, "option")?.map(|one| one["id"].clone());
+    let to = asked.named(work, "to")?.map(|one| one["id"].clone());
+    if to.is_some() && to == id {
+        let message = "Its deals cannot go to the one that is removed, so nothing was saved.";
+        let next = work.said("Name another one in {to}.");
+        return Err(Problem::new("usage", message, next).into());
+    }
+    let wish = json!({ "to": to });
+    asked.change(work, id.as_ref(), "remove", wish).await
+}
+
+/// What a change did to an option, such as `renamed the stage Meeting to Demo`. `records` are those
+/// that went with it, if somebody knows how many.
+pub fn sentence(change: &Value, records: Option<i64>) -> String {
+    let (kind, name) = (noun(text(&change["list"])), text(&change["name"]));
+    let deals = records.map_or_else(
+        || "deals".to_owned(),
+        |count| match count {
+            1 => "1 deal".to_owned(),
+            count => format!("{count} deals"),
+        },
+    );
+    let to = change["to"]["name"].as_str().filter(|_| records != Some(0));
+    match (text(&change["what"]), to) {
+        ("added", _) => format!("added the {kind} {name}"),
+        ("removed", Some(to)) if kind == STAGE => {
+            format!("removed the stage {name} and moved its {deals} to {to}")
+        }
+        ("removed", Some(to)) => format!("removed the {kind} {name} and gave its {deals} {to}"),
+        ("removed", None) => format!("removed the {kind} {name}"),
+        ("restored", Some(to)) => {
+            format!("brought the {kind} {name} back, with {deals} from {to}")
+        }
+        ("restored", None) => format!("brought the {kind} {name} back"),
+        _ => match all(&change["fields"]) {
+            [only] if only["field"] == "name" => format!(
+                "renamed the {kind} {} to {}",
+                text(&only["before"]),
+                text(&only["after"])
+            ),
+            [only] if only["field"] == "place" => format!("moved the {kind} {name}"),
+            fields => {
+                let parts = fields.iter().map(|one| {
+                    let field = text(&one["field"]);
+                    if field == "place" {
+                        return "its place".to_owned();
+                    }
+                    let [before, after] = ["before", "after"].map(|part| value(field, &one[part]));
+                    format!("{} from {before} to {after}", label(field).to_lowercase())
+                });
+                let parts: Vec<_> = parts.collect();
+                format!("changed the {kind} {name}: {}", parts.join(", "))
+            }
+        },
+    }
+}
+
+/// What people call a field of an option.
+pub(crate) fn label(field: &str) -> &str {
+    match field {
+        "name" => "Name",
+        "colour" => "Colour",
+        "place" => "Place",
+        "chance" => "Chance",
+        "most_days" => "Days",
+        other => other,
+    }
+}
+
+fn value(field: &str, value: &Value) -> String {
+    match (field, value) {
+        (_, Value::Null) => "none".to_owned(),
+        ("chance", value) => format!("{value}%"),
+        (_, Value::String(text)) => text.clone(),
+        (_, value) => value.to_string(),
+    }
+}
+
+/// An option that an undo left as it is, in the words of a list of what stayed.
+pub(crate) fn stayed(one: &Value) -> Value {
+    let kind = noun(text(&one["option"]["list"]));
+    let name = text(&one["option"]["name"]);
+    let field = text(&one["field"]);
+    let [want, now] = ["want", "now"].map(|part| value(field, &one[part]));
+    let why = match (text(&one["because"]), field) {
+        ("changed", "place") => "somebody moved it since".to_owned(),
+        ("changed", _) => format!("somebody made it {now} since, and it was {want}"),
+        ("taken", _) => format!("another {kind} is called {want} by now"),
+        ("linked", _) => "deals have it by now".to_owned(),
+        ("last", _) => format!("it is the last {kind}"),
+        (other, _) => other.to_owned(),
+    };
+    json!({
+        "kind": kind, "name": name, "because": one["because"], "why": why,
+        "field": one["field"], "label": one["field"].as_str().map(label),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_history_says_what_became_of_an_option() {
+        let change = |what: &str, fields: Value, to: Value| json!({ "list": "stage", "name": "Demo", "what": what, "fields": fields, "to": to });
+        let field = |name: &str, before: Value, after: Value| json!({ "field": name, "before": before, "after": after });
+        let named = field("name", "Meeting".into(), "Demo".into());
+        let likely = field("chance", 30.into(), 40.into());
+        let days = field("most_days", Value::Null, 7.into());
+        let place = field("place", "2".into(), "2.5".into());
+        let to = json!({ "name": "Proposal" });
+        for (one, records, says) in [
+            (
+                change("added", json!([]), Value::Null),
+                None,
+                "added the stage Demo",
+            ),
+            (
+                change("edited", json!([named]), Value::Null),
+                Some(0),
+                "renamed the stage Meeting to Demo",
+            ),
+            (
+                change("edited", json!([place]), Value::Null),
+                None,
+                "moved the stage Demo",
+            ),
+            (
+                change("edited", json!([likely, days, place]), Value::Null),
+                None,
+                "changed the stage Demo: chance from 30% to 40%, days from none to 7, its place",
+            ),
+            (
+                change("removed", json!([]), to.clone()),
+                Some(34),
+                "removed the stage Demo and moved its 34 deals to Proposal",
+            ),
+            (
+                change("removed", json!([]), to.clone()),
+                Some(0),
+                "removed the stage Demo",
+            ),
+            (
+                change("restored", json!([]), to),
+                Some(1),
+                "brought the stage Demo back, with 1 deal from Proposal",
+            ),
+        ] {
+            assert_eq!(sentence(&one, records), says);
+        }
+        let lost = json!({ "list": "lost_because", "name": "Price", "what": "added" });
+        assert_eq!(sentence(&lost, None), "added the reason Price");
+    }
+}

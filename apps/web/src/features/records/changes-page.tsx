@@ -53,7 +53,9 @@ function Head({ id }: { id: string }) {
     !!act?.undone?.stayed_count || (isRun ? newest.of_run!.stayed > 0 : !!newest?.stayed);
   // Nobody can take back that something was erased.
   const isErased =
-    !isRun && (newest?.entry === "change" ? newest : newest?.records[0])?.what === "erased";
+    !isRun &&
+    newest?.entry !== "options" &&
+    (newest?.entry === "change" ? newest : newest?.records[0])?.what === "erased";
   const canUndo = canEdit && isKnown && !isErased && (isUnderWay || left > 0);
   // The button that had the keyboard is gone.
   useEffect(() => {

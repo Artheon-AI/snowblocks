@@ -5865,6 +5865,116 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/options/change": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Adds, changes or removes one option of a choice, for the Owner and Admins.",
+        "description": "Whoever removes one gives its records another one in the same change, however many there are.\n`undoRecords` takes all of it back.",
+        "operationId": "changeOption",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeOption"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What this operation did, also when it is repeated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptionChanged"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for the Owner and Admins.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The list has no such option any more.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The list does not allow it, records have the option, or the operation ID already stands for something else.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a name of an option.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/records/read": {
       "post": {
         "tags": [
@@ -7397,6 +7507,13 @@
               }
             ]
           },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedOption"
+            },
+            "description": "The options of the team that it changed."
+          },
           "person": {
             "oneOf": [
               {
@@ -7461,6 +7578,75 @@
           "name": {
             "type": "string",
             "description": "1 to 100 characters. Spaces around it are left out."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeOption": {
+        "type": "object",
+        "description": "One change of a list: one of `add`, `edit` and `remove`.",
+        "required": [
+          "workspace",
+          "operation_id",
+          "list"
+        ],
+        "properties": {
+          "add": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OptionSays",
+                "description": "A new option. It needs a name. Without a colour it gets the next one, and without a place it\nstands at the end."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As in a save."
+          },
+          "edit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OptionSays",
+                "description": "What is left out stays as it is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which option to edit or remove. For a new one it can be left out, or a client chooses a random\nUUID."
+          },
+          "list": {
+            "type": "string",
+            "description": "Such as `stage`. A field with a choice says which list it has."
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "A random UUID. The same request with the same one is done once."
+          },
+          "remove": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RemoveOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
           }
         },
         "additionalProperties": false
@@ -7565,6 +7751,49 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "ChangedOption": {
+        "type": "object",
+        "description": "What a change did to an option, with what it was called then.",
+        "required": [
+          "list",
+          "id",
+          "name",
+          "what",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacedField"
+            },
+            "description": "`name`, `colour`, `place`, `removed` and the numbers of its list, as far as they changed. A\nplace says only whether it moved."
+          },
+          "id": {
+            "type": "string"
+          },
+          "list": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "to": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OtherOption",
+                "description": "Where its records went, or came back from."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "what": {
+            "$ref": "#/components/schemas/OptionDid"
           }
         }
       },
@@ -8664,6 +8893,134 @@
           },
           {
             "type": "object",
+            "description": "The list has no such option, or the team removed it.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "option_unknown"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Another option of the list has this name.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "option_name_taken"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The list has as many options as it can have.",
+            "required": [
+              "most",
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "option_limit"
+                ]
+              },
+              "most": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "It is the last one, and the list cannot be without.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "last_option"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Snowblocks knows this option by what it means, so only its name changes, or nothing stands\nthere.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "option_fixed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Records have it, and nobody said which one they get.",
+            "required": [
+              "records",
+              "trashed",
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "option_used"
+                ]
+              },
+              "records": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The one to offer first."
+              },
+              "trashed": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Those of them that are in the trash."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "What a run or a change did to options is only taken back by whoever may change them.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "options_for_admins"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "No change and no run of this workspace has this ID.",
             "required": [
               "error"
@@ -9347,6 +9704,17 @@
           "name": {
             "type": "string"
           },
+          "numbers": {
+            "type": "object",
+            "description": "The numbers that only the options of its list have, such as `chance`.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "removed": {
             "type": "boolean",
             "description": "Whether the team removed it. Then nobody is offered it, and what has it already still says it."
@@ -9964,6 +10332,29 @@
               }
             ],
             "description": "A change of several records, or of none, in the history of a run or of everything."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChangeMade",
+                "description": "A change of options of the team that changed no record."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "entry"
+                ],
+                "properties": {
+                  "entry": {
+                    "type": "string",
+                    "enum": [
+                      "options"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A change of options of the team that changed no record."
           }
         ],
         "description": "One thing that happened. A client leaves out those that it does not know."
@@ -10640,6 +11031,115 @@
         },
         "additionalProperties": false
       },
+      "OptionChanged": {
+        "type": "object",
+        "description": "What a change of an option did, also when it is repeated.",
+        "required": [
+          "records"
+        ],
+        "properties": {
+          "mark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Names this revision in this history. Give it to `undoRecords` to take the change back."
+          },
+          "option": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangedOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many records got another option, also in the trash."
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "None if it already was like this, so nothing changed."
+          }
+        }
+      },
+      "OptionDid": {
+        "type": "string",
+        "enum": [
+          "added",
+          "edited",
+          "removed",
+          "restored"
+        ]
+      },
+      "OptionName": {
+        "type": "object",
+        "description": "An option that an undo left as it is.",
+        "required": [
+          "list",
+          "name"
+        ],
+        "properties": {
+          "list": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "As it is called now."
+          }
+        }
+      },
+      "OptionSays": {
+        "type": "object",
+        "properties": {
+          "colour": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Up to 60 characters. No other one in the list is called the same."
+          },
+          "numbers": {
+            "type": "object",
+            "description": "What only the options of this list have, such as `chance`. Null empties one.",
+            "additionalProperties": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "place": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CardPlace",
+                "description": "Beside which other one it stands. Below means after it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "OtherCurrency": {
         "type": "object",
         "description": "Another currency of the workspace.",
@@ -10674,6 +11174,21 @@
           "typed": {
             "type": "boolean",
             "description": "Whether somebody typed it. Otherwise it is the rate of the day."
+          }
+        }
+      },
+      "OtherOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -10773,7 +11288,7 @@
             "items": {
               "$ref": "#/components/schemas/PipelineStage"
             },
-            "description": "In their order. One that the team removed is there only while deals are in it."
+            "description": "In their order."
           },
           "worth": {
             "$ref": "#/components/schemas/BTreeMap",
@@ -11633,6 +12148,10 @@
             "type": "string",
             "description": "Names this revision in this history."
           },
+          "options": {
+            "type": "boolean",
+            "description": "Whether an option changed that records can say. Ask again what the fields are, and read lists\nagain that are sorted by one or say what is expected."
+          },
           "revision": {
             "type": "integer",
             "format": "int64"
@@ -11746,6 +12265,7 @@
         "type": "string",
         "enum": [
           "invalid",
+          "removed",
           "too_many",
           "changed",
           "taken",
@@ -11940,6 +12460,19 @@
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoveOption": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The option that its records get. Needed if any record has it, also in the trash."
           }
         },
         "additionalProperties": false
@@ -12731,10 +13264,22 @@
             "type": "string"
           },
           "kind": {
-            "type": "string"
+            "type": "string",
+            "description": "Such as `contact`, or `option` for an option of the team."
           },
           "now": {
             "description": "What is there now."
+          },
+          "option": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OptionName",
+                "description": "Which option it is."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "want": {
             "description": "What the undo wanted there. None if it wanted nothing there."
@@ -12759,7 +13304,8 @@
           "trashed",
           "erased",
           "linked",
-          "holds"
+          "holds",
+          "last"
         ]
       },
       "TakenValue": {
@@ -12928,6 +13474,13 @@
           "mark": {
             "type": "string",
             "description": "Names this revision in this history."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedOption"
+            },
+            "description": "What it did to options of the team."
           },
           "people": {
             "type": "array",

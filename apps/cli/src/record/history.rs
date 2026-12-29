@@ -28,7 +28,13 @@ pub(super) fn history(answer: &Value, here: &Here) -> Text {
                 format!("{did}, version {}", one["version"])
             }
             "save" => saved(one),
+            "options" => String::new(),
             _ => continue,
+        };
+        // What it did to a stage says more than how many records went with that.
+        let what = match did_to_options(one) {
+            did if did.is_empty() => what,
+            did => did,
         };
         let agent = one["agent"].as_str();
         let agent = agent.map_or_default(|agent| format!(" with {agent}"));
@@ -97,6 +103,12 @@ fn in_all(run: &Value) -> Option<Row> {
     Some(Row::new("In all", &says))
 }
 
+/// What a change or an undo did to stages and reasons.
+fn did_to_options(one: &Value) -> String {
+    let all = one["options"].as_array().into_iter().flatten().map(text);
+    all.collect::<Vec<_>>().join(", ")
+}
+
 /// A change with all of its records.
 fn saved(one: &Value) -> String {
     let first = records(one);
@@ -117,6 +129,10 @@ pub(super) fn undone(answer: &Value, here: &Here) -> Text {
         "Took back {}",
         count(&answer["changes"], "change")
     ));
+    if let did @ 1.. = answer["options"].as_array().map_or(0, Vec::len) {
+        let what = if did == 1 { "It" } else { "They" };
+        done = done.line(&format!("{what} {}", did_to_options(answer)));
+    }
     if !stayed.is_empty() {
         let rows: Vec<_> = stayed.iter().map(|one| stays(answer, one)).collect();
         done = done.line("This stays as it is:").rows(&rows);
@@ -131,6 +147,14 @@ pub(super) fn undone(answer: &Value, here: &Here) -> Text {
 
 /// What an undo left as it is, and why.
 fn stays(answer: &Value, one: &Value) -> Row {
+    // An option says why itself.
+    if one["because"] != "holds"
+        && let Some(why) = one["why"].as_str()
+    {
+        let label = one["label"].as_str().map(|label| format!(", {label}"));
+        let label = label.unwrap_or_default();
+        return Row::new(&format!("{}{label}", text(&one["name"])), why);
+    }
     let reads = reads(answer, text(&one["field"]));
     let or_nothing = |value: &Value| or_nothing(value, reads);
     let want = or_nothing(&one["want"]);

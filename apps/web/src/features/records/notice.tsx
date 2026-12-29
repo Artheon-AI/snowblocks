@@ -71,6 +71,8 @@ export function reasonFor(
       return "This has as many as it can have. Remove one first.";
     case "missing":
       return "This is not there any more.";
+    case "removed":
+      return `This ${label === "Lost because" ? "reason" : label.toLowerCase()} was removed. Choose another one.`;
     case "nowhere":
       return `A ${label.toLowerCase()} needs a ${needs}.`;
     case "trashed":

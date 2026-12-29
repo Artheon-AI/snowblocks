@@ -65,7 +65,7 @@ pub(crate) struct RemoveOption {
 }
 
 /// What a change of an option did, also when it is repeated.
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Default, Serialize, ToSchema)]
 pub(crate) struct OptionChanged {
     /// None if it already was like this, so nothing changed.
     pub(super) revision: Option<i64>,
@@ -418,7 +418,7 @@ mod tests {
     fn a_change_says_only_what_is_different() {
         let before = placed(1, "One", None);
         let mut after = before.clone();
-        assert!(difference(&before, &after).is_empty());
+        assert_eq!(difference(&before, &after).len(), 0);
         after.say(NAME, Some(&"Other".into()));
         after.say(REMOVED, Some(&true.into()));
         after.say("size", Some(&7.into()));
@@ -428,6 +428,6 @@ mod tests {
         for one in &all {
             after.say(&one.field, one.before.as_ref());
         }
-        assert!(difference(&before, &after).is_empty());
+        assert_eq!(difference(&before, &after).len(), 0);
     }
 }

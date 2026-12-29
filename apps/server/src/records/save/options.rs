@@ -5,12 +5,15 @@
 //! A save that sets an option and one that changes one wait for each other, before any record is
 //! locked. So no record gets an option that is gone, and whoever comes second hears that it was
 //! removed.
-use std::collections::{BTreeMap, HashMap};
+mod back;
+
+use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 use sqlx::types::Json;
 use uuid::Uuid;
 
+pub(super) use self::back::{Returned, changed_by, give_back, now};
 use super::arrange::arrange;
 use super::decide::fit;
 use super::enter::By;
@@ -19,13 +22,13 @@ use super::read::{new_id, read};
 use super::request::EditField;
 use super::store::store;
 use super::undo::Back;
-use super::{Actor, Asked, Beside, Done, Found, Given, Stays, Yields, record};
+use super::{Actor, Asked, Beside, Done, Found, Given, Yields, record};
 use crate::platform::{Database, Failure, Role, Write, digest, id, valid_operation};
 use crate::records::field::{Choice, Description, Part, Type, find as described};
 use crate::records::kind::{Kind, Kinds};
 use crate::records::options::{
-    ChangeOption, ChangedOption, List, NAME, OptionChanged, OptionDid, OptionSays, OtherOption,
-    PLACE, Placed, REMOVED, difference, granted, is_taken, others, stands,
+    ChangeOption, ChangedOption, List, OptionChanged, OptionDid, OptionSays, OtherOption, Placed,
+    difference, granted, others, stands,
 };
 use crate::records::shape::Shape;
 
@@ -172,12 +175,7 @@ pub(crate) async fn change(
             let after = wanted(&mut write, list, &all, Some(before), id, says).await?;
             let told = told(list, OptionDid::Edited, before, &after, None);
             if told.fields.is_empty() {
-                return Ok(OptionChanged {
-                    revision: None,
-                    mark: None,
-                    option: None,
-                    records: 0,
-                });
+                return Ok(OptionChanged::default());
             }
             put(&mut write, actor.workspace, list, before, &after).await?;
             (told, None)
@@ -186,33 +184,25 @@ pub(crate) async fn change(
             let before = offered(&all, id)?;
             let (rest, at) = others(&all, Some(id));
             list.may_go(&rest, &before.option)?;
-            let to = match to {
-                Some(to) => {
-                    let to = &offered(&all, to)?.option;
-                    if !list.takes(to) {
-                        return Err(Failure::OptionFixed);
-                    }
-                    Some(to)
-                }
-                None => None,
-            };
+            let to = to.map(|to| offered(&all, to)).transpose()?;
+            let to = to.map(|to| &to.option);
+            if to.is_some_and(|to| !list.takes(to)) {
+                return Err(Failure::OptionFixed);
+            }
             let mut after = before.clone();
             after.option.removed = true;
             put(&mut write, actor.workspace, list, before, &after).await?;
-            let done = match to {
-                Some(to) => {
-                    // The time counts from here, because many records can have it.
-                    write.extend().await?;
-                    Some(replace(&mut write, kinds, &actor, list, id, to.id).await?)
+            let done = if let Some(to) = to {
+                // The time counts from here, because many records can have it.
+                write.extend().await?;
+                Some(replace(&mut write, kinds, &actor, list, id, to.id).await?)
+            } else {
+                let instead = list.instead(&rest, at.unwrap_or_default());
+                let used = used(&mut write, kinds, actor.workspace, list, id, instead).await?;
+                if let Some(used) = used {
+                    return Err(used);
                 }
-                None => {
-                    let instead = list.instead(&rest, at.unwrap_or_default());
-                    let used = used(&mut write, kinds, actor.workspace, list, id, instead).await?;
-                    if let Some(used) = used {
-                        return Err(used);
-                    }
-                    None
-                }
+                None
             };
             (
                 told(list, OptionDid::Removed, before, &after, to.map(Into::into)),
@@ -527,162 +517,4 @@ async fn replace(
     store(write, actor.workspace, kinds, &found, &done).await?;
     arrange(write, actor.workspace, &asked, &done).await?;
     Ok(done)
-}
-
-/// What an undo does to the options of a change.
-#[derive(Default)]
-pub(super) struct Returned {
-    pub(super) options: Vec<ChangedOption>,
-    /// What stays as it is: the option, the field or nothing for all of it, what the undo wanted, and
-    /// why.
-    pub(super) kept: Vec<(Uuid, String, Option<Value>, Stays)>,
-    /// The fields that this undo could put back.
-    pub(super) fits: Vec<(Uuid, String)>,
-    /// The records that say an option which goes again.
-    pub(super) moves: Vec<Back>,
-}
-
-impl Returned {
-    pub(super) fn remembered(&self) -> Result<Option<Value>, Failure> {
-        let any = !self.options.is_empty();
-        any.then(|| remembered(&self.options)).transpose()
-    }
-}
-
-/// The options that a change was about.
-pub(super) async fn changed_by(
-    write: &mut Write,
-    workspace: Uuid,
-    revision: i64,
-) -> Result<Vec<ChangedOption>, Failure> {
-    let options = sqlx::query_scalar!(
-        r#"SELECT options AS "options: Json<Vec<ChangedOption>>" FROM record_changes
-        WHERE workspace_id = $1 AND revision = $2"#,
-        workspace,
-        revision,
-    )
-    .fetch_one(write.db())
-    .await?;
-    Ok(options.map_or_default(|Json(all)| all))
-}
-
-/// Put back what a change did to options, field by field like a record. The options are held alone.
-pub(super) async fn give_back(
-    write: &mut Write,
-    kinds: Kinds,
-    workspace: Uuid,
-    changed: &[ChangedOption],
-) -> Result<Returned, Failure> {
-    let mut returned = Returned::default();
-    for was in changed {
-        let Some(list) = list_of(kinds, &was.list) else {
-            continue;
-        };
-        let all = options(write, workspace, list.name()).await?;
-        let Some(before) = all.iter().find(|one| one.option.id == was.id) else {
-            continue;
-        };
-        let (rest, _) = others(&all, Some(was.id));
-        let goes = |one: &&super::Replaced| one.field == REMOVED && one.before.is_some();
-        if was.fields.iter().any(|one| goes(&one)) && !before.option.removed {
-            let to = was.to.as_ref().and_then(|to| offered(&all, to.id).ok());
-            match away(write, kinds, workspace, list, (&rest, &before.option), to).await? {
-                Ok(moves) => returned.moves.extend(moves),
-                Err(because) => {
-                    returned.kept.push((was.id, String::new(), None, because));
-                    continue;
-                }
-            }
-        }
-        let mut after = before.clone();
-        for one in &was.fields {
-            let now = before.said(&one.field);
-            let name = one.before.as_ref().and_then(Value::as_str);
-            let is_taken = || one.field == NAME && name.is_some_and(|name| is_taken(&rest, name));
-            let because = if now == one.before {
-                None
-            } else if now != one.after {
-                Some(Stays::Changed)
-            } else if is_taken() {
-                Some(Stays::Taken)
-            } else {
-                after.say(&one.field, one.before.as_ref());
-                None
-            };
-            let field = one.field.clone();
-            match because {
-                Some(because) => returned
-                    .kept
-                    .push((was.id, field, one.before.clone(), because)),
-                None => returned.fits.push((was.id, field)),
-            }
-        }
-        let is_back = before.option.removed && !after.option.removed;
-        // Somebody may have put another one there since.
-        let same = |one: &Placed| one.option.id != was.id && one.place == after.place;
-        if (is_back || before.place != after.place)
-            && let Some(at) = all.iter().position(same)
-        {
-            let next = all[at + 1..].iter().find(|one| one.option.id != was.id);
-            let place = between(write, Some(&all[at]), next).await?;
-            after.say(PLACE, Some(&place.into()));
-        }
-        let what = match (before.option.removed, after.option.removed) {
-            (true, false) => OptionDid::Restored,
-            (false, true) => OptionDid::Removed,
-            _ => OptionDid::Edited,
-        };
-        let told = told(list, what, before, &after, was.to.clone());
-        if !told.fields.is_empty() {
-            put(write, workspace, list, before, &after).await?;
-            returned.options.push(told);
-        }
-    }
-    Ok(returned)
-}
-
-/// What an option that goes again takes with it, or why it stays: it is the last one, or records have
-/// it since and nobody said which one they get.
-async fn away(
-    write: &mut Write,
-    kinds: Kinds,
-    workspace: Uuid,
-    list: &dyn List,
-    (rest, option): (&[&Choice], &Choice),
-    to: Option<&Placed>,
-) -> Result<Result<Vec<Back>, Stays>, Failure> {
-    if list.may_go(rest, option).is_err() {
-        return Ok(Err(Stays::Last));
-    }
-    if let Some(to) = to {
-        let both = (option.id, to.option.id);
-        return Ok(Ok(moves(write, kinds, workspace, list.name(), both).await?));
-    }
-    let all = having(write, kinds, workspace, list.name(), option.id).await?;
-    Ok(if all.is_empty() {
-        Ok(Vec::new())
-    } else {
-        Err(Stays::Linked)
-    })
-}
-
-/// How these options are now, by their IDs, each with its list.
-pub(super) async fn now(
-    write: &mut Write,
-    kinds: Kinds,
-    workspace: Uuid,
-    ids: &[Uuid],
-) -> Result<HashMap<Uuid, (&'static str, Placed)>, Failure> {
-    let mut found = HashMap::new();
-    if ids.is_empty() {
-        return Ok(found);
-    }
-    for list in kinds.iter().flat_map(|kind| kind.lists()) {
-        for one in options(write, workspace, list.name()).await? {
-            if ids.contains(&one.option.id) {
-                found.insert(one.option.id, (list.name(), one));
-            }
-        }
-    }
-    Ok(found)
 }

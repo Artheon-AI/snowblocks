@@ -156,7 +156,8 @@ export function requestsOf(
     async undo(operation_id, id) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/undo", {
-          ...options(15_000),
+          // As for `erase`: it can bring a stage back with all of its deals.
+          ...options(65_000),
           body: { workspace, operation_id, id },
         });
         if (answer.data) return answer.data;

@@ -63,7 +63,7 @@ pub const GROUP: Group = Group {
 };
 
 const KIND: Argument =
-    Argument::new("kind", "KIND", Kind::Choice(KINDS), "Which records").needed(Need::Required);
+    Argument::new("kind", "KIND", Kind::Choice(KINDS), "").needed(Need::Required);
 pub(crate) const ANY: Argument = Argument::new(
     "any",
     "CONDITION",
@@ -94,11 +94,7 @@ pub const LIST: Action = Action {
         ANY,
         Argument::text("sort", "FIELD", "Such as status, created_at desc"),
         Argument::flag("trash", "The trash instead"),
-        Argument::text(
-            "cursor",
-            "CURSOR",
-            "From the last answer, with the same question",
-        ),
+        CURSOR,
     ],
     in_workspace: true,
     operations: &["listRecords"],
@@ -141,7 +137,7 @@ pub const ADD: Action = Action {
             "records",
             "FIELD=VALUE",
             Kind::Records(&[]),
-            "Each with its fields, such as name and emails",
+            "Such as name and emails",
         )
         .needed(Need::Required),
     ],
@@ -193,8 +189,8 @@ pub const EDIT: Action = Action {
 
 pub const REMOVE: Action = Action {
     name: "remove",
-    about: "Moves up to 500 records to the trash.",
-    more: "They stay there for 30 days.",
+    about: "Moves up to 500 records to the trash for 30 days.",
+    more: "",
     arguments: &[Argument::new("records", "ID", Kind::Texts, "Their IDs").needed(Need::Required)],
     in_workspace: true,
     operations: &["saveRecords"],
@@ -278,7 +274,7 @@ pub const HISTORY: Action = Action {
 
 pub const FIELDS: Action = Action {
     name: "fields",
-    about: "Lists the fields of one kind, also those that your team added.",
+    about: "Lists the fields of one kind, with those of your team.",
     more: "",
     arguments: &[KIND],
     in_workspace: true,

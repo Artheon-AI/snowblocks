@@ -352,6 +352,21 @@ it("adds a company that nobody has, once the server said that nobody has it", as
   expect(p.records.needing()).toEqual([]);
 });
 
+it("keeps the space of a name that somebody types before the search has the keyboard", async () => {
+  const p = await open({ companies: [], columns: ["main_company"] });
+  await change("company").click();
+  await expect.element(page.getByRole("option", { name: "Berg" })).toBeVisible();
+  // The button of the list, which has the keyboard until its search is there.
+  const button = document.querySelector("dd [aria-expanded=true]")!;
+  for (const key of "Quay North") {
+    button.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    await Promise.resolve();
+  }
+  const offered = page.getByRole("option", { name: "New company “Quay North”" });
+  await expect.element(offered).toBeVisible();
+  expect(p.sent).toEqual([]);
+});
+
 it("offers no second company with a name that is there", async () => {
   const p = await open({
     ...{ companies: [{ id: "berg" }], main_company: "berg", columns: ["main_company"] },

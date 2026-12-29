@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::{Map, Value, json};
 
 use super::names::{Names, all, is_nothing, split};
+use super::save::save;
 use super::{find, nowhere, read};
 use crate::outcome::{Outcome, Problem};
 use crate::text;
@@ -12,11 +13,9 @@ use crate::work::{Place, Work};
 
 /// The most in one save, and in one question about some records.
 const MOST: usize = 500;
-const PART: usize = 100;
+pub(super) const PART: usize = 100;
 /// So many new records come back whole. Of more there is only what tells them apart.
 const WHOLE: usize = 20;
-/// So many of those that go are named before somebody confirms it.
-pub(super) const MOST_NAMED: usize = 5;
 
 /// Say which record a problem is about, where there are several.
 fn about(outcome: Outcome, at: usize, given: &[Value]) -> Outcome {
@@ -26,7 +25,7 @@ fn about(outcome: Outcome, at: usize, given: &[Value]) -> Outcome {
     outcome.with("at", at.into())
 }
 
-fn records<'a>(work: &Work<'a>) -> Result<&'a [Value], Problem> {
+pub(super) fn records<'a>(work: &Work<'a>) -> Result<&'a [Value], Problem> {
     let given = all(work.given("records"));
     if given.len() > MOST {
         let message = "These are too many records at once, so nothing was saved.";
@@ -250,67 +249,6 @@ async fn meant(work: &mut Work<'_>, place: &Place, given: &[Value]) -> Result<Ve
 fn twice() -> Problem {
     let next = "Name each record once, with at least one field.";
     Problem::new("usage", "The same record is there twice.", next)
-}
-
-/// The IDs that were given, each once.
-pub(super) fn given_ids<'a>(work: &Work<'a>) -> Result<Vec<&'a Value>, Problem> {
-    let mut seen = HashSet::new();
-    let ids = records(work)?.iter();
-    Ok(ids.filter(|id| seen.insert(text(id))).collect())
-}
-
-impl Names<'_> {
-    /// The kind and the name of each of these, which all have to be there.
-    pub(super) async fn read(
-        &mut self,
-        work: &mut Work<'_>,
-        ids: &[&Value],
-    ) -> Result<Vec<Value>, Outcome> {
-        for ids in ids.chunks(PART) {
-            self.learn(&read(work, self.place, ids, None).await?);
-        }
-        let mut named = Vec::new();
-        for id in ids {
-            let record = self.record_of(id).ok_or_else(|| {
-                let problem = nowhere(work);
-                if ids.len() < 2 {
-                    problem
-                } else {
-                    problem.with("id", (*id).clone())
-                }
-            })?;
-            named.push(
-                json!({ "kind": record["kind"], "id": record["id"], "name": record["name"] }),
-            );
-        }
-        Ok(named)
-    }
-}
-
-/// Move records to the trash, or back.
-pub(super) async fn moved(work: &mut Work<'_>, trash: bool) -> Result<Value, Outcome> {
-    let ids = given_ids(work)?;
-    let place = work.workspace().await?;
-    let mut names = Names::new(&place);
-    let these = names.read(work, &ids).await?;
-    let changes = these
-        .iter()
-        .map(|one| json!({ "kind": one["kind"], "id": one["id"], "trash": trash }));
-    let changes = changes.collect();
-    if let [one] = ids[..] {
-        work.looks(format!("record show {}", text(one)));
-    }
-    let saved = save(work, &place, &mut names, changes).await?;
-    let moved = all(&saved["records"]).iter().map(|one| {
-        let mut said = names.name_of(&one["id"]);
-        said["kind"] = one["kind"].clone();
-        if !all(&one["taken"]).is_empty() {
-            said["taken"] = one["taken"].clone();
-        }
-        said
-    });
-    let moved: Vec<_> = moved.collect();
-    Ok(json!({ "workspace": place.shown, "change": saved["mark"], "records": moved }))
 }
 
 /// Each record as it was when somebody decided to change it.
@@ -544,118 +482,4 @@ pub(super) fn replaced(names: &Names<'_>, kind: &str, replaced: &Value) -> Value
         json!({ "field": key, "before": before, "after": after })
     };
     all(replaced).iter().map(said).collect()
-}
-
-async fn save(
-    work: &mut Work<'_>,
-    place: &Place,
-    names: &mut Names<'_>,
-    records: Vec<Value>,
-) -> Result<Value, Outcome> {
-    let input = json!({ "workspace": place.context, "records": records });
-    save_with(work, place, names, "saveRecords", input).await
-}
-
-/// Run this operation, and say what is in the way if it is refused.
-pub(super) async fn save_with(
-    work: &mut Work<'_>,
-    place: &Place,
-    names: &mut Names<'_>,
-    operation: &str,
-    input: Value,
-) -> Result<Value, Outcome> {
-    match work.call(operation, input).await {
-        Ok(saved) => Ok(saved),
-        Err(Outcome::Refused {
-            reason,
-            status,
-            message,
-            next,
-            mut more,
-        }) => {
-            let problems = more.remove("problems").unwrap_or_default();
-            // Whoever changed it may have named somebody that nobody here knows by name.
-            let changed = all(&problems)
-                .iter()
-                .filter(|one| one["reason"] == "changed");
-            let changed: HashSet<_> = changed.map(|one| &one["id"]).collect();
-            let changed: Vec<_> = changed.into_iter().take(PART).collect();
-            if !changed.is_empty() {
-                names.learn(&read(work, place, &changed, None).await.unwrap_or_default());
-            }
-            let said = said_about(names, &problems[0]);
-            let said = said.map(|(message, next)| (message.to_owned(), work.said(next)));
-            let (message, next) = said.unwrap_or((message, next));
-            if !problems.is_null() {
-                more.insert("problems".to_owned(), with_names(names, &problems));
-            }
-            Err(Outcome::Refused {
-                reason,
-                status,
-                message,
-                next,
-                more,
-            })
-        }
-        Err(other) => Err(other),
-    }
-}
-
-/// The problems with names in place of the IDs.
-fn with_names(names: &Names<'_>, problems: &Value) -> Value {
-    let translated = |one: &Value| {
-        let mut said = one.clone();
-        for part in ["saw", "want", "saved"] {
-            said[part] = names.said(text(&one["kind"]), text(&one["field"]), &one[part]);
-        }
-        said
-    };
-    all(problems).iter().map(translated).collect()
-}
-
-/// Say what is in the way. The first problem says it best, and all of them are in the answer.
-fn said_about(names: &Names<'_>, problem: &Value) -> Option<(&'static str, &'static str)> {
-    let field = names.field(text(&problem["kind"]), text(&problem["field"]));
-    let is = field.map_or("", |field| text(&field["type"]));
-    Some(match (text(&problem["reason"]), is) {
-        ("changed", _) => (
-            "Someone changed this meanwhile, so nothing was saved.",
-            "The answer has both values. Look at the record again with {record show}, then decide.",
-        ),
-        ("taken", _) => (
-            "Another record has this already, so nothing was saved.",
-            "The answer names that record. Look at it with {record show}, because it may be the \
-             same one.",
-        ),
-        ("missing", "") => (
-            "This record is not there any more.",
-            "{record list} shows those that there are.",
-        ),
-        ("missing", _) => (
-            "Somebody that a field names is not in this workspace, so nothing was saved.",
-            "The answer says which field. Name somebody else there.",
-        ),
-        ("trashed", _) => (
-            "This record is in the trash, so nothing was saved.",
-            "Bring it back first with {record restore}.",
-        ),
-        ("not_trashed", _) => (
-            "Only what is in the trash can be erased, so nothing was erased.",
-            "Put it there first with {record remove}.",
-        ),
-        ("invalid", "domain") => (
-            "This domain cannot be saved, so nothing was saved.",
-            "One that many share, such as that of a mail service, stands for no company. Leave it \
-             out.",
-        ),
-        ("invalid", "") if problem["kind"] == "contact" && problem["field"] == "name" => (
-            "This contact cannot be saved, so nothing was saved.",
-            "It needs a name or an email address, and a name has up to 200 characters.",
-        ),
-        ("invalid", _) => (
-            "One of these values cannot be saved, so nothing was saved.",
-            "The answer says which. {record fields} says what each field takes.",
-        ),
-        _ => return None,
-    })
 }

@@ -1,14 +1,19 @@
-//! Takes changes back, brings records back from the trash and erases them for good.
+//! Takes changes back, moves records to the trash and back, and erases them for good.
 use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
-use super::changes::{MOST_NAMED, given_ids, moved, save_with};
+use super::changes::{PART, records};
 use super::names::{Names, all};
+use super::save::{save, save_with};
+use super::{nowhere, read};
 use crate::client::Risk;
-use crate::outcome::Outcome;
+use crate::outcome::{Outcome, Problem};
 use crate::text;
 use crate::work::Work;
+
+/// So many of those that go are named before somebody confirms it.
+const MOST_NAMED: usize = 5;
 
 pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
@@ -66,6 +71,32 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     }))
 }
 
+/// Move records to the trash, or back.
+pub(super) async fn moved(work: &mut Work<'_>, trash: bool) -> Result<Value, Outcome> {
+    let ids = given_ids(work)?;
+    let place = work.workspace().await?;
+    let mut names = Names::new(&place);
+    let these = names.read(work, &ids).await?;
+    let changes = these
+        .iter()
+        .map(|one| json!({ "kind": one["kind"], "id": one["id"], "trash": trash }));
+    let changes = changes.collect();
+    if let [one] = ids[..] {
+        work.looks(format!("record show {}", text(one)));
+    }
+    let saved = save(work, &place, &mut names, changes).await?;
+    let moved = all(&saved["records"]).iter().map(|one| {
+        let mut said = names.name_of(&one["id"]);
+        said["kind"] = one["kind"].clone();
+        if !all(&one["taken"]).is_empty() {
+            said["taken"] = one["taken"].clone();
+        }
+        said
+    });
+    let moved: Vec<_> = moved.collect();
+    Ok(json!({ "workspace": place.shown, "change": saved["mark"], "records": moved }))
+}
+
 pub(super) async fn restore(work: &mut Work<'_>) -> Result<Value, Outcome> {
     moved(work, false).await
 }
@@ -111,4 +142,35 @@ pub(super) async fn erase(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let input = json!({ "workspace": place.context, "ids": ids });
     save_with(work, &place, &mut names, "eraseRecords", input).await?;
     Ok(json!({ "workspace": place.shown, "records": these }))
+}
+
+/// The IDs that were given, each once.
+fn given_ids<'a>(work: &Work<'a>) -> Result<Vec<&'a Value>, Problem> {
+    let mut seen = HashSet::new();
+    let ids = records(work)?.iter();
+    Ok(ids.filter(|id| seen.insert(text(id))).collect())
+}
+
+impl Names<'_> {
+    /// The kind and the name of each of these, which all have to be there.
+    async fn read(&mut self, work: &mut Work<'_>, ids: &[&Value]) -> Result<Vec<Value>, Outcome> {
+        for ids in ids.chunks(PART) {
+            self.learn(&read(work, self.place, ids, None).await?);
+        }
+        let mut named = Vec::new();
+        for id in ids {
+            let record = self.record_of(id).ok_or_else(|| {
+                let problem = nowhere(work);
+                if ids.len() < 2 {
+                    problem
+                } else {
+                    problem.with("id", (*id).clone())
+                }
+            })?;
+            named.push(
+                json!({ "kind": record["kind"], "id": record["id"], "name": record["name"] }),
+            );
+        }
+        Ok(named)
+    }
 }

@@ -217,7 +217,7 @@ just snowblocks option edit stage Trial --name Pilot -w Tidewell --as nora
 just snowblocks record undo "$RENAME" -w Tidewell --as nora
 ```
 
-Without `--to` the removal says that 6 deals are in Meeting, and offers New. The history says "removed the stage Meeting and moved its 6 deals to Trial". Félix is an Editor, so that undo is refused. The one of Nora brings Meeting back with 5 deals and names the one that Félix moved on. The last undo leaves the name Pilot. A page of one of these deals that somebody has open shows each of these names and colours without a reload.
+Without `--to` the removal says that 6 deals are in Meeting, and offers New. The history says "removed the stage Meeting and moved its 6 deals to Trial". Félix is an Editor, so that undo is refused. The one of Nora brings Meeting back with 5 deals and names the one that Félix moved on. The last undo leaves the name Pilot. The table of the deals and the page of one of them, open on another screen, show each of these names and colours without a reload.
 
 - **Refused, each with what to do:** the last open stage and the last reason, a 21st open stage, a name of more than 60 characters, a second stage of one name, a chance above 100, a colour that is not there, and any change of Won and Lost but their name.
 - **Won under another name** is called that in every answer, and still wins a deal.

@@ -592,13 +592,9 @@ fn fields(answer: &Value, here: &Here) -> Text {
             let options = options.map(|option| {
                 let name = text(option);
                 let numbers = &one["numbers"][name];
-                let chance = numbers["chance"].as_i64().map(|one| format!("{one}%"));
-                let days = numbers["most_days"].as_i64();
-                let days = days.map(|days| format!("{days} days"));
-                let says: Vec<_> = chance.into_iter().chain(days).collect();
-                match &says[..] {
-                    [] => name.to_owned(),
-                    says => format!("{name} ({})", says.join(", ")),
+                match &*numbers_of(numbers) {
+                    "" => name.to_owned(),
+                    says => format!("{name} ({says})"),
                 }
             });
             let options = options.collect::<Vec<_>>().join(", ");
@@ -668,6 +664,17 @@ pub(crate) fn problems(all: &[Value], answer: &Value) -> Vec<Row> {
         Some(Row::new(&label, &says))
     };
     all.iter().filter_map(row).collect()
+}
+
+/// The numbers of a stage, such as "30%, 14 days". Nothing for an option that has none.
+pub(crate) fn numbers_of(one: &Value) -> String {
+    let chance = one["chance"].as_i64().map(|chance| format!("{chance}%"));
+    let days = one["most_days"].as_i64().map(|days| match days {
+        1 => "1 day".to_owned(),
+        _ => format!("{days} days"),
+    });
+    let says: Vec<_> = chance.into_iter().chain(days).collect();
+    says.join(", ")
 }
 
 #[cfg(test)]

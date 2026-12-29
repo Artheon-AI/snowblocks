@@ -85,13 +85,14 @@ test("up from a file inside a block is still inside it, and once more is not", (
   expect(says("mod.rs", "use super::leads;")).toHaveLength(1);
 });
 
-const kind = (name: string) =>
-  `impl Kind for A {\n    fn name(&self) -> &'static str {\n        "${name}"\n    }\n}`;
+const kind = (name: string, table: string) =>
+  `impl Kind for A {\n    fn name(&self) -> &'static str {\n        "${name}"\n    }\n\n` +
+  `    fn table(&self) -> Table {\n        Table {\n            name: "${table}",\n        }\n    }\n}`;
 /** What the rule says to the records, beside a kind of the CRM and one of a second block. */
 const inRecords = (text: string, file = "apps/server/src/records/save/steps.rs") =>
   recordProblems([
-    { file: `${server}/crm/companies.rs`, text: kind("company") },
-    { file: `${server}/booking/slots/meetings.rs`, text: kind("meeting") },
+    { file: `${server}/crm/companies.rs`, text: kind("company", "companies") },
+    { file: `${server}/booking/slots/mod.rs`, text: kind("meeting", "meetings") },
     { file: `${server}/booking/http.rs`, text: "" },
     { file, text },
   ]);
@@ -105,6 +106,7 @@ test.each([
   ["use crate::{\n    booking,\n};", "booking"],
   ["use super::super::super::crm::KINDS;", "crm"],
   ['"SELECT FROM crm_settings"', "crm_settings"],
+  ['"SELECT FROM booking_types"', "booking_types"],
 ])("the records may not write %j", (text, name) => {
   expect(inRecords(`\n${text}`)).toEqual([expect.stringContaining(`steps.rs:`)]);
   expect(inRecords(text)[0]).toContain(` says ${name}. `);
@@ -115,22 +117,26 @@ test.each([
 });
 
 test("the records may speak of kinds in a comment, and use words of their own", () => {
-  const text = "// Such as companies.\n/* A meeting */ use http::StatusCode;\nfn accompany() {}";
-  expect(inRecords(text)).toEqual([]);
+  for (const text of [
+    "// Such as companies.\n/* A meeting */ use http::StatusCode;\nfn accompany() {}",
+    // Their own modules, whatever a block and a file of it are called.
+    "mod booking;\nuse super::booking::Asked;\nuse super::super::slots;",
+  ])
+    expect(inRecords(text), text).toEqual([]);
 });
 
 test("a kind that the check cannot find is a problem", () => {
   const records = { file: "apps/server/src/records.rs", text: "" };
   expect(recordProblems([records])).toEqual([expect.stringMatching(/No kind of record/)]);
-  const text =
-    "impl Kind for Deals {\n    fn name(&self) -> &'static str {\n        NAME\n    }\n}";
-  expect(
-    recordProblems([
-      records,
-      { file: `${server}/crm/companies.rs`, text: kind("company") },
-      { file: `${server}/crm/deals.rs`, text },
-    ]),
-  ).toEqual([expect.stringMatching(/crm\/deals\.rs .* name/)]);
+  const whole = kind("deal", "deals");
+  for (const text of [whole.replace('"deal"', "NAME"), whole.replace('"deals"', "TABLE")])
+    expect(
+      recordProblems([
+        records,
+        { file: `${server}/crm/companies.rs`, text: kind("company", "companies") },
+        { file: `${server}/crm/deals.rs`, text },
+      ]),
+    ).toEqual([expect.stringMatching(/crm\/deals\.rs .* name/)]);
 });
 
 const lines = (count: number, line = "a();") => `${line}\n`.repeat(count);
@@ -138,17 +144,24 @@ const lines = (count: number, line = "a();") => `${line}\n`.repeat(count);
 const long = (text: string, file = "apps/server/src/a.rs") => tooLong(sizeOf({ file, text }), {});
 
 test("Rust may have 600 lines, and 1,000 with the tests at its end", () => {
-  const atEnd = (count: number, gate = "#[cfg(test)]") =>
-    `${gate}\n#[expect(clippy::all)]\nmod tests {\n${lines(count)}}\n`;
+  const atEnd = (count: number, gate = "#[cfg(test)]", mod = "mod") =>
+    `${gate}\n#[expect(clippy::all)]\n${mod} tests {\n${lines(count)}}\n`;
   expect(long(lines(600))).toBeUndefined();
   expect(long(lines(601))).toMatch(/a\.rs has 601 lines of code and may have 600/);
-  for (const gate of ["#[cfg(test)]", '#[cfg(all(test, target_os = "macos"))]'])
-    expect(long(lines(600) + atEnd(300, gate))).toBeUndefined();
+  for (const gate of [
+    "#[cfg(test)]",
+    '#[cfg(all(test, target_os = "macos"))]',
+    "#[cfg(all(unix, test))]",
+  ])
+    expect(long(lines(600) + atEnd(300, gate)), gate).toBeUndefined();
+  for (const mod of ["pub mod", "pub(crate) mod"])
+    expect(long(lines(600) + atEnd(300, undefined, mod)), mod).toBeUndefined();
   expect(long(lines(601) + atEnd(3))).toMatch(/has 601 lines .* 600 without the tests at its end/);
   expect(long(lines(500) + atEnd(600))).toMatch(/has 1104 lines .* may have 1000/);
   // What stands behind them is no test, and neither is a module with another gate.
   expect(long(lines(600) + atEnd(100) + "fn a() {}\n")).toMatch(/may have 600/);
-  expect(long(lines(600) + atEnd(100, "#[cfg(unix)]"))).toMatch(/may have 600/);
+  for (const gate of ["#[cfg(unix)]", "#[cfg(not(test))]", "#[cfg(any(test, unix))]"])
+    expect(long(lines(600) + atEnd(100, gate)), gate).toMatch(/may have 600/);
   expect(long(lines(600) + atEnd(100) + atEnd(100))).toBeUndefined();
   for (const file of ["apps/server/src/database_tests/undo.rs", "apps/cli/tests/levels.rs"]) {
     expect(long(lines(1000), file)).toBeUndefined();

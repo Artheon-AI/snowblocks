@@ -1,9 +1,11 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { expect, test } from "vitest";
 
 import { linesOfCode, needless, tooLong } from "../../../scripts/file-length";
-import rules from "../../../scripts/lint-rules";
+import rules, { nativeBlocks } from "../../../scripts/lint-rules";
 
 const src = path.resolve(import.meta.dirname, "../src");
 /** What the rule says about this import in this file. */
@@ -86,15 +88,36 @@ test("an import is found in every form", () => {
   visit.ImportExpression({ type: "ImportExpression", source: template(wanted) });
   visit.ImportExpression({
     type: "ImportExpression",
-    source: template("@/features/native-blocks/", "/kinds"),
+    source: template("@/features/native-blocks/crm"),
   });
   expect(said).toHaveLength(7);
   for (const message of said) expect(message).toMatch(/Only the shell/);
   visit.ExportNamedDeclaration({ type: "ExportNamedDeclaration", source: null });
   visit.ImportExpression({ type: "ImportExpression", source: template("@/lib/api") });
   expect(said).toHaveLength(7);
-  visit.ImportExpression({ type: "ImportExpression", source: { type: "Identifier" } });
-  expect(said[7]).toMatch(/Write out/);
+  // What a value brings is not to be seen, wherever it stands.
+  for (const hidden of [
+    { type: "Identifier" },
+    template("", "/kinds"),
+    template("./", ""),
+    template("@/features/native-blocks/", "/kinds"),
+  ]) {
+    visit.ImportExpression({ type: "ImportExpression", source: hidden });
+    expect(said.pop()).toMatch(/Write out/);
+  }
+  expect(said).toHaveLength(7);
+});
+
+test("a place without a folder for a block is a problem", () => {
+  expect(nativeBlocks(path.join(src, "features/native-blocks"))).toContain("crm");
+  const place = mkdtempSync(path.join(tmpdir(), "native-blocks-"));
+  try {
+    writeFileSync(path.join(place, "index.ts"), "");
+    expect(() => nativeBlocks(place)).toThrow(/No native block was found/);
+  } finally {
+    rmSync(place, { recursive: true });
+  }
+  expect(() => nativeBlocks(place)).toThrow(/No native block was found/);
 });
 
 const lines = (count: number) => "a();\n".repeat(count);

@@ -1,5 +1,5 @@
 /** Lint rules of this repository. Each message names what to use instead. */
-import { existsSync } from "node:fs";
+import { globSync } from "node:fs";
 import path from "node:path";
 
 import { linesOfCode, tooLong } from "./file-length.ts";
@@ -19,8 +19,14 @@ const root = path.join(import.meta.dirname, "..");
 const src = path.join(root, "apps/web/src");
 /** Each folder in here is a block, so nobody has to name a new one. */
 const native = "native-blocks";
-if (!existsSync(path.join(src, "features", native)))
-  throw new Error(`There is no features/${native}, so nothing keeps the native blocks apart.`);
+/** The blocks in this place. A check that finds none would let everything through. */
+export function nativeBlocks(place: string) {
+  const all = globSync("*/", { cwd: place });
+  if (!all.length)
+    throw new Error(`No native block was found in ${place}, so nothing keeps them apart.`);
+  return all;
+}
+nativeBlocks(path.join(src, "features", native));
 const isNative = (feature: string | undefined) => !!feature?.startsWith(`${native}/`);
 /** The features that are a block, or hold those of others. */
 const isBlock = (feature: string | undefined) => feature === "blocks" || isNative(feature);
@@ -87,8 +93,9 @@ export default {
         const check = (node: Importing) => {
           const { source } = node;
           if (!source) return;
-          // A template begins with what it says before the first value in it.
-          const wanted = source.value ?? source.quasis?.[0]?.value.cooked;
+          // A template with a value in it has several parts.
+          const [text, ...more] = source.quasis ?? [];
+          const wanted = source.value ?? (more.length ? undefined : text?.value.cooked);
           const message =
             typeof wanted === "string"
               ? wrongWay(context.filename, wanted)

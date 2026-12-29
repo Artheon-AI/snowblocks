@@ -2,8 +2,6 @@
  * What the compiler does not see in the Rust code. Each rule takes files and gives problems, and
  * each problem says what to do instead. `check-rust.ts` runs them on the repository.
  */
-import path from "node:path";
-
 import { linesOfCode, type Size } from "./file-length.ts";
 
 export type Source = { file: string; text: string };
@@ -147,20 +145,20 @@ export function blockProblems(sources: Source[]) {
   });
 }
 
-/** The names of all kinds of records: what they say themselves, and their file, which is called like the table. */
+/** What all kinds of records say that they and their tables are called. */
 function kindsIn(sources: Source[]) {
   const names: string[] = [];
   const problems: string[] = [];
   for (const { file, text } of sources) {
     if (!placeOf(file)) continue;
     const { bare } = read(text);
-    const own = [
-      ...bare.matchAll(/\bfn\s+name\s*\(\s*&self\s*\)\s*->\s*&'static\s+str\s*\{\s*"(\w+)"\s*\}/g),
-    ];
-    if (own.length) names.push(...own.map(([, name]) => name!), path.basename(file, ".rs"));
-    if ([...bare.matchAll(/\bKind\s+for\s/g)].length > own.length)
+    const all = (pattern: RegExp) => [...bare.matchAll(pattern)].map(([, name]) => name!);
+    const own = all(/\bfn\s+name\s*\(\s*&self\s*\)\s*->\s*&'static\s+str\s*\{\s*"(\w+)"\s*\}/g);
+    const tables = all(/\bTable\s*\{[^}]*?\bname:\s*"(\w+)"/g);
+    names.push(...own, ...tables);
+    if (all(/\bKind\s+for\s/g).length > Math.min(own.length, tables.length))
       problems.push(
-        `${file} has a kind without its name in quotes in fn name(&self). Write it there, because this check looks for it in the records.`,
+        `${file} has a kind without its name in quotes in fn name(&self), or without that of its table in Table. Write it there, because this check looks for both in the records.`,
       );
   }
   if (!names.length && !problems.length)
@@ -174,7 +172,8 @@ export function recordProblems(sources: Source[]) {
   const records = sources.filter(({ file }) => /^apps\/server\/src\/records(\.rs$|\/)/.test(file));
   if (!records.length)
     problems.push("No file of the records was found in apps/server/src, so nothing was checked.");
-  const words = [...names, "native_blocks", ...[...blocks].map((block) => `${block}_settings`)];
+  // The name of a block alone can be an ordinary word, and before `_` it is that of a table.
+  const words = [...names, "native_blocks", ...[...blocks].map((block) => `${block}_\\w+`)];
   const named = new RegExp(`(?<![a-z0-9])(?:${words.join("|")})(?![a-z0-9])`, "gi");
   for (const { file, text } of records) {
     const { bare, tokens } = read(text);
@@ -184,9 +183,12 @@ export function recordProblems(sources: Source[]) {
     const apart = bare.replace(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g, " ");
     for (const { 0: name, index } of apart.matchAll(named))
       add(name.toLowerCase(), lineOf(apart, index));
+    const depth = file.replace(/^.*\/src\/|(\/mod)?\.rs$/g, "").split("/").length;
     for (const path of pathsIn(tokens)) {
       const { up, isCrate, rest } = start(path);
-      if ((up || isCrate) && blocks.has(rest[0]!)) add(rest[0]!, lineOf(text, path.at));
+      // Below the root it is a module of the records.
+      const isOutside = isCrate || up >= depth + path.inside.length;
+      if (isOutside && blocks.has(rest[0]!)) add(rest[0]!, lineOf(text, path.at));
     }
     for (const [name, line] of found)
       problems.push(
@@ -212,11 +214,12 @@ function testsAt(text: string) {
   }
   let found: number | undefined;
   for (let at = 0; at < tokens.length;) {
-    const isGate =
-      is(at, "#", "[", "cfg", "(", "test", ")") ||
-      is(at, "#", "[", "cfg", "(", "all", "(", "test", ",");
+    const gate = is(at, "#", "[", "cfg", "(") ? tokens.slice(at, behind(at + 1)) : [];
+    const says = (word: string) => gate.some(({ text }) => text === word);
+    const isGate = says("test") && !says("not") && !says("any");
     let next = at;
     while (isGate && is(next, "#", "[")) next = behind(next + 1);
+    if (is(next, "pub")) next = is(next + 1, "(") ? behind(next + 1) : next + 1;
     if (isGate && is(next, "mod") && is(next + 2, "{")) {
       found ??= tokens[at]!.at;
       at = behind(next + 2);

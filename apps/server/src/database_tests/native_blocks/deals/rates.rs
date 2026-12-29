@@ -639,8 +639,8 @@ async fn the_first_deal_that_closes_and_another_currency_wait_for_each_other() {
         let won = json!({ "company": { "id": berg }, "stage": sales.stages.id("Won"),
             "value": { "once": "100", "currency": "EUR" } });
         let won = saving(json!([{ "kind": "deal", "add": won }]));
-        let saves = office.post(&office.business.owner, "records/save", won);
-        let ((status, answer), _) = tokio::join!(saves, moves(office, "EUR", "KWD"));
+        let closes = office.post(&office.business.owner, "records/save", won);
+        let ((status, answer), _) = tokio::join!(closes, moves(office, "EUR", "KWD"));
         // The currency can be first. Then nobody has euros here any more.
         if status != StatusCode::OK {
             let problem = &answer["problems"][0];

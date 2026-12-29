@@ -8,7 +8,7 @@
 type Exceptions = Record<string, { lines: number; why: string }>;
 const exceptions: Exceptions = {
   "apps/web/test/converge.mts": {
-    lines: 1437,
+    lines: 1436,
     why: "The run is one function. The people, their pages, the events and the comparison at the end share the same state, and parts would only hand it back and forth.",
   },
 };

@@ -219,6 +219,8 @@ async fn a_list_can_be_asked_for_days_that_lie_ahead() {
     for (words, fits) in [
         ("renewal in the next 30 days", &called[1..4]),
         ("own.renewal in_next 1", &called[1..3]),
+        ("renewal more than 30 days away", &called[4..]),
+        ("own.renewal more_than_away 1", &called[3..]),
         ("renewal is tomorrow", &called[2..3]),
         ("renewal in the last 1 day", &called[..2]),
     ] {

@@ -6,6 +6,7 @@ import {
   CircleDot,
   Hash,
   Link2,
+  Check,
   Phone,
   Tag,
   Type,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { ListSearch, listSearch } from "@/components/ui/combobox";
 import { useLook } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import { isStatus } from "@/features/records/value";
@@ -44,6 +46,7 @@ export function FieldList({
   search = "Find a field",
   hide = [],
   only,
+  chosen,
   pick,
   pickText,
 }: {
@@ -53,6 +56,8 @@ export function FieldList({
   hide?: string[];
   /** Whether a list can be asked about this one. */
   only?: (name: string) => boolean;
+  /** The one that it is now. */
+  chosen?: string | undefined;
   pick: (name: string) => void;
   /** What they typed is no field, so it is looked for in the names. */
   pickText?: (text: string) => void;
@@ -84,21 +89,27 @@ export function FieldList({
         else if (next) pickText?.(typed);
       }}
     >
-      <Combobox.Input
-        autoFocus
-        aria-label={search}
-        placeholder={search}
-        maxLength={LONGEST}
-        className="mb-1 h-(--ctl-sm) shrink-0 rounded-md bg-(--wash) px-2 text-base outline-none placeholder:text-text-3 max-sm:h-11 sm:text-[length:inherit]"
-      />
+      <ListSearch>
+        <Combobox.Input
+          autoFocus
+          aria-label={search}
+          placeholder={search}
+          maxLength={LONGEST}
+          className={listSearch}
+        />
+      </ListSearch>
       <Combobox.Empty className="py-4 text-center text-text-2 empty:hidden">
         Nothing found
       </Combobox.Empty>
-      <Combobox.List className="max-h-80 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain data-empty:hidden">
+      {/* Half a row at the end says that there is more. */}
+      <Combobox.List className="max-h-[298px] min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:hidden">
         {({ name, label, is = { type: "text", longest: 200, lines: false } }: Entry) => (
           <Combobox.Item key={name} value={{ name, label }} className={row}>
             <FieldIcon is={is} />
             <span className="min-w-0 truncate">{label}</span>
+            {!!name && name === chosen && (
+              <Check aria-label="Chosen" className="ml-auto size-4 shrink-0" />
+            )}
           </Combobox.Item>
         )}
       </Combobox.List>

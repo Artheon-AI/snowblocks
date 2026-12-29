@@ -62,8 +62,12 @@ export function dayLabel(day: Day, now = today()) {
   if (ahead === 1) return "Tomorrow";
   if (ahead === -1) return "Yesterday";
   if (ahead > 1 && ahead < 7) return weekdays[new Date(timeOf(day)).getUTCDay()]!;
+  return shortDay(day, now);
+}
+/** The day itself, also when it is near: "20 Jan", or with its year when that is far away. */
+export function shortDay(day: Day, now = today()) {
   const text = `${String(Number(day.slice(8)))} ${monthName(day).slice(0, 3)}`;
-  return Math.abs(ahead) > 270 ? `${text} ${day.slice(0, 4)}` : text;
+  return Math.abs(timeOf(day) - timeOf(now)) > 270 * LONG ? `${text} ${day.slice(0, 4)}` : text;
 }
 
 const small: Record<string, number> = { a: 1, an: 1 };
@@ -73,8 +77,11 @@ const small: Record<string, number> = { a: 1, an: 1 };
 const placeOf = (names: string[], said: string) =>
   names.findIndex((name) => name.toLowerCase().startsWith(said));
 
-/** Reads "Friday", "in 3 days", "next week", "20 Jan", "Jan 20", "20.1." and "2027-01-20". */
-export function readDay(text: string, now = today()): Day | undefined {
+/**
+ * Reads "Friday", "in 3 days", "next week", "20 Jan", "Jan 20", "20.1." and "2027-01-20". Where no
+ * day lies ahead, such as when something was created, a day without its year is the last one.
+ */
+export function readDay(text: string, now = today(), isPast = false): Day | undefined {
   const said = text
     .trim()
     .toLowerCase()
@@ -97,6 +104,7 @@ export function readDay(text: string, now = today()): Day | undefined {
     if (year) return isThere(made(Number(year), month, day));
     // Whoever leaves the year out in December means the January that comes.
     const near = made(thisYear, month, day);
+    if (isPast) return isThere(near > now ? made(thisYear - 1, month, day) : near);
     return isThere(near < at(-30) ? made(thisYear + 1, month, day) : near);
   }
   if (!said) return undefined;
@@ -122,6 +130,8 @@ export function readDay(text: string, now = today()): Day | undefined {
   const inWeek = /^(next )?([a-z]{3,9})$/.exec(said);
   if (inWeek) {
     const place = placeOf(weekdays, inWeek[2]!);
+    if (place >= 0 && isPast && !inWeek[1])
+      return at(-((placeInWeek(now) - ((place + 6) % 7) + 7) % 7 || 7));
     if (place >= 0) return nextWeekday(place, !!inWeek[1]);
   }
   if (isDay(said)) return said;

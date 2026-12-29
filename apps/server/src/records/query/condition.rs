@@ -97,8 +97,9 @@ pub(crate) enum Operator {
     /// Today and so many days before.
     InLast,
     MoreThanAgo,
-    /// Today and so many days after. Only a field whose days can lie ahead has it.
+    /// Today and so many days after. Only a field whose days can lie ahead has this and the next one.
     InNext,
+    MoreThanAway,
     /// `today`, or `this` or `last` with `week`, `month`, `quarter` or `year`. A field with
     /// `in_next` also has `tomorrow`, and `next` with one of these.
     During,
@@ -113,7 +114,7 @@ pub(in crate::records) fn operators(
 ) -> &'static [Operator] {
     use Operator::{
         After, Before, Contains, During, Empty, Filled, InLast, InNext, Is, IsNot, LessThan,
-        MoreThan, MoreThanAgo,
+        MoreThan, MoreThanAgo, MoreThanAway,
     };
     match kept(all, field) {
         Type::Text { .. }
@@ -130,6 +131,7 @@ pub(in crate::records) fn operators(
             InLast,
             InNext,
             MoreThanAgo,
+            MoreThanAway,
             During,
             Empty,
             Filled,
@@ -162,6 +164,7 @@ pub(super) enum Test {
     InLast(i32),
     InNext(i32),
     MoreThanAgo(i32),
+    MoreThanAway(i32),
     During(Period),
     Empty,
     Filled,
@@ -192,6 +195,7 @@ impl Test {
             Operator::InLast => Self::InLast(days()?),
             Operator::InNext => Self::InNext(days()?),
             Operator::MoreThanAgo => Self::MoreThanAgo(days()?),
+            Operator::MoreThanAway => Self::MoreThanAway(days()?),
             Operator::During => Self::During(Period::read(value.as_str()?)?),
             Operator::Empty if value.is_null() => Self::Empty,
             Operator::Filled if value.is_null() => Self::Filled,
@@ -202,7 +206,10 @@ impl Test {
 
     /// Whether it asks only for days that are still to come.
     const fn lies_ahead(&self) -> bool {
-        matches!(self, Self::InNext(_) | Self::During(Period { by: 1.., .. }))
+        matches!(
+            self,
+            Self::InNext(_) | Self::MoreThanAway(_) | Self::During(Period { by: 1.., .. })
+        )
     }
 
     /// An option has to be there, and days that come only fit where they can lie ahead. Whether a
@@ -339,6 +346,10 @@ impl Fits<'_> {
             Test::MoreThanAgo(days) => {
                 value(all)?;
                 all.sql(" < ").day(is, &Day::Ago(*days));
+            }
+            Test::MoreThanAway(days) => {
+                value(all)?;
+                all.sql(" >= ").day(is, &Day::Ago(-days - 1));
             }
             Test::InLast(days) => {
                 let (first, after) = (Day::Ago(*days), Day::Ago(-1));

@@ -10,7 +10,15 @@ import {
 } from "react";
 
 import { called, PersonPicture } from "@/components/person";
-import { ComboboxList, ComboboxRoot, ComboboxTrigger, type Item } from "@/components/ui/combobox";
+import {
+  ComboboxList,
+  ComboboxRoot,
+  ComboboxTrigger,
+  ListSearch,
+  listSearch,
+  type Item,
+} from "@/components/ui/combobox";
+import { onlyCloses } from "@/lib/press-outside";
 import { cn } from "@/lib/utils";
 import { cellOf, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
@@ -155,6 +163,7 @@ export function Choice({
   className,
   children,
   isLeft,
+  isInCell = false,
   ...trigger
 }: {
   is: FieldType;
@@ -176,6 +185,8 @@ export function Choice({
   onListKeyDown?: (event: KeyboardEvent) => void;
   /** It goes together with its list, and whoever put it here takes the keyboard. */
   isLeft?: () => boolean;
+  /** A press on another cell goes there at once. */
+  isInCell?: boolean;
 } & Omit<ComponentProps<typeof ComboboxTrigger>, "aria-label" | "className" | "is"> & {
     className: string;
   }) {
@@ -185,7 +196,7 @@ export function Choice({
   const { items, status } = useOffer(is, text, taken, isOpen, now);
   const empty: Item[] = nothing && !text ? [{ value: "", label: nothing }] : [];
   const isLink = is.type === "link";
-  const isShort = !isLink && !text && !status && items.length <= 7;
+  const isShort = !isLink && !text && !status && items.length <= FEW;
   const chosen = now ? { value: now, label: wordsOf(source, is, now) } : null;
   return (
     <ComboboxRoot
@@ -207,7 +218,7 @@ export function Choice({
         setOpen(open);
         if (open) return setText("");
         if (reason === "item-press") return;
-        const isAway = reason === "outside-press" || reason === "focus-out";
+        const isAway = reason === "focus-out" || (reason === "outside-press" && !onlyCloses());
         closed?.(isAway ? "away" : reason === "escape-key" ? "escape" : "other");
       }}
       onValueChange={(next: Item | null, { event }) =>
@@ -235,6 +246,7 @@ export function Choice({
       </ComboboxTrigger>
       <ComboboxList
         {...partOfEditor}
+        {...(isInCell && { "data-in-cell": "" })}
         align="start"
         aria-label={label}
         isShort={isShort}
@@ -256,6 +268,8 @@ export function Choice({
   );
 }
 
+/** What stands last where a filter can also ask for nothing at all. */
+const emptyItem: Item = { value: "", label: "Empty" };
 /** So few that nobody needs to search among them. */
 const FEW = 7;
 /**
@@ -267,6 +281,7 @@ export function PickMany({
   label,
   value,
   most,
+  empty,
   pick,
 }: {
   is: FieldType;
@@ -274,7 +289,9 @@ export function PickMany({
   value: string[];
   /** So many can be chosen. */
   most: number;
-  pick: (value: string[]) => void;
+  /** Whether nothing at all is chosen, where that is one of the choices. */
+  empty?: boolean | undefined;
+  pick: (value: string[], isEmpty: boolean) => void;
 }) {
   const source = useSource();
   const { records } = source;
@@ -290,18 +307,30 @@ export function PickMany({
       ...(isLink && { mark: <RecordMark kind={is.kind} name={records.called(id)} /> }),
     };
   const isLong = isLink || offered.length > FEW;
+  const isSeen = isLong || !!text;
   const items =
     isLong && !text
       ? [...first.map(itemOf), ...offered.filter((one) => !first.includes(one.value))]
       : offered.filter((one) => isLink || fits(one.label, text));
+  const hasEmpty = empty !== undefined && !text;
+  const field = (
+    <Combobox.Input
+      autoFocus
+      aria-label={isLink ? `Find a ${is.kind}` : `Search ${label.toLowerCase()}`}
+      placeholder={isLink ? `Find a ${is.kind}` : "Search"}
+      // A short list has the keyboard too, for the arrows and for whoever types right away.
+      inputMode={isSeen ? "text" : "none"}
+      className={listSearch}
+    />
+  );
   return (
     <Combobox.Root
       inline
       open
       multiple
-      items={items}
+      items={hasEmpty ? [...items, emptyItem] : items}
       filter={null}
-      value={value.map(itemOf)}
+      value={[...value.map(itemOf), ...(empty ? [emptyItem] : [])]}
       isItemEqualToValue={(a: Item, b: Item) => a.value === b.value}
       autoHighlight={"always" as unknown as boolean}
       inputValue={text}
@@ -309,39 +338,47 @@ export function PickMany({
         if (reason === "input-change" || reason === "input-clear") setText(next);
       }}
       onValueChange={(next: Item[]) => {
-        if (next.length <= most) pick(next.map((one) => one.value));
+        const all = next.map((one) => one.value).filter(Boolean);
+        if (all.length <= most) pick(all, next.includes(emptyItem));
       }}
     >
-      <Combobox.Input
-        autoFocus
-        aria-label={isLink ? `Find a ${is.kind}` : `Search ${label.toLowerCase()}`}
-        placeholder={isLink ? `Find a ${is.kind}` : "Search"}
-        readOnly={!isLong}
-        className={
-          isLong
-            ? "mb-1 h-(--ctl-sm) shrink-0 rounded-md bg-(--wash) px-2 text-base outline-none placeholder:text-text-3 max-sm:h-11 sm:text-[length:inherit]"
-            : // Something has the keyboard, so that the arrows work in a short list too.
-              "sr-only"
-        }
-      />
+      <ListSearch isSeen={isSeen}>{field}</ListSearch>
       <Combobox.Empty className="py-4 text-center text-text-2 empty:hidden">
         {status ? "" : "Nothing found"}
       </Combobox.Empty>
-      <Combobox.List className="max-h-72 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain data-empty:hidden">
-        {(item: Item) => (
-          <Combobox.Item
-            key={item.value}
-            value={item}
-            className="flex min-h-(--ctl-sm) cursor-pointer items-center gap-2 rounded-md px-2 py-1 outline-none select-none data-highlighted:bg-(--wash-on) max-sm:min-h-11"
-          >
-            {item.mark}
-            <span className="truncate">{item.label}</span>
-            {item.note && <span className="min-w-0 flex-1 truncate text-text-3">{item.note}</span>}
-            <Combobox.ItemIndicator
-              render={<Check aria-hidden className="ml-auto size-4 shrink-0" />}
-            />
-          </Combobox.Item>
+      <Combobox.List
+        className={cn(
+          "max-h-72 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:hidden",
+          hasEmpty && "scroll-pb-12 pb-0",
         )}
+      >
+        {(item: Item) => {
+          const row = (
+            <Combobox.Item
+              key={item.value}
+              value={item}
+              className={cn(
+                "flex min-h-(--ctl-sm) cursor-pointer items-center gap-2 rounded-md px-2 py-1 outline-none select-none data-highlighted:bg-(--wash-on) max-sm:min-h-11",
+                item === emptyItem && "text-text-2",
+              )}
+            >
+              {item === emptyItem ? markOfNone(is) : item.mark}
+              <span className="truncate">{item.label}</span>
+              {item.note && (
+                <span className="min-w-0 flex-1 truncate text-text-3">{item.note}</span>
+              )}
+              <Combobox.ItemIndicator
+                render={<Check aria-hidden className="ml-auto size-4 shrink-0" />}
+              />
+            </Combobox.Item>
+          );
+          if (item !== emptyItem) return row;
+          return (
+            <div key="" className="sticky bottom-0 -mx-1 mt-1 border-t border-hair bg-popover p-1">
+              {row}
+            </div>
+          );
+        }}
       </Combobox.List>
       {(status ?? value.length >= most) && (
         <p role="status" className="px-2 py-1.5 text-pretty text-text-2">
@@ -351,6 +388,14 @@ export function PickMany({
     </Combobox.Root>
   );
 }
+
+/** As wide as the marks above it. */
+const markOfNone = (is: FieldType) =>
+  is.type === "person" || is.type === "link" ? (
+    <span aria-hidden className="size-5 shrink-0 rounded-full border border-dashed border-hair-3" />
+  ) : (
+    isStatus(is) && <span aria-hidden className="mx-1 size-1.5 shrink-0" />
+  );
 
 /** Say something else in a cell at once: an option, a person, a record or any text. */
 export function chooseIn(records: RecordsOfPage, at: At, next: string) {
@@ -395,6 +440,7 @@ export function Picker({ at, label, place, typed = "", leave: left, controlRef }
       {...{ is, label, now, taken, typed }}
       ref={trigger}
       isLeft={() => isLeft.current}
+      isInCell={place === "cell"}
       autoFocus
       isBare
       startsOpen={!hasMore || !!typed}

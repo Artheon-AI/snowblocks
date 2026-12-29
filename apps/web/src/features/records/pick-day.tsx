@@ -21,24 +21,33 @@ const week = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 export function PickDay({
   label,
   value,
+  isPast = false,
   pick,
 }: {
   label: string;
   /** Empty while there is none. */
   value: string;
+  /** No day of it lies ahead. */
+  isPast?: boolean;
   pick: (day: Day) => void;
 }) {
   const now = today();
   const [text, setText] = useState("");
   const [month, setMonth] = useState(monthFrom(value || now, 0));
-  const read = readDay(text, now);
+  const read = readDay(text, now, isPast);
   const chosen = read ?? value;
   const start = addDays(month, -placeInWeek(month));
-  const usual = [
-    ["Today", now],
-    ["Tomorrow", addDays(now, 1)],
-    ["Next week", readDay("next week", now)!],
-  ] as const;
+  const usual = isPast
+    ? ([
+        ["Today", now],
+        ["Yesterday", addDays(now, -1)],
+        ["A week ago", addDays(now, -7)],
+      ] as const)
+    : ([
+        ["Today", now],
+        ["Tomorrow", addDays(now, 1)],
+        ["Next week", readDay("next week", now)!],
+      ] as const);
   return (
     <div className="flex flex-col gap-2 p-1.5">
       <input
@@ -47,10 +56,16 @@ export function PickDay({
         aria-label={label}
         aria-invalid={!!text.trim() && !read}
         autoComplete="off"
-        placeholder={value ? dayLabel(value, now) : "Friday, in 2 weeks, 20 Jan"}
+        placeholder={
+          value
+            ? dayLabel(value, now)
+            : isPast
+              ? "Yesterday, Friday, 1 Dec"
+              : "Friday, in 2 weeks, 20 Jan"
+        }
         onChange={(event) => {
           setText(event.target.value);
-          const day = readDay(event.target.value, now);
+          const day = readDay(event.target.value, now, isPast);
           if (day) setMonth(monthFrom(day, 0));
         }}
         onKeyDown={(event) => {
@@ -112,7 +127,7 @@ export function PickDay({
             aria-pressed={day === chosen}
             onClick={() => pick(day)}
             className={cn(
-              "h-7 rounded-md hover:bg-(--wash-on) max-sm:h-10",
+              "h-7 rounded-md hover:bg-(--wash-on) max-sm:h-11",
               monthFrom(day, 0) !== month && "text-text-3/70",
               day === now && "font-semibold underline underline-offset-3",
               day === chosen && "bg-primary text-primary-foreground hover:bg-primary",

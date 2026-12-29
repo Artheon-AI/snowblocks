@@ -3,13 +3,15 @@ import { expect, it } from "vitest";
 import {
   conditionsOf,
   daysAsked,
+  isBlank,
+  about as elsewhere,
   newFilter,
   operatorsOf,
-  periodsOf,
   valuesOf,
   waysOf,
   type Filter,
 } from "../src/features/records/table/condition";
+import { readDays } from "../src/features/records/table/typed-days";
 import type { Column, Field } from "../src/sync/records/types";
 
 const about = (type: string, more: object = {}) =>
@@ -59,37 +61,102 @@ it("knows how a field can be asked about, also one inside another", () => {
   expect(operatorsOf(fields, "gone")).toEqual([]);
 });
 
-it("offers more ways for a day than there are words", () => {
-  const all: Filter["is"][] = ["before", "after", "in_last", "more_than_ago", "during", "empty"];
-  const [column, today] = [about("moment", { made: true }), "2026-12-16"];
-  const start = newFilter(column, all);
-  expect([start.is, start.value]).toEqual(["more_than_ago", 30]);
-  const ways = waysOf(column, all, { ...start, value: 60 }, today);
-  // So many days stay when only the way changes.
-  expect(ways.map(({ is, value }) => [is, value])).toEqual([
-    ["more_than_ago", 60],
-    ["in_last", 60],
-    ["during", "this month"],
-    ["before", today],
-    ["after", today],
-    ["empty", ""],
+it("keeps the value in another way to ask where that makes sense", () => {
+  const all: Filter["is"][] = [
+    ...(["before", "after", "in_last", "more_than_ago", "more_than_away"] as const),
+    ...(["during", "empty", "filled"] as const),
+  ];
+  const ways = (now: Filter) => waysOf(all, now).map(({ is, to }) => [is, to.value]);
+  expect(ways(filter("in_last", 60))).toEqual([
+    ...[
+      ["during", ""],
+      ["in_last", 60],
+      ["more_than_ago", 60],
+    ],
+    ...[
+      ["before", ""],
+      ["after", ""],
+      ["empty", ""],
+      ["filled", ""],
+    ],
   ]);
+  // Nobody asks for days far ahead in the list, but whoever typed it finds it there.
+  expect(ways(filter("more_than_away", 45))).toContainEqual(["more_than_away", 45]);
+  const chosen = waysOf(["is", "is_not", "empty"], filter("empty", ""));
+  expect(chosen.map(({ to }) => to.value)).toEqual([[], [], ""]);
+  // Each of these needs its value before it asks for something.
+  expect(isBlank(newFilter(about("moment"), all))).toBe(true);
+  expect(isBlank(filter("contains", "  "))).toBe(true);
+  expect(isBlank(filter("filled", ""))).toBe(false);
 });
 
-it("offers days ahead only where there can be some", () => {
-  const all: Filter["is"][] = ["in_last", "during", "empty"];
-  const start = filter("during", "this month");
-  const names = (operators: Filter["is"][]) =>
-    waysOf(about("date"), operators, start, "2026-12-16").map(({ name }) => name);
-  expect(names(all)).toEqual(["in the last …", "in a period", "is empty"]);
-  expect(periodsOf(all)).toEqual([
-    ...["today", "this week", "last week", "this month", "last month"],
-    ...["this quarter", "last quarter", "this year", "last year"],
-  ]);
-  const ahead: Filter["is"][] = [...all, "in_next"];
-  expect(names(ahead)).toEqual(["in the last …", "in the next …", "in a period", "is empty"]);
-  for (const period of ["tomorrow", "next week", "next month", "next quarter"])
-    expect(periodsOf(ahead)).toContain(period);
+it("asks another field the same only where that makes sense there", () => {
+  const [past, ahead]: Filter["is"][][] = [["during"], ["during", "in_next"]];
+  const other = (type: string, more: object = {}) => ({ ...about(type, more), asks: "two" });
+  const now = filter("during", "next month");
+  expect(elsewhere(now, [about("date"), ahead!], [other("date"), ahead!])).toEqual({
+    ...now,
+    field: "two",
+  });
+  expect(elsewhere(now, [about("date"), ahead!], [other("date"), past!])).toMatchObject({
+    ...{ id: "1", field: "two", value: "" },
+  });
+  const [one, is] = [filter("is", ["a"]), ["is"] as Filter["is"][]];
+  const link = { is: { type: "link", kind: "company" } };
+  const contact = { is: { type: "link", kind: "contact" } };
+  expect(elsewhere(one, [about("link", link), is], [other("link", link), is]).value).toEqual(["a"]);
+  for (const [from, to] of [
+    [about("link", link), other("link", contact)],
+    [about("choice"), other("choice")],
+  ] as const)
+    expect(elsewhere(one, [from, is], [to, is]).value).toEqual([]);
+});
+
+const behind: Filter["is"][] = ["before", "after", "in_last", "more_than_ago", "during"];
+const either: Filter["is"][] = [...behind, "in_next", "more_than_away"];
+it("reads days as somebody says them", () => {
+  // A Wednesday.
+  const read = (operators: Filter["is"][], text: string) =>
+    readDays(operators, text, "2026-12-16").map(({ is, value, orEmpty }) =>
+      `${is} ${String(value)}${orEmpty ? " or empty" : ""}`.trim(),
+    );
+  for (const [text, ...said] of [
+    ["next q", "during next quarter"],
+    ["month", "during this month", "during next month", "during last month"],
+    ["next year", "during next year"],
+    ["last month or empty", "during last month or empty"],
+    ["45", "in_next 45", "in_last 45", "more_than_ago 45"],
+    ["in two weeks", "in_next 14"],
+    ["last 3 months", "in_last 90"],
+    ["30 days ago", "more_than_ago 30"],
+    ["no move for 30 days", "more_than_ago 30"],
+    ["more than 30 days away", "more_than_away 30"],
+    ["before 20 january", "before 2027-01-20"],
+    ["after next month", "after 2027-01-31"],
+    // These name a day that counts too.
+    ["since 1 dec", "after 2026-11-30"],
+    ["until 20 jan", "before 2027-01-21"],
+    ["by 20 jan", "before 2027-01-21"],
+    ["until next month", "before 2027-02-01", "before 2027-01-01"],
+    ["20 jan", "before 2027-01-20", "after 2027-01-20"],
+    ["20 j"],
+    ["empty", "empty"],
+    ["filled in", "filled"],
+    ["soon"],
+    ["99999"],
+  ] as const)
+    expect([text, ...read(either, text)]).toEqual([text, ...said]);
+  // Nothing was added on a day that is still to come, and a day without its year is the last one.
+  for (const [text, ...said] of [
+    ["45", "more_than_ago 45", "in_last 45"],
+    ["next q"],
+    ["tomorrow"],
+    ["yesterday", "before 2026-12-15", "after 2026-12-15"],
+    ["more than 30 days away"],
+    ["since 1 nov", "after 2026-10-31"],
+    ["before 20 jan", "before 2026-01-20"],
+  ] as const)
+    expect([text, ...read(behind, text)]).toEqual([text, ...said]);
 });
 
 // The server has the same ones in a test in `query/statement.rs`.

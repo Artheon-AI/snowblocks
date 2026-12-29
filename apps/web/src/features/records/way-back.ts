@@ -3,7 +3,7 @@ import { read, write } from "@/lib/browser-store";
 import type { Place } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
-import { periods } from "./table/condition";
+import { periods } from "./table/typed-days";
 
 /** Where they were in a table: the first row in sight, the selected cell, and what is ticked. */
 export type Spot = {

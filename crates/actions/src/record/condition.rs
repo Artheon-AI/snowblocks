@@ -23,6 +23,7 @@ const OPERATORS: &[(&str, &[&str])] = &[
     ("is_not", &["is not", "is_not"]),
     ("is", &["is"]),
     ("more_than_ago", &["more than", "more_than_ago"]),
+    ("more_than_away", &["more than", "more_than_away"]),
     ("more_than", &["more than", "more_than"]),
     ("less_than", &["less than", "less_than"]),
     ("before", &["before"]),
@@ -30,7 +31,7 @@ const OPERATORS: &[(&str, &[&str])] = &[
     ("in_last", &["in the last", "in last", "in_last"]),
     ("in_next", &["in the next", "in next", "in_next"]),
     // The last one, so that `is before` is no period.
-    ("during", &["during", "is"]),
+    ("during", &["during", "is in", "is", "in"]),
 ];
 
 /// A condition whose field and operator are known. An option, a person or a record in it still goes
@@ -143,7 +144,8 @@ impl Condition {
         let no_days_ahead = || refused(format!("The field {key} has no days ahead."));
         let ways = Self::ways(rest);
         let Some(&(is, value)) = ways.iter().find(|(is, _)| has(is)) else {
-            let days = ways.iter().any(|(is, _)| *is == "in_next");
+            let mut asked = ways.iter().map(|(is, _)| *is);
+            let days = asked.any(|is| ["in_next", "more_than_away"].contains(&is));
             return Err(if days && has("in_last") {
                 no_days_ahead()
             } else {
@@ -167,6 +169,8 @@ impl Condition {
     /// Every way to read what comes behind the field.
     fn ways(rest: &str) -> Vec<(&'static str, &str)> {
         let mut ways = Vec::new();
+        let inside = behind(rest, "is in").or_else(|| behind(rest, "in"));
+        let names_period = inside.is_some_and(is_period);
         for (is, words) in OPERATORS {
             for start in [Some(rest), behind(rest, "is")].into_iter().flatten() {
                 for word in *words {
@@ -179,15 +183,21 @@ impl Condition {
                         let mut day = day.filter_map(|day| before(value, day));
                         day.next().unwrap_or(value)
                     };
+                    let ends = |word: &&str| before(value, word).is_some();
                     let value = match *is {
                         "empty" | "filled" if value.is_empty() => value,
                         "empty" | "filled" => continue,
-                        "more_than_ago" => match before(value, "ago") {
-                            Some(value) => days(value),
-                            None if word.contains('_') => days(value),
-                            None => continue,
-                        },
-                        "more_than" if before(value, "ago").is_some() => continue,
+                        "more_than_ago" | "more_than_away" => {
+                            match before(value, &is["more_than_".len()..]) {
+                                Some(value) => days(value),
+                                None if word.contains('_') => days(value),
+                                None => continue,
+                            }
+                        }
+                        "more_than" if ["ago", "away"].iter().any(ends) => continue,
+                        // "In next month" is the name of a month, and counts no days.
+                        "in_last" | "in_next" if names_period => continue,
+                        "during" if word.ends_with("in") && !names_period => continue,
                         "in_last" | "in_next" => days(value),
                         _ => value,
                     };
@@ -222,7 +232,7 @@ fn valued(is: &str, value: &str, ahead: bool) -> Result<Value, Problem> {
             Ok(number) if number.is_number() => Ok(number),
             _ => wrong("This is no number.", "Write one such as 50.".to_owned()),
         },
-        "in_last" | "in_next" | "more_than_ago" => match value.parse::<u64>() {
+        "in_last" | "in_next" | "more_than_ago" | "more_than_away" => match value.parse::<u64>() {
             Ok(days) if (1..=MOST_DAYS).contains(&days) => Ok(days.into()),
             _ => wrong(
                 "This is no number of days.",
@@ -299,6 +309,7 @@ fn examples(field: &Value) -> Value {
         "before" | "after" => " 2026-12-27".to_owned(),
         "in_last" | "in_next" => " 30 days".to_owned(),
         "more_than_ago" => " 30 days ago".to_owned(),
+        "more_than_away" => " 30 days away".to_owned(),
         "during" => " this month".to_owned(),
         _ => match text(&field["options"][0]["name"]) {
             "" => " NAME".to_owned(),
@@ -371,7 +382,11 @@ mod tests {
                 &["more_than", "less_than", "empty", "filled"],
             ),
             field("created_at", "Created", &moment),
-            field("due", "Due", &[&moment[..], &["in_next"]].concat()),
+            field(
+                "due",
+                "Due",
+                &[&moment[..], &["in_next", "more_than_away"]].concat(),
+            ),
             field("own.size", "Size", &chosen),
             field("own.location", "Location", &chosen),
             field("own.a", "Tier", &chosen),
@@ -489,15 +504,22 @@ mod tests {
             ("due in the next 30 days", "in_next", json!(30)),
             ("due is in the next 1 day", "in_next", json!(1)),
             ("due in_next 7", "in_next", json!(7)),
+            ("due more than 30 days away", "more_than_away", json!(30)),
+            ("due is more than 1 day away", "more_than_away", json!(1)),
+            ("due more_than_away 7", "more_than_away", json!(7)),
+            ("due more than 7 days ago", "more_than_ago", json!(7)),
             ("due is tomorrow", "during", json!("tomorrow")),
             ("due is Next quarter", "during", json!("next quarter")),
             ("due during next year", "during", json!("next year")),
+            ("due in next month", "during", json!("next month")),
+            ("due is in last Week", "during", json!("last week")),
         ] {
             assert_eq!(read(given), Ok(("due".to_owned(), is, value)), "{given}");
         }
         for given in [
             "created_at in the next 30 days",
             "created_at in_next 30",
+            "created_at more than 30 days away",
             "created_at is tomorrow",
             "created_at is \"next week\"",
         ] {

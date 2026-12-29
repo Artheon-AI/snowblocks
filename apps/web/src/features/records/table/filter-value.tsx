@@ -1,179 +1,114 @@
 import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { PickDay } from "@/features/records/pick-day";
 import { PickMany } from "@/features/records/picker";
-import { today } from "@/lib/days";
-import { cn } from "@/lib/utils";
+import { valueFrom } from "@/sync/records/columns";
 import type { Column } from "@/sync/records/types";
-import { LONGEST, MOST_VALUES, periodsOf, takesEmpty, waysOf, type Filter } from "./condition";
+import {
+  asksAbout,
+  canBeEmpty,
+  isBlank,
+  LONGEST,
+  MOST_VALUES,
+  newFilter,
+  type Filter,
+  type Operator,
+} from "./condition";
+import { Days, EmptyFoot, type Empty } from "./filter-days";
 
-/** Asks for the way and the value. The list follows with every change. */
-export function Asked({
-  column,
-  operators,
-  filter,
-  change,
-}: {
+type Asked = {
   column: Column;
-  operators: Filter["is"][];
+  operators: Operator[];
   filter: Filter;
+  /** Something else, with which they can go on. The list follows with every change. */
   change: (filter: Filter) => void;
-}) {
-  return (
-    <>
-      <div
-        role="group"
-        aria-label="Condition"
-        className="flex flex-wrap gap-0.5 border-b border-hair p-1 pb-1.5"
-      >
-        {waysOf(column, operators, filter, today()).map(({ is, name, value }) => (
-          <button
-            key={is}
-            type="button"
-            aria-pressed={filter.is === is}
-            onClick={() => change({ ...filter, is, value })}
-            className="h-(--ctl-xs) rounded-md px-1.5 text-xs text-text-2 hover:bg-(--wash-hover) aria-pressed:bg-(--wash-press) aria-pressed:font-medium aria-pressed:text-foreground max-sm:h-9 max-sm:px-2.5"
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      <Wanted
-        key={filter.is}
-        {...{ column, operators, filter }}
-        change={(value) => change({ ...filter, value })}
-      />
-      {takesEmpty(column, filter) && (
-        <label className="flex h-(--ctl-sm) shrink-0 cursor-pointer items-center gap-2 px-2 text-text-2 max-sm:h-11">
-          <Checkbox
-            checked={!!filter.orEmpty}
-            onCheckedChange={(orEmpty) => change({ ...filter, orEmpty })}
-          />
-          Or empty
-        </label>
-      )}
-    </>
-  );
-}
-
-const box =
-  "surface-field h-(--ctl) min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 max-sm:h-11 max-sm:text-base";
+  /** They have what they want, or what it is already. */
+  done: (filter?: Filter) => void;
+};
 
 const no: string[] = [];
 
-/** The value of a condition, in the way that its field and its operator need it. */
-function Wanted({
-  column: { is: type, label },
-  operators,
-  filter: { is, value },
-  change,
-}: {
-  column: Column;
-  operators: Filter["is"][];
-  filter: Filter;
-  change: (value: Filter["value"]) => void;
-}) {
-  if (is === "empty" || is === "filled") return null;
-  if (is === "is" || is === "is_not")
-    return (
-      <PickMany
-        {...{ label }}
-        is={type}
-        value={Array.isArray(value) ? value : no}
-        most={MOST_VALUES}
-        pick={change}
-      />
-    );
-  if (is === "during")
-    return (
-      <div role="group" aria-label="Period" className="grid grid-cols-3 gap-1 p-1.5">
-        {periodsOf(operators).map((period) => (
-          <Button
-            key={period}
-            size="xs"
-            variant={value === period ? "default" : "secondary"}
-            aria-pressed={value === period}
-            onClick={() => change(period)}
-          >
-            {period.charAt(0).toUpperCase() + period.slice(1)}
-          </Button>
-        ))}
-      </div>
-    );
-  if (is === "in_last" || is === "in_next" || is === "more_than_ago")
-    return <Days isAgo={is === "more_than_ago"} count={Number(value)} change={change} />;
-  if (is === "before" || is === "after")
-    return <PickDay {...{ label }} value={String(value)} pick={change} />;
-  const isNumber = type.type === "number";
+/** Asks for the value of a condition, and for nothing else. */
+export function FilterValue(asked: Asked) {
+  const { column, operators, filter, change, done } = asked;
+  const { is, value, orEmpty } = filter;
+  const isEmpty = is === "empty";
+  const start = { ...newFilter(column, operators), id: filter.id };
+  const takes = canBeEmpty(column) && operators.includes("empty") && is !== "is_not";
+  const isAlone = isEmpty || isBlank(filter);
+  const empty: Empty | undefined = takes
+    ? {
+        name: isAlone ? "Empty" : "Or empty",
+        isOn: isEmpty || !!orEmpty,
+        toggle() {
+          if (isEmpty) change(start);
+          else if (isAlone) done({ ...filter, is: "empty", value: "", orEmpty: false });
+          else change({ ...filter, orEmpty: !orEmpty });
+        },
+      }
+    : undefined;
+  const about = asksAbout(operators);
+  if (about === "days") return <Days {...{ column, operators, filter, empty, done }} />;
+  if (about !== "chosen") return <Typed {...asked} {...{ start, empty }} />;
   return (
-    <div className="p-1.5">
-      <input
-        autoFocus
-        aria-label={label}
-        inputMode={isNumber ? "decimal" : "text"}
-        autoComplete="off"
-        spellCheck={false}
-        maxLength={LONGEST}
-        value={String(value)}
-        placeholder={isNumber ? "0" : "Text"}
-        onChange={(event) =>
-          change(isNumber ? event.target.value.replace(/[^\d.,-]/g, "") : event.target.value)
-        }
-        className={cn(box, "w-full")}
-      />
-    </div>
+    <PickMany
+      label={column.label}
+      is={column.is}
+      value={Array.isArray(value) ? value : no}
+      most={MOST_VALUES}
+      empty={empty?.isOn}
+      pick={(chosen, withEmpty) =>
+        change(
+          withEmpty && !chosen.length
+            ? { ...filter, is: "empty", value: "", orEmpty: false }
+            : { ...filter, is: isEmpty ? "is" : is, value: chosen, orEmpty: withEmpty },
+        )
+      }
+    />
   );
 }
 
-/** A number of days, typed or one of the usual ones. */
-function Days({
-  isAgo,
-  count,
+/** A text or a number. */
+function Typed({
+  column: { is: type, label },
+  operators,
+  filter,
+  start,
+  empty,
   change,
-}: {
-  isAgo: boolean;
-  count: number;
-  change: (count: number) => void;
-}) {
-  const [text, setText] = useState(String(count));
+  done,
+}: Asked & { start: Filter; empty: Empty | undefined }) {
+  const isNumber = asksAbout(operators) === "amount";
+  const [text, setText] = useState(String(filter.value));
+  const isRead = (typed: string) => !isNumber || typeof valueFrom(type, typed) === "number";
+  const isWrong = !!text.trim() && !isRead(text);
   return (
-    <div className="flex flex-col gap-2 p-1.5">
-      <label className="flex items-center gap-2">
+    <>
+      <div className="p-1">
         <input
           autoFocus
-          aria-label="Days"
-          inputMode="numeric"
+          aria-label={label}
+          aria-invalid={isWrong}
+          inputMode={isNumber ? "decimal" : "text"}
           autoComplete="off"
+          spellCheck={false}
+          maxLength={LONGEST}
           value={text}
+          placeholder={isNumber ? "0" : "Text"}
           onFocus={(event) => event.currentTarget.select()}
-          onChange={(event) => {
-            const next = event.target.value.replace(/\D/g, "").slice(0, 4);
-            setText(next);
-            if (Number(next)) change(Number(next));
+          onChange={({ target }) => {
+            setText(target.value);
+            const { is } = filter.is === "empty" ? start : filter;
+            change({ ...filter, is, value: isRead(target.value) ? target.value : "" });
           }}
-          className={cn(box, "w-20 text-right tabular-nums")}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing || isWrong) return;
+            event.preventDefault();
+            done();
+          }}
+          className="surface-field h-(--ctl) w-full min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive max-sm:h-11 max-sm:text-base"
         />
-        <span className="text-text-2">{isAgo ? "days ago" : "days"}</span>
-      </label>
-      <div className="flex gap-1">
-        {[7, 14, 30, 60, 90].map((usual) => (
-          <Button
-            key={usual}
-            size="xs"
-            variant={count === usual ? "default" : "secondary"}
-            aria-pressed={count === usual}
-            className="flex-1 tabular-nums"
-            onClick={() => {
-              setText(String(usual));
-              change(usual);
-            }}
-          >
-            {usual}
-          </Button>
-        ))}
       </div>
-    </div>
+      {empty && <EmptyFoot {...empty} />}
+    </>
   );
 }

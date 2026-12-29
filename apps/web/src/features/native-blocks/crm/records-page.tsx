@@ -7,17 +7,19 @@ import { useSource } from "@/features/records/source";
 import { ColumnsButton } from "@/features/records/table/columns";
 import {
   conditionsOf,
+  isBlank,
   MOST,
   valuesOf,
   type Condition,
   type Filter,
 } from "@/features/records/table/condition";
+import { askedOf } from "@/features/records/table/chip";
 import {
-  askedOf,
   FilterButton,
   filterFor,
   Filters,
   tooMany,
+  type Unfinished,
 } from "@/features/records/table/filter";
 import type { Shown, TableLayout } from "@/features/records/table/layout";
 import { Lines } from "@/features/records/table/lines";
@@ -166,14 +168,14 @@ function Known({
   const addOne = add && (() => add(kind, begins));
   const [wantsSearch, openSearch] = useState<object>();
   const [isChoosing, choose] = useState(false);
-  /** The condition that was just added, and asks for its value. */
-  const [fresh, setFresh] = useState<string>();
+  /** A condition without a value. It is gone once somebody leaves it, or the page. */
+  const [unfinished, setUnfinished] = useState<Unfinished & { kind: string }>();
   const filterButton = useRef<HTMLButtonElement>(null);
   const toFilter = () => setTimeout(() => filterButton.current?.focus());
-  function addFilter(filter: Filter, isFinished: boolean) {
+  function addFilter(filter: Filter) {
     if (filters.length >= MOST) return say(tooMany);
-    setFresh(isFinished ? undefined : filter.id);
-    ask({ filters: [...filters, filter] });
+    if (isBlank(filter)) setUnfinished({ kind, filter, at: filters.length, isNew: true });
+    else ask({ filters: [...filters, filter] });
   }
   useKeys({ n: addOne, "/": () => choose(true) });
   useFind(() => openSearch({}));
@@ -260,9 +262,11 @@ function Known({
         )}
       </div>
       <Filters
-        {...{ kind, filters, fresh }}
+        {...{ kind, filters }}
         change={(next) => ask({ filters: next })}
-        leave={toFilter}
+        unfinished={unfinished?.kind === kind ? unfinished : undefined}
+        setUnfinished={(next) => setUnfinished(next && { kind, ...next })}
+        toButton={() => filterButton.current?.focus()}
       />
       <NotSaved
         needing={needing}
@@ -329,7 +333,7 @@ function Known({
           ticks={canEdit ? ticks : undefined}
           filter={(name) => {
             const filter = filterFor(records, kind, name);
-            if (filter) addFilter(filter, false);
+            if (filter) addFilter(filter);
           }}
           after={canEdit && <AddLine {...{ kind }} start={begins} end={toTable} />}
         />

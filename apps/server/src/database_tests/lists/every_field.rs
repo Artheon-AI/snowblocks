@@ -134,6 +134,7 @@ impl Known {
                 any(&|one| day(one) >= self.days[&0] && day(one) <= *last)
             }
             "more_than_ago" => any(&|one| day(one) < *ago()),
+            "more_than_away" => any(&|one| day(one) > self.days[&-with.as_i64().unwrap()]),
             "during" => {
                 let (first, last) = &self.periods[with.as_str().unwrap()];
                 any(&|one| (first..=last).contains(&&day(one)))
@@ -159,7 +160,7 @@ impl Known {
             .flatten();
         match operator {
             "empty" | "filled" => vec![Value::Null],
-            "in_last" | "in_next" | "more_than_ago" => vec![1.into(), 30.into()],
+            "in_last" | "in_next" | "more_than_ago" | "more_than_away" => vec![1.into(), 30.into()],
             "during" => {
                 let ahead = texts(&field["operators"]).contains(&"in_next");
                 let all = self.periods.iter();

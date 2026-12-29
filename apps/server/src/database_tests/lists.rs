@@ -550,6 +550,7 @@ async fn a_list_says_what_it_depends_on_and_what_does_not_fit() {
         condition("created_at", "during", "this decade".into()),
         // Nobody was added on a day that is still to come.
         condition("created_at", "in_next", 30.into()),
+        condition("created_at", "more_than_away", 30.into()),
         condition("created_at", "during", "tomorrow".into()),
         condition("created_at", "during", "next week".into()),
         condition("status", "is", json!([])),

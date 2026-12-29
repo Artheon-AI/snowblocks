@@ -345,6 +345,7 @@ async function every(who: Context) {
     in_last: 30,
     in_next: 30,
     more_than_ago: 30,
+    more_than_away: 30,
     during: "this month",
   };
   for (const kind of ["contact", "company"]) {

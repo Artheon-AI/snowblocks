@@ -9241,6 +9241,7 @@
           "in_last",
           "more_than_ago",
           "in_next",
+          "more_than_away",
           "during",
           "empty",
           "filled"

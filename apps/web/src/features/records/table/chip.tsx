@@ -3,8 +3,9 @@ import { X } from "lucide-react";
 import { Fragment, memo, useRef, useState, type ReactNode } from "react";
 
 import { MenuChoice, MenuRule, menuSurface } from "@/components/menu";
+import { calledAmong } from "@/components/person";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { personIn, shortName, useSource, wordsOf } from "@/features/records/source";
+import { personIn, useSource, wordsOf } from "@/features/records/source";
 import { shortDay, todayIn } from "@/lib/days";
 import { asList } from "@/lib/press-outside";
 import { cn } from "@/lib/utils";
@@ -67,7 +68,7 @@ function useSaid(column: Column | undefined, filter: Filter): [way: string, valu
       return anyOf(
         value.map((id) => {
           const person = column.is.type === "person" && personIn(source, id)?.person;
-          return person ? shortName(source, person) : wordsOf(source, column.is, id);
+          return person ? calledAmong(source.people, person, true) : wordsOf(source, column.is, id);
         }),
       );
     if (counts(is)) {

@@ -139,11 +139,11 @@ it("tells a run once among everything, with how much of it counts", async () => 
   await expect
     .poll(lines)
     .toEqual([
-      "Helper for Nora Berg (nora) made 340 changes 180 of 340 undone, but in 3 of them something stayed as it was",
-      "Helper for Nora Berg (nora) took back 12 changes",
-      "Helper for Nora Berg (nora) set the location of Name 2 to Oslo",
-      "Helper for Nora Berg (nora) changed Name 0, Name 1, Name 2 and 37 more",
-      "Helper for Nora Berg (nora) made 5 changes Undone",
+      "Helper for Nora Berg made 340 changes 180 of 340 undone, but in 3 of them something stayed as it was",
+      "Helper for Nora Berg took back 12 changes",
+      "Helper for Nora Berg set the location of Name 2 to Oslo",
+      "Helper for Nora Berg changed Name 0, Name 1, Name 2 and 37 more",
+      "Helper for Nora Berg made 5 changes Undone",
     ]);
   // Nobody takes back what they have not looked at.
   expect(page.getByRole("button", { name: /^Undo/ }).elements()).toHaveLength(2);

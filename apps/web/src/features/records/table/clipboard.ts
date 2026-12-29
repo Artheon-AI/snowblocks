@@ -12,11 +12,17 @@ export function copied(is: FieldType, text: string, words: string) {
   return { "text/plain": isPlain ? text : words, [OWN]: JSON.stringify(own) };
 }
 
-type Named = { id: string; name: string };
+type Named = {
+  id: string;
+  name: string;
+  /** The same with what tells them from another one of that name. */
+  called?: string;
+};
 /** A text to write, a name to look for among all records of a kind, or why it cannot be. */
 export type Pasted = { text: string } | { find: string } | { problem: string } | undefined;
 
-const isCalled = (name: string) => (one: Named) => one.name.toLowerCase() === name.toLowerCase();
+const isCalled = (name: string) => (one: Named) =>
+  [one.name, one.called].some((called) => called?.toLowerCase() === name.toLowerCase());
 
 /** Which one of these is called so. */
 export function theOne(found: Named[], name: string, nobody: string): Pasted {

@@ -156,9 +156,9 @@ it("tells the history of another kind, and what an undo left there", async () =>
       [...document.querySelectorAll('[aria-label="Activity"] p')].map((one) => one.textContent),
     )
     .toEqual([
-      "Nora Berg (nora) changed the role for Ada Holm from Buyer to User",
-      "Nora Berg (nora) added the contact Bea Lind as User",
-      "Nora Berg (nora) cleared the share for Berg, which was 40",
+      "Nora Berg changed the role for Ada Holm from Buyer to User",
+      "Nora Berg added the contact Bea Lind as User",
+      "Nora Berg cleared the share for Berg, which was 40",
     ]);
   expect(page.getByTestId("stayed").element().textContent).toContain(
     "The role of Fjord pilot for Ada Holm stayed Buyer. The undo wanted User.",

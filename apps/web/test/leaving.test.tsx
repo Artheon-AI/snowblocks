@@ -32,9 +32,11 @@ it("asks before a reload only while something may not be saved", () => {
 });
 
 it("says that a cell was emptied, and not that the record was deleted", () => {
-  const cell = { text: "Oslo", saved: "", state: "conflict", who: "Mia Lind" } as const;
+  const by = { person: { name: "Mia Lind", username: "mia" } };
+  const cell = { text: "Oslo", saved: "", state: "conflict", by } as const;
   const column = { label: "Location", is: { type: "number", whole: true } };
-  const say = (more: object) => reasonFor(cell, { ...column, ...more } as never, (text) => text);
+  const say = (more: object) =>
+    reasonFor(cell, { ...column, ...more } as never, (text) => text, new Map());
   expect(say({})).toBe("Mia Lind emptied this");
   expect(say({ isOne: true })).toBe("Mia Lind removed this");
 });

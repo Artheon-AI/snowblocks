@@ -7,6 +7,7 @@ import { ColumnsButton } from "@/features/records/table/columns";
 import { FilterButton } from "@/features/records/table/filter";
 import { SortButton } from "@/features/records/table/sort";
 import type { RecordKind } from "@/lib/place";
+import { CardFields } from "./board/card-fields";
 import { recordKinds } from "./kinds";
 import { More } from "./page-menus";
 import { widthOf } from "./tables";
@@ -17,6 +18,7 @@ export function RecordsToolbar({
   filter,
   sort,
   columns,
+  card,
   arrange,
   isNarrow,
   isBoard,
@@ -30,6 +32,8 @@ export function RecordsToolbar({
   filter: Omit<ComponentProps<typeof FilterButton>, "kind">;
   /** Missing where the rows stand in the right order. */
   update: (() => void) | undefined;
+  /** What a card of the board shows, once somebody chose it. */
+  card: string[] | undefined;
   /** Missing where nobody adds one on this page. */
   add: (() => void) | undefined;
   isNarrow: boolean;
@@ -67,6 +71,7 @@ export function RecordsToolbar({
       {!isNarrow && !isBoard && (
         <ColumnsButton {...{ kind, columns, arrange }} widthOf={(name) => widthOf(kind, name)} />
       )}
+      {!isNarrow && isBoard && <CardFields {...{ kind, card, arrange }} />}
       {board && <Layout {...{ isBoard, show }} />}
       {canEdit && <More {...{ trash }} label={`More for ${many.toLowerCase()}`} />}
       {add && (

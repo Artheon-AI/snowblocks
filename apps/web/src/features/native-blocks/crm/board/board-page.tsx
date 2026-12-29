@@ -16,6 +16,7 @@ import { NotSaved } from "@/features/native-blocks/crm/not-saved";
 import { PageBars } from "@/features/native-blocks/crm/page-bars";
 import { useKeys } from "@/features/native-blocks/crm/use-keys";
 import { useIsEmpty, type Looking, type PageProps } from "@/features/native-blocks/crm/use-view";
+import { usual } from "./card-shows";
 import { Board, type Hands, type Shown } from "./board";
 
 /** The records of a page as a board by their stage. */
@@ -29,7 +30,7 @@ export function BoardPage({
   showView,
 }: PageProps & { looking: Looking }) {
   const { records, canEdit, zone, open, beside } = useSource();
-  const { kind, view, query, sort, isNarrow, asked, ask, arrange, turned, search } = looking;
+  const { kind, view, query, sort, isNarrow, asked, ask, arrange, turned, card, search } = looking;
   const { many, board: by } = recordKinds[kind];
   const { fields } = useFields(records, kind);
   const { board, stages, failed, isReading } = useBoard(records, query);
@@ -143,7 +144,8 @@ export function BoardPage({
           {sort.length > 0 && <SortedBy {...{ kind, sort }} />}
           <Board
             ref={hands}
-            {...{ kind, lanes, start, reach, opened }}
+            {...{ kind, lanes, start, reach, opened, query }}
+            shows={card ?? usual}
             label={view?.name ?? many}
             month={monthName(todayIn(zone)).split(" ")[0]!}
             leave={leaveIt}

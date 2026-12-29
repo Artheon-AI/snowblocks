@@ -153,6 +153,8 @@ export function useView({ kind, view: name, layout = {}, arrange, asked, ask }: 
     chips,
     changeChips: (next: Filter[]) => ask({ filters: [...filters.filter(isHidden), ...next] }),
     turned: layout.turned ?? [],
+    /** What a card of the board shows, once they chose it. */
+    card: layout.card,
     /** From the first letter of another search on, what is there is that of the last one. */
     isTyping: hides && search !== asked.search,
     /** They look for something else than the view does. */

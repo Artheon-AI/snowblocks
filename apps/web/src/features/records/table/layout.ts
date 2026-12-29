@@ -19,6 +19,8 @@ export type TableLayout = {
    * folded, so there it means that they opened it.
    */
   turned?: string[] | undefined;
+  /** The fields that a card of the board shows. None is a choice as well. */
+  card?: string[] | undefined;
 };
 /** How wide a column can be. */
 export const narrowest = 72;
@@ -33,8 +35,10 @@ export function readLayouts(saved: unknown): Record<string, TableLayout> {
   return Object.fromEntries(all.map(([kind, one]) => [kind, readLayout(one)]));
 }
 function readLayout(saved: TableLayout | null): TableLayout {
-  const { columns, sort, board, turned } = saved ?? {};
-  const stages = Array.isArray(turned) ? turned.filter((one) => typeof one === "string") : [];
+  const { columns, sort, board, turned, card } = saved ?? {};
+  const texts = (all: unknown) =>
+    Array.isArray(all) ? all.filter((one): one is string => typeof one === "string") : [];
+  const stages = texts(turned);
   // A device can still have the one field of before.
   const by = [sort ?? []]
     .flat()
@@ -56,6 +60,7 @@ function readLayout(saved: TableLayout | null): TableLayout {
     ...((by.length || Array.isArray(sort)) && { sort: by }),
     ...(typeof board === "boolean" && { board }),
     ...(stages.length && { turned: stages }),
+    ...(Array.isArray(card) && { card: texts(card) }),
   };
 }
 

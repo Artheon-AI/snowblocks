@@ -103,13 +103,15 @@ function Inside({
   const words = (column.isAll ? lines : [text]).map((one) => wordsOf(from, is, one)).join(", ");
   const isOpen = canEdit && !made && !source;
   const worked = source ?? (made ? (workedOut[at.column] ?? "Filled in by Snowblocks") : undefined);
-  const done = (said: string) => {
-    say(said, { isChange: true });
+  /** Something can be in the way, such as that a deal needs a contact. Then the line says so. */
+  async function done(cell: string, said: string) {
     close();
-  };
+    await records.settled(at.id);
+    if (!records.cell({ ...at, column: cell }).state) say(said, { isChange: true });
+  }
   const set = (cell: string, next: string, said: string) => {
     records.set({ ...at, column: cell }, next);
-    done(said);
+    void done(cell, said);
   };
   return (
     <>
@@ -153,7 +155,7 @@ function Inside({
                 // Another one takes the place of the main one.
                 const hasMore =
                   of && !part && !column.isAll && seen && textsOf(seen, of).length > 1;
-                done(hasMore ? `${words} is removed` : `${label} is empty`);
+                void done(at.column, hasMore ? `${words} is removed` : `${label} is empty`);
               }}
             >
               Empty

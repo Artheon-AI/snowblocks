@@ -43,8 +43,11 @@ export function DealHead({
   // They just moved it, so what is late is about the stage before.
   const isLong = isOpen && saved.stage === seen.stage && late?.is === "long";
   const name = records.called(id) ?? "";
-  function go(to: Option) {
+  async function go(to: Option) {
     records.set(at, to.id);
+    await records.settled(id);
+    // Somebody else can have moved it first, and then it is not there.
+    if (records.cell(at).state) return;
     say(isOpen ? `${name} moved to ${to.name}` : `${name} is open again`, { isChange: true });
   }
   const of = { deal: seen, stage, today, zone };
@@ -53,7 +56,7 @@ export function DealHead({
       <StageBar
         {...{ isOpen, isLong, isWon: stage.means === "won" }}
         parts={partsOf(options, seen, spent)}
-        go={canEdit && !isBarred ? go : undefined}
+        go={canEdit && !isBarred ? (to) => void go(to) : undefined}
       />
       {!isBeside && needsYou(cell) && (
         <div className="rounded-lg border border-hair-2 bg-(--wash) p-(--space-2-5)">

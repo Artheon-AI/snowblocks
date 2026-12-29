@@ -6,7 +6,7 @@ import { inDays, type Part } from "./days";
 
 type Of = {
   parts: Part[];
-  /** Neither won nor lost, so what lies ahead has a chance. */
+  /** Neither won nor lost, so a stage in which it was not has its chance. */
   isOpen: boolean;
   isWon: boolean;
   /** It is in its stage for longer than the team wants. */
@@ -15,12 +15,12 @@ type Of = {
   go: ((stage: Option) => void) | undefined;
 };
 
-/** What stands below the name of a stage: the days there, or the chance of one that lies ahead. */
+/** What stands below the name of a stage: the days there, or its chance if it was in none. */
 function noteOf({ stage, isNow, isBehind, days }: Part, isOpen: boolean) {
   if (isNow && days === 0) return "Today";
   if (days !== undefined && (isNow || isBehind)) return inDays(days);
   const chance = stage.numbers?.["chance"];
-  return !isOpen || isBehind || chance === undefined ? "–" : `${String(chance)}%`;
+  return !isOpen || chance === undefined ? "–" : `${String(chance)}%`;
 }
 /** The same for whoever hears it. */
 function saidOf(part: Part, isOpen: boolean) {

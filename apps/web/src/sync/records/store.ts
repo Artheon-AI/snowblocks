@@ -38,6 +38,8 @@ export function createStore({
   met: () => void;
 }) {
   let held = new Map<string, Held>();
+  /** What each is worth in the currency of the workspace, as far as it is worth something. */
+  let worths = new Map<string, string>();
   /** Everybody whom an answer named, by their account. The last one knows their name best. */
   let people = new Map<string, RecordPerson>();
   /** The same people and whoever the history names, by their username. */
@@ -96,12 +98,13 @@ export function createStore({
    * a record links to can be erased without another one, so then the later revision counts.
    */
   function take(
-    { revision, mark, records, linked, people: somebody }: Records,
+    { revision, mark, records, linked, people: somebody, worth = {} }: Records,
     asked: string[] = [],
   ) {
     rely({ revision, mark });
     for (const person of somebody) people.set(person.account_id, person);
     meet(somebody);
+    const own = new Set(records.map(({ id }) => id));
     const found = new Map([...linked, ...records].map((record) => [record.id, record]));
     const erased = new Set<string>();
     for (const id of new Set([...asked, ...found.keys()])) {
@@ -112,12 +115,16 @@ export function createStore({
       // One that went because of some news does not come back with an answer from before that.
       if (isOlder || (!before && revision < newsOf(id, now))) continue;
       if (!now && (!before || before.record)) erased.add(id);
+      // Only of the records themselves an answer says what they are worth.
+      const isWorth = !own.has(id) || worths.get(id) === worth[id];
+      if (own.has(id) && worth[id] !== undefined) worths.set(id, worth[id]);
+      else if (own.has(id) || !now) worths.delete(id);
       const isSame = !!before && JSON.stringify(before.record) === JSON.stringify(now);
       held.set(id, {
         record: isSame ? before.record : now,
         at: Math.max(before?.at ?? 0, revision),
       });
-      if (!isSame || asked.includes(id)) changed(id);
+      if (!isSame || !isWorth || asked.includes(id)) changed(id);
     }
     if (!erased.size) return;
     // Whatever led there leads nowhere now, and nobody else says so.
@@ -168,6 +175,7 @@ export function createStore({
 
   return {
     get: (id: string) => held.get(id)?.record,
+    worth: (id: string) => worths.get(id),
     person: (account: string) => people.get(account),
     meet,
     named: () => named,
@@ -181,6 +189,11 @@ export function createStore({
     /** Read it once more, because it was just saved. */
     reread(id: string) {
       again.add(id);
+      load();
+    },
+    /** Something else than the record changed what this kind says, so each is read once more. */
+    outdate(kind: string) {
+      for (const [id, { record }] of held) if (record?.kind === kind) again.add(id);
       load();
     },
     /** Keep the records with these IDs up to date, until the returned function is called. */
@@ -218,6 +231,7 @@ export function createStore({
       history++;
       const ids = [...held.keys()];
       [held, heard, many, people] = [new Map(), new Map(), new Map(), new Map()];
+      worths = new Map();
       [again, loading, named] = [new Set(), new Set(), new Map()];
       met();
       ids.forEach(changed);

@@ -29,6 +29,8 @@ export type Scene = {
  */
 export type Way = {
   query: Query;
+  /** Which view of the kind it is, if the kind has any. */
+  view?: string | undefined;
   fixed?: { ids: string[]; count: number } | undefined;
 };
 /** The way of the record on the page, and of the one beside it. */
@@ -104,11 +106,11 @@ const saysNothing = (value: unknown) =>
   (typeof value === "string" &&
     (!value || id.test(value) || day.test(value) || periods.includes(value)));
 /** What may be kept of a list. */
-export function keptOf(records: RecordsOfPage, { query, fixed }: Way): Way | undefined {
-  if (fixed) return { query, fixed };
-  const values = (query.where ?? []).flatMap(({ value }) => value ?? []);
-  if (!query.search && values.every(saysNothing)) return { query };
+export function keptOf(records: RecordsOfPage, { query, view, fixed }: Way): Way | undefined {
+  if (fixed) return { query, view, fixed };
+  const values = [...(query.where ?? []), ...(query.any ?? [])].flatMap(({ value }) => value ?? []);
+  if (!query.search && values.every(saysNothing)) return { query, view };
   const { ids, count } = records.list(query).get();
   if (count === undefined || ids.length > MOST) return undefined;
-  return { query: { kind: query.kind }, fixed: { ids, count } };
+  return { query: { kind: query.kind }, view, fixed: { ids, count } };
 }

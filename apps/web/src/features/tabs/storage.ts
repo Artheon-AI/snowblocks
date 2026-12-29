@@ -69,10 +69,18 @@ function readTabs(saved: Partial<Tabs> | null): Tabs | undefined {
 }
 const isWidth = (width: unknown, { min, max }: typeof listWidths) =>
   Number.isInteger(width) && (width as number) >= min && (width as number) <= max;
+function readTimes(saved: unknown): Device["visited"] {
+  if (!saved || typeof saved !== "object") return {};
+  const known = Object.entries(saved).filter(
+    ([place, at]) => isPlace(place) && Number.isFinite(at),
+  );
+  return Object.fromEntries(known.slice(0, 6));
+}
 export function readDevice(saved: Partial<Device> | null): Device {
-  const { recent, folders, width, besideWidth, start, role, tables } = saved ?? {};
+  const { recent, visited, folders, width, besideWidth, start, role, tables } = saved ?? {};
   return {
     recent: Array.isArray(recent) ? [...new Set(recent.filter(isPlace))].slice(0, 6) : [],
+    visited: readTimes(visited),
     folders: Array.isArray(folders) ? folders.filter(isText).slice(-200) : [],
     // Once 240 was saved for everyone, whether they had chosen it or not.
     width: width !== 240 && isWidth(width, listWidths) ? width : undefined,

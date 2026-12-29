@@ -8,7 +8,15 @@ import { useSource } from "@/features/records/source";
 import { useAsked, type Views } from "@/features/records/table/views";
 import { useScene } from "@/features/records/use-scene";
 import type { Navigation } from "@/features/tabs/use-navigation";
-import { changesIn, listedOn, recordIn, type ListedKind } from "@/lib/place";
+import {
+  changesIn,
+  listedOn,
+  recordIn,
+  recordPages,
+  viewIn,
+  viewPlace,
+  type RecordKind,
+} from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { useOf } from "@/sync/records/use-records";
 import { useCrm } from "./around";
@@ -17,6 +25,7 @@ import { RecordPage } from "./record-page";
 import { RecordsPage } from "./records-page";
 import { Stepper } from "./stepper";
 import { useLeaveKey, useUndoKey } from "./use-keys";
+import { ViewTabs } from "./view-tabs";
 
 type Props = {
   nav: Navigation;
@@ -64,6 +73,9 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   useScene(page, way, { step, place, part: partOfPage });
   const isAway = covered || isAdding;
   const changes = changesIn(place);
+  const tabsOf = listed && recordKinds[listed].views;
+  // The page alone is the first of its tabs.
+  const view = tabsOf && (viewIn(place) ?? Object.keys(tabsOf)[0]);
   const open = peek && recordIn(peek);
   const toAll = record && (() => void nav.go(allOf(record.kind).page));
   const leave = record && (() => nav.leave(allOf(record.kind).page));
@@ -87,8 +99,27 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
             toAll={toAll!}
           />
         ) : listed ? (
-          // Each tab looks for something else.
-          <Table key={`${tab} ${listed}`} kind={listed} {...{ nav, views, trash }} />
+          <>
+            {tabsOf && (
+              <ViewTabs
+                views={tabsOf}
+                chosen={view!}
+                open={(next, separate) => {
+                  const to = viewPlace(recordPages[listed], next);
+                  if (next === view && !separate) return;
+                  // The record beside it stays there.
+                  if (peek && !separate) nav.beside(peek, to);
+                  else nav.go(to, separate);
+                }}
+              />
+            )}
+            {/* Each tab looks for something else. */}
+            <Table
+              key={`${tab} ${keyOf(listed, view)}`}
+              kind={listed}
+              {...{ view, nav, views, trash }}
+            />
+          </>
         ) : (
           <ChangesPage key={place} id={changes} />
         )}
@@ -131,25 +162,29 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   );
 }
 
+/** Under what a device keeps how somebody arranged a table, and a tab what they look for in it. */
+const keyOf = (kind: RecordKind, view: string | undefined) => (view ? `${kind}/${view}` : kind);
 /** All records of a kind, as this person arranged them and with what this tab looks for. */
 function Table({
   kind,
+  view,
   nav,
   views,
   trash,
-}: Pick<Props, "nav" | "views" | "trash"> & { kind: ListedKind }) {
+}: Pick<Props, "nav" | "views" | "trash"> & { kind: RecordKind; view: string | undefined }) {
+  const key = keyOf(kind, view);
   const { active: tab, tables, arrange } = nav;
   const { peek } = nav.tab;
   const open = peek && recordIn(peek);
   return (
     <RecordsPage
-      {...{ kind, trash }}
-      layout={tables[kind]}
-      arrange={(change) => arrange(kind, change)}
-      asked={useAsked(views, tab, kind)}
-      ask={(change) => views.ask(tab, kind, change)}
-      start={views.spot(tab, kind)}
-      leave={(spot) => views.leave(tab, kind, spot)}
+      {...{ kind, view, trash }}
+      layout={tables[key]}
+      arrange={(change) => arrange(key, change)}
+      asked={useAsked(views, tab, key)}
+      ask={(change) => views.ask(tab, key, change)}
+      start={views.spot(tab, key)}
+      leave={(spot) => views.leave(tab, key, spot)}
       opened={open?.kind === kind ? open.id : undefined}
       closePeek={peek && (() => nav.closePeek())}
     />
@@ -196,7 +231,7 @@ function Over({
       // The page goes on in the same list.
       open={() =>
         open(kind, id, {
-          from: trail && { query: trail.query, fixed: trail.fixed },
+          from: trail && { query: trail.query, fixed: trail.fixed, view: trail.view },
         })
       }
     >

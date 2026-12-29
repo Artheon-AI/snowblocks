@@ -7,7 +7,7 @@ import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { canAsk, Chip, listWidth, operatorsIn, stopOf } from "./chip";
-import { isBlank, MOST, newFilter, type Filter } from "./condition";
+import { isBlank, MOST, newFilter, ownOf, type Filter } from "./condition";
 import { FieldList } from "./field-list";
 
 /** A new condition about a cell, which needs a value. Nothing if a list cannot be asked about it. */
@@ -95,11 +95,13 @@ export type Unfinished = {
   isNew: boolean;
 };
 
-/** The conditions of a list, each as a sentence. All of them hold. */
+/** The conditions of a list, each as a sentence, and whether all of them count or any is enough. */
 export function Filters({
   kind,
   filters,
+  isAny,
   change,
+  setAny,
   unfinished,
   setUnfinished,
   toButton,
@@ -107,7 +109,10 @@ export function Filters({
   kind: string;
   /** Each of them asks for something. */
   filters: Filter[];
+  /** One of those that somebody added is enough. Those of the view always count. */
+  isAny: boolean;
   change: (filters: Filter[]) => void;
+  setAny: (is: boolean) => void;
   unfinished: Unfinished | undefined;
   setUnfinished: (next: Unfinished | undefined) => void;
   /** Gives the keyboard to the button that adds one. */
@@ -137,8 +142,11 @@ export function Filters({
   function remove(at: number) {
     // First, so that whoever presses the next key at once is there already.
     neighbourOf(at)();
+    const rest = without(at);
     if (unfinished?.at === at) setUnfinished(undefined);
-    else change(without(at));
+    else change(rest);
+    // The next two begin like the first two.
+    if (isAny && ownOf(rest).length < 2) setAny(false);
   }
   function abandon(at: number) {
     // Beside the button nobody removes another one by pressing Backspace once more.
@@ -159,10 +167,14 @@ export function Filters({
       parts[parts.indexOf(from) + (key === "ArrowRight" ? 1 : -1)]?.focus();
     } else if (key === "Backspace" || key === "Delete") {
       const chips = [...line.current.querySelectorAll("[data-chip]")];
-      remove(chips.indexOf(from.closest("[data-chip]")!));
+      const at = chips.indexOf(from.closest("[data-chip]")!);
+      // Between two chips there is nothing to remove.
+      if (at < 0) return;
+      remove(at);
     } else return;
     event.preventDefault();
   }
+  const firstOwn = all.findIndex(({ isOfView }) => !isOfView);
   return (
     <ul
       ref={line}
@@ -172,7 +184,12 @@ export function Filters({
     >
       {all.map((filter, at) => (
         <li key={filter.id} className="flex max-w-full min-w-0 items-center gap-1">
-          {at > 0 && <span className="shrink-0 px-1.5 text-text-2">and</span>}
+          {at > 0 &&
+            (all[at - 1]!.isOfView || filter.isOfView ? (
+              <span className="shrink-0 px-1.5 text-text-2">and</span>
+            ) : (
+              <Joins {...{ isAny }} isFirst={at === firstOwn + 1} change={() => setAny(!isAny)} />
+            ))}
           <Chip
             {...{ kind, filter }}
             change={(next) => put(at, next)}
@@ -182,5 +199,35 @@ export function Filters({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Stands between two conditions. A press on any of them turns all of them. */
+function Joins({
+  isAny,
+  isFirst,
+  change,
+}: {
+  isAny: boolean;
+  /** The keyboard stops only here, and the arrows go on to the others. */
+  isFirst: boolean;
+  change: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-part="joins"
+      tabIndex={isFirst ? 0 : -1}
+      title={isAny ? "Any of these is enough" : "All of these count"}
+      aria-label={
+        isAny
+          ? "Or: any of these is enough. Change to and"
+          : "And: all of these count. Change to or"
+      }
+      onClick={change}
+      className="h-(--ctl-xs) shrink-0 cursor-pointer rounded-md px-1.5 text-text-2 hover:bg-(--wash-on) hover:text-foreground max-sm:h-(--ctl-sm) max-sm:min-w-(--ctl-sm)"
+    >
+      {isAny ? "or" : "and"}
+    </button>
   );
 }

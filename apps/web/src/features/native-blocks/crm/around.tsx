@@ -21,22 +21,23 @@ import { keptOf, type Trails, type Way } from "@/features/records/way-back";
 import { goneFrom } from "@/features/records/way";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
-import {
-  changesPlace,
-  isUnderRecords,
-  recordPlace,
-  type ListedKind,
-  type RecordKind,
-} from "@/lib/place";
+import { changesPlace, isUnderRecords, recordPlace, type RecordKind } from "@/lib/place";
 import { editsRecords, managesTeam } from "@/lib/roles";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
 import { AddRecord } from "./add-record";
 import type { Draft } from "./draft";
-import { allOf, recordKinds } from "./kinds";
+import { allOf, recordKinds, type AddedKind } from "./kinds";
 import { KeepsLines } from "./lines";
 
 const wayOf = (from: Query | Way): Way => ("query" in from ? from : { query: from });
+/** Whether a table shows the very list that they opened a record from. */
+const isListOf = (table: Way | undefined, from: Query | Way | undefined) =>
+  !!table &&
+  !!from &&
+  !table.fixed &&
+  !wayOf(from).fixed &&
+  JSON.stringify(table.query) === JSON.stringify(wayOf(from).query);
 /** What the table of a kind shows in a tab. */
 const tableKey = (tab: string, kind: string) => `${tab} ${kind}`;
 
@@ -47,14 +48,14 @@ export type Trail = Way & {
 };
 type Crm = {
   /** Opens the window for a new one, which knows this already. Missing for whoever only reads. */
-  add: ((kind: ListedKind, known?: Partial<Draft>) => void) | undefined;
+  add: ((kind: AddedKind, known?: Partial<Draft>) => void) | undefined;
   /**
    * The list from which somebody opened the record of the page, or the one beside it, or else that
    * of the table of its kind in this tab.
    */
   trail: (of: keyof Trails, kind: RecordKind) => Trail | undefined;
   /** The table of this kind shows this list now, and whoever goes through it goes on in it. */
-  follow: (kind: RecordKind, now: Query) => void;
+  follow: (kind: RecordKind, now: Query, view: string | undefined) => void;
   /** Whether the window for a new one is open. */
   isAdding: boolean;
 };
@@ -133,11 +134,15 @@ export function CrmAround({
   // They stay the same, or every cell would be drawn again with the page.
   const open = useCallback(
     (kind: RecordKind | "changes", id: string, { separate, from, isNext }: Opening = {}) => {
-      const { go, pass } = latest.current;
+      const { tab, go, pass } = latest.current;
       if (kind === "changes") return void go(changesPlace(id), separate);
       const place = recordPlace(kind, id);
       if (isNext) return void pass(place);
-      goOn(go(place, separate).step, { page: from && wayOf(from) });
+      const table = latestTables.current[tableKey(tab.id, kind)];
+      // The table knows which view it is.
+      goOn(go(place, separate).step, {
+        page: from && (isListOf(table, from) ? table : wayOf(from)),
+      });
     },
     [goOn],
   );
@@ -152,8 +157,7 @@ export function CrmAround({
       const next = show(place, isUnderRecords(tab.place) ? tab.place : allOf(kind).page);
       if (isNext) return;
       const table = latestTables.current[tableKey(next.id, kind)];
-      const isTable = !!from && JSON.stringify(wayOf(from)) === JSON.stringify(table);
-      const its = isTable ? "table" : from && wayOf(from);
+      const its = isListOf(table, from) ? "table" : from && wayOf(from);
       // The page under it goes on in its own list.
       goOn(next.step, { beside: its }, next.place === tab.place ? tab.step : undefined);
     },
@@ -162,20 +166,20 @@ export function CrmAround({
   const { active } = nav;
   const { step } = nav.tab;
   const follow = useCallback(
-    (kind: RecordKind, query: Query) =>
-      setTables((all) => ({ ...all, [tableKey(active, kind)]: { query } })),
+    (kind: RecordKind, query: Query, view: string | undefined) =>
+      setTables((all) => ({ ...all, [tableKey(active, kind)]: { query, view } })),
     [active],
   );
   const canEdit = !!records && editsRecords(people.workspace.role);
 
-  const [about, setAbout] = useState<{ kind: ListedKind; known?: Partial<Draft> | undefined }>();
+  const [about, setAbout] = useState<{ kind: AddedKind; known?: Partial<Draft> | undefined }>();
   const [isAdding, setAdding] = useState(false);
   /** Each time it is a new window. One that still fades out is saving, and would stay locked. */
   const [opened, setOpened] = useState(0);
   /** What had the keyboard. The window takes it before anything else could note that. */
   const opener = useRef<Element>(null);
   const isShowing = useRef(false);
-  const add = useCallback((kind: ListedKind, known?: Partial<Draft>) => {
+  const add = useCallback((kind: AddedKind, known?: Partial<Draft>) => {
     isShowing.current = false;
     opener.current = document.activeElement;
     setAbout({ kind, known });

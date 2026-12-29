@@ -26,6 +26,8 @@ export const besideWidths = { min: 384, max: 720 };
 export type Device = {
   /** Places opened last, newest first. Their names are looked up when shown. */
   recent: Place[];
+  /** When each of those was opened last, in milliseconds. */
+  visited: Record<string, number>;
   /** The folders that are open in the rail, by ID. What is in them follows the account. */
   folders: string[];
   /** How wide they made the page list. Until then the look says so. */

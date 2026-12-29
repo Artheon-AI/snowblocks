@@ -15,6 +15,8 @@ export type Filter = {
   value: string | number | string[];
   /** Those that say nothing there fit too. */
   orEmpty?: boolean;
+  /** The view has it by itself, so it always counts. */
+  isOfView?: boolean;
 };
 /** The most conditions that one list can have. */
 export const MOST = 20;
@@ -90,7 +92,7 @@ export function daysAsked({ is, value }: Filter, today: Day): string {
 /** What an amount is compared with. Nothing if what somebody typed is none. */
 export function amountFrom(is: FieldType, typed: string) {
   if (is.type === "money") return readAmount(typed);
-  const number = valueFrom(is, typed);
+  const number = valueFrom({ type: "number", whole: false }, typed);
   return typeof number === "number" ? number : undefined;
 }
 
@@ -167,6 +169,25 @@ export function conditionsOf(
     const amount = amountFrom(column.is, value);
     return amount === undefined ? [] : [{ field, is, value: amount, ...more }];
   });
+}
+
+/** Those that somebody added to the ones of the view. */
+export const ownOf = (filters: Filter[]) => filters.filter(({ isOfView }) => !isOfView);
+/** What the list is asked with them. With `isAny` one of those that somebody added is enough. */
+export function askedWith(
+  filters: Filter[],
+  isAny: boolean,
+  columnOf: Parameters<typeof conditionsOf>[1],
+): { where: Condition[]; any: Condition[] } {
+  const any = isAny ? conditionsOf(ownOf(filters), columnOf) : [];
+  if (any.length < 2) return { where: conditionsOf(filters, columnOf), any: [] };
+  return {
+    where: conditionsOf(
+      filters.filter(({ isOfView }) => isOfView),
+      columnOf,
+    ),
+    any,
+  };
 }
 
 /**

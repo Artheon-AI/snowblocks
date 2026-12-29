@@ -1,9 +1,9 @@
-import type { ListedKind } from "@/lib/place";
 import { leadsTo } from "@/sync/records/newcomers";
 import type { Adding, RecordData, SimilarTo } from "@/sync/records/types";
 import { companies } from "./companies";
 import { contacts } from "./contacts";
 import { readCompany, readContact, type Read } from "./naming";
+import type { AddedKind } from "./kinds";
 
 /** What somebody said about a new record, of whatever kind. */
 export type Draft = {
@@ -46,7 +46,7 @@ const filled = (all: Record<string, string | undefined>) =>
     Object.entries(all).flatMap(([key, one]) => (one?.trim() ? [[key, one.trim()]] : [])),
   );
 
-const making: Record<ListedKind, Making> = {
+const making: Record<AddedKind, Making> = {
   company: {
     start(values) {
       const { status, industry, location, website, domains: _, ...also } = values;
@@ -106,16 +106,16 @@ const linkTo = (id: string, { title }: Draft) => ({
  * values that a filter names alone, by their field.
  */
 export function draftFor(
-  kind: ListedKind,
+  kind: AddedKind,
   { owner, ...values }: Record<string, string>,
 ): Partial<Draft> {
   return { ...(owner !== undefined && { owner }), ...making[kind].start(values) };
 }
 /** What the first line says, or else the field with the address. */
-export const readDraft = (kind: ListedKind, draft: Draft) => making[kind].read(draft);
+export const readDraft = (kind: AddedKind, draft: Draft) => making[kind].read(draft);
 
 /** The fields of the new record, as far as somebody said them. */
-export function asked(kind: ListedKind, draft: Draft): Record<string, unknown> {
+export function asked(kind: AddedKind, draft: Draft): Record<string, unknown> {
   return {
     ...draft.also,
     ...(draft.owner !== undefined && { owner: draft.owner || null }),
@@ -124,7 +124,7 @@ export function asked(kind: ListedKind, draft: Draft): Record<string, unknown> {
 }
 /** What to save, with a company that is not there yet under `companyId`. */
 export function saving(
-  kind: ListedKind,
+  kind: AddedKind,
   draft: Draft,
   known: Known | undefined,
   id: string,

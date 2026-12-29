@@ -8,10 +8,11 @@ import {
 } from "lucide-react";
 
 import type { KindLook } from "@/features/records/record-mark";
-import { recordPages, type ListedKind, type RecordKind, type RecordsPlace } from "@/lib/place";
+import { recordPages, type RecordKind, type RecordsPlace } from "@/lib/place";
 import type { Kind } from "@/sync/records/types";
 import { companies } from "./companies";
 import { contacts } from "./contacts";
+import { dealViews, isOpen, type View } from "./deal-views";
 import { deals } from "./deals";
 
 /** What is the same for every record of a kind, and differs from one kind to the next. */
@@ -29,28 +30,33 @@ export type AboutKind = KindLook & {
   /** What goes with one that is erased, and what does not. */
   goes: string;
   stays?: string;
-};
-/** What is more to say about a kind with a page for all of its records. */
-type AboutListed = AboutKind & {
-  /** That page, and how it is found. */
+  /** The page with all of them, and how it is found. */
   page: RecordsPlace;
   pageIcon: LucideIcon;
   description: string;
   /** What that page says while there are none. */
   nothing: string;
-  /** What the first line of a new one takes, and an example of it. */
-  first: string;
-  example: string;
+  /** Which of them count in the list of pages. Without it all do. */
+  counts?: View["where"];
+  /** The tabs of that page, if it has any. */
+  views?: Record<string, View>;
   /** By what a search that found nothing else finds one. Without it that search leads nowhere here. */
   finds?: { by: string; icon: LucideIcon };
 };
+/** What is more to say about a kind that somebody adds in one line or in a window. */
+type AboutAdded = AboutKind & {
+  /** What the first line of a new one takes, and an example of it. */
+  first: string;
+  example: string;
+};
+/** The kinds that people add on their pages. A deal is added in a terminal or by an agent. */
+export type AddedKind = Exclude<RecordKind, "deal">;
 
 /**
  * Every kind of record that the CRM has, in the order in which people see them. A new kind begins
  * here and in `RecordKind`. The types then name each place that has something to say about it.
  */
-export const recordKinds: Record<ListedKind, AboutListed> &
-  Record<Exclude<RecordKind, ListedKind>, AboutKind> = {
+export const recordKinds: Record<AddedKind, AboutAdded> & Record<RecordKind, AboutKind> = {
   company: {
     ...{ cells: companies, one: "Company", many: "Companies", page: recordPages.company },
     ...{ icon: Building2, shape: "rounded-[22%] font-semibold", large: "rounded-xl" },
@@ -76,26 +82,30 @@ export const recordKinds: Record<ListedKind, AboutListed> &
     goes: "They go from everywhere, with their history.",
   },
   deal: {
-    ...{ cells: deals, one: "Deal", many: "Deals" },
+    ...{ cells: deals, one: "Deal", many: "Deals", page: recordPages.deal },
     ...{ icon: Handshake, shape: "rounded-[22%]", isSign: true, large: "rounded-xl" },
+    pageIcon: Handshake,
+    description: "What you can win or lose, and what it is worth.",
+    nothing: "A deal is something you can win or lose for money.",
+    counts: [isOpen],
+    views: dealViews,
     shows: ["stage", "company", "contacts", "expected_close", "owner"],
     goes: "It goes from everywhere, with its history.",
     stays: "Its company and contacts stay.",
   },
 };
 export const kindNames = Object.keys(recordKinds) as RecordKind[];
-export const listedKinds = Object.keys(recordPages) as ListedKind[];
-/** Where all records of a kind are. Those without such a page stand only among the changes. */
-export function allOf(kind: RecordKind): { page: RecordsPlace | "crm-changes"; title: string } {
-  const listed = listedKinds.find((one) => one === kind);
-  return listed
-    ? { page: recordPages[listed], title: `All ${recordKinds[listed].many.toLowerCase()}` }
-    : { page: "crm-changes", title: "Recent changes" };
-}
+export const isAdded = (kind: RecordKind): kind is AddedKind => "first" in recordKinds[kind];
+export const addedKinds = kindNames.filter(isAdded);
+/** Where all records of a kind are. */
+export const allOf = (kind: RecordKind) => ({
+  page: recordPages[kind],
+  title: `All ${recordKinds[kind].many.toLowerCase()}`,
+});
 /** What the records on this page can say. */
 export const kinds: Kind[] = Object.values(recordKinds).map(({ cells }) => cells);
 
 /** Those that somebody adds here in a sentence, such as "company or contact". */
 export const anyKind = new Intl.ListFormat("en-GB", { type: "disjunction" }).format(
-  listedKinds.map((kind) => recordKinds[kind].one.toLowerCase()),
+  addedKinds.map((kind) => recordKinds[kind].one.toLowerCase()),
 );

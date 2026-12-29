@@ -59,6 +59,8 @@ export const textOf = (value: unknown): string => {
   if (value == null) return "";
   if (typeof value !== "object") return String(value as string);
   if (isMoney(value)) return typeMoney(value);
+  // How many days that is by now is for whoever shows it.
+  if ("since" in value) return String(value.since);
   const { id = "", new: name } = value as Link;
   return name === undefined ? id : newText(name);
 };

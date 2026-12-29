@@ -4,14 +4,14 @@ import { Alert, FormWindow } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
 import { invalid } from "@/features/records/notice";
 import { useSource } from "@/features/records/source";
-import type { ListedKind, RecordKind } from "@/lib/place";
+import type { RecordKind } from "@/lib/place";
 import type { Adding, FieldType, SimilarTo } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import { useOpenForm, useTypedForm } from "@/sync/unsaved";
 import { asked, empty, readDraft, saving, type Draft } from "./draft";
 import { Line, type Name } from "./fields";
 import { forms } from "./forms";
-import { recordKinds } from "./kinds";
+import { recordKinds, type AddedKind } from "./kinds";
 import { isSame, Preview, TwinPreview } from "./twin";
 
 /** So long nobody types before the instance is asked who is there already. */
@@ -35,7 +35,7 @@ export function AddRecord({
   close,
   finalFocus,
 }: {
-  kind: ListedKind;
+  kind: AddedKind;
   /** What is known already, such as where a new contact works. */
   known?: Partial<Draft> | undefined;
   /** Closes the window and opens the new one, or the one that is here already. */

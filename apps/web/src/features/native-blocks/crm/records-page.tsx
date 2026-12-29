@@ -1,31 +1,22 @@
-import { Plus, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useSay } from "@/features/records/messages";
 import { useSource } from "@/features/records/source";
-import { ColumnsButton } from "@/features/records/table/columns";
 import {
-  conditionsOf,
+  askedWith,
   isBlank,
   MOST,
+  ownOf,
   valuesOf,
-  type Condition,
   type Filter,
 } from "@/features/records/table/condition";
 import { askedOf } from "@/features/records/table/chip";
-import {
-  FilterButton,
-  filterFor,
-  Filters,
-  tooMany,
-  type Unfinished,
-} from "@/features/records/table/filter";
+import { filterFor, Filters, tooMany, type Unfinished } from "@/features/records/table/filter";
 import type { Shown, TableLayout } from "@/features/records/table/layout";
 import { Lines } from "@/features/records/table/lines";
 import { RecordTable } from "@/features/records/table/record-table";
 import { SearchField, usePaused } from "@/features/records/table/search";
-import { SortButton } from "@/features/records/table/sort";
 import { Ticked } from "@/features/records/table/ticked";
 import { useTicks } from "@/features/records/table/ticks";
 import { useFinds } from "@/features/records/table/use-finds";
@@ -33,31 +24,33 @@ import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import type { Asked } from "@/features/records/table/views";
 import type { Spot } from "@/features/records/way-back";
 import { useNarrow } from "@/lib/narrow";
-import type { ListedKind, RecordKind } from "@/lib/place";
+import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import type { Query } from "@/sync/records/types";
-import { useNeeding } from "@/sync/records/use-records";
+import { useLists, useNeeding } from "@/sync/records/use-records";
 import { AddLine } from "./add-line";
 import { useCrm } from "./around";
+import { filtersOf } from "./deal-views";
 import { draftFor } from "./draft";
-import { kinds, recordKinds } from "./kinds";
+import { isAdded, kinds, recordKinds } from "./kinds";
 import { Failed, Loading, Nothing } from "./list-states";
 import { NotSaved } from "./not-saved";
-import { More } from "./page-menus";
+import { RecordsToolbar } from "./records-toolbar";
 import { byName, nameNow, startColumns, widthOf } from "./tables";
 import { useAllFields } from "./use-all-fields";
 import { useFind, useKeys } from "./use-keys";
 
 /** The kinds whose fields the table of a kind needs. */
-const needs = (kind: ListedKind) => [
+const needs = (kind: RecordKind) => [
   kind,
   ...Object.values(kinds.find(({ name }) => name === kind)?.borrows ?? {}).map((one) => one.kind),
 ];
-const noConditions: Condition[] = [];
 
 type Props = {
-  kind: ListedKind;
+  kind: RecordKind;
+  /** Which tab of the page it is, if the page has any. */
+  view?: string | undefined;
   /** What this person made of the table. */
   layout: TableLayout | undefined;
   arrange: (change: TableLayout) => void;
@@ -75,7 +68,7 @@ type Props = {
   trash: () => void;
 };
 
-/** The table of all records of a kind. */
+/** The table of all records of a kind, or of those that belong in one view. */
 export function RecordsPage(props: Props) {
   const { records } = useSource();
   const { isKnown, hasFailed, learn } = useAllFields(records, needs(props.kind));
@@ -87,6 +80,7 @@ export function RecordsPage(props: Props) {
 
 function Known({
   kind,
+  view: viewName,
   layout = {},
   arrange,
   asked,
@@ -101,30 +95,39 @@ function Known({
   const { add, follow } = useCrm();
   const say = useSay();
   const isNarrow = useNarrow();
-  const { one, many } = recordKinds[kind];
+  const { many, views } = recordKinds[kind];
+  const view = views?.[viewName ?? ""];
   const columnOf = (column: string) => records.column({ kind, column });
   // A field can be gone since, and the name always leads.
   const known = (all: Shown[] = []) =>
     all.map((one) => ({ ...one, name: nameNow(one.name) })).filter(({ name }) => columnOf(name));
   const kept = known(layout.columns);
-  const columns = kept[0]?.name === "name" ? kept : known(startColumns(kind));
+  const columns = kept[0]?.name === "name" ? kept : known(startColumns(kind, view));
   const fieldsOf = records.cellsOf(kind).map((name) => columnOf(name)!.by);
-  const sort = (layout.sort ?? [byName]).filter(({ field }) => fieldsOf.includes(field));
-  const { filters, only } = asked;
+  const sort = (layout.sort ?? [view?.sort ?? byName]).filter(({ field }) =>
+    fieldsOf.includes(field),
+  );
+  const { isAny = false, only } = asked;
+  const fields = records.fields(kind) ?? [];
+  /** What the view asks for until somebody changes it. */
+  const ofView = filtersOf(view?.where ?? [], fields);
+  const filters = asked.filters ?? ofView;
   const search = usePaused(asked.search);
   /** On a phone nobody goes from cell to cell, so the search always leaves out the rest. */
   const hides = isNarrow || only;
-  const where = usePaused(useConditions(filters, (field) => askedOf(records, kind, field)));
+  const conditions = usePaused(
+    JSON.stringify(askedWith(filters, isAny, (field) => askedOf(records, kind, field))),
+  );
   const [first, ...others] = sort;
   // The instance does this by itself, and everyone who opens the table shares that answer.
   const isUsual = !first || (first.field === "name" && !first.descending && !others.length);
   const wanted = JSON.stringify({
-    ...{ kind, where },
+    ...{ kind, ...(JSON.parse(conditions) as ReturnType<typeof askedWith>) },
     ...(!isUsual && { sort }),
     ...(hides && search && { search, shown: columns.map(({ name }) => columnOf(name)!.by) }),
   });
   const query = useMemo(() => JSON.parse(wanted) as Query, [wanted]);
-  useEffect(() => follow(kind, query), [follow, kind, query]);
+  useEffect(() => follow(kind, query, viewName), [follow, kind, query, viewName]);
   const rows = useRowsHeld(records, query);
   const { list, count, ids, failed, isReading } = rows;
   const { finds, found } = useFinds(
@@ -139,7 +142,7 @@ function Known({
   const ticks = useTicks(
     records,
     { ids, count, isReading: isLate },
-    JSON.stringify([where, hides && asked.search]),
+    JSON.stringify([conditions, hides && asked.search]),
     start?.ticked,
   );
   /** The cell of the table that shows this one, such as that of all addresses for the second. */
@@ -156,16 +159,17 @@ function Known({
   const table = useRef<HTMLDivElement>(null);
   const toTable = () =>
     table.current?.querySelector<HTMLElement>('[role="grid"]')?.focus({ preventScroll: true });
-  const fields = records.fields(kind) ?? [];
-  const begins = draftFor(
-    kind,
-    Object.fromEntries(
-      Object.entries(valuesOf(filters)).filter(
-        ([field]) => !fields.find((is) => is.field === field)?.made,
+  // Where one of several is enough, a new one needs none of them.
+  const told = isAny && ownOf(filters).length > 1 ? {} : valuesOf(filters);
+  const begins =
+    isAdded(kind) &&
+    draftFor(
+      kind,
+      Object.fromEntries(
+        Object.entries(told).filter(([field]) => !fields.find((is) => is.field === field)?.made),
       ),
-    ),
-  );
-  const addOne = add && (() => add(kind, begins));
+    );
+  const addOne = add && begins ? () => add(kind, begins) : undefined;
   const [wantsSearch, openSearch] = useState<object>();
   const [isChoosing, choose] = useState(false);
   /** A condition without a value. It is gone once somebody leaves it, or the page. */
@@ -185,6 +189,8 @@ function Known({
     ...{ kind, many, query, rows, columns, sort, start },
     leave: (spot: Spot) => leave({ ...spot, ...(ticks.ids.size && { ticked: [...ticks.ids] }) }),
   };
+  /** For the line under the last row, which adds one more. */
+  const line = canEdit && isAdded(kind) && begins ? { kind, start: begins } : undefined;
   const remove = (some: string[]) => {
     records.deleteAll(
       some.map((id) => ({ kind, id })),
@@ -193,42 +199,32 @@ function Known({
     ticks.clear();
     toTable();
   };
-  const isEmpty = count === 0 && !where.length && !(hides && search);
-  if (isEmpty && !needing.length && !filters.length && !asked.search)
-    return <Nothing {...{ kind }} add={addOne} />;
+  const isChanged = JSON.stringify(filters) !== JSON.stringify(ofView);
+  const isPlain = count === 0 && !isChanged && !(hides && search);
+  // What a view asks for can leave out all that there are.
+  const [all] = useLists(records, isPlain && ofView.length ? [{ kind }] : []);
+  const isEmpty = isPlain && (!ofView.length || all?.count === 0);
+  if (isEmpty && !needing.length && !asked.search) return <Nothing {...{ kind }} add={addOne} />;
   return (
     <div ref={table} className="@container/page relative flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex min-h-[calc(var(--line-h)+4px)] shrink-0 flex-wrap items-center justify-end gap-1 border-b border-hair py-(--space-1-5) pr-3 pl-(--space-2)">
-        <div className="mr-auto flex min-w-0 flex-1 items-center gap-1">
-          <FilterButton
-            {...{ kind }}
-            count={filters.length}
-            isOpen={isChoosing}
-            setOpen={choose}
-            add={addFilter}
-            buttonRef={filterButton}
-          />
-          <SortButton {...{ kind, sort, arrange }} />
-        </div>
-        {rows.canUpdate && (
-          <Button
-            variant="tool"
-            size="sm"
-            className="px-2 max-sm:h-11"
-            title="Something changed since the rows were put in order"
-            // The cell in which they work stays selected.
-            data-no-focus
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              // The button goes away, and the keyboard goes on in the table. What they typed is
-              // saved by that.
-              toTable();
-              void rows.update().then(() => ticks.keep(list.get()));
-            }}
-          >
-            <RefreshCw aria-hidden /> <span className="@max-3xl/page:sr-only">Update rows</span>
-          </Button>
-        )}
+      <RecordsToolbar
+        {...{ kind, sort, columns, arrange, isNarrow, trash }}
+        filter={{
+          ...{ count: filters.length, isOpen: isChoosing, setOpen: choose },
+          ...{ add: addFilter, buttonRef: filterButton },
+        }}
+        update={
+          rows.canUpdate
+            ? () => {
+                // The button goes away, and the keyboard goes on in the table. What they typed is
+                // saved by that.
+                toTable();
+                void rows.update().then(() => ticks.keep(list.get()));
+              }
+            : undefined
+        }
+        add={addOne}
+      >
         <SearchField
           label={`Search ${many.toLowerCase()}`}
           text={asked.search}
@@ -243,27 +239,11 @@ function Known({
           toTable={toTable}
           opened={wantsSearch}
         />
-        {!isNarrow && (
-          <ColumnsButton {...{ kind, columns, arrange }} widthOf={(name) => widthOf(kind, name)} />
-        )}
-        {canEdit && <More {...{ trash }} label={`More for ${many.toLowerCase()}`} />}
-        {addOne && (
-          <Button
-            size="sm"
-            className="ml-1 @max-lg/page:w-(--ctl-sm) @max-lg/page:px-0! max-sm:size-11!"
-            aria-keyshortcuts="N"
-            aria-label={`New ${one.toLowerCase()}`}
-            title={`New ${one.toLowerCase()}  N`}
-            onClick={addOne}
-          >
-            <Plus aria-hidden />{" "}
-            <span className="@max-lg/page:hidden">New {one.toLowerCase()}</span>
-          </Button>
-        )}
-      </div>
+      </RecordsToolbar>
       <Filters
-        {...{ kind, filters }}
+        {...{ kind, filters, isAny }}
         change={(next) => ask({ filters: next })}
+        setAny={(next) => ask({ isAny: next })}
         unfinished={unfinished?.kind === kind ? unfinished : undefined}
         setUnfinished={(next) => setUnfinished(next && { kind, ...next })}
         toButton={() => filterButton.current?.focus()}
@@ -301,28 +281,31 @@ function Known({
               ? `Nothing matches “${search}”.`
               : `No ${many.toLowerCase()} fit this view.`}
           </p>
-          <Button
-            variant="outline"
-            size="sm"
-            className="max-sm:h-11"
-            onClick={() => {
-              if (hides && search) {
-                ask({ search: "", only: false });
-                openSearch({});
-              } else {
-                ask({ filters: [] });
-                toFilter();
-              }
-            }}
-          >
-            {hides && search ? "Clear the search" : "Remove the filters"}
-          </Button>
+          {((hides && search) || isChanged) && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="max-sm:h-11"
+              onClick={() => {
+                if (hides && search) {
+                  ask({ search: "", only: false });
+                  openSearch({});
+                } else {
+                  // Those of the view stay, or it would show what does not belong in it.
+                  ask({ filters: undefined, isAny: false });
+                  toFilter();
+                }
+              }}
+            >
+              {hides && search ? "Clear the search" : "Remove the filters"}
+            </Button>
+          )}
         </div>
       ) : isNarrow ? (
         <Lines
           {...shared}
           ticks={canEdit ? ticks : undefined}
-          after={canEdit && <AddLine {...{ kind }} start={begins} end={() => {}} />}
+          after={line && <AddLine {...line} end={() => {}} />}
         />
       ) : (
         <RecordTable
@@ -335,7 +318,7 @@ function Known({
             const filter = filterFor(records, kind, name);
             if (filter) addFilter(filter);
           }}
-          after={canEdit && <AddLine {...{ kind }} start={begins} end={toTable} />}
+          after={line && <AddLine {...line} end={toTable} />}
         />
       )}
       {canEdit && !!count && (
@@ -349,16 +332,4 @@ function Known({
       )}
     </div>
   );
-}
-
-/** What the filters ask for. The same object while that is the same. */
-function useConditions(
-  filters: Filter[],
-  columnOf: Parameters<typeof conditionsOf>[1],
-): Condition[] {
-  const said = JSON.stringify(conditionsOf(filters, columnOf));
-  return useMemo(() => {
-    const all = JSON.parse(said) as Condition[];
-    return all.length ? all : noConditions;
-  }, [said]);
 }

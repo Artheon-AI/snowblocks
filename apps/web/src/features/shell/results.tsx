@@ -5,11 +5,11 @@ import { BlockMark } from "@/features/blocks/block-mark";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { goElsewhere, useElsewhere } from "@/features/connections/elsewhere";
-import { listedKinds, recordKinds } from "@/features/native-blocks/crm/kinds";
+import { kindNames, recordKinds } from "@/features/native-blocks/crm/kinds";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { inText, useDesktop, useInstanceHost } from "@/lib/desktop";
-import { blockPlace, type Place, type ListedKind } from "@/lib/place";
+import { blockPlace, recordIn, type Place, type RecordKind } from "@/lib/place";
 import { addTitle, managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
 import { CrmIcon, placeLook } from "./place-look";
@@ -31,12 +31,13 @@ type Result = {
 /** Where the results come from, and what opens them. */
 export type Sources = {
   recent: Navigation["recent"];
+  names: Navigation["names"];
   list: WorkspaceBlocks;
   switcher: Switcher;
   settings: (scope: Scope) => void;
   pick: Navigation["go"];
   /** Opens the table of a kind with this search. */
-  searchRecords: (kind: ListedKind, text: string, newTab: boolean) => void;
+  searchRecords: (kind: RecordKind, text: string, newTab: boolean) => void;
   /** Missing for people who cannot add blocks. */
   add: () => void;
 };
@@ -44,7 +45,7 @@ export type Sources = {
 /** What can be found with this text: the places and commands of the workspace, the last visited first. */
 export function useResults(
   query: string,
-  { recent, list, switcher, settings, pick, searchRecords, add }: Sources,
+  { recent, names, list, switcher, settings, pick, searchRecords, add }: Sources,
 ) {
   const desktop = useDesktop();
   const elsewhere = useElsewhere();
@@ -162,9 +163,25 @@ export function useResults(
   ];
   const term = query.trim().toLowerCase();
   const has = (text: ReactNode) => typeof text === "string" && text.toLowerCase().includes(term);
+  /** Records are only among what they opened last. */
+  function recordAt(place: Place): Result[] {
+    const record = recordIn(place);
+    if (!record || names.get(place) === undefined) return [];
+    const { one } = recordKinds[record.kind];
+    const { title, icon } = placeLook(place, undefined, names);
+    return [
+      {
+        ...go(place),
+        title,
+        icon,
+        kind: one,
+        description: `This ${one.toLowerCase()} is in the CRM`,
+      },
+    ];
+  }
   const visited = term
     ? []
-    : recent.flatMap((place) => items.find((item) => item.place === place) ?? []);
+    : recent.flatMap((place) => items.find((item) => item.place === place) ?? recordAt(place));
   const others = items
     .filter(
       (item) => !visited.includes(item) && [item.title, item.note, item.description].some(has),
@@ -174,7 +191,7 @@ export function useResults(
   // Records are not in here, so they are where to go on.
   const isNothing = !visited.length && !others.length && (!!list.blocks || failed);
   const further: Result[] = isNothing
-    ? listedKinds.flatMap((kind) => {
+    ? kindNames.flatMap((kind) => {
         const { many, page, finds } = recordKinds[kind];
         const what = many.toLowerCase();
         if (!finds) return [];

@@ -212,6 +212,8 @@ export type Field = {
   to?: Kind;
   /** Worked out, so nobody types it. */
   computed?: boolean;
+  /** A date that is never ahead, such as the day something was created. */
+  behind?: boolean;
   /** The team added it. */
   own?: boolean;
   /** Asked for when somebody adds a record, because the team wants it filled in. */

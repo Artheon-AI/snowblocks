@@ -1,7 +1,7 @@
 // PROTOTYPE ONLY. Choosing a value: one of several, a record, a day, or an amount. They are the
 // inside of a popover, so a cell, a filter and a form use the same ones.
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -58,6 +58,7 @@ export function Pick({
   search = choices.length > 7 || start !== "",
   placeholder = "Search",
   create,
+  empty,
 }: {
   choices: Choice[];
   value: string[];
@@ -70,6 +71,8 @@ export function Pick({
   typed?: string;
   placeholder?: string;
   create?: { label: string; run: (name: string) => string } | undefined;
+  /** A line for what has no value, as a filter asks for it. */
+  empty?: Omit<ComponentProps<typeof EmptyLine>, "name"> | undefined;
 }) {
   const [typed, setTyped] = useState(start);
   // What is chosen stands first when the list opens, and holds still after that.
@@ -101,7 +104,7 @@ export function Pick({
           data-pick=""
         />
       )}
-      <CommandList>
+      <CommandList className={cn(empty && "scroll-pb-12")}>
         <CommandEmpty className={cn("py-4 text-text-2", create && typed.trim() && "hidden")}>
           Nothing found
         </CommandEmpty>
@@ -148,8 +151,39 @@ export function Pick({
             </CommandItem>
           )}
         </CommandGroup>
+        {empty && !typed && (
+          <CommandGroup className="sticky bottom-0 border-t border-hair bg-popover">
+            <EmptyLine {...empty} name="Empty" />
+          </CommandGroup>
+        )}
       </CommandList>
     </Command>
+  );
+}
+
+/** The last line of a filter's values. */
+export function EmptyLine({
+  name,
+  on,
+  toggle,
+  mark,
+}: {
+  name: string;
+  on: boolean;
+  toggle: () => void;
+  /** Keeps its name in line with those over it. */
+  mark?: ReactNode;
+}) {
+  return (
+    <CommandItem
+      value="none-at-all"
+      data-checked={on}
+      onSelect={toggle}
+      className="min-h-(--ctl-sm) rounded-md py-1 text-text-2"
+    >
+      {mark}
+      {name}
+    </CommandItem>
   );
 }
 
@@ -161,6 +195,8 @@ export function PickRecord({
   many = false,
   clear,
   typed,
+  makes = true,
+  empty,
 }: {
   kind: Kind;
   value: string[];
@@ -168,6 +204,9 @@ export function PickRecord({
   many?: boolean;
   clear?: string;
   typed?: string;
+  /** Offers a new record by the typed name. */
+  makes?: boolean;
+  empty?: Omit<ComponentProps<typeof EmptyLine>, "name">;
 }) {
   const data = useCrm();
   const choices = useMemo(
@@ -197,10 +236,15 @@ export function PickRecord({
       clear={clear}
       {...(typed ? { typed } : {})}
       placeholder={`Find a ${kind === "person" ? "contact" : kind}`}
-      create={{
-        label: kind === "person" ? "New contact" : `New ${kind}`,
-        run: (name) => createRecord({ kind, name }),
-      }}
+      empty={empty}
+      create={
+        makes
+          ? {
+              label: kind === "person" ? "New contact" : `New ${kind}`,
+              run: (name) => createRecord({ kind, name }),
+            }
+          : undefined
+      }
     />
   );
 }
@@ -297,7 +341,7 @@ export function PickDay({
             aria-pressed={day === chosen}
             onClick={() => onPick(day)}
             className={cn(
-              "h-7 rounded-md outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring",
+              "h-7 rounded-md outline-none hover:bg-(--wash-on) max-sm:h-11 focus-visible:ring-2 focus-visible:ring-ring",
               day.slice(0, 7) !== month && "text-text-3/70",
               day === TODAY && "font-semibold underline underline-offset-3",
               day === chosen && "bg-primary text-primary-foreground hover:bg-primary",

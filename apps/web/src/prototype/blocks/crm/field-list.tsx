@@ -36,6 +36,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandShortcut,
 } from "../../ui/command";
 import { KIND_NAME, type Data, type Field, type FieldType, type Kind } from "./model";
 import { fieldAt, fieldsOf } from "./schema";
@@ -98,6 +99,7 @@ export function FieldList({
   kind,
   listId,
   hide = [],
+  chosen,
   onPick,
   onNew,
   onText,
@@ -107,6 +109,8 @@ export function FieldList({
   kind: Kind;
   listId?: string | undefined;
   hide?: string[];
+  /** The one it is now, which has a tick. */
+  chosen?: string | undefined;
   onPick: (path: string) => void;
   /** Adds "New field" under the others. */
   onNew?: ((name: string) => void) | undefined;
@@ -134,6 +138,7 @@ export function FieldList({
     <CommandItem
       key={entry.path}
       value={entry.path}
+      data-checked={entry.path === chosen}
       onSelect={() => onPick(entry.path)}
       className={ITEM}
     >
@@ -203,7 +208,9 @@ export function FieldList({
                 >
                   <FieldIcon field={way} />
                   <span className="truncate">More about the {way.name.toLowerCase()}</span>
-                  <ChevronRight className="ml-auto size-3.5 text-icon" />
+                  <CommandShortcut>
+                    <ChevronRight className="size-3.5 text-icon" />
+                  </CommandShortcut>
                 </CommandItem>
               ))}
             </CommandGroup>

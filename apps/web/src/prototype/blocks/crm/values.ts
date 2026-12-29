@@ -1,7 +1,7 @@
 // PROTOTYPE ONLY. What a value is in plain text, how two of them compare, how they add up, and
 // what somebody typed means. fields.tsx draws and edits them.
 import { PEOPLE } from "../../data";
-import { addDays, daysTo, dayLabel, readDate, TODAY } from "./dates";
+import { addDays, daysTo, dayLabel, readDate, shortDate, TODAY } from "./dates";
 import { STRENGTHS } from "./derive";
 import {
   blank,
@@ -202,6 +202,7 @@ export const OP_NAME: Record<Op, string> = {
 /** Stretches of time somebody names, from the first day to the last. */
 export const PERIODS = [
   "today",
+  "tomorrow",
   "this week",
   "last week",
   "next week",
@@ -216,6 +217,7 @@ export const PERIODS = [
 ] as const;
 export function periodDays(period: string): [first: string, last: string] {
   if (period === "today") return [TODAY, TODAY];
+  if (period === "tomorrow") return [addDays(TODAY, 1), addDays(TODAY, 1)];
   const [which = "this", size = "week"] = period.split(" ");
   const by = which === "last" ? -1 : which === "next" ? 1 : 0;
   if (size === "week") {
@@ -229,12 +231,13 @@ export function periodDays(period: string): [first: string, last: string] {
   return [day(start), addDays(day(start + months), -1)];
 }
 
-/** "60 days ago", "In 30 days", or a date. */
+/** What a condition on a date counts from: "60 days ago", or the date itself, since a view that
+ *  is kept means that day for good and not "Friday". */
 export const relativeDay = (value: Value): string =>
   typeof value !== "number"
     ? blank(value)
       ? ""
-      : dayLabel(String(value))
+      : shortDate(String(value))
     : value === 0
       ? "today"
       : value < 0

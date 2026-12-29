@@ -376,6 +376,12 @@ A quiet wash with a hairline (`surface-field`). The hairline darkens on hover an
 
 A list row has 5px corners and holds an icon, a name and an optional count on the right. Selected is the selected wash with medium weight and text colour. Tables are ruled with hairlines that run to the sheet's edge. Their headers are small, in second text and not bold. The first column is the name in medium weight, often over a quieter second line.
 
+### Filters
+
+A filter is one chip on the card surface that reads as a sentence: an icon and the field, the condition, then the value in medium weight, and an × behind a hairline. No lines stand between the parts, because they would cut the sentence up. A part shows the hover wash under the pointer and the pressed wash while its list is open. Each part opens one short list in a popover, 288px wide or less, with a tick at what holds now and nothing about the other parts.
+
+Dates stand in two columns, so that "This month" and "Next month" share a row. On a phone every part is at least 44px both ways, and a list of values is as wide as the screen less 8px at each side.
+
 ### Side view
 
 A record beside the page it was opened from. It is part of the sheet, with a hairline at its left and its header in line with the page's. The header holds the arrows, the place in the list, one button for the full page and Close, and nothing else. The content is one column with 20px at its edges. A clear gap stands between two sections, and the first one starts well below the tabs.

@@ -43,7 +43,8 @@ export const weekdayOf = (iso: string): string => WEEKDAYS[new Date(utc(iso)).ge
 export const monthOf = (iso: string): string => MONTHS[Number(iso.slice(5, 7)) - 1] ?? "";
 const dayNumber = (iso: string) => String(Number(iso.slice(8, 10)));
 
-const short = (iso: string) => {
+/** The date itself: 20 Jan, with the year when it is far away. */
+export const shortDate = (iso: string): string => {
   const text = `${dayNumber(iso)} ${monthOf(iso).slice(0, 3)}`;
   return Math.abs(daysTo(iso)) > 270 ? `${text} ${iso.slice(0, 4)}` : text;
 };
@@ -55,7 +56,7 @@ export function dayLabel(iso: string): string {
   if (days === 1) return "Tomorrow";
   if (days === -1) return "Yesterday";
   if (days > 1 && days < 7) return weekdayOf(iso);
-  return short(iso);
+  return shortDate(iso);
 }
 
 /** The whole date, for a title or a reader that needs it: Friday 18 December 2026. */

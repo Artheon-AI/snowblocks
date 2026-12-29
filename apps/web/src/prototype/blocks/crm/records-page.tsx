@@ -14,7 +14,7 @@ import { Board, type Lane } from "./board";
 import { BulkBar } from "./bulk";
 import { changeOf, writable } from "./cells";
 import { valueOf, type Row } from "./derive";
-import { newFilter } from "./filters";
+import { newFilter } from "./filter-ask";
 import { groupRows, lanesOf } from "./grouping";
 import { useHeld } from "./hold";
 import {

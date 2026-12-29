@@ -1,558 +1,339 @@
-// PROTOTYPE ONLY. The conditions of a view as chips that read as sentences. A press opens one and
-// changes it there. The word between two chips says whether all of them count or any, and a chip
-// can hold a few conditions of its own.
+// PROTOTYPE ONLY. The conditions of a view as chips that read as sentences. A chip has three parts,
+// the field, the way to ask and the value, and a press on one opens the short list for that part
+// alone. The word between two chips says whether all of them count or any, and a chip can hold a
+// few conditions of its own.
 import { ListFilter, Plus, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
+
+import { flushSync } from "react-dom";
 
 import { cn } from "@/lib/utils";
 
 import { Button } from "../../ui/button";
-import { Checkbox } from "../../ui/checkbox";
-import { Input } from "../../ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
-import { TODAY } from "./dates";
-import { STRENGTHS } from "./derive";
-import { FieldIcon, FieldList } from "./field-list";
-import { memberName } from "./marks";
 import {
-  blank,
-  recordIn,
-  type Data,
-  type Field,
-  type Filter,
-  type Kind,
-  type Match,
-  type Op,
-  type Value,
-} from "./model";
-import { memberChoices, optionChoices, Pick, PickDay, PickRecord } from "./pickers";
-import { euro, fieldAt } from "./schema";
-import { OP_NAME, OPS, optionOf, PERIODS, relativeDay } from "./values";
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../../ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
+import { FieldIcon, FieldList } from "./field-list";
+import { newFilter, otherField, says, spoken, waysOf, type Ask } from "./filter-ask";
+import { FilterValue } from "./filter-value";
+import { blank, type Data, type Filter, type Kind, type Match } from "./model";
+import { fieldAt } from "./schema";
+
+/** Where the focus rests on a chip: its value, or its way where that says it all. */
+const endOf = (chip: Element | null | undefined) =>
+  chip?.querySelector<HTMLElement>("[data-part=value]") ??
+  chip?.querySelector<HTMLElement>("[data-part=way]");
 
 type At = { data: Data; kind: Kind; listId?: string | undefined };
 
-// ---------------------------------------------------------------- what a condition says
+/** On a phone a list is as wide as the screen, and it never leaves it. */
+const LIST =
+  "max-h-(--available-height) gap-0 p-1 max-sm:w-[calc(100vw-1rem)] max-sm:max-w-[calc(100vw-1rem)] max-sm:**:data-[slot=input-group]:h-(--ctl)!";
+const PART =
+  "flex min-w-0 items-center outline-none hover:bg-(--card-hover) focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-expanded:bg-(--wash-press) max-sm:min-w-(--ctl-sm) max-sm:justify-center";
 
-const days = (count: number) => `${String(count)} ${count === 1 ? "day" : "days"}`;
-/** "Company › Status" is how a column says it. In a sentence it is the company's status. */
-const spoken = (field: Field) => {
-  const [via, end] = field.name.split(" › ");
-  return end ? `${via ?? ""}’s ${end.charAt(0).toLowerCase()}${end.slice(1)}` : field.name;
-};
+// Its hairline stands outside the 44px a thumb needs.
+const CHIP =
+  "flex h-(--ctl-sm) max-w-full min-w-0 items-stretch overflow-hidden rounded-lg border border-hair-2 bg-card shadow-(--sh-card) max-sm:h-[calc(var(--ctl-sm)+2px)]";
 
-/** The verb and the value: "is more than" and "30 days ago". */
-export function says(data: Data, field: Field, filter: Filter): [verb: string, value: string] {
-  const { op, value } = filter;
-  if (op === "empty" || op === "filled") return [OP_NAME[op], ""];
-  if (blank(value)) return [OP_NAME[op], "…"];
-  if (field.type === "date") {
-    if (op === "past" || op === "coming") return [OP_NAME[op], days(Number(value))];
-    if (op === "during") return ["is", String(value)];
-    if (typeof value === "number" && op === "before" && value < 0)
-      return ["is more than", `${days(-value)} ago`];
-    if (typeof value === "number" && op === "after" && value > 0)
-      return ["is more than", `${days(value)} away`];
-    return [OP_NAME[op], relativeDay(value)];
-  }
-  if (Array.isArray(value)) {
-    const names = value.map((id) =>
-      field.type === "user"
-        ? (memberName(id).split(" ")[0] ?? "")
-        : field.type === "record" || field.type === "records"
-          ? (recordIn(data, id)?.name ?? "")
-          : (optionOf(field, id)?.name ?? id),
-    );
-    const said =
-      names.length > 3
-        ? `${names.slice(0, 2).join(", ")} or ${String(names.length - 2)} more`
-        : names.length > 1
-          ? `${names.slice(0, -1).join(", ")} or ${names.at(-1) ?? ""}`
-          : (names[0] ?? "");
-    return [OP_NAME[op], said];
-  }
-  if (typeof value === "boolean") return ["is", value ? "yes" : "no"];
-  if (typeof value === "number")
-    return [
-      OP_NAME[op],
-      field.type === "money" || field.type === "value"
-        ? euro(value)
-        : field.type === "days"
-          ? days(value)
-          : field.type === "rating"
-            ? `${String(value)} stars`
-            : value.toLocaleString("en-GB"),
-    ];
-  return [OP_NAME[op], String(value as string)];
-}
-
+/** What a chip of a few conditions says, on one line. */
 function Sentence({ at, filter }: { at: At; filter: Filter }) {
-  if (filter.parts)
-    return (
-      <span className="flex min-w-0 items-center gap-1">
-        {filter.parts.map((part, index) => (
-          <span key={part.id} className="flex min-w-0 items-center gap-1">
-            {index > 0 && (
-              <span className="shrink-0 text-text-3">{filter.match === "all" ? "and" : "or"}</span>
-            )}
-            <Sentence at={at} filter={part} />
-          </span>
-        ))}
-      </span>
-    );
-  const field = fieldAt(at.data, at.kind, filter.field, at.listId);
-  if (!field) return null;
-  const [verb, value] = says(at.data, field, filter);
+  const parts = filter.parts ?? [];
   return (
-    <span className="flex min-w-0 items-center gap-1">
-      <span className="truncate text-text-2">{spoken(field)}</span>
-      <span className="shrink-0 text-text-2">{verb}</span>
-      {value && <span className="truncate font-medium">{value}</span>}
-      {filter.orEmpty && !blank(filter.value) && (
-        <span className="shrink-0 text-text-2">or empty</span>
-      )}
+    <span className="truncate">
+      {parts.map((part, index) => {
+        const field = fieldAt(at.data, at.kind, part.field, at.listId);
+        if (!field) return null;
+        const [verb, value] = says(at.data, field, part);
+        return (
+          <Fragment key={part.id}>
+            {index > 0 && (
+              <span className="text-text-3">{filter.match === "all" ? " and " : " or "}</span>
+            )}
+            <span className="text-text-2">
+              {spoken(field)} {verb}{" "}
+            </span>
+            <span className="font-medium">{value}</span>
+            {part.orEmpty && <span className="text-text-2"> or empty</span>}
+          </Fragment>
+        );
+      })}
     </span>
   );
 }
 
-// ---------------------------------------------------------------- making and changing one
+// ---------------------------------------------------------------- one condition
 
-export const newFilter = (field: Field, path: string): Filter => {
-  const op: Op =
-    field.type === "date" ? (field.computed ? "before" : "during") : (OPS[field.type][0] ?? "is");
-  return {
-    id: `${path}-${String(Date.now())}`,
-    field: path,
-    op,
-    value:
-      field.type === "check"
-        ? true
-        : field.type === "date"
-          ? op === "before"
-            ? -30
-            : "this month"
-          : op === "is"
-            ? []
-            : null,
-  };
-};
-
-type Way = { id: string; name: string; on: boolean; to: Partial<Filter> };
-/** The conditions a field can be asked for. A date is asked for in more ways than it has words. */
-function waysOf(field: Field, filter: Filter): Way[] {
-  const { op, value } = filter;
-  if (field.type !== "date")
-    return OPS[field.type].map((one) => ({
-      id: one,
-      name: OP_NAME[one],
-      on: op === one,
-      to: { op: one },
-    }));
-  const number = typeof value === "number";
-  const count = number && value !== 0 ? Math.abs(value) : 30;
-  const day = typeof value === "string" && /^\d{4}-/.test(value) ? value : TODAY;
-  return [
-    {
-      id: "ago",
-      name: "more than … ago",
-      on: op === "before" && number,
-      to: { op: "before", value: -count },
-    },
-    { id: "past", name: "in the last …", on: op === "past", to: { op: "past", value: count } },
-    {
-      id: "coming",
-      name: "in the next …",
-      on: op === "coming",
-      to: { op: "coming", value: count },
-    },
-    {
-      id: "during",
-      name: "in a period",
-      on: op === "during",
-      to: { op: "during", value: "this month" },
-    },
-    {
-      id: "before",
-      name: "before a day",
-      on: op === "before" && !number,
-      to: { op: "before", value: day },
-    },
-    { id: "after", name: "after a day", on: op === "after", to: { op: "after", value: day } },
-    { id: "empty", name: "is empty", on: op === "empty", to: { op: "empty" } },
-    { id: "filled", name: "is filled in", on: op === "filled", to: { op: "filled" } },
-  ];
-}
-
-function FilterValue({
-  field,
-  filter,
-  change,
-}: {
-  field: Field;
-  filter: Filter;
-  change: (value: Value) => void;
-}) {
-  const { op, value } = filter;
-  if (op === "empty" || op === "filled") return null;
-  const list = Array.isArray(value) ? value : [];
-  if (field.type === "check")
-    return (
-      <Pick
-        choices={[
-          { id: "yes", name: "Yes" },
-          { id: "no", name: "No" },
-        ]}
-        value={[value === true ? "yes" : "no"]}
-        onPick={([id]) => change(id === "yes")}
-      />
-    );
-  if (op === "during")
-    return (
-      <div className="grid grid-cols-3 gap-1 p-1.5">
-        {PERIODS.map((period) => (
-          <Button
-            key={period}
-            size="xs"
-            variant={value === period ? "default" : "secondary"}
-            onClick={() => change(period)}
-          >
-            {period.charAt(0).toUpperCase() + period.slice(1)}
-          </Button>
-        ))}
-      </div>
-    );
-  if (field.type === "date" && typeof value === "number")
-    return <Days key={op} op={op} value={value} change={change} />;
-  if (field.type === "date")
-    return (
-      <div className="p-1.5">
-        <PickDay
-          value={typeof value === "string" ? value : undefined}
-          clear={null}
-          onPick={change}
-        />
-      </div>
-    );
-  if (field.type === "record" || field.type === "records")
-    return <PickRecord kind={field.to ?? "company"} many value={list} onPick={change} />;
-  if (op === "is" || op === "not") {
-    const choices =
-      field.type === "user"
-        ? memberChoices()
-        : field.type === "strength"
-          ? STRENGTHS.map((name) => ({ id: name, name }))
-          : optionChoices(field.options);
-    return <Pick many choices={choices} value={list} onPick={change} />;
-  }
-  const number = op === "over" || op === "under";
-  return (
-    <div className="p-1.5">
-      <Input
-        autoFocus
-        aria-label={field.name}
-        inputMode={number ? "numeric" : "text"}
-        value={value === null || value === undefined ? "" : String(value as string | number)}
-        placeholder={number ? "0" : "Text"}
-        onChange={(event) =>
-          change(
-            number
-              ? event.target.value.replace(/\D/g, "") === ""
-                ? null
-                : Number(event.target.value.replace(/\D/g, ""))
-              : event.target.value,
-          )
-        }
-      />
-    </div>
-  );
-}
-
-/** A number of days, typed or one of the usual ones. */
-function Days({ op, value, change }: { op: Op; value: number; change: (value: number) => void }) {
-  const sign = op === "before" ? -1 : 1;
-  const count = Math.abs(value);
-  const [text, setText] = useState(String(count));
-  const set = (next: number) => {
-    setText(String(next));
-    change(next * sign);
-  };
-  return (
-    <div className="flex flex-col gap-2 p-1.5">
-      <label className="flex items-center gap-2">
-        <Input
-          autoFocus
-          aria-label="Days"
-          inputMode="numeric"
-          className="w-20 text-right tabular-nums"
-          value={text}
-          onFocus={(event) => event.currentTarget.select()}
-          onChange={(event) => {
-            const next = event.target.value.replace(/\D/g, "").slice(0, 4);
-            setText(next);
-            if (Number(next) > 0) change(Number(next) * sign);
-          }}
-        />
-        <span className="text-text-2">{op === "before" ? "days ago" : "days"}</span>
-      </label>
-      <div className="flex gap-1">
-        {[7, 14, 30, 60, 90].map((one) => (
-          <Button
-            key={one}
-            size="xs"
-            className="flex-1 tabular-nums"
-            variant={count === one ? "default" : "secondary"}
-            onClick={() => set(one)}
-          >
-            {one}
-          </Button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Condition({
-  field,
-  filter,
-  change,
-}: {
-  field: Field;
+type Part = "field" | "way" | "value";
+type ChipProps = {
+  at: At;
   filter: Filter;
   change: (filter: Filter) => void;
-}) {
-  const ways = waysOf(field, filter);
-  const says = filter.op === "empty" || filter.op === "filled";
+  remove: () => void;
+  /** It was just added, so its value is asked for at once. */
+  fresh: boolean;
+  /** Turns it into one of a few, joined by the other word. */
+  more?: { name: string; add: () => void } | undefined;
+};
+
+function Chip({ at, filter, change, remove, fresh, more }: ChipProps) {
+  const field = fieldAt(at.data, at.kind, filter.field, at.listId);
+  const [verb, value] = field ? says(at.data, field, filter) : ["", ""];
+  const [open, setOpen] = useState<Part | null>(fresh ? (value ? "value" : "way") : null);
+  const chip = useRef<HTMLSpanElement>(null);
+  /** Another list opens next, and that one has the focus. */
+  const onward = useRef(false);
+  if (!field) return null;
+  const toggle = (part: Part) => (on: boolean) =>
+    setOpen((now) => (on ? part : now === part ? null : now));
+  const ask = ({ op, value: next, orEmpty }: Ask) =>
+    change({
+      id: filter.id,
+      field: filter.field,
+      op,
+      value: next,
+      ...(orEmpty ? { orEmpty } : {}),
+    });
+  /** The part that is there after a change, since "is filled in" has no value to go back to. */
+  const back = () => {
+    if (!onward.current) return endOf(chip.current) ?? true;
+    onward.current = false;
+    return false;
+  };
+  const goOn = (part: Part) => {
+    onward.current = true;
+    setOpen(part);
+  };
   return (
-    <>
-      {ways.length > 1 && (
-        <div
-          role="group"
-          aria-label="Condition"
-          className="flex flex-wrap gap-0.5 border-b border-hair p-1 pb-1.5"
-        >
-          {ways.map((way) => (
+    <span
+      ref={chip}
+      role="group"
+      aria-label={[spoken(field), verb, value, filter.orEmpty && "or empty"]
+        .filter(Boolean)
+        .join(" ")}
+      className={CHIP}
+    >
+      <Popover open={open === "field"} onOpenChange={toggle("field")}>
+        <PopoverTrigger
+          render={
             <button
-              key={way.id}
               type="button"
-              aria-pressed={way.on}
-              onClick={() => change({ ...filter, ...way.to })}
-              className={cn(
-                "h-(--ctl-xs) rounded-md px-1.5 text-xs text-text-2 outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring max-sm:h-9 max-sm:px-2.5",
-                way.on && "bg-(--wash-press) font-medium text-foreground hover:bg-(--wash-press)",
-              )}
-            >
-              {way.name}
-            </button>
-          ))}
-        </div>
-      )}
-      <FilterValue field={field} filter={filter} change={(value) => change({ ...filter, value })} />
-      {!says && !["check", "strength", "days", "status"].includes(field.type) && (
-        <label className="flex h-(--ctl-sm) items-center gap-2 px-2 text-text-2">
-          <Checkbox
-            checked={filter.orEmpty === true}
-            onCheckedChange={(on) => change({ ...filter, orEmpty: on })}
+              data-part="field"
+              tabIndex={-1}
+              aria-label={`Field: ${spoken(field)}`}
+              className={cn(PART, "max-w-44 shrink-0 gap-1.5 pr-1 pl-2 text-text-2")}
+            />
+          }
+        >
+          <FieldIcon field={field} />
+          <span className="truncate">{spoken(field)}</span>
+        </PopoverTrigger>
+        <PopoverContent align="start" className={cn(LIST, "w-64")} finalFocus={back}>
+          <FieldList
+            {...at}
+            placeholder="Filter by"
+            chosen={filter.field}
+            onPick={(path) => {
+              const to = fieldAt(at.data, at.kind, path, at.listId);
+              if (!to || path === filter.field) return setOpen(null);
+              const next = otherField(filter, field, to, path);
+              change(next);
+              if (to.type === "step") goOn("way");
+              else if (blank(next.value) && !["empty", "filled"].includes(next.op)) goOn("value");
+              else setOpen(null);
+            }}
           />
-          Or empty
-        </label>
+        </PopoverContent>
+      </Popover>
+      <DropdownMenu open={open === "way"} onOpenChange={toggle("way")}>
+        <DropdownMenuTrigger
+          render={
+            <button
+              type="button"
+              data-part="way"
+              tabIndex={value ? -1 : 0}
+              aria-label={`Condition: ${verb}`}
+              className={cn(PART, "shrink-0 px-1 text-text-2")}
+            />
+          }
+        >
+          {verb}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-56" finalFocus={back}>
+          {waysOf(field, filter).map((way) => (
+            <Fragment key={way.id}>
+              {way.id === "empty" && field.type !== "step" && <DropdownMenuSeparator />}
+              <DropdownMenuCheckboxItem
+                checked={way.on}
+                closeOnClick
+                onCheckedChange={() => {
+                  if (!way.on) ask(way.to);
+                  const asks = way.to.op !== "empty" && way.to.op !== "filled";
+                  if (asks && (way.guess || blank(way.to.value))) goOn("value");
+                }}
+              >
+                {way.name}
+              </DropdownMenuCheckboxItem>
+            </Fragment>
+          ))}
+          {more && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => {
+                  onward.current = true;
+                  more.add();
+                }}
+              >
+                <Plus />
+                {more.name}
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {value && (
+        <Popover open={open === "value"} onOpenChange={toggle("value")}>
+          <PopoverTrigger
+            render={
+              <button
+                type="button"
+                data-part="value"
+                aria-label={`Value: ${value}`}
+                className={cn(PART, "pr-2 pl-1")}
+              />
+            }
+          >
+            <span className={cn("truncate", value === "…" ? "text-text-3" : "font-medium")}>
+              {value}
+            </span>
+            {filter.orEmpty && <span className="shrink-0 pl-1 text-text-2">or empty</span>}
+          </PopoverTrigger>
+          <PopoverContent align="start" className={cn(LIST, "w-72")} finalFocus={back}>
+            <FilterValue
+              key={filter.field}
+              field={field}
+              filter={filter}
+              change={ask}
+              done={(next) => {
+                if (next) ask(next);
+                setOpen(null);
+              }}
+            />
+          </PopoverContent>
+        </Popover>
       )}
-    </>
+      <Remove name={spoken(field)} remove={remove} />
+    </span>
+  );
+}
+
+function Remove({ name, remove }: { name: string; remove: () => void }) {
+  return (
+    <button
+      type="button"
+      data-part="remove"
+      tabIndex={-1}
+      aria-label={`Remove the filter ${name}`}
+      onClick={remove}
+      className="grid w-6 shrink-0 place-items-center border-l border-hair text-icon outline-none hover:bg-(--card-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-sm:w-(--ctl-sm)"
+    >
+      <X className="size-3" />
+    </button>
   );
 }
 
 // ---------------------------------------------------------------- a few in one chip
 
-function Group({
-  at,
-  filter,
-  change,
-}: {
-  at: At;
-  filter: Filter;
-  change: (filter: Filter) => void;
-}) {
-  const parts = filter.parts ?? [];
-  const [open, setOpen] = useState<string | null>(null);
-  const [adding, setAdding] = useState(parts.length < 2);
-  return (
-    <>
-      <div role="group" aria-label="Which of these" className="flex gap-0.5 p-1 pb-0">
-        {(["any", "all"] as const).map((match) => (
-          <button
-            key={match}
-            type="button"
-            aria-pressed={(filter.match ?? "any") === match}
-            onClick={() => change({ ...filter, match })}
-            className="h-(--ctl-xs) rounded-md px-1.5 text-xs text-text-2 outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-(--wash-press) aria-pressed:font-medium aria-pressed:text-foreground"
-          >
-            {match === "any" ? "Any of these" : "All of these"}
-          </button>
-        ))}
-      </div>
-      <ul className="flex flex-col">
-        {parts.map((part) => {
-          const field = fieldAt(at.data, at.kind, part.field, at.listId);
-          if (!field) return null;
-          return (
-            <li key={part.id} className="border-b border-hair last:border-b-0">
-              <div className="flex min-h-(--row-h) items-center gap-1 py-0.5">
-                <button
-                  type="button"
-                  aria-expanded={open === part.id}
-                  onClick={() => {
-                    setOpen(open === part.id ? null : part.id);
-                    setAdding(false);
-                  }}
-                  className="flex min-h-(--ctl-sm) min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <FieldIcon field={field} />
-                  <Sentence at={at} filter={part} />
-                </button>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Remove the condition ${field.name}`}
-                  onClick={() =>
-                    change({ ...filter, parts: parts.filter((one) => one.id !== part.id) })
-                  }
-                >
-                  <X />
-                </Button>
-              </div>
-              {open === part.id && (
-                <div className="pb-1">
-                  <Condition
-                    field={field}
-                    filter={part}
-                    change={(next) =>
-                      change({
-                        ...filter,
-                        parts: parts.map((one) => (one.id === next.id ? next : one)),
-                      })
-                    }
-                  />
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {adding ? (
-        <FieldList
-          {...at}
-          onPick={(path) => {
-            const field = fieldAt(at.data, at.kind, path, at.listId);
-            if (!field) return;
-            const fresh = newFilter(field, path);
-            change({ ...filter, parts: [...parts, fresh] });
-            setOpen(fresh.id);
-            setAdding(false);
-          }}
-        />
-      ) : (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="justify-start font-normal text-text-2"
-          onClick={() => {
-            setAdding(true);
-            setOpen(null);
-          }}
-        >
-          <Plus data-icon="inline-start" />
-          Another condition
-        </Button>
-      )}
-    </>
-  );
-}
-
-// ---------------------------------------------------------------- the chips
-
-function FilterChip({
-  at,
-  filter,
-  match,
-  change,
-  remove,
-  fresh,
-}: {
-  at: At;
-  filter: Filter;
-  match: Match;
-  change: (filter: Filter) => void;
-  remove: () => void;
-  fresh: boolean;
-}) {
+/** A press opens them as the chips they are, one under the other. */
+function GroupChip({ at, filter, change, remove, fresh }: ChipProps) {
   const [open, setOpen] = useState(fresh);
-  const field = fieldAt(at.data, at.kind, filter.field, at.listId);
-  if (!field) return null;
+  const [made, setMade] = useState<string | null>(null);
+  const [adding, setAdding] = useState(fresh);
+  const parts = filter.parts ?? [];
+  const names = parts.map((part) => fieldAt(at.data, at.kind, part.field, at.listId)?.name ?? "");
   const close = () => {
     setOpen(false);
+    setAdding(false);
     // One condition needs no group, and none needs no chip.
-    if (!filter.parts) return;
-    const [one, ...rest] = filter.parts;
+    const [one, ...rest] = parts;
     if (!one) remove();
-    else if (rest.length === 0) change({ ...one, id: filter.id });
+    else if (rest.length === 0) {
+      flushSync(() => change({ ...one, id: filter.id }));
+      requestAnimationFrame(() =>
+        endOf(document.querySelector(`[data-chip="${filter.id}"]`))?.focus(),
+      );
+    }
   };
   return (
-    <span className="flex h-(--ctl-sm) max-w-full min-w-0 items-stretch overflow-hidden rounded-lg border border-hair-2 bg-card shadow-(--sh-card)">
-      <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+    <span className={CHIP}>
+      <Popover open={open} onOpenChange={(on) => (on ? setOpen(true) : close())}>
         <PopoverTrigger
-          render={
-            <button
-              type="button"
-              className="flex min-w-0 items-center px-2 outline-none hover:bg-(--card-hover) focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-            />
-          }
+          render={<button type="button" data-part="value" className={cn(PART, "px-2")} />}
         >
           <Sentence at={at} filter={filter} />
         </PopoverTrigger>
         <PopoverContent
           align="start"
-          className={cn("gap-1 p-1", filter.parts ? "w-80" : "w-72")}
-          initialFocus={(type) => type !== "touch"}
+          className={cn(LIST, "w-auto max-w-96 min-w-64 gap-1")}
+          // The fields for the next one are open over it already.
+          initialFocus={() => !adding}
         >
-          {filter.parts ? (
-            <Group at={at} filter={filter} change={change} />
-          ) : (
-            <>
-              <Condition field={field} filter={filter} change={change} />
-              <div className="border-t border-hair pt-1">
+          <div className="flex flex-col items-start gap-1 p-1">
+            <FilterChips
+              {...at}
+              filters={parts}
+              match={filter.match ?? "any"}
+              fresh={made}
+              onFresh={setMade}
+              nested
+              onChange={(next, match) =>
+                change({ ...filter, parts: next, ...(match ? { match } : {}) })
+              }
+            />
+          </div>
+          <Popover open={adding} onOpenChange={setAdding}>
+            <PopoverTrigger
+              render={
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="w-full justify-start font-normal text-text-2"
-                  onClick={() =>
-                    change({
-                      id: filter.id,
-                      field: filter.field,
-                      op: "is",
-                      value: null,
-                      // Within a row where all count, only an "or" says something new.
-                      match: match === "all" ? "any" : "all",
-                      parts: [{ ...filter, id: `${filter.id}-first` }],
-                    })
-                  }
-                >
-                  <Plus data-icon="inline-start" />
-                  {match === "all" ? "Or something else" : "And something else"}
-                </Button>
-              </div>
-            </>
-          )}
+                  className="justify-start font-normal text-text-2"
+                />
+              }
+            >
+              <Plus data-icon="inline-start" />
+              Another condition
+            </PopoverTrigger>
+            <PopoverContent align="start" className={cn(LIST, "w-64")}>
+              <FieldList
+                {...at}
+                placeholder="Filter by"
+                onPick={(path) => {
+                  const field = fieldAt(at.data, at.kind, path, at.listId);
+                  if (!field) return;
+                  const next = newFilter(field, path);
+                  setMade(next.id);
+                  setAdding(false);
+                  change({ ...filter, parts: [...parts, next] });
+                }}
+              />
+            </PopoverContent>
+          </Popover>
         </PopoverContent>
       </Popover>
-      <button
-        type="button"
-        aria-label={`Remove the filter ${field.name}`}
-        onClick={remove}
-        className="grid w-6 shrink-0 place-items-center border-l border-hair text-icon outline-none hover:bg-(--card-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-sm:w-9"
-      >
-        <X className="size-3" />
-      </button>
+      <Remove name={names.join(", ")} remove={remove} />
     </span>
   );
 }
+
+// ---------------------------------------------------------------- all of them
 
 type Many = {
   data: Data;
@@ -583,6 +364,7 @@ export function FilterButton({ data, kind, listId, filters, onChange, onFresh }:
       <PopoverTrigger
         render={
           <Button
+            data-adds-filter
             variant="ghost"
             size="sm"
             aria-label="Filter"
@@ -594,7 +376,7 @@ export function FilterButton({ data, kind, listId, filters, onChange, onFresh }:
         <ListFilter data-icon="inline-start" />
         <span className="@max-lg:hidden">Filter</span>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 p-1">
+      <PopoverContent align="start" className={cn(LIST, "w-64")}>
         <FieldList
           data={data}
           kind={kind}
@@ -616,38 +398,114 @@ export function FilterButton({ data, kind, listId, filters, onChange, onFresh }:
   );
 }
 
+const STOPS = "button[data-part], button[data-joins]";
+
 /** The ones there are, with the word that joins them. */
-export function FilterChips({ data, kind, listId, filters, match = "all", onChange, fresh }: Many) {
+export function FilterChips({
+  data,
+  kind,
+  listId,
+  filters,
+  match = "all",
+  onChange,
+  fresh,
+  onFresh,
+  nested = false,
+}: Many & { nested?: boolean }) {
   const at: At = { data, kind, listId };
+  const row = useRef<HTMLDivElement>(null);
+  // Once it is open it is like any other, also when the page is drawn again.
+  useEffect(() => {
+    if (fresh && filters.some((one) => one.id === fresh)) onFresh(null);
+  }, [fresh, filters, onFresh]);
+  const drop = (id: string) => {
+    // The focus goes first, to the one before or else to the one that follows.
+    const chips = [...(row.current?.querySelectorAll<HTMLElement>("[data-chip]") ?? [])];
+    const index = chips.findIndex((one) => one.dataset.chip === id);
+    const near = endOf(chips[index - 1] ?? chips[index + 1]);
+    if (near) near.focus();
+    else if (!nested) document.querySelector<HTMLElement>("[data-adds-filter]")?.focus();
+    onChange(filters.filter((one) => one.id !== id));
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const from = event.target as HTMLElement;
+    // What is typed in an open list comes by here too.
+    if (!row.current?.contains(from) || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      const stops = [...row.current.querySelectorAll<HTMLElement>(STOPS)];
+      const to = stops[stops.indexOf(from) + (event.key === "ArrowRight" ? 1 : -1)];
+      event.preventDefault();
+      to?.focus();
+    } else if (event.key === "Backspace" || event.key === "Delete") {
+      const id = from.closest<HTMLElement>("[data-chip]")?.dataset.chip;
+      if (!id || from.dataset.joins !== undefined) return;
+      event.preventDefault();
+      drop(id);
+    }
+  };
+  const all = match === "all";
   return (
-    <>
-      {filters.map((filter, index) => (
-        <span key={filter.id} className="flex max-w-full min-w-0 items-center gap-1">
-          {index > 0 && (
-            <button
-              type="button"
-              title={match === "all" ? "All of these count" : "Any of these is enough"}
-              aria-label={
-                match === "all"
-                  ? "And: all of these count. Change to or"
-                  : "Or: any of these is enough. Change to and"
-              }
-              onClick={() => onChange(filters, match === "all" ? "any" : "all")}
-              className="h-(--ctl-xs) shrink-0 rounded-md px-1.5 text-text-2 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {match === "all" ? "and" : "or"}
-            </button>
-          )}
-          <FilterChip
-            at={at}
-            filter={filter}
-            match={match}
-            fresh={fresh === filter.id}
-            change={(next) => onChange(filters.map((one) => (one.id === filter.id ? next : one)))}
-            remove={() => onChange(filters.filter((one) => one.id !== filter.id))}
-          />
-        </span>
-      ))}
-    </>
+    <div ref={row} role="group" aria-label="Filters" className="contents" onKeyDown={onKeyDown}>
+      {filters.map((filter, index) => {
+        const chip: ChipProps = {
+          at,
+          filter,
+          fresh: fresh === filter.id,
+          change: (next) => onChange(filters.map((one) => (one.id === filter.id ? next : one))),
+          remove: () => drop(filter.id),
+          ...(nested
+            ? {}
+            : {
+                more: {
+                  name: all ? "Or something else" : "And something else",
+                  add: () => {
+                    onFresh(filter.id);
+                    onChange(
+                      filters.map((one) =>
+                        one.id === filter.id
+                          ? {
+                              id: one.id,
+                              field: one.field,
+                              op: "is",
+                              value: null,
+                              // Within a row where all count, only an "or" says something new.
+                              match: all ? "any" : "all",
+                              parts: [{ ...one, id: `${one.id}-first` }],
+                            }
+                          : one,
+                      ),
+                    );
+                  },
+                },
+              }),
+        };
+        return (
+          <span
+            key={filter.id}
+            data-chip={filter.id}
+            className="flex max-w-full min-w-0 items-center gap-1"
+          >
+            {index > 0 && (
+              <button
+                type="button"
+                data-joins
+                tabIndex={index === 1 ? 0 : -1}
+                title={all ? "All of these count" : "Any of these is enough"}
+                aria-label={
+                  all
+                    ? "And: all of these count. Change to or"
+                    : "Or: any of these is enough. Change to and"
+                }
+                onClick={() => onChange(filters, all ? "any" : "all")}
+                className="h-(--ctl-xs) shrink-0 rounded-md px-1.5 text-text-2 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-sm:h-(--ctl-sm) max-sm:min-w-(--ctl-sm)"
+              >
+                {all ? "and" : "or"}
+              </button>
+            )}
+            {filter.parts ? <GroupChip {...chip} /> : <Chip {...chip} />}
+          </span>
+        );
+      })}
+    </div>
   );
 }

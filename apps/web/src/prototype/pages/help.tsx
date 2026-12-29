@@ -117,6 +117,14 @@ const GROUPS: { title: string; rows: Row[] }[] = [
     ],
   },
   {
+    title: "On a filter",
+    rows: [
+      ["Go to its field, condition or value", { keys: ["←", "→"], between: "or" }],
+      ["Change the part you are at", { keys: ["↵"] }],
+      ["Remove the filter", { keys: ["⌫"] }],
+    ],
+  },
+  {
     title: "Between blocks and workspaces",
     rows: [
       ["The next or previous block", { keys: ["⌘", "⌥", "↓"] }],

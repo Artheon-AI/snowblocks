@@ -66,11 +66,11 @@ export const CONFIG: Config = {
 
 /** What everyone sees worked out from mail, meetings and tasks. */
 const CONTACT_DATES = [
-  field("last", "Last contact", "date", { computed: true, width: 128 }),
+  field("last", "Last contact", "date", { computed: true, behind: true, width: 128 }),
   field("next", "Next contact", "date", { computed: true, width: 128 }),
   field("strength", "Relationship", "strength", { computed: true, width: 120 }),
 ];
-const CREATED = field("created", "Created", "date", { computed: true, width: 112 });
+const CREATED = field("created", "Created", "date", { computed: true, behind: true, width: 112 });
 /** A person, or the file of an import. */
 const ADDED_BY = field("by", "Added by", "text", { computed: true, width: 140 });
 
@@ -129,7 +129,7 @@ const FIELDS: Record<Kind, (config: Config) => Field[]> = {
       width: 128,
     }),
     field("tryAgain", "Try again on", "date", { width: 120 }),
-    field("closed", "Closed", "date", { computed: true, width: 112 }),
+    field("closed", "Closed", "date", { computed: true, behind: true, width: 112 }),
     field("ends", "Runs until", "date", { computed: true, width: 112 }),
     ...CONTACT_DATES.slice(0, 2),
     CREATED,
@@ -182,7 +182,7 @@ export function fieldAt(data: Data, kind: Kind, path: string, listId?: string): 
     if (id === "stage")
       return { id: path, name: "Stage", type: "status", options: list.stages, width: 130 };
     if (id === "added")
-      return { id: path, name: "Added", type: "date", computed: true, width: 112 };
+      return { id: path, name: "Added", type: "date", computed: true, behind: true, width: 112 };
     const own = list.fields.find((entry) => entry.id === id);
     return own && { ...own, id: path };
   }

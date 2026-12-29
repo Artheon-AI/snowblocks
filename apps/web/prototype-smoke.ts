@@ -469,6 +469,17 @@ const expectFocus =
   };
 const scrollTop = (page: Page) =>
   page.evaluate(() => document.querySelector("[data-scroll]")?.scrollTop ?? 0);
+const OPEN_DEALS = "at=b/crm/deals&crmView=deals-open";
+/** A chip by the sentence it reads as. */
+const expectFilter = (sentence: string) => expectVisible(`[role=group][aria-label="${sentence}"]`);
+const ASKED: [typed: string, said: string][] = [
+  ["next q", "is next quarter"],
+  ["45", "is in the next 45 days"],
+  ["no move for 30 days", "is more than 30 days ago"],
+  ["before 20 january", "is before 20 Jan"],
+  ["last month or empty", "is last month or empty"],
+  ["empty", "is empty"],
+];
 const NATIVE = [
   "Leads",
   "Outreach",
@@ -2058,6 +2069,103 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
         }),
       click('[role=menuitem]:text-is("Open in new tab")'),
       expectUrl("at=b/crm/deals/deal:"),
+    ],
+  },
+  {
+    name: "a date is filtered in two presses of the keys, its parts change one by one, and it goes",
+    query: OPEN_DEALS,
+    steps: [
+      press("/"),
+      type("expected close"),
+      press("Enter"),
+      press("ArrowRight"),
+      press("Enter"),
+      expectFilter("Expected close is next month"),
+      expectFocus('[aria-label="Value: next month"]'),
+      press("ArrowLeft"),
+      press("Enter"),
+      click('[role=menuitemcheckbox]:text-is("is in the next")'),
+      type("45"),
+      press("Enter"),
+      expectFilter("Expected close is in the next 45 days"),
+      press("Enter"),
+      press("Escape"),
+      expectFocus('[aria-label="Value: 45 days"]'),
+      press("Backspace"),
+      expectGone('[role=group][aria-label^="Expected close"]'),
+      expectFocus('[aria-label="Value: Won or Lost"]'),
+    ],
+  },
+  {
+    name: "a date is typed as somebody says it",
+    query: OPEN_DEALS,
+    steps: ASKED.flatMap(([typed, said]) => [
+      press("/"),
+      type("expected close"),
+      press("Enter"),
+      type(typed),
+      press("Enter"),
+      expectFilter(`Expected close ${said}`),
+      press("Backspace"),
+    ]),
+  },
+  {
+    name: "a filter takes several values and what is empty",
+    query: OPEN_DEALS,
+    steps: [
+      click('[aria-label="Filter"]'),
+      click('[role=option]:has-text("Owner")'),
+      click('[role=option]:has-text("Mara Voss")'),
+      click('[role=option]:text-is("Empty")'),
+      expectFilter("Owner is Mara or empty"),
+      click('[role=option]:has-text("Mara Voss")'),
+      expectFilter("Owner is empty"),
+    ],
+  },
+  {
+    name: "one filter becomes one of two, and one again",
+    query: OPEN_DEALS,
+    steps: [
+      click('[aria-label="Condition: is not"]'),
+      click('[role=menuitem]:has-text("Or something else")'),
+      type("value"),
+      press("Enter"),
+      type("10k"),
+      press("Enter"),
+      expectVisible('button:has-text("Stage is not Won or Lost or Value is more than €10,000")'),
+      press("Backspace"),
+      press("Escape"),
+      expectFilter("Stage is not Won or Lost"),
+    ],
+  },
+  {
+    name: "the head of a column starts a filter at its value",
+    query: OPEN_DEALS,
+    steps: [
+      click('[role=columnheader]:has-text("Expected close") button'),
+      click('[role=menuitem]:text-is("Filter")'),
+      expectVisible('[aria-label="When, Expected close"]'),
+    ],
+  },
+  {
+    name: "on a phone every part of a filter has room for a thumb",
+    query: `${OPEN_DEALS}&device=phone`,
+    phone: true,
+    steps: [
+      click('[aria-label="Filter"]'),
+      click('[role=option]:has-text("Expected close")'),
+      async (page) => {
+        await page.waitForTimeout(250);
+        const small = await page.$$eval("[data-part], [data-joins], [cmdk-item]", (all) =>
+          all.flatMap((each) => {
+            const { left, right, width, height } = each.getBoundingClientRect();
+            return width < 44 || height < 44 || left < 0 || right > innerWidth
+              ? [`${each.textContent ?? ""} ${String(width)}×${String(height)}`]
+              : [];
+          }),
+        );
+        if (small.length > 0) throw new Error(`Too small, or outside: ${small.join(", ")}`);
+      },
     ],
   },
   {

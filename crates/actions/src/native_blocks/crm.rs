@@ -170,8 +170,14 @@ async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
     }
     let saved = work.find("getCrmSettings", &place).await?;
     let mut answer = json!({ "workspace": place.shown, "crm": said(&saved) });
-    if let Some((code, _)) = change {
+    if let Some((code, to)) = change {
         answer["changed"] = code.clone().into();
+        // The first other currency makes the server ask, and nobody waits for the answer.
+        let others = || saved["currencies"].as_array().into_iter().flatten();
+        let has = |one: &Value| one["typed"] != true && one["rate"].is_string();
+        if to == DAILY && saved["asks_bank"] == true && !others().any(has) {
+            answer["asking_bank"] = true.into();
+        }
     }
     Ok(answer)
 }

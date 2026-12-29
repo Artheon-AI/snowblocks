@@ -80,6 +80,11 @@ fn edited(answer: &Value, here: &Here) -> Text {
     let name = text(&answer["workspace"]["name"]);
     let does = match answer["changed"].as_str() {
         Some(code) => match others(answer).find(|one| one["currency"] == code) {
+            Some(_) if answer["asking_bank"] == true => {
+                format!(
+                    "Deals in {name} can be in {code} now. The bank is being asked for its rate"
+                )
+            }
             Some(one) => {
                 let worth = worth(one, &answer["crm"]);
                 format!("Deals in {name} can be in {code} now. 1 {code}: {worth}")

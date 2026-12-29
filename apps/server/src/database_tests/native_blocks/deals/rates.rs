@@ -611,6 +611,23 @@ async fn a_rate_also_stays_for_a_deal_that_is_open_again() {
     assert_eq!(listed(office).await["worth"][&id], "35");
 }
 
+/// The deal says no amount any more, and an undo can bring back the one that it closed with.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_earlier_ending_alone_needs_a_rate_to_another_currency() {
+    let sales = Sales::open().await;
+    let office = &sales.office;
+    let id = adds(office, "100", "EUR").await;
+    sales.wins(&id).await;
+    sales.moves(&id, "Meeting").await;
+    sales.sets("deal", &id, json!({ "value": null })).await;
+    let (status, answer) = moves(office, "EUR", "KWD").await;
+    assert_eq!(
+        (status, &answer["error"]),
+        (StatusCode::CONFLICT, &json!("no_rate"))
+    );
+}
+
 /// The first deal of a workspace closes while that gets another currency, to which no rate leads.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]

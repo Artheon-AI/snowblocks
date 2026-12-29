@@ -2,11 +2,11 @@ import { Plus } from "lucide-react";
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
-import type { RecordKind } from "@/lib/place";
+import type { ListedKind } from "@/lib/place";
 import { recordKinds } from "./kinds";
 
 /** A page with nothing on it yet: what belongs here, and the way to start. */
-export function Nothing({ kind, add }: { kind: RecordKind; add: (() => void) | undefined }) {
+export function Nothing({ kind, add }: { kind: ListedKind; add: (() => void) | undefined }) {
   const { one, many, pageIcon: Icon, nothing } = recordKinds[kind];
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center text-balance">

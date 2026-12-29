@@ -372,7 +372,7 @@ impl<'p> Names<'p> {
             return json!({ "name": new });
         }
         let id = id.get("id").unwrap_or(id);
-        json!({ "id": id, "name": self.record_of(id).map(|one| &one["name"]) })
+        json!({ "id": id, "name": self.record_of(id).map(called) })
     }
 
     /// A whole record as people say it.
@@ -401,11 +401,19 @@ impl<'p> Names<'p> {
             .record_of(company)
             .filter(|_| !self.is_trashed(company));
         if let Some(company) = company {
-            // Both kinds have the same options for it.
+            // A contact and a company have the same options for it.
             let status = self.said(kind, "status", &company["status"]);
             said.insert("status".to_owned(), status);
         }
         said.into()
+    }
+}
+
+/// What people call a record. Whoever has no name goes by their address.
+pub fn called(record: &Value) -> &str {
+    match text(&record["name"]) {
+        "" => text(&record["main_email"]),
+        name => name,
     }
 }
 

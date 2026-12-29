@@ -7,7 +7,7 @@ use super::turn::{AccountTurn, person};
 use crate::platform::{AccountContext, Database, Failure, stored_name};
 
 /// Somebody that an answer names.
-#[derive(Clone, Debug, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = Person)]
 pub(crate) struct Named {
     /// What they type to sign in. Nobody else on the instance has the same one.

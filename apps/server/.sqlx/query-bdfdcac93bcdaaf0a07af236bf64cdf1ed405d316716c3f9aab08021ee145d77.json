@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT deal_row(d) AS \"row!: Json<Row>\" FROM deals d\n                WHERE d.workspace_id = $1 AND d.id = ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row!: Json<Row>",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "bdfdcac93bcdaaf0a07af236bf64cdf1ed405d316716c3f9aab08021ee145d77"
+}

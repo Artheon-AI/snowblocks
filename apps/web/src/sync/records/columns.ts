@@ -27,6 +27,10 @@ export const cellOf = {
   part: (field: string, id = "") => `${field}${id && `#${id}`}`,
 };
 
+/** What people call a record. Some have only an address, and few not even that. */
+export const calledBy = (record: RecordData & { main_email?: string }) =>
+  record.name || record.main_email || "";
+
 /** What a link says about both ends, by what the link calls it. */
 type Said = Record<string, unknown>;
 /** One that nobody has yet has its name under `new`, and no ID. */

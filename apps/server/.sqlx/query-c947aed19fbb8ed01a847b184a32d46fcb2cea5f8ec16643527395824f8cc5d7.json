@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH fields AS (INSERT INTO record_fields (workspace_id, kind, key, name, type, place)\n            SELECT $1, kind, 'own.' || type, type, type, place\n            FROM unnest(ARRAY['contact', 'company', 'deal']) kind, unnest(ARRAY['choice', 'number', 'date',\n                'person', 'text']) WITH ORDINALITY own (type, place))\n        INSERT INTO record_options (workspace_id, list, name, colour, place)\n        SELECT $1, kind || '.own.choice', name, 'amber', place\n        FROM unnest(ARRAY['contact', 'company', 'deal']) kind,\n            unnest(ARRAY['Silver', 'Gold']) WITH ORDINALITY own (name, place)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c947aed19fbb8ed01a847b184a32d46fcb2cea5f8ec16643527395824f8cc5d7"
+}

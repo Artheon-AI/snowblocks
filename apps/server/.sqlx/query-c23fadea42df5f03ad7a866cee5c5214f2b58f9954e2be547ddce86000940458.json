@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.id AS \"deal!\", d.company AS \"to!\" FROM deals d\n            WHERE d.workspace_id = $1 AND d.company = ANY($2) AND d.trashed_at IS NULL\n        UNION ALL SELECT l.deal_id, l.contact_id FROM deal_contacts l\n            JOIN deals d ON d.workspace_id = l.workspace_id AND d.id = l.deal_id\n            WHERE l.workspace_id = $1 AND l.contact_id = ANY($2) AND d.trashed_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "deal!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "to!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "c23fadea42df5f03ad7a866cee5c5214f2b58f9954e2be547ddce86000940458"
+}

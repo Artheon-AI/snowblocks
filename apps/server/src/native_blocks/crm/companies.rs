@@ -9,8 +9,8 @@ use uuid::Uuid;
 
 use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
-    All, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Loaded, Pending, Row, Says,
-    Table, Type, name_of_domain, named, said,
+    All, Around, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Loaded, Pending, Row,
+    Says, Table, Type, name_of_domain, named, said,
 };
 
 const NAME: Field = Field::once("name");
@@ -131,7 +131,12 @@ impl Kind for Companies {
     }
 
     /// Somebody who has only the website gets the name in it.
-    fn settle(&self, before: &Fields, after: &mut Fields) -> Vec<&'static str> {
+    fn settle(
+        &self,
+        _around: &Around<'_>,
+        before: &Fields,
+        after: &mut Fields,
+    ) -> Vec<&'static str> {
         let mut domains = after.iter().filter(|(field, _)| field.name == DOMAINS);
         let domain = domains.find_map(|(_, domain)| domain.as_str());
         let name = domain.filter(|_| before.is_empty() && !after.contains_key(&NAME));

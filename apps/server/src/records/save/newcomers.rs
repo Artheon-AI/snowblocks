@@ -16,7 +16,7 @@ use super::request::{Problem, SaveRecord};
 use super::{Actor, Asked, identities};
 use crate::platform::{Failure, Write, id as known_id};
 use crate::records::field::{Description, Link, Type, find as described, id_in};
-use crate::records::kind::{Fields, Kind, Kinds, Loaded, find};
+use crate::records::kind::{Around, Fields, Kind, Kinds, Loaded, find};
 use crate::records::shape::Shape;
 
 /// What stands in the place of `id`.
@@ -268,7 +268,8 @@ fn says<'a>(
     (all, now)
 }
 
-/// Link a new record to those that both can link to, such as a new contact of a deal to its company.
+/// Link a new record to those that both can link to, such as a new contact to the company
+/// that is named beside them.
 fn join(own: &[Description], add: &mut Map<String, Value>, all: &[Description], by: &Fields) {
     for of in own {
         let Some(link) = of.link().filter(|_| !add.contains_key(&*of.key)) else {
@@ -302,7 +303,8 @@ async fn known(
     let mut known = vec![None; wishes.len()];
     let drafts = wishes.iter().map(|(.., add)| {
         let mut fields = added(shape.of(kind), add, &mut Vec::new());
-        kind.settle(&Fields::new(), &mut fields);
+        let around = Around::alone(shape.of(kind));
+        kind.settle(&around, &Fields::new(), &mut fields);
         Loaded {
             id: Uuid::nil(),
             version: 0,

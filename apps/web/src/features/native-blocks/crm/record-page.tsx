@@ -14,7 +14,7 @@ import { CompanyContacts, ContactCount } from "./company-contacts";
 import { Details } from "./details";
 import { Head } from "./head";
 import { InTheTrash } from "./in-the-trash";
-import { recordKinds } from "./kinds";
+import { allOf, recordKinds } from "./kinds";
 
 /** What the page of a kind has beside the activity. The keys can be for something else. */
 const others: Record<RecordKind, (id: string, hasKeys: boolean) => Part[]> = {
@@ -26,6 +26,7 @@ const others: Record<RecordKind, (id: string, hasKeys: boolean) => Part[]> = {
     },
   ],
   contact: () => [],
+  deal: () => [],
 };
 
 type About = {
@@ -40,7 +41,7 @@ type About = {
   isCovered: boolean;
   /** Closes the peek, or leads back to where they opened the page. */
   leave: () => void;
-  /** Leads to all of its kind. */
+  /** Leads to where all of its kind are. */
   toAll: () => void;
 };
 
@@ -70,7 +71,7 @@ export function RecordPage(about: About) {
           className="max-sm:h-11"
           onClick={under === "peek" ? leave : toAll}
         >
-          {under === "peek" ? "Close" : `All ${recordKinds[kind].many.toLowerCase()}`}
+          {under === "peek" ? "Close" : allOf(kind).title}
         </Button>
       </Centred>
     );

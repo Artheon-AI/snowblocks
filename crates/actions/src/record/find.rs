@@ -1,7 +1,7 @@
 //! Finds the one record that somebody means by its name, an address, a domain or a number.
 use serde_json::{Value, json};
 
-use super::names::{all, split};
+use super::names::{all, called, split};
 use super::{KINDS, nowhere, page, read};
 use crate::lookup::{choices, is_id};
 use crate::outcome::{Outcome, Problem};
@@ -65,12 +65,30 @@ pub(super) async fn found(
 /// With what tells two of the same name apart.
 fn offered(records: &[Value]) -> Value {
     let one = |one: &Value| {
-        let about = [&one["kind"], &one["main_email"], &one["domains"][0]];
-        let about: Vec<_> = about.into_iter().filter_map(Value::as_str).collect();
-        json!({ "id": one["id"], "name": one["name"], "about": about.join(", ") })
+        let (name, at) = (called(one), &one["company"]["name"]);
+        let about = [&one["kind"], &one["main_email"], &one["domains"][0], at];
+        let about = about.into_iter().filter_map(Value::as_str);
+        let about: Vec<_> = about.filter(|one| *one != name).collect();
+        json!({ "id": one["id"], "name": name, "about": about.join(", ") })
     };
     let records: Vec<_> = records.iter().map(one).collect();
     choices(&records.iter().collect::<Vec<_>>(), "id", "name")
+}
+
+/// The records of an answer. One with one company says its name there, because two deals can have the
+/// same one. Nobody is shown a company in the trash.
+fn with_companies(answer: &Value) -> Vec<Value> {
+    let named = |one: &Value| {
+        let mut one = one.clone();
+        let mut linked = all(&answer["linked"]).iter();
+        let company = linked
+            .find(|other| other["id"] == one["company"]["id"] && other["trashed_at"].is_null());
+        if let Some(company) = company.filter(|_| one["company"].is_object()) {
+            one["company"]["name"] = company["name"].clone();
+        }
+        one
+    };
+    all(&answer["records"]).iter().map(named).collect()
 }
 
 /// The digits of a number without what stands before it at home or abroad.
@@ -79,7 +97,7 @@ fn digits(number: &str) -> String {
     digits.trim_start_matches('0').to_owned()
 }
 
-/// Those of both kinds that have exactly this. What a draft of a new one would be alike to is what
+/// Those of all kinds that have exactly this. What a draft of a new one would be alike to is what
 /// the instance finds by its indexes, and it leaves out what a text cannot be, such as an address.
 async fn exactly(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec<Value>, Outcome> {
     let (first, last) = split(wanted);
@@ -113,7 +131,7 @@ async fn exactly(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec
         let because = one.map_or(&[][..], |one| all(&one["because"]));
         because.iter().any(|why| all_of.contains(&text(why)))
     };
-    let called = |one: &Value| text(&one["name"]).to_lowercase() == wanted.to_lowercase();
+    let is_called = |one: &Value| text(&one["name"]).to_lowercase() == wanted.to_lowercase();
     // The instance compares only the end of a number, which another country can have too.
     let number = digits(wanted);
     let has_number = |one: &Value| {
@@ -122,11 +140,11 @@ async fn exactly(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec
             .any(|has| digits(text(has)).ends_with(&number))
     };
     let exact = |one: &&Value| {
-        called(one)
+        is_called(one)
             || because(one, &["email", "profile", "domain"])
             || (because(one, &["phone"]) && has_number(one))
     };
-    let records = all(&read["records"]);
+    let records = &with_companies(&read)[..];
     let exact: Vec<_> = records.iter().filter(exact).cloned().collect();
     if !exact.is_empty() {
         return Ok(exact);
@@ -142,9 +160,26 @@ async fn close(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec<V
     let search: String = wanted.chars().take(super::condition::LONGEST).collect();
     for kind in KINDS {
         let input = json!({ "workspace": place.context, "kind": kind, "search": search });
-        let mut list = work.look("listRecords", input).await?;
-        let records = list["records"].as_array_mut().map(std::mem::take);
-        close.extend(records.unwrap_or_default().into_iter().take(FEW));
+        let list = work.look("listRecords", input).await?;
+        close.extend(with_companies(&list).into_iter().take(FEW));
     }
     Ok(close)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_deals_are_told_apart_by_companies_that_are_not_in_the_trash() {
+        let deal = |id, company| json!({ "id": id, "kind": "deal", "name": "Pilot", "company": { "id": company } });
+        let answer = json!({
+            "records": [deal("d1", "c1"), deal("d2", "c2")],
+            "linked": [{ "id": "c1", "name": "Fjord" },
+                { "id": "c2", "name": "Secret", "trashed_at": "2030-01-31" }],
+        });
+        let offered = offered(&with_companies(&answer)).to_string();
+        assert!(offered.contains("deal, Fjord"), "{offered}");
+        assert!(!offered.contains("Secret"), "{offered}");
+    }
 }

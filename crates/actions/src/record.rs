@@ -11,6 +11,8 @@ mod page;
 mod save;
 mod trash;
 
+pub use self::names::called;
+
 use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
@@ -27,11 +29,11 @@ const EDITORS: &str = "Only the Owner, Admins and Editors of a workspace can cha
 const ERASERS: &str = "Only the Owner and Admins of a workspace can erase records for good.";
 
 /// Every kind of record that the API has.
-const KINDS: &[&str] = &["contact", "company"];
+const KINDS: &[&str] = &["contact", "company", "deal"];
 
 pub const GROUP: Group = Group {
     name: "record",
-    about: "Lists, adds, changes, deletes and brings back the records of a workspace: contacts and companies.",
+    about: "Lists, adds, changes, deletes and brings back the records of a workspace: contacts, companies and deals.",
     actions: &[
         LIST, SHOW, ADD, EDIT, REMOVE, RESTORE, UNDO, ERASE, HISTORY, FIELDS,
     ],
@@ -67,7 +69,7 @@ pub const LIST: Action = Action {
         Argument::text(
             "search",
             "WORDS",
-            "In names, addresses, phones, websites and the company",
+            "In names, addresses, phones, websites, the company and contacts",
         ),
         Argument::new(
             "where",
@@ -114,8 +116,9 @@ pub const ADD: Action = Action {
     name: "add",
     about: "Adds up to 500 records of one kind.",
     more: "{record fields} says what they can have. Options, people and companies go by name \
-           and have to be there. new_company in place of companies adds one that nobody has yet, \
-           with the contact. That of an email address is added by itself. also has both. similar \
+           and have to be there. new_company and new_contact add one that nobody has yet, in the \
+           same change. The company of an email address is added by itself. also has them. A deal \
+           is about a company or a contact, and without a name it is called like them. similar \
            names records that may be the same.",
     arguments: &[
         KIND,
@@ -139,8 +142,7 @@ pub const EDIT: Action = Action {
     name: "edit",
     about: "Changes records and says what it replaced.",
     more: "Always give the version that you read. If someone changed the same field since, \
-           nothing is saved. new_company under set links a contact to a company that nobody has \
-           yet.",
+           nothing is saved. new_company and new_contact go under set.",
     arguments: &[Argument::new(
         "records",
         "FIELD=VALUE",

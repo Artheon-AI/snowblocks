@@ -5,11 +5,11 @@ import { BlockMark } from "@/features/blocks/block-mark";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { goElsewhere, useElsewhere } from "@/features/connections/elsewhere";
-import { kindNames, recordKinds } from "@/features/native-blocks/crm/kinds";
+import { listedKinds, recordKinds } from "@/features/native-blocks/crm/kinds";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { inText, useDesktop, useInstanceHost } from "@/lib/desktop";
-import { blockPlace, type Place, type RecordKind } from "@/lib/place";
+import { blockPlace, type Place, type ListedKind } from "@/lib/place";
 import { addTitle, managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
 import { CrmIcon, placeLook } from "./place-look";
@@ -36,7 +36,7 @@ export type Sources = {
   settings: (scope: Scope) => void;
   pick: Navigation["go"];
   /** Opens the table of a kind with this search. */
-  searchRecords: (kind: RecordKind, text: string, newTab: boolean) => void;
+  searchRecords: (kind: ListedKind, text: string, newTab: boolean) => void;
   /** Missing for people who cannot add blocks. */
   add: () => void;
 };
@@ -174,7 +174,7 @@ export function useResults(
   // Records are not in here, so they are where to go on.
   const isNothing = !visited.length && !others.length && (!!list.blocks || failed);
   const further: Result[] = isNothing
-    ? kindNames.flatMap((kind) => {
+    ? listedKinds.flatMap((kind) => {
         const { many, page, finds } = recordKinds[kind];
         const what = many.toLowerCase();
         if (!finds) return [];

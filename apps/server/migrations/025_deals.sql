@@ -1,0 +1,286 @@
+-- Deals, and everything that is saved with one.
+-- docs/adr/0022-money-and-rates.md, 0023-stages-stays-and-endings.md and
+-- 0024-the-order-on-the-board.md say why it is saved like this. `src/native_blocks/crm/deals.rs`
+-- reads and writes it.
+
+-- The stages of a deal are options as well, and so are its types, the reasons for losing one and
+-- what a contact does in it.
+ALTER TABLE record_options
+    -- How likely a deal in this stage is won, in percent.
+    ADD COLUMN chance smallint CHECK (chance BETWEEN 0 AND 100),
+    -- The most days that a deal should stay in it. Empty if nobody minds.
+    ADD COLUMN most_days integer CHECK (most_days BETWEEN 1 AND 9999),
+    -- Since when nobody is offered it any more. Its row stays, so that the history can name it.
+    ADD COLUMN removed_at timestamptz,
+    DROP CONSTRAINT record_options_means_check,
+    ADD CONSTRAINT record_options_means_check
+        CHECK (means IN ('prospect', 'customer', 'won', 'lost')),
+    ADD CHECK ((list = 'stage') = (chance IS NOT NULL)),
+    ADD CHECK (most_days IS NULL OR list = 'stage' AND means IS NULL);
+
+DROP FUNCTION first_options();
+CREATE FUNCTION first_options()
+RETURNS TABLE (list text, name text, colour text, place integer, means text, chance smallint,
+    most_days integer)
+LANGUAGE sql IMMUTABLE AS $$
+    VALUES ('status', 'Prospect', 'blue', 1, 'prospect', NULL::smallint, NULL::integer),
+        ('status', 'Customer', 'green', 2, 'customer', NULL, NULL),
+        ('status', 'Former customer', 'slate', 3, NULL, NULL, NULL),
+        ('status', 'Partner', 'violet', 4, NULL, NULL, NULL),
+        ('industry', 'Software', 'blue', 1, NULL, NULL, NULL),
+        ('industry', 'Services', 'teal', 2, NULL, NULL, NULL),
+        ('industry', 'Finance', 'green', 3, NULL, NULL, NULL),
+        ('industry', 'Healthcare', 'red', 4, NULL, NULL, NULL),
+        ('industry', 'Manufacturing', 'orange', 5, NULL, NULL, NULL),
+        ('industry', 'Construction', 'amber', 6, NULL, NULL, NULL),
+        ('industry', 'Real estate', 'violet', 7, NULL, NULL, NULL),
+        ('industry', 'Retail', 'pink', 8, NULL, NULL, NULL),
+        ('industry', 'Food and hospitality', 'amber', 9, NULL, NULL, NULL),
+        ('industry', 'Transport and logistics', 'orange', 10, NULL, NULL, NULL),
+        ('industry', 'Education', 'blue', 11, NULL, NULL, NULL),
+        ('industry', 'Media', 'pink', 12, NULL, NULL, NULL),
+        ('industry', 'Energy', 'green', 13, NULL, NULL, NULL),
+        ('industry', 'Public sector', 'slate', 14, NULL, NULL, NULL),
+        ('industry', 'Non-profit', 'teal', 15, NULL, NULL, NULL),
+        ('source', 'Website', 'blue', 1, NULL, NULL, NULL),
+        ('source', 'Referral', 'green', 2, NULL, NULL, NULL),
+        ('source', 'Event', 'violet', 3, NULL, NULL, NULL),
+        ('source', 'Cold outreach', 'teal', 4, NULL, NULL, NULL),
+        ('source', 'Advertising', 'orange', 5, NULL, NULL, NULL),
+        ('source', 'Partner', 'pink', 6, NULL, NULL, NULL),
+        ('stage', 'New', 'slate', 1, NULL, 10, 7),
+        ('stage', 'Meeting', 'blue', 2, NULL, 30, 14),
+        ('stage', 'Proposal', 'violet', 3, NULL, 50, 21),
+        ('stage', 'Negotiation', 'amber', 4, NULL, 80, 14),
+        ('stage', 'Won', 'green', 5, 'won', 100, NULL),
+        ('stage', 'Lost', 'red', 6, 'lost', 0, NULL),
+        ('type', 'New business', 'blue', 1, NULL, NULL, NULL),
+        ('type', 'Expansion', 'green', 2, NULL, NULL, NULL),
+        ('type', 'Renewal', 'violet', 3, NULL, NULL, NULL),
+        ('lost_because', 'Price', 'orange', 1, NULL, NULL, NULL),
+        ('lost_because', 'Timing', 'amber', 2, NULL, NULL, NULL),
+        ('lost_because', 'Chose another product', 'violet', 3, NULL, NULL, NULL),
+        ('lost_because', 'No answer', 'slate', 4, NULL, NULL, NULL),
+        ('lost_because', 'Missing feature', 'pink', 5, NULL, NULL, NULL),
+        ('role', 'Decides', 'violet', 1, NULL, NULL, NULL),
+        ('role', 'Signs', 'green', 2, NULL, NULL, NULL),
+        ('role', 'Uses it', 'blue', 3, NULL, NULL, NULL),
+        ('role', 'On our side', 'teal', 4, NULL, NULL, NULL),
+        ('role', 'Introduced us', 'orange', 5, NULL, NULL, NULL)
+$$;
+-- A workspace that is there already has the others, and may have changed them.
+INSERT INTO record_options (workspace_id, list, name, colour, place, means, chance, most_days)
+SELECT w.id, o.* FROM workspaces w CROSS JOIN first_options() o
+WHERE o.list IN ('stage', 'type', 'lost_because', 'role');
+
+CREATE OR REPLACE FUNCTION add_first_options() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO record_options (workspace_id, list, name, colour, place, means, chance, most_days)
+    SELECT NEW.id, o.* FROM first_options() o;
+    RETURN NULL;
+END
+$$;
+
+CREATE TABLE deals (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    id uuid NOT NULL,
+    version bigint NOT NULL,
+    name text COLLATE neutral NOT NULL CHECK (name <> ''),
+    alike text COLLATE "C" NOT NULL GENERATED ALWAYS AS (plain(name)) STORED,
+    -- A deal has a company, a contact or both, until those are erased.
+    company uuid,
+    stage uuid NOT NULL,
+    -- What it is worth is one value of four parts. Six decimals, so that twelve months of a price
+    -- for a year are that price again.
+    once numeric(18, 6) CHECK (once BETWEEN 0 AND 999999999999.99),
+    monthly numeric(18, 6) CHECK (monthly BETWEEN 0 AND 999999999999.99),
+    months smallint CHECK (months BETWEEN 1 AND 240),
+    currency text,
+    -- All of it, rounded to cents only here.
+    total numeric(17, 2) GENERATED ALWAYS AS (CASE WHEN currency IS NOT NULL
+        THEN round(coalesce(once, 0) + coalesce(monthly * months, 0), 2) END) STORED,
+    expected_close date,
+    owner uuid REFERENCES accounts,
+    type uuid,
+    source uuid,
+    paused_until date,
+    -- How it ended. The day is empty while the deal is open, and so is everything below it.
+    closed date,
+    lost_in uuid,
+    lost_because uuid,
+    lost_note text,
+    try_again_on date,
+    -- The rate that counted then, to which currency it leads, and of which day it is. Empty for a
+    -- deal that closed without one. In the currency of the workspace it is 1, and nobody gave it.
+    -- PostgreSQL holds what is no number for larger than infinity, so this refuses both.
+    rate numeric CHECK (rate > 0 AND rate < 'Infinity'),
+    rate_to text,
+    rate_of date,
+    rate_by text CHECK (rate_by IN ('bank', 'person')),
+    -- What the fields of the team say, see `record_fields`.
+    own jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    -- Who added it, and what their agent called itself if it was one.
+    added_by uuid NOT NULL REFERENCES accounts,
+    added_with text,
+    -- When it went to the trash. Empty for one that is not there.
+    trashed_at timestamptz,
+    -- What a search looks in, as `fold` makes it. It finds a deal by its company and contacts too.
+    search text COLLATE "C" NOT NULL,
+    PRIMARY KEY (workspace_id, id),
+    -- The history has to hear of it, so the save empties this before the company goes.
+    FOREIGN KEY (workspace_id, company) REFERENCES companies ON DELETE SET NULL (company),
+    CHECK ((currency IS NULL) = (once IS NULL AND monthly IS NULL)),
+    CHECK ((monthly IS NULL) = (months IS NULL)),
+    CHECK (closed IS NOT NULL
+        OR num_nonnulls(lost_in, lost_because, lost_note, try_again_on, rate) = 0),
+    CHECK (closed IS NULL OR paused_until IS NULL),
+    CHECK (num_nonnulls(rate, rate_to, rate_of) IN (0, 3)),
+    CHECK (rate IS NULL OR currency IS NOT NULL),
+    CHECK (rate IS NULL OR rate_to <> currency OR rate = 1),
+    CHECK ((rate_by IS NULL) = (rate IS NULL OR rate_to = currency))
+) WITH (autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_insert_scale_factor = 0.02,
+    autovacuum_analyze_scale_factor = 0.02);
+CREATE INDEX deals_by_name ON deals (workspace_id, name, id) INCLUDE (stage)
+    WHERE trashed_at IS NULL;
+CREATE INDEX deals_searched ON deals USING gin (search gin_trgm_ops);
+CREATE INDEX deals_in_trash ON deals (workspace_id, trashed_at, id) WHERE trashed_at IS NOT NULL;
+CREATE INDEX deals_alike ON deals (workspace_id, alike, id);
+CREATE INDEX deals_of_company ON deals (workspace_id, company, id);
+
+-- Who a deal is about, and what they do in it.
+CREATE TABLE deal_contacts (
+    workspace_id uuid NOT NULL,
+    deal_id uuid NOT NULL,
+    contact_id uuid NOT NULL,
+    role uuid,
+    -- They stay in the order in which they were added.
+    place integer NOT NULL,
+    PRIMARY KEY (workspace_id, deal_id, contact_id),
+    FOREIGN KEY (workspace_id, deal_id) REFERENCES deals ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, contact_id) REFERENCES contacts ON DELETE CASCADE
+);
+CREATE INDEX deals_of_contact ON deal_contacts (workspace_id, contact_id, deal_id);
+
+-- Each time that a deal enters a stage, also Won and Lost. It leaves where the next one begins that
+-- counts, so only the start is here. The last one that counts is the stage that the deal is in.
+CREATE TABLE deal_stays (
+    workspace_id uuid NOT NULL,
+    deal_id uuid NOT NULL,
+    number integer NOT NULL CHECK (number > 0),
+    stage uuid NOT NULL,
+    -- Empty only if an import does not know it.
+    entered_at timestamptz,
+    -- The change that made it. Empty for one that an import brought from somewhere else.
+    revision bigint,
+    -- Not while that change is taken back.
+    counts boolean NOT NULL DEFAULT true,
+    PRIMARY KEY (workspace_id, deal_id, number),
+    FOREIGN KEY (workspace_id, deal_id) REFERENCES deals ON DELETE CASCADE,
+    -- A change goes only with its whole workspace.
+    FOREIGN KEY (workspace_id, revision) REFERENCES record_changes ON DELETE CASCADE,
+    CHECK (entered_at IS NOT NULL OR revision IS NULL)
+);
+CREATE INDEX deal_stays_of_change ON deal_stays (workspace_id, revision, deal_id);
+
+-- How a deal ended before it was opened again, or went from lost to won or back. Its present ending
+-- is in `deals`, with the same columns.
+CREATE TABLE deal_endings (
+    workspace_id uuid NOT NULL,
+    deal_id uuid NOT NULL,
+    number integer NOT NULL CHECK (number > 0),
+    ended text NOT NULL CHECK (ended IN ('won', 'lost')),
+    closed date NOT NULL,
+    lost_in uuid,
+    lost_because uuid,
+    lost_note text,
+    try_again_on date,
+    once numeric(18, 6),
+    monthly numeric(18, 6),
+    months smallint,
+    currency text,
+    rate numeric CHECK (rate > 0 AND rate < 'Infinity'),
+    rate_to text,
+    rate_of date,
+    rate_by text CHECK (rate_by IN ('bank', 'person')),
+    -- The change after which it was no longer the present one, and whether that still holds. Empty
+    -- for one that an import brought from somewhere else.
+    revision bigint,
+    counts boolean NOT NULL DEFAULT true,
+    PRIMARY KEY (workspace_id, deal_id, number),
+    FOREIGN KEY (workspace_id, deal_id) REFERENCES deals ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, revision) REFERENCES record_changes ON DELETE CASCADE,
+    CHECK (ended = 'lost' OR num_nonnulls(lost_in, lost_because, lost_note, try_again_on) = 0),
+    CHECK ((currency IS NULL) = (once IS NULL AND monthly IS NULL)),
+    CHECK ((monthly IS NULL) = (months IS NULL)),
+    CHECK (num_nonnulls(rate, rate_to, rate_of) IN (0, 3)),
+    CHECK (rate IS NULL OR currency IS NOT NULL),
+    CHECK (rate IS NULL OR rate_to <> currency OR rate = 1),
+    CHECK ((rate_by IS NULL) = (rate IS NULL OR rate_to = currency))
+);
+CREATE INDEX deal_endings_of_change ON deal_endings (workspace_id, revision, deal_id);
+
+-- The deals of a column that somebody put in order. It is no part of a deal, so nobody meets a new
+-- version of one that they did not touch. An ID stays here until its deal is erased.
+CREATE TABLE deal_orders (
+    workspace_id uuid NOT NULL,
+    stage uuid NOT NULL,
+    deals uuid[] NOT NULL,
+    PRIMARY KEY (workspace_id, stage),
+    FOREIGN KEY (workspace_id, stage) REFERENCES record_options ON DELETE CASCADE
+);
+
+-- Whether the company of a deal becomes a customer when that is won.
+ALTER TABLE crm_settings ADD COLUMN won_makes_customer boolean NOT NULL DEFAULT true;
+
+-- The currencies of a workspace beside its own.
+CREATE TABLE workspace_currencies (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    currency text NOT NULL,
+    -- What somebody typed, for one of it in the currency of the workspace. Empty for the rate of
+    -- the day.
+    rate numeric CHECK (rate > 0 AND rate < 'Infinity'),
+    PRIMARY KEY (workspace_id, currency)
+);
+-- From each currency that the workspace had before to the present one. So the rates that closed
+-- deals kept still lead somewhere, and no deal changes.
+CREATE TABLE currency_factors (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    currency text NOT NULL,
+    factor numeric NOT NULL CHECK (factor > 0 AND factor < 'Infinity'),
+    PRIMARY KEY (workspace_id, currency)
+);
+-- What the bank published: so many of a currency for one euro. All of it is kept.
+CREATE TABLE bank_rates (
+    currency text NOT NULL,
+    day date NOT NULL,
+    rate numeric NOT NULL CHECK (rate > 0 AND rate < 'Infinity'),
+    PRIMARY KEY (currency, day)
+);
+
+-- The runs of agents of which their person kept what changed.
+CREATE TABLE kept_runs (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    run uuid NOT NULL,
+    PRIMARY KEY (workspace_id, run)
+);
+
+-- A day as a field has it.
+CREATE FUNCTION day(date) RETURNS text LANGUAGE sql STABLE PARALLEL SAFE
+    RETURN to_char($1::timestamp, 'YYYY-MM-DD');
+
+CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
+    SELECT jsonb_strip_nulls(jsonb_build_object('id', d.id, 'version', d.version,
+        'trashed_at', moment(d.trashed_at),
+        'fields', own_row(d.own) || jsonb_build_object('name', d.name,
+            'company', CASE WHEN d.company IS NOT NULL
+                THEN jsonb_build_object('id', d.company) END,
+            'contacts', (SELECT jsonb_agg(jsonb_build_array(l.contact_id, jsonb_build_object(
+                    'id', l.contact_id, 'role', l.role, 'place', l.place)))
+                FROM deal_contacts l
+                WHERE l.workspace_id = d.workspace_id AND l.deal_id = d.id),
+            'stage', d.stage, 'expected_close', day(d.expected_close), 'owner', d.owner,
+            'type', d.type, 'source', d.source, 'paused_until', day(d.paused_until),
+            'created_at', moment(d.created_at), 'added_by', d.added_by,
+            'added_with', d.added_with)))
+$$;

@@ -80,7 +80,7 @@ impl Diary {
         let owner = &office.business.owner;
         // The first place of each list is not the first letter.
         let [sale, repair] = options(&office, "purpose", ["Sale", "Repair"]).await;
-        let [speaker, helper] = options(&office, "role", ["Speaker", "Helper"]).await;
+        let [speaker, helper] = options(&office, "guest_role", ["Speaker", "Helper"]).await;
         let contact = |name: &str| json!({ "kind": "contact", "add": { "first_name": name } });
         let people = ["Nora", "Omar", "Ada"].map(contact);
         let all = [vec![company("Lind"), company("Berg")], people.to_vec()].concat();

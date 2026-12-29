@@ -1,0 +1,67 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.at AS \"place!\", a.username AS \"username?\", a.name AS \"name?\", c.agent,\n            moment(c.at) AS \"at!\"\n        FROM jsonb_to_recordset($2) AS g (at integer, record uuid, said jsonb)\n        CROSS JOIN LATERAL (SELECT r.revision FROM changed_records r\n            WHERE r.workspace_id = $1 AND r.record_id = g.record AND r.fields @> g.said\n            ORDER BY r.revision DESC LIMIT 1) last\n        JOIN record_changes c ON c.workspace_id = $1 AND c.revision = last.revision\n        LEFT JOIN accounts a ON a.id = c.account_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "place!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "username?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "agent",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "agent"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "6bd8d041ed2cc9f224bb76f00587c43375f5489a7ed4d674a29006ecdb05c5bc"
+}

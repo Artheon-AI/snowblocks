@@ -33,7 +33,7 @@ import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import type { Asked } from "@/features/records/table/views";
 import type { Spot } from "@/features/records/way-back";
 import { useNarrow } from "@/lib/narrow";
-import type { RecordKind } from "@/lib/place";
+import type { ListedKind, RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import type { Query } from "@/sync/records/types";
@@ -50,14 +50,14 @@ import { useAllFields } from "./use-all-fields";
 import { useFind, useKeys } from "./use-keys";
 
 /** The kinds whose fields the table of a kind needs. */
-const needs = (kind: RecordKind) => [
+const needs = (kind: ListedKind) => [
   kind,
   ...Object.values(kinds.find(({ name }) => name === kind)?.borrows ?? {}).map((one) => one.kind),
 ];
 const noConditions: Condition[] = [];
 
 type Props = {
-  kind: RecordKind;
+  kind: ListedKind;
   /** What this person made of the table. */
   layout: TableLayout | undefined;
   arrange: (change: TableLayout) => void;

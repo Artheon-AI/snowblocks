@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
-import type { RecordKind } from "@/lib/place";
+import type { ListedKind, RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { Adding, SimilarRecord } from "@/sync/records/types";
 import { asked, empty, readDraft, type Draft } from "./draft";
@@ -28,7 +28,7 @@ export function AddLine({
   start,
   end,
 }: {
-  kind: RecordKind;
+  kind: ListedKind;
   /** What each one starts with. */
   start: Partial<Draft>;
   /** They leave the line with Esc, and the keyboard goes on elsewhere. */

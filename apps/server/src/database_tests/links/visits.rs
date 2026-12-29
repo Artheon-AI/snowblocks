@@ -11,8 +11,8 @@ use uuid::Uuid;
 
 use crate::platform::Database;
 use crate::records::{
-    All, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Link, Loaded, Part, Pending,
-    Row, Start, Table, Type, said,
+    All, Around, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Link, Loaded, Part,
+    Pending, Row, Start, Table, Type, said,
 };
 
 /// Without foreign keys, because making one would hold up the tests beside this one.
@@ -97,7 +97,7 @@ const ROLE: &[Part] = &[Part {
         "guests.role",
         "Role",
         Type::Choice {
-            list: std::borrow::Cow::Borrowed("role"),
+            list: std::borrow::Cow::Borrowed("guest_role"),
             options: Vec::new(),
         },
     )
@@ -156,7 +156,12 @@ impl Kind for Visits {
         FIELDS
     }
 
-    fn settle(&self, _before: &Fields, _after: &mut Fields) -> Vec<&'static str> {
+    fn settle(
+        &self,
+        _around: &Around<'_>,
+        _before: &Fields,
+        _after: &mut Fields,
+    ) -> Vec<&'static str> {
         Vec::new()
     }
 

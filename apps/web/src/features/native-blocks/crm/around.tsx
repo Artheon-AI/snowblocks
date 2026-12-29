@@ -21,13 +21,19 @@ import { keptOf, type Trails, type Way } from "@/features/records/way-back";
 import { goneFrom } from "@/features/records/way";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
-import { changesPlace, isUnderRecords, recordPlace, type RecordKind } from "@/lib/place";
+import {
+  changesPlace,
+  isUnderRecords,
+  recordPlace,
+  type ListedKind,
+  type RecordKind,
+} from "@/lib/place";
 import { editsRecords, managesTeam } from "@/lib/roles";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
 import { AddRecord } from "./add-record";
 import type { Draft } from "./draft";
-import { recordKinds } from "./kinds";
+import { allOf, recordKinds } from "./kinds";
 import { KeepsLines } from "./lines";
 
 const wayOf = (from: Query | Way): Way => ("query" in from ? from : { query: from });
@@ -41,7 +47,7 @@ export type Trail = Way & {
 };
 type Crm = {
   /** Opens the window for a new one, which knows this already. Missing for whoever only reads. */
-  add: ((kind: RecordKind, known?: Partial<Draft>) => void) | undefined;
+  add: ((kind: ListedKind, known?: Partial<Draft>) => void) | undefined;
   /**
    * The list from which somebody opened the record of the page, or the one beside it, or else that
    * of the table of its kind in this tab.
@@ -143,7 +149,7 @@ export function CrmAround({
       // One in the trash stands only on its page.
       if (records && goneFrom(records, id)) return;
       // From anywhere else it opens beside the page with all of its kind.
-      const next = show(place, isUnderRecords(tab.place) ? tab.place : recordKinds[kind].page);
+      const next = show(place, isUnderRecords(tab.place) ? tab.place : allOf(kind).page);
       if (isNext) return;
       const table = latestTables.current[tableKey(next.id, kind)];
       const isTable = !!from && JSON.stringify(wayOf(from)) === JSON.stringify(table);
@@ -162,14 +168,14 @@ export function CrmAround({
   );
   const canEdit = !!records && editsRecords(people.workspace.role);
 
-  const [about, setAbout] = useState<{ kind: RecordKind; known?: Partial<Draft> | undefined }>();
+  const [about, setAbout] = useState<{ kind: ListedKind; known?: Partial<Draft> | undefined }>();
   const [isAdding, setAdding] = useState(false);
   /** Each time it is a new window. One that still fades out is saving, and would stay locked. */
   const [opened, setOpened] = useState(0);
   /** What had the keyboard. The window takes it before anything else could note that. */
   const opener = useRef<Element>(null);
   const isShowing = useRef(false);
-  const add = useCallback((kind: RecordKind, known?: Partial<Draft>) => {
+  const add = useCallback((kind: ListedKind, known?: Partial<Draft>) => {
     isShowing.current = false;
     opener.current = document.activeElement;
     setAbout({ kind, known });

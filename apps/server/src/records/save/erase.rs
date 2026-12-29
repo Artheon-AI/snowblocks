@@ -211,7 +211,9 @@ async fn wipe(
         said.push((*kind, was));
     }
     for (kind, erased, _) in held.iter().rev() {
-        kind.erase(write.db(), workspace, erased).await?;
+        if !erased.is_empty() {
+            kind.erase(write.db(), workspace, erased).await?;
+        }
     }
     for (kind, was) in said {
         done.extend(others(write, workspace, kind, was).await?);

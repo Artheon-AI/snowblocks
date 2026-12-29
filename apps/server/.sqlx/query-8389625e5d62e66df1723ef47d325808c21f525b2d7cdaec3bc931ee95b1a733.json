@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE undone AS (SELECT $3::bigint AS revision UNION ALL\n                SELECT c.undoes FROM undone JOIN record_changes c\n                    ON c.workspace_id = $1 AND c.revision = undone.revision\n                    WHERE c.undoes IS NOT NULL),\n                now AS MATERIALIZED (SELECT revision, in_force($1, revision) AS holds FROM undone),\n                known AS (SELECT s.deal_id, s.number, s.counts, n.revision IS NOT NULL AS undone,\n                        coalesce(n.holds, s.counts) AS holds\n                    FROM deal_stays s LEFT JOIN now n ON n.revision = s.revision\n                    WHERE s.workspace_id = $1 AND s.deal_id = ANY($2)),\n                later AS (SELECT *, coalesce(bool_or(holds) OVER (PARTITION BY deal_id\n                        ORDER BY number DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),\n                        false) AS was_left\n                    FROM known)\n            UPDATE deal_stays s SET counts = t.holds AND (t.counts OR NOT t.was_left) FROM later t\n            WHERE s.workspace_id = $1 AND s.deal_id = t.deal_id AND s.number = t.number\n                AND t.undone",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8389625e5d62e66df1723ef47d325808c21f525b2d7cdaec3bc931ee95b1a733"
+}

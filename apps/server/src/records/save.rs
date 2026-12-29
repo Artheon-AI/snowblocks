@@ -35,13 +35,14 @@ use uuid::Uuid;
 
 use self::decide::fit;
 use self::enter::By;
+use self::found::There;
 use self::newcomers::newcomers;
 use self::read::{asked, read};
 use self::repeated::{earlier, requested};
 use self::store::store;
 use self::whose::{lost, refused, whose};
-use super::field::{Description, find as described};
-use super::kind::{Field, Fields, Kind, Kinds, Loaded};
+use super::field::{Description, Type, find as described};
+use super::kind::{Change, Field, Fields, Kind, Kinds, Loaded};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, Role, Write, valid_operation};
 
@@ -142,7 +143,8 @@ async fn record(
     done: &[Done],
     undoes: Option<&Undoes>,
 ) -> Result<(i64, Uuid), Failure> {
-    // Every other save of this workspace waits from here on, so nothing slow may follow.
+    // Every other save of this workspace waits from here on. So only the history comes behind it,
+    // and what a kind keeps with the number of the change.
     let revision = sqlx::query_scalar!(
         "INSERT INTO record_revisions AS r (workspace_id, revision) VALUES ($1, 1)
         ON CONFLICT (workspace_id) DO UPDATE SET revision = r.revision + 1 RETURNING revision",
@@ -218,7 +220,19 @@ async fn record(
     )
     .fetch_one(write.db())
     .await?;
-    // That was the last statement, so it also proves that the transaction still works.
+    let kinds: BTreeMap<_, _> = done.iter().map(|one| (one.kind.name(), one.kind)).collect();
+    for (name, kind) in kinds {
+        let changed = done.iter().filter(|one| one.changes());
+        let changed =
+            changed.filter(|one| one.kind.name() == name && one.happens != Happens::Erased);
+        let change = Change {
+            revision,
+            undoes: undoes.map(|one| one.revision),
+            records: changed.map(|one| (&one.record, &*one.replaced)).collect(),
+        };
+        kind.follow(write.db(), actor.workspace, &change).await?;
+    }
+    // Every statement succeeded, so the transaction still works.
     write.finish().await?;
     Ok((revision, mark))
 }
@@ -387,6 +401,25 @@ impl Read<'_> {
         }
     }
 
+    /// Whether it empties the field that its kind fills from a record that it links to.
+    fn borrows(&self) -> bool {
+        let borrows = self.asked.kind.borrows();
+        let empties = |edit: &Edit| edit.want.is_none() && Some(&edit.field) == borrows.as_ref();
+        matches!(&self.what, What::Change(edits, _) if edits.iter().any(empties))
+    }
+
+    /// What it was asked to say in a field that it has once.
+    fn wants(&self, field: &str) -> Option<&Value> {
+        let is_it = |one: &Field| one.name == field && !one.repeats();
+        match &self.what {
+            What::Add(fields) => fields
+                .iter()
+                .find(|(one, _)| is_it(one))
+                .map(|(_, want)| want),
+            What::Change(edits, _) => edits.iter().find(|one| is_it(&one.field))?.want.as_ref(),
+        }
+    }
+
     /// Everything that it adds or takes away and that identifies somebody. A record that goes to
     /// the trash gives up all that it has, and one that comes back wants all of it again.
     fn identities(&self, records: &HashMap<Uuid, Loaded>) -> Vec<Identity> {
@@ -413,9 +446,8 @@ struct Found {
     holders: HashMap<Identity, Option<(String, Uuid)>>,
     /// The IDs of new records that were used before.
     used: HashSet<Uuid>,
-    /// Those of the records that the save links to and that are there, and whether they are in the
-    /// trash.
-    linked: HashMap<Uuid, bool>,
+    /// Those of the records that the save links to and that are there.
+    linked: HashMap<Uuid, There>,
     /// Those of the people that the save names and that are members.
     members: HashSet<Uuid>,
     /// The kinds that a new record may bring along here.
@@ -507,6 +539,27 @@ fn identities<'a>(
         let identity = described(all, &field.name)?.identity(field, value)?;
         Some((identity, field, value))
     })
+}
+
+/// What people call a record. Whoever has no name goes by their main address, or else by the first
+/// thing that identifies them.
+pub(super) fn called(kind: &'static dyn Kind, fields: &Fields) -> String {
+    let name = kind.title(fields);
+    if !name.is_empty() {
+        return name;
+    }
+    let mains = kind.fields().iter().filter_map(|one| {
+        let Type::MainOf(of) = one.is else {
+            return None;
+        };
+        let main = one.field(String::new());
+        let value = fields.get(&main)?;
+        described(kind.fields(), of)?.identity(&main, value)?;
+        Some(value)
+    });
+    let known = identities(kind, fields).map(|(.., written)| written);
+    let written = mains.chain(known).find_map(Value::as_str);
+    written.unwrap_or_default().to_owned()
 }
 
 /// The part of it that nobody else can have. That is nothing for a record in the trash.

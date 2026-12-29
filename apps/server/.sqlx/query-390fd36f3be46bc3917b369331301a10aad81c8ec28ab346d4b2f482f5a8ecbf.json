@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO deal_contacts (workspace_id, deal_id, contact_id, place)\n                SELECT workspace_id, id, $2, 1 FROM deals WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "390fd36f3be46bc3917b369331301a10aad81c8ec28ab346d4b2f482f5a8ecbf"
+}

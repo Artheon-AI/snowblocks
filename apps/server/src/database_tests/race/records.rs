@@ -3,21 +3,22 @@
 //! After a change to `src/records/save.rs` or a step in `save/`, take away what it changed and
 //! watch this fail: the locks on the session, the membership, the records and the operation, the
 //! statement that looks again after the wait, the comparison with what was seen, the order of the
-//! addresses, that companies are locked before contacts, and that whoever looks for a new name is
-//! alone.
+//! addresses, that companies are locked before contacts, that whoever looks for a new name is alone,
+//! and that a deal gets its stay in the save that moves it.
 use uuid::Uuid;
 
 use super::*;
 use crate::native_blocks::crm::KINDS;
 use crate::records::{SaveRecords, Saved, Unsaved, save};
 
-/// Everybody writes to these few contacts and companies, and wants these few addresses for them.
+/// Everybody writes to these few contacts, companies and deals, and wants these few addresses for them.
 const CONTACTS: usize = 4;
 const COMPANIES: usize = 3;
+const DEALS: usize = 2;
 const ADDRESSES: usize = 6;
 
 /// All but `Want`.
-const WHAT_IS_SAVED: usize = 7;
+const WHAT_IS_SAVED: usize = 9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum What {
@@ -39,13 +40,19 @@ enum What {
     Name,
     /// Two companies get another name, and two contacts leave one of them or join it.
     Join,
+    /// Two deals go to another stage.
+    Advance,
+    /// A new deal with a company that is named and not there yet, as in `Name`.
+    Sell,
 }
-const WHATS: [What; 11] = [
+const WHATS: [What; 13] = [
     What::Rename,
     What::Bring,
     What::Name,
     What::Move,
     What::Join,
+    What::Advance,
+    What::Sell,
     What::RenameAll,
     What::Name,
     What::Bring,
@@ -64,6 +71,7 @@ pub(in crate::database_tests) struct Order {
 pub(in crate::database_tests) struct Shared {
     contacts: Vec<Uuid>,
     companies: Vec<Uuid>,
+    deals: Vec<Uuid>,
 }
 
 fn edit(contact: Uuid, edits: &Value) -> Value {
@@ -111,6 +119,28 @@ async fn joins(db: &Database, workspace: Uuid, shared: &Shared, at: usize, id: &
         ));
     }
     records
+}
+
+/// The next stage for each of the deals, and the first one after the last.
+async fn advances(db: &Database, workspace: Uuid, shared: &Shared) -> Vec<Value> {
+    let deals = sqlx::query!(
+        r#"SELECT d.id, d.stage, (SELECT o.id FROM record_options o, record_options was
+            WHERE o.workspace_id = $1 AND o.list = 'stage' AND o.means IS NULL
+                AND was.workspace_id = $1 AND was.id = d.stage
+            ORDER BY o.place <= was.place, o.place LIMIT 1) AS "next!"
+        FROM deals d WHERE d.workspace_id = $1 AND d.id = ANY($2)"#,
+        workspace,
+        &shared.deals,
+    )
+    .fetch_all(db.pool().unwrap())
+    .await
+    .unwrap();
+    let deals = deals.iter().map(|one| {
+        json!({ "kind": "deal", "id": one.id, "edit": [
+            { "field": "stage", "saw": one.stage, "want": one.next },
+        ] })
+    });
+    deals.collect()
 }
 
 impl Order {
@@ -176,6 +206,10 @@ impl Order {
                 "first_name": id, "companies": [{ "new": format!("Firm {}", at / WHATS.len()) }],
             } })],
             What::Join => joins(db, workspace, shared, at, &id).await,
+            What::Advance => advances(db, workspace, shared).await,
+            What::Sell => vec![json!({ "kind": "deal", "add": {
+                "name": id, "company": { "new": format!("Firm {}", at / WHATS.len()) },
+            } })],
         };
         // No two in the same order.
         let by = at % records.len();
@@ -206,24 +240,27 @@ struct Office {
     shared: Shared,
 }
 
-/// The contacts and companies that everybody writes to.
+/// The contacts, companies and deals that everybody writes to.
 pub(in crate::database_tests) async fn shared(db: &Database, owner: &Person) -> Shared {
     let add = json!({ "kind": "contact", "add": { "first_name": "start", "last_name": "start" } });
     let company = json!({ "kind": "company", "add": { "name": "start" } });
     let mut records = vec![add; CONTACTS];
     records.extend(vec![company; COMPANIES]);
+    let seller = Uuid::new_v4();
+    let about = json!({ "name": "start", "contacts": [{ "id": seller }] });
+    records.extend(vec![json!({ "kind": "deal", "add": about }); DEALS]);
+    records.push(json!({ "kind": "contact", "id": seller, "add": { "first_name": "start" } }));
     let start = Order {
         id: "start".to_owned(),
         what: What::Add,
         records: records.into(),
     };
     let saved = start.send(db, owner).await.unwrap();
-    let (contacts, companies) = saved.records.split_at(CONTACTS);
-    let [contacts, companies] =
-        [contacts, companies].map(|all| all.iter().map(|one| one.id).collect());
+    let mut all = saved.records.iter().map(|one| one.id);
     Shared {
-        contacts,
-        companies,
+        contacts: all.by_ref().take(CONTACTS).collect(),
+        companies: all.by_ref().take(COMPANIES).collect(),
+        deals: all.take(DEALS).collect(),
     }
 }
 
@@ -295,13 +332,29 @@ async fn write(
         };
         assert_eq!(answers.iter().find(failed), None, "{:?}", order.what);
         // What did not fit the first time can fit the second time only for an address.
-        if order.what != What::Move && answers.iter().any(Result::is_ok) {
+        // Whoever finds a deal where they want it saves nothing, and it can move on before the repeat.
+        let saved =
+            |one: &Result<Saved, Unsaved>| matches!(one, Ok(saved) if saved.revision.is_some());
+        if order.what != What::Move && answers.iter().any(saved) {
             let refused = |one: &&Result<Saved, Unsaved>| matches!(one, Err(Unsaved::Refused(_)));
             assert_eq!(answers.iter().find(refused), None, "The repeat was refused");
         }
         wrote.push((order, answers.into_iter().flatten().collect()));
     }
     wrote
+}
+
+/// A deal is in the stage of its last stay, and has one for each time that it moved.
+async fn deals_fit(db: &Database, workspace: Uuid) {
+    let wrong = sqlx::query_scalar!(
+        "SELECT d.id FROM deals d WHERE d.workspace_id = $1 AND NOT EXISTS (SELECT
+            FROM deal_stays s WHERE s.workspace_id = $1 AND s.deal_id = d.id
+            HAVING (array_agg(s.stage ORDER BY s.number DESC))[1] = d.stage
+                AND count(*) = d.version)",
+        workspace,
+    );
+    let wrong = wrong.fetch_all(db.pool().unwrap()).await.unwrap();
+    assert!(wrong.is_empty(), "Stays: {wrong:?}");
 }
 
 /// Look at the records and their history in one statement, again and again.
@@ -320,22 +373,27 @@ async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize
                     ORDER BY record_id, field, key, revision DESC),
                 contact AS (SELECT * FROM contacts WHERE workspace_id = $1),
                 company AS (SELECT * FROM companies WHERE workspace_id = $1),
+                deal AS (SELECT * FROM deals WHERE workspace_id = $1),
                 link AS (SELECT * FROM contact_companies WHERE workspace_id = $1),
                 address AS (SELECT * FROM identities WHERE workspace_id = $1)
             SELECT (SELECT revision FROM record_revisions WHERE workspace_id = $1) AS "revision!",
                 (SELECT count(*) FROM record_changes WHERE workspace_id = $1) AS "changes!",
                 (SELECT max(revision) FROM record_changes WHERE workspace_id = $1) AS "last!",
-                (SELECT count(*) FROM contact) + (SELECT count(*) FROM company) AS "records!",
+                (SELECT count(*) FROM contact) + (SELECT count(*) FROM company)
+                    + (SELECT count(*) FROM deal) AS "records!",
                 (SELECT count(*) FROM told WHERE what = 'added') AS "added!",
                 ARRAY(SELECT c.id FROM (SELECT id, version FROM contact
-                        UNION ALL SELECT id, version FROM company) c
+                        UNION ALL SELECT id, version FROM company
+                        UNION ALL SELECT id, version FROM deal) c
                     JOIN told t ON t.record_id = c.id
                     GROUP BY c.id, c.version HAVING c.version <> count(*)) AS "versions!",
                 ARRAY(SELECT concat_ws(' ', last.field, last.key, last.after)
                     FROM last LEFT JOIN contact c ON c.id = last.record_id
                     LEFT JOIN company o ON o.id = last.record_id
+                    LEFT JOIN deal d ON d.id = last.record_id
                     WHERE last.after IS DISTINCT FROM CASE last.field
                         WHEN 'name' THEN o.name
+                        WHEN 'stage' THEN d.stage::text
                         WHEN 'main_company' THEN c.main_company::text
                         WHEN 'companies' THEN (SELECT jsonb_build_object('id', l.company_id)::text
                             FROM link l WHERE l.contact_id = c.id AND l.company_id::text = last.key)
@@ -370,11 +428,7 @@ async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize
         .await
         .unwrap();
         let at = seen.revision;
-        assert_eq!(
-            [seen.changes, seen.last],
-            [at; 2],
-            "The history does not match its revision"
-        );
+        assert_eq!([seen.changes, seen.last], [at; 2], "History at {at}");
         assert_eq!(seen.records, seen.added, "Records at {at}");
         assert!(
             seen.versions.is_empty(),
@@ -395,6 +449,7 @@ async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize
             COMPANIES,
             "Companies at {at}"
         );
+        deals_fit(&db, office.business.workspace).await;
         reads += 1;
         sleep(Duration::from_millis(1)).await;
     }
@@ -403,7 +458,7 @@ async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "needs PostgreSQL: just test-database"]
-async fn no_change_to_a_contact_is_lost_or_saved_after_access_ended() {
+async fn no_change_to_a_record_is_lost_or_saved_after_access_ended() {
     let (db, more, side) = tokio::join!(connect(), connect(), connect());
     let office = Arc::new(Office::open(&side).await);
     let stop = Arc::new(AtomicBool::new(false));

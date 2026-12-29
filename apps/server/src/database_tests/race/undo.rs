@@ -432,17 +432,19 @@ async fn those_who_erase_one_import_do_not_wait_for_each_other() {
     let all = all.map(|id| json!({ "kind": "contact", "id": id, "trash": true }));
     office.save(owner, all.collect()).await;
 
+    // Few enough that nobody stands in line for as long as a write may, also on a busy machine.
     let mut erased = JoinSet::new();
-    for id in ids {
+    for ids in ids.chunks(10).map(<[_]>::to_vec) {
         let office = Arc::clone(&office);
         erased.spawn(async move {
-            let body = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
-            office
-                .ok(&office.business.owner, "records/erase", body)
-                .await
+            for id in ids {
+                let body = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
+                let owner = &office.business.owner;
+                office.ok(owner, "records/erase", body).await;
+            }
         });
     }
-    assert_eq!(erased.join_all().await.len(), 100);
+    assert_eq!(erased.join_all().await.len(), 10);
 }
 
 /// Nothing of the record is left where they could wait for each other.

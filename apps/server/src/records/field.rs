@@ -13,6 +13,7 @@ use uuid::Uuid;
 use self::value::{email_key, id_or_nothing, lines, once, phone_key, profile_key};
 use super::domains;
 use super::kind::{Field, Fields, Invalid};
+use super::save::Reason;
 
 pub(crate) use self::link::{Link, Part};
 pub(super) use self::value::{id_in, is_day, number, text};
@@ -111,6 +112,8 @@ pub(crate) struct Says {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Start {
     Empty,
+    /// The option that stands first in its list.
+    First,
     /// The option that has this meaning.
     Means(&'static str),
     /// Whoever adds it, also through their agent.
@@ -197,7 +200,16 @@ impl Description {
 
     /// One of our options.
     pub(crate) const fn choice(key: &'static str, name: &'static str) -> Self {
-        let list = Cow::Borrowed(key);
+        Self::choice_of(key, key, name)
+    }
+
+    /// The same with the options of a list that is not called like it.
+    pub(crate) const fn choice_of(
+        list: &'static str,
+        key: &'static str,
+        name: &'static str,
+    ) -> Self {
+        let list = Cow::Borrowed(list);
         let options = Vec::new();
         Self::new(key, name, Type::Choice { list, options })
     }
@@ -259,7 +271,7 @@ impl Description {
         }
     }
 
-    fn field(&self, key: String) -> Field {
+    pub(super) fn field(&self, key: String) -> Field {
         Field {
             name: self.key.clone(),
             key: if self.most.is_some() {
@@ -433,19 +445,26 @@ impl Type {
 }
 
 /// Apply the rules that hold for every kind, after a change. `before` is empty for a new record.
-/// Names the fields that do not fit.
-pub(super) fn settle(all: &[Description], before: &Fields, after: &mut Fields) -> Vec<String> {
+/// Names the fields that do not fit, and why.
+pub(super) fn settle(
+    all: &[Description],
+    before: &Fields,
+    after: &mut Fields,
+) -> Vec<(String, Reason)> {
     let mut wrong = Vec::new();
     for one in all {
         let count = after.keys().filter(|field| field.name == one.key).count();
-        if one.most.is_some_and(|most| count > most) || (one.needed && count == 0) {
-            wrong.push(one.key.clone().into_owned());
+        if one.most.is_some_and(|most| count > most) {
+            wrong.push((one.key.clone().into_owned(), Reason::TooMany));
+        }
+        if one.needed && count == 0 {
+            wrong.push((one.key.clone().into_owned(), Reason::Invalid));
         }
         if let Type::MainOf(of) = one.is
             && let Some(of) = find(all, of)
             && !keep_main(all, one, of, before, after)
         {
-            wrong.push(one.key.clone().into_owned());
+            wrong.push((one.key.clone().into_owned(), Reason::Invalid));
         }
     }
     wrong
@@ -644,16 +663,16 @@ mod tests {
             ),
         ] {
             let mut settled = after.clone();
-            assert_eq!(settle(ALL, &before, &mut settled), [""; 0], "{after:?}");
+            assert_eq!(settle(ALL, &before, &mut settled), [], "{after:?}");
             let main = settled.get(&MAIN).and_then(Value::as_str);
             assert_eq!(main, expected, "{after:?}");
         }
         let mut stranger = emails(&[a], Some("z@x.example"));
         let wrong = settle(ALL, &emails(&[], None), &mut stranger);
-        assert_eq!(wrong, ["main_email"]);
+        assert_eq!(wrong, [("main_email".to_owned(), Reason::Invalid)]);
         // A main link is only the ID.
         let mut linked = has(&[("places", json!({ "id": HERE }))]);
-        assert_eq!(settle(ALL, &Fields::new(), &mut linked), [""; 0]);
+        assert_eq!(settle(ALL, &Fields::new(), &mut linked), []);
         assert_eq!(linked[&Field::once("main_place")], HERE);
     }
 
@@ -663,9 +682,12 @@ mod tests {
             let all = (0..count).map(|at| ("emails", format!("{at}@x.example").into()));
             has(&all.collect::<Vec<_>>())
         };
-        assert_eq!(settle(ALL, &Fields::new(), &mut many(3)), [""; 0]);
-        assert_eq!(settle(ALL, &Fields::new(), &mut many(4)), ["emails"]);
+        assert_eq!(settle(ALL, &Fields::new(), &mut many(3)), []);
+        assert_eq!(
+            settle(ALL, &Fields::new(), &mut many(4)),
+            [("emails".to_owned(), Reason::TooMany)]
+        );
         let wrong = settle(ALL, &Fields::new(), &mut Fields::new());
-        assert_eq!(wrong, ["name"]);
+        assert_eq!(wrong, [("name".to_owned(), Reason::Invalid)]);
     }
 }

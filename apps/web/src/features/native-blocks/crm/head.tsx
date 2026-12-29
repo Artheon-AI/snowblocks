@@ -107,6 +107,18 @@ function Domain({ id }: { id: string }) {
   const { text } = useCell(records, { kind: "company", id, column: "domains" });
   return <p className="truncate text-text-2">{text || "Company"}</p>;
 }
+/** The company, or what the record is. */
+function WithWhom({ id }: { id: string }) {
+  const { records } = useSource();
+  const at = { kind: "deal", id, column: "company" };
+  const company = useShown(records.column(at)!.is, useCell(records, at).text);
+  if (!company) return <p className="text-text-2">Deal</p>;
+  return (
+    <p className="truncate text-text-2">
+      <RecordLink kind="company" id={company} />
+    </p>
+  );
+}
 
 /** What stands under the name of a record, and below all of the head. */
 const heads: Record<
@@ -115,6 +127,7 @@ const heads: Record<
 > = {
   company: { Under: Domain, Text: Description },
   contact: { Under: WhatTheyDo },
+  deal: { Under: WithWhom },
 };
 
 function More({ kind, id, under, leave }: About) {

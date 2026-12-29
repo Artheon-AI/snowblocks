@@ -14,8 +14,8 @@ If the address begins with `http://127.0.0.1`, Snowblocks runs only for that mac
 
 | Role | What it adds |
 | --- | --- |
-| Viewer | Open the blocks of the workspace, see its contacts and companies, its settings and who else is in it, arrange their own rail, and add personal blocks |
-| Editor | Add and change contacts and companies |
+| Viewer | Open the blocks of the workspace, see its contacts, companies and deals, its settings and who else is in it, arrange their own rail, and add personal blocks |
+| Editor | Add and change contacts, companies and deals |
 | Admin | Add, edit and remove blocks for everyone, rename the workspace, change its settings, and invite, change and remove Editors and Viewers |
 | Owner | Everything, also with Admins. Hands over or deletes the workspace. There is always exactly one |
 
@@ -44,7 +44,7 @@ A block stands for an app that your team uses. It opens the app in a new tab and
 
 ## Contacts and companies
 
-A workspace keeps the people it knows. **CRM** below **Home** shows them in a table that everyone works in at once, and you see what others change as they do it. Select a cell and type, or press Enter to change what is there. Enter saves it and Esc takes it back. **New contact** or N adds somebody. A click on a name opens their page, and Esc brings you back to where you were in the table. The icon in the row, or Space, opens them beside the table. **Help** lists all the keys. Your agent can do the same, and so can a terminal, where `snowblocks record --help` shows the commands.
+A workspace keeps the people it knows. **CRM** below **Home** shows them in a table that everyone works in at once, and you see what others change as they do it. Select a cell and type, or press Enter to change what is there. Enter saves it and Esc takes it back. **New contact** or N adds somebody. A click on a name opens their page, and Esc brings you back to where you were in the table. The icon in the row, or Space, opens them beside the table. **Help** lists all the keys. Your agent can do the same, and so can a terminal, where `snowblocks record --help` shows the commands. Deals are there only for agents and terminals so far.
 
 - **Several people can edit one contact.** Different fields are all saved. If somebody changed the same field meanwhile, yours is not saved. You see both values and who the other one is from, and choose.
 - **What is not saved stays with you.** Above the table stands which cells wait for you, also after you lost the connection. Closing or reloading the page loses them, and signing out says so first.
@@ -69,7 +69,7 @@ All three are at the end of **Settings → Workspace**.
 
 - **Transfer.** The new Owner has everything at once, and the former one becomes an Admin. Only the new Owner can give it back. Open invitations for Admins stop working until the new Owner replaces them.
 - **Leave.** You lose access at once, together with your rail and your personal blocks. Blocks that you added for everyone stay. The Owner has to transfer the workspace first, or delete it.
-- **Delete.** Blocks, contacts and companies with their history, rails, memberships and invitations are gone for good. Accounts, other workspaces and the apps behind the blocks stay. An earlier [copy of the database](restore.md) still has the workspace.
+- **Delete.** Blocks, contacts, companies and deals with their history, rails, memberships and invitations are gone for good. Accounts, other workspaces and the apps behind the blocks stay. An earlier [copy of the database](restore.md) still has the workspace.
 
 ## Changes by several people
 

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { useList } from "@/sync/records/use-records";
 import { useCrm } from "./around";
-import { kindNames, recordKinds } from "./kinds";
+import { listedKinds, recordKinds } from "./kinds";
 import { useTrashCount } from "./trash-window";
 
 const positioner = { sideOffset: 4, collisionPadding: 8, className: "z-50" };
@@ -64,7 +64,7 @@ export function NewInCrm({ picked }: { picked: () => void }) {
           <Menu.Popup className={cn(menuSurface, "w-44 outline-none")}>
             <Menu.Group>
               <MenuLabel>New in CRM</MenuLabel>
-              {kindNames.map((kind) => {
+              {listedKinds.map((kind) => {
                 const { icon: Icon, one } = recordKinds[kind];
                 return (
                   <MenuItem

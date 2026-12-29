@@ -49,6 +49,7 @@ pub(crate) const GROUP: Group = Group {
              NAME record add contact name=\"Nora Lind\" emails=nora@lind.example\n  \
              NAME record add contact name=\"Omar Berg\" new_company=Berg\n  \
              NAME record add company name=Lind domains=lind.example status=Customer\n  \
+             NAME record add deal name=Pilot company=Lind new_contact=\"Nora Lind\"\n  \
              echo '[{\"name\":\"Nora\",\"companies\":[\"Lind\",\"Berg\"]}]' |\n    \
              NAME record add contact -",
             &["kind", "records"],
@@ -62,7 +63,8 @@ pub(crate) const GROUP: Group = Group {
              as JSON from standard input, each with id, version, set, add and remove.\n\n\
              Examples:\n  \
              NAME record edit ID --version 3 name=\"Nora Berg\" owner=felix\n  \
-             NAME record edit ID --version 4 emails+=nora@berg.example phones-=\"777 123 456\"",
+             NAME record edit ID --version 4 emails+=nora@berg.example phones-=\"777 123 456\"\n  \
+             NAME record edit ID --version 2 stage=Proposal expected_close=2030-05-31",
             &["records"],
             edited,
         )
@@ -148,10 +150,8 @@ fn one_or_many(options: Vec<Arg>) -> Vec<Arg> {
 
 /// Some records have only an address.
 fn name(record: &Value) -> &str {
-    let main = || text(&record["main_email"]);
-    match text(&record["name"]) {
-        "" if main().is_empty() => "Without a name",
-        "" => main(),
+    match shared::called(record) {
+        "" => "Without a name",
         name => name,
     }
 }
@@ -167,8 +167,10 @@ fn said_as(value: &Value, reads: &Value) -> String {
         Value::Null => String::new(),
         Value::String(text) => text.clone(),
         Value::Array(all) => {
-            let all = all.iter().map(|one| said_as(one, reads));
-            all.collect::<Vec<_>>().join(", ")
+            let all: Vec<_> = all.iter().map(|one| said_as(one, reads)).collect();
+            // Otherwise nobody can tell where one of them ends.
+            let has_comma = all.iter().any(|one| one.contains(", "));
+            all.join(if has_comma { "; " } else { ", " })
         }
         Value::Object(one) if one.contains_key("username") => {
             let left = if one.get("left") == Some(&true.into()) {
@@ -262,8 +264,14 @@ fn listed(answer: &Value, here: &Here) -> Text {
         .map(|record| {
             let id = text(&record["id"]);
             let since = record["trashed_at"].as_str();
-            let since = since.map(|at| format!("{id}, since {}", time(at)));
-            Row::new(name(record), since.as_deref().unwrap_or(id))
+            let since = since.map(|at| format!("since {}", time(at)));
+            // Two deals can have one name.
+            let about = [text(&record["stage"]), text(&record["company"]["name"])];
+            let about = [id, since.as_deref().unwrap_or_default()]
+                .into_iter()
+                .chain(about);
+            let about: Vec<_> = about.filter(|one| !one.is_empty()).collect();
+            Row::new(name(record), &about.join(", "))
         })
         .collect();
     let list = title.rows(&rows);
@@ -281,7 +289,13 @@ fn listed(answer: &Value, here: &Here) -> Text {
         None if trash && rows.is_empty() => list,
         None if trash => list.next(&here.command("record restore ID")),
         None if rows.is_empty() => {
-            list.next(&here.command(&format!("record add {kind} name=NAME")))
+            // A deal is about somebody.
+            let about = if kind == "deal" {
+                "new_company"
+            } else {
+                "name"
+            };
+            list.next(&here.command(&format!("record add {kind} {about}=NAME")))
         }
         None => list.next(&here.command("record show ID")),
     }
@@ -295,13 +309,17 @@ fn shown(answer: &Value, here: &Here) -> Text {
     for one in labels {
         let field = text(&one[0]);
         // The title says it.
-        if field == "name" || record[field].is_null() {
+        if field == "name" {
             continue;
         }
         let value = match text(&record[field]) {
             at if field == "created_at" => time(at),
             _ => said_as(&record[field], &one[2]),
         };
+        // It says nothing there, or only somebody in the trash, whom nobody is shown.
+        if value.is_empty() {
+            continue;
+        }
         rows.push(Row::new(text(&one[1]), &value));
     }
     if let Some(since) = record["trashed_at"].as_str() {
@@ -345,7 +363,7 @@ fn added(answer: &Value, here: &Here) -> Text {
     let records = records(answer);
     let (what, next) = match records {
         [record] => {
-            let what = match text(&record["name"]) {
+            let what = match shared::called(record) {
                 "" => format!("a {kind}"),
                 name => name.to_owned(),
             };
@@ -502,6 +520,14 @@ fn fields(answer: &Value, here: &Here) -> Text {
     list.next(&here.command(&format!("record list {kind}")))
 }
 
+/// Who changed something meanwhile, if somebody knows that.
+fn by(changed: &Value) -> Option<String> {
+    let person = Some(&changed["person"]).filter(|person| person.is_object());
+    let agent = changed["agent"].as_str();
+    let agent = agent.map_or_default(|agent| format!(" with {agent}"));
+    person.map(|person| format!("{}{agent}", called(person)))
+}
+
 /// What is in the way of a change that was refused. `answer` has the labels of the fields.
 pub(crate) fn problems(all: &[Value], answer: &Value) -> Vec<Row> {
     let several = all.iter().any(|one| one["at"] != 0);
@@ -513,16 +539,19 @@ pub(crate) fn problems(all: &[Value], answer: &Value) -> Vec<Row> {
             want => said_as(want, reads),
         };
         let says = match text(&one["reason"]) {
-            "changed" => format!(
-                "you want {}, and it says {} now",
-                or_nothing(&one["want"]),
-                or_nothing(&one["saved"])
-            ),
+            "changed" => {
+                let [want, saved] = ["want", "saved"].map(|part| or_nothing(&one[part]));
+                match by(&one["changed"]) {
+                    Some(who) => format!("you want {want}, and {who} changed it to {saved}"),
+                    None => format!("you want {want}, and it says {saved} now"),
+                }
+            }
             "taken" => {
                 let has = &one["has"];
                 format!("{want} belongs to {}, {}", name(has), text(&has["id"]))
             }
             "missing" => format!("{want} is not in this workspace"),
+            "too_many" => "too many".to_owned(),
             _ if one["want"].is_null() => "cannot be saved like this".to_owned(),
             _ => format!("{want} cannot be saved"),
         };
@@ -576,6 +605,57 @@ mod tests {
     }
 
     #[test]
+    fn two_deals_of_one_name_are_told_apart() {
+        let answer = json!({
+            "workspace": { "name": "North" }, "kind": "deal", "trash": false, "count": 2,
+            "records": [
+                { "id": "d1", "name": "Pilot", "stage": "New", "company": { "id": "k1", "name": "Berg" } },
+                { "id": "d2", "name": "Pilot", "stage": "Proposal" },
+            ],
+        });
+        let text = rendered(listed, &answer);
+        assert!(
+            text.contains("  Pilot  d1, New, Berg\n  Pilot  d2, Proposal\n"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn several_contacts_stay_apart_from_their_roles() {
+        let [nora, omar, zoe] = [("Nora", "Decides"), ("Omar", "Signs"), ("Zoe", "")]
+            .map(|(name, role)| json!({ "id": "c", "name": name, "role": role }));
+        let reads = json!({ "role": "{record}, {part}" });
+        let said = |all: &[&Value]| said_as(&json!(all), &reads);
+        assert_eq!(
+            said(&[&nora, &omar, &zoe]),
+            "Nora, Decides; Omar, Signs; Zoe"
+        );
+        assert_eq!(said(&[&zoe, &zoe]), "Zoe, Zoe");
+    }
+
+    #[test]
+    fn nobody_in_the_trash_leaves_an_empty_line() {
+        let answer = json!({
+            "record": { "id": "d1", "version": 2, "name": "Pilot", "company": null, "contacts": [],
+                "stage": "New" },
+            "labels": [["name", "Name"], ["company", "Company"], ["contacts", "Contacts"],
+                ["stage", "Stage"]],
+        });
+        assert_eq!(
+            rendered(shown, &answer),
+            "
+  Pilot  version 2
+
+  Stage  New
+  ID     d1
+
+  Next: snowblocks record history d1
+
+"
+        );
+    }
+
+    #[test]
     fn a_change_says_what_was_there_before() {
         let answer = json!({
             "workspace": { "name": "North" },
@@ -610,7 +690,10 @@ mod tests {
         let rows = problems(
             &[
                 json!({ "at": 0, "reason": "changed", "field": "last_name", "saw": "Lind", "want": "Holm", "saved": "Berg" }),
+                json!({ "at": 0, "reason": "changed", "field": "stage", "want": "Meeting", "saved": "Proposal",
+                    "changed": { "person": { "username": "mia", "name": "Mia Lee" }, "agent": "Helper" } }),
                 json!({ "at": 0, "reason": "taken", "field": "emails", "want": "n@x.example", "has": { "id": "c2", "name": "Omar" } }),
+                json!({ "at": 0, "reason": "too_many", "field": "contacts", "want": null }),
                 json!({ "at": 0, "reason": "missing" }),
             ],
             &Value::Null,
@@ -619,7 +702,10 @@ mod tests {
             Text::default().rows(&rows).render(false),
             "
   Last name  you want Holm, and it says Berg now
+  Stage      you want Meeting, and Mia Lee (mia) with Helper changed it to
+             Proposal
   Emails     n@x.example belongs to Omar, c2
+  Contacts   too many
 
 "
         );

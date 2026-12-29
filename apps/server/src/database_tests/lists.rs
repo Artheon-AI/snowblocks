@@ -1,4 +1,4 @@
-//! The lists of contacts and companies in every order and with every filter, as a program asks the
+//! The lists of contacts, companies and deals in every order and with every filter, as a program asks the
 //! routes for them.
 mod every_field;
 

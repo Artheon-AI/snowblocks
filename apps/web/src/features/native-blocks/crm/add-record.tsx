@@ -4,7 +4,7 @@ import { Alert, FormWindow } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
 import { invalid } from "@/features/records/notice";
 import { useSource } from "@/features/records/source";
-import type { RecordKind } from "@/lib/place";
+import type { ListedKind, RecordKind } from "@/lib/place";
 import type { Adding, FieldType, SimilarTo } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import { useOpenForm, useTypedForm } from "@/sync/unsaved";
@@ -35,7 +35,7 @@ export function AddRecord({
   close,
   finalFocus,
 }: {
-  kind: RecordKind;
+  kind: ListedKind;
   /** What is known already, such as where a new contact works. */
   known?: Partial<Draft> | undefined;
   /** Closes the window and opens the new one, or the one that is here already. */

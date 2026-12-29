@@ -7262,6 +7262,36 @@
         },
         "additionalProperties": false
       },
+      "ChangedMeanwhile": {
+        "type": "object",
+        "description": "The change that somebody did not see yet.",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the agent called itself that did it for this person."
+          },
+          "at": {
+            "type": "string"
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Person",
+                "description": "None if the server did it itself."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "ChangedRecord": {
         "type": "object",
         "required": [
@@ -10879,6 +10909,17 @@
             "description": "The place of the record in the save, from 0.",
             "minimum": 0
           },
+          "changed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangedMeanwhile",
+                "description": "Who made it say that. None if the history does not tell."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "field": {
             "type": [
               "string",
@@ -10921,6 +10962,7 @@
         "type": "string",
         "enum": [
           "invalid",
+          "too_many",
           "changed",
           "taken",
           "missing",

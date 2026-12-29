@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE deal_stays SET entered_at = entered_at + interval '1 hour' WHERE deal_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "20bcc89578da72ac9939352ffd229b59dbdbd2de279d690c5ccaf0a7f92151ac"
+}

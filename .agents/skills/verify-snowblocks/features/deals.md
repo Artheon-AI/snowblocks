@@ -229,7 +229,7 @@ The tab **Pipeline** has a column for each open stage, with Won and Lost at the 
 - **Over a column** stand its number, its sum and what is expected of it, in the currency of the workspace. They count every deal that fits, also those that nobody scrolled to, and the hint has the exact sum or the chance.
 - **A search with Cmd+F and a filter** hide the cards that do not fit, and the numbers of Won and Lost follow. When no open deal is left, a line over the columns says so and offers the way back.
 - **Won and Lost** say what closed this month. A press opens a column with the last three months, and its foot leads to the tab with all of them.
-- **More for New** folds the column into a strip, and ticks its cards for whoever can edit. What is folded or open stays for the tab until a reload.
+- **More for New** folds the column into a strip, and ticks its cards for whoever can edit. What is folded or open is so in every tab of deals, and the device keeps it.
 - **The keys:** J, K and the arrows go from card to card, Space opens the side view and Enter the page. Esc on the page leads back to the same card at the same height, also after a reload.
 - **On a phone** one column fills the screen, and the next one snaps into place.
 

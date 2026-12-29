@@ -187,8 +187,11 @@ function Table({
   return (
     <RecordsPage
       {...{ kind, view, trash, showView }}
-      layout={tables[key]}
-      arrange={(change) => arrange(key, change)}
+      // What is folded on a board is folded in every view.
+      layout={{ ...tables[key], turned: tables[kind]?.turned }}
+      arrange={({ turned, ...change }) =>
+        turned ? arrange(kind, { turned }) : arrange(key, change)
+      }
       asked={useAsked(views, tab, key)}
       ask={(change) => views.ask(tab, key, change)}
       start={views.spot(tab, key)}

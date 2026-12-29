@@ -54,7 +54,12 @@ it("folds a column, opens what ended, and keeps that for the tab", async () => {
   await page.getByRole("button", { name: "Open Signed" }).click();
   await expect.poll(cards).toEqual({ Talks: [], Signed: ["Berg"] });
   await expect.element(column("Signed").getByText("last 3 months")).toBeVisible();
-  expect(p.now.tables).toEqual({ "deal/pipeline": { turned: ["new", "won"] } });
+  expect(p.now.tables).toEqual({ deal: { turned: ["new", "won"] } });
+  // It is so in every view.
+  await page.getByRole("button", { name: "Open deals" }).click();
+  await page.getByRole("button", { name: "As a board" }).click();
+  await expect.poll(cards).toEqual({ Talks: [], Signed: ["Berg"] });
+  await page.getByRole("button", { name: "Pipeline", exact: true }).click();
   await strip.click();
   await expect.poll(cards).toEqual({ New: ["Holm", "Lind"], Talks: [], Signed: ["Berg"] });
   await column("Signed").getByRole("button", { name: "All 4 signed" }).click();

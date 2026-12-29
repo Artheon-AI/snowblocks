@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO deal_orders (workspace_id, stage, deals)\n            SELECT $1, o.id, '{}' FROM record_options o\n            WHERE o.workspace_id = $1 AND o.id = ANY($2) AND o.means IS NULL ORDER BY o.id\n            ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0e685b55bd269d504828c0a8f1a9d837e09dfe71cfbacf1738e69eda1f5d24c7"
+}

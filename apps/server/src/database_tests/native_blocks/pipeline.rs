@@ -284,7 +284,7 @@ async fn an_order_says_which_column_it_is_of_and_nothing_else() {
             edit(
                 "deal",
                 &ids[0],
-                json!([{ "field": "name", "saw": "A", "want": "C" }]),
+                json!([{ "field": "name", "saw": "A", "want": "AA" }]),
             ),
         )
         .await;
@@ -327,17 +327,17 @@ async fn a_deal_that_an_undo_brings_back_stands_where_it_stood() {
     assert_eq!(moved["records"][0]["stood"], Value::Null);
     assert_eq!(board.column("Meeting").await, ["E", "D", "F"]);
     assert_eq!(board.column("New").await, ["A", "B", "C"]);
-    // Others put the column in order meanwhile, and the place beside its neighbour stays.
+    // Others put the column in order meanwhile, and it stays above the one that it stood above.
     board.drops(&ids[0], below(&ids[2])).await;
     undo(&board.office, &moved["mark"]).await;
-    assert_eq!(board.column("New").await, ["B", "C", "A", "D"]);
+    assert_eq!(board.column("New").await, ["D", "B", "C", "A"]);
     assert_eq!(board.column("Meeting").await, ["E", "F"]);
 
     // The same for one that comes back from the trash.
     trash(&board.office, "deal", &ids[2], true).await;
     board.drops(&ids[0], above(&ids[1])).await;
     trash(&board.office, "deal", &ids[2], false).await;
-    assert_eq!(board.column("New").await, ["A", "B", "C", "D"]);
+    assert_eq!(board.column("New").await, ["D", "A", "B", "C"]);
 
     // By hand and without a place it goes on top.
     let away = board.moved(&ids[2], "New", "Meeting", None);
@@ -345,7 +345,7 @@ async fn a_deal_that_an_undo_brings_back_stands_where_it_stood() {
     assert_eq!(board.column("Meeting").await[0], "C");
     let back = board.moved(&ids[2], "Meeting", "New", None);
     board.office.save(owner, back).await;
-    assert_eq!(board.column("New").await, ["C", "A", "B", "D"]);
+    assert_eq!(board.column("New").await, ["C", "D", "A", "B"]);
 }
 
 #[tokio::test]

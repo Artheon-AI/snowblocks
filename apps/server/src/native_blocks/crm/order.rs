@@ -78,10 +78,12 @@ pub(super) async fn arrange(
     }
     let given: HashSet<_> = arranging.places.iter().map(|(deal, _)| deal.id).collect();
     let stage = STAGE;
-    let moved = arranging.says(&stage).filter_map(|(id, stage)| {
-        let stage = stage.as_str()?.parse::<Uuid>().ok()?;
-        (!given.contains(&id)).then_some((stage, id))
-    });
+    let came: Vec<(Uuid, Uuid)> = arranging
+        .says(&stage)
+        .filter_map(|(id, stage)| Some((stage.as_str()?.parse().ok()?, id)))
+        .collect();
+    let new: HashSet<_> = came.iter().map(|(_, deal)| *deal).collect();
+    let moved = came.into_iter().filter(|(_, deal)| !given.contains(deal));
     let (into, moved): (Vec<_>, Vec<_>) = moved.unzip();
     if places.is_empty() && moved.is_empty() {
         return Ok(Vec::new());
@@ -139,7 +141,8 @@ pub(super) async fn arrange(
             arranged.extend(cards.iter().zip(stood).map(|((id, _), stood)| Arranged {
                 id: *id,
                 column: order.stage,
-                stood,
+                // It stood in another column.
+                stood: stood.filter(|_| !new.contains(id)),
             }));
         } else if !came.is_empty() {
             write(db, workspace, order.stage, &was).await?;
@@ -230,7 +233,11 @@ fn place(shown: &[Uuid], cards: &[(Uuid, Place)]) -> (Vec<Uuid>, Vec<Option<Plac
     let stood = cards.iter().map(|(card, _)| {
         let at = shown.iter().position(|one| one == card)?;
         let above = at.checked_sub(1).and_then(|at| shown.get(at));
-        let below = || shown.get(at + 1).map(|one| Place::Above(*one));
+        // The one on top goes first when several are taken back, so it needs one that stayed.
+        let stays = |one: &&Uuid| cards.iter().all(|(card, _)| card != *one);
+        let rest = shown.get(at + 1..).unwrap_or_default();
+        let below = rest.iter().find(stays).or_else(|| rest.first());
+        let below = || below.map(|one| Place::Above(*one));
         above.map(|one| Place::Below(*one)).or_else(below)
     });
     let stood = stood.collect();
@@ -325,7 +332,15 @@ mod tests {
     #[test]
     fn where_cards_stood_takes_a_drop_back() {
         let shown = ids(&[1, 2, 3, 4, 5]);
-        for cards in [vec![1], vec![3], vec![5], vec![2, 3], vec![1, 2, 4]] {
+        for cards in [
+            vec![1],
+            vec![3],
+            vec![5],
+            vec![2, 3],
+            vec![1, 2, 4],
+            vec![1, 2],
+            vec![1, 2, 3, 4],
+        ] {
             let cards: Vec<_> = cards.into_iter().map(id).collect();
             let mut below = id(5);
             let drop = cards.iter().map(|card| {

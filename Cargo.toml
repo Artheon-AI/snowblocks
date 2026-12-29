@@ -33,6 +33,7 @@ http = "1.4.0"
 sha2 = "0.11.3"
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 dbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tzdb-zoneinfo"] }
 keyring-core = "1.0.0"
 minisign-verify = "0.3.2"
 native-tls = "0.2.18"

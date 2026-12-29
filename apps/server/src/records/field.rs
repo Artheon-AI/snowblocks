@@ -5,6 +5,7 @@ mod money;
 mod value;
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -155,6 +156,10 @@ pub(crate) struct Choice {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     pub(crate) removed: bool,
+    /// The numbers that only the options of its list have, such as `chance`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[schema(required = false)]
+    pub(crate) numbers: BTreeMap<String, i64>,
 }
 
 impl Choice {
@@ -166,6 +171,7 @@ impl Choice {
             colour: String::new(),
             means: None,
             removed: false,
+            numbers: BTreeMap::new(),
         }
     }
 }
@@ -524,24 +530,41 @@ pub(super) fn settle(
     wrong
 }
 
-/// The fields that say something for the first time that nobody is offered any more: an amount in a
-/// currency that the workspace does not have, or an option that the team removed.
-pub(super) fn unoffered(all: &[Description], before: &Fields, after: &Fields) -> Vec<String> {
-    let wrong = all.iter().filter(|one| {
-        let place = one.field(String::new());
-        let (saw, Some(says)) = (before.get(&place), after.get(&place)) else {
-            return false;
-        };
-        match &one.is {
-            Type::Money { currencies } => !money::is_offered(currencies, saw, says),
-            Type::Choice { options, .. } => {
-                let id = id_in(says);
-                saw != Some(says) && options.iter().any(|one| one.removed && Some(one.id) == id)
-            }
-            _ => false,
+/// What a record says for the first time that nobody is offered any more, by its field and why that
+/// does not fit: an amount in a currency that the workspace does not have, or an option that the team
+/// removed. A link can say such an option as well.
+pub(super) fn unoffered<'a>(
+    all: &'a [Description],
+    before: &Fields,
+    after: &'a Fields,
+) -> Vec<(&'a Field, &'a Value, Reason)> {
+    let is_gone = |is: &Type, saw: Option<&Value>, says: &Value| match is {
+        Type::Choice { options, .. } => {
+            let id = id_in(says);
+            saw != Some(says) && options.iter().any(|one| one.removed && Some(one.id) == id)
         }
+        _ => false,
+    };
+    let wrong = after.iter().filter_map(|(field, says)| {
+        let (of, saw) = (find(all, &field.name)?, before.get(field));
+        let reason = match &of.is {
+            Type::Money { currencies } if !money::is_offered(currencies, saw, says) => {
+                Reason::Invalid
+            }
+            Type::Link(link)
+                if link.parts.iter().any(|part| {
+                    let saw = saw.map(|link| &link[part.key()]);
+                    is_gone(&part.is.is, saw, &says[part.key()])
+                }) =>
+            {
+                Reason::Removed
+            }
+            is if is_gone(is, saw, says) => Reason::Removed,
+            _ => return None,
+        };
+        Some((field, says, reason))
     });
-    wrong.map(|one| one.key.clone().into_owned()).collect()
+    wrong.collect()
 }
 
 /// Whoever has one of these always has a main one. Gives false if somebody chose one that the
@@ -665,6 +688,7 @@ mod tests {
             colour: "blue".to_owned(),
             means: None,
             removed: false,
+            numbers: BTreeMap::new(),
         }];
         let list = "status".into();
         let status = Type::Choice { list, options };

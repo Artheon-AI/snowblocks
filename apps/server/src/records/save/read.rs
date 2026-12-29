@@ -51,6 +51,7 @@ pub(super) fn asked(kinds: Kinds, records: &[SaveRecord], most: usize) -> Option
             id,
             given,
             place: record.place,
+            replaces: false,
             yields: if record.trash == Some(false) {
                 Yields::Taken
             } else {

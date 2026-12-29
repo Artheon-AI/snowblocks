@@ -2,7 +2,8 @@
 //! saved or none. `docs/adr/0018-how-records-are-saved.md` says why it works this way.
 //!
 //! Unlike a turn it lets others change the same workspace. Its locks are always taken in this
-//! order: the workspace (only against deletion), session, membership, whoever adds a record or looks
+//! order: the workspace (only against deletion), session, membership, whoever sets an option or
+//! changes one (`save/options.rs`), whoever adds a record or looks
 //! for the name of a new one (`save/newcomers.rs`), the records by kind and ID,
 //! what identifies somebody by its text, the records that a new link leads to (only against their
 //! deletion), the orders on a board by the ID of the column (`save/arrange.rs`), and last the revision, which every other save of the workspace waits for. The IDs of
@@ -11,6 +12,7 @@
 //! `save` below has the order of the steps. Each step is a file in `save/`, and the types that go
 //! from one to the next are here.
 //!
+//! `save/options.rs` changes the options of a list, with every record that says one that goes.
 //! `save/undo.rs` makes a save out of what a change did, and `save/erase.rs` one that removes
 //! records for good.
 mod arrange;
@@ -21,6 +23,7 @@ mod erase;
 mod follows;
 mod found;
 mod newcomers;
+mod options;
 mod read;
 mod repeated;
 mod request;
@@ -50,6 +53,7 @@ use super::shape::Shape;
 use crate::platform::{Database, Failure, Role, Write, valid_operation};
 
 pub(crate) use self::erase::{EraseRecords, Erased, erase, tidy};
+pub(crate) use self::options::change as change_option;
 pub use self::request::{EditField, SaveRecord, SaveRecords};
 pub(crate) use self::request::{Holder, Problem, Reason, Replaced, Saved, SavedRecord, Unsaved};
 pub(crate) use self::undo::{UndoRecords, Undone, undo};
@@ -88,6 +92,9 @@ pub(crate) async fn save(
         earlier(&mut write, kinds, &actor, operation, &input.records, &asked).await?
     {
         return Ok(earlier);
+    }
+    if options::are_set(&asked) {
+        options::hold(&mut write, actor.workspace, false).await?;
     }
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
     let new = newcomers(&mut write, kinds, &shape, &actor, &input.records).await?;
@@ -144,9 +151,12 @@ pub(crate) async fn save(
         .chain(arranged.iter().map(|one| one.at))
         .collect();
     let request = requested(&input.records, &touched)?;
-    let arranged = remembered(&arranged)?;
+    let beside = Beside {
+        arranged: remembered(&arranged)?,
+        ..Beside::default()
+    };
     let request = (operation, request);
-    let (revision, mark) = record(write, &actor, &request, &done, arranged, None).await?;
+    let (revision, mark) = record(write, &actor, &request, &done, beside).await?;
     Ok(Saved {
         revision: Some(revision),
         mark: Some(mark.to_string()),
@@ -161,8 +171,11 @@ async fn record(
     actor: &Actor,
     (operation, request): &(&str, Vec<u8>),
     done: &[Done],
-    arranged: Option<Value>,
-    undoes: Option<&Undoes>,
+    Beside {
+        arranged,
+        options,
+        undoes,
+    }: Beside<'_>,
 ) -> Result<(i64, Uuid), Failure> {
     // Every other save of this workspace waits from here on. So only the history comes behind it,
     // and what a kind keeps with the number of the change.
@@ -190,7 +203,7 @@ async fn record(
         *more.entry(one.kind.name().to_owned()).or_default() += one.more();
     }
     // An undo that put nothing back is in the history all the same.
-    let only_arranged = arranged.is_some() && ids.is_empty();
+    let only_arranged = arranged.is_some() && ids.is_empty() && options.is_none();
     more.retain(|_, more| *more != 0);
     let (counted, more): (Vec<_>, Vec<_>) = more.into_iter().unzip();
     // A statement after the one that waited, so it sees the last change of the same agent. Two of
@@ -199,8 +212,8 @@ async fn record(
     let mark = sqlx::query_scalar!(
         r#"WITH change AS (INSERT INTO record_changes
                 (workspace_id, revision, operation_id, request, account_id, source, agent, undoes,
-                    arranged, only_arranged, run)
-            SELECT $1, $2, $3, $4, $5, $6, $7, $14, $18, $19, CASE WHEN $19 THEN NULL
+                    arranged, only_arranged, options, run)
+            SELECT $1, $2, $3, $4, $5, $6, $7, $14, $18, $19, $20, CASE WHEN $19 THEN NULL
                 WHEN $15::uuid IS NOT NULL THEN $15
                 WHEN $7::text IS NOT NULL THEN coalesce(
                 (SELECT CASE WHEN last.at > clock_timestamp() - interval '10 minutes'
@@ -243,6 +256,7 @@ async fn record(
         &more,
         arranged,
         only_arranged,
+        options,
     )
     .fetch_one(write.db())
     .await?;
@@ -262,6 +276,16 @@ async fn record(
     // Every statement succeeded, so the transaction still works.
     write.finish().await?;
     Ok((revision, mark))
+}
+
+/// What a change has beside its records.
+#[derive(Default)]
+struct Beside<'a> {
+    /// The cards that it put in order, see `arrange.rs`.
+    arranged: Option<Value>,
+    /// The options that it changed, see `options.rs`.
+    options: Option<Value>,
+    undoes: Option<&'a Undoes>,
 }
 
 /// What the history says about them.
@@ -292,6 +316,9 @@ struct Asked<'a> {
     given: Given<'a>,
     /// Where its card goes on the board.
     place: Option<Place>,
+    /// Whether it only gets another option in the place of one that the team removed, or the first one
+    /// back. That happens in the trash as well.
+    replaces: bool,
     yields: Yields,
 }
 
@@ -387,6 +414,8 @@ enum Stays {
     Linked,
     /// Something else brings it about as well, and that still holds.
     Holds,
+    /// It is the last option that its list needs.
+    Last,
 }
 
 impl From<Reason> for Stays {

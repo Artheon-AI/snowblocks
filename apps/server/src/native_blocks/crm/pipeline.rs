@@ -68,7 +68,7 @@ pub(crate) struct Pipeline {
     revision: i64,
     /// Names this revision in this history.
     mark: String,
-    /// In their order. One that the team removed is there only while deals are in it.
+    /// In their order.
     stages: Vec<Column>,
     /// Why the deals were lost that are in the column of Lost.
     lost_because: Vec<Reason>,
@@ -211,7 +211,7 @@ pub(super) async fn read(
     let mut board = ReadBoard::open(db, kinds, "deal", &input.workspace, token).await?;
     let (search, sort) = (input.search.as_deref(), &input.sort[..]);
     let conditions = &input.conditions[..];
-    let stages = board.options(BOARD.field);
+    let stages = offered(board.options(BOARD.field));
     let (over, going): (Vec<_>, Vec<_>) = stages.iter().partition(|one| one.means.is_some());
     let (over, going) = (ids(over), ids(going));
 
@@ -219,7 +219,7 @@ pub(super) async fn read(
         .iter()
         .find(|one| one.means.as_deref() == Some("lost"));
     let lost = lost.ok_or(Failure::Unavailable)?.id;
-    let reasons = board.options(LOST_BECAUSE);
+    let reasons = offered(board.options(LOST_BECAUSE));
 
     let of = open(conditions, sort, &going);
     let by = vec![(cut(BOARD.field, None), going.clone())];
@@ -252,9 +252,6 @@ pub(super) async fn read(
     let mut shown = Vec::new();
     for stage in &stages {
         let Share { count, sums } = parts.remove(&stage.id).ok_or(Failure::Unavailable)?;
-        if stage.removed && count == 0 {
-            continue;
-        }
         let ended = months.remove(&stage.id).map(|month| Ended {
             all: ever.get(&stage.id).copied().unwrap_or(0),
             month: Month {
@@ -290,17 +287,25 @@ pub(super) async fn read(
     })
 }
 
-/// The reasons with their numbers. One that the team removed is there only if it still counts.
+/// Nothing is in one that the team removed.
+fn offered(mut all: Vec<Choice>) -> Vec<Choice> {
+    all.retain(|one| !one.removed);
+    all
+}
+
+/// The reasons with their numbers. Those of which nobody said why are there only if there are any.
 fn said(reasons: &[Choice], why: &HashMap<Uuid, Share>, lost: i64) -> Vec<Reason> {
     let count = |one: &Choice| why.get(&one.id).map_or(0, |part| part.count);
     let without = lost - reasons.iter().map(count).sum::<i64>();
-    let all = reasons
-        .iter()
-        .map(|one| (one.removed, Some(one.id), count(one)));
-    let all = all.chain([(true, None, without)]);
-    all.filter(|(extra, _, count)| !extra || *count > 0)
-        .map(|(_, reason, count)| Reason { reason, count })
-        .collect()
+    let all = reasons.iter().map(|one| Reason {
+        reason: Some(one.id),
+        count: count(one),
+    });
+    let nobody = Reason {
+        reason: None,
+        count: without,
+    };
+    all.chain((without > 0).then_some(nobody)).collect()
 }
 
 pub(super) async fn stage(

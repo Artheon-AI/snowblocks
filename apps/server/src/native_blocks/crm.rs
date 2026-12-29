@@ -8,6 +8,7 @@ mod order;
 mod pipeline;
 mod rates;
 mod settings;
+mod stages;
 
 pub(crate) use self::http::routes;
 pub(crate) use self::rates::ask_daily;

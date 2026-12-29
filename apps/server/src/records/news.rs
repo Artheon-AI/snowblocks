@@ -71,6 +71,11 @@ pub(crate) struct News {
     /// record changed for it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) arranged: Vec<String>,
+    /// Whether an option changed that records can say. Ask again what the fields are, and read lists
+    /// again that are sorted by one or say what is expected.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(crate) options: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

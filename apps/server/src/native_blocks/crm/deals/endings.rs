@@ -101,7 +101,8 @@ pub(super) fn settle(
     }
     match is {
         None => {
-            let moved = !before.is_empty() && changed(after, "stage") && !around.undoes();
+            let stays = around.undoes() || around.replaces();
+            let moved = !before.is_empty() && changed(after, "stage") && !stays;
             let is_over = |name| said(after, &Field::once(name)) <= around.today();
             let paused = after.contains_key(&Field::once(PAUSED));
             if paused && changed(after, PAUSED) && is_over(PAUSED) {

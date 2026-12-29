@@ -257,6 +257,18 @@ pub(crate) trait Kind: Sync {
         limit: i64,
     ) -> Pending<'a, Vec<(usize, Uuid)>>;
 
+    /// Up to `limit` outside the trash whose name is almost `name`, the closest one first. Whoever
+    /// mistyped it finds the right one here.
+    fn close<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _name: &'a str,
+        _limit: i64,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
     /// Remove these for good, with everything that is in tables of its own.
     fn erase<'a>(
         &'a self,
@@ -307,6 +319,14 @@ pub(crate) trait Kind: Sync {
         _gone: &'a [Uuid],
     ) -> Pending<'a, Vec<(Uuid, Field, Value)>> {
         Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// What a new record of this kind says of which somebody typed only `text`, such as its name, in
+    /// the field of another record. It is as in a save, and `by` is what that record says, so an
+    /// option of its own list does not fit here. The engine adds the records that both link to.
+    /// None for a kind that is not added like this.
+    fn called(&self, _text: &str, _by: &Fields) -> Option<Map<String, Value>> {
+        None
     }
 
     /// What a new record of this kind says that somebody brings along, because their email address

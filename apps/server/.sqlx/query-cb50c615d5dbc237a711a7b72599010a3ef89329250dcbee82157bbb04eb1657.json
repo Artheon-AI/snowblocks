@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT CASE WHEN $2 THEN\n                pg_advisory_xact_lock(hashtextextended($1, 0))::text\n            ELSE pg_advisory_xact_lock_shared(hashtextextended($1, 0))::text END",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pg_advisory_xact_lock_shared",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cb50c615d5dbc237a711a7b72599010a3ef89329250dcbee82157bbb04eb1657"
+}

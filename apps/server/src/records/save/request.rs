@@ -23,7 +23,7 @@ pub struct SaveRecords {
 }
 
 /// One record, with one of `add`, `edit` and `trash`.
-#[derive(Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SaveRecord {
     /// Such as `contact`.
@@ -31,7 +31,9 @@ pub struct SaveRecord {
     /// Which one to edit. For a new record it can be left out, or a client chooses a random UUID.
     /// It is never used again.
     pub id: Option<String>,
-    /// The fields of a new record. A field that it can have several of takes a list.
+    /// The fields of a new record. A field that it can have several of takes a list. A link whose
+    /// field `adds` takes the name of a record that nobody has yet as `new` in the place of its
+    /// `id`. It is added in the same save, unless one has that name by then.
     pub add: Option<Map<String, Value>>,
     #[schema(min_items = 1)]
     pub edit: Option<Vec<EditField>>,
@@ -42,13 +44,13 @@ pub struct SaveRecord {
 
 /// Another value for one field. Of a field that a record has several of, such as `emails`, it is
 /// about one: without `saw` it is added, and without `want` it is removed.
-#[derive(Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EditField {
     pub field: String,
     /// What the field said when it was decided. None if it was empty.
     pub saw: Option<Value>,
-    /// What it should say. None empties it.
+    /// What it should say, as in `add`. None empties it.
     pub want: Option<Value>,
 }
 
@@ -62,7 +64,8 @@ pub(crate) struct Saved {
     pub(crate) mark: Option<String>,
     /// In the order in which they were sent.
     pub(crate) records: Vec<SavedRecord>,
-    /// New records that those brought along, such as the company of a new contact.
+    /// New records that those brought along, such as the company of a new contact. One that somebody
+    /// named as `new` is missing here if it was there by then.
     pub(crate) also: Vec<SavedRecord>,
 }
 

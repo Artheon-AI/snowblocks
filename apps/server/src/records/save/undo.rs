@@ -21,6 +21,7 @@ use super::{
 };
 use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest, id};
 use crate::records::answer::{Reading, Record, Said, Somebody};
+use crate::records::field::{Description, find as described, id_in};
 use crate::records::kind::{Kind, Kinds, find};
 use crate::records::shape::Shape;
 
@@ -363,7 +364,23 @@ async fn spare(
     for kind in kinds {
         links.extend(kind.linked_to(write.db(), actor.workspace, &going).await?);
     }
-    links.retain(|(from, _)| !going.contains(from));
+    // Whoever got the link in the same change gives it back now, unless something changed there.
+    let gives_back = |from: Uuid, to: Uuid| {
+        let one = read.iter().find(|one| one.asked.id == Some(from));
+        let Some((one, now)) = one.zip(found.records.get(&from)) else {
+            return false;
+        };
+        let What::Change(edits, _) = &one.what else {
+            return false;
+        };
+        edits.iter().any(|edit| {
+            let of = described(one.fields, &edit.field.name).and_then(Description::link);
+            let leads = |value: &Option<Value>| value.as_ref().and_then(id_in) == Some(to);
+            let goes = of.is_some() && leads(&edit.saw) && !leads(&edit.want);
+            goes && now.fields.get(&edit.field) == edit.saw.as_ref()
+        })
+    };
+    links.retain(|(from, to)| !going.contains(from) && !gives_back(*from, *to));
     let (from, to): (Vec<_>, Vec<_>) = links.into_iter().unzip();
     let linked = sqlx::query_scalar!(
         r#"SELECT DISTINCT l.record AS "record!" FROM unnest($2::uuid[], $3::uuid[]) AS l (by, record)

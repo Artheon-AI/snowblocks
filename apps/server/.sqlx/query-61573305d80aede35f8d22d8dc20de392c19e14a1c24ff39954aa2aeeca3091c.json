@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH told AS (SELECT * FROM changed_records WHERE workspace_id = $1),\n                -- The last change to each field. An address is a field of its own.\n                last AS (SELECT DISTINCT ON (record_id, field, key) *\n                    FROM (SELECT t.record_id, t.revision, f.*, CASE f.field WHEN 'emails'\n                            THEN coalesce(f.before, f.after) WHEN 'companies'\n                            THEN coalesce(f.before, f.after)::jsonb->>'id' ELSE '' END AS key\n                        FROM told t, jsonb_to_recordset(t.fields)\n                            AS f (field text, before text, after text)) each\n                    ORDER BY record_id, field, key, revision DESC),\n                contact AS (SELECT * FROM contacts WHERE workspace_id = $1),\n                company AS (SELECT * FROM companies WHERE workspace_id = $1),\n                link AS (SELECT * FROM contact_companies WHERE workspace_id = $1),\n                address AS (SELECT * FROM identities WHERE workspace_id = $1)\n            SELECT (SELECT revision FROM record_revisions WHERE workspace_id = $1) AS \"revision!\",\n                (SELECT count(*) FROM record_changes WHERE workspace_id = $1) AS \"changes!\",\n                (SELECT max(revision) FROM record_changes WHERE workspace_id = $1) AS \"last!\",\n                (SELECT count(*) FROM contact) + (SELECT count(*) FROM company) AS \"records!\",\n                (SELECT count(*) FROM told WHERE what = 'added') AS \"added!\",\n                ARRAY(SELECT c.id FROM (SELECT id, version FROM contact\n                        UNION ALL SELECT id, version FROM company) c\n                    JOIN told t ON t.record_id = c.id\n                    GROUP BY c.id, c.version HAVING c.version <> count(*)) AS \"versions!\",\n                ARRAY(SELECT concat_ws(' ', last.field, last.key, last.after)\n                    FROM last LEFT JOIN contact c ON c.id = last.record_id\n                    LEFT JOIN company o ON o.id = last.record_id\n                    WHERE last.after IS DISTINCT FROM CASE last.field\n                        WHEN 'name' THEN o.name\n                        WHEN 'main_company' THEN c.main_company::text\n                        WHEN 'companies' THEN (SELECT jsonb_build_object('id', l.company_id)::text\n                            FROM link l WHERE l.contact_id = c.id AND l.company_id::text = last.key)\n                        WHEN 'first_name' THEN c.first_name\n                        WHEN 'last_name' THEN c.last_name\n                        WHEN 'main_email' THEN c.main_email\n                        ELSE (SELECT a.written FROM address a\n                            WHERE a.key = last.key AND a.contact_id = c.id) END) AS \"values!\",\n                -- The main address is one of those that the contact has.\n                ARRAY(SELECT c.id FROM contact c WHERE c.main_email IS DISTINCT FROM\n                    (SELECT max(a.key) FILTER (WHERE a.key = c.main_email OR c.main_email IS NULL)\n                        FROM address a WHERE a.contact_id = c.id)) AS \"main!\",\n                ARRAY(SELECT c.id FROM contact c WHERE c.main_company IS NULL\n                    AND EXISTS (SELECT FROM link l WHERE l.contact_id = c.id)\n                    OR c.main_company IS NOT NULL AND NOT EXISTS (SELECT FROM link l\n                        WHERE l.contact_id = c.id AND l.company_id = c.main_company))\n                    AS \"main_company!\",\n                -- Whoever has an address at a new company is linked to the one that has its domain.\n                ARRAY(SELECT c.id FROM contact c WHERE c.main_email LIKE '%@new-%' AND NOT EXISTS\n                    (SELECT FROM link l JOIN address a ON a.company_id = l.company_id\n                        WHERE l.contact_id = c.id AND a.type = 'domain'\n                            AND a.key = split_part(c.main_email, '@', 2))) AS \"strangers!\",\n                -- Whoever was added with the name of a company is there, and each name is there once.\n                ARRAY(SELECT name FROM company WHERE name LIKE 'Firm %'\n                    GROUP BY name HAVING count(*) > 1) AS \"twins!\",\n                -- Each of them was brought along once, and nobody has a domain that no company got.\n                (SELECT count(*) FROM company WHERE name NOT LIKE 'Firm %') - (SELECT count(*)\n                    FROM address WHERE type = 'domain') AS \"nameless!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "changes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "last!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "records!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "added!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "versions!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "values!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "main!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "main_company!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "strangers!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "twins!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "nameless!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "61573305d80aede35f8d22d8dc20de392c19e14a1c24ff39954aa2aeeca3091c"
+}

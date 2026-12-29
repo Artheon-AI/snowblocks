@@ -10,13 +10,17 @@ use uuid::Uuid;
 use super::answer::Reading;
 use super::field::{Type, find as described};
 use super::kind::{Fields, Kind, Kinds, Loaded, find};
-use super::save::{Holder, Identity, Whom, added, identified, join_domain, whom, whom_it_brings};
+use super::save::{
+    Holder, Identity, Whom, added, identified, join_domain, nowhere_yet, whom, whom_it_brings,
+};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext, id};
 
 const MOST: usize = 100;
 /// So many of them say enough.
 const FEW: usize = 5;
+/// The same for those whose name is only almost the same.
+const CLOSEST: i64 = 3;
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -27,6 +31,18 @@ pub(crate) struct FindSimilar {
     /// Or these records, up to 100.
     #[schema(max_items = 100)]
     ids: Option<Vec<String>>,
+    /// Or somebody of whom only the name is known, as in a link with `new`.
+    called: Option<Called>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = CalledRecord)]
+pub(crate) struct Called {
+    /// Such as `company`.
+    kind: String,
+    /// The name, or for a contact also an address.
+    name: String,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -45,6 +61,9 @@ pub(crate) struct Found {
     similar: Vec<Similar>,
     /// Whom a save would link the draft to by its address, such as the company of a contact.
     links_to: Option<LinksTo>,
+    /// For a name that nobody outside the trash has: up to three whose name is almost the same, the
+    /// closest one first.
+    closest: Vec<Holder>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -132,10 +151,26 @@ pub(super) async fn similar(
 ) -> Result<Found, Failure> {
     let mut reading = Reading::open(db, &input.workspace, token).await?;
     let mut links_to = None;
-    let mut asked = match (input.draft, input.ids) {
-        (Some(draft), None) => {
+    let mut closest = Vec::new();
+    let named = match (&input.draft, &input.ids, input.called) {
+        (None, None, Some(Called { kind, name })) => {
+            let of = find(kinds, &kind).ok_or(Failure::InvalidRequest)?;
+            let add = of.called(name.trim(), &Fields::new());
+            let add = add.ok_or(Failure::InvalidRequest)?;
+            Some((of, name, Draft { kind, add }))
+        }
+        (.., None) => None,
+        _ => return Err(Failure::InvalidRequest),
+    };
+    let (named, draft) = match named {
+        Some((kind, name, draft)) => (Some((kind, name)), Some(draft)),
+        None => (None, input.draft),
+    };
+    let mut asked = match (draft, input.ids) {
+        (Some(mut draft), None) => {
             let kind = find(kinds, &draft.kind).ok_or(Failure::InvalidRequest)?;
             let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
+            nowhere_yet(shape.of(kind), &mut draft.add);
             let mut fields = added(shape.of(kind), &draft.add, &mut Vec::new());
             // A company with only a website gets its name from that.
             join_domain(shape.of(kind), &Fields::new(), &mut fields);
@@ -211,7 +246,25 @@ pub(super) async fn similar(
             records,
         });
     }
-    Ok(Found { similar, links_to })
+    let mut there = similar.iter().flat_map(|one| &one.records);
+    if let Some((kind, name)) = named
+        && there.all(|one| one.trashed_at.is_some())
+    {
+        let (db, workspace) = (reading.write.db(), reading.workspace);
+        let ids = kind.close(db, workspace, name.trim(), CLOSEST).await?;
+        let mut loaded = kind.load(reading.write.db(), workspace, &ids).await?;
+        loaded.sort_by_key(|one| ids.iter().position(|id| *id == one.id));
+        closest.extend(loaded.into_iter().map(|one| Holder {
+            kind: kind.name().to_owned(),
+            id: one.id,
+            name: kind.title(&one.fields),
+        }));
+    }
+    Ok(Found {
+        similar,
+        links_to,
+        closest,
+    })
 }
 
 /// The save decides it with the same function, when it is there.

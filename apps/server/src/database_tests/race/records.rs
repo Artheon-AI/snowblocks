@@ -3,7 +3,8 @@
 //! After a change to `src/records/save.rs` or a step in `save/`, take away what it changed and
 //! watch this fail: the locks on the session, the membership, the records and the operation, the
 //! statement that looks again after the wait, the comparison with what was seen, the order of the
-//! addresses, and that companies are locked before contacts.
+//! addresses, that companies are locked before contacts, and that whoever looks for a new name is
+//! alone.
 use uuid::Uuid;
 
 use super::*;
@@ -16,7 +17,7 @@ const COMPANIES: usize = 3;
 const ADDRESSES: usize = 6;
 
 /// All but `Want`.
-const WHAT_IS_SAVED: usize = 6;
+const WHAT_IS_SAVED: usize = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum What {
@@ -33,15 +34,20 @@ enum What {
     /// A new contact of a company that nobody has yet. Others add theirs at the same moment, and
     /// all of them get one company.
     Bring,
+    /// A new contact of a company that is named and not there yet. Others name the same one at the
+    /// same moment, and all of them get one company.
+    Name,
     /// Two companies get another name, and two contacts leave one of them or join it.
     Join,
 }
-const WHATS: [What; 9] = [
+const WHATS: [What; 11] = [
     What::Rename,
     What::Bring,
+    What::Name,
     What::Move,
     What::Join,
     What::RenameAll,
+    What::Name,
     What::Bring,
     What::Add,
     What::Move,
@@ -165,6 +171,9 @@ impl Order {
             }
             What::Bring => vec![json!({ "kind": "contact", "add": {
                 "first_name": id, "emails": [format!("{id}@new-{}.example", at / WHATS.len())],
+            } })],
+            What::Name => vec![json!({ "kind": "contact", "add": {
+                "first_name": id, "companies": [{ "new": format!("Firm {}", at / WHATS.len()) }],
             } })],
             What::Join => joins(db, workspace, shared, at, &id).await,
         };
@@ -349,9 +358,12 @@ async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize
                     (SELECT FROM link l JOIN address a ON a.company_id = l.company_id
                         WHERE l.contact_id = c.id AND a.type = 'domain'
                             AND a.key = split_part(c.main_email, '@', 2))) AS "strangers!",
+                -- Whoever was added with the name of a company is there, and each name is there once.
+                ARRAY(SELECT name FROM company WHERE name LIKE 'Firm %'
+                    GROUP BY name HAVING count(*) > 1) AS "twins!",
                 -- Each of them was brought along once, and nobody has a domain that no company got.
-                (SELECT count(*) FROM company) - (SELECT count(*) FROM address
-                    WHERE type = 'domain') AS "nameless!""#,
+                (SELECT count(*) FROM company WHERE name NOT LIKE 'Firm %') - (SELECT count(*)
+                    FROM address WHERE type = 'domain') AS "nameless!""#,
             office.business.workspace,
         )
         .fetch_one(db.pool().unwrap())
@@ -377,6 +389,7 @@ async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize
         );
         assert!(seen.main_company.is_empty(), "Main companies at {at}");
         assert!(seen.strangers.is_empty(), "Without their company at {at}");
+        assert!(seen.twins.is_empty(), "Twice at {at}: {:?}", seen.twins);
         assert_eq!(
             usize::try_from(seen.nameless).unwrap(),
             COMPANIES,

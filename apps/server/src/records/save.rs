@@ -2,7 +2,8 @@
 //! saved or none. `docs/adr/0018-how-records-are-saved.md` says why it works this way.
 //!
 //! Unlike a turn it lets others change the same workspace. Its locks are always taken in this
-//! order: the workspace (only against deletion), session, membership, the records by kind and ID,
+//! order: the workspace (only against deletion), session, membership, whoever adds a record or looks
+//! for the name of a new one (`save/newcomers.rs`), the records by kind and ID,
 //! what identifies somebody by its text, the records that a new link leads to (only against their
 //! deletion), and last the revision, which every other save of the workspace waits for. The IDs of
 //! the records are known before the first of them is locked. Nothing else writes to the history.
@@ -17,6 +18,7 @@ mod decide;
 mod enter;
 mod erase;
 mod found;
+mod newcomers;
 mod read;
 mod repeated;
 mod request;
@@ -33,6 +35,7 @@ use uuid::Uuid;
 
 use self::decide::fit;
 use self::enter::By;
+use self::newcomers::newcomers;
 use self::read::{asked, read};
 use self::repeated::{earlier, requested};
 use self::store::store;
@@ -48,6 +51,7 @@ pub(crate) use self::request::{Holder, Problem, Reason, Replaced, Saved, SavedRe
 pub(crate) use self::undo::{UndoRecords, Undone, undo};
 pub(super) use self::{
     brings::{Whom, join_domain, whom, whom_it_brings},
+    newcomers::nowhere_yet,
     read::{added, identified},
 };
 
@@ -62,7 +66,7 @@ pub(crate) async fn save(
     destination: &str,
 ) -> Result<Saved, Unsaved> {
     let workspace = input.workspace.at(destination)?;
-    let asked = asked(kinds, &input.records).filter(|_| valid_operation(&input.operation_id));
+    let asked = asked(kinds, &input.records, MOST).filter(|_| valid_operation(&input.operation_id));
     let Some(asked) = asked else {
         workspace.allows(db, token, Role::edits).await?;
         return Err(Failure::InvalidRequest.into());
@@ -82,11 +86,23 @@ pub(crate) async fn save(
         return Ok(earlier);
     }
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
-    let (mut read, problems) = read(&asked, kinds, &shape, &actor)?;
+    let new = newcomers(&mut write, kinds, &shape, &actor, &input.records).await?;
+    let named = match &new {
+        Some(new) => self::read::asked(kinds, &new.records, usize::MAX),
+        None => None,
+    };
+    let all = named.as_deref().unwrap_or(&asked);
+    let (mut read, problems) = read(all, kinds, &shape, &actor)?;
     let found = Found::hold(&mut write, actor.workspace, kinds, &read).await?;
     let done = match fit(&mut read, &found, &actor, problems) {
         Ok(done) => done,
-        Err(problems) => return Err(refused(&mut write, actor.workspace, kinds, problems).await?),
+        Err(problems) => {
+            let problems = match &new {
+                Some(new) => new.told(problems, &asked),
+                None => problems,
+            };
+            return Err(refused(&mut write, actor.workspace, kinds, problems).await?);
+        }
     };
     let (records, also) = done.split_at(asked.len());
     let [mut records, also] =

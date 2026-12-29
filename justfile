@@ -48,7 +48,7 @@ check-ci:
 check-sql:
     bun run scripts/check-sql.ts
 
-# Check what the compiler cannot see in the Rust code: native blocks that use each other, and records that know a kind.
+# Check what the compiler cannot see in the Rust code: native blocks that use each other, records that know a kind, and files that are too long.
 check-rust:
     bun run scripts/check-rust.ts
 

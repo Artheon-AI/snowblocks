@@ -2,6 +2,7 @@ import type { Block, Place } from "./blocks.mts";
 import type { Layout } from "./layout.mts";
 import { expect } from "./team.mts";
 
+/** What the instance has saved of a workspace now, as this person reads it. */
 export const readAll = async (place: Place) =>
   JSON.parse(
     await expect(await place.send("blocks", { workspace: place.context, seen: [] }), 200),

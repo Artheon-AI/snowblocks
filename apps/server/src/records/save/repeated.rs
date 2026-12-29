@@ -1,4 +1,5 @@
-//! A save that was sent before gets the same answer again, from the history.
+//! A save that was sent before gets its answer again, from the history. Only who has an address that a
+//! record came back without is asked anew.
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Value, json};

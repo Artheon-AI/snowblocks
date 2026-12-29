@@ -109,7 +109,7 @@ pub(in crate::records) fn operators(
         | Type::Domain
         | Type::Website => &[Contains, Empty, Filled],
         Type::Count | Type::Number => &[MoreThan, LessThan, Empty, Filled],
-        Type::Choice { .. } | Type::Person | Type::Link { .. } => &[Is, IsNot, Empty, Filled],
+        Type::Choice { .. } | Type::Person | Type::Link(_) => &[Is, IsNot, Empty, Filled],
         Type::Date | Type::Moment => &[Before, After, InLast, MoreThanAgo, During, Empty, Filled],
         Type::MainOf(_) => &[],
     }

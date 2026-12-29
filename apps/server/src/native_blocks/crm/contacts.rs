@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
-    All, Beside, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Loaded, Pending, Row,
-    Says, Table, Type, named, said,
+    All, Beside, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Link, Loaded, Part,
+    Pending, Row, Says, Table, Type, named, said,
 };
 
 const FIRST_NAME: Field = Field::once("first_name");
@@ -88,34 +88,35 @@ const SHOWN_STATUS: Elsewhere = Elsewhere {
 };
 
 /// What a contact has at each company.
-const AT_COMPANY: &[Description] =
-    &[
-        Description::new("companies.job_title", "Job title", Type::line(LONGEST_NAME))
-            .several(MOST)
-            .elsewhere(Elsewhere {
-                joins: &[MAIN, TITLE],
-                value: "t.job_title",
-                order: None,
-                all: Some(All {
-                    one: "v.job_title",
-                    from: WORKS_AT,
-                }),
-                reads: Some("company"),
-            })
-            .says(Says {
-                joins: &[MAIN],
-                // PostgreSQL works out the titles once. It takes long for a row without a company.
-                sql: "m.id IS NOT NULL AND (r.id, m.id) IN (SELECT v.contact_id, v.company_id
+const AT_COMPANY: &[Part] = &[Part {
+    is: Description::new("companies.job_title", "Job title", Type::line(LONGEST_NAME))
+        .several(MOST)
+        .elsewhere(Elsewhere {
+            joins: &[MAIN, TITLE],
+            value: "t.job_title",
+            order: None,
+            all: Some(All {
+                one: "v.job_title",
+                from: WORKS_AT,
+            }),
+            reads: Some("company"),
+        })
+        .says(Says {
+            joins: &[MAIN],
+            // PostgreSQL works out the titles once. It takes long for a row without a company.
+            sql: "m.id IS NOT NULL AND (r.id, m.id) IN (SELECT v.contact_id, v.company_id
                     FROM contact_companies v WHERE v.workspace_id = $1
                         AND v.job_title IS NOT NULL AND fold(v.job_title) LIKE ?)",
-                word: None,
-                ids: Some(
-                    "SELECT v.contact_id FROM contact_companies v
+            word: None,
+            ids: Some(
+                "SELECT v.contact_id FROM contact_companies v
                     WHERE v.workspace_id = $1 AND v.job_title IS NOT NULL
                         AND fold(v.job_title) LIKE ?",
-                ),
-            }),
-    ];
+            ),
+        }),
+    add: "Add a job title",
+    reads: "{part} at {record}",
+}];
 
 const FIELDS: &[Description] = &[
     Description::new("first_name", "First name", Type::line(LONGEST_NAME))
@@ -124,17 +125,20 @@ const FIELDS: &[Description] = &[
     Description::new("last_name", "Last name", Type::line(LONGEST_NAME))
         .searched()
         .elsewhere(Elsewhere::value("nullif(r.last_name, '')")),
-    Description::new(COMPANIES, "Companies", Type::Link { kind: "company" })
-        .several(MOST)
-        .elsewhere(Elsewhere {
-            all: Some(All {
-                one: "v.company_id",
-                from: WORKS_AT,
-            }),
-            ..MAIN_COMPANY
-        })
-        .says(AT_MAIN_COMPANY)
-        .parts(AT_COMPANY),
+    Description::new(
+        COMPANIES,
+        "Companies",
+        Type::Link(Link::to("company", AT_COMPANY)),
+    )
+    .several(MOST)
+    .elsewhere(Elsewhere {
+        all: Some(All {
+            one: "v.company_id",
+            from: WORKS_AT,
+        }),
+        ..MAIN_COMPANY
+    })
+    .says(AT_MAIN_COMPANY),
     Description::new("main_company", "Main company", Type::MainOf(COMPANIES))
         .elsewhere(MAIN_COMPANY)
         .says(AT_MAIN_COMPANY),
@@ -418,7 +422,7 @@ impl Kind for Contacts {
         workspace: Uuid,
         these: &'a [Uuid],
         gone: &'a [Uuid],
-    ) -> Pending<'a, Vec<(Uuid, Uuid)>> {
+    ) -> Pending<'a, Vec<(Uuid, Field, Value)>> {
         Box::pin(async move {
             let rows = sqlx::query!(
                 r#"UPDATE contacts c SET main_company = NULL FROM contacts before
@@ -431,7 +435,11 @@ impl Kind for Contacts {
             )
             .fetch_all(db)
             .await?;
-            Ok(rows.into_iter().map(|row| (row.id, row.was)).collect())
+            let said = rows.into_iter().map(|row| {
+                let was = row.was.to_string().into();
+                (row.id, Field::once("main_company"), was)
+            });
+            Ok(said.collect())
         })
     }
 

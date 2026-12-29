@@ -7,6 +7,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::time::sleep;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -19,8 +20,8 @@ use super::{Actor, Done, Happens, MOST, record};
 use crate::platform::{
     Database, Failure, Role, WorkspaceContext, Write, digest, id, valid_operation,
 };
-use crate::records::field::settle;
-use crate::records::kind::{Fields, Kind, Kinds, Loaded};
+use crate::records::field::{Type, find as described, settle};
+use crate::records::kind::{Field, Fields, Kind, Kinds, Loaded};
 
 /// How often the server looks for what has been in the trash for long enough.
 const TIDY: Duration = Duration::from_hours(1);
@@ -204,11 +205,16 @@ async fn wipe(
             replaced: Vec::new(),
         }));
     }
+    let mut said = Vec::new();
+    for (kind, _, left) in held.iter().filter(|(.., left)| !left.is_empty()) {
+        let was = kind.let_go(write.db(), workspace, left, &gone).await?;
+        said.push((*kind, was));
+    }
     for (kind, erased, _) in held.iter().rev() {
         kind.erase(write.db(), workspace, erased).await?;
     }
-    for (kind, _, left) in held {
-        done.extend(others(write, workspace, kind, &left, &gone).await?);
+    for (kind, was) in said {
+        done.extend(others(write, workspace, kind, was).await?);
     }
     for (at, one) in done.iter_mut().enumerate() {
         one.at = at;
@@ -219,31 +225,33 @@ async fn wipe(
     Ok(done)
 }
 
-/// Whoever had one of them as the main one gets the next that they have. Only that is a change:
-/// nobody was shown a record in the trash.
+/// Write down what others said of them. Whoever had one of them as the main one gets the next that
+/// they have, and without a next one there is nothing to say: nobody was shown a record in the
+/// trash.
 async fn others(
     write: &mut Write,
     workspace: Uuid,
     kind: &'static dyn Kind,
-    left: &[Uuid],
-    gone: &[Uuid],
+    said: Vec<(Uuid, Field, Value)>,
 ) -> Result<Vec<Done>, Failure> {
-    if left.is_empty() {
-        return Ok(Vec::new());
+    let mut was: HashMap<Uuid, Fields> = HashMap::new();
+    for (id, field, value) in said {
+        was.entry(id).or_default().insert(field, value);
     }
-    let was = kind.let_go(write.db(), workspace, left, gone).await?;
-    let was: HashMap<_, _> = was.into_iter().collect();
     let ids: Vec<_> = was.keys().copied().collect();
     let mut done = Vec::new();
     for mut record in kind.load(write.db(), workspace, &ids).await? {
-        let before = record.fields.clone();
+        let mut before = record.fields.clone();
+        before.extend(was.remove(&record.id).unwrap_or_default());
         settle(kind.fields(), &before, &mut record.fields);
         let mut replaced = difference(&before, &record.fields);
+        let is_main = |field: &str| {
+            let of = described(kind.fields(), field);
+            of.is_some_and(|of| matches!(of.is, Type::MainOf(_)))
+        };
+        replaced.retain(|one| one.after.is_some() || !is_main(&one.field));
         if replaced.is_empty() {
             continue;
-        }
-        for one in &mut replaced {
-            one.before = was.get(&record.id).map(|id| id.to_string().into());
         }
         record.version += 1;
         done.push(Done {

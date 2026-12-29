@@ -2148,7 +2148,7 @@ export interface components {
             needed: boolean;
             /** @description How a list filters by it. It sorts by every field. */
             operators: components["schemas"]["FilterOperator"][];
-            /** @description What each value says beside itself. A list sorts and filters by it like by a field. */
+            /** @description What a link says about both ends. A list sorts and filters by it like by a field. */
             parts?: components["schemas"]["FieldPart"][];
         };
         FieldDescriptions: {
@@ -2163,11 +2163,18 @@ export interface components {
             means?: string | null;
             name: string;
         };
-        FieldPart: {
-            /** @description Such as `companies.job_title`. */
+        FieldPart: components["schemas"]["FieldType"] & {
+            /** @description What to offer while it is empty. */
+            add: string;
+            /** @description What the link calls it. */
+            called: string;
+            /** @description What a list calls it: the field and what the link calls it, with a dot between. */
             field: string;
+            /** @description What people call it. */
             name: string;
             operators: components["schemas"]["FilterOperator"][];
+            /** @description How it reads with the record that the link leads to. `{part}` and `{record}` stand for them. */
+            reads: string;
         };
         FieldType: {
             /** @description Whether it can have several lines. */
@@ -2210,6 +2217,11 @@ export interface components {
             type: "website";
         } | {
             kind: string;
+            /**
+             * @description The list is in the order in which they were added, and each has its `place` there, which
+             *     can be left out. False if it is not there.
+             */
+            ordered?: boolean;
             /** @enum {string} */
             type: "link";
         } | {

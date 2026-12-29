@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO record_options (workspace_id, id, list, name, colour, place)\n        SELECT $1, o.id, $2, o.name, 'blue', o.place\n        FROM unnest($3::uuid[], $4::text[]) WITH ORDINALITY o (id, name, place)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a453f2b2ab9ad54f2b55d16807aa54025da67a39622a44e11c41f301b05fd3ff"
+}

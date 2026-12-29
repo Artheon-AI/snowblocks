@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::{Found, Identity, Read};
 use crate::platform::{Failure, Write};
-use crate::records::field::{Type, find as described, id_in};
+use crate::records::field::{Description, Type, find as described, id_in};
 use crate::records::kind::{Kinds, Loaded, find};
 
 impl Found {
@@ -74,9 +74,9 @@ async fn linked(
     let mut wanted: HashMap<&'static str, HashSet<Uuid>> = HashMap::new();
     for one in read {
         for (field, value) in one.values() {
-            let of = described(one.asked.kind.fields(), &field.name).map(|of| &of.is);
-            if let (Some(Type::Link { kind }), Some(id)) = (of, id_in(value)) {
-                wanted.entry(kind).or_default().insert(id);
+            let link = described(one.fields, &field.name).and_then(Description::link);
+            if let (Some(link), Some(id)) = (link, id_in(value)) {
+                wanted.entry(link.kind).or_default().insert(id);
             }
         }
     }

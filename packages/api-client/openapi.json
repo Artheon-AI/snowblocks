@@ -8855,7 +8855,7 @@
                 "items": {
                   "$ref": "#/components/schemas/FieldPart"
                 },
-                "description": "What each value says beside itself. A list sorts and filters by it like by a field."
+                "description": "What a link says about both ends. A list sorts and filters by it like by a field."
               }
             }
           }
@@ -8905,27 +8905,50 @@
         }
       },
       "FieldPart": {
-        "type": "object",
-        "required": [
-          "field",
-          "name",
-          "operators"
-        ],
-        "properties": {
-          "field": {
-            "type": "string",
-            "description": "Such as `companies.job_title`."
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FieldType"
           },
-          "name": {
-            "type": "string"
-          },
-          "operators": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FilterOperator"
+          {
+            "type": "object",
+            "required": [
+              "field",
+              "called",
+              "name",
+              "add",
+              "reads",
+              "operators"
+            ],
+            "properties": {
+              "add": {
+                "type": "string",
+                "description": "What to offer while it is empty."
+              },
+              "called": {
+                "type": "string",
+                "description": "What the link calls it."
+              },
+              "field": {
+                "type": "string",
+                "description": "What a list calls it: the field and what the link calls it, with a dot between."
+              },
+              "name": {
+                "type": "string",
+                "description": "What people call it."
+              },
+              "operators": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FilterOperator"
+                }
+              },
+              "reads": {
+                "type": "string",
+                "description": "How it reads with the record that the link leads to. `{part}` and `{record}` stand for them."
+              }
             }
           }
-        }
+        ]
       },
       "FieldType": {
         "oneOf": [
@@ -9112,7 +9135,7 @@
           },
           {
             "type": "object",
-            "description": "`id` of a record of this kind, and `job_title`.",
+            "description": "`id` of a record of this kind, and each of `parts` as it is `called`.",
             "required": [
               "kind",
               "type"
@@ -9120,6 +9143,10 @@
             "properties": {
               "kind": {
                 "type": "string"
+              },
+              "ordered": {
+                "type": "boolean",
+                "description": "The list is in the order in which they were added, and each has its `place` there, which\ncan be left out. False if it is not there."
               },
               "type": {
                 "type": "string",

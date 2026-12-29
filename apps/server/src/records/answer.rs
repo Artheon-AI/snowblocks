@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::field::{Type, find as described, id_in};
+use super::field::{Description, Type, find as described, id_in};
 use super::kind::{Kind, Kinds, Loaded, find};
 use super::shape::Shape;
 use crate::accounts::Named;
@@ -50,6 +50,12 @@ impl Record {
                 }
             } else {
                 fields.insert(field.name.to_string(), value.clone());
+            }
+        }
+        for of in kind.fields() {
+            let links = of.link().zip(fields.get_mut(&*of.key));
+            if let Some((link, Value::Array(all))) = links {
+                link.sort(all);
             }
         }
         Self {
@@ -143,11 +149,11 @@ impl Reading {
     ) -> Result<Vec<Record>, Failure> {
         let mut wanted: HashMap<&'static str, HashSet<Uuid>> = HashMap::new();
         for &(kind, field, value) in values {
-            let of = described(kind.fields(), field).map(|of| &of.is);
-            if let (Some(Type::Link { kind }), Some(id)) = (of, id_in(value))
+            let link = described(kind.fields(), field).and_then(Description::link);
+            if let (Some(link), Some(id)) = (link, id_in(value))
                 && !known.contains(&id)
             {
-                wanted.entry(kind).or_default().insert(id);
+                wanted.entry(link.kind).or_default().insert(id);
             }
         }
         let mut linked = Vec::new();

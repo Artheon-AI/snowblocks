@@ -334,7 +334,7 @@ async fn edited(
                     let want = names.value(work, &field, one).await?;
                     let same = |has: &&Value| same_as(&field, has) == same_as(&field, &want);
                     let saw = has.iter().find(same).unwrap_or(&Value::Null);
-                    // Whoever names a company again does not mean to take the job title away.
+                    // Whoever names a record again does not mean to take away what the link says.
                     let want = match saw {
                         saw if !saw.is_null() && one.is_string() && saw.is_object() => saw.clone(),
                         _ => want,

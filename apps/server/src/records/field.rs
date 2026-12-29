@@ -1,5 +1,6 @@
 //! What a field is. There is one description for each, whoever made it, and its type decides how a
 //! value is read, checked, compared and told. `docs/adr/0021-fields-and-values.md` says why.
+mod link;
 mod value;
 
 use std::borrow::Cow;
@@ -9,10 +10,11 @@ use serde_json::Value;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use self::value::{email_key, id_or_nothing, lines, link, once, phone_key, profile_key};
+use self::value::{email_key, id_or_nothing, lines, once, phone_key, profile_key};
 use super::domains;
 use super::kind::{Field, Fields, Invalid};
 
+pub(crate) use self::link::{Link, Part};
 pub(super) use self::value::{id_in, is_day, number, text};
 
 /// What a record is called has at most so many characters, and so has a job title.
@@ -40,9 +42,6 @@ pub(crate) struct Description {
     pub(crate) stored: Stored,
     /// How a list finds a text in what its cell shows, if that is not its value or takes long.
     pub(crate) says: Option<Says>,
-    /// What each of its values says beside itself, such as a job title. A list sorts and filters by
-    /// it like by a field.
-    pub(crate) parts: &'static [Self],
 }
 
 /// Where a list finds a field in PostgreSQL. In every piece of SQL `r` is the record and `$1` its
@@ -164,10 +163,8 @@ pub(crate) enum Type {
     Domain,
     /// The address of a page. Its domain joins the domains of the record.
     Website,
-    /// Another record of this kind, with what somebody is there: `{"id", "job_title"}`.
-    Link {
-        kind: &'static str,
-    },
+    /// Another record.
+    Link(Link),
     /// The one of the values of that field that counts first.
     MainOf(&'static str),
 }
@@ -192,7 +189,6 @@ impl Description {
             searched: false,
             stored: Stored::Column,
             says: None,
-            parts: &[],
         }
     }
 
@@ -228,11 +224,6 @@ impl Description {
         self
     }
 
-    pub(crate) const fn parts(mut self, parts: &'static [Self]) -> Self {
-        self.parts = parts;
-        self
-    }
-
     pub(crate) const fn several(mut self, most: usize) -> Self {
         self.most = Some(most);
         self
@@ -241,6 +232,19 @@ impl Description {
     pub(crate) const fn needed(mut self) -> Self {
         self.needed = true;
         self
+    }
+
+    /// Its link, if it has any.
+    pub(super) const fn link(&self) -> Option<&Link> {
+        match &self.is {
+            Type::Link(link) => Some(link),
+            _ => None,
+        }
+    }
+
+    /// What each of its values says beside itself, such as a job title.
+    pub(super) fn parts(&self) -> &[Part] {
+        self.link().map_or(&[], |link| &link.parts)
     }
 
     /// What a search looks for in this value. None if it does not look in this field.
@@ -404,7 +408,7 @@ impl Type {
                 }))
             }
             Self::Website => typed(LONGEST_TEXT, |text| domains::read(text).map(|(key, _)| key)),
-            Self::Link { .. } => link(value),
+            Self::Link(link) => link.read(value),
             Self::MainOf(of) => {
                 let of = find(all, of).ok_or(Invalid)?;
                 let read = of.is.read(all, value)?;
@@ -419,7 +423,7 @@ impl Type {
     /// How a main one names this value.
     pub(super) fn called(&self, value: &Value) -> Value {
         match self {
-            Self::Link { .. } => value["id"].clone(),
+            Self::Link(_) => value["id"].clone(),
             _ => value.clone(),
         }
     }
@@ -481,7 +485,7 @@ mod tests {
         Description::new("name", "Name", Type::line(5)).needed(),
         Description::new("emails", "Addresses", Type::Email).several(3),
         Description::new("main_email", "Main address", Type::MainOf("emails")),
-        Description::new("places", "Places", Type::Link { kind: "place" }).several(3),
+        Description::new("places", "Places", Type::Link(Link::to("place", &[]))).several(3),
         Description::new("main_place", "Main place", Type::MainOf("places")),
         Description::new("website", "Website", Type::Website),
         Description::new("domains", "Domains", Type::Domain).several(3),
@@ -601,24 +605,6 @@ mod tests {
     }
 
     #[test]
-    fn a_link_is_found_by_where_it_leads() {
-        let title = json!({ "id": HERE, "job_title": " Adviser " });
-        let expected = json!({ "id": HERE, "job_title": "Adviser" });
-        assert_eq!(read("places", title), Ok((HERE.to_owned(), Some(expected))));
-        for same in [HERE.into(), json!({ "id": HERE, "job_title": null })] {
-            let expected = json!({ "id": HERE });
-            assert_eq!(read("places", same), Ok((HERE.to_owned(), Some(expected))));
-        }
-        for wrong in [
-            json!({ "job_title": "Adviser" }),
-            json!({ "id": HERE, "title": "Adviser" }),
-            json!("Berg"),
-        ] {
-            assert_eq!(read("places", wrong.clone()), Err(Invalid), "{wrong}");
-        }
-    }
-
-    #[test]
     fn a_host_that_many_share_is_a_website_and_no_domain() {
         let page = "https://www.facebook.com/northwind";
         assert_eq!(read("website", page).unwrap().1, Some(page.into()));
@@ -662,7 +648,7 @@ mod tests {
         let wrong = settle(ALL, &emails(&[], None), &mut stranger);
         assert_eq!(wrong, ["main_email"]);
         // A main link is only the ID.
-        let mut linked = has(&[("places", json!({ "id": HERE, "job_title": "Adviser" }))]);
+        let mut linked = has(&[("places", json!({ "id": HERE }))]);
         assert_eq!(settle(ALL, &Fields::new(), &mut linked), [""; 0]);
         assert_eq!(linked[&Field::once("main_place")], HERE);
     }

@@ -1,8 +1,8 @@
 //! Saving, listing and following records, as a program sends it to the routes. `race` and `overlap`
 //! are about many at once, and `agents/records.rs` about what people and agents make of it.
-use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
+use axum::{Extension, Router};
 use serde_json::{Value, json};
 use tokio::time::{Duration, Instant, sleep};
 use tower::Service;
@@ -13,6 +13,7 @@ use super::{Business, Person, connect};
 use crate::config::ServerConfig;
 use crate::origin::Origins;
 use crate::platform::{Database, Write, secret};
+use crate::records::{Kinds, person_routes, routes};
 use crate::router::router;
 use crate::versions::Versions;
 
@@ -32,6 +33,16 @@ impl Office {
             router: router(&config, origins, Versions::new(&config), db.clone()),
             business: Business::start(&db).await,
             db,
+        }
+    }
+
+    /// The same with other kinds of records, and only the routes for those.
+    pub(super) async fn with(kinds: Kinds) -> Self {
+        let office = Self::open().await;
+        let routes = routes().merge(person_routes()).layer(Extension(kinds));
+        Self {
+            router: routes.with_state(office.db.clone()).into(),
+            ..office
         }
     }
 

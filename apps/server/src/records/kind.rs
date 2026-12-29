@@ -138,7 +138,8 @@ impl Row {
 
 impl Loaded {
     /// The columns of its table, for `jsonb_to_recordset`. What it has several of is not in it, and
-    /// what the fields of a team say is together in `own`. `search` is what a search looks in.
+    /// what the fields of a team say is together in `own`. `search` is what a search looks in. A
+    /// link is the ID of the other record, and each of its parts has a column with its whole key.
     pub(crate) fn columns(&self, fields: &[Description]) -> Value {
         let (mut row, mut own) = (Map::new(), Map::new());
         row.insert("id".to_owned(), self.id.to_string().into());
@@ -150,6 +151,10 @@ impl Loaded {
                 continue;
             }
             let of = described(fields, &field.name);
+            if let Some(link) = of.and_then(Description::link) {
+                row.extend(link.columns(field, value));
+                continue;
+            }
             let main = of.and_then(|of| of.key_of_main(fields, value));
             row.insert(
                 field.name.to_string(),
@@ -291,15 +296,16 @@ pub(crate) trait Kind: Sync {
         Box::pin(async { Ok(Vec::new()) })
     }
 
-    /// Empty the main link of those of `these` that have one of `gone` there. Gives each of them
-    /// with what it was.
+    /// Empty each field of `these` that leads to one of `gone`, before those are erased. Gives what
+    /// it said, for the history. A link that goes by itself with the other record is left out if
+    /// nobody has to hear of it.
     fn let_go<'a>(
         &'a self,
         _db: &'a mut PgConnection,
         _workspace: Uuid,
         _these: &'a [Uuid],
         _gone: &'a [Uuid],
-    ) -> Pending<'a, Vec<(Uuid, Uuid)>> {
+    ) -> Pending<'a, Vec<(Uuid, Field, Value)>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 

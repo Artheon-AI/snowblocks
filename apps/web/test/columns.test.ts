@@ -127,7 +127,13 @@ it("offers each field once as a column, and its main value of several", () => {
     { ...about("first_name"), type: "text", longest: 200, lines: false },
     {
       ...{ ...about("companies"), type: "link", kind: "company", most: 20 },
-      parts: [{ field: "companies.job_title", name: "Job title", operators: [] }],
+      parts: [
+        {
+          ...{ field: "companies.job_title", called: "job_title", name: "Job title" },
+          ...{ type: "text", longest: 200, lines: false, operators: [] },
+          ...{ add: "Add a job title", reads: "{part} at {record}" },
+        },
+      ],
     },
     ...fields.slice(1),
   ];

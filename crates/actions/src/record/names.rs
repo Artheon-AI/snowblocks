@@ -92,12 +92,19 @@ impl<'p> Names<'p> {
         self.field(kind, "name").is_none() && self.field(kind, "first_name").is_some()
     }
 
-    /// Each field with what people call it, in their order.
+    /// Each field with what people call it, in their order. Behind them stands how a link reads with
+    /// what it says, for each part by its key.
     pub(super) fn labels(&self, kind: &str) -> Value {
-        let fields = self.fields(kind).iter();
-        fields
-            .map(|one| json!([one["field"], one["name"]]))
-            .collect()
+        let label = |one: &Value| {
+            let parts = all(&one["parts"]);
+            if parts.is_empty() {
+                return json!([one["field"], one["name"]]);
+            }
+            let reads = parts.iter();
+            let reads = reads.map(|part| (text(&part["called"]).to_owned(), part["reads"].clone()));
+            json!([one["field"], one["name"], reads.collect::<Map<_, _>>()])
+        };
+        self.fields(kind).iter().map(label).collect()
     }
 
     /// The field that somebody named, or a refusal with those that there are.
@@ -147,17 +154,7 @@ impl<'p> Names<'p> {
             return Ok(Value::Null);
         }
         match text(&field["type"]) {
-            "choice" => {
-                let wanted = given.as_str().unwrap_or_default().trim();
-                let options = all(&field["options"]);
-                let same =
-                    |one: &&Value| text(&one["name"]).to_lowercase() == wanted.to_lowercase();
-                let mut like: Vec<_> = options.iter().filter(same).collect();
-                if let (Some(only), true) = (like.pop(), like.is_empty()) {
-                    return Ok(only["id"].clone());
-                }
-                Ok(one("choice", wanted, options, "id", "name")?["id"].take())
-            }
+            "choice" => Ok(chosen(field, given)?),
             "person" => self.person(work, given).await,
             "link" => self.link(work, field, given).await,
             "main" if self.is_link(&field["of"]) => {
@@ -204,7 +201,7 @@ impl<'p> Names<'p> {
         Ok(one("member", wanted, team, "account_id", "username")?["account_id"].take())
     }
 
-    /// A link: a name or an ID, or one of them with what somebody is there.
+    /// A link: a name or an ID, or one of them with what the link says beside it.
     async fn link(
         &mut self,
         work: &mut Work<'_>,
@@ -213,8 +210,15 @@ impl<'p> Names<'p> {
     ) -> Result<Value, Outcome> {
         let kind = text(&field["kind"]).to_owned();
         let mut link = json!({ "id": self.other(work, &kind, given).await? });
-        if let Some(title) = given.get("job_title").filter(|title| !is_nothing(title)) {
-            link["job_title"] = title.clone();
+        for part in all(&field["parts"]) {
+            let key = text(&part["called"]);
+            let given = &given[key];
+            if !is_nothing(given) {
+                link[key] = match text(&part["type"]) {
+                    "choice" => chosen(part, given)?,
+                    _ => given.clone(),
+                };
+            }
         }
         Ok(link)
     }
@@ -287,19 +291,18 @@ impl<'p> Names<'p> {
             return Value::Null;
         }
         match text(&field["type"]) {
-            "choice" => {
-                let mut options = all(&field["options"]).iter();
-                let option = options.find(|one| one["id"] == *value);
-                option.map_or(value, |one| &one["name"]).clone()
-            }
+            "choice" => option(field, value).clone(),
             "person" => self.people.get(text(value)).map_or_else(
                 || value.clone(),
                 |one| json!({ "username": one["username"], "name": one["name"], "left": one["left"] == true }),
             ),
             "link" => {
                 let mut link = self.name_of(&value["id"]);
-                if let Some(title) = value.get("job_title") {
-                    link["job_title"] = title.clone();
+                for part in all(&field["parts"]) {
+                    let key = text(&part["called"]);
+                    if let Some(said) = value.get(key) {
+                        link[key] = option(part, said).clone();
+                    }
                 }
                 link
             }
@@ -323,13 +326,18 @@ impl<'p> Names<'p> {
         let kind = text(&record["kind"]);
         let mut said = Map::new();
         for (key, value) in record.as_object().into_iter().flatten() {
-            let is_link = self.is_link(&self.field(kind, key).unwrap_or(&Value::Null)["of"]);
+            let field = self.field(kind, key).unwrap_or(&Value::Null);
+            let to = if field["type"] == "link" {
+                Some(&value["id"])
+            } else {
+                self.is_link(&field["of"]).then_some(value)
+            };
             let value = match value {
                 Value::Array(all) => {
                     let seen = all.iter().filter(|one| !self.is_trashed(&one["id"]));
                     seen.map(|one| self.said(kind, key, one)).collect()
                 }
-                value if is_link && self.is_trashed(value) => Value::Null,
+                _ if to.is_some_and(|to| self.is_trashed(to)) => Value::Null,
                 value => self.said(kind, key, value),
             };
             said.insert(key.clone(), value);
@@ -347,9 +355,68 @@ impl<'p> Names<'p> {
     }
 }
 
+/// The ID of the option that somebody named.
+fn chosen(field: &Value, given: &Value) -> Result<Value, Problem> {
+    let wanted = given.as_str().unwrap_or_default().trim();
+    let options = all(&field["options"]);
+    let same = |one: &&Value| text(&one["name"]).to_lowercase() == wanted.to_lowercase();
+    let mut like: Vec<_> = options.iter().filter(same).collect();
+    if let (Some(only), true) = (like.pop(), like.is_empty()) {
+        return Ok(only["id"].clone());
+    }
+    Ok(one("choice", wanted, options, "id", "name")?["id"].take())
+}
+
+/// What an option is called. Any other value is what it says.
+fn option<'a>(field: &'a Value, value: &'a Value) -> &'a Value {
+    let mut options = all(&field["options"]).iter();
+    let option = options.find(|one| one["id"] == *value);
+    option.map_or(value, |one| &one["name"])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_says_what_its_field_describes() {
+        let place = Place {
+            context: Value::Null,
+            shown: Value::Null,
+        };
+        let mut names = Names::new(&place);
+        let role = json!({ "field": "guests.role", "called": "role", "type": "choice",
+            "reads": "{record}, {part}", "options": [{ "id": "r1", "name": "Speaker" }] });
+        let guests = json!({ "field": "guests", "name": "Guests", "type": "link", "most": 9,
+            "kind": "person", "parts": [role] });
+        let host = json!({ "field": "host", "name": "Host", "type": "link", "kind": "person" });
+        names.fields.insert("visit".to_owned(), vec![guests, host]);
+        names.learn(&json!({ "linked": [
+            { "id": "p1", "name": "Nora" },
+            { "id": "p2", "name": "Omar", "trashed_at": "2030-01-31" },
+        ] }));
+        let visit = |host: &str| {
+            names.record(
+                &json!({ "kind": "visit", "host": { "id": host }, "guests": [
+                { "id": "p1", "role": "r1", "place": 1 }, { "id": "p2", "place": 2 },
+            ] }),
+            )
+        };
+        let nora = json!({ "id": "p1", "name": "Nora" });
+        let speaker = json!({ "id": "p1", "name": "Nora", "role": "Speaker" });
+        assert_eq!(visit("p1")["guests"], json!([speaker]));
+        assert_eq!(visit("p1")["host"], nora);
+        // Nobody is shown one in the trash.
+        assert_eq!(visit("p2")["host"], Value::Null);
+        assert_eq!(
+            chosen(&names.fields("visit")[0]["parts"][0], &"speaker".into()).ok(),
+            Some("r1".into())
+        );
+        assert_eq!(
+            names.labels("visit"),
+            json!([["guests", "Guests", { "role": "{record}, {part}" }], ["host", "Host"]])
+        );
+    }
 
     #[test]
     fn a_name_has_its_first_word_first() {

@@ -40,7 +40,7 @@ fn cast(field: &Description, is: &Type) -> &'static str {
         | Type::Profile { .. }
         | Type::Website
         | Type::Person
-        | Type::Link { .. }
+        | Type::Link(_)
         | Type::MainOf(_) => "::text COLLATE neutral",
         Type::Email | Type::Phone | Type::Domain | Type::Date => "::text COLLATE \"C\"",
         Type::Count => "::bigint",

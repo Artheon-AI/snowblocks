@@ -20,6 +20,9 @@ pub(super) fn fit(
     actor: &Actor,
     mut problems: Vec<Problem>,
 ) -> Result<Vec<Done>, Vec<Problem>> {
+    for one in &mut *read {
+        one.keep_order(found);
+    }
     loop {
         match decide(read, found, actor, problems) {
             Ok(done) => return Ok(done),
@@ -49,6 +52,33 @@ fn give_way(read: &mut [Read<'_>], problems: Vec<Problem>) -> Result<(), Vec<Pro
 }
 
 impl Read<'_> {
+    /// Say for each link in an order where it stands, before anything is compared with it.
+    fn keep_order(&mut self, found: &Found) {
+        let record = self.asked.id.and_then(|id| found.records.get(&id));
+        let (Some(record), What::Change(edits, _)) = (record, &mut self.what) else {
+            return;
+        };
+        let fields = self.fields;
+        let ordered = |edit: &Edit| {
+            let link = described(fields, &edit.field.name)?.link()?;
+            link.ordered.then_some(link)
+        };
+        if edits.iter().all(|edit| ordered(edit).is_none()) {
+            return;
+        }
+        // One that goes keeps its place in here, so that it can come back there.
+        let mut there = record.fields.clone();
+        for edit in edits {
+            let Some(link) = ordered(edit) else { continue };
+            for value in edit.saw.iter_mut().chain(&mut edit.want) {
+                link.put(&edit.field, value, &there);
+            }
+            if let Some(want) = &edit.want {
+                there.insert(edit.field.clone(), want.clone());
+            }
+        }
+    }
+
     fn leave_out(&mut self, problem: &Problem) {
         let What::Change(edits, _) = &mut self.what else {
             return;
@@ -250,12 +280,12 @@ fn missing(found: &Found, drafts: &[Draft<'_>], problems: &mut Vec<Problem>) {
             }
             let of = described(draft.read.fields, &field.name).map(|of| &of.is);
             let there = match (of, id_in(value)) {
-                (Some(Type::Link { kind }), Some(id)) => match found.linked.get(&id) {
+                (Some(Type::Link(link)), Some(id)) => match found.linked.get(&id) {
                     // An undo puts back also what nobody is shown until the other one comes back.
                     Some(trashed) => {
                         asked.yields == Yields::Everything || (!trashed && !gone.contains(&id))
                     }
-                    None => new.contains(&(kind, id)),
+                    None => new.contains(&(link.kind, id)),
                 },
                 (Some(Type::Person), Some(id)) => found.members.contains(&id),
                 _ => true,

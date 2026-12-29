@@ -48,7 +48,7 @@ pub(crate) const GROUP: Group = Group {
              Examples:\n  \
              NAME record add contact name=\"Nora Lind\" emails=nora@lind.example\n  \
              NAME record add company name=Lind domains=lind.example status=Customer\n  \
-             echo '[{\"name\":\"Nora\",\"companies\":[{\"company\":\"Lind\",\"job_title\":\"CEO\"}]}]' |\n    \
+             echo '[{\"name\":\"Nora\",\"companies\":[\"Lind\",\"Berg\"]}]' |\n    \
              NAME record add contact -",
             &["kind", "records"],
             added,
@@ -155,12 +155,20 @@ fn name(record: &Value) -> &str {
     }
 }
 
-/// A value as a person reads it: also somebody, or a record with what somebody is there.
+/// A value as a person reads it, also somebody.
 fn said(value: &Value) -> String {
+    said_as(value, &Value::Null)
+}
+
+/// The same for a link to a record, with what it says. `reads` has the words for that, see `reads`.
+fn said_as(value: &Value, reads: &Value) -> String {
     match value {
         Value::Null => String::new(),
         Value::String(text) => text.clone(),
-        Value::Array(all) => all.iter().map(said).collect::<Vec<_>>().join(", "),
+        Value::Array(all) => {
+            let all = all.iter().map(|one| said_as(one, reads));
+            all.collect::<Vec<_>>().join(", ")
+        }
         Value::Object(one) if one.contains_key("username") => {
             let left = if one.get("left") == Some(&true.into()) {
                 ", who left"
@@ -174,20 +182,34 @@ fn said(value: &Value) -> String {
                 "" => text(&value["id"]),
                 name => name,
             };
-            match text(&value["job_title"]) {
-                "" => name.to_owned(),
-                title => format!("{title} at {name}"),
-            }
+            let reads = reads.as_object().into_iter().flatten();
+            let parts = reads.map(|(key, reads)| (text(&value[key]), text(reads)));
+            let parts = parts.filter(|(part, _)| !part.is_empty());
+            parts.fold(name.to_owned(), |name, (part, reads)| {
+                // One after the other, because a name can have anything in it.
+                let around = reads
+                    .split("{record}")
+                    .map(|text| text.replace("{part}", part));
+                around.collect::<Vec<_>>().join(&name)
+            })
         }
         other => other.to_string(),
     }
 }
 
+fn labelled<'a>(answer: &'a Value, field: &str) -> Option<&'a Value> {
+    let mut all = answer["labels"].as_array().into_iter().flatten();
+    all.find(|one| one[0] == field)
+}
+
 /// What people call a field.
 fn label<'a>(answer: &'a Value, field: &'a str) -> &'a str {
-    let mut all = answer["labels"].as_array().into_iter().flatten();
-    let found = all.find(|one| one[0] == field);
-    found.map_or(field, |one| text(&one[1]))
+    labelled(answer, field).map_or(field, |one| text(&one[1]))
+}
+
+/// How a link in this field reads with what it says, such as `{part} at {record}` for each part.
+fn reads<'a>(answer: &'a Value, field: &str) -> &'a Value {
+    labelled(answer, field).map_or(&Value::Null, |one| &one[2])
 }
 
 fn capital(word: &str) -> String {
@@ -277,7 +299,7 @@ fn shown(answer: &Value, here: &Here) -> Text {
         }
         let value = match text(&record[field]) {
             at if field == "created_at" => time(at),
-            _ => said(&record[field]),
+            _ => said_as(&record[field], &one[2]),
         };
         rows.push(Row::new(text(&one[1]), &value));
     }
@@ -360,16 +382,21 @@ fn added(answer: &Value, here: &Here) -> Text {
     done.next(&here.command(&next))
 }
 
-/// What a field said and what it says now. Of an address that came or went there is only one.
-fn changes(answer: &Value, fields: &Value) -> Vec<Row> {
-    let nothing = |value: &Value| match said(value) {
+fn or_nothing(value: &Value, reads: &Value) -> String {
+    match said_as(value, reads) {
         value if value.is_empty() => "nothing".to_owned(),
         value => value,
-    };
+    }
+}
+
+/// What a field said and what it says now. Of an address that came or went there is only one.
+fn changes(answer: &Value, fields: &Value) -> Vec<Row> {
     let all = fields.as_array().into_iter().flatten();
     all.map(|one| {
-        let change = format!("{} → {}", nothing(&one["before"]), nothing(&one["after"]));
-        Row::new(label(answer, text(&one["field"])), &change)
+        let field = text(&one["field"]);
+        let [before, after] =
+            ["before", "after"].map(|part| or_nothing(&one[part], reads(answer, field)));
+        Row::new(label(answer, field), &format!("{before} → {after}"))
     })
     .collect()
 }
@@ -468,17 +495,15 @@ fn fields(answer: &Value, here: &Here) -> Text {
     list.next(&here.command(&format!("record list {kind}")))
 }
 
-/// What is in the way of a change that was refused.
-pub(crate) fn problems(all: &[Value]) -> Vec<Row> {
+/// What is in the way of a change that was refused. `answer` has the labels of the fields.
+pub(crate) fn problems(all: &[Value], answer: &Value) -> Vec<Row> {
     let several = all.iter().any(|one| one["at"] != 0);
     let row = |one: &Value| {
-        let or_nothing = |value: &Value| match said(value) {
-            value if value.is_empty() => "nothing".to_owned(),
-            value => value,
-        };
+        let reads = reads(answer, text(&one["field"]));
+        let or_nothing = |value: &Value| or_nothing(value, reads);
         let want = match &one["want"] {
             Value::Null => or_nothing(&one["saw"]),
-            want => said(want),
+            want => said_as(want, reads),
         };
         let says = match text(&one["reason"]) {
             "changed" => format!(
@@ -547,7 +572,8 @@ mod tests {
     fn a_change_says_what_was_there_before() {
         let answer = json!({
             "workspace": { "name": "North" },
-            "labels": [["last_name", "Last name"], ["owner", "Owner"], ["companies", "Companies"]],
+            "labels": [["last_name", "Last name"], ["owner", "Owner"],
+                ["companies", "Companies", { "job_title": "{part} at {record}" }]],
             "records": [{
                 "kind": "contact", "id": "c1", "version": 4, "name": "Nora Berg",
                 "replaced": [
@@ -574,11 +600,14 @@ mod tests {
 
     #[test]
     fn a_refusal_names_both_values_and_who_has_an_address() {
-        let rows = problems(&[
-            json!({ "at": 0, "reason": "changed", "field": "last_name", "saw": "Lind", "want": "Holm", "saved": "Berg" }),
-            json!({ "at": 0, "reason": "taken", "field": "emails", "want": "n@x.example", "has": { "id": "c2", "name": "Omar" } }),
-            json!({ "at": 0, "reason": "missing" }),
-        ]);
+        let rows = problems(
+            &[
+                json!({ "at": 0, "reason": "changed", "field": "last_name", "saw": "Lind", "want": "Holm", "saved": "Berg" }),
+                json!({ "at": 0, "reason": "taken", "field": "emails", "want": "n@x.example", "has": { "id": "c2", "name": "Omar" } }),
+                json!({ "at": 0, "reason": "missing" }),
+            ],
+            &Value::Null,
+        );
         assert_eq!(
             Text::default().rows(&rows).render(false),
             "

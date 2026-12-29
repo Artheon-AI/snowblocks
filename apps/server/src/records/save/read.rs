@@ -145,7 +145,11 @@ pub(in crate::records) fn added(
         }
         for value in values {
             match of.map(|of| of.read(all, value)) {
-                Some(Ok((field, value))) => {
+                Some(Ok((field, mut value))) => {
+                    if let Some((link, value)) = of.and_then(Description::link).zip(value.as_mut())
+                    {
+                        link.put(&field, value, &fields);
+                    }
                     // The same address twice is one, as it was typed first.
                     fields.entry(field).or_insert(value.unwrap_or_default());
                 }

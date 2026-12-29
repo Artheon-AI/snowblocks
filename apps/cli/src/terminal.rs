@@ -13,7 +13,7 @@ use snowblocks_actions::{self as actions, Action, action};
 
 use crate::app::{App, Call};
 use crate::client::{Person, Spoken, options, values};
-use crate::native_blocks::crm;
+use crate::native_blocks::{crm, pipeline};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::program::Words;
@@ -26,6 +26,7 @@ const GROUPS: &[&Group] = &[
     &workspace::GROUP,
     &block::GROUP,
     &record::GROUP,
+    &pipeline::GROUP,
     &crm::GROUP,
     &member::GROUP,
     &invite::GROUP,

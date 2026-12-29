@@ -1,21 +1,20 @@
 //! What the records of a list are worth together. A kind says in SQL what one of them is worth, and
 //! which of them count is what the list has, so no two places can disagree about a sum.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::Serialize;
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::Query;
 use super::statement::Statement;
+use super::{Query, With};
 use crate::platform::Failure;
 use crate::records::kind::Kind;
 
 /// How a kind says what its records are worth, in the currency of the workspace. In each piece `r`
 /// is the record and `$1` the workspace.
 pub(crate) struct Worth {
-    pub(crate) joins: &'static [&'static str],
     /// Rounded to cents. Null if nobody can say it.
     pub(crate) one: &'static str,
     /// How likely that comes, in percent.
@@ -37,6 +36,23 @@ pub(crate) struct Sums {
     without_rate: i64,
 }
 
+/// How many records a part of a list has, and what they are worth together.
+#[derive(Debug)]
+pub(crate) struct Share {
+    pub(crate) count: i64,
+    pub(crate) sums: Sums,
+}
+
+#[derive(sqlx::FromRow)]
+struct Counted {
+    /// The place of the way to split the list.
+    cut: i32,
+    id: Uuid,
+    count: i64,
+    #[sqlx(flatten)]
+    sums: Sums,
+}
+
 /// What each record is worth in the currency of the workspace, by its ID.
 pub(crate) type Each = BTreeMap<String, String>;
 
@@ -50,27 +66,76 @@ impl Query<'_> {
         let Some(worth) = self.kind.worth() else {
             return Ok(None);
         };
-        let mut all = self.found(workspace)?;
-        // Each is rounded before it is added, so the parts always make up the whole.
-        all.sql(
-            "SELECT (SELECT w.currency FROM workspaces w WHERE w.id = $1) AS currency,
-                amount(coalesce(sum(s.one), 0)) AS total,
-                amount(coalesce(sum(round(s.one * s.chance / 100, 2)), 0)) AS expected,
-                count(*) FILTER (WHERE s.valued AND s.one IS NULL) AS without_rate FROM (SELECT ",
-        );
-        all.sql(worth.one).sql(" AS one, ").sql(worth.chance);
-        all.sql(" AS chance, ").sql(worth.valued);
-        all.sql(" AS valued FROM found f JOIN ")
-            .sql(self.kind.table().name);
-        all.sql(" r ON r.workspace_id = $1 AND r.id = f.id");
-        for join in worth.joins {
-            all.sql(" ").sql(join);
-        }
-        all.sql(") s");
+        let mut all = self.found_with(workspace, With::Worth(&worth))?;
+        all.sql("SELECT ");
+        add_up(&mut all);
         Ok(Some(
             all.build_query_as().persistent(false).fetch_one(db).await?,
         ))
     }
+
+    /// The same for each of these parts of a list, also one without a record. It has the parts of each
+    /// way to split it, in their order.
+    pub(in crate::records) async fn parts(
+        &self,
+        db: &mut PgConnection,
+        workspace: Uuid,
+        parts: Vec<Vec<Uuid>>,
+    ) -> Result<Vec<HashMap<Uuid, Share>>, Failure> {
+        let worth = self.kind.worth().ok_or(Failure::InvalidRequest)?;
+        // The records are found once, and PostgreSQL plans it once.
+        let mut all = self.found_with(workspace, With::Worth(&worth))?;
+        let mut found: Vec<_> = parts.iter().map(|_| HashMap::new()).collect();
+        for (at, of) in parts.into_iter().enumerate() {
+            all.sql(if at == 0 {
+                "SELECT "
+            } else {
+                " UNION ALL SELECT "
+            });
+            all.at(at).sql(" AS cut, g.id, count(s.part").at(at);
+            all.sql(") AS count, ");
+            add_up(&mut all);
+            all.sql(" RIGHT JOIN unnest(").bind(of);
+            all.sql(") g (id) ON g.id = s.part").at(at);
+            all.sql(" GROUP BY g.id");
+        }
+        let rows: Vec<Counted> = all.build_query_as().persistent(false).fetch_all(db).await?;
+        for Counted {
+            cut,
+            id,
+            count,
+            sums,
+        } in rows
+        {
+            let found = usize::try_from(cut).ok().and_then(|at| found.get_mut(at));
+            let found = found.ok_or(Failure::Unavailable)?;
+            found.insert(id, Share { count, sums });
+        }
+        Ok(found)
+    }
+
+    /// How many records each part of a list has that is split once. A part without any is left out.
+    pub(in crate::records) async fn counts(
+        &self,
+        db: &mut PgConnection,
+        workspace: Uuid,
+    ) -> Result<HashMap<Uuid, i64>, Failure> {
+        let mut all = self.found_with(workspace, With::Parts)?;
+        all.sql("SELECT part0, count(*) FROM found WHERE part0 IS NOT NULL GROUP BY part0");
+        let rows: Vec<_> = all.build_query_as().persistent(false).fetch_all(db).await?;
+        Ok(rows.into_iter().collect())
+    }
+}
+
+/// Everything of `Sums`, of the records in `found` as `s`.
+fn add_up(all: &mut Statement) {
+    // Each is rounded before it is added, so the parts always make up the whole.
+    all.sql(
+        "(SELECT w.currency FROM workspaces w WHERE w.id = $1) AS currency,
+            amount(coalesce(sum(s.one), 0)) AS total,
+            amount(coalesce(sum(round(s.one * s.chance / 100, 2)), 0)) AS expected,
+            count(*) FILTER (WHERE s.valued AND s.one IS NULL) AS without_rate FROM found s",
+    );
 }
 
 /// What each of these is worth. Those of which nobody can say it are left out.
@@ -86,9 +151,6 @@ pub(in crate::records) async fn each(
     let mut all = Statement::new(workspace);
     all.sql("SELECT r.id::text, amount(").sql(worth.one);
     all.sql(") FROM ").sql(kind.table().name).sql(" r");
-    for join in worth.joins {
-        all.sql(" ").sql(join);
-    }
     all.sql(" WHERE r.workspace_id = $1 AND r.id = ANY(")
         .bind(ids);
     all.sql(") AND (").sql(worth.one).sql(") IS NOT NULL");

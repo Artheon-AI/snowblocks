@@ -199,6 +199,36 @@ async fn another_deal_of_the_company_was_won_since() {
     assert_eq!(sales.stage(&other).await, "Won");
 }
 
+/// A deal that was added as won stays once somebody worked on it, and so does what it brought.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_deal_that_was_added_as_won_stays_with_its_customer() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let berg = company(office, "Berg").await;
+    for is_changed in [false, true] {
+        let won = json!({ "company": { "id": berg }, "stage": sales.stages.id("Won") });
+        let added = json!([{ "kind": "deal", "add": won }]);
+        let added = office.save(owner, added).await;
+        let id = added["records"][0]["id"].as_str().unwrap();
+        assert_eq!(sales.status(&berg).await, "Customer");
+        if is_changed {
+            sales.sets("deal", id, json!({ "name": "Pilot" })).await;
+        }
+        let undone = undo(office, &added["mark"]).await;
+        let (expected, status): (&[_], _) = if is_changed {
+            let deal = [id, "", "changed"];
+            (&[deal, [&berg, "status", "holds"]], "Customer")
+        } else {
+            (&[], "Prospect")
+        };
+        let mut stays = stayed(&undone);
+        stays.sort_by_key(|one| one[0] != id);
+        assert_eq!(stays, expected);
+        assert_eq!(sales.status(&berg).await, status);
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn the_switch_for_customers_was_turned_since() {

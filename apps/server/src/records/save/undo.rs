@@ -143,7 +143,8 @@ async fn known(
 ) -> Result<(), Failure> {
     let found = sqlx::query!(
         r#"SELECT EXISTS (SELECT FROM record_changes c
-                WHERE c.workspace_id = $1 AND (c.mark = $2 OR c.run = $2) AND NOT EXISTS
+                WHERE c.workspace_id = $1 AND (c.mark = $2 OR c.run = $2)
+                    AND NOT c.only_arranged AND NOT EXISTS
                     (SELECT FROM changed_records r WHERE r.workspace_id = $1
                         AND r.revision = c.revision AND r.what = 'erased')) AS "there!",
             EXISTS (SELECT FROM record_changes u LEFT JOIN record_changes c
@@ -219,6 +220,7 @@ async fn take_back(
             named: Some(one.id.to_string()),
             id: Some(one.id),
             given: Given::Change(&one.edits, one.moves),
+            place: None,
             yields: Yields::Everything,
         })
         .collect();
@@ -261,7 +263,15 @@ async fn take_back(
     read.extend(erased);
     keep(&mut write, actor.workspace, undoes, &read).await?;
     let request = digest(&operation);
-    record(write, &actor, &(&operation, request), &done, Some(undoes)).await?;
+    record(
+        write,
+        &actor,
+        &(&operation, request),
+        &done,
+        None,
+        Some(undoes),
+    )
+    .await?;
     Ok(())
 }
 

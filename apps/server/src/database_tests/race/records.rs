@@ -4,7 +4,7 @@
 //! watch this fail: the locks on the session, the membership, the records and the operation, the
 //! statement that looks again after the wait, the comparison with what was seen, the order of the
 //! addresses, that companies are locked before contacts, that whoever looks for a new name is alone,
-//! and that a deal gets its stay in the save that moves it.
+//! that a deal gets its stay in the save that moves it, and that whoever puts a column in order holds it.
 use uuid::Uuid;
 
 use super::*;
@@ -18,7 +18,7 @@ const DEALS: usize = 2;
 const ADDRESSES: usize = 6;
 
 /// All but `Want`.
-const WHAT_IS_SAVED: usize = 9;
+const WHAT_IS_SAVED: usize = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum What {
@@ -40,12 +40,14 @@ enum What {
     Name,
     /// Two companies get another name, and two contacts leave one of them or join it.
     Join,
-    /// Two deals go to another stage.
+    /// Two deals go to another stage, each to a place beside the other one.
     Advance,
+    /// Three cards of the first stage get another place in it.
+    Arrange,
     /// A new deal with a company that is named and not there yet, as in `Name`.
     Sell,
 }
-const WHATS: [What; 13] = [
+const WHATS: [What; 14] = [
     What::Rename,
     What::Bring,
     What::Name,
@@ -58,6 +60,7 @@ const WHATS: [What; 13] = [
     What::Bring,
     What::Add,
     What::Move,
+    What::Arrange,
     What::Want,
 ];
 
@@ -138,9 +141,26 @@ async fn advances(db: &Database, workspace: Uuid, shared: &Shared) -> Vec<Value>
     let deals = deals.iter().map(|one| {
         json!({ "kind": "deal", "id": one.id, "edit": [
             { "field": "stage", "saw": one.stage, "want": one.next },
-        ] })
+        ], "place": { "above": shared.deals.iter().find(|other| **other != one.id) } })
     });
     deals.collect()
+}
+
+/// Three cards of the fullest column, each below another one.
+async fn arranges(db: &Database, workspace: Uuid) -> Vec<Value> {
+    let cards = sqlx::query_scalar!(
+        "SELECT id FROM deals WHERE workspace_id = $1 AND stage = (SELECT stage FROM deals
+            WHERE workspace_id = $1 GROUP BY stage ORDER BY count(*) DESC LIMIT 1)
+        ORDER BY random() LIMIT 4",
+        workspace,
+    )
+    .fetch_all(db.pool().unwrap())
+    .await
+    .unwrap();
+    let cards = cards.windows(2);
+    let cards =
+        cards.map(|two| json!({ "kind": "deal", "id": two[0], "place": { "below": two[1] } }));
+    cards.collect()
 }
 
 impl Order {
@@ -207,12 +227,13 @@ impl Order {
             } })],
             What::Join => joins(db, workspace, shared, at, &id).await,
             What::Advance => advances(db, workspace, shared).await,
+            What::Arrange => arranges(db, workspace).await,
             What::Sell => vec![json!({ "kind": "deal", "add": {
                 "name": id, "company": { "new": format!("Firm {}", at / WHATS.len()) },
             } })],
         };
         // No two in the same order.
-        let by = at % records.len();
+        let by = at % records.len().max(1);
         records.rotate_left(by);
         if at.is_multiple_of(2) {
             records.reverse();
@@ -355,6 +376,13 @@ async fn deals_fit(db: &Database, workspace: Uuid) {
     );
     let wrong = wrong.fetch_all(db.pool().unwrap()).await.unwrap();
     assert!(wrong.is_empty(), "Stays: {wrong:?}");
+    let twice = sqlx::query_scalar!(
+        "SELECT stage FROM deal_orders WHERE workspace_id = $1
+            AND cardinality(deals) <> (SELECT count(DISTINCT deal) FROM unnest(deals) deal)",
+        workspace,
+    );
+    let twice = twice.fetch_all(db.pool().unwrap()).await.unwrap();
+    assert!(twice.is_empty(), "A deal is in an order twice: {twice:?}");
 }
 
 /// Look at the records and their history in one statement, again and again.
@@ -456,6 +484,17 @@ async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize
     reads
 }
 
+/// The saves that only put a column in order. They are in no history.
+async fn only_arranged(db: &Database, workspace: Uuid) -> Vec<(String, i64)> {
+    let all = sqlx::query!(
+        "SELECT operation_id, revision FROM record_changes
+        WHERE workspace_id = $1 AND only_arranged",
+        workspace,
+    );
+    let all = all.fetch_all(db.pool().unwrap()).await.unwrap().into_iter();
+    all.map(|one| (one.operation_id, one.revision)).collect()
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn no_change_to_a_record_is_lost_or_saved_after_access_ended() {
@@ -529,6 +568,7 @@ async fn no_change_to_a_record_is_lost_or_saved_after_access_ended() {
         }
         saved.insert(change.operation_id, change.revision);
     }
+    saved.extend(only_arranged(&side, office.business.workspace).await);
     let mut whats: HashMap<What, usize> = HashMap::new();
     let mut answers = 0;
     for (order, told) in &wrote {

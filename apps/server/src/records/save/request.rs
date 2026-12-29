@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::accounts::Named;
 use crate::platform::{Failure, WorkspaceContext};
+use crate::records::kind::Place;
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -23,7 +24,7 @@ pub struct SaveRecords {
     pub records: Vec<SaveRecord>,
 }
 
-/// One record, with one of `add`, `edit` and `trash`.
+/// One record, with one of `add`, `edit`, `trash` and `place`. Beside an `edit` there can be a `place`.
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SaveRecord {
@@ -41,6 +42,13 @@ pub struct SaveRecord {
     /// `true` puts it in the trash. It keeps everything that it says, and others can have its
     /// addresses. `false` brings it back, without those that somebody else has by then.
     pub trash: Option<bool>,
+    /// Where its card goes in its column of the board, once everything else of the save is done. The
+    /// first one writes the order of the whole column as it stands. It is no part of the record: that
+    /// gets no other version for it, and no history. A column of what has ended has no order by hand,
+    /// so there it changes nothing. With an `edit` of the field of the column that sees and wants the
+    /// same, somebody hears who moved the card away meanwhile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
 }
 
 /// Another value for one field. Of a field that a record has several of, such as `emails`, it is
@@ -83,6 +91,11 @@ pub(crate) struct SavedRecord {
     /// Who has the addresses now that it came back without.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) taken: Vec<Taken>,
+    /// Where its card stood in its column before it got another place there. To take that back, send
+    /// it as the `place`, of several cards from the top of the column to the bottom. What others put
+    /// in order meanwhile stays.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) stood: Option<Place>,
 }
 
 /// An address that somebody else has now.

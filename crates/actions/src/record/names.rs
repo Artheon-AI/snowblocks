@@ -13,7 +13,7 @@ use crate::text;
 use crate::work::{Place, Work};
 
 /// What is known by now of the names in one workspace.
-pub(super) struct Names<'p> {
+pub(crate) struct Names<'p> {
     pub(super) place: &'p Place,
     /// The fields of each kind, as `describeFields` has them.
     fields: HashMap<String, Vec<Value>>,
@@ -28,7 +28,7 @@ pub(super) struct Names<'p> {
     /// What is known by a name, by the kind and the name.
     found: HashMap<(String, String), Called>,
     /// Whether somebody only asks, so that nothing can be added.
-    pub(super) only_asks: bool,
+    pub(crate) only_asks: bool,
 }
 
 /// Which records have a name.
@@ -47,7 +47,7 @@ pub(super) fn is_nothing(value: &Value) -> bool {
     value.is_null() || value.as_str().is_some_and(|text| text.trim().is_empty())
 }
 
-pub(super) fn all(value: &Value) -> &[Value] {
+pub(crate) fn all(value: &Value) -> &[Value] {
     value.as_array().map_or(&[], Vec::as_slice)
 }
 
@@ -59,7 +59,7 @@ pub(super) fn split(name: &str) -> (&str, &str) {
 }
 
 impl<'p> Names<'p> {
-    pub(super) fn new(place: &'p Place) -> Self {
+    pub(crate) fn new(place: &'p Place) -> Self {
         Self {
             place,
             fields: HashMap::new(),
@@ -73,7 +73,7 @@ impl<'p> Names<'p> {
     }
 
     /// Ask once what a kind of record can say.
-    pub(super) async fn describe(
+    pub(crate) async fn describe(
         &mut self,
         work: &mut Work<'_>,
         kind: &str,
@@ -92,7 +92,7 @@ impl<'p> Names<'p> {
         self.fields.get(kind).map_or(&[], Vec::as_slice)
     }
 
-    pub(super) fn field(&self, kind: &str, key: &str) -> Option<&Value> {
+    pub(crate) fn field(&self, kind: &str, key: &str) -> Option<&Value> {
         self.fields(kind).iter().find(|one| one["field"] == key)
     }
 
@@ -127,7 +127,7 @@ impl<'p> Names<'p> {
     }
 
     /// The field that somebody named, or a refusal with those that there are.
-    pub(super) fn known(&self, kind: &str, key: &str) -> Result<Value, Problem> {
+    pub(crate) fn known(&self, kind: &str, key: &str) -> Result<Value, Problem> {
         if let Some(field) = self.field(kind, key) {
             return Ok(field.clone());
         }
@@ -158,7 +158,7 @@ impl<'p> Names<'p> {
     }
 
     /// Keep the names that came with an answer, and what the records are worth.
-    pub(super) fn learn(&mut self, answer: &Value) {
+    pub(crate) fn learn(&mut self, answer: &Value) {
         if let Some(worth) = answer["worth"].as_object() {
             let known = self.worth.get_or_insert_default();
             known.extend(worth.clone());
@@ -176,12 +176,12 @@ impl<'p> Names<'p> {
         }
     }
 
-    pub(super) fn record_of(&self, id: &Value) -> Option<&Value> {
+    pub(crate) fn record_of(&self, id: &Value) -> Option<&Value> {
         self.records.get(text(id))
     }
 
     /// One value as the API takes it.
-    pub(super) async fn value(
+    pub(crate) async fn value(
         &mut self,
         work: &mut Work<'_>,
         field: &Value,
@@ -343,7 +343,7 @@ impl<'p> Names<'p> {
     }
 
     /// One value of the API as people say it.
-    pub(super) fn said(&self, kind: &str, key: &str, value: &Value) -> Value {
+    pub(crate) fn said(&self, kind: &str, key: &str, value: &Value) -> Value {
         let field = self.field(kind, key).unwrap_or(&Value::Null);
         if value.is_null() {
             return Value::Null;
@@ -376,7 +376,7 @@ impl<'p> Names<'p> {
     }
 
     /// Who has this ID. One that a refusal is about can have only the name that it would get.
-    pub(super) fn name_of(&self, id: &Value) -> Value {
+    pub(crate) fn name_of(&self, id: &Value) -> Value {
         if let Some(new) = id["new"].as_str() {
             return json!({ "name": new });
         }
@@ -385,7 +385,7 @@ impl<'p> Names<'p> {
     }
 
     /// A whole record as people say it.
-    pub(super) fn record(&self, record: &Value) -> Value {
+    pub(crate) fn record(&self, record: &Value) -> Value {
         let kind = text(&record["kind"]);
         let mut said = Map::new();
         for (key, value) in record.as_object().into_iter().flatten() {
@@ -551,7 +551,7 @@ fn carries(field: &Value, given: &Value) -> Result<(), Problem> {
 }
 
 /// The options that somebody can choose, and not those that the team removed.
-pub(super) fn offered(field: &Value) -> impl Iterator<Item = &Value> {
+pub(crate) fn offered(field: &Value) -> impl Iterator<Item = &Value> {
     let options = all(&field["options"]).iter();
     options.filter(|one| one["removed"] != true)
 }

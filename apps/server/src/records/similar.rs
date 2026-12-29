@@ -47,11 +47,12 @@ pub(crate) struct Called {
 }
 
 impl Called {
-    /// What a save would add for it.
+    /// What a save would add for it. One that nobody can add by its name alone has that at least.
     fn draft(&self, kinds: Kinds) -> Result<(&'static dyn Kind, Draft), Failure> {
         let kind = find(kinds, &self.kind).ok_or(Failure::InvalidRequest)?;
-        let add = kind.called(self.name.trim(), &Fields::new());
-        let add = add.ok_or(Failure::InvalidRequest)?;
+        let name = self.name.trim();
+        let add = kind.called(name, &Fields::new());
+        let add = add.unwrap_or_else(|| Map::from_iter([("name".to_owned(), name.into())]));
         let kind_name = self.kind.clone();
         Ok((
             kind,

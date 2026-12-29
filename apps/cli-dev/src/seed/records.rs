@@ -99,6 +99,7 @@ pub(super) fn record(kind: &str, id: Option<&str>, fields: &Value) -> SaveRecord
         add: fields.as_object().cloned(),
         edit: None,
         trash: None,
+        place: None,
     }
 }
 
@@ -127,6 +128,7 @@ pub(super) fn edited(kind: &str, id: &str, fields: Vec<EditField>) -> SaveRecord
         add: None,
         edit: Some(fields),
         trash: None,
+        place: None,
     }
 }
 
@@ -145,6 +147,7 @@ fn deleted(id: &str) -> SaveRecord {
         add: None,
         edit: None,
         trash: Some(true),
+        place: None,
     }
 }
 

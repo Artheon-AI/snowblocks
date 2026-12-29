@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE deals SET created_at = created_at - interval '2 days' WHERE id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "544819b681f34d907c8f9946f29a106e799ba84d3f74c50359f14b81b282fb6e"
+}

@@ -17,7 +17,7 @@ use super::super::super::records::{Office, saving};
 use super::super::super::settings::context;
 use super::super::super::{Business, Person};
 use super::endings::Sales;
-use super::{add, company, undo};
+use super::{company, undo};
 use crate::bank::Bank;
 use crate::config::ServerConfig;
 use crate::native_blocks::crm::{self, go_round};
@@ -611,6 +611,23 @@ async fn a_rate_also_stays_for_a_deal_that_is_open_again() {
     assert_eq!(listed(office).await["worth"][&id], "35");
 }
 
+/// The deal says no amount any more, and an undo can bring back the one that it closed with.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_earlier_ending_alone_needs_a_rate_to_another_currency() {
+    let sales = Sales::open().await;
+    let office = &sales.office;
+    let id = adds(office, "100", "EUR").await;
+    sales.wins(&id).await;
+    sales.moves(&id, "Meeting").await;
+    sales.sets("deal", &id, json!({ "value": null })).await;
+    let (status, answer) = moves(office, "EUR", "KWD").await;
+    assert_eq!(
+        (status, &answer["error"]),
+        (StatusCode::CONFLICT, &json!("no_rate"))
+    );
+}
+
 /// The first deal of a workspace closes while that gets another currency, to which no rate leads.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
@@ -621,7 +638,18 @@ async fn the_first_deal_that_closes_and_another_currency_wait_for_each_other() {
         let berg = company(office, "Berg").await;
         let won = json!({ "company": { "id": berg }, "stage": sales.stages.id("Won"),
             "value": { "once": "100", "currency": "EUR" } });
-        let _ = tokio::join!(add(office, won), moves(office, "EUR", "KWD"));
+        let won = saving(json!([{ "kind": "deal", "add": won }]));
+        let closes = office.post(&office.business.owner, "records/save", won);
+        let ((status, answer), _) = tokio::join!(closes, moves(office, "EUR", "KWD"));
+        // The currency can be first. Then nobody has euros here any more.
+        if status != StatusCode::OK {
+            let problem = &answer["problems"][0];
+            assert_eq!(
+                (&problem["field"], &problem["reason"]),
+                (&json!("value"), &json!("invalid")),
+                "{status} {answer}"
+            );
+        }
         let nowhere = sqlx::query_scalar!(
             r#"SELECT count(*) AS "count!" FROM deals d WHERE d.workspace_id = $1
                 AND d.rate_to NOT IN (SELECT f.currency FROM factors_of($1) f)"#,

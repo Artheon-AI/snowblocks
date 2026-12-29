@@ -4,6 +4,8 @@ mod companies;
 mod contacts;
 mod deals;
 mod http;
+mod order;
+mod pipeline;
 mod rates;
 mod settings;
 

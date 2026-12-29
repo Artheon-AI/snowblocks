@@ -136,7 +136,7 @@ What a **company** is to the team: a prospect, a customer, a former customer or 
 _Avoid_: Lifecycle stage
 
 **Deal**:
-A possible sale to a **contact** or **company** that a team follows until it is won or lost. It always has at least one of the two. A closed deal can be opened again, and how it ended before is kept.
+A possible sale to a **contact** or **company** that a team follows until it is won or lost. It has at least one of the two. Only erasing or deleting them can leave it without. A closed deal can be opened again, and how it ended before is kept.
 _Avoid_: Opportunity
 
 **Pipeline**:

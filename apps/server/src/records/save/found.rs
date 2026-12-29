@@ -1,3 +1,5 @@
+//! What is there now, and the locks on it: the records, what identifies somebody, and the records
+//! that a new link leads to.
 use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;

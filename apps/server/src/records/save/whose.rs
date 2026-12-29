@@ -1,3 +1,4 @@
+//! Who has an address that somebody else wanted, with their name for the answer.
 use std::collections::HashMap;
 
 use uuid::Uuid;

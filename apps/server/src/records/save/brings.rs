@@ -1,3 +1,5 @@
+//! What an address brings along: a new record is linked to whoever has its domain, and they are
+//! added if nobody has it. Without a database.
 use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};

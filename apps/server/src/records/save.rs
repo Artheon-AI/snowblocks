@@ -7,6 +7,9 @@
 //! deletion), and last the revision, which every other save of the workspace waits for. The IDs of
 //! the records are known before the first of them is locked. Nothing else writes to the history.
 //!
+//! `save` below has the order of the steps. Each step is a file in `save/`, and the types that go
+//! from one to the next are here.
+//!
 //! `save/undo.rs` makes a save out of what a change did, and `save/erase.rs` one that removes
 //! records for good.
 mod brings;

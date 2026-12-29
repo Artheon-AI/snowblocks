@@ -1,3 +1,4 @@
+//! What each record of a request should become, before anybody looks at what is saved.
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};

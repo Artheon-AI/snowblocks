@@ -1,3 +1,5 @@
+//! The rules of a save, without a database. They say what is written, or everything that does not
+//! fit.
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use uuid::Uuid;

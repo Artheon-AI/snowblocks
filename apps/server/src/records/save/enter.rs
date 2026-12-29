@@ -1,3 +1,4 @@
+//! Who saves: the locks on the workspace, the operation, the session and the membership.
 use uuid::Uuid;
 
 use super::Actor;

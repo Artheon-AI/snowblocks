@@ -1,3 +1,5 @@
+//! Writes the records, their phone numbers and what identifies them. The history is not written
+//! here.
 use std::collections::HashSet;
 
 use serde_json::{Value, json};

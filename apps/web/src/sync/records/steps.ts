@@ -7,6 +7,8 @@ export type Did =
   | { did: "edited"; at: At }
   /** Several records that went to the trash as one change, such as "contacts". */
   | { did: "trashed"; ids: string[]; called: string }
+  /** The same value in one cell of several records, such as another owner. */
+  | { did: "set"; kind: string; column: string; want: string; ids: string[] }
   /** One change of several records. */
   | { did: "save"; records: number }
   | { did: "run"; changes: number };
@@ -31,8 +33,7 @@ export const none: Steps = { all: [], undos: {} };
 const MOST = 50;
 
 /** The whole records that this names. */
-export const idsOf = (what: Did) =>
-  "id" in what ? [what.id] : what.did === "trashed" ? what.ids : [];
+export const idsOf = (what: Did) => ("id" in what ? [what.id] : "ids" in what ? what.ids : []);
 /** Whether this names the record. */
 export const isAbout = (what: Did, id: string) =>
   "id" in what ? what.id === id : what.did === "edited" && what.at.id === id;
@@ -47,6 +48,11 @@ export const add = (steps: Steps, step: Step): Steps => ({
 export const saved = (steps: Steps, id: string, change: string): Steps => ({
   ...steps,
   all: steps.all.map((step) => (step.id === id ? { ...step, change } : step)),
+});
+/** It turned out to be about less than this person asked for. */
+export const about = (steps: Steps, id: string, what: Did): Steps => ({
+  ...steps,
+  all: steps.all.map((step) => (step.id === id ? { ...step, what } : step)),
 });
 export const dropped = (steps: Steps, id: string): Steps => ({
   ...steps,

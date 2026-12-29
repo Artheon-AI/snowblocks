@@ -60,6 +60,7 @@ async function open({ canEdit = true } = {}) {
         similar: nothing,
         add: nothing,
         undo: nothing,
+        change: nothing,
         erase: nothing,
       },
       read: (ids) =>

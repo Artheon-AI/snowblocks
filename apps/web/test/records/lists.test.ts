@@ -407,3 +407,53 @@ test("rows that somebody deletes go at once and come back where they were, while
   expect(shows()).toEqual([["id-0", "id-1", "id-2", "id-3", "id-4"], 5, true]);
   expect(p.records.acts().map(({ what }) => what.did)).toEqual(["trashed", "trashed"]);
 });
+
+test("several records say the same as one change, and none of them leaves its list when that is taken back", async () => {
+  const p = page(5);
+  await p.open();
+  p.list.hold();
+  const [ids, at] = [["id-1", "id-2", "id-4"], { kind: "contact", column: "first_name" }];
+  const names = () => ids.map((id) => p.saved(id)?.first_name);
+  const before = names();
+  const last = () => p.records.acts().at(-1)!;
+  // One of them says so already.
+  p.other("id-4", "name", "Zoe King");
+  await p.news();
+  p.records.editAll(ids, at, "Zoe");
+  await settled();
+  expect(names()).toEqual(["Zoe", "Zoe", "Zoe"]);
+  expect(p.asked.changed).toEqual([["id-1", "id-2"]]);
+  expect([last().state, last().what]).toMatchObject([
+    "done",
+    { did: "set", ids: ["id-1", "id-2"] },
+  ]);
+  p.records.undoLast();
+  await settled();
+  expect(names()).toEqual([...before.slice(0, 2), "Zoe"]);
+  expect(p.list.get().ids).toHaveLength(5);
+  // Nothing is left to take back after a change that nobody needed.
+  p.records.editAll(["id-4"], at, "Zoe");
+  await settled();
+  expect([last().state, last().change, p.records.undoLast()]).toEqual(["done", undefined, false]);
+  expect(p.asked.changed).toHaveLength(1);
+});
+
+test("somebody else was at one of several records, so none of them is changed", async () => {
+  const p = page(3);
+  await p.open();
+  const at = { kind: "contact", column: "first_name" };
+  p.other("id-1", "name", "Cleo Berg");
+  p.records.editAll(["id-0", "id-1"], at, "Zoe");
+  await settled();
+  const { state, problem } = p.records.acts().at(-1)!;
+  expect([state, problem, p.saved("id-0")?.first_name === "Zoe"]).toEqual([
+    "refused",
+    "changed",
+    false,
+  ]);
+  expect(p.records.undoLast()).toBe(false);
+  // They were read again meanwhile, so the next attempt goes through.
+  p.records.editAll(["id-0", "id-1"], at, "Zoe");
+  await settled();
+  expect([p.saved("id-0")?.first_name, p.saved("id-1")?.first_name]).toEqual(["Zoe", "Zoe"]);
+});

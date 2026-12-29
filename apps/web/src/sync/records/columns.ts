@@ -28,6 +28,8 @@ export const cellOf = {
    */
   added: (field: string, says: Said = {}) =>
     `${field}+${crypto.randomUUID()}${Object.keys(says).length ? `#${JSON.stringify(says)}` : ""}`,
+  /** All values together. */
+  all: (field: string) => `${field}*`,
   /** Which of the values is the main one, for the field that says it. */
   chosen: (main: string) => `${main}!`,
   /**
@@ -242,6 +244,26 @@ function partOf(is: Field, part: FieldPart, main: Field | undefined, id: string)
   };
 }
 
+/** The lines of a cell with all values, each of which is one of them. */
+export const linesOf = (text: string) => text.split("\n").filter(Boolean);
+/** All links of a field that has no main one. Whoever is new stands behind the others. */
+const allOf = (is: Field, label: string): Column => ({
+  ...{ label, is, fields: [is.field], by: is.field, asks: is.field, of: is.field, isAll: true },
+  read: (record) => textsOf(record, is.field).join("\n"),
+  edit(saw, want) {
+    const [before, next] = [listOf(saw, is.field), new Set(linesOf(want))];
+    const there = before.map(textOf);
+    return [
+      ...before
+        .filter((one) => !next.has(textOf(one)))
+        .map((one) => ({ field: is.field, saw: one, want: null })),
+      ...[...next]
+        .filter((text) => !there.includes(text))
+        .map((text) => ({ field: is.field, saw: null, want: valueFrom(is, text) })),
+    ];
+  },
+});
+
 /** The cells that a table can have a column of: each field once, and its main value of several. */
 export function cellsOf(kind: Kind, fields: Field[]): string[] {
   const own = Object.entries(kind.columns ?? {});
@@ -264,7 +286,7 @@ const isNamed = (field: string) => (part: FieldPart) => part.field === field;
 export function columnOf(kind: Kind, fields: Field[], name: string): Column | undefined {
   const own = kind.columns?.[name];
   if (own) return own;
-  const [, field = "", mark, which = ""] = /^([\w.]+)(?:([=+!#])(.*))?$/s.exec(name) ?? [];
+  const [, field = "", mark, which = ""] = /^([\w.]+)(?:([=+!#*])(.*))?$/s.exec(name) ?? [];
   const found = fields.find((one) => one.field === field || one.parts?.some(isNamed(field)));
   if (!found) return undefined;
   const is = found.type === "main" ? fields.find((one) => one.field === found.of)! : found;
@@ -283,9 +305,14 @@ export function columnOf(kind: Kind, fields: Field[], name: string): Column | un
       : edits;
   if (!is.most) {
     const column = single(is, kind.labels?.[is.field]);
-    return { ...column, edit: (saw, want) => saying(column.edit(saw, want)) };
+    return {
+      ...column,
+      needed: is.needed || !!kind.needed?.includes(is.field),
+      edit: (saw, want) => saying(column.edit(saw, want)),
+    };
   }
   const label = kind.labels?.[main?.field ?? is.field] ?? is.name;
+  if (mark === "*") return allOf(is, label);
   const by = (main ?? is).field;
   const column = { label, is, by, asks: is.field, of: is.field, ...(main && { main: main.field }) };
   if (mark === "=" || mark === "+") {
@@ -300,6 +327,7 @@ export function columnOf(kind: Kind, fields: Field[], name: string): Column | un
     main ? textOf(valueOf(record, main.field)) : (textsOf(record, is.field)[0] ?? "");
   return {
     ...{ ...column, fields: [(main ?? is).field], read: first },
+    ...(is.type === "link" && !main && { all: cellOf.all(is.field) }),
     edit: (saw, want) =>
       mark === "!" && main
         ? changed([{ field: main.field, saw: first(saw) || null, want: want || null }])

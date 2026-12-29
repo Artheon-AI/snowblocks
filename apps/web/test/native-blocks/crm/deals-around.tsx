@@ -126,6 +126,7 @@ export async function open({ place = "crm-deals" as Place, canEdit = true, deals
         ids: nothing,
         hits: nothing,
         undo: nothing,
+        change: nothing,
         erase: nothing,
         similar: nothing,
       },

@@ -27,6 +27,12 @@ it.each(examples.said as { value: Money; total: string; long: string; short: str
   },
 );
 
+it("writes one month as one", () => {
+  const value = { monthly: "600", months: 1, currency: "EUR" };
+  expect(typeMoney(value)).toBe("€600/month for 1 month");
+  expect(readMoney(typeMoney(value))).toEqual(value);
+});
+
 it("takes one amount by itself for a filter", () => {
   expect(readAmount("€18.5k")).toBe("18500");
   expect(readAmount("600 a month")).toBeUndefined();

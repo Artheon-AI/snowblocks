@@ -10,12 +10,14 @@ import type { RecordsOfPage } from "@/sync/records/records";
 import { idsOf } from "@/sync/records/steps";
 import { useActs, useShown } from "@/sync/records/use-records";
 import { numbered, small } from "./changes";
+import { useCount } from "./record-mark";
 import { NameOf } from "./record-link";
 import { useSource } from "./source";
+import { removed } from "./notice";
 import { howMany, StayedValue } from "./stayed";
 
 /** What a message is about: something that this person did, or that there was nothing to undo. */
-type About = { act?: string; said?: string; step?: string | undefined };
+type About = { act?: string; said?: string; why?: string | undefined; step?: string | undefined };
 /** So long a message stays. Pointing at it, or having the keyboard in it, holds it. */
 const LONG_ENOUGH = 10_000;
 const NOTHING = "nothing-to-undo";
@@ -43,15 +45,16 @@ const needsReading = ({ state, undone }: Act) => state !== "done" || !!undone?.s
  */
 function isOutdated(act: Act, acts: Act[]) {
   const ids = idsOf(act.what);
-  return acts
-    .slice(acts.indexOf(act) + 1)
-    .some(
-      ({ state, does, target, what }) =>
-        state === "done" &&
-        (does === "undo"
-          ? !!act.change && target === act.change
-          : does !== "add" && idsOf(what).some((id) => ids.includes(id))),
-    );
+  return acts.slice(acts.indexOf(act) + 1).some(
+    ({ state, does, target, what }) =>
+      state === "done" &&
+      (does === "undo"
+        ? !!act.change && target === act.change
+        : does !== "add" &&
+          // What a record says can be taken back wherever it is, and says nothing about where that is.
+          ![what.did, act.what.did].includes("set") &&
+          idsOf(what).some((id) => ids.includes(id))),
+  );
 }
 
 /** Takes back what this person did last, and says so, or that there is nothing. */
@@ -66,14 +69,17 @@ export function useUndoLast() {
 /** Says something also where there are no records yet. */
 export function useTell() {
   const { add } = Toast.useToastManager<About>();
-  return (said: string, step?: string) =>
-    void add({ id: SAID, data: { said, step }, timeout: LONG_ENOUGH });
+  return (
+    said: string,
+    { step, why }: { step?: string | undefined; why?: string | undefined } = {},
+  ) => void add({ id: SAID, data: { said, step, why }, timeout: LONG_ENOUGH });
 }
 /** Says that something was done where nobody sees it by itself. A change has an Undo beside it. */
 export function useSay() {
   const { records } = useSource();
   const tell = useTell();
-  return (said: string, isChange = false) => tell(said, isChange ? records.lastStep() : undefined);
+  return (said: string, { isChange, why }: { isChange?: boolean; why?: string } = {}) =>
+    tell(said, { step: isChange ? records.lastStep() : undefined, why });
 }
 /** Puts a text where somebody can paste it from, and says so. */
 export function useCopied() {
@@ -149,6 +155,7 @@ export function Messages() {
                   }
                 >
                   {toast.data.said}
+                  {toast.data.why && <p className="text-text-2">{toast.data.why}</p>}
                 </Bar>
               ) : (
                 toast.id === NOTHING && (
@@ -265,6 +272,8 @@ function Outcome({ act }: { act: Act }) {
       const all = `${what.ids.length.toLocaleString("en")} ${what.called}`;
       return isThere(act) ? `${all} are back` : `${all} are in the trash`;
     }
+    case "set":
+      return <SetTo what={what} />;
     case "erased":
       return `${act.called ?? `The ${what.kind}`} is erased`;
     case "edited": {
@@ -300,6 +309,37 @@ function Outcome({ act }: { act: Act }) {
   }
 }
 
+/** What several records say now. Of the owner it says that they have one. */
+function SetTo({
+  what,
+  isInside = false,
+}: {
+  what: Extract<Act["what"], { did: "set" }>;
+  /** Something stands before it in the sentence. */
+  isInside?: boolean;
+}) {
+  const { records } = useSource();
+  const all = useCount(what.kind)(what.ids.length);
+  const { is, label } = records.column(what)!;
+  if (is.type !== "person") return `${isInside ? small(label) : label} changed for ${all}`;
+  return what.want ? `${all} assigned` : `${all} without an owner`;
+}
+/** Why nothing was changed in any of several records. */
+function whyNoneOf(problem: Act["problem"], label: string) {
+  switch (problem) {
+    case "changed":
+      return "One of them was changed meanwhile. Try again.";
+    case "missing":
+      return "One of them is not there any more.";
+    case "trashed":
+      return "One of them is in the trash.";
+    case "removed":
+      return removed(label);
+    default:
+      return "Check your access and try again.";
+  }
+}
+
 function Words({ act }: { act: Act }) {
   const { records } = useSource();
   const { state, does, target, unsaved, problem, isUnsure, isAgain, undone, taken = [] } = act;
@@ -331,6 +371,8 @@ function Words({ act }: { act: Act }) {
       ? ` ${numbered(undone.changes, "change")} ${undone.changes === 1 ? "was" : "were"} taken back.`
       : "";
     if (problem === "forbidden") return `You can no longer change records.${some}`;
+    if (act.what.did === "set" && does === "edit")
+      return `Nothing was changed. ${whyNoneOf(problem, records.column(act.what)?.label ?? "Value")}`;
     if (problem === "options_for_admins")
       return "Nothing was taken back. Only the Owner and Admins change stages and reasons.";
     if (problem === "not_trashed") return "This is not in the trash any more, so it stays.";
@@ -339,6 +381,16 @@ function Words({ act }: { act: Act }) {
     if (problem === "missing" || problem === "change_unknown") return "This is not there any more.";
     return `This was not accepted. Check your access and try again.${some}`;
   }
+  if (does === "edit" && !act.change) return "They all say that already";
+  if (act.what.did === "set" && does === "undo" && undone?.records)
+    return (
+      <>
+        {!isAgain && "Undone: "}
+        <SetTo what={act.what} isInside={!isAgain} />
+        {isAgain && " again"}
+        {undone.stayed_count > 0 && `, but ${howMany(undone)}.`}
+      </>
+    );
   if (undone && !undone.changes)
     return isAgain ? "This counts again already" : "This was taken back already";
   const stayed = undone?.stayed_count ?? 0;

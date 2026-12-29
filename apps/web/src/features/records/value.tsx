@@ -42,16 +42,7 @@ function targetOf({ type }: FieldType, text: string) {
 const link =
   "rounded-sm underline decoration-foreground/25 underline-offset-[3px] hover:decoration-foreground";
 
-/** What a cell says, in one line. */
-export function Value({
-  is,
-  text,
-  links = false,
-  opens = links,
-  whole = false,
-  isBare = false,
-  aside,
-}: {
+type ValueProps = {
   is: FieldType;
   text: string;
   /** An address can be followed. */
@@ -64,7 +55,17 @@ export function Value({
   isBare?: boolean;
   /** What the record says beside it, such as that the day has passed. */
   aside?: Aside | undefined;
-}) {
+};
+/** What a cell says, in one line. */
+export function Value({
+  is,
+  text,
+  links = false,
+  opens = links,
+  whole = false,
+  isBare = false,
+  aside,
+}: ValueProps) {
   const source = useSource();
   const { records } = source;
   const line = whole ? "min-w-0 wrap-anywhere whitespace-pre-line" : "truncate";
@@ -161,3 +162,15 @@ export function Value({
     </span>
   );
 }
+
+/** The first of several, and how many more there are. */
+export const First = ({
+  is,
+  all,
+  ...how
+}: { is: FieldType; all: string[] } & Pick<ValueProps, "opens">) => (
+  <span className="flex min-w-0 items-center gap-1.5">
+    <Value is={is} text={all[0] ?? ""} {...how} />
+    {all.length > 1 && <span className="shrink-0 font-normal text-text-3">+{all.length - 1}</span>}
+  </span>
+);

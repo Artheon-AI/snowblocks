@@ -41,12 +41,20 @@ type Source = {
   members: Map<string, Member> | undefined;
   /** The members and whoever else a record or its history named, to tell them apart. */
   people: People;
+  /**
+   * What one of each other currency is worth in that of the workspace, by its code. Nothing until
+   * somebody asked, which each control for an amount does when it opens.
+   */
+  rates: Record<string, string>;
+  askRates: () => void;
   /** Open the page of a record, of a change or of a run. The page with all changes has no ID. */
   open: (kind: RecordKind | "changes", id: string, how?: Opening) => void;
   /** Show a record beside the page, or on a phone in a sheet over it. */
   beside: (kind: RecordKind, id: string, how?: OpeningBeside) => void;
 };
 const nobody: People = new Map();
+const noRates: Record<string, string> = {};
+const never = () => {};
 const notYet = () => () => {};
 const RecordsSource = createContext<Source | null>(null);
 
@@ -59,9 +67,11 @@ export function RecordsProvider({
   people: team,
   open,
   beside,
+  rates = noRates,
+  askRates = never,
   children,
 }: Pick<Source, "canEdit" | "open" | "beside"> &
-  Partial<Pick<Source, "canErase">> & {
+  Partial<Pick<Source, "canErase" | "rates" | "askRates">> & {
     /** Missing until this membership has its records. Then nothing in here may show any. */
     records: RecordsOfPage | undefined;
     /** How each kind looks. A mark is drawn also before there are records. */
@@ -86,8 +96,10 @@ export function RecordsProvider({
   const zone = team.workspace.time_zone;
   const source = useMemo(
     () =>
-      records ? { records, canEdit, canErase, me, zone, members, people, open, beside } : null,
-    [records, canEdit, canErase, me, zone, members, people, open, beside],
+      records
+        ? { records, canEdit, canErase, me, zone, members, people, rates, askRates, open, beside }
+        : null,
+    [records, canEdit, canErase, me, zone, members, people, rates, askRates, open, beside],
   );
   return (
     <KindLooks value={kinds}>

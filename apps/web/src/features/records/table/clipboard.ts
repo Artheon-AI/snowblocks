@@ -1,4 +1,7 @@
-import { offered } from "@/sync/records/columns";
+import { invalid } from "@/features/records/notice";
+import { readMoney, totalOf } from "@/lib/amounts";
+import { addDays, isWithin, readDay, wholeDay, type Day, type Days } from "@/lib/days";
+import { linesOf, offered } from "@/sync/records/columns";
 import type { Column, FieldType } from "@/sync/records/types";
 
 /** The kind of text on the clipboard that keeps what a value is, for a paste in Snowblocks. */
@@ -9,8 +12,10 @@ type Copied = { type: FieldType["type"]; kind?: string | undefined; text: string
 export function copied(is: FieldType, text: string, words: string) {
   const own: Copied = { type: is.type, ...(is.type === "link" && { kind: is.kind }), text };
   // Another program reads a number or a day best without the look that it has here.
+  const money = is.type === "money" ? readMoney(text) : "not_an_amount";
   const isPlain = is.type === "number" || is.type === "date";
-  return { "text/plain": isPlain ? text : words, [OWN]: JSON.stringify(own) };
+  const plain = typeof money !== "string" ? totalOf(money) : isPlain ? text : words;
+  return { "text/plain": plain, [OWN]: JSON.stringify(own) };
 }
 
 type Named = {
@@ -34,9 +39,11 @@ export function theOne(found: Named[], name: string, nobody: string): Pasted {
 
 /** What a paste in a cell of this column does. */
 export function pasted(
-  { is, label }: Pick<Column, "is" | "label">,
+  { is, label, isAll }: Pick<Column, "is" | "label" | "isAll">,
   { words, own }: { words: string; own: string },
   members: Named[],
+  /** Which day it is, and which ones the cell can say. */
+  { today, days }: { today: Day; days: Days },
 ): Pasted {
   const text = words.replace(/\r\n?/g, "\n").replace(/\n$/, "");
   const hasLines = is.type === "text" && is.lines;
@@ -55,8 +62,29 @@ export function pasted(
     if (id) return { text: id };
     return theOne(members, name, `Nobody in this workspace is called “${name}”.`);
   }
-  if (is.type === "link")
-    return same?.type === "link" && same.kind === is.kind ? { text: same.text } : { find: name };
+  if (is.type === "link") {
+    if (same?.type !== "link" || same.kind !== is.kind) return { find: name };
+    return isAll || linesOf(same.text).length === 1
+      ? { text: same.text }
+      : { problem: `Only one ${is.kind} fits here.` };
+  }
+  if (is.type === "money") {
+    const value = same?.type === "money" ? same.text : name;
+    const read = readMoney(value);
+    const fits =
+      typeof read !== "string" && (!read.currency || is.currencies.includes(read.currency));
+    return fits ? { text: value } : { problem: `“${name}”: ${invalid(is, value)}` };
+  }
+  if (is.type === "date") {
+    const day = same?.type === "date" ? same.text : readDay(name, today, !!days.last);
+    if (!day) return { problem: `“${name}” is not a day.` };
+    if (isWithin(day, days)) return { text: day };
+    return {
+      problem: days.last
+        ? `${label} cannot be a day that lies ahead.`
+        : `Choose a day from ${days.first === addDays(today, 1) ? "tomorrow" : wholeDay(days.first!)} on.`,
+    };
+  }
   return { text };
 }
 

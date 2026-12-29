@@ -1,4 +1,4 @@
-import { daysSince, todayIn } from "@/lib/days";
+import { addDays, daysSince, todayIn, type Days } from "@/lib/days";
 import { createActs } from "./acts";
 import { createBoard, plainBoard, type Board } from "./board";
 import { calledBy, cellsOf, columnOf, textsOf } from "./columns";
@@ -187,6 +187,7 @@ export function createRecords(
   store.show(edits.needed);
   const acts = createActs({
     ...{ store, requests, edits, undos, wake: () => ask() },
+    columnOf: (at) => column(at)!,
     made: () => told.tell("made"),
     moved(ids, isThere) {
       lists.forEach((list) =>
@@ -228,6 +229,13 @@ export function createRecords(
 
   /** Ask at once what changed. */
   const wake = () => ask();
+  const kindOf = (kind: string) => kinds.find(({ name }) => name === kind);
+  /** The option that a record has in this field. */
+  function optionOf(record: RecordData, field: string) {
+    const is = fields.get(record.kind)?.find((one) => one.field === field);
+    const chosen = (record as Record<string, unknown>)[field];
+    return is?.type === "choice" ? is.options.find((one) => one.id === chosen) : undefined;
+  }
   function seenOf(id: string) {
     if (!seen.has(id)) seen.set(id, edits.seen(id));
     return seen.get(id);
@@ -286,6 +294,8 @@ export function createRecords(
       return calledBy(record) || "No name";
     },
     person: store.person,
+    /** What a record is worth in the currency of the workspace. */
+    worth: store.worth,
     /** Everybody whom an answer named, by their username. The same until somebody else is. */
     named: store.named,
     watchNamed: (changed: () => void) => told.watch("named", changed),
@@ -328,6 +338,32 @@ export function createRecords(
     /** Of which record a cell shows something, if it is not its own. */
     borrows: ({ kind, column }: Pick<At, "kind" | "column">) =>
       kinds.find(({ name }) => name === kind)?.borrows?.[column],
+    /** Why nobody can change this cell while its record is as it is, or nothing if they can. */
+    barred({ kind, id, column }: At) {
+      const only = kindOf(kind)?.only?.[column];
+      const record = only && seenOf(id);
+      if (!record) return undefined;
+      return only.means.includes(optionOf(record, only.field)?.means ?? null)
+        ? undefined
+        : only.why;
+    },
+    /** The cell in which somebody changes what this one shows: all values, where they are chosen together. */
+    changedIn: (at: At): At => ({ ...at, column: column(at)!.all ?? at.column }),
+    /** Whether a cell depends on how its record is. */
+    depends: ({ kind, column }: Pick<At, "kind" | "column">) => !!kindOf(kind)?.only?.[column],
+    /** The first and the last day that a cell can say, from the day that it is. */
+    daysOf({ kind, column }: Pick<At, "kind" | "column">, today: string): Days {
+      const { field = "", operators = [] } =
+        fields.get(kind)?.find((one) => one.field === column) ?? {};
+      if (kindOf(kind)?.ahead?.includes(field)) return { first: addDays(today, 1) };
+      // A list can be asked for the days that come, unless none of them ever does.
+      return operators.length && !operators.includes("in_next") ? { last: today } : {};
+    },
+    /** What to say to whoever emptied this cell, if another one says nothing either. */
+    together: ({ kind, column }: Pick<At, "kind" | "column">) => {
+      const { fields: of, says } = kindOf(kind)?.together ?? {};
+      return of?.includes(column.replace(/\W.*$/s, "")) ? says : undefined;
+    },
     /** A record with what this person did to it. The same object while it says the same. */
     seen: seenOf,
     /** What a cell says beside its value. `zone` is the one of the workspace. */
@@ -340,11 +376,7 @@ export function createRecords(
       return aside(name, record, {
         today: todayIn(zone),
         daysSince: (moment) => daysSince(moment, zone),
-        option(field) {
-          const is = of.find((one) => one.field === field);
-          const chosen = (record as Record<string, unknown>)[field];
-          return is?.type === "choice" ? is.options.find((one) => one.id === chosen) : undefined;
-        },
+        option: (field) => optionOf(record, field),
         worth: store.worth(id),
         currency: money?.type === "money" ? money.currencies[0] : undefined,
       });
@@ -380,7 +412,12 @@ export function createRecords(
     /** What this person did to whole records or took back, the last one last. */
     acts: acts.all,
     watchActs: (changed: () => void) => told.watch("acts", changed),
-    ...{ delete: acts.delete, deleteAll: acts.deleteAll, restore: acts.restore },
+    ...{
+      delete: acts.delete,
+      deleteAll: acts.deleteAll,
+      editAll: acts.editAll,
+      restore: acts.restore,
+    },
     ...{ erase: acts.erase, undo: acts.undo },
     /** The undo of a run that somebody can go on with. */
     undoing: (run: string) => undos.get(run),

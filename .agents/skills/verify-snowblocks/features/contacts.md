@@ -119,6 +119,7 @@ The people and companies a workspace knows. People change them in the table of t
 | Change a value of a record | The button **Change …**, such as **Change status** |
 | Read what happened | The list **Activity** |
 | See who works at a company | The tab **Contacts** of it, and then the list **Contacts** |
+| Change several | Tick the rows, then **Edit a field** or **Assign** below them. It is one change with one Undo |
 | Delete or bring back | **More** at the head of a record, the menu of a row or the selected rows, then **Delete**. **Restore** is in the line above the name and in **Trash** |
 | Erase for good | **Erase now** above the name, or in the window **Trash** |
 | Take back what you did last | **Undo** in the message, or ⌘Z or Ctrl+Z |

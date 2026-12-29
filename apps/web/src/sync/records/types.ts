@@ -61,6 +61,10 @@ export type Column = {
   needs?: string;
   /** What the link says there. */
   part?: FieldPart;
+  /** The cell with all of the values, where people choose them together. */
+  all?: string;
+  /** It is that cell. Its text has a line for each value. */
+  isAll?: boolean;
   /** It is about one of several values, and has nothing to show once there is another one. */
   isOne?: boolean;
   /** The fields that the cell shows. An edit conflicts only over these. */
@@ -91,6 +95,13 @@ export type AboutRecord = {
   worth: string | undefined;
   currency: string | undefined;
 };
+/** The option in this field has to mean one of these. An open stage means nothing. */
+export type Only = {
+  field: string;
+  means: (string | null)[];
+  /** What somebody hears who tries it all the same. */
+  why: string;
+};
 /** What the engine has to know of a kind of record. Each block describes its own. */
 export type Kind = {
   name: string;
@@ -98,6 +109,14 @@ export type Kind = {
   columns?: Record<string, Column>;
   /** What else a cell says, such as that a day has passed, by what the record says elsewhere. */
   aside?: (column: string, record: RecordData, about: AboutRecord) => Aside | undefined;
+  /** Cells that nobody changes unless the record is so, such as why a deal was lost. */
+  only?: Record<string, Only>;
+  /** Cells that nobody can empty, although a record can be without them until then. */
+  needed?: string[];
+  /** Days that have to lie ahead. Today is over too soon. */
+  ahead?: string[];
+  /** Fields of which one has to say something, and what it says to whoever empties the last one. */
+  together?: { fields: string[]; says: string };
   /** What a field is called where it stands alone, if its description says it at length. */
   labels?: Record<string, string>;
   /**
@@ -173,6 +192,11 @@ export type Requests = {
     id: string,
     edit: EditField[],
   ) => Promise<Saved | undefined>;
+  /** Change up to 500 records as one change, all or none. */
+  change: (
+    operation: string,
+    records: (Named & { edit: EditField[] })[],
+  ) => Promise<Partial<RecordPoint> | { problem: Problem } | undefined>;
   /**
    * Put up to 500 records in the trash as one change, or bring them back, all or none. `taken` are
    * the addresses that they lost there.

@@ -33,6 +33,32 @@ export function requestsOf(
   const seenHere = ({ shown }: { shown?: string[] | undefined }) =>
     shown && { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
   const from = (cursor?: string) => (cursor === undefined ? {} : { cursor });
+  /** Save what somebody did to records that are there, all or none. */
+  async function together(
+    operation_id: string,
+    records: Schemas["SaveRecords"]["records"],
+  ): ReturnType<Requests["move"]> {
+    try {
+      const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
+        ...options(15_000),
+        body: { workspace, operation_id, records },
+      });
+      if (answer.data) {
+        const { records, revision, mark } = answer.data;
+        const taken = records.flatMap((record) => record.taken ?? []);
+        return { taken, ...(revision && mark && { revision, mark }) };
+      }
+      const problem = knownRefusal(answer);
+      if (!problem) return undefined;
+      const first =
+        answer.error && "problems" in answer.error ? answer.error.problems[0] : undefined;
+      if (!first) refused();
+      return { problem: first?.reason ?? problem };
+    } catch {
+      // Nobody answered.
+      return undefined;
+    }
+  }
   /** What a board is asked for. */
   const asking = ({ sort, where, any, search }: Query) => ({
     ...(sort && { sort }),
@@ -130,31 +156,16 @@ export function requestsOf(
         return undefined;
       }
     },
-    async move(operation_id, all, to) {
-      try {
-        const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
-          ...options(15_000),
-          body: {
-            ...{ workspace, operation_id },
-            records: all.map(({ kind, id }) => ({ kind, id, trash: to === "trash" })),
-          },
-        });
-        if (answer.data) {
-          const { records, revision, mark } = answer.data;
-          const taken = records.flatMap((record) => record.taken ?? []);
-          return { taken, ...(revision && mark && { revision, mark }) };
-        }
-        const problem = knownRefusal(answer);
-        if (!problem) return undefined;
-        const first =
-          answer.error && "problems" in answer.error ? answer.error.problems[0] : undefined;
-        if (!first) refused();
-        return { problem: first?.reason ?? problem };
-      } catch {
-        // Nobody answered.
-        return undefined;
-      }
-    },
+    change: (operation, all) =>
+      together(
+        operation,
+        all.map(({ edit, ...record }) => ({ ...record, edit: edit.map(asSent) })),
+      ),
+    move: (operation, all, to) =>
+      together(
+        operation,
+        all.map(({ kind, id }) => ({ kind, id, trash: to === "trash" })),
+      ),
     async erase(operation_id, id) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/erase", {

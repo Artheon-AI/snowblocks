@@ -28,17 +28,22 @@ export function SelectTrigger({
   );
 }
 
-export function SelectContent({ children }: { children: ComponentProps<"div">["children"] }) {
+export function SelectContent({
+  children,
+  ...props
+}: Omit<ComponentProps<typeof BaseSelect.Popup>, "className">) {
   return (
     <BaseSelect.Portal>
       <BaseSelect.Positioner
         align="end"
         sideOffset={4}
         collisionPadding={8}
+        className="z-50"
         alignItemWithTrigger={false}
       >
         <BaseSelect.Popup
           data-slot="select-content"
+          {...props}
           className="surface-pop max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto rounded-xl p-1 outline-none data-open:pop-in"
         >
           <BaseSelect.List>{children}</BaseSelect.List>

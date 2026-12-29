@@ -99,7 +99,7 @@ function Inside({
   const worked = source ?? (made ? (workedOut[at.column] ?? "Filled in by Snowblocks") : undefined);
   const set = (cell: string, next: string, said: string) => {
     records.set({ ...at, column: cell }, next);
-    say(said, true);
+    say(said, { isChange: true });
     close();
   };
   return (

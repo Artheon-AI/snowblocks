@@ -7,6 +7,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
 import { kinds, recordKinds } from "@/features/native-blocks/crm/kinds";
+import { Messages } from "@/features/records/messages";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import {
   RecordsProvider,
@@ -88,7 +89,7 @@ function Held({
         {...{ closePeek: undefined, after: null }}
         {...{ arrange: () => {}, filter: () => {}, leave: () => {} }}
       />
-      <Ticked {...{ ticks, remove }} count={rows.count ?? 0} clear={ticks.clear} />
+      <Ticked {...{ kind, ticks, remove }} count={rows.count ?? 0} clear={ticks.clear} />
     </>
   );
 }
@@ -215,6 +216,7 @@ async function open({
         const none = { changes: 1, records: 1, left: 0, stayed: [], stayed_count: 0 };
         return Promise.resolve({ undo, ...none, ...point() });
       },
+      change: () => Promise.resolve(undefined),
       erase: () => Promise.resolve(undefined),
     },
     { restored: () => {}, unsaved: () => {} },
@@ -239,6 +241,7 @@ async function open({
         beside={(_, one, how) => void opened.push([one, how, "beside"])}
       >
         <Toast.Provider>
+          <Messages />
           <div className="flex h-96 w-200 flex-col">
             <Held
               kind="contact"
@@ -667,7 +670,7 @@ it("deletes no part of what is more than one change can hold", async () => {
   const p = await open({ rows: 501 });
   await userEvent.keyboard(held("a"));
   await expect.element(page.getByText("501 selected")).toBeVisible();
-  await expect.element(page.getByText("Up to 500 can be deleted at once")).toBeVisible();
+  await expect.element(page.getByText("Up to 500 can be changed at once")).toBeVisible();
   await page.getByRole("button", { name: "Delete" }).click({ force: true });
   expect(p.moves).toEqual([]);
   await userEvent.keyboard("{ArrowDown}");

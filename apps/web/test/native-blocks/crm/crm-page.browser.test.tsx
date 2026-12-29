@@ -81,6 +81,7 @@ async function open({
         board: nothing,
         column: nothing,
         undo: nothing,
+        change: nothing,
         erase: nothing,
       },
       ...{ similar: nothing, add: nothing },

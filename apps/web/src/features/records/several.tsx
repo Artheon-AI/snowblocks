@@ -107,7 +107,7 @@ export function Others({
           label={`Another ${what}`}
           {...(hints[is.type] && { hint: hints[is.type]! })}
           startsOpen
-          added={(text) => say(`${wordsOf(source, is, text)} is added`, true)}
+          added={(text) => say(`${wordsOf(source, is, text)} is added`, { isChange: true })}
           left={() => {
             setAdded(undefined);
             setAdding?.(false);
@@ -204,7 +204,7 @@ function One({
                 <MenuItem
                   onClick={() => {
                     records.set({ ...at, column: cellOf.chosen(main) }, cell.text);
-                    say(`${words} is the main ${what}`, true);
+                    say(`${words} is the main ${what}`, { isChange: true });
                     setTimeout(back);
                   }}
                 >
@@ -219,7 +219,7 @@ function One({
                   onClick={() => {
                     if (isSettled) {
                       records.set(at, "");
-                      say(`${words} is removed`, true);
+                      say(`${words} is removed`, { isChange: true });
                     } else records.useSaved(at);
                     setTimeout(back);
                   }}

@@ -145,6 +145,7 @@ async function open({
       similar: () => Promise.resolve({ similar: [], links_to: null }),
       add: () => Promise.resolve(undefined),
       ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
+      change: () => Promise.resolve(undefined),
       erase: () => Promise.resolve(undefined),
     },
     { restored: () => {}, unsaved: () => {} },
@@ -232,7 +233,7 @@ it("changes a value of each type where it stands", async () => {
     ["linkedin", "linkedin.com/in/ada"],
   ]);
   await change("started").click();
-  await userEvent.fill(page.getByLabelText("started", { exact: true }), "2040-03-01");
+  await userEvent.fill(page.getByRole("textbox", { name: "started" }), "1 Mar 2040");
   await userEvent.keyboard("{Enter}");
   expect(last(p)).toEqual([["started", "2040-03-01"]]);
   await expect.poll(() => text(line("started"))).toContain("1 Mar 2040");

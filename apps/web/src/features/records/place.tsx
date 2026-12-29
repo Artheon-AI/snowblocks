@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
-import { useCell } from "@/sync/records/use-records";
+import { useCell, useOf } from "@/sync/records/use-records";
 import { Editor } from "./editor";
 import { isLeft, type Leaving } from "./leaving";
 import { Mark } from "./mark";
@@ -60,7 +60,8 @@ export function Place({
   useEffect(() => {
     if (returns) button.current?.focus({ preventScroll: true });
   }, [returns]);
-  const isOpen = canEdit && !column.made;
+  const isBarred = useOf(records, id, () => !!records.barred(at));
+  const isOpen = canEdit && !column.made && !isBarred;
   const isLine = look === "line";
   // Somebody deleted it, or they lost the role. What they typed waits for them.
   const isShut = isEdited && !isOpen;

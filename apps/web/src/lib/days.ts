@@ -1,5 +1,8 @@
 /** A day as "2026-12-28", whatever the time zone is. */
 export type Day = string;
+/** The days from which somebody can choose, both ends among them. */
+export type Days = { first?: Day; last?: Day };
+export const isWithin = (day: Day, { first = "", last = "~" }: Days) => day >= first && day <= last;
 
 const LONG = 86_400_000;
 const months = [

@@ -12,6 +12,7 @@ import {
 import { flushSync } from "react-dom";
 
 import { isLeft, type Leaving } from "@/features/records/leaving";
+import { emptyIn } from "@/features/records/picker";
 import { useSource } from "@/features/records/source";
 import { isChosen, wayOf } from "@/features/records/way";
 import type { Spot } from "@/features/records/way-back";
@@ -172,13 +173,14 @@ export function RecordTable({
     if (isBeside) return beside(kind, id, { from: query, isToggle: true });
     open(kind, id, { from: query, separate });
   }
+  const isDayAt = (cell: At) => records.column(cell)!.is.type === "date";
   /** A list that they opened before its record is there. */
   const isOpening = !!at && !!selected?.isEdited && wayOf(records, at, canEdit) === "unread";
   /** Open the cell, unless nobody can ever change it. */
   function edit(typed?: string) {
     const way = at && wayOf(records, at, canEdit);
     if (!at || way === "fixed") return;
-    if (isChosen(records.column(at)!.is)) {
+    if (isChosen(records.column(at)!.is) || isDayAt(at)) {
       // A list opens once its record is there, with every letter until then.
       const before = isOpening ? selected?.typed : undefined;
       return cursor.edit(`${before ?? ""}${typed ?? ""}`);
@@ -220,21 +222,19 @@ export function RecordTable({
     if (isStep(what)) return cursor.select(what);
     // They want something else than a row that is on its way.
     cursor.select(selected);
-    // In a day the browser puts the letters where they belong, and it needs all of them.
-    const isDay = at && records.column(at)!.is.type === "date";
     switch (what.do) {
       case "enter":
         return at && at.column === "name" ? openOne(at.id) : edit();
       case "edit":
         return edit();
       case "write":
-        return isDay ? flushSync(() => edit()) : edit(what.text);
+        return edit(what.text);
       case "begin":
-        return flushSync(() => edit(isDay ? undefined : ""));
+        return flushSync(() => edit(""));
       case "clear":
         if (!at) return;
         if (wayOf(records, at, canEdit) !== "free") return edit();
-        if (!records.column(at)!.needed && records.cell(at).text) records.set(at, "");
+        if (!records.column(at)!.needed) emptyIn(records, at);
         return;
       case "tick":
         return at && ticks?.toggle(at.id, what.isStretch);
@@ -283,8 +283,7 @@ export function RecordTable({
     // After the last cell the keyboard leaves the table.
     else if (!what || act(what) === false) return;
     say("");
-    const isTyped = what?.do === "begin" || (what?.do === "write" && isDayAt(at));
-    if (!isTyped) event.preventDefault();
+    if (what?.do !== "begin") event.preventDefault();
   }
   // The arrows, J and K begin in the table while nothing else has the keyboard.
   const onPageKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
@@ -302,9 +301,7 @@ export function RecordTable({
     window.addEventListener("keydown", hear);
     return () => window.removeEventListener("keydown", hear);
   }, []);
-  const isDayAt = (cell: At | undefined) => !!cell && records.column(cell)!.is.type === "date";
-
-  useClipboard(box, isMoving ? undefined : at, edit, say);
+  useClipboard(box, isMoving ? undefined : at, edit);
 
   /** The keyboard goes on in the table after a press on a box. */
   const keepKeyboard = {

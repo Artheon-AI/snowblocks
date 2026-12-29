@@ -184,7 +184,7 @@ export function TablePage({
       )}
       {canEdit && !!count && (
         <Ticked
-          {...{ ticks, count, remove }}
+          {...{ kind, ticks, count, remove }}
           clear={() => {
             ticks.clear();
             toTable();

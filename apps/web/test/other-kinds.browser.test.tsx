@@ -74,7 +74,7 @@ async function open(own: object) {
         add: nothing,
         move: nothing,
       },
-      ...{ undo: nothing, erase: nothing },
+      ...{ undo: nothing, change: nothing, erase: nothing },
       list: ({ kind }) => {
         const all = others.filter((one) => one.kind === kind);
         return Promise.resolve({ ...point, count: all.length, records: all, next: null });
@@ -109,7 +109,10 @@ async function open(own: object) {
     <QueryClientProvider client={new QueryClient()}>
       <RecordsProvider
         {...{ people, records, canEdit: true, open: () => {}, beside: () => {} }}
-        kinds={{ ...recordKinds, deal: { icon: Handshake, shape: "rounded-md", isSign: true } }}
+        kinds={{
+          ...recordKinds,
+          deal: { many: "Deals", icon: Handshake, shape: "rounded-md", isSign: true },
+        }}
       >
         <Toast.Provider>
           <div data-testid="marks">

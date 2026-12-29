@@ -1,0 +1,328 @@
+//! The board of deals in one answer: each stage with its number, its sums and its first cards. What
+//! has ended has two columns of its own, which show the last three months.
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::order::BOARD;
+use crate::platform::{Database, Failure, WorkspaceContext};
+use crate::records::{
+    Cards, Choice, Condition, Each, Kinds, Operator, ReadBoard, Record, Share, Somebody, Sort, Sums,
+};
+
+/// The first cards of a column fill a tall screen.
+const FIRST: usize = 25;
+/// The days of the last three months, today and so many before.
+const RECENT: i32 = 91;
+/// The most fields that a list is sorted by, less the day on which a deal closed.
+const MOST_SORTS: usize = 9;
+const LOST_BECAUSE: &str = "lost_because";
+
+/// What a person looks at on the board. It is said as for a list of deals.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReadPipeline {
+    pub(super) workspace: WorkspaceContext,
+    #[serde(default)]
+    #[schema(max_length = 200)]
+    search: Option<String>,
+    /// Without it an open stage has the order by hand, with new ones on top. Won and Lost always
+    /// begin with what closed last.
+    #[serde(default)]
+    #[schema(max_items = 10)]
+    sort: Vec<Sort>,
+    /// Won and Lost keep their columns also where a condition says which stages somebody does not
+    /// want to see.
+    #[serde(default, rename = "where")]
+    #[schema(max_items = 20)]
+    conditions: Vec<Condition>,
+}
+
+/// One stage of the same board, and from where.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ListPipelineStage {
+    pub(super) workspace: WorkspaceContext,
+    /// The ID of the stage.
+    stage: String,
+    /// What `next` was in the answer before. None for the beginning.
+    #[serde(default)]
+    cursor: Option<String>,
+    #[serde(default)]
+    #[schema(max_length = 200)]
+    search: Option<String>,
+    #[serde(default)]
+    #[schema(max_items = 10)]
+    sort: Vec<Sort>,
+    #[serde(default, rename = "where")]
+    #[schema(max_items = 20)]
+    conditions: Vec<Condition>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Pipeline {
+    /// All of it is as it was at this revision.
+    revision: i64,
+    /// Names this revision in this history.
+    mark: String,
+    /// In their order. One that the team removed is there only while deals are in it.
+    stages: Vec<Stage>,
+    /// Why the deals were lost that are in the column of Lost.
+    lost_because: Vec<Reason>,
+    /// The first cards of all stages.
+    records: Vec<Record>,
+    /// The records that those link to.
+    linked: Vec<Record>,
+    /// Everybody whom the fields of the records name.
+    people: Vec<Somebody>,
+    /// What each of these records is worth in the currency of the workspace, by its ID. One is left
+    /// out if it has no value, or if nobody knows the rate for its currency.
+    worth: Each,
+    /// The kinds whose records decide what is on the board and in which order.
+    depends_on: Vec<&'static str>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = PipelineStage)]
+struct Stage {
+    /// The ID of its option.
+    #[schema(value_type = String)]
+    stage: Uuid,
+    /// How many deals fit, also those of which only the number is here. Of Won and Lost it is those
+    /// that closed in the last three months.
+    count: i64,
+    sums: Sums,
+    /// Only of Won and Lost.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ended: Option<Ended>,
+    /// The first cards, in their order.
+    #[schema(value_type = Vec<String>)]
+    ids: Vec<Uuid>,
+    /// Where `listPipelineStage` goes on. None after the last one.
+    next: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = PipelineEnded)]
+struct Ended {
+    /// Those that closed this month.
+    month: Month,
+    /// How many there are altogether, whenever they closed.
+    ever: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = PipelineMonth)]
+struct Month {
+    count: i64,
+    sums: Sums,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = PipelineReason)]
+struct Reason {
+    /// The ID of its option. None for those of which nobody said why, such as some of an import.
+    #[schema(value_type = Option<String>)]
+    reason: Option<Uuid>,
+    count: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct PipelineIds {
+    revision: i64,
+    mark: String,
+    /// Up to 10,000, in the order of the board.
+    #[schema(value_type = Vec<String>)]
+    ids: Vec<Uuid>,
+    /// Where to go on. None after the last one.
+    next: Option<String>,
+    /// As in the answer with the whole board.
+    depends_on: Vec<&'static str>,
+}
+
+/// One part of the board: which deals are in it, and their order.
+struct Of {
+    conditions: Vec<Condition>,
+    sort: Vec<Sort>,
+    also: Vec<Condition>,
+}
+
+impl Of {
+    fn cards<'a>(&'a self, search: Option<&'a str>) -> Cards<'a> {
+        Cards {
+            search,
+            sort: &self.sort,
+            conditions: &self.conditions,
+            also: &self.also,
+        }
+    }
+}
+
+fn ids<'a>(all: impl IntoIterator<Item = &'a Choice>) -> Vec<Uuid> {
+    all.into_iter().map(|one| one.id).collect()
+}
+
+fn is(field: &str, ids: &[Uuid]) -> Condition {
+    let ids: Vec<_> = ids.iter().map(Uuid::to_string).collect();
+    Condition::new(field, Operator::Is, ids)
+}
+
+/// Those that are open in these stages.
+fn open(conditions: &[Condition], sort: &[Sort], stages: &[Uuid]) -> Of {
+    Of {
+        conditions: conditions.to_vec(),
+        sort: sort.to_vec(),
+        also: vec![is(BOARD.field, stages)],
+    }
+}
+
+/// Those that ended in one of these ways, and `when`. A view of what is still open leaves out Won and
+/// Lost, and these two columns are there to show them. So that condition does not count here.
+fn ended(conditions: &[Condition], sort: &[Sort], stages: &[Uuid], when: Option<Condition>) -> Of {
+    let conditions = conditions.iter();
+    let conditions = conditions.filter(|one| !one.leaves_out(BOARD.field));
+    let mut by = vec![Sort::new("closed", true)];
+    if sort.is_empty() {
+        by.push(Sort::new("name", false));
+    }
+    by.extend(sort.iter().take(MOST_SORTS).cloned());
+    Of {
+        conditions: conditions.cloned().collect(),
+        sort: by,
+        also: [is(BOARD.field, stages)].into_iter().chain(when).collect(),
+    }
+}
+
+fn recent() -> Option<Condition> {
+    Some(Condition::new("closed", Operator::InLast, RECENT))
+}
+
+pub(super) async fn read(
+    db: &Database,
+    kinds: Kinds,
+    input: &ReadPipeline,
+    token: &str,
+) -> Result<Pipeline, Failure> {
+    let mut board = ReadBoard::open(db, kinds, "deal", &input.workspace, token).await?;
+    let (search, sort) = (input.search.as_deref(), &input.sort[..]);
+    let conditions = &input.conditions[..];
+    let stages = board.options(BOARD.field);
+    let (over, going): (Vec<_>, Vec<_>) = stages.iter().partition(|one| one.means.is_some());
+    let (over, going) = (ids(over), ids(going));
+
+    let of = open(conditions, sort, &going);
+    let mut parts = board
+        .parts(of.cards(search), BOARD.field, going.clone())
+        .await?;
+    let mut heads = board.heads(of.cards(search), FIRST).await?;
+    let of = ended(conditions, sort, &over, recent());
+    parts.extend(
+        board
+            .parts(of.cards(search), BOARD.field, over.clone())
+            .await?,
+    );
+    heads.extend(board.heads(of.cards(search), FIRST).await?);
+    let month = Condition::new("closed", Operator::During, "this month");
+    let of = ended(conditions, sort, &over, Some(month));
+    let mut months = board
+        .parts(of.cards(search), BOARD.field, over.clone())
+        .await?;
+    let of = ended(conditions, sort, &over, None);
+    let ever = board.parts(of.cards(search), BOARD.field, over).await?;
+    let lost = stages
+        .iter()
+        .find(|one| one.means.as_deref() == Some("lost"));
+    let lost = lost.ok_or(Failure::Unavailable)?.id;
+    let reasons = board.options(LOST_BECAUSE);
+    let of = ended(conditions, sort, &[lost], recent());
+    let why = board
+        .parts(of.cards(search), LOST_BECAUSE, ids(&reasons))
+        .await?;
+    let lost = parts.get(&lost).map_or(0, |part| part.count);
+
+    let mut cards = Vec::new();
+    let mut shown = Vec::new();
+    for stage in &stages {
+        let Share { count, sums, .. } = parts.remove(&stage.id).ok_or(Failure::Unavailable)?;
+        if stage.removed && count == 0 {
+            continue;
+        }
+        let ended = months.remove(&stage.id).map(|month| Ended {
+            month: Month {
+                count: month.count,
+                sums: month.sums,
+            },
+            ever: ever.get(&stage.id).map_or(0, |part| part.count),
+        });
+        let (first, next) = heads
+            .remove(&stage.id)
+            .map_or_default(|head| (head.cards, head.next));
+        shown.push(Stage {
+            stage: stage.id,
+            count,
+            sums,
+            ended,
+            ids: first.iter().map(|card| card.id).collect(),
+            next,
+        });
+        cards.extend(first);
+    }
+    let told = board.told(cards).await?;
+    let (revision, mark) = board.moment();
+    Ok(Pipeline {
+        revision,
+        mark,
+        stages: shown,
+        lost_because: said(&reasons, &why, lost),
+        records: told.records,
+        linked: told.linked,
+        people: told.people,
+        worth: told.worth,
+        depends_on: board.depends_on(),
+    })
+}
+
+/// The reasons with their numbers. One that the team removed is there only if it still counts.
+fn said(reasons: &[Choice], why: &HashMap<Uuid, Share>, lost: i64) -> Vec<Reason> {
+    let count = |one: &Choice| why.get(&one.id).map_or(0, |part| part.count);
+    let without = lost - reasons.iter().map(count).sum::<i64>();
+    let all = reasons
+        .iter()
+        .map(|one| (one.removed, Some(one.id), count(one)));
+    let all = all.chain([(true, None, without)]);
+    all.filter(|(extra, _, count)| !extra || *count > 0)
+        .map(|(_, reason, count)| Reason { reason, count })
+        .collect()
+}
+
+pub(super) async fn stage(
+    db: &Database,
+    kinds: Kinds,
+    input: &ListPipelineStage,
+    token: &str,
+) -> Result<PipelineIds, Failure> {
+    let mut board = ReadBoard::open(db, kinds, "deal", &input.workspace, token).await?;
+    let stages = board.options(BOARD.field);
+    let mut all = stages.iter();
+    let stage = all.find(|one| one.id.to_string() == input.stage);
+    let stage = stage.ok_or(Failure::InvalidRequest)?;
+    let (conditions, sort) = (&input.conditions[..], &input.sort[..]);
+    let of = if stage.means.is_some() {
+        ended(conditions, sort, &[stage.id], recent())
+    } else {
+        open(conditions, sort, &[stage.id])
+    };
+    let rest = board
+        .rest(of.cards(input.search.as_deref()), input.cursor.as_deref())
+        .await?;
+    let (revision, mark) = board.moment();
+    Ok(PipelineIds {
+        revision,
+        mark,
+        ids: rest.ids,
+        next: rest.next,
+        depends_on: board.depends_on(),
+    })
+}

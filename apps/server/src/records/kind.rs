@@ -4,9 +4,10 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::pin::Pin;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sqlx::PgConnection;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::field::{Choice, Description, Says, Type, find as described, id_in};
@@ -250,6 +251,55 @@ impl<'a> Around<'a> {
     }
 }
 
+/// A kind whose records stand on a board has a column for each option of one field.
+pub(crate) struct Board {
+    /// The field with those options.
+    pub(crate) field: &'static str,
+    /// What a column is sorted by unless somebody asks for something else. Those that say nothing
+    /// come last. In each piece `r` is the record and `$1` the workspace.
+    pub(crate) order: &'static [Description],
+    /// Which of them is the place that somebody gave a record by hand: a number from 1, and 0
+    /// without one.
+    pub(crate) by_hand: &'static str,
+}
+
+/// Where a card goes in its column. If the other one is not there any more, it goes on top.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = CardPlace)]
+pub enum Place {
+    /// Directly below the record with this ID.
+    #[schema(value_type = String)]
+    Below(Uuid),
+    /// Directly above it.
+    #[schema(value_type = String)]
+    Above(Uuid),
+}
+
+/// What a save says about the order on a board.
+pub(crate) struct Arranging<'a> {
+    /// Those of the kind that the save changed, as in `Change`.
+    pub(super) records: Vec<(&'a Loaded, &'a [Replaced])>,
+    /// Those that get a place, in the order of the request.
+    pub(crate) places: Vec<(&'a Loaded, Place)>,
+}
+
+impl<'a> Arranging<'a> {
+    /// As in `Change`.
+    pub(crate) fn says(&self, field: &'a Field) -> impl Iterator<Item = (Uuid, &'a Value)> {
+        says(&self.records, field)
+    }
+}
+
+/// A record that has another place in its column now.
+#[derive(Debug)]
+pub(crate) struct Arranged {
+    pub(crate) id: Uuid,
+    pub(crate) column: Uuid,
+    /// Where it stood. None if it was not in this column, or alone there.
+    pub(crate) stood: Option<Place>,
+}
+
 /// A change that the history has, as a kind follows it.
 pub(crate) struct Change<'a> {
     pub(crate) revision: i64,
@@ -259,13 +309,20 @@ pub(crate) struct Change<'a> {
     pub(super) records: Vec<(&'a Loaded, &'a [Replaced])>,
 }
 
+fn says<'a>(
+    records: &[(&'a Loaded, &'a [Replaced])],
+    field: &'a Field,
+) -> impl Iterator<Item = (Uuid, &'a Value)> {
+    let all = records.iter().filter(|(record, replaced)| {
+        record.version == 1 || replaced.iter().any(|one| one.field == field.name)
+    });
+    all.filter_map(|(record, _)| Some((record.id, record.fields.get(field)?)))
+}
+
 impl<'a> Change<'a> {
     /// The new records and those of which this field says something else since, with what it says.
     pub(crate) fn says(&self, field: &'a Field) -> impl Iterator<Item = (Uuid, &'a Value)> {
-        let all = self.records.iter().filter(|(record, replaced)| {
-            record.version == 1 || replaced.iter().any(|one| one.field == field.name)
-        });
-        all.filter_map(|(record, _)| Some((record.id, record.fields.get(field)?)))
+        says(&self.records, field)
     }
 
     /// Those that were there before, with what this field said and says.
@@ -396,6 +453,24 @@ pub(crate) trait Kind: Sync {
         workspace: Uuid,
         records: &'a [&'a Loaded],
     ) -> Pending<'a, ()>;
+
+    /// How its records stand on a board. None for a kind without one.
+    fn board(&self) -> Option<Board> {
+        None
+    }
+
+    /// Put records in order on the board, and forget the place of those that somebody moved into a
+    /// column without giving one. It holds the orders of the columns, by the ID of the column, and
+    /// gives those that have another place now. The records are written by then. An undo does not
+    /// ask: what it brings back stands where it stood.
+    fn arrange<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _arranging: &'a Arranging<'a>,
+    ) -> Pending<'a, Vec<Arranged>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
 
     /// Write what this kind remembers of a change beside its records, such as since when one says
     /// something. The history has the change by now, and every other save of the workspace waits,

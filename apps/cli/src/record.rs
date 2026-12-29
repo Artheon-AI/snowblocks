@@ -119,7 +119,7 @@ const RECORD: &str = "record";
 const VERSION: &str = "version";
 
 /// The kind can stand behind a condition, so an option takes only one.
-fn one_condition_each(options: Vec<Arg>) -> Vec<Arg> {
+pub(crate) fn one_condition_each(options: Vec<Arg>) -> Vec<Arg> {
     let options = options.into_iter().map(|option| match option.get_id() {
         conditions if conditions == "where" => option.num_args(1),
         _ => option,
@@ -152,7 +152,7 @@ fn one_or_many(options: Vec<Arg>) -> Vec<Arg> {
 }
 
 /// Some records have only an address.
-fn name(record: &Value) -> &str {
+pub(crate) fn name(record: &Value) -> &str {
     match shared::called(record) {
         "" => "Without a name",
         name => name,
@@ -223,12 +223,12 @@ fn priced(value: &Value) -> String {
 }
 
 /// All of a value in money.
-fn total(value: &Value) -> String {
+pub(crate) fn total(value: &Value) -> String {
     amount(&value["total"], &value["currency"])
 }
 
 /// An exact amount of an answer, as a person reads it.
-fn amount(exact: &Value, currency: &Value) -> String {
+pub(crate) fn amount(exact: &Value, currency: &Value) -> String {
     Amount::exact(text(exact)).map_or_default(|amount| amount.said(text(currency)))
 }
 
@@ -236,7 +236,11 @@ fn amount(exact: &Value, currency: &Value) -> String {
 fn worth(answer: &Value) -> Option<String> {
     let sums = Some(&answer["sums"]).filter(|sums| sums.is_object())?;
     let count = answer["count"].as_i64().filter(|count| *count > 0)?;
-    let kind = text(&answer["kind"]);
+    Some(worth_of(count, text(&answer["kind"]), sums))
+}
+
+/// Such as `3 deals, 1,200 EUR, 300 EUR expected`.
+pub(crate) fn worth_of(count: i64, kind: &str, sums: &Value) -> String {
     let what = if count == 1 {
         kind.to_owned()
     } else {
@@ -248,10 +252,10 @@ fn worth(answer: &Value) -> Option<String> {
         of("total"),
         of("expected")
     );
-    Some(match sums["without_rate"].as_i64() {
+    match sums["without_rate"].as_i64() {
         Some(1..) => format!("{said}, {} without a rate", sums["without_rate"]),
         _ => said,
-    })
+    }
 }
 
 fn labelled<'a>(answer: &'a Value, field: &str) -> Option<&'a Value> {
@@ -287,7 +291,7 @@ fn records(answer: &Value) -> &[Value] {
 }
 
 /// What somebody asked a list for, as they have to write it again to go on.
-fn asked(answer: &Value) -> String {
+pub(crate) fn asked(answer: &Value) -> String {
     let conditions = answer["conditions"].as_array().into_iter().flatten();
     let conditions = conditions.map(|one| ("where", one));
     let all = [("search", &answer["search"]), ("sort", &answer["sort"])];
@@ -471,7 +475,7 @@ fn added(answer: &Value, here: &Here) -> Text {
 }
 
 /// Whoever changed because of this, such as a company that became a customer.
-fn also_changed(done: Text, answer: &Value) -> Text {
+pub(crate) fn also_changed(done: Text, answer: &Value) -> Text {
     let also = answer["also"].as_array().into_iter().flatten();
     also.fold(done, |done, one| match changes(answer, &one["replaced"]) {
         rows if rows.is_empty() => done,

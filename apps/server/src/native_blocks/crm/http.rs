@@ -1,20 +1,25 @@
 //! The settings of the CRM over HTTP. Its records have the routes in `src/records`.
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::response::IntoResponse;
 use axum::{Extension, Json};
 use http::{HeaderMap, StatusCode, header};
-use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
 
+use super::pipeline::{self, ListPipelineStage, Pipeline, PipelineIds, ReadPipeline};
 use super::rates::ask_if_due;
 use super::settings::{self, ChangeCrmSettings, CrmSettings};
 use crate::bank::Bank;
 use crate::platform::{Database, Failure, WorkspaceContext, request, session_token};
+use crate::records::Kinds;
 
 pub(crate) fn routes() -> OpenApiRouter<Database> {
     OpenApiRouter::new()
         .routes(routes!(get_crm_settings))
         .routes(routes!(change_crm_settings))
+        // A place in a column has what the board is sorted by.
+        .routes(routes!(read_pipeline).layer(DefaultBodyLimit::max(64 * 1024)))
+        .routes(routes!(list_pipeline_stage).layer(DefaultBodyLimit::max(64 * 1024)))
 }
 
 /// Shows the settings of the CRM to every member of the workspace.
@@ -84,6 +89,77 @@ async fn change_crm_settings(
         // It may be the first second currency. Whoever added it does not wait for the bank.
         tokio::spawn(async move { ask_if_due(&database, &bank).await });
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Shows the board of deals to every member of the workspace: for each stage how many deals there are,
+/// what they are worth, and the first cards.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/crm/pipeline",
+    params(("workspace_id" = String, Path)),
+    operation_id = "readPipeline",
+    tag = "crm",
+    request_body = ReadPipeline,
+    responses(
+        (status = 200, body = Pipeline),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn read_pipeline(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, mut input) = request::<ReadPipeline>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        input.workspace = input.workspace.at(&workspace_id)?;
+        pipeline::read(&database, kinds, &input, token)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Lists the IDs of the deals in one stage, in the order of the board.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/crm/pipeline/stage",
+    params(("workspace_id" = String, Path)),
+    operation_id = "listPipelineStage",
+    tag = "crm",
+    request_body = ListPipelineStage,
+    responses(
+        (status = 200, body = PipelineIds),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn list_pipeline_stage(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, mut input) = request::<ListPipelineStage>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        input.workspace = input.workspace.at(&workspace_id)?;
+        pipeline::stage(&database, kinds, &input, token)
+            .await
+            .map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)

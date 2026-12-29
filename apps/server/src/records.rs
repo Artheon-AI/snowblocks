@@ -4,6 +4,7 @@
 //! has to bring. `just check-rust` sees to it. `docs/adr/0018-how-records-are-saved.md` and
 //! `docs/adr/0019-lists-of-any-size.md` say why it works this way.
 mod answer;
+mod board;
 mod cursor;
 mod domains;
 mod field;
@@ -19,20 +20,23 @@ mod shape;
 mod similar;
 
 pub(crate) use self::{
+    answer::{Record, Somebody},
+    board::{Cards, ReadBoard, column},
     domains::name as name_of_domain,
     field::{
-        All, Description, Elsewhere, LONGEST_NAME, LONGEST_TEXT, Link, Part, Says, Start, Type,
-        is_day,
+        All, Choice, Description, Elsewhere, LONGEST_NAME, LONGEST_TEXT, Link, Part, Says, Start,
+        Type, is_day,
     },
     http::{person_routes, routes},
     kind::{
-        Around, Beside, Change, Field, Fields, Follows, Kind, Kinds, Loaded, Pending, Row, Table,
-        Undoing, Wish, named, names, said,
+        Around, Arranged, Arranging, Beside, Board, Change, Field, Fields, Follows, Kind, Kinds,
+        Loaded, Pending, Row, Table, Undoing, Wish, named, names, said,
     },
     news::{Known, News, subject},
-    query::Worth,
+    query::{Condition, Each, Operator, Share, Sort, Sums, Worth},
 };
 
+pub use self::kind::Place;
 pub(crate) use self::save::tidy;
 pub use self::save::{EditField, SaveRecord, SaveRecords};
 /// For the tests, which write as people do.

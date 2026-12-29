@@ -20,6 +20,15 @@ pub(crate) struct Sort {
     pub(super) descending: bool,
 }
 
+impl Sort {
+    pub(crate) fn new(field: &str, descending: bool) -> Self {
+        Self {
+            field: field.to_owned(),
+            descending,
+        }
+    }
+}
+
 /// One field that a list sorts by.
 pub(super) struct By<'a> {
     pub(super) field: &'a Description,
@@ -176,18 +185,28 @@ impl Query<'_> {
         let limit = usize::try_from(limit).unwrap_or_default();
         let more = rows.len() > limit;
         rows.truncate(limit);
-        let next = rows
-            .last()
-            .filter(|_| more)
-            .map(last)
-            .map(|(id, keys)| Cursor {
-                values: [self.name().into()]
-                    .into_iter()
-                    .chain(keys.into_iter().map(Value::from))
-                    .collect(),
-                id,
-            });
+        let last = rows.last().filter(|_| more).map(last);
+        let next = last.map(|(id, keys)| self.behind(id, keys));
         Listed { rows, next }
+    }
+
+    /// The place behind this row.
+    pub(in crate::records) fn behind(&self, id: Uuid, keys: Vec<Option<String>>) -> Cursor {
+        let name = [self.name().into()].into_iter();
+        Cursor {
+            values: name.chain(keys.into_iter().map(Value::from)).collect(),
+            id,
+        }
+    }
+
+    /// Whether a row of this list can have these keys.
+    pub(in crate::records) fn is_whole(&self, keys: &[Option<String>]) -> bool {
+        keys.len() == self.order.len()
+    }
+
+    /// Which of the keys is this field.
+    pub(in crate::records) fn key_of(&self, field: &str) -> Option<usize> {
+        self.order.iter().position(|by| by.field.key == field)
     }
 }
 

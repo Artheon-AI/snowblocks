@@ -17,15 +17,15 @@ use self::endings::{
     CLOSED_ON, LOST_BECAUSE, LOST_IN_STAGE, LOST_NOTE, PAUSED_UNTIL, RUNS_UNTIL, TRY_AGAIN_ON,
 };
 use self::people::{AT_COMPANY, COMPANY, CONTACTS, ROLE, WITH};
-use super::{ADDED_BY, ADDED_WITH, CREATED, OWNER, SOURCE, place, rates};
+use super::{ADDED_BY, ADDED_WITH, CREATED, OWNER, SOURCE, order, place, rates};
 use crate::platform::Failure;
 use crate::records::{
-    Around, Beside, Change, Description, Elsewhere, Field, Fields, Follows, Kind, Link, Loaded,
-    Pending, Row, Start, Table, Type, Wish, Worth, said,
+    Around, Arranged, Arranging, Beside, Board, Change, Description, Elsewhere, Field, Fields,
+    Follows, Kind, Link, Loaded, Pending, Row, Start, Table, Type, Wish, Worth, said,
 };
 
 const NAME: Field = Field::once("name");
-const STAGE: Field = Field::once("stage");
+pub(super) const STAGE: Field = Field::once("stage");
 const CLOSED: Field = Field::once("closed");
 const LONGEST: usize = 400;
 /// The most contacts of one deal.
@@ -302,6 +302,19 @@ impl Kind for Deals {
         })
     }
 
+    fn board(&self) -> Option<Board> {
+        Some(order::BOARD)
+    }
+
+    fn arrange<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        arranging: &'a Arranging<'a>,
+    ) -> Pending<'a, Vec<Arranged>> {
+        Box::pin(order::arrange(db, workspace, arranging))
+    }
+
     fn follow<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -330,12 +343,9 @@ impl Kind for Deals {
         ids: &'a [Uuid],
     ) -> Pending<'a, ()> {
         Box::pin(async move {
+            order::forget(db, workspace, ids).await?;
             sqlx::query!(
-                "WITH orders AS (UPDATE deal_orders o SET deals = ARRAY(SELECT l.deal
-                        FROM unnest(o.deals) WITH ORDINALITY l (deal, at)
-                        WHERE l.deal <> ALL($2) ORDER BY l.at)
-                    WHERE o.workspace_id = $1 AND o.deals && $2)
-                DELETE FROM deals WHERE workspace_id = $1 AND id = ANY($2)",
+                "DELETE FROM deals WHERE workspace_id = $1 AND id = ANY($2)",
                 workspace,
                 ids,
             )

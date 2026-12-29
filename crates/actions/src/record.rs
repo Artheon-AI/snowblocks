@@ -3,10 +3,10 @@
 //!
 //! The API saves a field only if it still says what someone saw. So a change reads the record
 //! first, and `version` lets it be decided from what was read before.
-mod changes;
+pub(crate) mod changes;
 mod condition;
-mod find;
-mod names;
+pub(crate) mod find;
+pub(crate) mod names;
 mod page;
 mod save;
 mod trash;
@@ -311,7 +311,11 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
 
 /// Which records somebody asked for, as the API takes it. Nothing is sent if a part of it cannot be
 /// read, so that nobody takes a longer list for the answer.
-async fn asked(work: &mut Work<'_>, names: &mut Names<'_>, kind: &str) -> Result<Value, Outcome> {
+pub(crate) async fn asked(
+    work: &mut Work<'_>,
+    names: &mut Names<'_>,
+    kind: &str,
+) -> Result<Value, Outcome> {
     let search = work.text("search");
     let conditions = work.texts("where");
     let too_many = |what: &str, most: usize| {
@@ -382,7 +386,7 @@ async fn compared(
 async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let given = work.text("record").unwrap_or_default();
-    let (id, kind) = find::found(work, &place, given).await?;
+    let (id, kind) = find::found(work, &place, KINDS, given).await?;
     let found = read(work, &place, &[&id.into()], None).await?;
     let record = all(&found["records"]).first();
     let record = record.filter(|one| kind.is_none_or(|kind| one["kind"] == *kind));
@@ -418,7 +422,7 @@ fn nowhere(work: &Work<'_>) -> Problem {
 async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let id = match work.text("record") {
-        Some(given) => find::found(work, &place, given).await?.0.into(),
+        Some(given) => find::found(work, &place, KINDS, given).await?.0.into(),
         None => Value::Null,
     };
     let input = json!({

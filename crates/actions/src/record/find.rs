@@ -2,7 +2,7 @@
 use serde_json::{Value, json};
 
 use super::names::{all, called, split};
-use super::{KINDS, nowhere, page, read};
+use super::{nowhere, page, read};
 use crate::lookup::{choices, is_id};
 use crate::outcome::{Outcome, Problem};
 use crate::text;
@@ -11,11 +11,12 @@ use crate::work::{Place, Work};
 /// So many are named of those that come close.
 const FEW: usize = 5;
 
-/// The ID of the record that somebody means, and its kind if they gave the link of its page.
-/// Nobody guesses between several.
-pub(super) async fn found(
+/// The ID of the record of one of these kinds that somebody means, and its kind if they gave the link
+/// of its page. Nobody guesses between several.
+pub(crate) async fn found(
     work: &mut Work<'_>,
     place: &Place,
+    kinds: &[&str],
     given: &str,
 ) -> Result<(String, Option<String>), Outcome> {
     let (id, kind) = page::meant(work, place, given)?;
@@ -27,7 +28,7 @@ pub(super) async fn found(
     if wanted.is_empty() || wanted.contains("/instances/") {
         return Err(nowhere(work).into());
     }
-    let fits = exactly(work, place, wanted).await?;
+    let fits = exactly(work, place, kinds, wanted).await?;
     let is_there = |one: &&Value| one["trashed_at"].is_null();
     let there: Vec<_> = fits.iter().filter(is_there).collect();
     // One in the trash counts only if nothing else is called that.
@@ -39,8 +40,11 @@ pub(super) async fn found(
     match fits[..] {
         [only] => Ok((text(&only["id"]).to_owned(), None)),
         [] => {
-            let message = format!("No record has the name, address or number {wanted}.");
-            let close = close(work, place, wanted).await?;
+            let message = match kinds {
+                [only] => format!("No {only} is called {wanted}."),
+                _ => format!("No record has the name, address or number {wanted}."),
+            };
+            let close = close(work, place, kinds, wanted).await?;
             if close.is_empty() {
                 let next = work.said("{record list} shows those that there are.");
                 return Err(Problem::new("no_record", message, next).into());
@@ -49,7 +53,8 @@ pub(super) async fn found(
             Err(problem.with("choices", offered(&close)).into())
         }
         _ => {
-            let message = format!("More than one record fits {wanted}.");
+            let what = if let [only] = kinds { only } else { "record" };
+            let message = format!("More than one {what} fits {wanted}.");
             let next = "Give the ID of the right one instead.";
             let problem = Problem::new("ambiguous_name", message, next);
             Err(problem
@@ -97,13 +102,18 @@ fn digits(number: &str) -> String {
     digits.trim_start_matches('0').to_owned()
 }
 
-/// Those of all kinds that have exactly this. What a draft of a new one would be alike to is what
+/// Those of these kinds that have exactly this. What a draft of a new one would be alike to is what
 /// the instance finds by its indexes, and it leaves out what a text cannot be, such as an address.
-async fn exactly(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec<Value>, Outcome> {
+async fn exactly(
+    work: &mut Work<'_>,
+    place: &Place,
+    kinds: &[&str],
+    wanted: &str,
+) -> Result<Vec<Value>, Outcome> {
     let (first, last) = split(wanted);
     let several = json!([wanted]);
     let mut alike: Vec<Value> = Vec::new();
-    for kind in KINDS {
+    for kind in kinds {
         let mut add = json!({
             "emails": several, "phones": several, "domains": several, "linkedin": wanted,
         });
@@ -155,10 +165,15 @@ async fn exactly(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec
 }
 
 /// Those that a search finds, if nothing has exactly this.
-async fn close(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec<Value>, Outcome> {
+async fn close(
+    work: &mut Work<'_>,
+    place: &Place,
+    kinds: &[&str],
+    wanted: &str,
+) -> Result<Vec<Value>, Outcome> {
     let mut close = Vec::new();
     let search: String = wanted.chars().take(super::condition::LONGEST).collect();
-    for kind in KINDS {
+    for kind in kinds {
         let input = json!({ "workspace": place.context, "kind": kind, "search": search });
         let list = work.look("listRecords", input).await?;
         close.extend(with_companies(&list).into_iter().take(FEW));

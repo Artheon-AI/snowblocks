@@ -6,7 +6,7 @@
 use serde_json::Value;
 
 use crate::client::{Pending, Voice};
-use crate::native_blocks::crm;
+use crate::native_blocks::{crm, pipeline};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::work::Work;
@@ -17,6 +17,7 @@ pub const GROUPS: &[&Group] = &[
     &workspace::GROUP,
     &block::GROUP,
     &record::GROUP,
+    &pipeline::GROUP,
     &crm::GROUP,
     &member::GROUP,
     &invite::GROUP,

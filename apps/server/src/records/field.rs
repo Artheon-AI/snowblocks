@@ -149,6 +149,19 @@ pub(crate) struct Choice {
     pub(crate) removed: bool,
 }
 
+impl Choice {
+    /// An option of which nothing but the ID matters.
+    pub(super) const fn only(id: Uuid) -> Self {
+        Self {
+            id,
+            name: String::new(),
+            colour: String::new(),
+            means: None,
+            removed: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum Type {
     Text {

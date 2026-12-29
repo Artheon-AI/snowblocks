@@ -6,12 +6,12 @@ use uuid::Uuid;
 use super::answer::{Reading, Record, Somebody, values};
 use super::cursor::Cursor;
 use super::kind::{Kind, Kinds, find};
-use super::query::{Asked, Condition, Each, Query, Sort, Sums, each};
+use super::query::{Asked, Condition, Each, OnBoard, Query, Sort, Sums, each};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext};
 
 const ROWS: i64 = 50;
-const MOST_IDS: i64 = 10_000;
+pub(super) const MOST_IDS: i64 = 10_000;
 /// Whoever looks for something mostly sees the first cells. The others come once they go on.
 const FIRST_HITS: i64 = 1000;
 
@@ -167,6 +167,7 @@ impl ListRecords {
             sort: &self.sort,
             conditions: &self.conditions,
             trash: self.trash,
+            board: OnBoard::default(),
         }
     }
 }

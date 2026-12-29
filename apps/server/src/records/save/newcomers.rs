@@ -83,6 +83,7 @@ pub(super) async fn newcomers(
             };
             if known.is_none() {
                 all.push(SaveRecord {
+                    place: None,
                     kind: kind.name().to_owned(),
                     id: Some(id.to_string()),
                     add: Some(add),

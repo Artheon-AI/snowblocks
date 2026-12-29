@@ -26,10 +26,11 @@ use super::field::{Description, LONGEST_NAME, Stored, Type, find as described};
 use super::kind::{Kind, Row};
 use crate::platform::Failure;
 
-pub(super) use self::condition::{Condition, Operator, operators};
-pub(super) use self::order::Sort;
-pub(crate) use self::sums::Worth;
-pub(super) use self::sums::{Each, Sums, each};
+pub(super) use self::condition::operators;
+pub(crate) use self::condition::{Condition, Operator};
+pub(crate) use self::order::Sort;
+pub(super) use self::sums::each;
+pub(crate) use self::sums::{Each, Share, Sums, Worth};
 
 const MOST_CONDITIONS: usize = 20;
 /// The most fields that one list is sorted by.
@@ -68,6 +69,8 @@ pub(super) struct Query<'a> {
     words: Vec<Word>,
     seen: Option<Seen<'a>>,
     trash: bool,
+    /// The field by which a board splits the list into its columns.
+    split: Option<&'a Description>,
 }
 
 /// A record with the places of the fields that say what somebody looks for.
@@ -89,6 +92,14 @@ impl Hit {
             .collect()
     }
 }
+/// One of the first rows of a part.
+#[derive(FromRow)]
+pub(super) struct Head {
+    pub(super) part: Uuid,
+    pub(super) keys: Vec<Option<String>>,
+    pub(super) row: Json<Row>,
+}
+
 /// How many places one number of `Hit` has.
 const PLACES: usize = 60;
 
@@ -116,6 +127,18 @@ pub(super) struct Asked<'a> {
     pub(super) sort: &'a [Sort],
     pub(super) conditions: &'a [Condition],
     pub(super) trash: bool,
+    /// What else a board asks for.
+    pub(super) board: OnBoard<'a>,
+}
+
+/// What a board adds to what its person asks for.
+#[derive(Clone, Copy, Default)]
+pub(super) struct OnBoard<'a> {
+    /// More conditions, which do not count among those of the person.
+    pub(super) also: &'a [Condition],
+    /// What it is sorted by if nobody says anything, in place of the name.
+    pub(super) order: &'static [Description],
+    pub(super) split: Option<&'static str>,
 }
 
 impl<'a> Query<'a> {
@@ -134,6 +157,10 @@ impl<'a> Query<'a> {
         };
         let order = match asked.sort {
             [] if asked.trash => vec![by(&TRASHED, true)],
+            [] if !asked.board.order.is_empty() => {
+                let rule = asked.board.order.iter();
+                rule.map(|field| by(field, false)).collect()
+            }
             [] => vec![by(field("name")?, false)],
             several => {
                 let several = several
@@ -164,7 +191,7 @@ impl<'a> Query<'a> {
             is,
             value,
             or_empty,
-        } in asked.conditions
+        } in asked.conditions.iter().chain(asked.board.also)
         {
             let field = field(key)?;
             let kept = kept(all, field);
@@ -216,6 +243,7 @@ impl<'a> Query<'a> {
             words: words.into_iter().map(Word::new).collect(),
             seen,
             trash: asked.trash,
+            split: asked.board.split.map(field).transpose()?,
         })
     }
 
@@ -271,6 +299,9 @@ impl<'a> Query<'a> {
             all.sql(", ");
             by.key(&mut all, at)?;
             all.sql(" AS k").at(at);
+        }
+        if let Some(split) = self.split {
+            all.sql(", ").value(split)?.sql(" AS part");
         }
         if let Some(seen) = self.seen.as_ref().filter(|_| hits) {
             for (word, cells) in seen.cells.chunks(PLACES).enumerate() {
@@ -456,21 +487,67 @@ impl<'a> Query<'a> {
         from: Option<&Cursor>,
         limit: i64,
     ) -> Result<Listed<Uuid>, Failure> {
-        let mut all = self.found(workspace)?;
-        all.sql("SELECT p.id, ");
-        self.keys(&mut all, "p");
-        all.sql(" FROM (");
-        self.after(&mut all, from, limit + 1)?;
-        all.sql(") p");
-        self.in_order(&mut all, "p");
-        // PostgreSQL plans it for these values and keeps nothing. The next one asks for something else.
-        let rows: Vec<(Uuid, Vec<Option<String>>)> =
-            all.build_query_as().persistent(false).fetch_all(db).await?;
+        let rows = self.keyed(db, workspace, from, limit + 1).await?;
         let listed = self.page(rows, limit, |(id, keys)| (*id, keys.clone()));
         let rows = listed.rows.into_iter().map(|(id, _)| id).collect();
         Ok(Listed {
             rows,
             next: listed.next,
         })
+    }
+
+    /// Up to `limit` IDs after `from`, each with its keys.
+    pub(super) async fn keyed(
+        &self,
+        db: &mut PgConnection,
+        workspace: Uuid,
+        from: Option<&Cursor>,
+        limit: i64,
+    ) -> Result<Vec<(Uuid, Vec<Option<String>>)>, Failure> {
+        let mut all = self.found(workspace)?;
+        all.sql("SELECT p.id, ");
+        self.keys(&mut all, "p");
+        all.sql(" FROM (");
+        self.after(&mut all, from, limit)?;
+        all.sql(") p");
+        self.in_order(&mut all, "p");
+        // PostgreSQL plans it for these values and keeps nothing. The next one asks for something else.
+        Ok(all.build_query_as().persistent(false).fetch_all(db).await?)
+    }
+
+    /// The first rows of each part of a list that is split, in their order, with their keys.
+    pub(super) async fn heads(
+        &self,
+        db: &mut PgConnection,
+        workspace: Uuid,
+        limit: i64,
+    ) -> Result<Vec<Head>, Failure> {
+        let table = self.kind.table();
+        let mut all = self.found(workspace)?;
+        all.sql("SELECT p.part, ");
+        self.keys(&mut all, "p");
+        all.sql(" AS keys, ").sql(table.row);
+        all.sql("(z) AS row FROM (SELECT f.*, row_number() OVER (PARTITION BY f.part");
+        self.in_order(&mut all, "f");
+        all.sql(") AS place FROM found f) p JOIN ").sql(table.name);
+        all.sql(" z ON z.workspace_id = $1 AND z.id = p.id WHERE p.place <= ");
+        all.bind(limit).sql(" ORDER BY p.part, p.place");
+        Ok(all.build_query_as().persistent(false).fetch_all(db).await?)
+    }
+
+    /// The keys that these records have now, of those that are in the list.
+    pub(super) async fn now(
+        &self,
+        db: &mut PgConnection,
+        workspace: Uuid,
+        ids: Vec<Uuid>,
+    ) -> Result<Vec<(Uuid, Vec<Option<String>>)>, Failure> {
+        let mut all = self.found(workspace)?;
+        all.sql("SELECT p.id, ");
+        self.keys(&mut all, "p");
+        all.sql(" FROM found p WHERE p.id = ANY(")
+            .bind(ids)
+            .sql(")");
+        Ok(all.build_query_as().persistent(false).fetch_all(db).await?)
     }
 }

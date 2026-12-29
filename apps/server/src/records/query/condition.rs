@@ -38,6 +38,22 @@ pub(crate) struct Condition {
     pub(super) or_empty: bool,
 }
 
+impl Condition {
+    pub(crate) fn new(field: &str, is: Operator, value: impl Into<Value>) -> Self {
+        Self {
+            field: field.to_owned(),
+            is,
+            value: value.into(),
+            or_empty: false,
+        }
+    }
+
+    /// Whether it only leaves out records that say something certain in this field.
+    pub(crate) fn leaves_out(&self, field: &str) -> bool {
+        self.field == field && self.is == Operator::IsNot
+    }
+}
+
 /// A stretch of days that somebody names. Weeks begin on Monday.
 #[derive(Clone, Copy)]
 pub(super) struct Period {

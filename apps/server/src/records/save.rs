@@ -5,7 +5,7 @@
 //! order: the workspace (only against deletion), session, membership, whoever adds a record or looks
 //! for the name of a new one (`save/newcomers.rs`), the records by kind and ID,
 //! what identifies somebody by its text, the records that a new link leads to (only against their
-//! deletion), and last the revision, which every other save of the workspace waits for. The IDs of
+//! deletion), the orders on a board by the ID of the column (`save/arrange.rs`), and last the revision, which every other save of the workspace waits for. The IDs of
 //! the records are known before the first of them is locked. Nothing else writes to the history.
 //!
 //! `save` below has the order of the steps. Each step is a file in `save/`, and the types that go
@@ -13,6 +13,7 @@
 //!
 //! `save/undo.rs` makes a save out of what a change did, and `save/erase.rs` one that removes
 //! records for good.
+mod arrange;
 mod brings;
 mod decide;
 mod enter;
@@ -34,6 +35,7 @@ use serde_json::{Map, Value};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use self::arrange::{arrange, remembered, stood};
 use self::decide::fit;
 use self::enter::By;
 use self::found::There;
@@ -43,7 +45,7 @@ use self::repeated::{earlier, requested};
 use self::store::store;
 use self::whose::{lost, refused, whose};
 use super::field::{Description, Type, find as described};
-use super::kind::{Change, Field, Fields, Follows, Kind, Kinds, Loaded};
+use super::kind::{Change, Field, Fields, Follows, Kind, Kinds, Loaded, Place};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, Role, Write, valid_operation};
 
@@ -115,7 +117,12 @@ pub(crate) async fn save(
     // One that was only looked at has nothing to say.
     let also = also.iter().filter(|one| one.changes());
     let also = also.map(Done::answer).collect();
-    if !done.iter().any(Done::changes) {
+    let changes = done.iter().any(Done::changes);
+    if changes {
+        store(&mut write, actor.workspace, kinds, &found, &done).await?;
+    }
+    let arranged = arrange(&mut write, actor.workspace, all, &done).await?;
+    if !changes && arranged.is_empty() {
         whose(&mut write, actor.workspace, kinds, &mut records).await?;
         return Ok(Saved {
             revision: None,
@@ -124,16 +131,22 @@ pub(crate) async fn save(
             also,
         });
     }
-    store(&mut write, actor.workspace, kinds, &found, &done).await?;
+    let stood = stood(&arranged);
+    for (at, record) in records.iter_mut().enumerate() {
+        record.stood = stood.get(&at).copied();
+    }
     // It may be somebody whom this save adds.
     whose(&mut write, actor.workspace, kinds, &mut records).await?;
     let changed: HashSet<_> = done
         .iter()
         .filter(|one| one.changes())
         .map(|one| one.at)
+        .chain(arranged.iter().map(|one| one.at))
         .collect();
     let request = requested(&input.records, &changed)?;
-    let (revision, mark) = record(write, &actor, &(operation, request), &done, None).await?;
+    let arranged = remembered(&arranged)?;
+    let request = (operation, request);
+    let (revision, mark) = record(write, &actor, &request, &done, arranged, None).await?;
     Ok(Saved {
         revision: Some(revision),
         mark: Some(mark.to_string()),
@@ -148,6 +161,7 @@ async fn record(
     actor: &Actor,
     (operation, request): &(&str, Vec<u8>),
     done: &[Done],
+    arranged: Option<Value>,
     undoes: Option<&Undoes>,
 ) -> Result<(i64, Uuid), Failure> {
     // Every other save of this workspace waits from here on. So only the history comes behind it,
@@ -175,6 +189,8 @@ async fn record(
     for one in done {
         *more.entry(one.kind.name().to_owned()).or_default() += one.more();
     }
+    // An undo that put nothing back is in the history all the same.
+    let only_arranged = arranged.is_some() && ids.is_empty();
     more.retain(|_, more| *more != 0);
     let (counted, more): (Vec<_>, Vec<_>) = more.into_iter().unzip();
     // A statement after the one that waited, so it sees the last change of the same agent. Two of
@@ -183,8 +199,9 @@ async fn record(
     let mark = sqlx::query_scalar!(
         r#"WITH change AS (INSERT INTO record_changes
                 (workspace_id, revision, operation_id, request, account_id, source, agent, undoes,
-                    run)
-            SELECT $1, $2, $3, $4, $5, $6, $7, $14, CASE WHEN $15::uuid IS NOT NULL THEN $15
+                    arranged, only_arranged, run)
+            SELECT $1, $2, $3, $4, $5, $6, $7, $14, $18, $19, CASE WHEN $19 THEN NULL
+                WHEN $15::uuid IS NOT NULL THEN $15
                 WHEN $7::text IS NOT NULL THEN coalesce(
                 (SELECT CASE WHEN last.at > clock_timestamp() - interval '10 minutes'
                         AND last.undoes IS NULL AND NOT EXISTS (SELECT FROM record_changes c
@@ -193,7 +210,7 @@ async fn record(
                         THEN last.run END
                     FROM (SELECT c.at, c.run, c.undoes FROM record_changes c
                         WHERE c.workspace_id = $1 AND c.account_id = $5 AND c.source = $6
-                            AND c.agent = $7 ORDER BY c.revision DESC LIMIT 1) last),
+                            AND c.agent = $7 AND NOT c.only_arranged ORDER BY c.revision DESC LIMIT 1) last),
                 gen_random_uuid()) END
             RETURNING mark),
         records AS (INSERT INTO changed_records
@@ -224,10 +241,13 @@ async fn record(
         undoes.map(|one| one.run),
         &counted,
         &more,
+        arranged,
+        only_arranged,
     )
     .fetch_one(write.db())
     .await?;
-    let kinds: BTreeMap<_, _> = done.iter().map(|one| (one.kind.name(), one.kind)).collect();
+    let changed = done.iter().filter(|one| one.changes());
+    let kinds: BTreeMap<_, _> = changed.map(|one| (one.kind.name(), one.kind)).collect();
     for (name, kind) in kinds {
         let changed = done.iter().filter(|one| one.changes());
         let changed =
@@ -270,6 +290,8 @@ struct Asked<'a> {
     /// The ID of a record that is edited, or of a new one. None if it cannot be the ID of anything.
     id: Option<Uuid>,
     given: Given<'a>,
+    /// Where its card goes on the board.
+    place: Option<Place>,
     yields: Yields,
 }
 
@@ -623,6 +645,7 @@ impl Done {
                 Vec::new()
             },
             replaced: self.replaced.clone(),
+            stood: None,
         }
     }
 }

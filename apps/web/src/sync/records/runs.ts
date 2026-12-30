@@ -12,6 +12,8 @@ export type RunLine = Pick<RunOnRecord, "run" | "person" | "agent" | "values"> &
 export type OwnLine = OwnRun & { isWorking: boolean };
 /** A value that still says what an agent made of it. */
 export type Marked = Pick<RunOnRecord, "person" | "agent"> & { value: RunValue };
+/** What an answer says for good. How long the agent did nothing is another number each time. */
+type Said = Omit<RunOnRecord, "quiet">;
 type Seen = { line: RunLine | undefined; marks: Map<string, Marked> };
 
 /**
@@ -24,7 +26,9 @@ export function createRuns(
   /** The same for the line over the pages. */
   ownChanged: () => void,
 ) {
-  let of = new Map<string, RunOnRecord[]>();
+  let of = new Map<string, Said[]>();
+  /** Until when a run is at work, as an answer with one of its records had it. */
+  const answered = new Map<string, number>();
   /** Until when each run is at work, and the revision as of which these are all. */
   let live: { until: Map<string, number>; at: number } | undefined;
   let own: { did: OwnRun; until: number } | undefined;
@@ -35,11 +39,12 @@ export function createRuns(
   let ownSeen: OwnLine | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  const untilOf = (quiet: number) => performance.now() + AT_WORK - quiet;
   const isWorking = (until = 0) => until > performance.now();
   /** An answer from after the last news can have a run that those did not know. */
-  const isLive = ({ run, recent, began }: RunOnRecord) =>
+  const isLive = ({ run, recent, began }: Said) =>
     recent && !kept.has(run) && (!live || live.until.has(run) || began > live.at);
-  const isMarked = (one: RunOnRecord) =>
+  const isMarked = (one: Said) =>
     isLive(one) || (own?.did.run === one.run && !kept.has(one.run));
 
   function tell(id: string) {
@@ -55,7 +60,8 @@ export function createRuns(
   function wait() {
     clearTimeout(timer);
     const now = performance.now();
-    const all = [...(live?.until.values() ?? []), own?.until ?? 0].filter((until) => until > now);
+    const known = [...(live?.until.values() ?? []), ...answered.values(), own?.until ?? 0];
+    const all = known.filter((until) => until > now);
     if (!all.length) return;
     const next = () => (tellAll(), wait());
     timer = setTimeout(next, Math.min(...all) - now + 1);
@@ -72,7 +78,7 @@ export function createRuns(
           marks.set(value.field, { person, agent, value });
     const line = first && {
       ...{ run: first.run, person: first.person, agent: first.agent, values: first.values },
-      isWorking: isWorking(live?.until.get(first.run)),
+      isWorking: isWorking(live?.until.get(first.run)) || isWorking(answered.get(first.run)),
     };
     const now = { line, marks };
     seen.set(id, now);
@@ -81,7 +87,12 @@ export function createRuns(
 
   return {
     /** An answer has this record. Gives whether something else is so on it. */
-    take(id: string, runs: RunOnRecord[] = []) {
+    take(id: string, answer: RunOnRecord[] = []) {
+      const runs = answer.map(({ quiet, ...run }) => {
+        if (isWorking(untilOf(quiet))) answered.set(run.run, untilOf(quiet));
+        return run;
+      });
+      if (runs.length) wait();
       if (JSON.stringify(of.get(id) ?? []) === JSON.stringify(runs)) return false;
       if (runs.length) of.set(id, runs);
       else of.delete(id);
@@ -89,12 +100,11 @@ export function createRuns(
       return true;
     },
     hear({ mark: next, live: all, own: did }: RunNews, revision: number) {
-      const until = (quiet: number) => performance.now() + AT_WORK - quiet;
       mark = next;
-      live = { until: new Map(all.map(({ run, quiet }) => [run, until(quiet)])), at: revision };
+      live = { until: new Map(all.map(({ run, quiet }) => [run, untilOf(quiet)])), at: revision };
       // What is left of a large run is counted only when something was about it.
       const left = did?.did ?? (own?.did.run === did?.run ? own?.did.did : undefined);
-      own = did && left ? { did: { ...did, did: left }, until: until(did.quiet) } : undefined;
+      own = did && left ? { did: { ...did, did: left }, until: untilOf(did.quiet) } : undefined;
       tellAll();
       wait();
     },
@@ -127,6 +137,7 @@ export function createRuns(
       const ids = [...of.keys()];
       [of, live, own, mark] = [new Map(), undefined, undefined, ""];
       kept.clear();
+      answered.clear();
       clearTimeout(timer);
       ownSeen = undefined;
       ownChanged();

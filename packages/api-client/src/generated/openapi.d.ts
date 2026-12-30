@@ -3454,6 +3454,11 @@ export interface components {
             /** @description Whose agent it was. */
             person: components["schemas"]["Person"];
             /**
+             * Format: int64
+             * @description For how many milliseconds it changed nothing, as with the news.
+             */
+            quiet: number;
+            /**
              * @description Whether the line on the record can be about it. The marks on the values stay for its person as
              *     long as the line over their pages does.
              */

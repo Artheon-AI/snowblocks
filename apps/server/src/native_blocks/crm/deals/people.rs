@@ -32,12 +32,14 @@ pub(super) const NAMES_COMPANY: Says = Says {
     ),
 };
 
-/// The first contact that is not in the trash.
-const FIRST: &str = "LEFT JOIN LATERAL (SELECT k.id, coalesce(k.name, k.main_email) AS name, v.role
+/// The first contact that is not in the trash, of all deals at once. To look for it deal by deal takes
+/// several times as long.
+const FIRST: &str = "LEFT JOIN (SELECT DISTINCT ON (v.deal_id) v.deal_id, k.id,
+            coalesce(k.name, k.main_email) AS name, v.role
         FROM deal_contacts v
         JOIN contacts k ON k.workspace_id = v.workspace_id AND k.id = v.contact_id
-        WHERE v.workspace_id = r.workspace_id AND v.deal_id = r.id AND k.trashed_at IS NULL
-        ORDER BY v.place, v.contact_id LIMIT 1) f ON true";
+        WHERE v.workspace_id = $1 AND k.trashed_at IS NULL
+        ORDER BY v.deal_id, v.place, v.contact_id) f ON f.deal_id = r.id";
 const EVERY: &str = "FROM deal_contacts v
     JOIN contacts k ON k.workspace_id = v.workspace_id AND k.id = v.contact_id
     WHERE v.workspace_id = r.workspace_id AND v.deal_id = r.id AND k.trashed_at IS NULL";

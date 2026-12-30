@@ -167,6 +167,13 @@ CREATE INDEX deals_of_company ON deals (workspace_id, company, id);
 CREATE INDEX deals_without_rate ON deals (workspace_id, id)
     WHERE closed IS NOT NULL AND rate IS NULL AND currency IS NOT NULL;
 
+-- A list in another order than by name goes through every record. It finds here what an order needs
+-- of each, and does not read the records themselves.
+CREATE INDEX contacts_here ON contacts (workspace_id, id) INCLUDE (main_company, status, owner)
+    WHERE trashed_at IS NULL;
+CREATE INDEX companies_here ON companies (workspace_id, id) INCLUDE (status, owner)
+    WHERE trashed_at IS NULL;
+
 -- Who a deal is about, and what they do in it.
 CREATE TABLE deal_contacts (
     workspace_id uuid NOT NULL,

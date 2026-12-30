@@ -66,15 +66,23 @@ impl By<'_> {
     pub(super) fn key(&self, all: &mut Statement, at: usize) -> Result<(), Failure> {
         match (self.is, self.field.stored) {
             (Type::Choice { options, .. }, stored) => {
-                // By their place, which is the order of this list.
-                let ids = options.iter().map(|Choice { id, .. }| *id);
-                all.sql("array_position(");
-                if matches!(stored, Stored::Own) {
-                    all.bind(ids.map(|id| id.to_string()).collect::<Vec<_>>());
-                } else {
-                    all.bind(ids.collect::<Vec<_>>());
+                // By their place, which is the order of this list. A list asks it of every record, and
+                // `array_position` takes longer.
+                if options.is_empty() {
+                    all.sql("NULL::int");
+                    return Ok(());
                 }
-                all.sql(", ").value(self.field)?.sql(")");
+                all.sql("CASE ").value(self.field)?;
+                for (place, Choice { id, .. }) in options.iter().enumerate() {
+                    all.sql(" WHEN ");
+                    if matches!(stored, Stored::Own) {
+                        all.bind(id.to_string());
+                    } else {
+                        all.bind(*id);
+                    }
+                    all.sql(" THEN ").at(place + 1);
+                }
+                all.sql(" END");
             }
             (Type::Person, _) => {
                 all.sql("p").at(at).sql(".name");

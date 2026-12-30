@@ -270,12 +270,15 @@ export function createActs({
   async function undoing(act: Act) {
     const { target, part } = now(act.id) ?? {};
     if (!target) return;
+    const { what } = act;
+    const over = moves.takeBack(act, done.undos[act.id]?.step.id);
     for (;;) {
       const answer = await ask(act, () => requests.undo(act.id, target, part));
       if (!answer) return;
       if ("problem" in answer) {
         done = steps.dropped(done, act.id);
         undos.delete(target);
+        over?.();
         return set(act.id, { state: "refused", problem: answer.problem });
       }
       const { revision, mark, linked, people, left, records } = answer;
@@ -290,16 +293,12 @@ export function createActs({
       const state = !left ? "done" : stopping.has(act.id) ? "stopped" : "doing";
       // Whoever has the records says what they are called, for as long as they are there.
       set(act.id, { state, undone: { ...answer, linked: [], people: [] }, ...change });
-      const { what } = act;
       const ids = steps.idsOf(what);
       ids.forEach(store.reread);
-      const stayed = answer.stayed.filter(({ field }) => !field).map(({ id }) => id);
+      const isBack = (id: string) => !answer.stayed.some((one) => one.id === id && !one.field);
+      over?.(answer.stayed);
       if (what.did === "moved" || what.did === "option" || records) boards.refresh();
-      if (records && !stays.includes(what.did))
-        moved(
-          ids.filter((id) => !stayed.includes(id)),
-          isThere(act),
-        );
+      if (records && !stays.includes(what.did)) moved(ids.filter(isBack), isThere(act));
       wake();
       // The history does not know the order of a column, so what else was dropped there goes back too.
       if (state === "done" && what.did === "moved" && what.stood?.length)

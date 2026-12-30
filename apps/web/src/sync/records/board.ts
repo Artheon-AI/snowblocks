@@ -42,6 +42,8 @@ export type Moved = {
   /** The column in which each was. */
   from: ReadonlyMap<string, string>;
 };
+/** Where a card stood before this person moved it. */
+type Stood = Card & { stage: string };
 /** `after` says how often the board was read when it was known what became of it. */
 type Shown = Moved & { after?: number };
 
@@ -74,6 +76,19 @@ export function withMoved(columns: Stage[], { cards, to, from }: Moved): Stage[]
   return columns.map(({ stage }) => next.get(stage)!);
 }
 
+/** Where these cards stand, from the top of each column, so that each finds the one above it again. */
+function standing(columns: Stage[], cards: Card[]): Stood[] {
+  const own = new Set(cards.map(({ id }) => id));
+  return columns.flatMap(({ stage, ids }) => {
+    const first = ids.find((id) => !own.has(id));
+    return ids.flatMap((id, at): Stood[] => {
+      if (!own.has(id)) return [];
+      const place = at ? { below: ids[at - 1]! } : first ? { above: first } : undefined;
+      return [{ id, stage, place }];
+    });
+  });
+}
+
 /** The same board has the same text. Without an order the cards stay where people put them. */
 export function plainBoard({ kind, sort, where, any, search }: Query): Query {
   const text = search?.trim();
@@ -88,6 +103,8 @@ export function plainBoard({ kind, sort, where, any, search }: Query): Query {
 }
 /** So long the message of a move waits to say that a filter hides it. */
 const LONGEST = 3000;
+/** Of so many moves it is known where the cards stood. */
+const MOST = 50;
 /** So close to the last known card of a column the next ones are asked for. */
 const NEAR = 500;
 const columnOf = ({ next, ended, ...stage }: components["schemas"]["PipelineStage"]): Column => ({
@@ -111,6 +128,8 @@ export function createBoard(
   /** As they were read. */
   let columns: Column[] | undefined;
   let moves: Shown[] = [];
+  /** Where the cards of the last moves stood, by the act. */
+  const stood = new Map<string, Stood[]>();
   /** How often it began to be read. */
   let reads = 0;
   /** Who waits until it was read once more. */
@@ -238,25 +257,43 @@ export function createBoard(
     /** This person moved cards, which is seen at once. */
     showMoved(move: Moved) {
       if (move.kind !== query.kind) return;
+      stood.set(move.act, standing(now.stages ?? [], move.cards));
+      if (stood.size > MOST) stood.delete(stood.keys().next().value!);
       moves = [...moves, move];
+      set(columns, now.failed);
+    },
+    /** This person takes back a move, and its cards are where they stood at once. */
+    showBack(act: string, { of, to }: { of: string; to: string }) {
+      const others = now.stages?.filter(({ stage }) => stage !== to) ?? [];
+      // Whoever moved one on meanwhile had a reason.
+      const isElsewhere = (id: string) => others.some(({ ids }) => ids.includes(id));
+      const cards = (stood.get(of) ?? []).filter(
+        ({ id, stage }) => stage !== to && !isElsewhere(id),
+      );
+      stood.delete(of);
+      if (!cards.length) return;
+      const { kind } = query;
+      const from = new Map(cards.map(({ id }) => [id, to]));
+      const back = [...new Set(cards.map(({ stage }) => stage))].map((to) => {
+        return { act, kind, to, cards: cards.filter(({ stage }) => stage === to), from };
+      });
+      moves = [...moves, ...back];
       set(columns, now.failed);
     },
     /** Some of a move stay where they were, or where somebody else put them. */
     keep(act: string, kept: { id: string; now?: string | undefined }[]) {
-      const move = moves.find((one) => one.act === act);
-      if (!move) return;
-      const isKept = ({ id }: Card) => kept.some((one) => one.id === id);
-      const elsewhere = kept.flatMap(({ id, now }): Shown[] =>
-        now === undefined
-          ? []
-          : [{ ...move, act: "", to: now, cards: [{ id, place: undefined }], after: reads }],
-      );
+      if (!moves.some((one) => one.act === act)) return;
       // Whatever they did with these cards since stays on top of it.
-      moves = moves.flatMap((one) =>
-        one === move
-          ? [...elsewhere, { ...move, cards: move.cards.filter((card) => !isKept(card)) }]
-          : [one],
-      );
+      moves = moves.flatMap((move): Shown[] => {
+        if (move.act !== act) return [move];
+        const isKept = ({ id }: Card) => kept.some((one) => one.id === id);
+        const elsewhere = kept.flatMap(({ id, now }): Shown[] =>
+          now === undefined || !move.cards.some((card) => card.id === id)
+            ? []
+            : [{ ...move, act: "", to: now, cards: [{ id, place: undefined }], after: reads }],
+        );
+        return [...elsewhere, { ...move, cards: move.cards.filter((card) => !isKept(card)) }];
+      });
       set(columns, now.failed);
       runner.restart();
     },
@@ -299,6 +336,7 @@ export function createBoard(
     restart() {
       needs = undefined;
       moves = [];
+      stood.clear();
       set(undefined, false);
       runner.restart();
     },

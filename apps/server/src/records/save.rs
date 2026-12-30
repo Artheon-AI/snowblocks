@@ -199,14 +199,9 @@ async fn record(
         let says = one.happens == Happens::Edited || !one.replaced.is_empty();
         fields.push(says.then_some(replaced));
     }
-    let mut more: BTreeMap<_, i64> = BTreeMap::new();
-    for one in done {
-        *more.entry(one.kind.name().to_owned()).or_default() += one.more();
-    }
     // An undo that put nothing back is in the history all the same.
     let only_arranged = arranged.is_some() && ids.is_empty() && options.is_none();
-    more.retain(|_, more| *more != 0);
-    let (counted, more): (Vec<_>, Vec<_>) = more.into_iter().unzip();
+    let (counted, more) = more_of_each(done);
     // A statement after the one that waited, so it sees the last change of the same agent. Two of
     // its calls at once are then in one run. After an undo it starts another one, or what it does
     // from then on would belong to what was taken back. Nor does it add to what its person kept, or
@@ -288,6 +283,16 @@ async fn record(
     // Every statement succeeded, so the transaction still works.
     write.finish().await?;
     Ok((revision, mark))
+}
+
+/// How many records there are more of each kind, or fewer.
+fn more_of_each(done: &[Done]) -> (Vec<String>, Vec<i64>) {
+    let mut more: BTreeMap<_, i64> = BTreeMap::new();
+    for one in done {
+        *more.entry(one.kind.name().to_owned()).or_default() += one.more();
+    }
+    more.retain(|_, more| *more != 0);
+    more.into_iter().unzip()
 }
 
 /// What a change has beside its records.

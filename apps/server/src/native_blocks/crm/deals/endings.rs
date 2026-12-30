@@ -346,6 +346,27 @@ pub(super) async fn keep_rates(
     Ok(Kept(kept.rows_affected()))
 }
 
+/// All that an undo is about, itself not included. An undo of an undo puts the first change back in
+/// force, and so on.
+async fn undone_by(
+    db: &mut PgConnection,
+    workspace: Uuid,
+    revision: i64,
+) -> Result<Vec<i64>, Failure> {
+    let all = sqlx::query_scalar!(
+        r#"WITH RECURSIVE undone AS (SELECT $2::bigint AS revision UNION ALL
+            SELECT c.undoes FROM undone JOIN record_changes c
+                ON c.workspace_id = $1 AND c.revision = undone.revision
+                WHERE c.undoes IS NOT NULL)
+        SELECT revision AS "revision!" FROM undone"#,
+        workspace,
+        revision,
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(all)
+}
+
 /// Say which change ended an ending that `write` kept, and whether it counts: not if that change was
 /// an undo, because then it is as if it had never been. Whoever undoes that finds the rate there.
 pub(super) async fn follow(
@@ -404,18 +425,7 @@ pub(super) async fn follow(
     let mut puts_back = false;
     if let Some(revision) = change.undoes {
         ended_by = vec![revision];
-        // An undo of an undo puts the first change back in force, and so on.
-        undone = sqlx::query_scalar!(
-            r#"WITH RECURSIVE undone AS (SELECT $2::bigint AS revision UNION ALL
-                SELECT c.undoes FROM undone JOIN record_changes c
-                    ON c.workspace_id = $1 AND c.revision = undone.revision
-                    WHERE c.undoes IS NOT NULL)
-            SELECT revision AS "revision!" FROM undone"#,
-            workspace,
-            revision,
-        )
-        .fetch_all(&mut *db)
-        .await?;
+        undone = undone_by(&mut *db, workspace, revision).await?;
         puts_back = undone.len() % 2 == 0;
     }
     if is_undo {

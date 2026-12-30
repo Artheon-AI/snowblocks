@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use super::records::{
     Block, BlockChange, Effect, Layout, LayoutEntry, Point, WorkspaceName, few, points,
@@ -155,6 +156,25 @@ pub(crate) struct BlockChanges {
     pub(crate) records: Option<News>,
 }
 
+/// What a change did, other than to a layout.
+fn effect(
+    position: i64,
+    removed: Option<Uuid>,
+    named: Option<String>,
+    block: Option<Json<Block>>,
+) -> Result<Effect, Failure> {
+    Ok(if let Some(id) = removed {
+        Effect::Removed(id.to_string())
+    } else if let Some(name) = named {
+        Effect::Workspace(WorkspaceName {
+            name,
+            version: position,
+        })
+    } else {
+        Effect::Block(block.ok_or(Failure::Unavailable)?.0)
+    })
+}
+
 /// Read the changes a client has not covered, if it may still have them.
 pub(crate) async fn changes(
     db: &Database,
@@ -259,15 +279,8 @@ pub(crate) async fn changes(
                     operation_id: row.operation_id.ok_or(Failure::Unavailable)?,
                     effect: if row.arranged {
                         Effect::Layout(layout(row.version, row.entries, row.off, row.changed))
-                    } else if let Some(id) = row.removed {
-                        Effect::Removed(id.to_string())
-                    } else if let Some(name) = row.named {
-                        Effect::Workspace(WorkspaceName {
-                            name,
-                            version: position,
-                        })
                     } else {
-                        Effect::Block(row.block.ok_or(Failure::Unavailable)?.0)
+                        effect(position, row.removed, row.named, row.block)?
                     },
                 })
             })

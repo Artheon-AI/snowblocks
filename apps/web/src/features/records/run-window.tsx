@@ -209,7 +209,7 @@ function Changed({
   const { records } = useSource();
   const { fields } = useFields(records, kind);
   const name = useOf(records, id, () => records.called(id));
-  const { href, onClick } = useRecordLink(kind as RecordKind, id);
+  const link = useRecordLink(kind as RecordKind, id);
   // Whatever a value leads to has a name of its own.
   const links = useMemo(
     () => [
@@ -231,10 +231,10 @@ function Changed({
       <RecordMark {...{ kind, name }} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <a
-          {...{ href }}
+          href={link.href}
           onClick={(event) => {
             close();
-            onClick(event);
+            link.onClick(event);
           }}
           className="max-w-full self-start truncate rounded-sm font-medium hover:underline hover:decoration-foreground/40 hover:underline-offset-[3px]"
         >

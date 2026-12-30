@@ -257,10 +257,10 @@ impl Reading {
 }
 
 /// What these runs say in the fields of these records, for the names in it.
-pub(super) fn said<'a>(
-    runs: &'a RunsOfRecords,
+pub(super) fn said(
+    runs: &RunsOfRecords,
     kind_of: impl Fn(&str) -> Option<&'static dyn Kind>,
-) -> Vec<Said<'a>> {
+) -> Vec<Said<'_>> {
     let mut all = Vec::new();
     for (record, runs) in runs {
         let Some(kind) = kind_of(record) else {

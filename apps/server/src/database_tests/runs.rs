@@ -286,7 +286,7 @@ async fn a_line_goes_once_a_newer_run_of_its_person_began() {
     let lines = Lines::open().await;
     let older = lines.moves().await;
     // Ten minutes without a change end a run.
-    lines.office.wait(1 * DAY).await;
+    lines.office.wait(DAY).await;
     let moved = json!([edit(
         &lines.omar,
         json!([says("location", "Oslo", "Bergen")])
@@ -367,7 +367,7 @@ async fn a_line_on_a_record_goes_after_seven_days() {
     lines.office.wait(6 * DAY).await;
     assert_eq!(lines.on(lines.admin(), &lines.nora).await.len(), 1);
     let known = lines.news(lines.admin(), json!({})).await["mark"].clone();
-    lines.office.wait(1 * DAY).await;
+    lines.office.wait(DAY).await;
     for who in [lines.owner(), lines.admin()] {
         assert_eq!(lines.on(who, &lines.nora).await.len(), 0);
     }

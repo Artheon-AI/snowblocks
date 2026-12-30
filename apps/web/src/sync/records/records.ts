@@ -503,7 +503,7 @@ export function createRecords(
     },
     marks: runs.marks,
     /** What the newest agent of this person changed, until they are done with it. */
-    ownRun: runs.own,
+    ownRun: () => runs.own(),
     watchRun: (changed: () => void) => told.watch("runs", changed),
     /** What is left of a run, with each value before and after. */
     async readRun(run: string, cursor?: string) {

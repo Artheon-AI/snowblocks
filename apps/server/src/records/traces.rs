@@ -170,8 +170,9 @@ impl Traces {
         }
         let ends = self.emails.iter().filter_map(|email| {
             let end = after(text, at, email)?;
-            let goes_on = text.get(end).is_some_and(|next| ".-".contains(next.is));
-            (is_edge(text, end) && !(goes_on && !is_edge(text, end + 1))).then_some(end)
+            let goes_on =
+                text.get(end).is_some_and(|next| ".-".contains(next.is)) && !is_edge(text, end + 1);
+            (is_edge(text, end) && !goes_on).then_some(end)
         });
         ends.max()
     }

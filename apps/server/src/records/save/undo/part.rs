@@ -71,7 +71,7 @@ async fn try_part(
     .fetch_optional(write.db())
     .await?;
     match earlier {
-        Some(earlier) if earlier != request => return Err(Failure::OperationReused),
+        Some(earlier) if earlier != request => Err(Failure::OperationReused),
         // It has its answer already.
         Some(_) => Ok(true),
         None => take_back(write, kinds, &actor, (of, about), (undo, request)).await,

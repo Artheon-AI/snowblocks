@@ -415,6 +415,7 @@ async fn whatever_is_taken_back_or_erased_the_history_fits() {
 }
 
 /// Let every connection of this server read a table in one way only.
+#[expect(clippy::disallowed_methods, reason = "no saved query has a setting")]
 async fn reads(server: &Office, how: &str) {
     let pool = server.db.pool().unwrap();
     let mut all = Vec::new();
@@ -435,6 +436,10 @@ async fn reads(server: &Office, how: &str) {
 /// two finds them from the first to the last, and the other one from the last to the first.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs PostgreSQL: just test-database"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test decides when the records are free"
+)]
 async fn those_who_erase_one_import_do_not_wait_for_each_other() {
     let (place, _) = empty(&MIGRATOR).await;
     let office = Office::at(operator(&place).await.unwrap()).await;
@@ -513,6 +518,10 @@ async fn those_who_erase_one_import_do_not_wait_for_each_other() {
 /// for each other.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs PostgreSQL: just test-database"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test decides when the records are free"
+)]
 async fn a_change_of_an_erased_record_is_taken_back_once() {
     // Of one workspace only two write at once on a server.
     let (office, other) = tokio::join!(Office::open(), Office::open());

@@ -114,18 +114,9 @@ async fn nothing_in_their_deals_says_who_was_erased() {
     let once = add(office, once).await;
     let left = json!([{ "field": "contacts", "saw": { "id": zoe.id } }]);
     office.save(owner, edit("deal", &once, left)).await;
-    let first = sales.sets(
-        "deal",
-        &once,
-        json!({ "name": format!("Offer to {}", zoe.name) }),
-    );
-    let first = first.await;
-    let second = sales.sets(
-        "deal",
-        &once,
-        json!({ "name": format!("Renewal, {}", zoe.name) }),
-    );
-    let second = second.await;
+    let renames = async |name: String| sales.sets("deal", &once, json!({ "name": name })).await;
+    let first = renames(format!("Offer to {}", zoe.name)).await;
+    let second = renames(format!("Renewal, {}", zoe.name)).await;
     let stayed = undo(office, &first["mark"]).await;
     assert_eq!(stayed["stayed_count"], 1, "{stayed}");
     // Nobody named this one, so it is called after them, and it is in the trash.
@@ -353,6 +344,10 @@ async fn holds(held: &mut PgConnection, id: &str) {
 /// once, so each has somebody else.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs PostgreSQL: just test-database"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test decides when the record is free"
+)]
 async fn whoever_waits_for_the_one_who_erases_brings_no_name_back() {
     let sales = Sales::open().await;
     let (office, owner) = (&sales.office, &sales.office.business.owner);
@@ -421,6 +416,10 @@ async fn whoever_waits_for_the_one_who_erases_brings_no_name_back() {
 /// Somebody was faster and changed the text. That one counts, and not the one from before.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs PostgreSQL: just test-database"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test decides when the record is free"
+)]
 async fn whoever_erases_waits_for_a_change_of_a_deal() {
     let sales = Sales::open().await;
     let office = &sales.office;

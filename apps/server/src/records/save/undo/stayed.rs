@@ -191,7 +191,6 @@ pub(super) async fn answer(
     });
     let values: Vec<Said<'_>> = values.collect();
     let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
-    let people = reading.people(&shape, &values).await?;
     let known = records.keys().copied().collect();
     let mut linked = reading.linked(kinds, &values, &known).await?;
     linked.extend(records.values().map(|(kind, one)| Record::new(*kind, one)));
@@ -211,7 +210,7 @@ pub(super) async fn answer(
         records: counts.records,
         left: i64::try_from(left).unwrap_or(i64::MAX),
         erased: gone,
-        people,
+        people: reading.people(&shape, &values).await?,
         linked,
         stayed_count: counts.stayed,
         stayed,

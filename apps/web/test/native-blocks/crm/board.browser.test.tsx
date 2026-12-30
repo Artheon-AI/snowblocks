@@ -131,6 +131,19 @@ it("keeps what is ticked from the board to the table and back", async () => {
   await expect.element(card("Lind")).not.toHaveAttribute("data-ticked");
 });
 
+it("ticks no card any more that a colleague won meanwhile", async () => {
+  const p = await open();
+  await menuOf("New").click();
+  await page.getByRole("menuitem", { name: "Select all 2" }).click();
+  await expect.element(page.getByText("2 selected")).toBeVisible();
+  const won = all.find(
+    ({ id }) => id === card("Holm").element().closest("[data-id]")!.getAttribute("data-id"),
+  )!;
+  await p.other(all.map((one) => (one === won ? { ...one, stage: "won", version: 2 } : one)));
+  await expect.element(card("Holm")).not.toBeInTheDocument();
+  await expect.element(page.getByText("1 selected")).toBeVisible();
+});
+
 it("offers nothing to tick to whoever only looks", async () => {
   await open({ canEdit: false });
   await expect.element(card("Holm")).toBeVisible();

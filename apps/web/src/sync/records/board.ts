@@ -136,6 +136,8 @@ export function createBoard(
   let waiting: { after: number; go: () => void }[] = [];
   let now: Boarded = { failed: false };
   let inOrder = nobody;
+  /** The last time that all of it was asked for, nobody answered. */
+  let isStale = false;
   /** The kinds whose records decide what is on it. Until the first answer it can be any. */
   let needs: string[] | undefined;
 
@@ -157,6 +159,7 @@ export function createBoard(
     store,
     read,
     done(found) {
+      isStale = !found;
       set(found ?? columns, !found);
       if (!found) return;
       const those = waiting.filter(({ after }) => after < reads);
@@ -247,6 +250,8 @@ export function createBoard(
       do {
         // The board can be on its way, and then it brings another column.
         await runner.idle();
+        // A colleague can have added one that nobody here knows of.
+        if (isStale) return (runner.restart(), false);
         if (!(await more(stage, Infinity))) return false;
       } while (!columnOfStage(stage)?.isWhole);
       return true;

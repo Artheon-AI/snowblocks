@@ -170,6 +170,21 @@ it("keeps what is typed in another column, in a folded one and in one that is go
   await expect.element(other.getByRole("combobox")).toHaveValue("");
 });
 
+it("keeps what is typed while somebody looks at another deal", async () => {
+  await open({ linked });
+  await page.getByRole("button", { name: "Add to Talks" }).click();
+  await userEvent.keyboard("bo vik");
+  await expect.poll(options).toEqual(["BBo Vik"]);
+  await userEvent.keyboard("{Enter}Pilot{Tab}900 GBP");
+  await page.getByRole("article").first().click();
+  await expect.element(page.getByRole("tab", { name: "Overview" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await page.getByRole("button", { name: "Add to Talks" }).click();
+  await expect.element(form.getByRole("button", { name: "Not Bo Vik" })).toBeVisible();
+  await expect.element(form.getByLabelText("What it is about")).toHaveValue("Pilot");
+  await expect.element(form.getByRole("textbox", { name: "Value" })).toHaveValue("900 GBP");
+});
+
 it("brings a new card into sight in a column that somebody scrolled", async () => {
   const many = Array.from({ length: 15 }, (_, at) => ({
     ...{ ...all[1]!, id: id(at + 30), name: `Deal ${String(at)}`, stage: "talks" },

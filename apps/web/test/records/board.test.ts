@@ -150,3 +150,19 @@ test("whoever wants a whole column waits for the board that is on its way, and h
   await expect(other.board.readAll("new")).resolves.toBe(false);
   expect(other.ids()![0]!.length).toBe(1002);
 });
+
+test("nobody hears that a column is whole while the board could not be read since", async () => {
+  const { board, ids, change, offline } = boardOf({ new: ["a", "b", "c"] });
+  board.show();
+  await wait(5000);
+  change({ new: ["a", "b", "c", "d"] });
+  offline(true);
+  board.hear(["deal"]);
+  vi.advanceTimersByTime(0);
+  await expect(board.readAll("new")).resolves.toBe(false);
+  offline(false);
+  // It asks for the board at once, and not only when it is time again.
+  await wait(0);
+  await expect(board.readAll("new")).resolves.toBe(true);
+  expect(ids()).toEqual([["a", "b", "c", "d"]]);
+});

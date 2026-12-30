@@ -27,21 +27,18 @@ import { cn } from "@/lib/utils";
 import { newName, newText } from "@/sync/records/newcomers";
 import type { Field, FieldType, Option } from "@/sync/records/types";
 import { useOpenForm } from "@/sync/unsaved";
-import { amountOf } from "./deal-draft";
+import { amountOf, type Typed, type TypedDeal } from "./deal-draft";
 import { Twins } from "./twins";
 import { useDealDraft } from "./use-deal-draft";
 
 const field =
   "h-(--ctl-sm) w-full min-w-0 rounded-md bg-(--wash) px-2 outline-none placeholder:text-text-3 focus:bg-popover focus:outline-2 focus:-outline-offset-1 focus:outline-ring focus:outline-solid aria-invalid:outline-2 aria-invalid:-outline-offset-1 aria-invalid:outline-destructive aria-invalid:outline-solid max-sm:h-11 max-sm:text-base";
 
-/** What somebody typed in the form, to change it and send it again. */
-export type Typed = { draft: Draft; value: string; currency: string | undefined };
-
 /**
  * A new deal at the top of its column: with whom, what about and how much, each in one line. After
  * Enter it is ready for the next one, while the last one is on its way. More opens the window with
- * what is typed so far. The board holds what is typed, because somebody can go on in another column,
- * or a colleague removes the one they are in.
+ * what is typed so far. What is typed is kept outside, because somebody can go on in another column
+ * or look at a card, or a colleague removes the column.
  */
 export function QuickDeal({
   stage,
@@ -55,9 +52,9 @@ export function QuickDeal({
   /** What a new one starts with here, such as what the filters ask for. */
   start: Partial<Draft>;
   /** What they typed before in another column. It is asked for once, when the form opens. */
-  typed: () => (Typed & { text: string }) | undefined;
+  typed: () => TypedDeal | undefined;
   /** Nothing if there is nothing to lose. */
-  keep: (typed: (Typed & { text: string }) | undefined) => void;
+  keep: (typed: TypedDeal | undefined) => void;
   close: () => void;
   added: (id: string) => void;
 }) {

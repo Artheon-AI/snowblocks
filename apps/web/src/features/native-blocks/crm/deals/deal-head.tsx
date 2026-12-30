@@ -42,7 +42,7 @@ export function DealHead({
   const last = useRef<Element>(null);
   function toFirst() {
     const all = box.current?.querySelectorAll<HTMLElement>(
-      "[data-goes-on], [role=radio][tabindex='0']",
+      "[data-goes-on], [role=radio][aria-checked=true]",
     );
     const shown = [...(all ?? [])].filter((one) => one.offsetParent);
     goOnHere(shown.find((one) => one.matches("[data-goes-on]")) ?? shown[0] ?? null);

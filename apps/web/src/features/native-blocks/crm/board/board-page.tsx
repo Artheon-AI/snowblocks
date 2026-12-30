@@ -13,15 +13,16 @@ import type { RecordKind } from "@/lib/place";
 import { useToday } from "@/lib/today";
 import { useBoard } from "@/sync/records/use-board";
 import { useFields, useNeeding } from "@/sync/records/use-records";
-import { useTypedForm } from "@/sync/unsaved";
+import { useCrm } from "@/features/native-blocks/crm/around";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
-import { QuickDeal, type Typed } from "@/features/native-blocks/crm/deals/quick-deal";
+import { QuickDeal } from "@/features/native-blocks/crm/deals/quick-deal";
 import { Failed, Loading, Nothing } from "@/features/native-blocks/crm/list-states";
 import { NotSaved } from "@/features/native-blocks/crm/not-saved";
 import { PageBars } from "@/features/native-blocks/crm/page-bars";
 import { useKeys } from "@/features/native-blocks/crm/use-keys";
 import { useIsEmpty, type Looking, type PageProps } from "@/features/native-blocks/crm/use-view";
 import { usual } from "./card-shows";
+import { useInSight } from "./in-sight";
 import { Board, type Hands, type Shown } from "./board";
 
 /** The records of a page as a board by their stage. */
@@ -74,28 +75,16 @@ export function BoardPage({
     "",
     start?.ticked,
   );
-  /** Those that somebody sees. Nobody changes a card that a filter hides. */
-  const ticked = useMemo(() => {
-    const there = new Set(ids);
-    const seen = [...ticks.ids].filter((id) => there.has(id));
-    return seen.length === ticks.ids.size ? ticks.ids : new Set(seen);
-  }, [ids, ticks.ids]);
+  const ticked = useInSight(records, ticks.ids, nowLanes);
   const open = stages?.filter(({ ended }) => !ended) ?? [];
   const isAll = open.every((one) => one.isWhole && one.ids.every((id) => ticked.has(id)));
   const needing = useNeeding(records);
   const isEmpty = useIsEmpty(looking, ever);
+  const { typed, keepTyped } = useCrm();
   /** The column in which they add one, and the one that they added last. */
   const [adding, setAdding] = useState<string>();
   const [added, setAdded] = useState<string>();
   const addsIn = canEdit ? lanes?.find((lane) => lane.stage === adding && lane.isOpen) : undefined;
-  /** What stands in the form. It waits here while its column is folded, or after it was removed. */
-  const typed = useRef<Typed & { text: string }>(undefined);
-  const [hasTyped, setHasTyped] = useState(false);
-  useTypedForm(hasTyped);
-  const keep = useCallback((now: typeof typed.current) => {
-    typed.current = now;
-    setHasTyped(!!now);
-  }, []);
   const today = useToday(zone);
   const hands = useRef<Hands>(null);
   const toBoard = () => hands.current?.toFirst();
@@ -204,9 +193,9 @@ export function BoardPage({
                     start={looking.begins}
                     added={setAdded}
                     typed={() => typed.current}
-                    {...{ keep }}
+                    keep={keepTyped}
                     close={() => {
-                      keep(undefined);
+                      keepTyped(undefined);
                       setAdding(undefined);
                       toAdd(addsIn.stage);
                     }}

@@ -120,3 +120,8 @@ const starts: Record<RecordKind, (records: RecordsOfPage, id: string) => Partial
 };
 export const withRecord = (records: RecordsOfPage, kind: RecordKind, id: string) =>
   starts[kind](records, id);
+
+/** What somebody typed in the form on a board, to change it and send it again. */
+export type Typed = { draft: Draft; value: string; currency: string | undefined };
+/** The same with what they wrote about whom and did not choose yet. */
+export type TypedDeal = Typed & { text: string };

@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 import { Scrim } from "@/components/window";
@@ -27,7 +28,9 @@ import { editsRecords, managesTeam } from "@/lib/roles";
 import { useToday } from "@/lib/today";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
+import { useTypedForm } from "@/sync/unsaved";
 import { DealWindows, useAsking } from "./deals/deal-windows";
+import type { TypedDeal } from "./deals/deal-draft";
 import { EndingOfDeals } from "./deals/use-ending";
 import { ofDeals } from "./deals/of-deals";
 import type { Draft } from "./making";
@@ -66,6 +69,12 @@ type Crm = {
   arrange: ((stage?: string) => void) | undefined;
   /** Whether the window for a new one is open. */
   isAdding: boolean;
+  /**
+   * What stands in the form of a board. It waits here while its column is folded, after that was
+   * removed, and while they look at another page.
+   */
+  typed: RefObject<TypedDeal | undefined>;
+  keepTyped: (now: TypedDeal | undefined) => void;
 };
 const InCrm = createContext<Crm | null>(null);
 export function useCrm() {
@@ -197,6 +206,13 @@ export function CrmAround({
     setOpened((times) => times + 1);
     setAdding(true);
   }, []);
+  const typed = useRef<TypedDeal>(undefined);
+  const [hasTyped, setHasTyped] = useState(false);
+  useTypedForm(hasTyped);
+  const keepTyped = useCallback((now: TypedDeal | undefined) => {
+    typed.current = now;
+    setHasTyped(!!now);
+  }, []);
   const { ask, ...asking } = useAsking();
   const manages = canEdit && managesTeam(people.workspace.role);
   const crm = useMemo<Crm>(
@@ -210,8 +226,9 @@ export function CrmAround({
       },
       follow,
       isAdding: isAdding && canEdit,
+      ...{ typed, keepTyped },
     }),
-    [canEdit, manages, ask, add, trails, tables, follow, active, step, isAdding],
+    [canEdit, manages, ask, add, trails, tables, follow, active, step, isAdding, keepTyped],
   );
   const { ending, block } = useMemo(
     () => ofDeals(canEdit ? records : undefined, zone, ask, manages),

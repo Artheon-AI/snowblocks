@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { StrictMode, useState } from "react";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
@@ -286,7 +286,12 @@ export async function open({
     );
   }
   await page.viewport(1300, 700);
-  await render(<Page />);
+  // As in the app, where React does everything twice while it is developed.
+  await render(
+    <StrictMode>
+      <Page />
+    </StrictMode>,
+  );
   return {
     now: seen,
     asked: () => query,

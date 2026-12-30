@@ -268,8 +268,9 @@ it("keeps a move that is not saved where it was dropped, and marks it", async ()
   const p = await open({ deals: five });
   await expect.element(card("Ada")).toBeVisible();
   p.offline(true);
-  at("Ada").focus();
-  await userEvent.keyboard("{Shift>}{ArrowRight}{/Shift}");
+  await lift("Ada");
+  await dragTo(above("Dan"));
+  drop();
   await expect.element(card("Ada").getByText("Not saved")).toBeInTheDocument();
   expect(cards()).toEqual({ new: "Bea Cy", talks: "Ada Dan Eve" });
   p.offline(false);

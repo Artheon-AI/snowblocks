@@ -25,9 +25,9 @@ import { changesPlace, isUnderRecords, recordPlace, type RecordKind } from "@/li
 import { editsRecords, managesTeam } from "@/lib/roles";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
-import { AddRecord } from "./add-record";
-import type { Draft } from "./draft";
-import { allOf, recordKinds, type AddedKind } from "./kinds";
+import type { Draft } from "./making";
+import { windows } from "./forms";
+import { allOf, recordKinds } from "./kinds";
 import { KeepsLines } from "./lines";
 import { useRates } from "./settings-query";
 
@@ -49,7 +49,7 @@ export type Trail = Way & {
 };
 type Crm = {
   /** Opens the window for a new one, which knows this already. Missing for whoever only reads. */
-  add: ((kind: AddedKind, known?: Partial<Draft>) => void) | undefined;
+  add: ((kind: RecordKind, known?: Partial<Draft>) => void) | undefined;
   /**
    * The list from which somebody opened the record of the page, or the one beside it, or else that
    * of the table of its kind in this tab.
@@ -174,14 +174,14 @@ export function CrmAround({
   );
   const canEdit = !!records && editsRecords(people.workspace.role);
 
-  const [about, setAbout] = useState<{ kind: AddedKind; known?: Partial<Draft> | undefined }>();
+  const [about, setAbout] = useState<{ kind: RecordKind; known?: Partial<Draft> | undefined }>();
   const [isAdding, setAdding] = useState(false);
   /** Each time it is a new window. One that still fades out is saving, and would stay locked. */
   const [opened, setOpened] = useState(0);
   /** What had the keyboard. The window takes it before anything else could note that. */
   const opener = useRef<Element>(null);
   const isShowing = useRef(false);
-  const add = useCallback((kind: AddedKind, known?: Partial<Draft>) => {
+  const add = useCallback((kind: RecordKind, known?: Partial<Draft>) => {
     isShowing.current = false;
     opener.current = document.activeElement;
     setAbout({ kind, known });
@@ -201,6 +201,7 @@ export function CrmAround({
     }),
     [canEdit, add, trails, tables, follow, active, step, isAdding],
   );
+  const Window = about && windows[about.kind];
   return (
     <RecordsProvider
       {...{ people, records, open, beside, canEdit, rates, askRates }}
@@ -221,10 +222,10 @@ export function CrmAround({
               >
                 <Dialog.Portal>
                   <Scrim />
-                  {about && (
-                    <AddRecord
+                  {Window && (
+                    <Window
                       key={opened}
-                      {...about}
+                      known={about.known}
                       close={() => setAdding(false)}
                       // The table selects the one that opens beside it, and the keys go on from there.
                       finalFocus={() => {

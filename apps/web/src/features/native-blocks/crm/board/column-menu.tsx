@@ -1,5 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import { ChevronsRightLeft, ListChecks, MoreHorizontal, Table2 } from "lucide-react";
+import { ChevronsRightLeft, ListChecks, MoreHorizontal, Plus, Table2 } from "lucide-react";
 
 import { MenuItem, menuSurface } from "@/components/menu";
 import { buttonVariants } from "@/components/ui/button";
@@ -10,12 +10,15 @@ import { counted } from "./words";
 export function ColumnMenu({
   name,
   count,
+  adds,
   selectAll,
   asTable,
   fold,
 }: {
   name: string;
   count: number;
+  /** What a new one is called, and how it is added here. */
+  adds: { what: string; open: () => void } | undefined;
   /** Missing for whoever only looks. */
   selectAll: (() => void) | undefined;
   /** Only where something ends, which has a tab of its own. */
@@ -34,6 +37,11 @@ export function ColumnMenu({
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-50">
           <Menu.Popup className={cn(menuSurface, "w-48 outline-none")}>
+            {adds && (
+              <MenuItem onClick={adds.open}>
+                <Plus aria-hidden /> {adds.what} here
+              </MenuItem>
+            )}
             {selectAll && count > 0 && (
               <MenuItem onClick={selectAll}>
                 <ListChecks aria-hidden /> Select all {counted(count)}

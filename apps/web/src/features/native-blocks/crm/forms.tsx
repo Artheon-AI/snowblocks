@@ -3,30 +3,12 @@ import type { FC } from "react";
 import { RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import { bareAddress } from "@/lib/links";
+import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { newName } from "@/sync/records/newcomers";
-import type { FieldType } from "@/sync/records/types";
-import type { Draft, Known } from "./draft";
-import { Chosen, Line, type LineProps, type Name } from "./fields";
-import type { Read } from "./naming";
-import type { AddedKind } from "./kinds";
-
-type Form = {
-  /** The fields under the first line. */
-  Fields: FC<{
-    draft: Draft;
-    /** What the first line says. */
-    read: Read | undefined;
-    /** The company that the address names. */
-    brings: Known | undefined;
-    line: (name: Name) => Omit<LineProps, "label">;
-    typeOf: (field: string) => FieldType | undefined;
-  }>;
-  /** What stands under its name before it is saved. Without anything it says that it is new. */
-  says: (draft: Draft, read: Read | undefined, brings: Known | undefined) => string;
-  /** The field that cannot stay like this, and why. */
-  lacks?: (draft: Draft, hasCompany: boolean) => [Name, string] | undefined;
-};
+import { AddRecord, type Adds, type Form } from "./add-record";
+import { NewDeal } from "./deals/new-deal";
+import { Chosen, Line } from "./fields";
 
 function CompanyFields({ draft, read, line, typeOf }: Parameters<Form["Fields"]>[0]) {
   const { me } = useSource();
@@ -102,24 +84,28 @@ function ContactFields({ draft, read, brings, line, typeOf }: Parameters<Form["F
   );
 }
 
-/** What the window for a new record asks about each kind. */
-export const forms: Record<AddedKind, Form> = {
-  company: {
-    Fields: CompanyFields,
-    says: ({ website }, read) => bareAddress(website.trim() || read?.website || ""),
+const company: Form = {
+  Fields: CompanyFields,
+  says: ({ website }, read) => bareAddress(website.trim() || read?.website || ""),
+};
+const contact: Form = {
+  Fields: ContactFields,
+  says({ email, company }, read, brings) {
+    const isNew = (name: string) => `${name}, a new company`;
+    const chosen = company && newName(company);
+    const name = brings && (brings.id ? brings.name : isNew(brings.name));
+    const where = company ? chosen && isNew(chosen) : name;
+    return [email.trim() || read?.email, where].filter(Boolean).join(", ");
   },
-  contact: {
-    Fields: ContactFields,
-    says({ email, company }, read, brings) {
-      const isNew = (name: string) => `${name}, a new company`;
-      const chosen = company && newName(company);
-      const name = brings && (brings.id ? brings.name : isNew(brings.name));
-      const where = company ? chosen && isNew(chosen) : name;
-      return [email.trim() || read?.email, where].filter(Boolean).join(", ");
-    },
-    lacks: ({ title, company }, hasCompany) =>
-      title.trim() && !company && !(company === undefined && hasCompany)
-        ? ["title", "A job title needs a company."]
-        : undefined,
-  },
+  lacks: ({ title, company }, hasCompany) =>
+    title.trim() && !company && !(company === undefined && hasCompany)
+      ? ["title", "A job title needs a company."]
+      : undefined,
+};
+
+/** The window that adds a record of each kind. */
+export const windows: Record<RecordKind, FC<Adds>> = {
+  company: (props) => <AddRecord kind="company" form={company} {...props} />,
+  contact: (props) => <AddRecord kind="contact" form={contact} {...props} />,
+  deal: NewDeal,
 };

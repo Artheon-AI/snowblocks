@@ -23,19 +23,25 @@ type Props = {
 
 const names = new Intl.DisplayNames("en", { type: "currency" });
 /** The currency of a value, out of those of the workspace and the one that it has already. */
-function Currency({
-  parts,
-  change,
+export function Currency({
+  value,
+  choose,
   currencies,
   id,
   className,
-}: Props & { id?: string; className: string }) {
-  const all = [...new Set([...currencies, parts.currency])].filter(Boolean);
+}: {
+  value: string;
+  choose: (currency: string) => void;
+  currencies: string[];
+  id?: string;
+  className: string;
+}) {
+  const all = [...new Set([...currencies, value])].filter(Boolean);
   return (
     <Select
       items={all.map((value) => ({ value, label: value }))}
-      value={parts.currency}
-      onValueChange={(currency) => currency && change({ ...parts, currency })}
+      value={value}
+      onValueChange={(currency) => currency && choose(currency)}
     >
       <SelectTrigger id={id} aria-label="Currency" className={className}>
         <SelectValue />
@@ -155,7 +161,12 @@ export function EditValue({
       {hasMonths && line("months", "For months")}
       <div className="flex items-center justify-between gap-3">
         <span className="text-text-2">Currency</span>
-        <Currency {...props} className="w-28" />
+        <Currency
+          {...{ currencies }}
+          value={parts.currency}
+          choose={(currency) => props.change({ ...parts, currency })}
+          className="w-28"
+        />
       </div>
       <Sum>
         {wrong ? (
@@ -226,7 +237,13 @@ export function ValueFields({
           <label htmlFor={`${id}-currency`} className="font-medium">
             Currency
           </label>
-          <Currency {...props} id={`${id}-currency`} className="h-(--ctl) w-full" />
+          <Currency
+            currencies={props.currencies}
+            value={props.parts.currency}
+            choose={(currency) => props.change({ ...props.parts, currency })}
+            id={`${id}-currency`}
+            className="h-(--ctl) w-full min-w-0"
+          />
         </div>
       </div>
       {wrong ? (

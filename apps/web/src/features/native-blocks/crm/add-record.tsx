@@ -1,22 +1,51 @@
-import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type FC, type SubmitEvent } from "react";
 
 import { Alert, FormWindow } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
-import { invalid } from "@/features/records/notice";
 import { useSource } from "@/features/records/source";
 import type { RecordKind } from "@/lib/place";
-import { textOf } from "@/sync/records/columns";
 import type { Adding, FieldType, SimilarTo } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import { useOpenForm, useTypedForm } from "@/sync/unsaved";
-import { asked, empty, readDraft, saving, type Draft } from "./draft";
-import { Line, type Name } from "./fields";
-import { forms } from "./forms";
-import { recordKinds, type AddedKind } from "./kinds";
+import { asked, readDraft, saving } from "./draft";
+import { Line, type LineProps, type Name } from "./fields";
+import { recordKinds } from "./kinds";
+import { empty, isTyped, type Draft, type Known } from "./making";
+import type { Read } from "./naming";
+import { changedMeanwhile, notAccepted, useSending, whyNot } from "./sending";
 import { isSame, Preview, TwinPreview } from "./twin";
 
 /** So long nobody types before the instance is asked who is there already. */
 const PAUSE = 200;
+
+/** What the window for a new record of any kind is given. */
+export type Adds = {
+  /** What is known already, such as where a new contact works. */
+  known?: Partial<Draft> | undefined;
+  /** Closes the window and opens the new one, or the one that is here already. */
+  show: (kind: RecordKind, id: string) => void;
+  close: () => void;
+  /** Whether the keyboard goes back to where it was. */
+  finalFocus: () => HTMLElement | boolean;
+};
+
+/** What is asked in the window of a kind. */
+export type Form = {
+  /** The fields under the first line. */
+  Fields: FC<{
+    draft: Draft;
+    /** What the first line says. */
+    read: Read | undefined;
+    /** The company that the address names. */
+    brings: Known | undefined;
+    line: (name: Name) => Omit<LineProps, "label">;
+    typeOf: (field: string) => FieldType | undefined;
+  }>;
+  /** What stands under its name before it is saved. Without anything it says that it is new. */
+  says: (draft: Draft, read: Read | undefined, brings: Known | undefined) => string;
+  /** The field that cannot stay like this, and why. */
+  lacks?: (draft: Draft, hasCompany: boolean) => [Name, string] | undefined;
+};
 
 /** The line of the window that a field of the record is typed in. */
 const lineOf: Record<string, Name> = {
@@ -31,35 +60,25 @@ const lineOf: Record<string, Name> = {
  */
 export function AddRecord({
   kind,
+  form,
   known: start,
   show,
   close,
   finalFocus,
-}: {
-  kind: AddedKind;
-  /** What is known already, such as where a new contact works. */
-  known?: Partial<Draft> | undefined;
-  /** Closes the window and opens the new one, or the one that is here already. */
-  show: (kind: RecordKind, id: string) => void;
-  close: () => void;
-  /** Whether the keyboard goes back to where it was. */
-  finalFocus: () => HTMLElement | boolean;
-}) {
+}: Adds & { kind: RecordKind; form: Form }) {
   const { records } = useSource();
   const { fields } = useFields(records, kind);
   const [draft, setDraft] = useState<Draft>({ ...empty, ...start });
   const [answer, setAnswer] = useState<{ about: string; found: SimilarTo }>();
-  const [state, setState] = useState<"saving" | "unknown">();
+  const sending = useSending();
+  const { state, setState } = sending;
   const [wrong, setWrong] = useState<Partial<Record<Name | "all", string | undefined>>>({});
-  /** What was sent. A lost answer is asked for again with the same. */
-  const sent = useRef<{ operation: string; all: Adding[] }>(undefined);
-  const form = useRef<HTMLFormElement>(null);
-  const typed: Name[] = ["who", "email", "phone", "title", "website", "location"];
+  const box = useRef<HTMLFormElement>(null);
   useOpenForm(true);
-  useTypedForm(typed.some((name) => !!draft[name]));
+  useTypedForm(isTyped(draft));
 
-  const { one, first, example } = recordKinds[kind];
-  const { Fields, says, lacks } = forms[kind];
+  const { one, line: first } = recordKinds[kind];
+  const { Fields, says, lacks } = form;
   const what = one.toLowerCase();
   const read = readDraft(kind, draft);
   const isBlank = !read;
@@ -95,33 +114,22 @@ export function AddRecord({
   };
   const refuse = (name: Name, why: string) => {
     setWrong({ [name]: why });
-    form.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
+    box.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
   };
   const openTwin = () => show(twin!.kind as RecordKind, twin!.id);
 
-  async function send() {
-    setState("saving");
-    const { operation, all } = sent.current!;
-    const result = await records.add(operation, all);
-    if (!result) return setState("unknown");
-    sent.current = undefined;
-    if ("also" in result) return show(kind, all.at(-1)!.id);
-    setState(undefined);
-    const [problem] = result.problems;
-    if (problem?.reason === "taken" || problem?.reason === "missing") {
-      // Somebody was quicker. The window says who has it now.
-      await ask(latest.current);
-      return setWrong({ all: "Something here changed meanwhile. Check it and try again." });
-    }
-    const field = fields?.find((one) => one.field === problem?.field);
-    // The name of somebody is of two fields together, and none of them is it.
-    if (!field && problem?.field === "name") return refuse("who", "This name is too long.");
-    const line = lineOf[problem?.field ?? ""] ?? (problem?.field as Name | undefined);
-    if (!field || !line || !(line in empty))
-      return setWrong({ all: "This was not accepted. Check your access and try again." });
+  async function send(all?: Adding[]) {
+    const result = await sending.send(all && { all });
+    if (!result) return;
+    if ("id" in result) return show(kind, result.id);
+    const { name = "", why, want } = whyNot(result.problems, fields);
+    // Somebody was quicker. The window says who has it now.
+    if (why === changedMeanwhile) await ask(latest.current);
+    const line = lineOf[name] ?? (name as Name | "");
+    if (!line || !(line in empty)) return setWrong({ all: name ? notAccepted : why });
     // The first line can be the address.
-    const isFirst = !!draft.who.trim() && problem?.want === (read?.email ?? read?.website);
-    refuse(isFirst ? "who" : line, invalid(field, textOf(problem?.want)));
+    const isFirst = !!draft.who.trim() && want === (read?.email ?? read?.website);
+    refuse(isFirst ? "who" : line, why);
   }
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -146,8 +154,7 @@ export function AddRecord({
     }
     const [id, companyId] = [crypto.randomUUID(), crypto.randomUUID()];
     const all = saving(kind, draft, now.links_to ?? undefined, id, companyId);
-    sent.current = { operation: crypto.randomUUID(), all };
-    await send();
+    await send(all);
   }
 
   const typeOf = (name: string): FieldType | undefined => fields?.find((one) => one.field === name);
@@ -159,12 +166,17 @@ export function AddRecord({
   return (
     <FormWindow title={`New ${what}`} isSheet finalFocus={finalFocus}>
       <form
-        ref={form}
+        ref={box}
         noValidate
         className="flex min-w-0 flex-col gap-(--space-4)"
         onSubmit={(event) => void submit(event)}
       >
-        <Line {...line("who")} label={first} placeholder={example} autoFocus />
+        <Line
+          {...line("who")}
+          label={first?.takes ?? "Name"}
+          placeholder={first?.example ?? ""}
+          autoFocus
+        />
         {twin ? (
           <TwinPreview
             {...{ twin, isLate }}

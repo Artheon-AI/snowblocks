@@ -8,7 +8,7 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 - **The name** is that of the company or else of the first contact, until somebody gives it one. A deal whose name is emptied in a terminal gets that name again, and keeps the one it has if all of them are in the trash. A contact without a name goes by the address.
 - **A company or a contact that nobody has** comes with the deal, with `new_company=` and `new_contact=`, as one change. A new contact then works at the company of the deal.
 - **What a contact does in a deal** is their role there: Decides, Signs, Uses it, On our side or Introduced us. It has a history and an undo like every value.
-- **The stage** is New, Meeting, Proposal or Negotiation, and a new deal starts in the first. [Won and Lost](#won-lost-open-again-and-paused) close it, and the app does not offer them. An unknown stage, type or role is refused with those that there are.
+- **The stage** is New, Meeting, Proposal or Negotiation, and a new deal starts in the first. [Won and Lost](#won-lost-open-again-and-paused) close it. A card and the page of a deal do not offer them yet, and the window for a new deal does. An unknown stage, type or role is refused with those that there are.
 - **Since when** a deal is in its stage is kept for each stage that it was in. An undone move does not count, and the stay before it goes on as if nothing had happened.
 - **Two people who move one deal** to two stages: the first one counts, and the second hears who moved it where, with their agent if it was one.
 - **The value** is an amount once, an amount each month with the number of months, or both. An amount each month without months is for 12, and "10,000 a year" is 833.333333 a month, which makes 10,000 again. It is one value: two people who change parts of it choose between two whole ones.
@@ -16,7 +16,7 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 - **A list of deals** ends with their number, their sum and what is expected by the chance of their stages. It can be sorted by the value and compared with one amount, always the whole one.
 - **Searching** finds a deal by its name, its company and its contacts, but not by those in the trash.
 - **Two deals with one name** are look-alikes only at the same company. A name that fits several is refused with the company of each, and the list in a terminal says the stage and the company behind each ID.
-- **In the app** deals are a [board](#the-board) and [tables](#the-tables-of-deals), with a tab for each view. People change them [in a table](#changing-deals-in-a-table), and move them [on the board](#moving-cards) or on [the page of one](#the-page-of-a-deal). Nobody adds a deal there yet. A search with Cmd+K finds the page and the deals that somebody opened lately.
+- **In the app** deals are a [board](#the-board) and [tables](#the-tables-of-deals), with a tab for each view. People change them [in a table](#changing-deals-in-a-table), and move them [on the board](#moving-cards) or on [the page of one](#the-page-of-a-deal). They add one [in a column or a window](#adding-a-deal). A search with Cmd+K finds the page and the deals that somebody opened lately.
 - **Whoever is in the trash** is not shown in a deal, without a word about it, and stands there again once they are back.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 
@@ -364,7 +364,20 @@ With the page of Halden Robotics open as Nora, the second command has to show in
 
 ### Adding a deal in the app
 
-Nothing here yet.
+**In a column of the board:** the plus in its head, "New deal here" in its menu, and the dashed place in an empty one open a small form above the cards.
+
+1. Type `hal`. Up to four companies and contacts are offered by the beginnings of their words, companies first. Below them stands "New company" with what you typed, once both searches answered and nobody has exactly that name.
+2. Choose with the arrows and Enter or Tab. A contact brings their company along. "Already open" names up to three open deals with them, and a press opens one beside while the form stays as it is.
+3. Say what it is about, Tab, and an amount such as `600 a month`. The line below says what that comes to. A typed currency such as `18k GBP` wins over the one beside it.
+4. Press Enter. The card is on top of the column, the form is empty and has the keyboard, and Undo takes back a new company too. Esc closes the form.
+
+An amount that is none turns red, and nothing is added. What the server did not take stays in the form of the next column that somebody opens, with **Try again** or **Edit**.
+
+**In a window:** "New deal" on every tab of deals, N, the plus beside CRM, Cmd+K, the tab Deals of a company or a contact, and **More** in the form. It opens with what is known there: the values that the filters ask for alone, the company or contact of the page, or what the form has. Only here a deal can start as Won or Lost. Then it asks for the day on which it closed, and a lost one for the reason.
+
+Cmd+K offers "New deal" with a typed text only when no place, command or record has that text, below a new company and a new contact with it.
+
+A Viewer sees none of these. While there is no deal at all, the page says so in place of its tabs and its table.
 
 ### Winning, losing and pausing in the app
 

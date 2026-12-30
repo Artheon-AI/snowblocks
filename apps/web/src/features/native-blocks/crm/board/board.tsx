@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
   type Ref,
 } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -41,6 +42,12 @@ export type Hands = {
   toFirst: () => void;
 };
 type Props = {
+  /** Opens the form for a new one in this column. Missing for whoever only looks. */
+  add: ((stage: string) => void) | undefined;
+  /** The column in which it is open, with what is in it. */
+  form: { stage: string; is: ReactNode } | undefined;
+  /** Those that were added just now. */
+  added: string | undefined;
   ref: Ref<Hands>;
   kind: RecordKind;
   label: string;
@@ -306,6 +313,8 @@ export function Board(props: Props) {
     if (known.current === opened) return;
     known.current = opened;
     if (!opened) return;
+    // Whoever opened one from a form goes on in that, and nothing moves under their hands.
+    if (document.activeElement?.closest("[data-twins]")) return;
     const timer = setTimeout(() => onOpened(opened));
     return () => clearTimeout(timer);
   }, [opened]);
@@ -344,6 +353,10 @@ export function Board(props: Props) {
   );
   const { held, over } = drag;
   const isAimed = ({ stage }: Lane) => over?.stage === stage;
+  const addsTo = ({ stage, ended }: Lane) =>
+    props.add && !ended
+      ? { what: `New ${recordKinds[kind].one.toLowerCase()}`, open: () => props.add!(stage) }
+      : undefined;
   const draw = (lane: Lane) => (
     <Column
       key={lane.stage}
@@ -352,8 +365,11 @@ export function Board(props: Props) {
       dragged={held && { held, gap: isAimed(lane) ? over!.index : undefined }}
       start={start?.tops?.[lane.stage]}
       reach={props.reach}
+      adds={addsTo(lane)}
+      form={props.form?.stage === lane.stage && props.form.is}
       menu={
         <ColumnMenu
+          adds={addsTo(lane)}
           name={lane.option.name}
           count={lane.count}
           selectAll={selectAll && (() => selectAll(lane.stage))}
@@ -371,7 +387,7 @@ export function Board(props: Props) {
           canTick={!!toggle}
           isTicked={ticked.has(id)}
           isTicking={ticked.size > 0}
-          isLanded={landed.has(id)}
+          isLanded={landed.has(id) || id === props.added}
         />
       )}
     />

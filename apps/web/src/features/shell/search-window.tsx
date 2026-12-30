@@ -23,7 +23,15 @@ export function SearchWindow({
   const options = useRef<HTMLDivElement>(null);
   const { current } = switcher;
   const { failed, checking } = list;
-  const { groups, results, isNothing } = useResults(query, sources);
+  /** Another window opens in place of this one, and the keyboard belongs there. */
+  const goesOn = useRef(false);
+  const { groups, results, isNothing } = useResults(query, {
+    ...sources,
+    hide() {
+      goesOn.current = true;
+      sources.hide();
+    },
+  });
   // When the highlighted result goes away, Enter must not open another one in its place.
   if (chosen === undefined && results[0]) choose(results[0].id);
   const selected = results.find((result) => result.id === chosen);
@@ -58,7 +66,7 @@ export function SearchWindow({
       onKeyDown={keydown}
       onClick={clicked}
       initialFocus={input}
-      finalFocus={finalFocus}
+      finalFocus={() => (goesOn.current ? false : finalFocus())}
       // On a phone it is as high as its list and stays at the top, clear of the keyboard.
       className="[--window-h:29.375rem] max-sm:mt-0 max-sm:h-fit max-sm:max-h-dvh sm:w-[calc(100vw-3rem)] sm:max-w-4xl"
     >

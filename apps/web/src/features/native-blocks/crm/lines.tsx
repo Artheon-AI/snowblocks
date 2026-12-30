@@ -11,22 +11,22 @@ import {
 
 import { useTell } from "@/features/records/messages";
 import { invalid } from "@/features/records/notice";
+import type { RecordKind } from "@/lib/place";
 import { textOf } from "@/sync/records/columns";
 import { emptyLine, type Line, type Sent } from "@/sync/records/lines";
 import type { RecordsOfPage } from "@/sync/records/records";
-import type { AddedKind } from "./kinds";
 
 type Lines = {
-  of: (kind: AddedKind) => Line;
-  type: (kind: AddedKind, text: string) => void;
+  of: (kind: RecordKind) => Line;
+  type: (kind: RecordKind, text: string) => void;
   save: (it: Sent) => Promise<void>;
   drop: (it: Sent) => void;
   /** The line is on screen until the answer is called. */
-  show: (kind: AddedKind) => () => void;
+  show: (kind: RecordKind) => () => void;
 };
 const InLines = createContext<Lines | null>(null);
 /** The line that adds one of this kind, wherever somebody went in between. */
-export function useLine(kind: AddedKind) {
+export function useLine(kind: RecordKind) {
   const lines = use(InLines);
   if (!lines) throw new Error("This is only inside of KeepsLines");
   const { show } = lines;
@@ -75,17 +75,17 @@ export function KeepsLines({
   const say = useTell();
   const lined = records?.lines;
   const all = useSyncExternalStore(lined?.watch ?? never, lined?.all ?? none);
-  const shown = useRef(new Set<AddedKind>());
+  const shown = useRef(new Set<RecordKind>());
   const latest = useRef(say);
   useEffect(() => void (latest.current = say));
-  const show = useCallback((kind: AddedKind) => {
+  const show = useCallback((kind: RecordKind) => {
     shown.current.add(kind);
     return () => void shown.current.delete(kind);
   }, []);
   const lines = useMemo(() => {
-    const change = (kind: AddedKind, next: (line: Line) => Partial<Line>) =>
+    const change = (kind: RecordKind, next: (line: Line) => Partial<Line>) =>
       records?.lines.change(kind, next);
-    const kindOf = (it: Sent) => it.one.kind as AddedKind;
+    const kindOf = (it: Sent) => it.one.kind as RecordKind;
     const put = (it: Sent) =>
       change(kindOf(it), ({ sent }) => {
         const isThere = sent.some(({ operation }) => operation === it.operation);
@@ -114,7 +114,9 @@ export function KeepsLines({
       }
       if (!records) return;
       put(sent);
-      const result = await records.add(it.operation, [it.one], () => comesInSight(id));
+      const result = await records.add(it.operation, [it.one], {
+        ...(it.says ? { says: it.says } : { isSeen: () => comesInSight(id) }),
+      });
       if (!result) return fail("Could not confirm that this was saved.", { isUnknown: true });
       if ("also" in result) return drop(it);
       const [problem] = result.problems;

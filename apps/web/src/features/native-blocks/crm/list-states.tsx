@@ -3,15 +3,19 @@ import { Plus } from "lucide-react";
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
 import type { RecordKind } from "@/lib/place";
-import { isAdded, recordKinds } from "./kinds";
+import { recordKinds } from "./kinds";
 
 /** A page with nothing on it yet: what belongs here, and the way to start. */
 export function Nothing({ kind, add }: { kind: RecordKind; add: (() => void) | undefined }) {
-  const { one, many, pageIcon: Icon, nothing } = recordKinds[kind];
-  // Whoever only reads cannot start here, and nobody can where none is added on this page.
-  const says = add || !isAdded(kind);
+  const { one, many, pageIcon: Icon, nothing, awaits } = recordKinds[kind];
+  // Whoever only reads cannot start here.
+  const says = add || !awaits;
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center text-balance">
+    <div
+      // It stands in place of the whole page, so the tabs before it go.
+      data-nothing=""
+      className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center text-balance"
+    >
       <div className="flex max-w-sm flex-col items-center gap-2">
         <span className="mb-2 grid size-8 place-items-center rounded-lg border border-hair-2 text-foreground [&_svg]:size-4">
           <Icon aria-hidden />
@@ -19,9 +23,7 @@ export function Nothing({ kind, add }: { kind: RecordKind; add: (() => void) | u
         <h2 className="text-sm font-semibold">
           {says ? `No ${many.toLowerCase()} yet` : "Nobody here yet"}
         </h2>
-        <p className="text-sm/relaxed text-text-2">
-          {says ? nothing : "Companies and contacts appear here once your team adds them."}
-        </p>
+        <p className="text-sm/relaxed text-text-2">{says ? nothing : awaits}</p>
       </div>
       {add && (
         <Button className="max-sm:h-11" onClick={add}>

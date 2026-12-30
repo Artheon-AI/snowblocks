@@ -23,7 +23,7 @@ import { useLists } from "@/sync/records/use-records";
 import { useCrm } from "./around";
 import { filtersOf } from "./deal-views";
 import { draftFor } from "./draft";
-import { isAdded, recordKinds } from "./kinds";
+import { recordKinds } from "./kinds";
 import { byName, nameNow, startColumns } from "./tables";
 import { useFind, useKeys } from "./use-keys";
 
@@ -111,15 +111,14 @@ export function useView({ kind, view: name, layout = {}, arrange, asked, ask }: 
   // Where one of several is enough, a new one needs none of them.
   const told = isAny && ownOf(filters).length > 1 ? {} : valuesOf(filters);
   /** What a new one starts with here. */
-  const begins =
-    isAdded(kind) &&
-    draftFor(
-      kind,
-      Object.fromEntries(
-        Object.entries(told).filter(([field]) => !fields.find((is) => is.field === field)?.made),
-      ),
-    );
-  const addOne = add && begins ? () => add(kind, begins) : undefined;
+  const begins = draftFor(
+    kind,
+    Object.fromEntries(
+      Object.entries(told).filter(([field]) => !fields.find((is) => is.field === field)?.made),
+    ),
+    records,
+  );
+  const addOne = add ? () => add(kind, begins) : undefined;
   const [wantsSearch, setWantsSearch] = useState<object>();
   const openSearch = () => setWantsSearch({});
   const [isChoosing, choose] = useState(false);

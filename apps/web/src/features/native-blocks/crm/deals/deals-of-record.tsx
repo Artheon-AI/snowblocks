@@ -15,6 +15,9 @@ import { cn } from "@/lib/utils";
 import type { Sums } from "@/sync/records/list";
 import type { Query } from "@/sync/records/types";
 import { useCell, useColumn, useOf } from "@/sync/records/use-records";
+import { Plus } from "lucide-react";
+import { useCrm } from "@/features/native-blocks/crm/around";
+import { withRecord } from "./deal-draft";
 import { useDealsOf } from "./deals-of";
 
 type Of = { kind: RecordKind; id: string };
@@ -57,6 +60,7 @@ export function DealsOfRecord({ kind, id }: Of) {
             {missing && `, ${missing}`}
           </p>
         )}
+        <NewDealWith {...{ kind, id }} />
       </div>
       {isKnown &&
         [open!, closed!].map(
@@ -76,6 +80,24 @@ export function DealsOfRecord({ kind, id }: Of) {
             ),
         )}
     </div>
+  );
+}
+
+/** Adds one with this company, or with this contact and their company. */
+function NewDealWith({ kind, id }: Of) {
+  const { records } = useSource();
+  const { add } = useCrm();
+  const isGone = useOf(records, id, () => !!records.get(id)?.trashed_at);
+  if (!add || isGone) return null;
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="max-sm:h-11"
+      onClick={() => add("deal", withRecord(records, kind, id))}
+    >
+      <Plus aria-hidden /> New deal
+    </Button>
   );
 }
 

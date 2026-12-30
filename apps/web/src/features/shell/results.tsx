@@ -6,12 +6,14 @@ import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { goElsewhere, useElsewhere } from "@/features/connections/elsewhere";
 import { kindNames, recordKinds } from "@/features/native-blocks/crm/kinds";
+import { useNewOnes, useNobody } from "@/features/native-blocks/crm/search-adds";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { inText, useDesktop, useInstanceHost } from "@/lib/desktop";
 import { blockPlace, recordIn, type Place, type RecordKind } from "@/lib/place";
 import { addTitle, managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
+import type { RecordsOfPage } from "@/sync/records/records";
 import { CrmIcon, placeLook } from "./place-look";
 import { crm, help, places } from "./places";
 import { scopes, type Scope } from "./settings-window";
@@ -38,6 +40,9 @@ export type Sources = {
   pick: Navigation["go"];
   /** Opens the table of a kind with this search. */
   searchRecords: (kind: RecordKind, text: string, newTab: boolean) => void;
+  /** Missing until this membership has its records. */
+  records: RecordsOfPage | undefined;
+  hide: () => void;
   /** Missing for people who cannot add blocks. */
   add: () => void;
 };
@@ -45,12 +50,14 @@ export type Sources = {
 /** What can be found with this text: the places and commands of the workspace, the last visited first. */
 export function useResults(
   query: string,
-  { recent, names, list, switcher, settings, pick, searchRecords, add }: Sources,
+  { recent, names, list, switcher, settings, pick, searchRecords, records, hide, add }: Sources,
 ) {
   const desktop = useDesktop();
   const elsewhere = useElsewhere();
   const instanceHost = useInstanceHost();
   const { current } = switcher;
+  const term = query.trim().toLowerCase();
+  const has = (text: ReactNode) => typeof text === "string" && text.toLowerCase().includes(term);
   const command = (
     title: string,
     description: string,
@@ -69,7 +76,10 @@ export function useResults(
     place,
     run: (newTab: boolean) => pick(place, newTab),
   });
+  const newOnes = useNewOnes(hide);
   const items: Result[] = [
+    // Without a word there are enough of them.
+    ...(term ? newOnes() : []),
     ...(list.blocks ?? []).map((block) => ({
       ...go(blockPlace(block.block_id)),
       title: block.name,
@@ -161,8 +171,6 @@ export function useResults(
       ? [command("Connections", "Every Snowblocks this app knows", Server, desktop.manage)]
       : []),
   ];
-  const term = query.trim().toLowerCase();
-  const has = (text: ReactNode) => typeof text === "string" && text.toLowerCase().includes(term);
   /** Records are only among what they opened last. */
   function recordAt(place: Place): Result[] {
     const record = recordIn(place);
@@ -202,11 +210,14 @@ export function useResults(
         };
       })
     : [];
-  const results = [...visited, ...others, ...further];
+  // Somebody whom nobody has yet can be added at once.
+  const unknown = isNothing && term.length > 1 ? query.trim() : "";
+  const named: Result[] = useNobody(records, unknown) ? newOnes(unknown) : [];
+  const results = [...visited, ...others, ...further, ...named];
   const groups = [
     { label: "Recent", items: visited },
     { label: visited.length ? "Everything else" : undefined, items: others },
-    { label: undefined, items: further },
+    { label: undefined, items: [...further, ...named] },
   ];
   return { groups, results, isNothing };
 }

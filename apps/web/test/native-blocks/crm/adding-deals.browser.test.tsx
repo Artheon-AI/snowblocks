@@ -1,0 +1,149 @@
+import { expect, it } from "vitest";
+import { page, userEvent } from "vitest/browser";
+
+import { all, id, open } from "./deals-around";
+
+const point = { version: 1 };
+const berg = { ...point, kind: "company", id: id(900), name: "Berg" };
+const linked = [
+  berg,
+  { ...point, kind: "company", id: id(901), name: "Bergen Rail" },
+  {
+    ...{ ...point, kind: "contact", id: id(910), name: "Ada Bergman", first_name: "Ada" },
+    ...{ companies: [{ id: berg.id }], main_company: berg.id },
+  },
+  { ...point, kind: "contact", id: id(911), name: "Bo Vik", first_name: "Bo" },
+];
+const theirs = { ...all[0]!, id: id(20), name: "Berg, starter", company: { id: berg.id } };
+const form = page.getByRole("form", { name: "New deal in Talks" });
+const who = form.getByRole("combobox", { name: "Company or contact" });
+const options = () =>
+  form
+    .getByRole("option")
+    .elements()
+    .map((one) => one.textContent);
+const column = (name: string) => page.getByRole("region", { name });
+const talks = () =>
+  [...document.querySelectorAll("[data-stage=talks] [data-card]")].map((one) =>
+    one.getAttribute("aria-label"),
+  );
+
+it("adds one deal after the other at the top of a column, by the keys alone", async () => {
+  const p = await open({ deals: [theirs, ...all], linked });
+  await page.getByRole("button", { name: "Add to Talks" }).click();
+  await expect.element(who).toHaveFocus();
+  expect(form.getByRole("textbox").query()).toBeNull();
+  await expect.element(form.getByRole("button", { name: "Add" })).toBeDisabled();
+  // The beginnings of the words count, companies come first, and nobody has exactly this name.
+  await userEvent.keyboard("ber");
+  await expect
+    .poll(options)
+    .toEqual(["BBerg", "BBergen Rail", "AAda BergmanBerg", "New company “ber”"]);
+  await userEvent.keyboard("g");
+  await expect.poll(options).toEqual(["BBerg", "BBergen Rail", "AAda BergmanBerg"]);
+  // A contact brings their company along.
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+  await expect.element(form.getByRole("button", { name: "Not Berg" })).toBeVisible();
+  await expect.element(form.getByRole("button", { name: /^Already open.*starter/ })).toBeVisible();
+  await expect.element(form.getByRole("textbox", { name: "What it is about" })).toHaveFocus();
+  await userEvent.keyboard("Pilot{Tab}600 a month GBP");
+  await expect.element(form.getByRole("combobox", { name: "Currency" })).toHaveTextContent("GBP▼");
+  await expect.element(form.getByText("£7,200, £600 a month for 12 months")).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(who).toHaveFocus();
+  await userEvent.keyboard("Fjell");
+  await form.getByRole("option", { name: "New company “Fjell”" }).click();
+  await expect.element(form.getByText("New", { exact: true })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText("Fjell is on the board")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  expect(p.adds.map(({ all }) => all.map(({ add }) => add))).toEqual([
+    [
+      {
+        ...{ name: "Berg, Pilot", stage: "talks", company: { id: berg.id } },
+        ...{ contacts: [{ id: id(910) }] },
+        value: { currency: "GBP", monthly: "600", months: 12 },
+      },
+    ],
+    [{ stage: "talks", company: { new: "Fjell" } }],
+  ]);
+  await expect.poll(() => talks().length).toBe(2);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(form).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Add to Talks" })).toHaveFocus();
+});
+
+it("refuses an amount that is none, and keeps what the server did not take", async () => {
+  let answer: "silent" | undefined = "silent";
+  const p = await open({ linked, refuses: () => answer });
+  // The empty column says how to begin.
+  await column("Talks").getByRole("button", { name: "New deal", exact: true }).click();
+  await userEvent.keyboard("bo vik");
+  await expect.poll(options).toEqual(["BBo Vik"]);
+  await userEvent.keyboard("{Enter}Pilot{Tab}a lot{Enter}");
+  const value = form.getByRole("textbox", { name: "Value" });
+  await expect.element(value).toHaveAttribute("aria-invalid", "true");
+  await expect.element(value).toHaveFocus();
+  expect(p.adds).toEqual([]);
+  await userEvent.clear(value);
+  await userEvent.keyboard("900{Enter}");
+  // It is not lost, and the form is free for the next one meanwhile.
+  await expect.element(form.getByRole("alert").getByText(/^Could not confirm/)).toBeVisible();
+  await expect.element(who).toHaveFocus();
+  answer = undefined;
+  await form.getByRole("button", { name: "Try again" }).click();
+  await expect.element(form.getByRole("alert")).not.toBeInTheDocument();
+  // The same save again, so nothing is there twice.
+  expect(new Set(p.adds.map(({ operation }) => operation)).size).toBe(1);
+  expect(p.adds).toHaveLength(2);
+  await expect.poll(() => talks().length).toBe(1);
+});
+
+it("goes on in the window with what the form has, and says there what is missing", async () => {
+  const p = await open({ linked });
+  await page.getByRole("button", { name: "Add to Talks" }).click();
+  await userEvent.keyboard("bo vik");
+  await expect.poll(options).toEqual(["BBo Vik"]);
+  await userEvent.keyboard("{Enter}Pilot{Tab}900");
+  await form.getByRole("button", { name: "More" }).click();
+  const dialog = page.getByRole("dialog", { name: "New deal" });
+  await expect.element(form).not.toBeInTheDocument();
+  await expect.element(dialog.getByLabelText("What it is about")).toHaveValue("Pilot");
+  await expect.element(dialog.getByLabelText("One-off")).toHaveValue("900");
+  await expect.element(dialog.getByLabelText("Stage")).toHaveTextContent("Talks");
+  // The window goes with the contact alone, and not without anybody.
+  await dialog.getByLabelText("Contacts").click();
+  await page.getByRole("option", { name: /^Bo Vik/ }).click();
+  await userEvent.keyboard("{Escape}");
+  await dialog.getByRole("button", { name: "Add deal" }).click();
+  await expect.element(dialog.getByText("Choose a company or a contact.")).toBeVisible();
+  await dialog.getByRole("combobox", { name: "Company" }).click();
+  await userEvent.keyboard("berg");
+  await page.getByRole("option", { name: /^Berg$/ }).click();
+  // One that is lost says why.
+  await dialog.getByLabelText("Stage").click();
+  await page.getByRole("option", { name: "Lost" }).click();
+  await dialog.getByRole("button", { name: "Add deal" }).click();
+  await expect.element(dialog.getByText("Choose a reason.")).toBeVisible();
+  await dialog.getByText("Price", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Add deal" }).click();
+  await expect.element(page.getByText("Berg has a new deal")).toBeVisible();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(p.adds.at(-1)!.all[0]!.add).toEqual({
+    ...{ name: "Berg, Pilot", stage: "lost", lost_because: "price" },
+    ...{ company: { id: berg.id }, value: { currency: "EUR", once: "900" } },
+  });
+});
+
+it("begins with what the filters ask for, and opens with N", async () => {
+  await open({ linked });
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("option", { name: "Stage" }).click();
+  await page.getByRole("option", { name: "Talks" }).click();
+  await userEvent.keyboard("{Escape}{Escape}");
+  await userEvent.keyboard("n");
+  const dialog = page.getByRole("dialog", { name: "New deal" });
+  await expect.element(dialog.getByLabelText("Stage")).toHaveTextContent("Talks");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog).not.toBeInTheDocument();
+});

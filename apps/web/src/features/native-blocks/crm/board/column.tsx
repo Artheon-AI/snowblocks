@@ -1,4 +1,4 @@
-import { ChevronsLeftRight } from "lucide-react";
+import { ChevronsLeftRight, Plus } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,8 @@ export function Column({
   note,
   reach,
   menu,
+  adds,
+  form,
   foot,
   card,
   dragged,
@@ -47,6 +49,10 @@ export function Column({
   /** Somebody looks at the card at this place. */
   reach: (stage: string, at: number) => void;
   menu: ReactNode;
+  /** What a new one is called, and how it is added here. Missing where nobody can. */
+  adds?: { what: string; open: () => void } | undefined;
+  /** The form for a new one, above the cards. */
+  form?: ReactNode;
   foot?: ReactNode;
   card: (id: string) => ReactNode;
   dragged: Dragged | undefined;
@@ -108,12 +114,31 @@ export function Column({
             {option.name}
           </h3>
           <span className="text-xs text-text-3 tabular-nums">{counted(count)}</span>
-          <span className="-mr-1 ml-auto flex shrink-0 items-center opacity-0 group-focus-within/lane:opacity-100 group-hover/lane:opacity-100 has-aria-expanded:opacity-100 max-sm:opacity-100 pointer-coarse:opacity-100">
+          <span
+            className={cn(
+              "ml-auto flex shrink-0 items-center opacity-0 group-focus-within/lane:opacity-100 group-hover/lane:opacity-100 has-aria-expanded:opacity-100 max-sm:opacity-100 pointer-coarse:opacity-100",
+              !adds && "-mr-1",
+            )}
+          >
             {menu}
           </span>
+          {adds && (
+            <Button
+              variant="tool"
+              size="icon-xs"
+              data-add=""
+              className="-mr-1 -ml-1.5 shrink-0"
+              aria-label={`Add to ${option.name}`}
+              title={`Add to ${option.name}`}
+              onClick={adds.open}
+            >
+              <Plus aria-hidden />
+            </Button>
+          )}
         </div>
         {hasSums && <SumsLine {...{ lane }} />}
       </header>
+      {form && <div className="shrink-0 pt-px pb-2">{form}</div>}
       <ul
         ref={box}
         // The first card in sight stays by itself where it is.
@@ -132,6 +157,17 @@ export function Column({
           </Place>,
         ])}
         {isLast && empty}
+        {adds && !form && !count && gap === undefined && (
+          <li>
+            <button
+              type="button"
+              onClick={adds.open}
+              className="flex h-(--ctl) w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-hair-2 text-text-3 hover:bg-(--wash-hover) hover:text-foreground max-sm:h-11"
+            >
+              <Plus aria-hidden className="size-3.5" /> {adds.what}
+            </button>
+          </li>
+        )}
         {cards.below > 0 && <li aria-hidden className="shrink-0" style={{ height: cards.below }} />}
         {foot && <li className="shrink-0">{foot}</li>}
       </ul>

@@ -31,7 +31,7 @@ for (const file of new Glob(".sqlx/query-*.json").scanSync({ cwd: server, dot: t
 type Writer = {
   only: string;
   beside?: string;
-  tests: string;
+  tests: string[];
   see: string;
   tables: string;
   counter?: string;
@@ -39,16 +39,16 @@ type Writer = {
 const writers: Writer[] = [
   {
     only: "src/platform/turn.rs",
-    tests: "",
+    tests: [],
     see: "Turn::record",
     tables: "changes",
     counter: "sync_position",
   },
   {
     only: "src/records/save.rs",
-    beside: "src/records/save/erase.rs",
-    // They need a history that is old or long.
-    tests: "src/database_tests/records.rs",
+    beside: "src/records/save/erase/forget.rs",
+    // They need a history that is old, long, or in another order on the disk.
+    tests: ["src/database_tests/records.rs", "src/database_tests/race/undo.rs"],
     see: "record",
     tables: "(?:record_revisions|record_counts|record_changes|changed_records)",
   },
@@ -57,7 +57,7 @@ const histories = writers.map(({ only, beside = "", tests, see, tables, counter 
   const table = String.raw`(?:only\s+)?(?:public\.)?"?${tables}\b`;
   const writes = String.raw`\b(?:insert\s+into|update|delete\s+from|merge\s+into|truncate(?:\s+table)?|copy)\s+${table}`;
   const counts = counter ? String.raw`|\bset\b[^;]*?\b${counter}\s*=` : "";
-  const allowed = [only, beside, tests].map((file) => path.normalize(file));
+  const allowed = [only, beside, ...tests].map((file) => path.normalize(file));
   return { only, see, allowed, writes: new RegExp(writes + counts, "i") };
 });
 for (const file of new Glob("src/**/*.{rs,sql}").scanSync({ cwd: server })) {

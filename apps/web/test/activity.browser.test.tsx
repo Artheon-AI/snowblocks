@@ -88,6 +88,8 @@ async function open(
         run: nothing,
         keepRun: nothing,
         option: nothing,
+        mentions: nothing,
+        stays: nothing,
         put: nothing,
       },
       undo: (_, id) => {
@@ -322,6 +324,25 @@ it("tells of a run and of everything without a record", async () => {
     ]);
 });
 
+it("counts those who were erased, and not the records that they went out of", async () => {
+  const gone = { kind: "contact", id: "gone", what: "erased" };
+  const left = { kind: "contact", id: "ada", what: "edited" };
+  const p = await open(
+    [
+      save({ count: 4, records: [gone, left, left] }),
+      save({ count: 2, records: [gone, { ...gone, id: "too" }] }),
+      save({ count: 5, records: [gone, { ...gone, id: "too" }, { ...gone, id: "three" }] }),
+    ],
+    {},
+  );
+  await expect.poll(p.says).toEqual([
+    "Nora Berg erased a contact for good and changed 3 other records",
+    "Nora Berg erased 2 records for good",
+    // Nobody knows here what happened to the other two.
+    "Nora Berg erased records for good",
+  ]);
+});
+
 it("says in the menu of a line who changed it last", async () => {
   const p = await open([
     did([
@@ -431,4 +452,17 @@ it("offers an Editor no way back for a stage", async () => {
   );
   await expect.poll(p.says).toHaveLength(2);
   expect(page.getByRole("button", { name: "Undo" }).elements()).toHaveLength(1);
+});
+it("brings back a stage also after its deals were erased", async () => {
+  const option = { list: "stage", id: "a", name: "Demo", what: "removed", fields: [] };
+  const deal = { kind: "deal", id: "x", what: "edited" };
+  const p = await open(
+    [{ ...made, entry: "save", count: 2, erased: 2, records: [deal], options: [option] }],
+    {},
+    true,
+  );
+  await expect.poll(p.says).toHaveLength(1);
+  expect(p.says()[0]).not.toContain("Erased");
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  expect(p.sent).toHaveLength(1);
 });

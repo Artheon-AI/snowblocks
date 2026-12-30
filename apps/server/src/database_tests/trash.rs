@@ -360,7 +360,7 @@ async fn the_trash_lists_the_last_one_first() {
     clippy::disallowed_methods,
     reason = "a table that nobody knows of yet counts as well"
 )]
-async fn places_with(office: &Office, word: &str) -> Vec<String> {
+pub(super) async fn places_with(office: &Office, word: &str) -> Vec<String> {
     let pool = office.db.pool().unwrap();
     let tables = sqlx::query_scalar!(
         r#"SELECT c.oid::regclass::text AS "table!" FROM pg_class c

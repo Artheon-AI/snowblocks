@@ -38,6 +38,8 @@ test("a company that changes is read again while one of its contacts is in sight
         run: () => Promise.resolve(undefined),
         option: () => Promise.resolve(undefined),
         keepRun: () => Promise.resolve(undefined),
+        mentions: () => Promise.resolve(undefined),
+        stays: () => Promise.resolve(undefined),
         put: () => Promise.resolve(undefined),
       },
       read: (ids) => {
@@ -92,6 +94,8 @@ test("what a company says about its deals is read again after one of them change
         run: unused,
         keepRun: unused,
         option: unused,
+        mentions: unused,
+        stays: unused,
         put: unused,
       },
       read: ([id]) => {

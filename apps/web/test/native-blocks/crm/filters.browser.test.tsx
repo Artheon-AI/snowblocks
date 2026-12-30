@@ -51,6 +51,8 @@ async function open() {
         run: nothing,
         keepRun: nothing,
         option: nothing,
+        mentions: nothing,
+        stays: nothing,
         put: nothing,
       },
       ...{

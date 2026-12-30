@@ -150,7 +150,8 @@ export function Entry({
   // The page of a record has the trash and the way out of it above.
   const isStill = useIsStill(entry, !!about.kind);
   const canUndo =
-    (options.length ? !!block.options?.canChange : canEdit && entry.count > 0) &&
+    (options.length ? !!block.options?.canChange : canEdit) &&
+    isLeft(entry) &&
     !run &&
     !isOwn &&
     entry.in_force &&
@@ -207,24 +208,49 @@ function useIsStill(entry: Change, isAtRecord: boolean) {
 }
 /** Whether nothing is left of it, and what a sentence about it ends with. */
 type Left = { gone: boolean; end: string };
-const leftOf = ({ in_force, stayed }: Change, by: string | undefined): Left => ({
-  gone: !in_force && !stayed,
-  end:
-    (in_force ? "" : ` Undone${by ? ` by ${by}` : ""}`) +
-    (stayed === "all"
-      ? ", but everything stayed as it was"
-      : stayed
-        ? ", but some of it stayed as it was"
-        : ""),
-});
-const leftOfRun = ({ changes, in_force, stayed }: NonNullable<Change["of_run"]>): Left => ({
-  gone: !in_force && !stayed,
+const leftOf = (entry: Change, by: string | undefined): Left => {
+  const { in_force, stayed, count, erased = 0 } = entry;
+  const isGone = in_force && erased > 0 && !isErasing(entry);
+  return {
+    gone: (!in_force && !stayed) || (isGone && !isLeft(entry)),
+    end: isGone && !optionsOf(entry).length ? erasedSince(erased, count) : takenBack(entry, by),
+  };
+};
+/** Whether it erased somebody. It says so itself, also of a record that they went out of. */
+const isErasing = (entry: Change) =>
+  entry.entry === "change"
+    ? entry.what !== "edited" || entry.fields.length > 0
+    : entry.entry === "save" && entry.records.some(({ what }) => what === "erased");
+/** Whether an undo of it finds something. A stage comes back also without the deals that had it. */
+export const isLeft = (entry: Change) =>
+  optionsOf(entry).length > 0 || entry.count > (entry.erased ?? 0);
+const erasedSince = (erased: number, all: number) =>
+  erased < all ? `, ${erased.toLocaleString("en")} erased since` : " Erased since";
+const takenBack = ({ in_force, stayed }: Change, by: string | undefined) =>
+  (in_force ? "" : ` Undone${by ? ` by ${by}` : ""}`) +
+  (stayed === "all"
+    ? ", but everything stayed as it was"
+    : stayed
+      ? ", but some of it stayed as it was"
+      : "");
+const leftOfRun = ({
+  changes,
+  in_force,
+  stayed,
+  erased = 0,
+}: NonNullable<Change["of_run"]>): Left => ({
+  gone: in_force === erased && !stayed,
   end:
     (!in_force
       ? " Undone"
       : in_force < changes
         ? ` ${(changes - in_force).toLocaleString("en")} of ${changes.toLocaleString("en")} undone`
         : "") +
+    (!erased
+      ? ""
+      : erased === in_force && in_force < changes
+        ? ", the rest erased since"
+        : erasedSince(erased, in_force)) +
     (stayed ? `, but in ${stayed.toLocaleString("en")} of them something stayed as it was` : ""),
 });
 
@@ -243,7 +269,9 @@ function Undo({ entry }: { entry: Change }) {
   const { records } = useSource();
   const kind = entry.entry === "change" ? entry.kind : undefined;
   const isUnderWay = useActs(records).some((act) => act.target === entry.id && !isOver(act));
-  const all = entry.count > 1 ? ` all ${entry.count.toLocaleString("en")}` : "";
+  const { count, erased = 0 } = entry;
+  const all =
+    count > 1 ? ` ${erased ? "the other" : "all"} ${(count - erased).toLocaleString("en")}` : "";
   return (
     <button
       type="button"

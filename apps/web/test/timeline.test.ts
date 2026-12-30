@@ -40,6 +40,8 @@ function page(about: About, count: number) {
       run: unused,
       keepRun: unused,
       option: unused,
+      mentions: unused,
+      stays: unused,
       put: unused,
     },
     read: (ids) => {

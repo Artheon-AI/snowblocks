@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM contact_companies l\n                JOIN contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id\n                WHERE l.workspace_id = $1 AND l.company_id = $2 AND c.trashed_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9e915a7d0919107390f6c3812769ef2c517918946349edbe87d421b6bb346a73"
+}

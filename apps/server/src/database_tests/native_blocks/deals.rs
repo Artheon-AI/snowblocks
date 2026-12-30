@@ -1,6 +1,7 @@
 //! What a deal keeps to, as a program sends it to the routes.
 mod around;
 mod endings;
+mod erased;
 mod kept_rates;
 mod options;
 mod pipeline;

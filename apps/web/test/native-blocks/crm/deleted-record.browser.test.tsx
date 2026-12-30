@@ -65,6 +65,8 @@ async function open({ canEdit = true } = {}) {
         run: nothing,
         keepRun: nothing,
         option: nothing,
+        mentions: nothing,
+        stays: nothing,
         put: nothing,
       },
       read: (ids) =>
@@ -112,11 +114,15 @@ it("deletes from the menu, says how long they stay, and brings them back", async
   // What they are stays, to read.
   await expect.element(page.getByText("Oslo")).toBeVisible();
   expect(button("Change location").query()).toBeNull();
+  // Their deals are found by nobody now, and "None" would not be true.
+  expect(page.getByRole("tab", { name: "Deals" }).query()).toBeNull();
+  expect(page.getByText("Open deals").query()).toBeNull();
   await button("More").click();
   expect(page.getByRole("menuitem", { name: "Delete" }).query()).toBeNull();
   await userEvent.keyboard("{Escape}");
   await button("Restore").click();
   await expect.element(button("Change location")).toBeVisible();
+  await expect.element(page.getByRole("tab", { name: "Deals" })).toBeVisible();
   expect(page.getByText(/in the trash/).query()).toBeNull();
   const ada = { kind: "contact", id: "ada" };
   expect(p.moved).toEqual([

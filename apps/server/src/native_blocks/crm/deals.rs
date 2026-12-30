@@ -24,7 +24,7 @@ use super::{ADDED_BY, ADDED_WITH, CREATED, OWNER, SOURCE, order, place, rates, s
 use crate::platform::Failure;
 use crate::records::{
     Around, Arranged, Arranging, Beside, Board, Change, Description, Elsewhere, Field, Fields,
-    Follows, Kind, Link, List, Loaded, Pending, Row, Start, Table, Type, Wish, Worth, said,
+    Follows, Kind, Link, List, Loaded, Note, Pending, Row, Start, Table, Type, Wish, Worth, said,
 };
 
 const NAME: Field = Field::once("name");
@@ -403,6 +403,15 @@ impl Kind for Deals {
         Box::pin(people::linked_to(db, workspace, these))
     }
 
+    fn goes_on_without<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        this: Uuid,
+    ) -> Pending<'a, i64> {
+        Box::pin(people::open_with(db, workspace, this))
+    }
+
     fn left_by<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -420,6 +429,33 @@ impl Kind for Deals {
         gone: &'a [Uuid],
     ) -> Pending<'a, Vec<(Uuid, Field, Value)>> {
         Box::pin(people::let_go(db, workspace, these, gone))
+    }
+
+    fn once_about<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        people: &'a [Uuid],
+    ) -> Pending<'a, Vec<(Uuid, Uuid)>> {
+        Box::pin(people::once_about(db, workspace, people))
+    }
+
+    fn notes<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        these: &'a [Uuid],
+    ) -> Pending<'a, Vec<Note>> {
+        Box::pin(endings::notes(db, workspace, these))
+    }
+
+    fn rewrite<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        texts: &'a [Note],
+    ) -> Pending<'a, ()> {
+        Box::pin(endings::rewrite(db, workspace, texts))
     }
 
     fn close<'a>(

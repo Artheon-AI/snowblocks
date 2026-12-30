@@ -100,6 +100,8 @@ async function open({
         run: nothing,
         keepRun: nothing,
         option: nothing,
+        mentions: nothing,
+        stays: nothing,
         put: (_, all) => {
           const point = save(all);
           return Promise.resolve({

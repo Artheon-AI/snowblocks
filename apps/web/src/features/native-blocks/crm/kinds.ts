@@ -14,6 +14,7 @@ import { companies } from "./companies";
 import { contacts } from "./contacts";
 import { dealViews, isOpen, type View } from "./deal-views";
 import { deals } from "./deals";
+import { CompanyStays, ContactStays } from "./what-stays";
 
 /** What is the same for every record of a kind, and differs from one kind to the next. */
 export type AboutKind = KindLook & {
@@ -75,8 +76,9 @@ export const recordKinds: Record<RecordKind, AboutKind> = {
     shows: ["status", "owner", "domains", "industry", "employees"],
     above: ["description", "open_deals"],
     goes: "It goes from everywhere, with its history.",
-    stays: "Its contacts stay.",
+    stays: "Its contacts and deals stay.",
     holds: "Another deal of theirs is won.",
+    Stays: CompanyStays,
   },
   contact: {
     ...{ cells: contacts, one: "Contact", many: "Contacts", page: recordPages.contact },
@@ -91,6 +93,9 @@ export const recordKinds: Record<RecordKind, AboutKind> = {
     above: ["first_name", "last_name", "open_deals"],
     leads: ["companies.job_title"],
     goes: "They go from everywhere, with their history.",
+    stays: "In their deals it says Removed contact.",
+    isPerson: true,
+    Stays: ContactStays,
   },
   deal: {
     ...{ cells: deals, one: "Deal", many: "Deals", page: recordPages.deal },

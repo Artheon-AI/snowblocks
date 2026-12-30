@@ -16,6 +16,8 @@ use crate::work::Work;
 
 /// So many of those that go are named before somebody confirms it.
 const MOST_NAMED: usize = 5;
+/// So many texts are named that somebody may want to correct before.
+const MOST_MENTIONED: usize = 10;
 
 pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
@@ -110,6 +112,10 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "records": undone["records"], "options": options, "left": undone["left"], "stayed": stayed,
         "stayed_count": undone["stayed_count"], "next": next, "labels": labels,
     });
+    // How many more changes there were of which nothing is left.
+    if undone["erased"].as_i64() > Some(0) {
+        said["erased"] = undone["erased"].clone();
+    }
     // A part of a run goes back in a change of its own, and that is what somebody undoes.
     if !undone["change"].is_null() {
         said["change"] = undone["change"].clone();
@@ -158,6 +164,7 @@ pub(super) async fn erase(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let mut names = Names::new(&place);
     let these = names.read(work, &ids).await?;
+    let input = json!({ "workspace": place.context, "ids": ids });
     // One is confirmed by its name, and many by how many they are.
     let name = match &these[..] {
         [one] => match text(&one["name"]) {
@@ -180,20 +187,52 @@ pub(super) async fn erase(work: &mut Work<'_>) -> Result<Value, Outcome> {
                 format!(": {}{more}", first.collect::<Vec<_>>().join(", "))
             }
         };
+        let mentions = work.call("findMentions", input.clone()).await?;
         let ids: Vec<_> = ids.iter().map(|id| text(id)).collect();
         work.ask(&Risk {
             happens: format!(
                 "This erases {name} for good{whom}. Everything that the history says about it goes \
-                 as well. Only when it was here and who changed it stays."
+                 as well. Only when it was here and who changed it stays.{}",
+                mentioned(&mentions)
             ),
             name: &name,
             command: "record erase",
             what: &ids,
         })?;
     }
-    let input = json!({ "workspace": place.context, "ids": ids });
     save_with(work, &place, &mut names, "eraseRecords", input).await?;
     Ok(json!({ "workspace": place.shown, "records": these }))
+}
+
+/// The texts that keep a first or a last name, because only a person can tell whose it is.
+fn mentioned(found: &Value) -> String {
+    let listed = all(&found["mentions"]).iter().take(MOST_MENTIONED);
+    let mut says: Vec<_> = listed
+        .map(|one| {
+            let words: Vec<_> = all(&one["words"]).iter().map(text).collect();
+            let name = match text(&one["name"]) {
+                "" => text(&one["id"]),
+                name => name,
+            };
+            let (kind, field) = (text(&one["kind"]), text(&one["field"]));
+            format!(
+                "the {field} of the {kind} \"{name}\" ({})",
+                words.join(", ")
+            )
+        })
+        .collect();
+    if says.is_empty() {
+        return String::new();
+    }
+    let count = found["count"].as_u64().unwrap_or_default();
+    let more = count.saturating_sub(says.len() as u64);
+    if more > 0 {
+        says.push(format!("{more} more"));
+    }
+    format!(
+        " A first or a last name alone stays, so look at these before: {}.",
+        says.join(", ")
+    )
 }
 
 /// The IDs that were given, each once. Whatever moves here is meant by nothing else, because a name

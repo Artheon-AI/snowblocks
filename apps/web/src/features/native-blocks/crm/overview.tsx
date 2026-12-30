@@ -17,7 +17,8 @@ import {
   useSeen,
 } from "@/sync/records/use-records";
 import { counted, nameIn, wholeSum, withoutRate } from "./board/words";
-import { ContactLine, contactsOf } from "./company-contacts";
+import { ContactLine } from "./company-contacts";
+import { contactsOf } from "./what-stays";
 import { ContactOfDeal, useContactsOf } from "./deals/contacts-of-deal";
 import { daysOf, hasEnded, inDays, type Standing } from "./deals/days";
 import { useDealsOf } from "./deals/deals-of";
@@ -33,6 +34,8 @@ type About = {
   id: string;
   /** The details stand beside it, so what they say is in sight already. */
   isBeside: boolean;
+  /** Then nobody is found by it, so no list says what it has. */
+  isTrashed: boolean;
   go: Go;
 };
 
@@ -257,13 +260,14 @@ function ContactsInDeal({ id, go }: { id: string; go: Go }) {
 
 /** What each kind has in its overview before what happened last. */
 const begins: Record<RecordKind, FC<About>> = {
-  company: ({ id, go }) => (
-    <>
-      <Deals kind="company" {...{ id, go }} />
-      <ContactsOfCompany {...{ id, go }} />
-    </>
-  ),
-  contact: ({ id, go }) => <Deals kind="contact" {...{ id, go }} />,
+  company: ({ id, isTrashed, go }) =>
+    !isTrashed && (
+      <>
+        <Deals kind="company" {...{ id, go }} />
+        <ContactsOfCompany {...{ id, go }} />
+      </>
+    ),
+  contact: ({ id, isTrashed, go }) => !isTrashed && <Deals kind="contact" {...{ id, go }} />,
   deal: ({ id, isBeside, go }) => (
     <>
       {!isBeside && <DealFigures id={id} />}

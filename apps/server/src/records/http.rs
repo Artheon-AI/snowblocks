@@ -9,6 +9,7 @@ use utoipa_axum::routes;
 use super::history::{self, History, ReadHistory};
 use super::kind::Kinds;
 use super::list::{self, Hits, List, ListRecords, OnlyIds};
+use super::mentions::{self, FindMentions, Mentions};
 use super::options::{ChangeOption, OptionChanged};
 use super::read::{self, Found, ReadRecords};
 use super::runs::{self, KeepRun, ReadRun, Run};
@@ -43,6 +44,7 @@ pub(crate) fn person_routes() -> OpenApiRouter<Database> {
     // Room for the IDs of 500 records.
     OpenApiRouter::new()
         .routes(routes!(erase_records).layer(DefaultBodyLimit::max(64 * 1024)))
+        .routes(routes!(find_mentions).layer(DefaultBodyLimit::max(64 * 1024)))
         .routes(routes!(keep_run))
 }
 
@@ -152,6 +154,44 @@ async fn change_option(
         save::change_option(&database, kinds, input, token, &workspace_id)
             .await
             .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Finds the texts that a person looks at before these are erased, for the Owner and Admins.
+///
+/// Whoever is erased goes out of every text that has their whole name, an address or a number. A
+/// first or a last name alone stays there.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/records/mentions",
+    params(("workspace_id" = String, Path)),
+    operation_id = "findMentions",
+    tag = "records",
+    request_body = FindMentions,
+    responses(
+        (status = 200, description = "The first 50, and how many there are.", body = Mentions),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn find_mentions(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, mut input) = request::<FindMentions>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        input.workspace = input.workspace.at(&workspace_id)?;
+        let found = mentions::find(&database, kinds, &input, token).await?;
+        readable(&headers)?;
+        Ok::<_, Failure>(Json(found))
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)

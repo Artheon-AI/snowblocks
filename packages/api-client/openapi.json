@@ -5865,6 +5865,84 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/mentions": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Finds the texts that a person looks at before these are erased, for the Owner and Admins.",
+        "description": "Whoever is erased goes out of every text that has their whole name, an address or a number. A\nfirst or a last name alone stays there.",
+        "operationId": "findMentions",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindMentions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The first 50, and how many there are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mentions"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/records/options/change": {
       "post": {
         "tags": [
@@ -7656,6 +7734,11 @@
             "format": "int64",
             "description": "How many records it changed. None for an undo that put nothing back."
           },
+          "erased": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many of those an undo cannot take back any more, because they were erased since."
+          },
           "id": {
             "type": "string",
             "description": "Names the change, such as for taking it back."
@@ -8003,10 +8086,20 @@
             "type": "integer",
             "format": "int64"
           },
+          "erased": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those that still count, and of which nothing is left to take back, because it was erased."
+          },
           "in_force": {
             "type": "integer",
             "format": "int64",
             "description": "Those that still count."
+          },
+          "partly_erased": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those of which only a part is left."
           },
           "stayed": {
             "type": "integer",
@@ -10292,6 +10385,28 @@
           "filled"
         ]
       },
+      "FindMentions": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Of any kinds. What is not in the trash is passed over.",
+            "maxItems": 500,
+            "minItems": 1
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "FindSimilar": {
         "type": "object",
         "required": [
@@ -11232,6 +11347,69 @@
           }
         }
       },
+      "Mention": {
+        "type": "object",
+        "description": "A text of a record that stays.",
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "trashed",
+          "field",
+          "text",
+          "words"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "The key of the field that says it."
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "What the record is called."
+          },
+          "text": {
+            "type": "string"
+          },
+          "trashed": {
+            "type": "boolean"
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The words in it that may name somebody who is erased, as they stand there."
+          }
+        }
+      },
+      "Mentions": {
+        "type": "object",
+        "description": "The texts that would still have a part of a name.",
+        "required": [
+          "mentions",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mention"
+            },
+            "description": "The first 50."
+          }
+        }
+      },
       "NewerVersion": {
         "type": "object",
         "description": "A version that somebody could update to. All of it is from a list that we signed.",
@@ -11942,6 +12120,10 @@
           "runs": {
             "type": "boolean",
             "description": "Whether to say what agents changed on them, for the line on each."
+          },
+          "stays": {
+            "type": "boolean",
+            "description": "Whether to say what goes on without those that are in the trash."
           },
           "version": {
             "type": [
@@ -12671,6 +12853,7 @@
           "missing",
           "used",
           "trashed",
+          "erased",
           "not_trashed"
         ]
       },
@@ -12749,6 +12932,26 @@
               "type": "array",
               "items": {
                 "$ref": "#/components/schemas/RunOnRecord"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "stays": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "How many of each kind go on without a record in the trash that they link to, by its ID, if\nsomebody asked for it. A deal that is over is not in it.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "propertyNames": {
+                "type": "string"
               }
             },
             "propertyNames": {
@@ -14148,6 +14351,11 @@
             "type": "integer",
             "format": "int64",
             "description": "How many changes it took back."
+          },
+          "erased": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many it left alone, because everything that they changed was erased since."
           },
           "left": {
             "type": "integer",

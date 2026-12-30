@@ -33,6 +33,9 @@ pub(crate) struct ReadRecords {
     /// Whether to say what agents changed on them, for the line on each.
     #[serde(default)]
     runs: bool,
+    /// Whether to say what goes on without those that are in the trash.
+    #[serde(default)]
+    stays: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -52,6 +55,10 @@ pub(crate) struct Found {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     #[schema(required = false)]
     runs: BTreeMap<String, Vec<RunOnRecord>>,
+    /// How many of each kind go on without a record in the trash that they link to, by its ID, if
+    /// somebody asked for it. A deal that is over is not in it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stays: Option<BTreeMap<String, BTreeMap<String, i64>>>,
     /// The records that those link to, as they are now.
     linked: Vec<Record>,
     /// Everybody whom the fields of the records name.
@@ -92,6 +99,11 @@ pub(crate) async fn read(
         let ids: Vec<_> = records.iter().map(|(_, record)| record.id).collect();
         runs = reading.runs(kinds, &ids).await?;
     }
+    let stays = if input.stays {
+        Some(without(&mut reading, kinds, &records).await?)
+    } else {
+        None
+    };
     let mut all = values(&records);
     all.extend(said(&runs, |id| {
         let mut of = records.iter().filter(|(_, one)| one.id.to_string() == id);
@@ -101,6 +113,7 @@ pub(crate) async fn read(
         people: reading.people(&shape, &all).await?,
         linked: reading.linked(kinds, &all, &known).await?,
         runs,
+        stays,
         records: records
             .iter()
             .map(|(kind, one)| worth.on(Record::new(*kind, one)))
@@ -109,6 +122,26 @@ pub(crate) async fn read(
         revision: reading.revision,
         mark: reading.mark,
     })
+}
+
+/// What goes on without those of these that are in the trash. No list says it, because nobody is
+/// found by what is in there.
+async fn without(
+    reading: &mut Reading,
+    kinds: Kinds,
+    records: &[(&'static dyn Kind, Loaded)],
+) -> Result<BTreeMap<String, BTreeMap<String, i64>>, Failure> {
+    let mut all = BTreeMap::new();
+    for (_, record) in records.iter().filter(|(_, one)| one.trashed_at.is_some()) {
+        let mut stay = BTreeMap::new();
+        for kind in kinds {
+            let db = reading.write.db();
+            let count = kind.goes_on_without(db, reading.workspace, record.id);
+            stay.insert(kind.name().to_owned(), count.await?);
+        }
+        all.insert(record.id.to_string(), stay);
+    }
+    Ok(all)
 }
 
 /// Take back what changed since a version, from the newest. The history has what was there before.

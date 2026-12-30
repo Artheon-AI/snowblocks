@@ -221,6 +221,8 @@ async function open({
       run: () => Promise.resolve(undefined),
       option: () => Promise.resolve(undefined),
       keepRun: () => Promise.resolve(undefined),
+      mentions: () => Promise.resolve(undefined),
+      stays: () => Promise.resolve(undefined),
       put: () => Promise.resolve(undefined),
     },
     { restored: () => {}, unsaved: () => {} },

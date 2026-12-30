@@ -31,6 +31,9 @@ export type RunChanges = Schemas["RunChanges"];
 /** Of a run only what it changed on one record, or in one field of it. */
 export type PartOfRun = { record: string; field?: string };
 
+/** Texts that keep a part of a name when somebody is erased, and how many there are. */
+export type Mentions = Schemas["Mentions"];
+
 /** What the server says about one field of a kind: its name, its type and what it can hold. */
 export type Field = Schemas["FieldDescription"];
 export type FieldType = Schemas["FieldType"];
@@ -316,6 +319,10 @@ export type Requests = {
   history: (about: About, cursor?: string) => Promise<History | undefined>;
   /** What the records of a kind can say. */
   fields: (kind: string) => Promise<Field[] | undefined>;
+  /** The texts that a person looks at before a record is erased. */
+  mentions: (id: string) => Promise<Mentions | undefined>;
+  /** How many of each kind go on without this one, which is in the trash. */
+  stays: (id: string) => Promise<Record<string, number> | undefined>;
   /** New records, all or none. The same operation gets the same answer again. */
   add: (operation: string, records: Adding[]) => Promise<Added | undefined>;
   /** Who is there already that is like a new record with these fields. */

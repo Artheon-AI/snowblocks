@@ -221,7 +221,7 @@ Where a deleted **record** waits for 30 days. It can be brought back from there 
 _Avoid_: Archive, bin
 
 **Erase**:
-To remove a **record** in the **trash** for good, with all that its **history** says about it. Nobody can undo it, and no **agent** can do it. Deleting only moves to the trash.
+To remove a **record** in the **trash** for good, with all that its **history** says about it. A **contact** also goes out of every **deal** that they were in, which then says "Removed contact". Nobody can undo it, and no **agent** can do it. Deleting only moves to the trash.
 _Avoid_: Purge, delete permanently
 
 ## Company operations

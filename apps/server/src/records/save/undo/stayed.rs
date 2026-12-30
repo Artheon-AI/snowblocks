@@ -116,7 +116,7 @@ pub(super) async fn keep(
 pub(super) async fn answer(
     reading: &mut Reading,
     kinds: Kinds,
-    left: usize,
+    (left, gone): (usize, i64),
     run: Uuid,
 ) -> Result<Undone, Failure> {
     let counts = sqlx::query!(
@@ -191,7 +191,6 @@ pub(super) async fn answer(
     });
     let values: Vec<Said<'_>> = values.collect();
     let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
-    let people = reading.people(&shape, &values).await?;
     let known = records.keys().copied().collect();
     let mut linked = reading.linked(kinds, &values, &known).await?;
     linked.extend(records.values().map(|(kind, one)| Record::new(*kind, one)));
@@ -210,7 +209,8 @@ pub(super) async fn answer(
         change: counts.change,
         records: counts.records,
         left: i64::try_from(left).unwrap_or(i64::MAX),
-        people,
+        erased: gone,
+        people: reading.people(&shape, &values).await?,
         linked,
         stayed_count: counts.stayed,
         stayed,

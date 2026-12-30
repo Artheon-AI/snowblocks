@@ -340,7 +340,8 @@ it("changes fifty cells with the keyboard alone", async () => {
       ...{ first_name: "Ada", last_name: `King${String(at)}`, status: "c", owner: "mia" },
       ...{ emails: [`ada${String(at)}@one.example`], location: `Oulu ${String(at)}` },
     });
-});
+  // Several hundred real key presses, 15 s by themselves and four times that on a busy machine.
+}, 120_000);
 
 it("goes to every place with the keyboard, and leaves with Tab once no cell is selected", async () => {
   let goOn = () => {};

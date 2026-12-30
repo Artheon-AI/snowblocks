@@ -2,8 +2,7 @@ import { expect, it } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { companies as companyKind } from "@/features/native-blocks/crm/companies";
-import { contacts } from "@/features/native-blocks/crm/contacts";
+import { kinds } from "@/features/native-blocks/crm/kinds";
 import { RecordPage } from "@/features/native-blocks/crm/record-page";
 import { FieldLine } from "@/features/records/field-line";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
@@ -82,7 +81,7 @@ async function open({
 }: Record<string, unknown> & {
   canEdit?: boolean;
   columns?: string[];
-  /** Show the whole page of the contact. */
+  /** Show the page of the contact, whose fields have a tab in this narrow window. */
   hasPage?: boolean;
 }) {
   let revision = 1;
@@ -117,12 +116,14 @@ async function open({
     ada.version++;
   }
   const records = createRecords(
-    [contacts, companyKind],
+    kinds,
     {
       list: async ({ kind, search = "" }) => {
         await held;
         const fits = ({ name }: { name: string }) => name.toLowerCase().includes(search);
-        const all = kind === "company" ? companies.filter(fits) : [structuredClone(ada)];
+        const of = { company: companies.filter(fits), contact: [structuredClone(ada)] };
+        // Nobody has a deal.
+        const all = of[kind as keyof typeof of] ?? [];
         return { ...point(), count: all.length, records: all, next: null };
       },
       hits: () => Promise.resolve(undefined),
@@ -141,7 +142,7 @@ async function open({
         return Promise.resolve({ version: ada.version, known, revision, mark: "one" });
       },
       history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
-      fields: () => Promise.resolve(fields),
+      fields: (kind) => Promise.resolve(kind === "deal" ? [] : fields),
       similar: () => Promise.resolve({ similar: [], links_to: null }),
       add: () => Promise.resolve(undefined),
       ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
@@ -151,7 +152,7 @@ async function open({
     },
     { restored: () => {}, unsaved: () => {} },
   );
-  await Promise.all(["contact", "company"].map(records.learn));
+  await Promise.all(["contact", "company", "deal"].map(records.learn));
   records.list({ kind: "contact" }).show();
   await expect.poll(() => records.get("ada")).toBeDefined();
   const opened: Opened[] = [];
@@ -159,7 +160,7 @@ async function open({
     <InCrm {...{ records, canEdit, opened }} members={people}>
       {hasPage && (
         <RecordPage
-          {...{ kind: "contact", id: "ada", part: undefined, under: "page", isCovered: false }}
+          {...{ kind: "contact", id: "ada", part: "Details", under: "page", isCovered: false }}
           {...{ setPart: () => {}, leave: () => {}, toAll: () => {} }}
         />
       )}

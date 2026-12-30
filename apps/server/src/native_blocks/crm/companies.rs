@@ -190,7 +190,7 @@ impl Kind for Companies {
     ) -> Pending<'a, Vec<Loaded>> {
         Box::pin(async move {
             let rows = sqlx::query_scalar!(
-                r#"SELECT company_row(c) AS "row!: Json<Row>" FROM companies c
+                r#"SELECT row AS "row!: Json<Row>" FROM companies c CROSS JOIN LATERAL company_row(c) row
                 WHERE c.workspace_id = $1 AND c.id = ANY($2)"#,
                 workspace,
                 ids,

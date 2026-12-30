@@ -2,6 +2,7 @@
 //! order. It asks for them like a list does, so what is in a column and what that is worth is the same
 //! everywhere. `docs/adr/0019-lists-of-any-size.md` says how fast it has to be.
 use std::collections::{BTreeSet, HashMap};
+use std::mem;
 
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -10,9 +11,11 @@ use uuid::Uuid;
 use super::answer::{Reading, Record, Somebody, values};
 use super::cursor::Cursor;
 use super::field::{Choice, Type, find as described};
-use super::kind::{Board, Kind, Kinds, Loaded, find};
+use super::kind::{Board, Kind, Kinds, find};
 use super::list::MOST_IDS;
-use super::query::{Asked, Condition, Cut, Each, OnBoard, Operator, Query, Share, Sort, each};
+use super::query::{
+    Asked, Condition, Cut, Each, OnBoard, Operator, Placed, Query, Share, Sort, each,
+};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext};
 
@@ -49,7 +52,7 @@ impl<'a> Cards<'a> {
 
 /// The first cards of a column.
 pub(crate) struct Head {
-    pub(crate) cards: Vec<Loaded>,
+    pub(crate) cards: Vec<Uuid>,
     /// Where it goes on. None after the last one.
     pub(crate) next: Option<String>,
 }
@@ -107,19 +110,30 @@ impl ReadBoard {
     }
 
     /// How many cards each of these parts has, and what they are worth together, for each way to
-    /// split them.
+    /// split them. Of the first way it has the first cards of each part as well.
     pub(crate) async fn parts(
         &mut self,
         cards: Cards<'_>,
         by: Vec<(Cut, Vec<Uuid>)>,
-    ) -> Result<Vec<HashMap<Uuid, Share>>, Failure> {
+        limit: usize,
+    ) -> Result<(Vec<HashMap<Uuid, Share>>, HashMap<Uuid, Head>), Failure> {
         let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
         let fields = self.shape.of(self.kind);
         let (cuts, of): (Vec<_>, Vec<_>) = by.into_iter().unzip();
         let asked = cards.asked(&self.board, &cuts);
         let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
         self.depends_on.extend(query.depends_on());
-        query.parts(db, workspace, of).await
+        let mut parts = query.parts(db, workspace, of, more_than(limit)).await?;
+        let mut heads = HashMap::new();
+        for (column, part) in parts.first_mut().into_iter().flatten() {
+            let mut cards = mem::take(&mut part.cards);
+            let next = Next::behind(&cards, limit, 0);
+            let next = next.map(|next| next.text(&query)).transpose()?;
+            cards.truncate(limit);
+            let cards = cards.into_iter().map(|(id, _)| id).collect();
+            heads.insert(*column, Head { cards, next });
+        }
+        Ok((parts, heads))
     }
 
     /// How many cards each column has. One without any is left out.
@@ -134,39 +148,6 @@ impl ReadBoard {
         let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
         self.depends_on.extend(query.depends_on());
         query.counts(db, workspace).await
-    }
-
-    /// The first cards of each of these columns that has any.
-    pub(crate) async fn heads(
-        &mut self,
-        cards: Cards<'_>,
-        of: Vec<Uuid>,
-        limit: usize,
-    ) -> Result<HashMap<Uuid, Head>, Failure> {
-        let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
-        let fields = self.shape.of(self.kind);
-        let columns = [Cut {
-            field: self.board.field,
-            when: None,
-        }];
-        let asked = cards.asked(&self.board, &columns);
-        let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
-        self.depends_on.extend(query.depends_on());
-        let mut columns: HashMap<Uuid, (Vec<Loaded>, Vec<Keyed>)> = HashMap::new();
-        let heads = query.heads(db, workspace, of, more_than(limit)).await?;
-        for head in heads {
-            let (cards, keys) = columns.entry(head.part).or_default();
-            keys.push((head.row.id(), head.keys));
-            if cards.len() < limit {
-                cards.push(head.row.0.loaded(fields));
-            }
-        }
-        let heads = columns.into_iter().map(|(column, (cards, keys))| {
-            let next = Next::behind(&keys, limit, 0);
-            let next = next.map(|next| next.text(&query)).transpose()?;
-            Ok((column, Head { cards, next }))
-        });
-        heads.collect()
     }
 
     /// Up to 10,000 IDs of one column, for which `cards` has the condition.
@@ -201,13 +182,15 @@ impl ReadBoard {
         })
     }
 
-    /// These cards with everything that somebody needs to read them.
-    pub(crate) async fn told(&mut self, cards: Vec<Loaded>) -> Result<Told, Failure> {
+    /// These cards, in this order, with everything that somebody needs to read them.
+    pub(crate) async fn told(&mut self, ids: Vec<Uuid>) -> Result<Told, Failure> {
+        let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
+        let mut cards = self.kind.load(db, workspace, &ids).await?;
+        let place: HashMap<_, _> = ids.iter().zip(0..).collect();
+        cards.sort_by_key(|card| place.get(&card.id).copied().unwrap_or(ids.len()));
         let cards: Vec<_> = cards.into_iter().map(|one| (self.kind, one)).collect();
-        let ids: Vec<_> = cards.iter().map(|(_, card)| card.id).collect();
         let known = ids.iter().copied().collect();
         let (reading, said) = (&mut self.reading, values(&cards));
-        let workspace = reading.workspace;
         let worth = each(reading.write.db(), workspace, self.kind, ids).await?;
         Ok(Told {
             people: reading.people(&self.shape, &said).await?,
@@ -258,8 +241,6 @@ pub(crate) async fn column(
     Ok(cards.into_iter().map(|(id, _)| id).collect())
 }
 
-type Keyed = (Uuid, Vec<Option<String>>);
-
 /// One more says whether there are more.
 fn more_than(limit: usize) -> i64 {
     i64::try_from(limit + 1).unwrap_or(i64::MAX)
@@ -270,15 +251,15 @@ fn more_than(limit: usize) -> i64 {
 /// it. That is why this knows both cards and asks again where they stand. If one of them was moved
 /// itself, the other one still says where to go on, and no card is left out.
 struct Next {
-    last: Keyed,
-    then: Keyed,
+    last: Placed,
+    then: Placed,
     /// How many cards come before it.
     before: usize,
 }
 
 impl Next {
     /// Behind the first `limit` of these, or nothing if there are no more. `before` came earlier.
-    fn behind(rows: &[Keyed], limit: usize, before: usize) -> Option<Self> {
+    fn behind(rows: &[Placed], limit: usize, before: usize) -> Option<Self> {
         let then = rows.get(limit)?.clone();
         let last = rows.get(limit.checked_sub(1)?)?.clone();
         Some(Self {
@@ -327,7 +308,7 @@ impl Next {
         workspace: Uuid,
         query: &Query<'_>,
         by_hand: Option<usize>,
-    ) -> Result<(Cursor, Option<Keyed>), Failure> {
+    ) -> Result<(Cursor, Option<Placed>), Failure> {
         let (last, then) = (self.last, self.then);
         let Some(at) = by_hand else {
             return Ok((query.behind(last.0, last.1), None));
@@ -340,7 +321,7 @@ impl Next {
         let before = u64::try_from(self.before).unwrap_or_default();
         // How far it is from where it was. The first drop in a column gives each card a place, and
         // the one that nobody moved gets the number of cards before it.
-        let moved = |(id, was): &Keyed| {
+        let moved = |(id, was): &Placed| {
             let (_, keys) = now.iter().find(|(known, _)| known == id)?;
             let (was, now) = (place(was), place(keys));
             let expected = match (was, now) {
@@ -350,7 +331,7 @@ impl Next {
             };
             Some((now.abs_diff(expected), now))
         };
-        let goes_on = |(id, mut keys): Keyed, now: u64| {
+        let goes_on = |(id, mut keys): Placed, now: u64| {
             if let Some(key) = keys.get_mut(at) {
                 *key = Some(now.to_string());
             }

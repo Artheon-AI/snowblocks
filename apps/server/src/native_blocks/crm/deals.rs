@@ -239,7 +239,7 @@ impl Kind for Deals {
     ) -> Pending<'a, Vec<Loaded>> {
         Box::pin(async move {
             let rows = sqlx::query_scalar!(
-                r#"SELECT deal_row(d) AS "row!: Json<Row>" FROM deals d
+                r#"SELECT row AS "row!: Json<Row>" FROM deals d CROSS JOIN LATERAL deal_row(d) row
                 WHERE d.workspace_id = $1 AND d.id = ANY($2)"#,
                 workspace,
                 ids,

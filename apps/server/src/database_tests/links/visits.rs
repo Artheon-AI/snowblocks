@@ -24,16 +24,16 @@ const TABLES: [&str; 3] = [
     "CREATE TABLE IF NOT EXISTS visit_guests (
         workspace_id uuid, visit_id uuid, contact_id uuid, role uuid, place integer NOT NULL,
         PRIMARY KEY (workspace_id, visit_id, contact_id))",
-    "CREATE OR REPLACE FUNCTION visit_row(v visits) RETURNS jsonb LANGUAGE sql STABLE AS $$
-        SELECT jsonb_strip_nulls(jsonb_build_object('id', v.id, 'version', v.version,
-            'trashed_at', moment(v.trashed_at),
-            'fields', own_row(v.own) || jsonb_build_object('name', v.name, 'added_by', v.added_by,
+    "CREATE OR REPLACE FUNCTION visit_row(v visits) RETURNS SETOF json LANGUAGE sql STABLE AS $$
+        SELECT json_build_object('id', v.id, 'version', v.version,
+            'trashed_at', moment(v.trashed_at), 'own', v.own,
+            'fields', json_build_object('name', v.name, 'added_by', v.added_by,
                 'company', CASE WHEN v.company IS NOT NULL
-                    THEN jsonb_build_object('id', v.company, 'purpose', v.purpose) END,
-                'guests', (SELECT jsonb_agg(jsonb_build_array(g.contact_id, jsonb_build_object(
+                    THEN json_build_object('id', v.company, 'purpose', v.purpose) END,
+                'guests', (SELECT json_agg(json_build_array(g.contact_id, json_build_object(
                         'id', g.contact_id, 'role', g.role, 'place', g.place)))
                     FROM visit_guests g
-                    WHERE g.workspace_id = v.workspace_id AND g.visit_id = v.id))))
+                    WHERE g.workspace_id = v.workspace_id AND g.visit_id = v.id)))
     $$",
 ];
 

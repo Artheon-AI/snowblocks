@@ -237,12 +237,9 @@ pub(super) async fn read(
     let reasons = offered(board.options(LOST_BECAUSE));
 
     let of = open(wanted, sort, &going);
-    let by = vec![(cut(BOARD.field, None), going.clone())];
-    let mut parts = HashMap::new();
-    for part in board.parts(of.cards(search), by).await? {
-        parts.extend(part);
-    }
-    let mut heads = board.heads(of.cards(search), going, FIRST).await?;
+    let by = vec![(cut(BOARD.field, None), going)];
+    let (by, mut heads) = board.parts(of.cards(search), by, FIRST).await?;
+    let mut parts: HashMap<_, _> = by.into_iter().flatten().collect();
     let of = ended(wanted, sort, &over);
     // This month always lies within the last 91 days.
     let month = Condition::new("closed", Operator::During, "this month");
@@ -252,7 +249,8 @@ pub(super) async fn read(
         (cut(BOARD.field, Some(month)), over.clone()),
         (cut(LOST_BECAUSE, Some(is_lost)), ids(&reasons)),
     ];
-    let by = board.parts(of.cards(search), by).await?;
+    let (by, ends) = board.parts(of.cards(search), by, FIRST).await?;
+    heads.extend(ends);
     let ever = Cards {
         also: &[is(BOARD.field, &over)],
         ..of.cards(search)
@@ -260,13 +258,12 @@ pub(super) async fn read(
     let ever = board.counts(ever).await?;
     let [closed, mut months, why] = by.try_into().map_err(|_| Failure::Unavailable)?;
     parts.extend(closed);
-    heads.extend(board.heads(of.cards(search), over, FIRST).await?);
     let lost = parts.get(&lost).map_or(0, |part| part.count);
 
     let mut cards = Vec::new();
     let mut shown = Vec::new();
     for stage in &stages {
-        let Share { count, sums } = parts.remove(&stage.id).ok_or(Failure::Unavailable)?;
+        let Share { count, sums, .. } = parts.remove(&stage.id).ok_or(Failure::Unavailable)?;
         let ended = months.remove(&stage.id).map(|month| Ended {
             all: ever.get(&stage.id).copied().unwrap_or(0),
             month: Month {
@@ -282,7 +279,7 @@ pub(super) async fn read(
             count,
             sums,
             ended,
-            ids: first.iter().map(|card| card.id).collect(),
+            ids: first.clone(),
             next,
         });
         cards.extend(first);

@@ -30,7 +30,7 @@ pub(super) use self::condition::operators;
 pub(crate) use self::condition::{Condition, Operator};
 pub(crate) use self::order::Sort;
 pub(crate) use self::sums::{Each, Share, Sums, Worth};
-pub(super) use self::sums::{Valued, each};
+pub(super) use self::sums::{Placed, Valued, each};
 
 const MOST_CONDITIONS: usize = 20;
 /// The most fields that one list is sorted by.
@@ -94,6 +94,8 @@ pub(super) struct Query<'a> {
     words: Vec<Word>,
     seen: Option<Seen<'a>>,
     trash: bool,
+    /// Whether its person asks for nothing but an order.
+    plain: bool,
     /// The ways in which a board splits the list, each by a field and only where that fits.
     cuts: Vec<(&'a Description, Option<Fits<'a>>)>,
 }
@@ -117,14 +119,6 @@ impl Hit {
             .collect()
     }
 }
-/// One of the first rows of a part.
-#[derive(FromRow)]
-pub(super) struct Head {
-    pub(super) part: Uuid,
-    pub(super) keys: Vec<Option<String>>,
-    pub(super) row: Json<Row>,
-}
-
 /// How many places one number of `Hit` has.
 const PLACES: usize = 60;
 
@@ -184,6 +178,8 @@ enum With<'a> {
     /// What it is worth, as `one`, `chance` and `valued`, for whoever adds up. That needs no order,
     /// which can take longer than all the rest.
     Worth(&'a Worth),
+    /// The same and the keys, for a board with its first cards.
+    Board(&'a Worth),
     /// The keys that order the list.
     Keys,
     /// The keys, and which of the shown fields say what somebody looks for, as the bits of `w0` and
@@ -273,6 +269,7 @@ impl<'a> Query<'a> {
             *text = folded;
         }
         let words: BTreeSet<_> = search.split_whitespace().collect();
+        let plain = words.is_empty() && asked.conditions.is_empty() && asked.any.is_empty();
         let seen = Seen::read(db, workspace, shown, search.trim(), asked.time_zone).await?;
         Ok(Self {
             kind,
@@ -282,6 +279,7 @@ impl<'a> Query<'a> {
             words: words.into_iter().map(Word::new).collect(),
             seen,
             trash: asked.trash,
+            plain,
             cuts,
         })
     }
@@ -329,12 +327,6 @@ impl<'a> Query<'a> {
 
     /// All of them have only the rows in which a shown field says what somebody looks for.
     fn found_with(&self, workspace: Uuid, with: With<'_>) -> Result<Statement, Failure> {
-        let table = self.kind.table();
-        let hits = matches!(with, With::Hits);
-        let order = match with {
-            With::Parts | With::Worth(_) => &[],
-            With::Keys | With::Hits => &self.order[..],
-        };
         let mut all = Statement::new(workspace);
         // Without a condition the count and the first rows each take the shortest way, which is
         // often an index alone. With one it is worked out once for both. Whoever only counts reads
@@ -343,24 +335,37 @@ impl<'a> Query<'a> {
         all.sql(", found AS ")
             .sql(if is_whole { "NOT " } else { "" });
         all.sql("MATERIALIZED (");
+        self.rows_with(&mut all, with)?;
+        all.sql(") ");
+        Ok(all)
+    }
+
+    /// Each row of the list with what `found` has of it.
+    fn rows_with(&self, all: &mut Statement, with: With<'_>) -> Result<(), Failure> {
+        let table = self.kind.table();
+        let hits = matches!(with, With::Hits);
+        let order = match with {
+            With::Parts | With::Worth(_) => &[],
+            With::Board(_) | With::Keys | With::Hits => &self.order[..],
+        };
         if hits {
             all.sql("SELECT * FROM (");
         }
         all.sql("SELECT r.id");
         for (at, by) in order.iter().enumerate() {
             all.sql(", ");
-            by.key(&mut all, at)?;
+            by.key(all, at)?;
             all.sql(" AS k").at(at);
         }
         for (at, (field, when)) in self.cuts.iter().enumerate() {
             all.sql(", CASE WHEN ");
             match when {
-                Some(when) => when.write(&mut all)?,
+                Some(when) => when.write(all)?,
                 None => drop(all.sql("true")),
             }
             all.sql(" THEN ").value(field)?.sql(" END AS part").at(at);
         }
-        if let With::Worth(worth) = with {
+        if let With::Worth(worth) | With::Board(worth) = with {
             all.sql(", ").sql(worth.one).sql(" AS one, ");
             all.sql(worth.chance).sql(" AS chance, ");
             all.sql(worth.valued).sql(" AS valued");
@@ -376,7 +381,7 @@ impl<'a> Query<'a> {
             }
         }
         all.sql(" FROM ").sql(table.name).sql(" r");
-        self.join(&mut all, order)?;
+        self.join(all, order)?;
         all.sql(" WHERE r.workspace_id = $1");
         // Which rows count.
         all.sql(if self.trash {
@@ -386,20 +391,19 @@ impl<'a> Query<'a> {
         });
         for one in &self.conditions {
             all.sql(" AND ");
-            one.write(&mut all)?;
+            one.write(all)?;
         }
         for (at, one) in self.any.iter().enumerate() {
             all.sql(if at == 0 { " AND (" } else { " OR " });
-            one.write(&mut all)?;
+            one.write(all)?;
         }
         all.sql(if self.any.is_empty() { "" } else { ")" });
-        self.narrow(&mut all)?;
+        self.narrow(all)?;
         let Some(seen) = &self.seen else {
             for word in &self.words {
-                word.write(&mut all, self.kind);
+                word.write(all, self.kind);
             }
-            all.sql(") ");
-            return Ok(all);
+            return Ok(());
         };
         if hits {
             // Without the offset PostgreSQL would work each of them out twice.
@@ -408,15 +412,14 @@ impl<'a> Query<'a> {
                 all.sql(if at == 0 { "w" } else { " OR w" }).at(at);
                 all.sql(" <> 0");
             }
-            all.sql(") ");
-            return Ok(all);
+            return Ok(());
         }
         for (at, cell) in seen.cells.iter().enumerate() {
             all.sql(if at == 0 { " AND (" } else { " OR " });
             all.says(cell, seen)?;
         }
-        all.sql(")) ");
-        Ok(all)
+        all.sql(")");
+        Ok(())
     }
 
     /// What the fields of `found` need beside its table.
@@ -469,14 +472,16 @@ impl<'a> Query<'a> {
         } else {
             all.sql("SELECT (SELECT count(*) FROM found)");
         }
-        all.sql(", ARRAY(SELECT jsonb_build_object('keys', ");
+        all.sql(", ARRAY(SELECT json_build_object('keys', ");
         self.keys(&mut all, "p");
-        all.sql(", 'row', ");
-        all.sql(table.row).sql("(z)) FROM (");
+        all.sql(", 'row', row) FROM (");
         self.after(&mut all, from, limit + 1)?;
         all.sql(") p JOIN ")
             .sql(table.name)
             .sql(" z ON z.workspace_id = $1 AND z.id = p.id");
+        all.sql(" CROSS JOIN LATERAL ")
+            .sql(table.row)
+            .sql("(z) row");
         self.in_order(&mut all, "p");
         all.sql(")");
         Ok(all)
@@ -588,32 +593,6 @@ impl<'a> Query<'a> {
         all.sql(") p");
         self.in_order(&mut all, "p");
         // PostgreSQL plans it for these values and keeps nothing. The next one asks for something else.
-        Ok(all.build_query_as().persistent(false).fetch_all(db).await?)
-    }
-
-    /// The first rows of each of these parts of a list that is split once, in their order, with their keys.
-    pub(super) async fn heads(
-        &self,
-        db: &mut PgConnection,
-        workspace: Uuid,
-        parts: Vec<Uuid>,
-        limit: i64,
-    ) -> Result<Vec<Head>, Failure> {
-        let table = self.kind.table();
-        let mut all = self.found(workspace)?;
-        all.sql("SELECT p.part0 AS part, ");
-        self.keys(&mut all, "p");
-        all.sql(" AS keys, ").sql(table.row).sql("(z) AS row");
-        // Finding the first ones of a part takes less than sorting all of it.
-        all.sql(" FROM unnest(").bind(parts);
-        all.sql(") g (id) CROSS JOIN LATERAL (SELECT * FROM found f WHERE f.part0 = g.id");
-        self.in_order(&mut all, "f");
-        all.sql(" LIMIT ").bind(limit);
-        // These are few rows of many. PostgreSQL does not know that, and would read the whole table.
-        all.sql(") p CROSS JOIN LATERAL (SELECT * FROM ")
-            .sql(table.name);
-        all.sql(" r WHERE r.workspace_id = $1 AND r.id = p.id OFFSET 0) z");
-        self.in_order(&mut all, "p");
         Ok(all.build_query_as().persistent(false).fetch_all(db).await?)
     }
 

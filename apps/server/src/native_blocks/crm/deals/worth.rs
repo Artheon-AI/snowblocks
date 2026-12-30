@@ -10,16 +10,13 @@ use crate::records::{Description, Elsewhere, Type, Worth};
 macro_rules! one {
     () => {
         "round(r.total * CASE
-    WHEN r.rate IS NOT NULL THEN r.rate * ((SELECT jsonb_object_agg(f.currency, f.factor)
-        FROM factors_of($1) f)->>r.rate_to)::numeric
-    WHEN r.closed IS NULL THEN ((SELECT jsonb_object_agg(q.currency, q.rate)
-        FROM rates_of($1) q)->>r.currency)::numeric END, 2)"
+    WHEN r.rate IS NOT NULL THEN r.rate * ((SELECT all_factors($1))->>r.rate_to)::numeric
+    WHEN r.closed IS NULL THEN ((SELECT all_rates($1))->>r.currency)::numeric END, 2)"
     };
 }
 macro_rules! chance {
     () => {
-        "((SELECT jsonb_object_agg(o.id, o.chance) FROM record_options o
-        WHERE o.workspace_id = $1 AND o.list = 'stage')->>r.stage::text)::numeric"
+        "((SELECT all_chances($1))->>r.stage::text)::numeric"
     };
 }
 const ONE: &str = one!();

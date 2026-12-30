@@ -124,6 +124,7 @@ impl Kind for Deals {
                 },
             ],
             called: None,
+            at_name: &["company", CONTACTS],
         }
     }
 

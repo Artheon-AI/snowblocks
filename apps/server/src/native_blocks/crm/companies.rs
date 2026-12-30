@@ -125,6 +125,7 @@ impl Kind for Companies {
             row: "company_row",
             beside: &[],
             called: None,
+            at_name: &[],
         }
     }
 

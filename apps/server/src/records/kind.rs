@@ -204,6 +204,9 @@ pub(crate) struct Table {
     pub(crate) beside: &'static [Beside],
     /// What the cell of the name shows, if that is not always the name.
     pub(crate) called: Option<Says>,
+    /// The fields that a search in a table finds also while the table does not show them. It then
+    /// stands at the name.
+    pub(crate) at_name: &'static [&'static str],
 }
 
 /// Another kind with which a record is found, such as the company of a contact.

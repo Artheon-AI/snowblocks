@@ -184,6 +184,49 @@ async fn a_deal_brings_whom_it_is_about_and_is_found_by_them() {
     assert_eq!(found(&office, "pilot").await, [""; 0]);
 }
 
+/// Whoever remembers the person and not the company finds the deal, whichever columns are shown.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_table_finds_a_deal_by_whom_it_is_with() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let pilot = json!({ "name": "Pilot", "company": { "new": "Northwind" },
+        "contacts": [{ "new": "Nora Lind" }] });
+    add(&office, pilot).await;
+    add(
+        &office,
+        json!({ "name": "Nora again", "company": { "new": "Berg" } }),
+    )
+    .await;
+    let hits = async |search: &str, shown: Value| {
+        let asked = json!({ "kind": "deal", "search": search, "shown": shown });
+        let found = office.ok(owner, "records/hits", asked).await;
+        let all = found["hits"].as_array().unwrap().iter();
+        let at: Vec<_> = all.map(|one| one["fields"].clone()).collect();
+        let rows = json!({ "kind": "deal", "search": search, "shown": shown });
+        let rows = office.ok(owner, "records/list", rows).await;
+        assert_eq!(rows["count"], at.len(), "{search}: {rows}");
+        (found["count"].clone(), at)
+    };
+    let name = json!([0]);
+    let few = || json!(["name", "stage"]);
+    // One hides it, and then the search stands at the name, once for each deal.
+    for (search, count) in [
+        ("lind", 1),
+        ("northw", 1),
+        ("nora", 2),
+        ("no", 2),
+        ("omar", 0),
+    ] {
+        let found = (json!(count), vec![name.clone(); count]);
+        assert_eq!(hits(search, few()).await, found, "{search}");
+    }
+    // What is shown has it in its own cell.
+    let all = || json!(["name", "company", "contacts"]);
+    assert_eq!(hits("lind", all()).await, (json!(1), vec![json!([2])]));
+    assert_eq!(hits("northw", all()).await, (json!(1), vec![json!([1])]));
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn a_list_by_contacts_goes_by_the_first_one_who_is_not_in_the_trash() {

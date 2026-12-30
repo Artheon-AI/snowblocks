@@ -151,6 +151,7 @@ impl Kind for Visits {
             row: "visit_row",
             beside: &[],
             called: None,
+            at_name: &[],
         }
     }
 

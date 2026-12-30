@@ -229,11 +229,17 @@ impl<'a> Query<'a> {
         }
         let shown = asked.shown.iter().map(|key| {
             let field = field(key)?;
-            let called = kind.table().called.filter(|_| key == "name");
+            let table = kind.table();
+            let called = table.called.filter(|_| key == "name");
+            let hidden = table.at_name.iter().filter(|field| {
+                let is_shown = asked.shown.iter().any(|one| one == *field);
+                key == "name" && !is_shown
+            });
             Ok(Cell {
                 field,
                 is: kept(all, field),
                 says: field.says.or(called),
+                hidden: hidden.filter_map(|key| listed(all, key)?.says).collect(),
             })
         });
         let shown = shown.collect::<Result<Vec<_>, Failure>>()?;

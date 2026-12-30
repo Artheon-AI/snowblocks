@@ -197,6 +197,7 @@ impl Kind for Contacts {
                 search: "k.search",
             }],
             called: Some(CALLED),
+            at_name: &[],
         }
     }
 

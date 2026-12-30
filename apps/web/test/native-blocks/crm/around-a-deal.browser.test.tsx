@@ -271,6 +271,11 @@ it("shows what everybody does in a deal, and changes it", async () => {
   await page.getByRole("option", { name: "Signs" }).click();
   await expect.poll(() => lines("Contacts")[0]).toEqual(["Ada Lind", "Buyer", "Signs"]);
   await page.getByRole("button", { name: /^What Ada Lind does/ }).click();
+  // Whoever chooses what is there already takes nothing away.
+  await page.getByRole("option", { name: "Signs" }).click();
+  await expect.element(page.getByRole("option", { name: "Signs" })).not.toBeInTheDocument();
+  expect(lines("Contacts")[0]).toEqual(["Ada Lind", "Buyer", "Signs"]);
+  await page.getByRole("button", { name: /What Ada Lind does/ }).click();
   await page.getByRole("option", { name: "No role" }).click();
   await expect.poll(() => lines("Contacts")[0]).toEqual(["Ada Lind", "Buyer", "Add a role"]);
   await expect.poll(() => p.sent.length).toBe(2);

@@ -227,7 +227,7 @@ export function ContactOfDeal({
               aria-label={`Remove ${name ?? "this contact"} from the deal`}
               title="Remove from the deal"
               onClick={remove}
-              className="grid size-(--ctl-xs) shrink-0 place-items-center rounded-md text-icon opacity-0 group-focus-within/related:opacity-100 group-hover/related:opacity-100 hover:text-foreground pointer-coarse:size-11 pointer-coarse:opacity-100"
+              className="grid size-(--ctl-xs) shrink-0 place-items-center rounded-md text-icon opacity-0 group-focus-within/related:opacity-100 group-hover/related:opacity-100 hover:text-foreground max-sm:size-9 pointer-coarse:size-11 pointer-coarse:opacity-100"
             >
               <X aria-hidden className="size-3.5" />
             </button>
@@ -285,7 +285,7 @@ function Role({
         aria-label={`What ${name} does in the deal${said ? `: ${said}` : ""}`}
         className={cn(
           look,
-          "gap-1 rounded-md hover:bg-(--wash-on) hover:text-foreground aria-expanded:bg-(--wash-on) pointer-coarse:h-11",
+          "gap-1 rounded-md hover:bg-(--wash-on) hover:text-foreground aria-expanded:bg-(--wash-on) max-sm:h-9 pointer-coarse:h-11",
           !said &&
             "text-text-3 opacity-0 group-focus-within/related:opacity-100 group-hover/related:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100",
         )}
@@ -302,9 +302,11 @@ function Role({
           value={text ? [text] : []}
           nothing={text ? "No role" : undefined}
           pick={(next) => {
+            setOpen(false);
+            // Whoever chooses the role that is there keeps it. "No role" leaves it ticked.
+            if (!next.length) return;
             const one = next.find((role) => role !== text) ?? "";
             records.set({ kind: "deal", id: deal, column: cellOf.part("contacts.role", id) }, one);
-            setOpen(false);
           }}
         />
       </PopoverContent>

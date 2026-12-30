@@ -35,7 +35,10 @@ const start: Partial<Record<RecordKind, string[]>> = {
     ...["name", title, "main_company", "status", "main_email", "main_phone"],
     ...["owner", "added_by"],
   ],
-  company: ["name", "status", "owner", "website", "location", "added_by", "created_at"],
+  company: [
+    ...["name", "status", "owner", "open_deals", "website", "location", "added_by"],
+    "created_at",
+  ],
 };
 /** What a table that somebody arranged earlier calls a column that has another name now. */
 export const nameNow = (name: string) => (name === "companies#" ? title : name);

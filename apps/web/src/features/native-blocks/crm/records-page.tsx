@@ -17,10 +17,12 @@ const needs = (kind: RecordKind) => [
 export function RecordsPage(props: ViewProps & PageProps) {
   const { records } = useSource();
   const { isKnown, hasFailed, learn } = useAllFields(records, needs(props.kind));
-  const { many } = recordKinds[props.kind];
+  const { many, views, board } = recordKinds[props.kind];
   // Nobody can say what stands in a column before its field is known.
   if (isKnown) return <Known {...props} />;
-  return hasFailed ? <Failed {...{ many }} retry={learn} /> : <Loading {...{ many }} />;
+  if (hasFailed) return <Failed {...{ many }} retry={learn} />;
+  const isBoard = !!board && (props.layout?.board ?? !!views?.[props.view ?? ""]?.isBoard);
+  return <Loading {...{ many, isBoard }} />;
 }
 function Known({
   start,

@@ -45,25 +45,45 @@ export function Failed({ many, retry }: { many: string; retry: () => void }) {
   );
 }
 
+/** Grey columns with cards, for a board. */
+const Columns = () => (
+  <div aria-hidden className="flex h-full px-(--space-2)">
+    {[3, 2, 3, 1].map((cards, at) => (
+      <div
+        key={at}
+        className="flex w-64 min-w-56 flex-1 flex-col gap-2 border-r border-hair px-(--space-2) pt-(--space-3) max-sm:w-[82vw] max-sm:flex-none"
+      >
+        <span className="skeleton mb-(--space-3) h-3 w-24 rounded-xs" />
+        {Array.from({ length: cards }, (_, card) => (
+          <span key={card} className="skeleton h-22 rounded-lg" />
+        ))}
+      </div>
+    ))}
+  </div>
+);
 /** Grey bars, but only for an answer that takes a while. */
-export function Loading({ many }: { many: string }) {
+export function Loading({ many, isBoard }: { many: string; isBoard?: boolean }) {
   return (
     <div
       role="status"
       className="min-h-0 flex-1 animate-in overflow-hidden duration-0 fade-in fill-mode-backwards delay-150"
     >
       <span className="sr-only">Loading {many.toLowerCase()}…</span>
-      {Array.from({ length: 12 }, (_, at) => (
-        <span
-          key={at}
-          aria-hidden
-          className="flex h-(--line-h) items-center gap-8 border-b border-hair px-(--space-4) max-sm:h-16"
-        >
-          <span className="skeleton h-3 w-40 rounded-xs" />
-          <span className="skeleton h-3 w-24 rounded-xs" />
-          <span className="skeleton h-3 w-32 rounded-xs max-sm:hidden" />
-        </span>
-      ))}
+      {isBoard ? (
+        <Columns />
+      ) : (
+        Array.from({ length: 12 }, (_, at) => (
+          <span
+            key={at}
+            aria-hidden
+            className="flex h-(--line-h) items-center gap-8 border-b border-hair px-(--space-4) max-sm:h-16"
+          >
+            <span className="skeleton h-3 w-40 rounded-xs" />
+            <span className="skeleton h-3 w-24 rounded-xs" />
+            <span className="skeleton h-3 w-32 rounded-xs max-sm:hidden" />
+          </span>
+        ))
+      )}
     </div>
   );
 }

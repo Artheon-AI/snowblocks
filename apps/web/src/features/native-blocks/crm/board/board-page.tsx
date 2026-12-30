@@ -162,7 +162,7 @@ export function BoardPage({
         failed ? (
           <Failed many={many} retry={board.retry} />
         ) : (
-          <Loading many={many} />
+          <Loading many={many} isBoard />
         )
       ) : (
         <>

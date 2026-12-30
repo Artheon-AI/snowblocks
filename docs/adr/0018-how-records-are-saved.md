@@ -1,6 +1,6 @@
 # 18. Every record is saved in one way, and can be taken back
 
-Date: 2026-12-27. Status: accepted.
+Date: 2026-12-27. Status: accepted. Changed on 2026-12-30: a save can add and finish other records, a long text is joined and merged, and the records of somebody who left can go to another person.
 
 ## Context
 
@@ -40,7 +40,7 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 ### Two people change one record
 
-**An edit says for each field what its person saw and what they want.** The server compares only that field. If it still has what they saw, the new value is saved. If it has what they want already, there is nothing to do. Otherwise nothing of the edit is saved, and the answer has both values. So two people who change different fields never hear of each other.
+**An edit says for each field what its person saw and what they want.** The server compares only that field. If it still has what they saw, the new value is saved. If it has what they want already, there is nothing to do. Otherwise nothing of the edit is saved, and the answer has both values. So two people who change different fields never hear of each other. The text of a note is the one field that is compared [line by line](0027-notes-that-several-people-write.md).
 
 **Each address, number and company of a contact is a field of its own, found by its value.** Two people can add one each at the same moment. Which one is the main one is a field too. Whoever removes the main one leaves the choice to the server, which takes the next in the same change.
 
@@ -49,6 +49,10 @@ The first records set the pattern for all blocks, so we tried this against Postg
 **A change is one row, and each record in it another.** The change has the revision, the person, the agent with its name, where it came from, its run, the time, and the change that it takes back. The row of a record says what happened to it, with the value before and after for each field that changed. A new record has no values there, because it has them itself. The random mark of a change is also its ID, with which people and agents name it.
 
 **The history names another record by its ID and never by its name.** Otherwise a name would stay in it after its record was erased.
+
+**A save can add, change or finish another record that follows from it,** as a lost deal gets [a task to try again](0026-tasks-and-the-next-step.md). Both are one change with one undo. What follows never sets off something else.
+
+**The texts of a note stand once for each stretch of writing.** [ADR 27](0027-notes-that-several-people-write.md) says how. Each save still has its own row, revision and mark.
 
 **What an agent does in one go is a run.** A new one starts after the agent changed nothing for ten minutes. The change keeps the name of the agent, also when the person disconnects it later. An agent that works in a terminal is named as well, by what the command line recognises. That name is a claim, like the one with which an agent registers.
 
@@ -73,6 +77,10 @@ The first records set the pattern for all blocks, so we tried this against Postg
 **An undo has the ID of its first request.** Whoever repeats it with that ID goes on with it and hears what it did in all, so a lost answer costs nothing. What stayed is kept beside the history for this, and goes when the record is erased.
 
 **Undo compares values and not who wrote them.** Somebody sets a field from A to B, somebody else to C, and a third person to B again. Undoing the first change then sets it to A, although the third person wanted B. We accept that. A stricter rule would undo a change only while it is the last one of its field. Then a run that changed one field twice could not be undone: taking back its second change is itself a newer change, and would block the first.
+
+### Somebody leaves
+
+**Their access ends first, and then their records go to somebody else.** Whoever removes a member chooses who gets their records and open tasks. Handing over takes many saves of up to 500 records, all by the person who removed them. If it breaks off, it goes on from there, and it can be done later too. If it came first, the person could work on and take new records meanwhile. Without a choice everything stays with whoever left, marked as such. An undo gives nothing back to somebody who is not a member any more. It says so, and the records can be handed on again. The accounts know nothing of the kinds of records: each kind says which of its fields goes over.
 
 ### Trash and erasing
 

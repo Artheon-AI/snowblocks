@@ -15,8 +15,7 @@ export function StagesWindow({
   close: () => void;
   finalFocus: () => HTMLElement | boolean;
 }) {
-  /** Its top. With the keyboard on "Done" a phone would begin at the end. */
-  const top = useRef<HTMLDivElement>(null);
+  const inside = useRef<HTMLDivElement>(null);
   return (
     <FormWindow
       title="Stages and reasons"
@@ -24,10 +23,11 @@ export function StagesWindow({
       finalFocus={finalFocus}
       initialFocus={() =>
         (start && document.querySelector<HTMLElement>(`[data-line="${CSS.escape(start)}"]`)) ||
-        top.current
+        // With the keyboard on something inside, a phone would not begin at the top.
+        inside.current?.closest<HTMLElement>("[role=dialog]")
       }
     >
-      <div ref={top} tabIndex={-1} className="outline-none">
+      <div ref={inside}>
         <PipelineSettings bare locked={false} start={start} />
       </div>
       <div className="flex justify-end">

@@ -567,6 +567,8 @@ export function createRecords(
           restored();
         }
       }
+      // Who has read no record yet has no point to hear news from, but may look at the options.
+      if (!asked) learning.allAgain();
       followed.forEach((all) => all.forEach((one) => one.retry()));
       timelines.forEach((timeline) => timeline.retry());
       learning.retry();

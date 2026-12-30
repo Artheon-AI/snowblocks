@@ -211,7 +211,14 @@ pub(crate) async fn change(
 ) -> Result<OptionChanged, Failure> {
     let list = list_of(kinds, &input.list);
     let wish = Wish::of(&input).filter(|_| valid_operation(&input.operation_id));
-    let request = json!([input.list, input.id, input.add, input.edit, input.remove, input.saw]);
+    let request = json!([
+        input.list,
+        input.id,
+        input.add,
+        input.edit,
+        input.remove,
+        input.saw
+    ]);
     let operation = (&*input.operation_id, digest(&request.to_string()));
     let (Some(list), Some(wish)) = (list, wish) else {
         let workspace = input.workspace.at(destination)?;

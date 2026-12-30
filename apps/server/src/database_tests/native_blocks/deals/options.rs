@@ -167,6 +167,37 @@ async fn a_stage_changes_field_by_field() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_saw_something_else_about_a_stage_hears_who_was_first() {
+    let sales = Sales::open().await;
+    let id = sales.stages.id("Meeting").clone();
+    let saw = |saw: Value, edit: Value| json!({ "id": id, "saw": saw, "edit": edit });
+    sales.stage_is("Meeting", json!({ "name": "Demo" })).await;
+    let mine = saw(json!({ "name": "Meeting" }), json!({ "name": "Call" }));
+    let (status, why) = sales.denies("stage", mine).await;
+    assert_eq!((status, &why["error"]), (409, &"option_changed".into()));
+    let owner = &sales.office.business.owner;
+    let last = sales.office.ok(owner, "records/history", json!({})).await;
+    let first = &last["entries"][0]["person"]["name"];
+    assert!(first.is_string());
+    assert_eq!(why["by"], *first);
+    assert!(sales.names().await.contains(&"Demo".to_owned()));
+    // Something else about it is nobody's business, and neither is what they both want.
+    let likely = saw(
+        json!({ "numbers": { "chance": 30 } }),
+        json!({ "numbers": { "chance": 40 } }),
+    );
+    sales.changes("stage", likely).await;
+    let same = saw(json!({ "name": "Meeting" }), json!({ "name": "Demo" }));
+    assert_eq!(sales.changes("stage", same).await["revision"], Value::Null);
+    let empty = saw(
+        json!({ "numbers": { "most_days": null } }),
+        json!({ "numbers": { "most_days": 3 } }),
+    );
+    assert_eq!(sales.denies("stage", empty).await.0, 409);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
 async fn a_list_refuses_what_does_not_fit_it() {
     let sales = Sales::open().await;
     let id = |name: &str| sales.stages.id(name).clone();

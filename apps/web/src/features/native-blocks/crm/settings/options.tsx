@@ -297,10 +297,10 @@ export function Options({
         isBusy={leaving !== undefined}
         close={() => setGoing(undefined)}
         remove={(to) => going && void remove(going.option, to)}
-        finalFocus={() => {
-          const name = `Remove ${going?.option.name ?? ""}`;
+        finalFocus={({ option, at }) => {
+          const name = `Remove ${option.name}`;
           const own = box.current?.querySelector<HTMLElement>(`[aria-label="${CSS.escape(name)}"]`);
-          return own ?? nextTo(going?.at ?? 0) ?? true;
+          return own ?? nextTo(at) ?? true;
         }}
       />
     </div>

@@ -78,7 +78,6 @@ async function page(undos = new Map<string, string>(), changes = 1200) {
       erase: nothing,
       run: nothing,
       keepRun: nothing,
-      option: nothing,
       put: nothing,
     },
     fields: () => Promise.resolve([place]),
@@ -90,6 +89,7 @@ async function page(undos = new Map<string, string>(), changes = 1200) {
         ...change({ trashed_at: to === "trash" ? "2026-12-28T10:00:00Z" : undefined }),
         taken: [],
       })),
+    option: (operation) => once("option", operation, () => ({ records: 0, ...change({}) })),
     async undo(operation, id) {
       const said = (count: number, left: number) => ({
         ...{ undo: operation, changes: count, records: count, left },
@@ -292,6 +292,60 @@ test("whoever may not take it back hears so, and it is no step", async () => {
   await settled();
   expect(p.records.acts().at(-1)).toMatchObject({ state: "refused", problem: "forbidden" });
   expect(p.records.undoLast()).toBe(false);
+});
+
+const renamed = { list: "stage", id: "new", edit: { name: "Call" }, saw: { name: "New" } };
+test("a change of an option is asked for until it is answered, and goes back like any other", async () => {
+  const p = await page();
+  p.deaf(true);
+  const change = p.records.changeOption(renamed, {
+    name: "Call",
+    what: "edited",
+    refused: () => false,
+  });
+  await settled();
+  expect(p.says()).toEqual(["edit", "unknown"]);
+  p.deaf(false);
+  p.records.askAgain();
+  await change.done;
+  expect(p.says()).toEqual(["edit", "done"]);
+  expect(new Set(p.asked.map(([, operation]) => operation)).size).toBe(1);
+  p.records.undoLast();
+  await settled();
+  expect([p.says(), p.asked.at(-1)![0]]).toEqual([["undo", "done"], "undo"]);
+});
+
+test("a refused option is no step, and is said once, at its line or in a message", async () => {
+  const p = await page();
+  p.refuse("option_name_taken");
+  const change = async (isSaid: boolean) => {
+    const act = { name: "Call", what: "edited" as const, refused: () => isSaid };
+    await p.records.changeOption(renamed, act).done;
+    return p.records.acts().map(({ state }) => state);
+  };
+  expect(await change(true)).toEqual([]);
+  expect(await change(false)).toEqual(["refused"]);
+  expect(p.records.undoLast()).toBe(false);
+});
+
+test("a setting that no history has goes back in turn, until there is an answer", async () => {
+  const p = await page();
+  await p.edit("Oslo");
+  const answers = [undefined, {}];
+  let times = 0;
+  p.records.changedSetting("the currency", () => {
+    times++;
+    return Promise.resolve(answers.shift());
+  });
+  p.records.undoLast();
+  await settled();
+  expect([p.says(), p.now().location]).toEqual([["undo", "unknown"], "Oslo"]);
+  p.records.askAgain();
+  await settled();
+  expect([p.says(), times]).toEqual([["undo", "done"], 2]);
+  p.records.undoLast();
+  await settled();
+  expect(p.now().location).toBeUndefined();
 });
 
 test("nothing is left to take back in a restored database", async () => {

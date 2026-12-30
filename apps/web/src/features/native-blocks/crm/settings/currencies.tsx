@@ -261,7 +261,7 @@ function Line({
         <span className="wrap-anywhere">
           {name} ({currency})
         </span>
-        <span className="text-pretty text-text-2">
+        <span className="text-xs text-pretty text-text-2">
           {source}
           {used && `, ${deals(used).replace("deal", "open deal")} use${used === 1 ? "s" : ""} it`}
         </span>
@@ -293,6 +293,7 @@ function Line({
           variant="ghost"
           size="icon-sm"
           data-remove=""
+          className="-ml-2"
           aria-label={`Remove ${name}`}
           title="Remove"
           disabled={!!used}

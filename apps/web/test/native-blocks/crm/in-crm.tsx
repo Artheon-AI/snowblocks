@@ -15,6 +15,7 @@ export type Opened = { place: Place; isBeside?: boolean; separate?: boolean };
 export function InCrm({
   records,
   canEdit = true,
+  role = canEdit ? "admin" : "viewer",
   place = "crm-contacts",
   opened = [],
   members = [],
@@ -24,6 +25,8 @@ export function InCrm({
 }: {
   records: RecordsOfPage;
   canEdit?: boolean;
+  /** Who they are in the workspace, if it is neither an Admin nor a Viewer. */
+  role?: string;
   /** The page that is open. */
   place?: Place;
   opened?: Opened[];
@@ -52,7 +55,7 @@ export function InCrm({
       Promise.resolve(Response.json(members)),
     ),
     actor: { instance_id: "one", account_id: "nora" },
-    workspace: { workspace_id: "north", role: canEdit ? "admin" : "viewer" },
+    workspace: { workspace_id: "north", role },
     ...{ signedOut: () => {}, recheck: () => {} },
   } as unknown as TeamProps;
   return (

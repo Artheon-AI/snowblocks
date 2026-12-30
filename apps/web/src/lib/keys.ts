@@ -12,10 +12,16 @@ export const left = '[inert]:not([role="tabpanel"], #sheet [inert], [data-limite
  * What takes the keyboard for itself. A message does not. A record that is open in a window has
  * keys of its own.
  */
+const windows = '[role="menu"], [role="dialog"]:not([aria-modal="false"])';
 const windowsOver = (isInPeek: boolean) =>
-  `${left}, [role="menu"], [role="dialog"]:not([aria-modal="false"])${isInPeek ? ":not([data-peek])" : ""}`;
+  `${left}, ${windows}${isInPeek ? ":not([data-peek])" : ""}`;
 /** Whether a window is open that a key could be for. */
 export const hasWindow = (isInPeek = false) => !!document.querySelector(windowsOver(isInPeek));
+/** Whether something is open over this window. */
+export const isUnder = (window: Element) =>
+  [...document.querySelectorAll(`${windows}, [role="alertdialog"]`)].some(
+    (one) => one !== window && !one.contains(window),
+  );
 /** Whether a key belongs to what somebody types in. */
 export const isTyping = ({ target }: Event) =>
   target instanceof HTMLElement &&

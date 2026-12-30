@@ -127,8 +127,12 @@ export function Kept({
         )}
       </span>
       {wrong && (
-        <div className="order-2 flex w-full flex-wrap items-center gap-x-2 gap-y-1 pb-1 text-destructive">
-          <p id={id} role="alert" className="min-w-0 flex-1 basis-48 text-pretty wrap-anywhere">
+        <div className="order-2 flex w-full flex-wrap items-center gap-x-2 gap-y-1 pb-1">
+          <p
+            id={id}
+            role="alert"
+            className="min-w-0 flex-1 basis-48 text-pretty wrap-anywhere text-destructive"
+          >
             {wrong.why(value)}
           </p>
           <Button variant="outline" size="sm" className="max-sm:h-11" onClick={back(forget)}>

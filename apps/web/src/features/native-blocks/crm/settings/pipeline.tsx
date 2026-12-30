@@ -75,7 +75,11 @@ export function PipelineSettings({
   const stages = optionsOf(stageWords);
   return (
     <div ref={box} className="flex flex-col gap-(--space-6)">
-      {locked && <Locked />}
+      {locked && (
+        <div className="pb-1">
+          <Locked />
+        </div>
+      )}
       <Block title="Stages" bare={bare}>
         <div
           aria-hidden

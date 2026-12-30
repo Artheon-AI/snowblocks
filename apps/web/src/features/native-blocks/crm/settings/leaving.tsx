@@ -44,7 +44,8 @@ export function Leaving({
   isBusy: boolean;
   close: () => void;
   remove: (to: Option) => void;
-  finalFocus: () => HTMLElement | boolean;
+  /** What gets the keyboard once this is over. */
+  finalFocus: (left: Going) => HTMLElement | boolean;
 }) {
   const { records } = useSource();
   const isUnknown = useActs(records).some(
@@ -57,7 +58,7 @@ export function Leaving({
   return (
     <AlertDialog open={!!going} onOpenChange={(open) => !open && mayClose && close()}>
       {last && (
-        <AlertDialogContent finalFocus={finalFocus}>
+        <AlertDialogContent finalFocus={() => finalFocus(last)}>
           <Question key={last.option.id} {...{ isBusy, isUnknown, close, ...rest }} going={last} />
         </AlertDialogContent>
       )}

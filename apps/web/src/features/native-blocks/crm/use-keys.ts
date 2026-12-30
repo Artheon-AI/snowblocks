@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, type RefObject } from "react";
 
 import { isFree } from "@/lib/focus";
 
-import { hasWindow, isElsewhere, isTyping, isUndoKey } from "@/lib/keys";
+import { hasWindow, isElsewhere, isTyping, isUnder, isUndoKey } from "@/lib/keys";
 
 /** Hear a key wherever the keyboard is. */
 function useKeydown(heard: (event: KeyboardEvent) => void) {
@@ -31,10 +31,9 @@ export function useUndoKeyIn(
   useKeydown((event) => {
     const { target } = event;
     const own = window.current?.closest('[role="dialog"]');
-    const all = document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"]');
     const isHere = own && (target === document.body || own.contains(target as Node));
     if (!undo || !isHere || !isUndoKey(event) || event.defaultPrevented) return;
-    if ([...all].some((one) => one !== own && !one.contains(own)) || isTyping(event)) return;
+    if (isUnder(own) || isTyping(event)) return;
     event.preventDefault();
     if (!event.repeat) undo();
   });

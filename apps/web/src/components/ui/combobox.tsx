@@ -165,12 +165,12 @@ export function Combobox({
       <ComboboxTrigger
         data-slot="combobox-trigger"
         className={cn(
-          "flex h-(--ctl-sm) min-w-28 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-hair-2 bg-card pr-2 pl-2.5 text-left whitespace-nowrap shadow-(--sh-card) select-none hover:bg-(--card-hover) aria-busy:cursor-wait data-disabled:pointer-events-none data-disabled:opacity-50 max-sm:h-11",
+          "flex h-(--ctl) min-w-32 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-hair-2 bg-card pr-2 pl-2.5 text-left whitespace-nowrap shadow-(--sh-card) select-none hover:bg-(--card-hover) aria-busy:cursor-wait data-disabled:pointer-events-none data-disabled:opacity-50 max-sm:h-11",
           className,
         )}
         {...trigger}
       >
-        <span className="min-w-0 truncate">
+        <span className={cn("min-w-0 truncate", !value && "text-text-2")}>
           <BaseCombobox.Value />
         </span>
         <BaseCombobox.Icon render={<ChevronDown className="size-3.5 shrink-0 text-icon" />} />

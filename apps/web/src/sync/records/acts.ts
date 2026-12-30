@@ -486,7 +486,7 @@ export function createActs({
     },
     changeOption,
     /** They changed something else that holds for everybody, which `back` takes back. */
-    changedSetting(called: string, back: Back) {
+    changedSetting: (called: string, back: Back) => {
       const id = crypto.randomUUID();
       done = steps.add(done, { id, change: id, what: { did: "setting", called }, back });
       made();

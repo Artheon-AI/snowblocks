@@ -429,6 +429,7 @@ async fn a_typed_rate_counts_until_somebody_goes_back() {
     sets(&office, "ISK", "0.008", "daily").await;
     assert_eq!(sums(&office).await, ("0".to_owned(), 1));
     // Removing it would lose for good what the open deal is worth.
+    assert_eq!(settings(&office, owner).await["currencies"][0]["used"], 1);
     let (status, answer) = set(&office, owner, "ISK", "daily", "none").await;
     assert_eq!(
         (status, answer),

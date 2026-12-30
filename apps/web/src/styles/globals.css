@@ -57,6 +57,16 @@
 }
 /* The shape of what is loading, with a slow sweep. */
 /* Scrolls without a bar of its own. */
+/* A thin scrollbar that only shows while the pointer or the keyboard is in the list. */
+@utility hover-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  &:hover,
+  &:focus-within {
+    scrollbar-color: var(--thumb) transparent;
+  }
+}
+
 @utility no-scrollbar {
   scrollbar-width: none;
   &::-webkit-scrollbar {
@@ -66,6 +76,19 @@
 /* Marks what just changed, then lets go. */
 @utility flash {
   animation: sb-flash var(--dur-highlight) var(--ease-enter) both;
+}
+/* A tick that draws itself: first the ring, then the line in it. */
+@utility tick-ring {
+  animation: sb-tick-ring 260ms var(--ease-enter) backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@utility tick-line {
+  animation: sb-tick-line 320ms var(--ease-enter) 160ms backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 @utility skeleton {
   background:
@@ -399,6 +422,8 @@ html {
   --head-h: 48px;
   /* The list of pages, until someone drags its edge. */
   --list-w: 240px;
+  /* A record beside a page, until someone drags its edge. */
+  --beside-w: 512px;
   /* Rows: a page or a choice, a menu entry, a search result, a line of facts, and a person or
    * a thing with buttons. */
   --mark-lg: 44px;
@@ -427,6 +452,7 @@ html {
   --space-5: 20px;
   --space-6: 24px;
   --space-7: 28px;
+  --space-8: 32px;
   --space-10: 40px;
 
   /* The rail. The marks of a tile live in the space around it, so they shrink with the gap. */
@@ -498,6 +524,7 @@ html {
     --bar-start: 14px;
     --head-h: 36px;
     --list-w: 216px;
+    --beside-w: 464px;
     --mark-lg: 36px;
     --row-h: 24px;
     --menu-h: 28px;
@@ -519,6 +546,7 @@ html {
     --space-5: 14px;
     --space-6: 16px;
     --space-7: 20px;
+    --space-8: 22px;
     --space-10: 28px;
 
     --rail-w: 52px;
@@ -602,6 +630,17 @@ html {
   }
   100% {
     background-color: transparent;
+  }
+}
+@keyframes sb-tick-ring {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes sb-tick-line {
+  from {
+    stroke-dashoffset: 1;
   }
 }
 @keyframes sb-sheet-in {

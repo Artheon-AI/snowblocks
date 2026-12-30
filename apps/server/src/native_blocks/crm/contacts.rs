@@ -1,14 +1,15 @@
 //! Contacts: the people that a company knows. `docs/adr/0021-fields-and-values.md` says what a
 //! contact has.
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
+use super::deals::OPEN_OF_CONTACT;
 use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
-    All, Beside, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Loaded, Pending, Row,
-    Says, Table, Type, named, said,
+    All, Around, Beside, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Link, Loaded,
+    Part, Pending, Person, Row, Says, Table, Type, named, said,
 };
 
 const FIRST_NAME: Field = Field::once("first_name");
@@ -34,6 +35,7 @@ const MAIN_COMPANY: Elsewhere = Elsewhere {
     order: Some("m.name"),
     all: None,
     reads: Some("company"),
+    of_few: None,
 };
 const AT_MAIN_COMPANY: Says = Says {
     joins: &[MAIN],
@@ -88,34 +90,36 @@ const SHOWN_STATUS: Elsewhere = Elsewhere {
 };
 
 /// What a contact has at each company.
-const AT_COMPANY: &[Description] =
-    &[
-        Description::new("companies.job_title", "Job title", Type::line(LONGEST_NAME))
-            .several(MOST)
-            .elsewhere(Elsewhere {
-                joins: &[MAIN, TITLE],
-                value: "t.job_title",
-                order: None,
-                all: Some(All {
-                    one: "v.job_title",
-                    from: WORKS_AT,
-                }),
-                reads: Some("company"),
-            })
-            .says(Says {
-                joins: &[MAIN],
-                // PostgreSQL works out the titles once. It takes long for a row without a company.
-                sql: "m.id IS NOT NULL AND (r.id, m.id) IN (SELECT v.contact_id, v.company_id
+const AT_COMPANY: &[Part] = &[Part {
+    is: Description::new("companies.job_title", "Job title", Type::line(LONGEST_NAME))
+        .several(MOST)
+        .elsewhere(Elsewhere {
+            joins: &[MAIN, TITLE],
+            value: "t.job_title",
+            order: None,
+            all: Some(All {
+                one: "v.job_title",
+                from: WORKS_AT,
+            }),
+            reads: Some("company"),
+            of_few: None,
+        })
+        .says(Says {
+            joins: &[MAIN],
+            // PostgreSQL works out the titles once. It takes long for a row without a company.
+            sql: "m.id IS NOT NULL AND (r.id, m.id) IN (SELECT v.contact_id, v.company_id
                     FROM contact_companies v WHERE v.workspace_id = $1
                         AND v.job_title IS NOT NULL AND fold(v.job_title) LIKE ?)",
-                word: None,
-                ids: Some(
-                    "SELECT v.contact_id FROM contact_companies v
+            word: None,
+            ids: Some(
+                "SELECT v.contact_id FROM contact_companies v
                     WHERE v.workspace_id = $1 AND v.job_title IS NOT NULL
                         AND fold(v.job_title) LIKE ?",
-                ),
-            }),
-    ];
+            ),
+        }),
+    add: "Add a job title",
+    reads: "{part} at {record}",
+}];
 
 const FIELDS: &[Description] = &[
     Description::new("first_name", "First name", Type::line(LONGEST_NAME))
@@ -124,17 +128,20 @@ const FIELDS: &[Description] = &[
     Description::new("last_name", "Last name", Type::line(LONGEST_NAME))
         .searched()
         .elsewhere(Elsewhere::value("nullif(r.last_name, '')")),
-    Description::new(COMPANIES, "Companies", Type::Link { kind: "company" })
-        .several(MOST)
-        .elsewhere(Elsewhere {
-            all: Some(All {
-                one: "v.company_id",
-                from: WORKS_AT,
-            }),
-            ..MAIN_COMPANY
-        })
-        .says(AT_MAIN_COMPANY)
-        .parts(AT_COMPANY),
+    Description::new(
+        COMPANIES,
+        "Companies",
+        Type::Link(Link::to("company", AT_COMPANY).adds("new_company")),
+    )
+    .several(MOST)
+    .elsewhere(Elsewhere {
+        all: Some(All {
+            one: "v.company_id",
+            from: WORKS_AT,
+        }),
+        ..MAIN_COMPANY
+    })
+    .says(AT_MAIN_COMPANY),
     Description::new("main_company", "Main company", Type::MainOf(COMPANIES))
         .elsewhere(MAIN_COMPANY)
         .says(AT_MAIN_COMPANY),
@@ -165,6 +172,7 @@ const FIELDS: &[Description] = &[
     OWNER,
     LOCATION,
     SOURCE,
+    OPEN_OF_CONTACT,
     CREATED,
     ADDED_BY,
     ADDED_WITH,
@@ -189,6 +197,7 @@ impl Kind for Contacts {
                 search: "k.search",
             }],
             called: Some(CALLED),
+            at_name: &[],
         }
     }
 
@@ -198,7 +207,12 @@ impl Kind for Contacts {
 
     /// Both names together are as long as one can be. A new one has a name or an address, or nobody
     /// would know who it is.
-    fn settle(&self, before: &Fields, after: &mut Fields) -> Vec<&'static str> {
+    fn settle(
+        &self,
+        _around: &Around<'_>,
+        before: &Fields,
+        after: &mut Fields,
+    ) -> Vec<&'static str> {
         let name = self.title(after);
         let known = !before.is_empty()
             || !name.is_empty()
@@ -210,6 +224,25 @@ impl Kind for Contacts {
     fn title(&self, fields: &Fields) -> String {
         let names = [said(fields, &FIRST_NAME), said(fields, &LAST_NAME)];
         names.join(" ").trim().to_owned()
+    }
+
+    fn person(&self) -> Option<Person> {
+        Some(Person {
+            first: FIRST_NAME,
+            last: LAST_NAME,
+            instead: "Removed contact",
+        })
+    }
+
+    /// An address is who they are, and of a name the first word is the first name.
+    fn called(&self, text: &str, _by: &Fields) -> Option<Map<String, Value>> {
+        let says = if text.contains('@') {
+            json!({ EMAILS: [text] })
+        } else {
+            let (first, last) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+            json!({ "first_name": first, "last_name": last })
+        };
+        says.as_object().cloned()
     }
 
     fn lock<'a>(
@@ -239,7 +272,7 @@ impl Kind for Contacts {
     ) -> Pending<'a, Vec<Loaded>> {
         Box::pin(async move {
             let rows = sqlx::query_scalar!(
-                r#"SELECT contact_row(c) AS "row!: Json<Row>" FROM contacts c
+                r#"SELECT row AS "row!: Json<Row>" FROM contacts c CROSS JOIN LATERAL contact_row(c) row
                 WHERE c.workspace_id = $1 AND c.id = ANY($2)"#,
                 workspace,
                 ids,
@@ -323,6 +356,23 @@ impl Kind for Contacts {
         })
     }
 
+    fn joined<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        id: Uuid,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar!(
+                "SELECT deal_id FROM deal_contacts WHERE workspace_id = $1 AND contact_id = $2",
+                workspace,
+                id,
+            )
+            .fetch_all(db)
+            .await?)
+        })
+    }
+
     fn erase<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -385,6 +435,24 @@ impl Kind for Contacts {
         })
     }
 
+    fn goes_on_without<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        this: Uuid,
+    ) -> Pending<'a, i64> {
+        Box::pin(async move {
+            let all = sqlx::query_scalar!(
+                r#"SELECT count(*) AS "count!" FROM contact_companies l
+                JOIN contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id
+                WHERE l.workspace_id = $1 AND l.company_id = $2 AND c.trashed_at IS NULL"#,
+                workspace,
+                this,
+            );
+            Ok(all.fetch_one(db).await?)
+        })
+    }
+
     fn left_by<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -418,7 +486,7 @@ impl Kind for Contacts {
         workspace: Uuid,
         these: &'a [Uuid],
         gone: &'a [Uuid],
-    ) -> Pending<'a, Vec<(Uuid, Uuid)>> {
+    ) -> Pending<'a, Vec<(Uuid, Field, Value)>> {
         Box::pin(async move {
             let rows = sqlx::query!(
                 r#"UPDATE contacts c SET main_company = NULL FROM contacts before
@@ -431,7 +499,33 @@ impl Kind for Contacts {
             )
             .fetch_all(db)
             .await?;
-            Ok(rows.into_iter().map(|row| (row.id, row.was)).collect())
+            let said = rows.into_iter().map(|row| {
+                let was = row.was.to_string().into();
+                (row.id, Field::once("main_company"), was)
+            });
+            Ok(said.collect())
+        })
+    }
+
+    fn close<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        name: &'a str,
+        limit: i64,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar!(
+                "SELECT c.id FROM contacts c CROSS JOIN LATERAL
+                    (SELECT similarity(fold(c.name), fold($2)) AS much) s
+                WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND s.much > 0.25
+                ORDER BY s.much DESC, c.name, c.id LIMIT $3",
+                workspace,
+                name,
+                limit,
+            )
+            .fetch_all(db)
+            .await?)
         })
     }
 
@@ -483,7 +577,8 @@ mod tests {
                 (LAST_NAME, "l".repeat(last).into()),
             ])
         };
-        let wrong = |mut fields| Contacts.settle(&Fields::new(), &mut fields);
+        let around = Around::alone(FIELDS);
+        let wrong = |mut fields| Contacts.settle(&around, &Fields::new(), &mut fields);
         assert_eq!(wrong(named(99, 100)), [""; 0]);
         assert_eq!(wrong(named(100, 100)), ["name"]);
     }

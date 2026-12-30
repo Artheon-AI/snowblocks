@@ -1,27 +1,62 @@
 //! What is there now, and the locks on it: the records, what identifies somebody, and the records
 //! that a new link leads to.
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use uuid::Uuid;
 
-use super::{Found, Identity, Read};
+use super::{Found, Identity, Read, called};
 use crate::platform::{Failure, Write};
-use crate::records::field::{Type, find as described, id_in};
-use crate::records::kind::{Kinds, Loaded, find};
+use crate::records::field::{Description, Type, find as described, id_in};
+use crate::records::kind::{Fields, Kind, Kinds, Loaded, find};
+use crate::records::shape::Shape;
+
+/// A record that another one links to.
+pub(super) struct There {
+    pub(super) trashed: bool,
+    pub(super) name: String,
+}
+
+impl There {
+    pub(super) fn new(kind: &'static dyn Kind, fields: &Fields, trashed: bool) -> Self {
+        Self {
+            name: called(kind, fields),
+            trashed,
+        }
+    }
+}
 
 impl Found {
+    /// `beside` are records that the save holds although nobody names them.
     pub(super) async fn hold(
         write: &mut Write,
         workspace: Uuid,
         kinds: Kinds,
+        shape: &Shape,
         read: &[Read<'_>],
+        beside: &BTreeSet<(&'static str, Uuid)>,
     ) -> Result<Self, Failure> {
-        let mut records = HashMap::new();
+        let nothing = HashMap::new();
+        Self::with(write, workspace, kinds, shape, read, beside, nothing).await
+    }
+
+    /// As `hold`, with records that this change locked and then loaded already.
+    pub(super) async fn with(
+        write: &mut Write,
+        workspace: Uuid,
+        kinds: Kinds,
+        shape: &Shape,
+        read: &[Read<'_>],
+        beside: &BTreeSet<(&'static str, Uuid)>,
+        mut records: HashMap<Uuid, Loaded>,
+    ) -> Result<Self, Failure> {
         let mut brought = HashSet::new();
         for kind in kinds {
             let edited = read.iter().map(|one| one.asked).filter(|one| !one.is_new());
             let edited = edited.filter(|one| one.kind.name() == kind.name());
-            let ids: Vec<_> = edited.filter_map(|one| one.id).collect();
+            let mut ids: Vec<_> = edited.filter_map(|one| one.id).collect();
+            let others = beside.iter().filter(|(of, _)| *of == kind.name());
+            ids.extend(others.map(|(_, id)| id));
+            ids.retain(|id| !records.contains_key(id));
             if !ids.is_empty() {
                 kind.lock(write.db(), workspace, &ids).await?;
                 // The statement that waited still sees what was there before the wait. From here
@@ -54,29 +89,35 @@ impl Found {
             .await?
         };
         Ok(Self {
-            records,
             holders,
             used: used.into_iter().collect(),
-            linked: linked(write, workspace, kinds, read).await?,
+            linked: linked(write, workspace, kinds, read, &records).await?,
+            records,
             members: members(write, workspace, read).await?,
             brought,
+            today: shape.today.clone(),
+            follows: Vec::new(),
         })
     }
 }
 
-/// Which of the records that the save links to are there, and whether they are in the trash.
+/// Which of the records that the save links to are there. One that borrows its name can get that of
+/// a record that it links to already.
 async fn linked(
     write: &mut Write,
     workspace: Uuid,
     kinds: Kinds,
     read: &[Read<'_>],
-) -> Result<HashMap<Uuid, bool>, Failure> {
+    records: &HashMap<Uuid, Loaded>,
+) -> Result<HashMap<Uuid, There>, Failure> {
     let mut wanted: HashMap<&'static str, HashSet<Uuid>> = HashMap::new();
     for one in read {
-        for (field, value) in one.values() {
-            let of = described(one.asked.kind.fields(), &field.name).map(|of| &of.is);
-            if let (Some(Type::Link { kind }), Some(id)) = (of, id_in(value)) {
-                wanted.entry(kind).or_default().insert(id);
+        let own = one.asked.id.filter(|_| one.borrows());
+        let own = own.and_then(|id| records.get(&id)).into_iter();
+        for (field, value) in one.values().chain(own.flat_map(|one| &one.fields)) {
+            let link = described(one.fields, &field.name).and_then(Description::link);
+            if let (Some(link), Some(id)) = (link, id_in(value)) {
+                wanted.entry(link.kind).or_default().insert(id);
             }
         }
     }
@@ -85,7 +126,10 @@ async fn linked(
         let ids: Vec<_> = ids.into_iter().collect();
         let kind = find(kinds, kind).ok_or(Failure::Unavailable)?;
         let loaded = kind.load(write.db(), workspace, &ids).await?.into_iter();
-        there.extend(loaded.map(|record| (record.id, record.trashed_at.is_some())));
+        there.extend(loaded.map(|record| {
+            let trashed = record.trashed_at.is_some();
+            (record.id, There::new(kind, &record.fields, trashed))
+        }));
     }
     Ok(there)
 }

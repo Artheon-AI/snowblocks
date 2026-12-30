@@ -24,7 +24,7 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 **A page holds each record once.** A row names the records it is linked to by ID, such as the company of a contact, and the answer brings these along. A company that gets another name has it everywhere at once.
 
-**A filter is a list of conditions**, each with a field, an operator and a value. All of them have to fit. One can have several values, of which one has to fit, and can let in the records that say nothing there. A period such as `this month` is worked out by the server, in the time zone of the workspace. The same form is in the API and later in saved views. An agent and the command line write a condition as a text, such as `status is customer`. It becomes the same form before it is sent, and a text that cannot be read is refused with what would fit.
+**A filter is a list of conditions**, each with a field, an operator and a value. All of `where` have to fit, and beside them one of `any`, if there are some. So a page that keeps the conditions of its tab can still ask for one or the other. One condition can have several values, of which one has to fit, and can let in the records that say nothing there. A period such as `this month` is worked out by the server, in the time zone of the workspace. The same form is in the API and later in saved views. An agent and the command line write a condition as a text, such as `status is customer`. It becomes the same form before it is sent, and a text that cannot be read is refused with what would fit.
 
 **Names sort and are found the same way in every language.** `Čapek` stands beside `Capek`, and searching for either finds both. The order is the neutral one of ICU. Text for the search is kept without accents and capital letters, with an index of its trigrams. PostgreSQL brings all three, also in our own packages. The server builds these indexes again when it starts with another version of ICU.
 
@@ -32,13 +32,21 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 **The server has PostgreSQL count again soon after much was saved.** PostgreSQL plans each list from what it last counted in a table, and by itself it counts up to a minute late. Until then it reads a workspace that was just filled as if it were empty, which took seconds. So the server looks every five seconds, beside all saves, and runs `ANALYZE` on each table of which 500 rows and 2 percent changed.
 
+### A board
+
+**One request brings the whole board:** for each stage the number, the total, the expected total and the first cards. The rest of a column comes while somebody scrolls, and no column has an end that hides cards. A page goes on behind the last card that it has, also when somebody put others above it. The numbers count every deal that fits the filter and the search, and not only those on the screen. They come from [the one place that makes sums](0022-money-and-rates.md#what-a-deal-is-worth).
+
+**Won and Lost show what closed in the last 91 days**, the newest first, with the number and the sum of this month beside it. The number of all that ever closed is there too. A condition that leaves out these stages does not count for the two columns, because they are what somebody wants to see beside the open ones.
+
+**The order of a column by hand [is kept beside the deals](0024-the-order-on-the-board.md).** Changing it takes a revision and tells pages that this column has another order. The answer to a waiting page lists the IDs of such columns as `arranged`. It names no record and leaves nothing in the history.
+
 ### What changed
 
 **The request with which a page waits for changes also carries the revision of the records**, [with its mark](0018-how-records-are-saved.md). The answer lists up to 200 changed records by kind and ID, or says that there were many, and of which kinds. It never has their content. The page reads again what it has open, and after such an answer waits a second before it asks again. A page that slept asks from its last revision. It also names the later revisions that its reads and saves were answered from, because a copy of the database can be from in between. If the server does not know one of the marks, the database went back to a copy. The page then drops its records and reads again, and leaves unsaved edits to their person.
 
 **A changed record shows at once, and its place and the count follow.** The page runs the list again at the earliest after two seconds, and after ten times as long as the last run took. So an expensive list costs little while an import runs.
 
-**Nothing moves under the hands of a person.** While somebody has a cell selected, rows ticked or a menu open, the order waits until they ask for it. A selected cell stays with its record in another order. Where that record is not among the known rows, no cell is selected, so no key changes somebody else. Without a selected cell the order follows by itself, and the first row they see stays in its place. A record that they add from the line below the table comes in at once where the order and the filter put it. If it is out of their sight there, a message says that it was added, with an Undo.
+**Nothing moves under the hands of a person.** While somebody has a cell selected, rows ticked or a menu open, the order waits until they ask for it. A board stands still while somebody drags a card, and what others did follows once it is dropped. A selected cell stays with its record in another order. Where that record is not among the known rows, no cell is selected, so no key changes somebody else. Without a selected cell the order follows by itself, and the first row they see stays in its place. A record that they add from the line below the table comes in at once where the order and the filter put it. If it is out of their sight there, a message says that it was added, with an Undo.
 
 **Of two answers about one record, the one with the higher version counts**, however late the other arrives.
 
@@ -68,7 +76,18 @@ With 100,000 contacts, 20,000 companies and the load described below, on a serve
 | A search, or where it stands in the table | 150 ms |
 | Save an edit, or open a record | 50 ms |
 
-The load is 29 requests a second beside an import of 2,500 contacts a second. Half of the first rows are sorted by name, as the table opens, and the rest are in twelve other orders and filters. **The limits hold for this mix as a whole, not for each order by itself.** `just speed` measures it.
+The board has the limit of the first rows, and moving a card that of an edit, with 5,000 open and 20,000 closed deals beside the rest. We measured it over HTTP on 30 December 2026, on a quiet server with 16 processors, with 2,000 cards in one column and none of the load below. The first figure is from a workspace with 1,000 companies, the second from one with 20,000 companies and 100,000 contacts:
+
+| Request | Limit | Half of the answers | 19 of 20 |
+| --- | --- | --- | --- |
+| The board in its own order | 100 ms | 51 and 80 ms | 68 and 97 ms |
+| The board in another order, with a filter | 100 ms | 50 and 55 ms | 62 and 79 ms |
+| The board with a search | 150 ms | 45 and 77 ms | 66 and 109 ms |
+| Move a card, with a place or without | 50 ms | 8 to 18 ms | 10 to 22 ms |
+
+One statement gives the sums of a board with its first cards, and an index has all that it reads of a deal. The row of a record comes from a function that PostgreSQL works into the query, because one that it has to start for each row takes several times as long. A day is compared as a `date`, which an index by stage and closing day finds. A search finds its deals once for the whole board, and each of several words once. The figures [under the load](#consequences) are below.
+
+The load is 29 requests a second beside an import of 2,500 contacts a second. Half of the first rows are sorted by name, as the table opens, and the rest are in twelve other orders and filters. **The limits hold for this mix as a whole, not for each order by itself.** `just speed` measures it. With deals come 6 more requests a second: the board in its own order, in others and with a search, cards that move, a list of deals with its sums, the page of a company, and companies with their open deals.
 
 In a browser on the same machine rows show within 300 ms after a click or the last key of a search. An edit shows in the next frame, no frame takes longer than 50 ms while somebody scrolls, and a colleague sees a change within 1.5 seconds. A script measures it by hand. In CI it would fail by chance. A limit that cannot be met is reported with its numbers and does not move.
 
@@ -76,6 +95,15 @@ In a browser on the same machine rows show within 300 ms after a click or the la
 
 - Beyond 10,000 a page loads more IDs when somebody scrolls there.
 - A list by a field without an index reads all records of the workspace. With 100,000 that takes about 40 ms, and with a million it would not do.
+- The orders that need more of each record than its name, such as its owner, its status or its open deals, find that in one index for each kind and not in the records. On 30 December 2026 the first rows of 100,000 contacts came over HTTP within this, in three rounds of 35 answers, on a server with 16 processors and none of the load above. The server before and the one after answered by turns:
+
+  | Order | Limit | Before, 19 of 20 | After, 19 of 20 |
+  | --- | --- | --- | --- |
+  | By open deals | 100 ms | 118 to 121 ms | 74 to 84 ms |
+  | By status, which contacts have from their company | 100 ms | 139 to 147 ms | 73 to 86 ms |
+  | By owner | 100 ms | 81 to 92 ms | 59 to 62 ms |
+
+  `just speed` has all three in its load since.
 - With 29 requests a second and an import of 2,500 contacts a second beside them, the slowest one in twenty took 16 ms for the first rows and the count, 47 ms for 10,000 IDs sorted by company, 34 ms for a search and 3 ms for an edit. That is the time in PostgreSQL alone.
 - Over HTTP 19 of 20 answers took less than this on 28 December 2026. The first run was two minutes long, the second one six minutes beside a browser, and the third two minutes again with a new database:
 
@@ -101,5 +129,28 @@ In a browser on the same machine rows show within 300 ms after a click or the la
 
   The page has the list by name already. Each edit showed in the next frame, and no frame took longer than 50 ms while scrolling. Of the search 100 ms are the pause after the last key. A run before the last improvement took 305 ms. `just speed --browser` measures it.
 - With only a quarter of the first rows by name they took 72 ms.
-- Under this load some orders go over 100 ms by themselves, such as 113 ms by company and 124 ms by status and then name. Each rests on 14 to 39 requests, so on the slowest one or two. Without other requests none of 222 orders and filters goes over.
+- Under this load some orders go over 100 ms by themselves, such as 113 ms by company and 124 ms by status and then name. Each rests on 14 to 39 requests, so on the slowest one or two. Without other requests none of 222 orders and filters went over on that machine.
+- **With deals the limits still hold on such a machine, but for a search with one or two letters.** On 30 December 2026 `just speed` ran on a quiet Mac with an M4, twice for a minute with the server before there were deals, and twice with this one. 19 of 20 answers took this long, in brackets half of them:
+
+  | Request | Limit | Before there were deals | With deals |
+  | --- | --- | --- | --- |
+  | The first rows and the count | 100 ms | 77 and 79 (29, 28) | 87 and 91 (26, 33) |
+  | 10,000 IDs in any order | 250 ms | 115 and 106 (59, 61) | 130 and 153 (66, 68) |
+  | Only the rows that a search finds | 150 ms | 112 and 101 (52, 49) | 118 and 126 (49, 48) |
+  | Where a search stands | 150 ms | 144 and 143 (43, 54) | **156** and **189** (53, 64) |
+  | Open a record | 50 ms | 7 and 7 (3, 3) | 9 and 9 (3, 3) |
+  | Save an edit | 50 ms | 12 and 11 (5, 5) | 16 and 15 (6, 6) |
+  | The board in its own order | 100 ms | | 69 and 77 (36, 35) |
+  | The board in another order, with a filter | 100 ms | | 83 and 97 (44, 39) |
+  | The board with a search | 150 ms | | 135 and **191** (50, 59) |
+  | Move a card | 50 ms | | 22 and 25 (9, 10) |
+  | The first deals and their sums | 100 ms | | 77 and 86 (38, 37) |
+  | The page of a company | 100 ms | | 25 and 25 (12, 13) |
+  | Companies and their open deals | 100 ms | | 57 and 50 (25, 25) |
+
+  Over the limit are `n` and `no`, which took 151 to 336 ms and have no index, as before. A third run gave 152 ms for where a search stands and 110 ms for the board with one.
+- In a browser beside that load, in one run, the lists of contacts showed within 61 to 242 ms of 300, and a search within 359. An edit showed within 19 ms, a card in its new place within 34 and back after an undo within 45, without an answer of the server. 3 of 543 frames took longer than 50 ms. With the browser on the same machine some answers of the server went over: the board took 116 ms, and a move 67 ms.
+- **On a server with slower processors the limits do not hold under this load, with deals or without them.** On four of 16 shared processors of a rented server the first rows took 486 and 579 ms before there were deals, and 446 and 569 ms with them. A save took 124 and 215 ms before and 436 and 724 ms after, and the board 454 and 506 ms. On two of them the load was more than they could do. With the deals in the database, but nobody who asks for them, contacts took what they took before. So the deals themselves cost contacts nothing measurable, and the 6 more requests a second do.
+- Without other requests, none of 411 orders and filters goes over 100 ms on the Mac, and 121 do on two of these slower processors. The first rows by name take 19 ms, and all orders of deals stay below 100 ms but three: by the days in a stage up to 124 ms, by contact and by role up to 208 ms. A window of a run with 10,000 records takes up to 440 ms.
+- Docker without root passes each connection through a network of its own, which on that server held back about half of the answers by 200 ms. `just speed` goes around it there. Whoever measures by hand has to do the same.
 - Our own package of PostgreSQL needs `pg_trgm`, `unaccent` and ICU. It has them on Linux with both processors and on a Mac, and the account of Snowblocks may create them without being an administrator of the database. The test of a release starts the server on that package, so a missing one stops it.

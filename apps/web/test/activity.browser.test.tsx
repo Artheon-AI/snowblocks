@@ -9,6 +9,7 @@ import { createRecords } from "@/sync/records/records";
 import type { About, Change, Field, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { InCrm } from "./native-blocks/crm/in-crm";
+import { jobTitle } from "./records/job-title";
 
 const about = (field: string, name: string) => ({
   ...{ field, name, needed: false, made: false },
@@ -18,7 +19,13 @@ const line = { type: "text", longest: 200, lines: false } as const;
 const option = (id: string, name: string) => ({ id, name, colour: "blue" as const });
 const fields: Field[] = [
   { ...about("first_name", "First name"), ...line },
-  { ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
+  {
+    ...about("companies", "Companies"),
+    type: "link",
+    kind: "company",
+    most: 20,
+    parts: [jobTitle],
+  },
   { ...about("main_company", "Main company"), type: "main", of: "companies" },
   { ...about("emails", "Email addresses"), type: "email", most: 20 },
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },
@@ -31,9 +38,11 @@ const fields: Field[] = [
   { ...about("notes", "Notes"), type: "text", longest: 5000, lines: true },
 ];
 const records: (RecordData & Record<string, unknown>)[] = [
-  { kind: "contact", id: "ada", version: 9, name: "Ada Holm", status: "c" },
+  { kind: "contact", id: "ada", version: 9, name: "Ada Holm", status: "c", owner: "nora" },
   // They were called something else when it happened.
   { kind: "company", id: "berg", version: 2, name: "Berg & Co" },
+  // Whoever has no name goes by the address.
+  { kind: "company", id: "omar", version: 1, name: "", main_email: "omar@one.example" },
 ];
 const nora = { name: "Nora Berg", username: "nora" };
 type Given = { person?: object | null; [key: string]: unknown };
@@ -48,7 +57,11 @@ const save = (more: Given) => ({ ...made, entry: "save", ...more });
 const apart = (entries: Given[]) =>
   entries.map((one, at) => ({ ...one, at: new Date(Date.now() - at * 864e5).toISOString() }));
 /** Show these entries, the newest first. */
-async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }, canEdit = false) {
+async function open(
+  entries: Given[],
+  of: About = { kind: "contact", id: "ada" },
+  canEdit: boolean | "editor" = false,
+) {
   const all = entries.map((one, at) => ({
     ...{ id: String(at), revision: entries.length - at, ...one },
   })) as unknown as Change[];
@@ -59,8 +72,26 @@ async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }
   const engine = createRecords(
     kinds,
     {
-      ...{ list: nothing, ids: nothing, hits: nothing, similar: nothing, add: nothing },
-      ...{ move: nothing, erase: nothing },
+      ...{
+        list: nothing,
+        ids: nothing,
+        hits: nothing,
+        board: nothing,
+        column: nothing,
+        similar: nothing,
+        add: nothing,
+      },
+      ...{
+        move: nothing,
+        change: nothing,
+        erase: nothing,
+        run: nothing,
+        keepRun: nothing,
+        option: nothing,
+        mentions: nothing,
+        stays: nothing,
+        put: nothing,
+      },
       undo: (_, id) => {
         sent.push(id);
         return nothing();
@@ -88,12 +119,14 @@ async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }
   await render(
     <InCrm
       records={engine}
-      canEdit={canEdit}
+      canEdit={!!canEdit}
+      {...(canEdit === "editor" && { role: "editor" })}
       members={[{ ...nora, account_id: "nora", role: "owner" }]}
     >
       <Activity about={of} empty="Nothing yet." />
       <dl>
         <FieldLine at={{ kind: "contact", id: "ada", column: "status" }} />
+        <FieldLine at={{ kind: "contact", id: "ada", column: "owner" }} />
         <FieldLine at={{ kind: "contact", id: "ada", column: "emails" }} />
         <FieldLine at={{ kind: "contact", id: "ada", column: "location" }} />
         <FieldLine at={{ kind: "contact", id: "ada", column: "companies" }} />
@@ -128,6 +161,7 @@ it("says who changed what, with the names that everything has now", async () => 
       did([["companies", null, { id: "berg", job_title: "Adviser" }]]),
       did([["companies", { id: "berg", job_title: "Adviser" }, { id: "berg" }]]),
       did([["companies", { id: "gone" }, null]]),
+      did([["companies", { id: "omar" }, null]]),
       { ...made, entry: "note", text: "Something that this version does not know" },
       did([["emails", "ada@taken.example", null]], { what: "restored" }),
       did([], { what: "deleted" }),
@@ -137,18 +171,19 @@ it("says who changed what, with the names that everything has now", async () => 
   await expect
     .poll(p.says)
     .toEqual([
-      "Nora Berg (nora) changed the status from Prospect to Customer",
-      "Nora Berg (nora) changed the owner from Nora Berg to Mia Lind (left) and set the location to Oslo",
-      "Helper for Nora Berg (nora) cleared the location, which was Turku",
-      "Nora Berg (nora) added the email address ada@new.example",
-      "Nora Berg (nora) changed the email address from ada@old.example to ada@new.example",
-      "Nora Berg (nora) made ada@new.example the main email address",
-      "Nora Berg (nora) added the company Berg & Co as Adviser",
-      "Nora Berg (nora) cleared the job title at Berg & Co, which was Adviser",
-      "Nora Berg (nora) removed the company (erased)",
-      "Nora Berg (nora) restored this contact from the trash, without the email address ada@taken.example",
-      "Nora Berg (nora) moved this contact to the trash",
-      "Nora Berg (nora) added this contact",
+      "Nora Berg changed the status from Prospect to Customer",
+      "Nora Berg changed the owner from Nora Berg to Mia Lind (left) and set the location to Oslo",
+      "Helper for Nora Berg cleared the location, which was Turku",
+      "Nora Berg added the email address ada@new.example",
+      "Nora Berg changed the email address from ada@old.example to ada@new.example",
+      "Nora Berg made ada@new.example the main email address",
+      "Nora Berg added the company Berg & Co as Adviser",
+      "Nora Berg cleared the job title at Berg & Co, which was Adviser",
+      "Nora Berg removed the company (erased)",
+      "Nora Berg removed the company omar@one.example",
+      "Nora Berg restored this contact from the trash, without the email address ada@taken.example",
+      "Nora Berg moved this contact to the trash",
+      "Nora Berg added this contact",
     ]);
 });
 
@@ -166,9 +201,9 @@ it("says what was undone, by whom, and leaves out the line that undid it", async
   await expect
     .poll(p.says)
     .toEqual([
-      "Nora Berg (nora) changed the status from Prospect to Customer Undone by Nora Berg (nora)",
-      "Nora Berg (nora) cleared the location, which was Oslo Undone by Mia Lind (mia)",
-      "Nora Berg (nora) set the location to Oslo Undone",
+      "Nora Berg changed the status from Prospect to Customer Undone by Nora Berg",
+      "Nora Berg cleared the location, which was Oslo Undone by Mia Lind",
+      "Nora Berg set the location to Oslo Undone",
     ]);
 });
 
@@ -184,10 +219,37 @@ it("shows an undo whose own change is not in here, and one that took back an und
   await expect
     .poll(p.says)
     .toEqual([
-      "Nora Berg (nora) took back changing the status from Customer to Prospect",
-      "Nora Berg (nora) changed the status from Prospect to Customer",
-      "Nora Berg (nora) took back changing the location from Oslo to Turku",
+      "Nora Berg took back changing the status from Customer to Prospect",
+      "Nora Berg changed the status from Prospect to Customer",
+      "Nora Berg took back changing the location from Oslo to Turku",
     ]);
+});
+
+it("tells two people with one name apart, also once one of them left", async () => {
+  const other = { name: "nora berg", username: "nberg" };
+  const day = (days: number) => ({ at: new Date(Date.now() - days * 864e5).toISOString() });
+  await open([
+    did([["location", null, "Oslo"]], { ...day(0), person: other, undoes: "1" }),
+    did([["location", "Oslo", null]], { ...day(1), in_force: false }),
+    did([["owner", "mia", "nora"]], { ...day(2), person: other, agent: "Helper" }),
+    did([["status", "p", "c"]], day(4)),
+    did([["location", null, "Turku"]], { ...day(4), person: other }),
+    did([["status", null, "p"]], day(4)),
+  ]);
+  await expect
+    .poll(said)
+    .toEqual([
+      "Nora Berg (nora) cleared the location, which was Oslo Undone by nora berg (nberg)",
+      "Helper for nora berg (nberg) changed the owner from Mia Lind (left) to Nora Berg (nora)",
+    ]);
+  const row = page.getByRole("button", { name: /made 3 changes/ });
+  await expect
+    .element(row)
+    .toHaveTextContent(
+      "Nora Berg (nora) and nora berg (nberg) made 3 changes: status and location",
+    );
+  // The value of the owner has little room, and says it too.
+  await expect.element(page.getByTitle("Nora Berg (nora)")).toHaveTextContent("Nora Berg (nora)");
 });
 
 it("folds many changes of one save, and the whole of a long text", async () => {
@@ -206,7 +268,7 @@ it("folds many changes of one save, and the whole of a long text", async () => {
   const save = page.getByRole("button", { name: /made 3 changes/ });
   await expect
     .poll(() => save.element().textContent)
-    .toBe("Nora Berg (nora) made 3 changes: first name, status and location");
+    .toBe("Nora Berg made 3 changes: first name, status and location");
   await save.click();
   await expect.element(page.getByText("changed the first name from Ada to Eva")).toBeVisible();
 });
@@ -228,8 +290,8 @@ it("folds three changes of a day, and two of one run", async () => {
   await expect
     .poll(() => row.elements().map((one) => one.textContent))
     .toEqual([
-      "Nora Berg (nora) made 3 changes: status, location and owner",
-      "Helper for Nora Berg (nora) made 2 changes: status and location",
+      "Nora Berg made 3 changes: status, location and owner",
+      "Helper for Nora Berg made 2 changes: status and location",
     ]);
   expect(said()).toHaveLength(2);
   await row.first().click();
@@ -254,12 +316,31 @@ it("tells of a run and of everything without a record", async () => {
   await expect
     .poll(p.says)
     .toEqual([
-      "Nora Berg (nora) added Ada Holm and Berg & Co",
-      "Helper for Nora Berg (nora) changed Ada Holm, Berg & Co and 38 more",
-      "Nora Berg (nora) took back a change of Ada Holm",
-      "Nora Berg (nora) took back a change, but everything stayed as it was",
+      "Nora Berg added Ada Holm and Berg & Co",
+      "Helper for Nora Berg changed Ada Holm, Berg & Co and 38 more",
+      "Nora Berg took back a change of Ada Holm",
+      "Nora Berg took back a change, but everything stayed as it was",
       "Snowblocks erased a contact for good",
     ]);
+});
+
+it("counts those who were erased, and not the records that they went out of", async () => {
+  const gone = { kind: "contact", id: "gone", what: "erased" };
+  const left = { kind: "contact", id: "ada", what: "edited" };
+  const p = await open(
+    [
+      save({ count: 4, records: [gone, left, left] }),
+      save({ count: 2, records: [gone, { ...gone, id: "too" }] }),
+      save({ count: 5, records: [gone, { ...gone, id: "too" }, { ...gone, id: "three" }] }),
+    ],
+    {},
+  );
+  await expect.poll(p.says).toEqual([
+    "Nora Berg erased a contact for good and changed 3 other records",
+    "Nora Berg erased 2 records for good",
+    // Nobody knows here what happened to the other two.
+    "Nora Berg erased records for good",
+  ]);
 });
 
 it("says in the menu of a line who changed it last", async () => {
@@ -271,7 +352,7 @@ it("says in the menu of a line who changed it last", async () => {
     ]),
   ]);
   await page.getByRole("button", { name: "More about email" }).click();
-  await expect.element(page.getByText(/^Emptied by Nora Berg \(nora\)/)).toBeVisible();
+  await expect.element(page.getByText(/^Emptied by Nora Berg/)).toBeVisible();
   expect(p.asked.at(-1)).toEqual({
     ...{ kind: "contact", id: "ada", fields: ["emails", "main_email"] },
   });
@@ -293,8 +374,8 @@ it("offers to undo what counts, and says what stayed when it was taken back", as
   await expect
     .poll(() => p.says().slice(2, 4))
     .toEqual([
-      "Nora Berg (nora) changed the status from Prospect to Customer Undone, but everything stayed as it was",
-      "Nora Berg (nora) changed the status from Prospect to Customer Undone, but some of it stayed as it was",
+      "Nora Berg changed the status from Prospect to Customer Undone, but everything stayed as it was",
+      "Nora Berg changed the status from Prospect to Customer Undone, but some of it stayed as it was",
     ]);
   const undo = page.getByRole("button", { name: /^Undo/ });
   await expect
@@ -332,4 +413,56 @@ it("offers nothing to whoever only reads", async () => {
   const p = await open([did([["status", "p", "c"]])]);
   await expect.poll(p.says).toHaveLength(1);
   expect(page.getByRole("button", { name: /Undo|Restore/ }).elements()).toHaveLength(0);
+});
+
+it("says what became of the stages, and offers only whoever manages them the way back", async () => {
+  const field = (name: string, before: unknown, after: unknown) => ({ field: name, before, after });
+  const option = (more: object) => [{ list: "stage", id: "a", name: "Demo", fields: [], ...more }];
+  const entries = apart([
+    {
+      ...{ ...made, entry: "save", count: 6, records: [{ kind: "deal", id: "x", what: "edited" }] },
+      options: option({ what: "removed", to: { id: "b", name: "New" } }),
+    },
+    {
+      ...{ ...made, entry: "options", count: 0 },
+      options: option({ what: "edited", fields: [field("name", "Meeting", "Demo")] }),
+    },
+    {
+      ...{ ...made, entry: "options", count: 0 },
+      options: option({ what: "edited", fields: [field("chance", 30, 40)] }),
+    },
+  ]);
+  const p = await open(entries, {}, true);
+  await expect
+    .poll(p.says)
+    .toEqual([
+      "Nora Berg removed the stage Demo and moved its 6 deals to New",
+      "Nora Berg renamed the stage Meeting to Demo",
+      "Nora Berg changed the stage Demo: chance from 30% to 40%",
+    ]);
+  await page.getByRole("button", { name: "Undo all 6" }).click();
+  expect(p.sent).toEqual(["0"]);
+});
+it("offers an Editor no way back for a stage", async () => {
+  const option = { list: "stage", id: "a", name: "Demo", what: "added", fields: [] };
+  const p = await open(
+    [{ ...made, entry: "options", count: 0, options: [option] }, did([["location", null, "Oslo"]])],
+    {},
+    "editor",
+  );
+  await expect.poll(p.says).toHaveLength(2);
+  expect(page.getByRole("button", { name: "Undo" }).elements()).toHaveLength(1);
+});
+it("brings back a stage also after its deals were erased", async () => {
+  const option = { list: "stage", id: "a", name: "Demo", what: "removed", fields: [] };
+  const deal = { kind: "deal", id: "x", what: "edited" };
+  const p = await open(
+    [{ ...made, entry: "save", count: 2, erased: 2, records: [deal], options: [option] }],
+    {},
+    true,
+  );
+  await expect.poll(p.says).toHaveLength(1);
+  expect(p.says()[0]).not.toContain("Erased");
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  expect(p.sent).toHaveLength(1);
 });

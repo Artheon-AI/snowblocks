@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT day((now() AT TIME ZONE w.time_zone)::date - $2::int) AS \"day!\"\n            FROM workspaces w WHERE w.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1548aeac7081d6e24e73aad4477aa19ac083e4c89912a4fc0176ae1cd47a2f0d"
+}

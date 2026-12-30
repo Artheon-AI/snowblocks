@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH now AS MATERIALIZED (SELECT r.currency, r.rate, w.currency AS leads_to, r.given_by,\n                coalesce(r.day, (now() AT TIME ZONE w.time_zone)::date) AS day\n            FROM workspaces w CROSS JOIN rates_of($1) r WHERE w.id = $1),\n        before AS (UPDATE deal_endings e SET rate = n.rate, rate_to = n.leads_to,\n                rate_by = n.given_by, rate_of = n.day\n            FROM now n WHERE e.workspace_id = $1 AND e.deal_id = ANY($2)\n                AND n.currency = e.currency AND e.rate IS NULL)\n        UPDATE deals d SET rate = n.rate, rate_to = n.leads_to, rate_by = n.given_by,\n            rate_of = n.day\n        FROM now n WHERE d.workspace_id = $1 AND d.id = ANY($2) AND n.currency = d.currency\n            AND d.closed IS NOT NULL AND d.rate IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4223c58e4018bc7619352a41db85fdf5e1c85fbb42d136dfc4f80f88c343c189"
+}

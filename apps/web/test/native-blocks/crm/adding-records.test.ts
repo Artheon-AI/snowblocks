@@ -1,13 +1,8 @@
 import { expect, test } from "vitest";
 
-import {
-  asked,
-  draftFor,
-  empty,
-  saving,
-  type Draft,
-  type Known,
-} from "../../../src/features/native-blocks/crm/draft";
+import { asked, draftFor, saving } from "../../../src/features/native-blocks/crm/draft";
+import { empty, type Draft, type Known } from "../../../src/features/native-blocks/crm/making";
+import { newText } from "../../../src/sync/records/newcomers";
 
 const draft = (own: Partial<Draft>): Draft => ({ ...empty, ...own });
 const ids = ["own", "new"] as const;
@@ -49,6 +44,11 @@ test("the server finds the company, unless somebody chose one or none", () => {
   expect(asked("contact", draft({ who, company: "" }))).toMatchObject({ companies: [] });
   expect(asked("contact", draft({ who, company: "lind", title: "Adviser" }))).toMatchObject({
     companies: [{ id: "lind", job_title: "Adviser" }],
+  });
+  // One that nobody has is added with the contact.
+  const company = newText("Fjelpost");
+  expect(asked("contact", draft({ who, company, title: "Adviser" }))).toMatchObject({
+    companies: [{ new: "Fjelpost", job_title: "Adviser" }],
   });
 });
 

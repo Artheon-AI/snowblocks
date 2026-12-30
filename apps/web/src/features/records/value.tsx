@@ -1,30 +1,44 @@
 import { ExternalLink } from "lucide-react";
 
 import { OutsideLink } from "@/components/outside";
-import { called, PersonPicture } from "@/components/person";
+import { PersonName, PersonPicture } from "@/components/person";
+import { readMoney, sayAmount, sayMoney, totalOf } from "@/lib/amounts";
 import { bareAddress, callTo, mailTo } from "@/lib/links";
 import { dayFor, dayLabel, isDay, wholeDay } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import type { RecordKind } from "@/lib/place";
-import type { FieldType, Option } from "@/sync/records/types";
+import type { Aside, FieldType, Option } from "@/sync/records/types";
 import { NameOf, RecordLink } from "./record-link";
 import { RecordMark } from "./record-mark";
-import { personIn, shortName, useSource, wordsOf } from "./source";
+import { personIn, useSource, wordsOf } from "./source";
 
-export const Dot = ({ option }: { option: Option }) => (
+export const Dot = ({
+  option,
+  className,
+}: {
+  option: Pick<Option, "colour">;
+  className?: string;
+}) => (
   <span
     aria-hidden
     data-c={option.colour}
-    className="size-1.5 shrink-0 rounded-full bg-[oklch(from_var(--c)_clamp(var(--mark-lo),l,var(--mark-hi))_c_h)]"
+    // Without a colour of its own it is as quiet as a grey word.
+    className={cn(
+      "size-1.5 shrink-0 rounded-full bg-[oklch(from_var(--c)_clamp(var(--mark-lo),l,var(--mark-hi))_c_h)] data-[c=slate]:bg-text-3/60",
+      className,
+    )}
   />
 );
 
+/** What an option of a choice can mean that says how things stand. */
+const standings = ["prospect", "customer", "won", "lost"];
 /**
- * Whether a choice says how things stand, such as a status. Snowblocks knows what an option of it
- * means, and each has a colour.
+ * Whether a choice says how things stand, such as a status or a stage. Snowblocks knows what an
+ * option of it means, and each has a colour.
  */
 export const isStatus = (is: FieldType) =>
-  is.type === "choice" && is.options.some(({ means }) => means);
+  is.type === "choice" && is.options.some(({ means }) => means && standings.includes(means));
+const looks = { late: "text-destructive", long: "text-(--yellow)" };
 
 /** The page, the address or the number that a text leads to, if it is one. */
 function targetOf({ type }: FieldType, text: string) {
@@ -37,15 +51,19 @@ function targetOf({ type }: FieldType, text: string) {
 const link =
   "rounded-sm underline decoration-foreground/25 underline-offset-[3px] hover:decoration-foreground";
 
-/** What a cell says, in one line. */
-export function Value({
-  is,
-  text,
-  links = false,
-  opens = links,
-  whole = false,
-  isBare = false,
-}: {
+/** The rest of what a value says in short, for whoever points at it. */
+export function hintOf(is: FieldType, text: string, { hint }: Aside = {}): string | undefined {
+  if (!text) return undefined;
+  if (is.type === "money") {
+    const read = readMoney(text);
+    return typeof read === "string" ? undefined : (hint ?? sayMoney(read)) || undefined;
+  }
+  if (is.type === "moment") return wholeDay(dayFor(new Date(text)));
+  if (is.type === "date") return isDay(text) ? wholeDay(text) : undefined;
+  return hint;
+}
+
+type ValueProps = {
   is: FieldType;
   text: string;
   /** An address can be followed. */
@@ -56,11 +74,32 @@ export function Value({
   whole?: boolean;
   /** Another record has only its name, without its mark. */
   isBare?: boolean;
-}) {
+  /** What the record says beside it, such as that the day has passed. */
+  aside?: Aside | undefined;
+  /** On a line of its own a person has their username in brackets, as in a sentence. */
+  isLine?: boolean;
+  /** Nobody chooses it here, such as who added the record. A person is then only a name. */
+  isTold?: boolean;
+};
+/** What a cell says, in one line. */
+export function Value({
+  is,
+  text,
+  links = false,
+  opens = links,
+  whole = false,
+  isBare = false,
+  aside,
+  isLine = false,
+  isTold = false,
+}: ValueProps) {
   const source = useSource();
   const { records } = source;
   const line = whole ? "min-w-0 wrap-anywhere whitespace-pre-line" : "truncate";
   if (!text) return null;
+  const { says, is: look } = aside ?? {};
+  const hint = hintOf(is, text, aside);
+  const counted = cn(line, "tabular-nums", look && looks[look]);
   if (is.type === "choice") {
     const option = is.options.find(({ id }) => id === text);
     return (
@@ -76,12 +115,14 @@ export function Value({
     const found = personIn(source, text);
     return (
       found && (
-        <span
-          title={called(found.person)}
-          className="inline-flex max-w-full min-w-0 items-center gap-1.5"
-        >
-          <PersonPicture person={found.person} className="size-5 text-[0.625rem]" />
-          <bdi className="truncate">{shortName(source, found.person)}</bdi>
+        <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+          {!isTold && <PersonPicture person={found.person} className="size-5 text-[0.625rem]" />}
+          <PersonName
+            isShort={!isTold}
+            inBrackets={isLine}
+            person={found.person}
+            people={source.people}
+          />
           {found.left && <span className="shrink-0 text-text-2">left</span>}
         </span>
       )
@@ -103,14 +144,29 @@ export function Value({
         <NameOf id={text} className={line} />
       </span>
     );
+  if (is.type === "money") {
+    const read = readMoney(text);
+    if (typeof read !== "string")
+      return (
+        <span title={hint} className={counted}>
+          {sayAmount(totalOf(read), read.currency)}
+        </span>
+      );
+  }
   if (is.type === "moment" || (is.type === "date" && isDay(text))) {
     const day = is.type === "date" ? text : dayFor(new Date(text));
     return (
-      <span title={wholeDay(day)} className={cn(line, "tabular-nums")}>
-        {dayLabel(day)}
+      <span title={hint} className={counted}>
+        {says ?? dayLabel(day)}
       </span>
     );
   }
+  if (is.type === "days")
+    return (
+      <span title={hint} className={counted}>
+        {wordsOf(source, is, text)}
+      </span>
+    );
   const target = links ? targetOf(is, text) : undefined;
   const isPage = target?.startsWith("http");
   if (target)
@@ -139,3 +195,15 @@ export function Value({
     </span>
   );
 }
+
+/** The first of several, and how many more there are. */
+export const First = ({
+  is,
+  all,
+  ...how
+}: { is: FieldType; all: string[] } & Pick<ValueProps, "opens">) => (
+  <span className="flex min-w-0 items-center gap-1.5">
+    <Value is={is} text={all[0] ?? ""} {...how} />
+    {all.length > 1 && <span className="shrink-0 font-normal text-text-3">+{all.length - 1}</span>}
+  </span>
+);

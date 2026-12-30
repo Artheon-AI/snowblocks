@@ -5,11 +5,13 @@ use serde_json::{Value, json};
 use super::actions::joins;
 use super::names::mark;
 use super::{Business, Guest, Person, connect};
+use crate::bank::Bank;
+use crate::config::ServerConfig;
 use crate::native_blocks::crm;
 use crate::platform::{Database, Failure, WorkspaceContext, secret};
 use crate::workspaces::{change_settings, create, open};
 
-fn context(who: &Person) -> WorkspaceContext {
+pub(super) fn context(who: &Person) -> WorkspaceContext {
     serde_json::from_value(serde_json::to_value(&who.context).unwrap()).unwrap()
 }
 
@@ -22,11 +24,16 @@ async fn seen(db: &Database, who: &Person) -> [String; 2] {
 async fn set(db: &Database, who: &Person, from: [&str; 2], to: [&str; 2]) -> Result<(), Failure> {
     let both = |[zone, currency]: [&str; 2]| json!({ "time_zone": zone, "currency": currency });
     let wish = who.asks(json!({ "from": both(from), "to": both(to) }));
-    change_settings(db, wish, &who.token, &who.context.workspace_id).await
+    change_settings(db, crm::KINDS, wish, &who.token, &who.context.workspace_id).await
+}
+
+/// One that nobody asks.
+fn bank() -> Bank {
+    Bank::new(&ServerConfig::from_vars(|_| None).unwrap())
 }
 
 async fn creates_companies(db: &Database, who: &Person) -> Result<Value, Failure> {
-    let settings = crm::settings(db, context(who), &who.token).await?;
+    let settings = crm::settings(db, &bank(), context(who), &who.token).await?;
     Ok(serde_json::to_value(settings).unwrap()["creates_companies"].take())
 }
 

@@ -74,9 +74,17 @@ async function business(
 }
 type Business = Awaited<ReturnType<typeof business>>;
 
-const holds = (on: string) => `CREATE FUNCTION hold() RETURNS trigger LANGUAGE plpgsql AS $$
-  BEGIN PERFORM pg_sleep(0.4); RETURN NULL; END $$;
+const holds = (
+  on: string,
+  first = "",
+) => `CREATE FUNCTION hold() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN ${first} PERFORM pg_sleep(0.4); RETURN NULL; END $$;
   CREATE TRIGGER hold AFTER ${on} FOR EACH ROW EXECUTE FUNCTION hold()`;
+/** On a busy machine the next request takes a while to come. Less than a write may take in all. */
+const untilNext = `FOR i IN 1..140 LOOP
+    EXIT WHEN EXISTS (SELECT FROM pg_locks WHERE NOT granted);
+    PERFORM pg_sleep(0.01);
+  END LOOP;`;
 async function held(database: Postgres) {
   for (let i = 0; ; i++) {
     if (database.sql("SELECT 1 FROM pg_stat_activity WHERE wait_event = 'PgSleep' LIMIT 1")) return;
@@ -254,7 +262,7 @@ export async function checkOwnership(database: Postgres) {
     first: () => Promise<Response>,
     second: () => Promise<Response>,
   ) {
-    database.sql(holds(on));
+    database.sql(holds(on, untilNext));
     try {
       const started = first();
       await held(database);

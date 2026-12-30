@@ -20,10 +20,16 @@ pub(crate) const GROUP: Group = Group {
     of: &shared::GROUP,
     help: "",
     commands: &[
-        Entry::of(&shared::SHOW, "", &[], shown),
+        Entry::of(
+            &shared::SHOW,
+            "It says who made a change if that was an instance administrator.",
+            &[],
+            shown,
+        ),
         Entry::of(
             &shared::NAME,
-            "Example:\n  NAME account name \"Nora Berg\"",
+            "A name has 1 to 100 characters.\n\n\
+             Example:\n  NAME account name \"Nora Berg\"",
             &["name"],
             name_changed,
         ),

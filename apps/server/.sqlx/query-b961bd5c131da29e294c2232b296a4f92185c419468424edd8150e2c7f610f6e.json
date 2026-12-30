@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.id FROM deals d WHERE d.workspace_id = $1 AND d.id = ANY($2)\n            AND (d.trashed_at IS NOT NULL OR EXISTS (SELECT FROM deal_stays s\n                WHERE s.workspace_id = $1 AND s.deal_id = d.id\n                    AND s.entered_at > now() - interval '30 days'))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b961bd5c131da29e294c2232b296a4f92185c419468424edd8150e2c7f610f6e"
+}

@@ -4,16 +4,17 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { AddRecord } from "@/features/native-blocks/crm/add-record";
+import { windows } from "@/features/native-blocks/crm/forms";
 import { kinds } from "@/features/native-blocks/crm/kinds";
 import { RecordsPage } from "@/features/native-blocks/crm/records-page";
 import type { TableLayout } from "@/features/records/table/layout";
-import type { Spot } from "@/features/records/table/views";
+import type { Spot } from "@/features/records/way-back";
 import { AskBeforeLeaving } from "@/sync/losing";
 import { createRecords } from "@/sync/records/records";
 import type { Added, Field, SimilarTo } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { InCrm, type Opened } from "./in-crm";
+import { jobTitle } from "../../records/job-title";
 
 const about = (field: string, name: string) => ({
   ...{ field, name, needed: false, made: false },
@@ -27,8 +28,8 @@ const fields: Field[] = [
   { ...about("location", "Location"), ...line },
   {
     ...{ ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
-    parts: ["job_title"],
-  } as unknown as Field,
+    parts: [jobTitle],
+  },
   { ...about("main_company", "Main company"), type: "main", of: "companies" },
   { ...about("status", "Status"), type: "choice", options: [] },
 ];
@@ -70,9 +71,18 @@ async function open({
         history: nothing,
         move: nothing,
         undo: nothing,
+        change: nothing,
         erase: nothing,
+        run: nothing,
+        keepRun: nothing,
+        option: nothing,
+        mentions: nothing,
+        stays: nothing,
+        put: nothing,
       },
       // Every one of them has an "a" in its address, and Ada has one in her name as well.
+      board: () => Promise.resolve(undefined),
+      column: () => Promise.resolve(undefined),
       hits: ({ search }) => {
         const hits =
           search === "a"
@@ -126,6 +136,7 @@ async function open({
               {...{ kind: "contact", layout, asked, start: spot, opened: undefined }}
               closePeek={undefined}
               trash={() => {}}
+              showView={() => {}}
               ask={(change) => ask((before) => ({ ...before, ...change }))}
               arrange={() => {}}
               leave={(now) => (spot = now)}
@@ -134,9 +145,10 @@ async function open({
         </div>
         <Dialog.Root open={isAdding}>
           <Dialog.Portal>
-            <AddRecord
-              {...{ kind: "contact", finalFocus: () => false }}
-              added={() => {}}
+            <windows.contact
+              known={undefined}
+              finalFocus={() => false}
+              show={() => {}}
               close={() => {}}
             />
           </Dialog.Portal>
@@ -183,6 +195,16 @@ it("selects no row of the last search while the next one is read", async () => {
   await counts(1);
   // Whoever asked for all of them gets those that they see then.
   await expect.element(selected).toHaveTextContent("1 selected");
+});
+
+it("keeps a column that somebody arranged when it had another name", async () => {
+  await open({ layout: columns("name", "companies#", "location", "nothing") });
+  expect(
+    page
+      .getByRole("columnheader")
+      .elements()
+      .map((one) => one.textContent),
+  ).toEqual(["", "Contact", "Job title", "Location"]);
 });
 
 it("changes nothing in a row that makes way for others", async () => {
@@ -240,7 +262,11 @@ it("clears the selected rows with the first letter of another search", async () 
   const p = await open();
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
   await expect.element(selected).toHaveTextContent("3 selected");
-  await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}C");
+  await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}");
+  await expect.element(page.getByRole("searchbox")).toHaveFocus();
+  // Typed from within the page, so that no timer can run before the next lines.
+  document.execCommand("insertText", false, "C");
+  await Promise.resolve();
   // Nobody was asked for the other rows yet.
   expect(p.now.letGo).toEqual([]);
   expect(selected.query()).toBeNull();

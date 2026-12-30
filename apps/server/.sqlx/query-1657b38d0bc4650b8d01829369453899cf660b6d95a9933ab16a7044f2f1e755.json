@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (current_date + ahead)::text AS \"day!\"\n        FROM unnest(ARRAY[-1, 0, 1, 30, 31]) WITH ORDINALITY days (ahead, at) ORDER BY at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1657b38d0bc4650b8d01829369453899cf660b6d95a9933ab16a7044f2f1e755"
+}

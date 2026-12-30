@@ -96,7 +96,7 @@ impl<'a> Seen<'a> {
         if cells.is_empty() || text.is_empty() {
             return Ok(None);
         }
-        let is_day = |cell: &Cell| matches!(cell.is, Type::Date | Type::Moment);
+        let is_day = |cell: &Cell| matches!(cell.is, Type::Date { .. } | Type::Moment);
         let now = if cells.iter().any(is_day) && can_be_day(text) {
             Some(Now::read(db, workspace, time_zone).await?)
         } else {
@@ -164,15 +164,26 @@ pub(super) struct Cell<'a> {
     pub(super) field: &'a Description,
     pub(super) is: &'a Type,
     pub(super) says: Option<Says>,
+    /// Fields that the table does not show, and for which this cell stands.
+    pub(super) hidden: Vec<Says>,
 }
 impl Cell<'_> {
     /// What has to be there to look into it.
-    pub(super) fn joins(&self) -> &'static [&'static str] {
-        match (self.says, self.field.stored) {
+    pub(super) fn joins(&self) -> impl Iterator<Item = &'static &'static str> {
+        let own = match (self.says, self.field.stored) {
             (Some(says), _) => says.joins,
             (None, Stored::Elsewhere(at)) => at.joins,
             _ => &[],
-        }
+        };
+        let hidden = self.hidden.iter().flat_map(|says| says.joins);
+        own.iter().chain(hidden)
+    }
+
+    /// By what the records are found for which it says something that is not shown.
+    fn by_hidden(&self) -> impl Iterator<Item = Finding> {
+        self.hidden
+            .iter()
+            .map(|says| says.ids.map_or(Finding::Reading, Finding::Index))
     }
 
     /// By what its records are found.
@@ -187,12 +198,14 @@ impl Cell<'_> {
             Type::Choice { .. } | Type::Person if seen.named(self.is).is_empty() => {
                 Finding::Nothing
             }
-            Type::Date | Type::Moment if seen.now.is_none() => Finding::Nothing,
+            Type::Date { .. } | Type::Moment if seen.now.is_none() => Finding::Nothing,
             Type::Choice { .. }
             | Type::Person
             | Type::Count
             | Type::Number
-            | Type::Date
+            | Type::Days
+            | Type::Money { .. }
+            | Type::Date { .. }
             | Type::Moment => Finding::Reading,
             Type::Profile { .. } | Type::Website
                 if !matches!(self.field.stored, Stored::Own) || is_in_start(&seen.text) =>
@@ -249,7 +262,17 @@ impl Statement {
     /// Whether the cell of a field has the text in it, as people read it there. `saysSo` in
     /// `look.ts` gives the same cells their colour.
     pub(super) fn says(&mut self, cell: &Cell, seen: &Seen) -> Result<&mut Self, Failure> {
-        let Cell { field, is, says } = cell;
+        self.sql("(").says_itself(cell, seen)?;
+        for says in &cell.hidden {
+            self.sql(" OR ").finds(says.sql, &seen.text);
+        }
+        Ok(self.sql(")"))
+    }
+
+    fn says_itself(&mut self, cell: &Cell, seen: &Seen) -> Result<&mut Self, Failure> {
+        let Cell {
+            field, is, says, ..
+        } = cell;
         let text = &*seen.text;
         if let Some(says) = says {
             let is_word = text.bytes().all(|one| one.is_ascii_alphanumeric());
@@ -274,7 +297,7 @@ impl Statement {
                     self.value(field)?.one_of(field, ids);
                 }
             },
-            Type::Count | Type::Number => {
+            Type::Count | Type::Number | Type::Days => {
                 let number = text.replace(',', "");
                 if number.is_empty() {
                     self.sql("false");
@@ -285,7 +308,17 @@ impl Statement {
                         .bind(anywhere(&number));
                 }
             }
-            Type::Date | Type::Moment => match &seen.now {
+            Type::Money { .. } => {
+                // A cell shows all of it, with its sign and with commas.
+                let amount = text.replace([',', ' ', '€', '$', '£'], "");
+                if amount.is_empty() {
+                    self.sql("false");
+                } else {
+                    self.sql("amount(").value(field)?;
+                    self.sql(") LIKE ").bind(anywhere(&amount));
+                }
+            }
+            Type::Date { .. } | Type::Moment => match &seen.now {
                 Some(Now { zone, today }) => {
                     self.sql("(SELECT lower(CASE WHEN y.day - y.now BETWEEN 2 AND 6 THEN to_char(y.day, 'FMDay') WHEN y.day = y.now THEN 'today' WHEN y.day - y.now = 1 THEN 'tomorrow' WHEN y.now - y.day = 1 THEN 'yesterday' WHEN abs(y.day - y.now) > 270 THEN to_char(y.day, 'FMDD Mon YYYY') ELSE to_char(y.day, 'FMDD Mon') END) FROM (SELECT ((");
                     self.value(field)?;
@@ -359,7 +392,10 @@ impl Query<'_> {
         let mut ways: Vec<_> = seen
             .cells
             .iter()
-            .map(|cell| (cell, cell.by(seen)))
+            .flat_map(|cell| {
+                let hidden = cell.by_hidden().map(move |by| (cell, by));
+                [(cell, cell.by(seen))].into_iter().chain(hidden)
+            })
             .collect();
         ways.retain(|(_, by)| !matches!(by, Finding::Nothing));
         let is_long = |(_, by): &(&Cell, Finding)| match by {
@@ -397,10 +433,18 @@ impl Query<'_> {
 }
 
 impl Word {
-    pub(super) fn write(&self, all: &mut Statement, kind: &dyn Kind) {
+    /// Whoever looks for one word leaves it to PostgreSQL how. Of several, each finds its records once,
+    /// or PostgreSQL looks for the second word again for each record that has the first.
+    pub(super) fn write(&self, all: &mut Statement, kind: &dyn Kind, is_only: bool) {
         let table = kind.table();
         if self.indexed {
-            all.sql(" AND r.id IN (SELECT x.id FROM ").sql(table.name);
+            all.sql(" AND r.id IN (");
+            all.sql(if is_only {
+                ""
+            } else {
+                "WITH has AS MATERIALIZED ("
+            });
+            all.sql("SELECT x.id FROM ").sql(table.name);
             all.sql(" x WHERE x.workspace_id = $1 AND ")
                 .like("x.search", &self.ways);
             for beside in table.beside {
@@ -408,6 +452,7 @@ impl Word {
                     .sql(beside.ids)
                     .like(beside.search, &self.ways);
             }
+            all.sql(if is_only { "" } else { ") SELECT id FROM has" });
         } else {
             all.sql(" AND (").like("r.search", &self.ways);
             for beside in table.beside {

@@ -4,28 +4,46 @@
 //! has to bring. `just check-rust` sees to it. `docs/adr/0018-how-records-are-saved.md` and
 //! `docs/adr/0019-lists-of-any-size.md` say why it works this way.
 mod answer;
+mod board;
 mod cursor;
 mod domains;
 mod field;
+mod gone;
 mod history;
 mod http;
 mod kind;
 mod list;
+mod mentions;
 mod news;
+mod options;
 mod query;
 mod read;
+mod runs;
 mod save;
 mod shape;
 mod similar;
+mod traces;
 
 pub(crate) use self::{
+    answer::{Record, Somebody},
+    board::{Cards, ReadBoard, column},
     domains::name as name_of_domain,
-    field::{All, Description, Elsewhere, LONGEST_NAME, LONGEST_TEXT, Says, Start, Type},
+    field::{
+        All, Choice, Description, Elsewhere, LONGEST_NAME, LONGEST_TEXT, Link, Part, Says, Start,
+        Type, is_day,
+    },
     http::{person_routes, routes},
-    kind::{Beside, Field, Fields, Kind, Kinds, Loaded, Pending, Row, Table, named, names, said},
+    kind::{
+        Around, Arranged, Arranging, Beside, Board, Change, Field, Fields, Follows, Kind, Kinds,
+        Loaded, Note, Pending, Person, Row, Table, Undoing, Wish, named, names, said,
+    },
     news::{Known, News, subject},
+    options::List,
+    query::{Adds, Condition, Cut, Each, Operator, Share, Sort, Sums, Worth},
+    runs::{RunOnRecord, rules},
 };
 
+pub use self::kind::Place;
 pub(crate) use self::save::tidy;
 pub use self::save::{EditField, SaveRecord, SaveRecords};
 /// For the tests, which write as people do.

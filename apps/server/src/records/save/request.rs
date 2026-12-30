@@ -7,7 +7,10 @@ use serde_json::{Map, Value};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::accounts::Named;
 use crate::platform::{Failure, WorkspaceContext};
+use crate::records::kind::Place;
+use crate::records::query::Sums;
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -20,10 +23,13 @@ pub struct SaveRecords {
     /// Each record once. All of them are saved, or none.
     #[schema(min_items = 1, max_items = 500)]
     pub records: Vec<SaveRecord>,
+    /// Whether to say what they are worth together after it, for a kind that has a value in money.
+    #[serde(default)]
+    pub worth: bool,
 }
 
-/// One record, with one of `add`, `edit` and `trash`.
-#[derive(Serialize, Deserialize, ToSchema)]
+/// One record, with one of `add`, `edit`, `trash` and `place`. Beside an `edit` there can be a `place`.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SaveRecord {
     /// Such as `contact`.
@@ -31,24 +37,33 @@ pub struct SaveRecord {
     /// Which one to edit. For a new record it can be left out, or a client chooses a random UUID.
     /// It is never used again.
     pub id: Option<String>,
-    /// The fields of a new record. A field that it can have several of takes a list.
+    /// The fields of a new record. A field that it can have several of takes a list. A link whose
+    /// field `adds` takes the name of a record that nobody has yet as `new` in the place of its
+    /// `id`. It is added in the same save, unless one has that name by then.
     pub add: Option<Map<String, Value>>,
     #[schema(min_items = 1)]
     pub edit: Option<Vec<EditField>>,
     /// `true` puts it in the trash. It keeps everything that it says, and others can have its
     /// addresses. `false` brings it back, without those that somebody else has by then.
     pub trash: Option<bool>,
+    /// Where its card goes in its column of the board, once everything else of the save is done. The
+    /// first one writes the order of the whole column as it stands. It is no part of the record: that
+    /// gets no other version for it, and no history. A column of what has ended has no order by hand,
+    /// so there it changes nothing. With an `edit` of the field of the column that sees and wants the
+    /// same, somebody hears who moved the card away meanwhile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
 }
 
 /// Another value for one field. Of a field that a record has several of, such as `emails`, it is
 /// about one: without `saw` it is added, and without `want` it is removed.
-#[derive(Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EditField {
     pub field: String,
     /// What the field said when it was decided. None if it was empty.
     pub saw: Option<Value>,
-    /// What it should say. None empties it.
+    /// What it should say, as in `add`. None empties it.
     pub want: Option<Value>,
 }
 
@@ -62,8 +77,13 @@ pub(crate) struct Saved {
     pub(crate) mark: Option<String>,
     /// In the order in which they were sent.
     pub(crate) records: Vec<SavedRecord>,
-    /// New records that those brought along, such as the company of a new contact.
+    /// New records that those brought along, such as the company of a new contact, and others that
+    /// changed because of them, such as a company that is a customer now. One that somebody named as
+    /// `new` is missing here if it was there by then.
     pub(crate) also: Vec<SavedRecord>,
+    /// What the records are worth together now, if somebody asked for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sums: Option<Sums>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
@@ -76,9 +96,18 @@ pub(crate) struct SavedRecord {
     /// What was there before, for each field that changed. Empty for a new record. For one that came
     /// back it is what it came back without.
     pub(crate) replaced: Vec<Replaced>,
+    /// The fields that a new record says something in because of another one in the save, such as the
+    /// status of a company whose deal is won. An answer that is given again leaves it out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) follows: Vec<String>,
     /// Who has the addresses now that it came back without.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) taken: Vec<Taken>,
+    /// Where its card stood in its column before it got another place there. To take that back, send
+    /// it as the `place`, of several cards from the top of the column to the bottom. What others put
+    /// in order meanwhile stays.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) stood: Option<Place>,
 }
 
 /// An address that somebody else has now.
@@ -136,8 +165,21 @@ pub(crate) struct Problem {
     pub(crate) want: Option<Value>,
     /// What the field says now, if somebody changed it.
     pub(crate) saved: Option<Value>,
+    /// Who made it say that. None if the history does not tell.
+    pub(crate) changed: Option<Changed>,
     /// The record that has this value.
     pub(crate) has: Option<Holder>,
+}
+
+/// The change that somebody did not see yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = ChangedMeanwhile)]
+pub(crate) struct Changed {
+    /// None if the server did it itself.
+    pub(super) person: Option<Named>,
+    /// What the agent called itself that did it for this person.
+    pub(super) agent: Option<String>,
+    pub(super) at: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
@@ -147,6 +189,10 @@ pub(crate) enum Reason {
     /// The field cannot have this value, or this kind has no such field.
     #[default]
     Invalid,
+    /// The team removed this option.
+    Removed,
+    /// The field has more values than it takes.
+    TooMany,
     /// The field no longer says what was seen.
     Changed,
     /// It identifies another record.
@@ -158,6 +204,9 @@ pub(crate) enum Reason {
     Used,
     /// It is in the trash, where nothing changes it.
     Trashed,
+    /// Somebody whom the record was about was erased while this save waited, and this text can name
+    /// them. Whoever sends it again means it.
+    Erased,
     /// It is not in the trash, and only what is there can be erased.
     NotTrashed,
 }

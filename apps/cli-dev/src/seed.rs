@@ -20,7 +20,10 @@ use crate::ours::Ours;
 
 mod agents;
 mod blocks;
+mod choices;
+mod deals;
 pub(crate) mod large;
+mod past;
 pub(crate) mod people;
 mod records;
 
@@ -28,7 +31,7 @@ pub(crate) const NAME: &str = "seed";
 
 pub(crate) fn command() -> Command {
     Command::new(NAME)
-        .about("Fills the empty instance of this checkout with people, workspaces, blocks, contacts and companies.")
+        .about("Fills the empty instance of this checkout with people, workspaces, blocks, contacts, companies and deals.")
         .after_help(
             "just fresh does this for you. An instance that is seeded already stays as it is, \
              and one with other data is refused.",
@@ -95,6 +98,8 @@ impl<'a> Seed<'a> {
         people::fill(self).await?;
         blocks::fill(self).await?;
         let agent = agents::fill(self).await?;
+        // What happened before today comes first, in the order in which it did.
+        deals::fill(self).await?;
         records::fill(self, &agent).await
     }
 

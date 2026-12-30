@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import { copied, OWN, pasted, theOne } from "../src/features/records/table/clipboard";
 import { actOf, type Spot } from "../src/features/records/table/keys";
 import { saysSo } from "../src/features/records/table/look";
+import type { Days } from "../src/lib/days";
 import type { FieldType } from "../src/sync/records/types";
 
 const none = { keyCode: 0, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false };
@@ -67,11 +68,12 @@ const status: FieldType = {
 };
 const company: FieldType = { type: "link", kind: "company" };
 const people = [
-  { id: "nora", name: "Nora Berg" },
+  { id: "nora", name: "Nora Berg", called: "Nora Berg (nora)" },
+  { id: "other", name: "Nora Berg", called: "Nora Berg (nberg)" },
   { id: "mia", name: "Mia Lind" },
 ];
-const paste = (is: FieldType, words: string, own = "") =>
-  pasted({ is, label: "Status" }, { words, own }, people);
+const paste = (is: FieldType, words: string, own = "", days: Days = {}) =>
+  pasted({ is, label: "Status" }, { words, own }, people, { today: "2026-12-29", days });
 
 test("what was copied here keeps its ID, and anything else goes by its name", () => {
   const own = (is: FieldType, id: string) => copied(is, id, "Berg")[OWN];
@@ -82,6 +84,10 @@ test("what was copied here keeps its ID, and anything else goes by its name", ()
     problem: "Several are called “Customer”. Choose one.",
   });
   expect(paste({ type: "person" }, "mia lind")).toEqual({ text: "mia" });
+  expect(paste({ type: "person" }, "Nora Berg")).toEqual({
+    problem: "Several are called “Nora Berg”. Choose one.",
+  });
+  expect(paste({ type: "person" }, "Nora Berg (nberg)")).toEqual({ text: "other" });
   expect(paste(company, "Berg", own(company, "one"))).toEqual({ text: "one" });
   expect(paste(company, "Berg")).toEqual({ find: "Berg" });
   // The ID of a company is no contact, and no text.
@@ -90,6 +96,16 @@ test("what was copied here keeps its ID, and anything else goes by its name", ()
   });
   expect(paste(text, "Berg", own(company, "one"))).toEqual({ text: "Berg" });
   expect(paste(status, "Prospect", "{broken")).toEqual({ text: "p" });
+  // What the team removed is not chosen again.
+  const stage: FieldType = {
+    type: "choice",
+    options: [
+      { ...option("w", "Won"), means: "won" },
+      { ...option("o", "Offer"), removed: true },
+    ],
+  };
+  expect(paste(stage, "Won")).toEqual({ text: "w" });
+  expect(paste(stage, "Offer")).toEqual({ problem: "Status has no option “Offer”." });
   expect(theOne([], "Berg", "No company is called “Berg”.")).toEqual({
     problem: "No company is called “Berg”.",
   });
@@ -103,6 +119,54 @@ test("only one cell can be pasted, and nothing changes nothing", () => {
   expect(paste(text, "\n")).toBeUndefined();
 });
 
+test("an amount is pasted as in a form, and out of here it is a plain number", () => {
+  const money: FieldType = { type: "money", currencies: ["EUR", "USD"] };
+  const value = "€1,500 + 600/month for 24 months";
+  const inside = copied(money, value, "€15,900");
+  expect(inside["text/plain"]).toBe("15900");
+  expect(paste(money, inside["text/plain"], inside[OWN])).toEqual({ text: value });
+  for (const text of ["18k USD", "600 a month", "12 000"])
+    expect(paste(money, text)).toEqual({ text });
+  expect(paste(money, "1.250k")).toEqual({ problem: "“1.250k”: Not an amount." });
+  expect(paste(money, "soon")).toEqual({ problem: "“soon”: Not an amount." });
+  expect(paste(money, "100 CHF")).toEqual({
+    problem: "“100 CHF”: This workspace has amounts in EUR and USD.",
+  });
+  // What was copied out of a cell is no text to look for in a list of options.
+  expect(paste(status, inside["text/plain"], inside[OWN])).toEqual({
+    problem: "Status has no option “15900”.",
+  });
+});
+
+test("a day is pasted as somebody says it, if the cell can say it", () => {
+  const day: FieldType = { type: "date" };
+  expect(paste(day, "3 March")).toEqual({ text: "2027-03-03" });
+  expect(paste(day, "2027-03-03")).toEqual({ text: "2027-03-03" });
+  expect(paste(day, "3 March", "", { last: "2026-12-29" })).toEqual({ text: "2026-03-03" });
+  expect(paste(day, "someday")).toEqual({ problem: "“someday” is not a day." });
+  expect(paste(day, "tomorrow", "", { last: "2026-12-29" })).toEqual({
+    problem: "Status cannot be a day that lies ahead.",
+  });
+  expect(paste(day, "today", "", { first: "2026-12-30" })).toEqual({
+    problem: "Choose a day from tomorrow on.",
+  });
+});
+
+test("everybody whom one cell leads to goes into another one, and only one where one fits", () => {
+  const [is, all] = [{ type: "link", kind: "contact" } as FieldType, "ada\nbea"];
+  const own = copied(is, all, "Ada, Bea");
+  expect(own["text/plain"]).toBe("Ada, Bea");
+  const into = (isAll: boolean) =>
+    pasted(
+      { is, label: "Contacts", ...(isAll && { isAll }) },
+      { words: own["text/plain"], own: own[OWN] },
+      people,
+      { today: "2026-12-29", days: {} },
+    );
+  expect(into(true)).toEqual({ text: all });
+  expect(into(false)).toEqual({ problem: "Only one contact fits here." });
+});
+
 test("a cell says what somebody looks for as the server counts it", () => {
   vi.useFakeTimers({ now: new Date("2026-02-04T12:00:00") });
   const says = (is: FieldType, own: string, look: string, words = own) =>
@@ -112,6 +176,11 @@ test("a cell says what somebody looks for as the server counts it", () => {
   expect(says({ type: "phone" }, "+420777123456", "00420 777 12")).toBe(true);
   expect(says({ type: "phone" }, "+420777123456", "ada 777")).toBe(false);
   expect(says({ type: "number", whole: true }, "12000", "12,000")).toBe(true);
+  const money: FieldType = { type: "money", currencies: ["EUR"] };
+  const value = "€1,500 + 600/month for 24 months";
+  for (const look of ["15,9", "€15,900", "15 900"]) expect(says(money, value, look)).toBe(true);
+  // The parts stand only behind it.
+  for (const look of ["1,500", "€", "month"]) expect(says(money, value, look)).toBe(false);
   // A comma by itself is no number.
   expect(says({ type: "number", whole: true }, "12000", ",")).toBe(false);
   expect(says({ type: "date" }, "2026-02-02", "2 feb")).toBe(true);

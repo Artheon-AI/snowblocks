@@ -1,5 +1,6 @@
 //! What the server can say to the service that updates it, and what it hears.
 use std::fs;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -103,13 +104,14 @@ impl Updater {
 
     /// When somebody asked for an update that the service did not take away yet.
     fn asked_at(&self) -> Option<SystemTime> {
-        saved_at(&self.requests.as_ref()?.join(REQUEST))
+        let request = self.requests.as_ref()?.join(REQUEST);
+        fs::symlink_metadata(request).ok()?.modified().ok()
     }
 
     /// Whether an update is wanted or goes on, and how the last one ended.
     pub(super) fn state(&self) -> (bool, Option<LastUpdate>) {
         let asked_at = self.asked_at();
-        let progress = self.progress.as_deref().and_then(read);
+        let (progress, ended_at) = self.progress.as_deref().and_then(read).unzip();
         if let Some(progress) = &progress
             && !matches!(
                 progress.stage.as_str(),
@@ -121,10 +123,6 @@ impl Updater {
         // The service takes a request away a moment after it wrote how the update ended. One from
         // after that is for another update. The seconds in the file are too coarse to tell them
         // apart, because an update can fail at once.
-        let ended_at = progress
-            .as_ref()
-            .and(self.progress.as_deref())
-            .and_then(saved_at);
         let waiting = asked_at.filter(|asked| ended_at.is_none_or(|ended| *asked > ended));
         if let Some(asked) = waiting {
             if asked.elapsed().unwrap_or_default() < NOTICING {
@@ -166,11 +164,62 @@ fn seconds(time: SystemTime) -> u64 {
         .as_secs()
 }
 
-fn saved_at(file: &Path) -> Option<SystemTime> {
-    fs::symlink_metadata(file).ok()?.modified().ok()
+/// With when it was saved. None if there was no update. The door is closed if somebody changed the
+/// file, see `door.rs`.
+fn read(file: &Path) -> Option<(Progress, SystemTime)> {
+    // The service puts a new file in its place at any moment, so both are asked of the same one.
+    let mut file = fs::File::open(file).ok()?;
+    let saved_at = file.metadata().ok()?.modified().ok()?;
+    let mut text = Vec::new();
+    file.read_to_end(&mut text).ok()?;
+    Some((serde_json::from_slice(&text).ok()?, saved_at))
 }
 
-/// None if there was no update. The door is closed if somebody changed the file, see `door.rs`.
-fn read(file: &Path) -> Option<Progress> {
-    serde_json::from_slice(&fs::read(file).ok()?).ok()
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use super::*;
+
+    /// Otherwise whoever asked hears at once that the update is over, and nothing about it.
+    #[test]
+    fn an_update_that_begins_is_never_taken_for_the_one_before() {
+        let folder = std::env::temp_dir().join(format!("snowblocks-begins-{}", std::process::id()));
+        fs::create_dir(&folder).unwrap();
+        let asked = SystemTime::now();
+        let save = |name: &str, text: &str, at| {
+            let new = folder.join("new");
+            fs::write(&new, text).unwrap();
+            let file = fs::File::options().write(true).open(&new).unwrap();
+            file.set_modified(at).unwrap();
+            fs::rename(&new, folder.join(name)).unwrap();
+        };
+        let second = Duration::from_secs(1);
+        let before = || {
+            let text = r#"{ "stage": "updated", "from": "0.1.0", "began": 1 }"#;
+            save("update.json", text, asked - second);
+        };
+        save(REQUEST, "asked\n", asked);
+        before();
+        let updater = Updater {
+            kind: UpdatedBy::Service,
+            requests: Some(folder.clone()),
+            progress: Some(folder.join("update.json")),
+        };
+        let is_over = AtomicBool::new(false);
+        let wrong = std::thread::scope(|threads| {
+            threads.spawn(|| {
+                while !is_over.load(Ordering::Relaxed) {
+                    let text = r#"{ "stage": "stopping", "from": "0.1.0", "began": 2 }"#;
+                    save("update.json", text, asked + second);
+                    before();
+                }
+            });
+            let wrong = (0..5_000).filter(|_| !updater.state().0).count();
+            is_over.store(true, Ordering::Relaxed);
+            wrong
+        });
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(wrong, 0);
+    }
 }

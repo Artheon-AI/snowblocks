@@ -2,18 +2,26 @@
 //! records.
 mod companies;
 mod contacts;
+mod deals;
 mod http;
+mod order;
+mod pipeline;
+mod rates;
 mod settings;
+mod stages;
 
 pub(crate) use self::http::routes;
+pub(crate) use self::rates::ask_daily;
+#[cfg(test)]
+pub(crate) use self::rates::go_round;
 #[cfg(test)]
 pub(crate) use self::settings::{change as change_settings, read as settings};
 use crate::records::{Description, Kinds, LONGEST_TEXT, Start, Type};
 
 /// Their order is the one in which a save locks them.
-pub(crate) const KINDS: Kinds = &[&companies::Companies, &contacts::Contacts];
+pub(crate) const KINDS: Kinds = &[&companies::Companies, &contacts::Contacts, &deals::Deals];
 
-// The fields that contacts and companies have in common. A contact shows the status of its main
+// The fields that several kinds have in common. A contact shows the status of its main
 // company, so both have the same options.
 const STATUS: Description = Description::choice("status", "Status")
     .needed()

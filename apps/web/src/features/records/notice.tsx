@@ -1,45 +1,32 @@
+import type { People } from "@/components/person";
 import { Button } from "@/components/ui/button";
+import { linesOf } from "@/sync/records/columns";
 import type { At, Cell } from "@/sync/records/edits";
-import type { Column, FieldType } from "@/sync/records/types";
+import type { Column } from "@/sync/records/types";
+import { invalid } from "./refused";
 import { useSource, wordsOf } from "./source";
+import { whoIs } from "./who";
 
 /** Whether a cell waits for its person. */
 export const needsYou = ({ state }: Cell) =>
   state === "conflict" || state === "refused" || state === "unknown";
 
-/** What is wrong with a value that the server refused. */
-export function invalid(is: FieldType) {
-  switch (is.type) {
-    case "text":
-      return `This does not fit. ${is.longest.toLocaleString("en")} characters are the most.`;
-    case "number":
-      return is.whole ? "This is not a whole number." : "This is not a number.";
-    case "date":
-      return "This is not a day.";
-    case "email":
-      return "This is not an email address.";
-    case "phone":
-      return "This is not a phone number.";
-    case "domain":
-      return "This is not the domain of one company.";
-    case "website":
-      return "This is not a web address.";
-    case "profile":
-      return "This is not the address of a LinkedIn profile.";
-    default:
-      return "This cannot be saved. Choose another one.";
-  }
-}
+/** The team took the option away that somebody chose. */
+export const removed = (label: string) =>
+  `This ${label === "Lost because" ? "reason" : label.toLowerCase()} was removed. Choose another one.`;
 
 /** Why the text of a cell is not saved. */
 export function reasonFor(
-  { state, problem, who, saved, has, text }: Cell,
-  { is, needed, isOne, label }: Column,
+  { state, problem, by, saved, has, text }: Cell,
+  { is, needed, isOne, label, needs }: Column,
   words: (text: string) => string,
+  people: People,
+  /** What it says to whoever emptied it, if something else is empty too. */
+  together?: string,
 ) {
   if (state === "unknown") return "Could not confirm that this was saved.";
   if (state === "conflict") {
-    const what = isOne ? "removed" : "emptied";
+    const [who, what] = [by && whoIs(people, by), isOne ? "removed" : "emptied"];
     if (!saved) return who ? `${who} ${what} this` : `This was ${what}`;
     return who ? `${who} changed this to ${words(saved)}` : `This was changed to ${words(saved)}`;
   }
@@ -51,13 +38,20 @@ export function reasonFor(
     case "taken":
       return `${has || "Another record"} has this already.`;
     case "invalid":
-      return needed && !text ? `${label} cannot be empty.` : invalid(is);
+      if (!text && together) return together;
+      return needed && !text ? `${label} cannot be empty.` : invalid(is, text);
+    case "too_many":
+      return "This has as many as it can have. Remove one first.";
     case "missing":
       return "This is not there any more.";
+    case "removed":
+      return removed(label);
     case "nowhere":
-      return `A ${label.toLowerCase()} needs a company.`;
+      return `A ${label.toLowerCase()} needs a ${needs}.`;
     case "trashed":
       return "This is in the trash.";
+    case "erased":
+      return "Somebody in this was just erased. Take their name out of your text and save it again.";
     default:
       return "This was not accepted. Check your access and try again.";
   }
@@ -78,6 +72,10 @@ export function Notice({
 }) {
   const source = useSource();
   const { records } = source;
+  const words = (text: string) =>
+    (column.isAll ? linesOf(text) : [text])
+      .map((one) => wordsOf(source, column.is, one))
+      .join(", ");
   const chooses =
     cell.state === "conflict" || (cell.state === "refused" && cell.problem === "restored");
   const act =
@@ -89,9 +87,9 @@ export function Notice({
   return (
     <div className="flex cursor-default flex-col gap-2 text-sm font-normal whitespace-normal">
       <p role="status" className="text-pretty wrap-anywhere">
-        {reasonFor(cell, column, (text) => wordsOf(source, column.is, text))}
+        {reasonFor(cell, column, words, source.people, records.together(at))}
       </p>
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         {cell.state === "unknown" ? (
           <Button
             variant="outline"

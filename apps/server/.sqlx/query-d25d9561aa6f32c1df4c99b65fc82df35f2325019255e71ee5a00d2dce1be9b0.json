@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT jsonb_build_object(\n                'rate', d.rate, 'rate_to', d.rate_to, 'rate_of', d.rate_of,\n                'stays', (SELECT jsonb_agg(jsonb_build_array(s.stage, s.entered_at) ORDER BY s.number)\n                    FROM deal_stays s\n                    WHERE s.workspace_id = d.workspace_id AND s.deal_id = d.id AND s.counts),\n                'endings', (SELECT jsonb_agg(to_jsonb(e) - '{number,revision}'::text[] ORDER BY e.number)\n                    FROM deal_endings e\n                    WHERE e.workspace_id = d.workspace_id AND e.deal_id = d.id AND e.counts)\n            ) AS \"kept!\" FROM deals d WHERE d.workspace_id = $1 AND d.id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kept!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d25d9561aa6f32c1df4c99b65fc82df35f2325019255e71ee5a00d2dce1be9b0"
+}

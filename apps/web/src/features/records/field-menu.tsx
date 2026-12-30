@@ -7,10 +7,11 @@ import { cellOf, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import type { Change } from "@/sync/records/types";
 import { useCell, useFields, useSeen, useShown, useTimeline } from "@/sync/records/use-records";
-import { earlierIn, namedIn, partsOf, type Earlier } from "./changes";
+import { earlierIn, namedIn, partsOf, type Earlier, type Part } from "./changes";
 import { partOfEditor } from "./leaving";
 import { useCopied, useSay } from "./messages";
-import { personIn, useShown as useShownText, useSource, wordsOf } from "./source";
+import { emptyIn } from "./picker";
+import { personIn, useShown as useShownText, useShownLines, useSource, wordsOf } from "./source";
 import { Face, whoIs } from "./who";
 
 type Edited = Extract<Change, { entry: "change" }>;
@@ -20,6 +21,8 @@ type Another = { name: string; add: () => void };
 const workedOut: Record<string, string> = {
   created_at: "The day it was added",
   added_by: "Whoever added it",
+  lost_in: "The stage it stood in before",
+  runs_until: "The day it was won and the months it runs for",
 };
 
 /**
@@ -91,16 +94,24 @@ function Inside({
   const { records, canEdit } = from;
   const [say, copied] = [useSay(), useCopied()];
   const column = records.column(at)!;
-  const { is, of, needed, made, fields: own } = column;
-  const text = useShownText(is, useCell(records, at).text);
+  const { is, of, needed, made, part, fields: own } = column;
+  const cell = useCell(records, at);
+  const lines = useShownLines(is, column.isAll ? cell.text : "");
+  const one = useShownText(is, cell.text);
+  const text = column.isAll ? (lines[0] ?? "") : one;
   const seen = useSeen(records, at.id);
-  const words = wordsOf(from, is, text);
+  const words = (column.isAll ? lines : [text]).map((one) => wordsOf(from, is, one)).join(", ");
   const isOpen = canEdit && !made && !source;
   const worked = source ?? (made ? (workedOut[at.column] ?? "Filled in by Snowblocks") : undefined);
+  /** Something can be in the way, such as that a deal needs a contact. Then the line says so. */
+  async function done(cell: string, said: string) {
+    close();
+    await records.settled(at.id);
+    if (!records.cell({ ...at, column: cell }).state) say(said, { isChange: true });
+  }
   const set = (cell: string, next: string, said: string) => {
     records.set({ ...at, column: cell }, next);
-    say(said, true);
-    close();
+    void done(cell, said);
   };
   return (
     <>
@@ -139,16 +150,13 @@ function Inside({
           {isOpen && !needed && (
             <Row
               icon={<Eraser aria-hidden />}
-              onClick={() =>
-                set(
-                  at.column,
-                  "",
-                  // Another one takes the place of the main one.
-                  of && !isTitle(at) && seen && textsOf(seen, of).length > 1
-                    ? `${words} is removed`
-                    : `${label} is empty`,
-                )
-              }
+              onClick={() => {
+                emptyIn(records, at);
+                // Another one takes the place of the main one.
+                const hasMore =
+                  of && !part && !column.isAll && seen && textsOf(seen, of).length > 1;
+                void done(at.column, hasMore ? `${words} is removed` : `${label} is empty`);
+              }}
             >
               Empty
             </Row>
@@ -169,25 +177,24 @@ function Inside({
     </>
   );
 }
-const isTitle = ({ column }: At) => column.includes("#");
 
 /** The changes of one cell, the newest first. A line that only took another one back is not one. */
 function useOwnChanges(at: At) {
   const { records } = useSource();
-  const { of, main, fields: own } = records.column(at)!;
+  const { of, main, part, fields: own } = records.column(at)!;
   const about = { kind: at.kind, id: at.id, fields: of ? [of, ...(main ? [main] : [])] : own };
   const { entries, failed } = useTimeline(records, about);
   const { fields } = useFields(records, at.kind);
+  /** What a link says is saved with it, and has a line of its own. */
+  const isAbout = ({ is, at, says = [] }: Part) =>
+    part ? [is, ...says.map((one) => one.is)].some(({ field }) => field === part.field) : !at;
   const known = (entries ?? []).filter(
     (entry): entry is Edited =>
       entry.entry === "change" &&
       !entry.undoes &&
-      // What somebody is at a company is saved with the company, and has a line of its own.
       (!fields ||
         entry.what !== "edited" ||
-        partsOf(entry, fields, about.fields).some(
-          (part) => part.column.includes("#") === isTitle(at) || (isTitle(at) && !!part.title),
-        )),
+        partsOf(entry, fields, {}, about.fields).some(isAbout)),
   );
   useShown(records, [...new Set(known.flatMap(namedIn))]);
   return { known, fields, isRead: !!entries, failed };
@@ -219,7 +226,7 @@ function Origin({ at, isEmpty }: { at: At; isEmpty: boolean }) {
     <>
       <Face entry={by} />
       <p className="min-w-0 flex-1 text-pretty wrap-anywhere">
-        {how} {whoIs(by)}
+        {how} {whoIs(source.people, by)}
         <time dateTime={when} title={fullDate(when)} className="block text-xs text-text-3">
           {agoOf(when)}
         </time>
@@ -244,9 +251,14 @@ function Before({
   const seen = useSeen(records, at.id);
   if (!fields || !seen) return null;
   const { kind } = at;
-  const { through } = records.column(at)!;
-  const title =
-    isTitle(at) && through ? shownBy(at, records.cell({ ...at, column: through }).text) : "";
+  const { through, part } = records.column(at)!;
+  /** The cell of the part with the record that the link leads to, as the history names it. */
+  const cell =
+    part &&
+    cellOf.part(
+      part.field,
+      at.column.split("#")[1] || records.cell({ ...at, column: through! }).text,
+    );
   /** Whether it can be put there, and is not there now. */
   const isMissing = ({ is, text, shows }: Earlier) => {
     if (records.column({ kind, column: shows })!.read(seen) === text) return false;
@@ -256,7 +268,7 @@ function Before({
   };
   const older = known
     .flatMap((entry) => earlierIn(entry, fields, about).map((one) => ({ ...one, entry })))
-    .filter((one) => (title ? one.shows === title : !one.shows.includes("#")) && isMissing(one));
+    .filter((one) => (cell ? one.shows === cell : !one.isPart) && isMissing(one));
   const once = older.filter(
     ({ text }, index) => older.findIndex((other) => other.text === text) === index,
   );
@@ -275,7 +287,7 @@ function Before({
                 {wordsOf(source, one.is, one.text)}
               </span>
               <span className="block truncate text-xs text-text-3">
-                Until {agoOf(one.entry.at).toLowerCase()}, {whoIs(one.entry)}
+                Until {agoOf(one.entry.at).toLowerCase()}, {whoIs(source.people, one.entry)}
               </span>
             </span>
             {restore && (
@@ -295,8 +307,3 @@ function Before({
     </div>
   );
 }
-/** The cell of a job title with the company that it is at, as the history names it. */
-const shownBy = ({ column }: At, main: string) => {
-  const [field = "", which] = column.split("#");
-  return cellOf.title(field, which || main);
-};

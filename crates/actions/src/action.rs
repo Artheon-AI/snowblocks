@@ -6,7 +6,7 @@
 use serde_json::Value;
 
 use crate::client::{Pending, Voice};
-use crate::native_blocks::crm;
+use crate::native_blocks::{crm, pipeline};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::work::Work;
@@ -17,6 +17,8 @@ pub const GROUPS: &[&Group] = &[
     &workspace::GROUP,
     &block::GROUP,
     &record::GROUP,
+    &pipeline::GROUP,
+    &pipeline::option::GROUP,
     &crm::GROUP,
     &member::GROUP,
     &invite::GROUP,
@@ -514,6 +516,16 @@ mod tests {
             let expected = Some(("usage", message.to_owned()));
             assert_eq!(problem(name, given), expected);
         }
+        // The descriptions of the tools do not say that there are no others.
+        let given = Values::from_iter([("named".to_owned(), "North".into())]);
+        let wrong = find("workspace rename").unwrap().check(&given, &Plain);
+        assert_eq!(wrong.unwrap_err().next, "It takes name, workspace.");
+        let part = json!({ "records": [{ "id": "Nora Lind", "change": { "status": "Lead" } }] });
+        let (_, message) = problem("record edit", part).unwrap();
+        assert!(
+            message.ends_with("each with id, version, set, add, remove."),
+            "{message}"
+        );
         let (_, message) =
             problem("block edit", json!({ "block": "CRM", "colour": "gold" })).unwrap();
         assert!(

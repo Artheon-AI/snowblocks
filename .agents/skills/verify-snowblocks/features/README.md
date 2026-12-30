@@ -13,6 +13,7 @@
 | [Adding apps](adding-apps.md) | The window behind the plus: several apps at once, their own app, what is off the rail |
 | [Blocks and personal layouts](blocks-and-layouts.md) | Adding, opening, editing and removing blocks, folders and order, live changes |
 | [Contacts and companies](contacts.md) | The table of the people a workspace knows, adding, editing and following them and their companies, conflicts, look-alikes, and who changed them |
+| [Deals](deals.md) | What the team hopes to sell, to whom and how far it is: adding, moving through the stages, roles, who was faster |
 | [Connecting the desktop app](desktop-connection.md) | Approving the app, its session, several instances |
 | [Snowblocks on this machine](this-machine.md) | Setting it up from the desktop app, starting at login, stopping and removing it |
 | [Agents](agents.md) | Letting a program work as its person, what it can do and what ends that |
@@ -44,4 +45,6 @@ Write commands in full, with `just snowblocks` in front. Use the commands for pe
 | `dismissVersionNotice` | Only the notice in the app calls it. `version show` says the same at any time. |
 | `proveDomain` | `address use` and the settings fetch it at the domain that is checked. It answers nowhere else. |
 | `findInRecords` | Only the search in a table calls it, for the cells that it marks. `record list` with a search finds the records. |
+| `readRun` | Only the window with what an agent changed calls it. `record history` with the run has the same changes one by one. |
+| `keepRun` | Only that window and the line over the pages call it, for whoever's agent it was. |
 | `allowCertificate` | Only a proxy on the machine of the instance asks it. |

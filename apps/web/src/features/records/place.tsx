@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
-import { useCell } from "@/sync/records/use-records";
+import { useAside, useCell, useOf } from "@/sync/records/use-records";
 import { Editor } from "./editor";
 import { isLeft, type Leaving } from "./leaving";
 import { Mark } from "./mark";
 import { needsYou, Notice } from "./notice";
-import { useShown, useSource } from "./source";
-import { Value } from "./value";
+import { useShown, useShownLines, useSource } from "./source";
+import { First, hintOf, Value } from "./value";
 
 const looks = {
   line: "min-h-(--row-h) items-center px-2 max-sm:min-h-11",
@@ -46,10 +46,13 @@ export function Place({
   added?: (text: string) => void;
   className?: string | undefined;
 }) {
-  const { records, canEdit } = useSource();
+  const { records, canEdit, zone } = useSource();
   const cell = useCell(records, at);
   const column = records.column(at)!;
-  const text = useShown(column.is, cell.text);
+  const lines = useShownLines(column.is, column.isAll ? cell.text : "");
+  const one = useShown(column.is, cell.text);
+  const text = column.isAll ? (lines[0] ?? "") : one;
+  const aside = useAside(records, at, zone);
   const { kind, id, column: name } = at;
   const [isEdited, setEdited] = useState(startsOpen);
   const [returns, setReturns] = useState(0);
@@ -60,7 +63,8 @@ export function Place({
   useEffect(() => {
     if (returns) button.current?.focus({ preventScroll: true });
   }, [returns]);
-  const isOpen = canEdit && !column.made;
+  const isBarred = useOf(records, id, () => !!records.barred(at));
+  const isOpen = canEdit && !column.made && !isBarred;
   const isLine = look === "line";
   // Somebody deleted it, or they lost the role. What they typed waits for them.
   const isShut = isEdited && !isOpen;
@@ -121,14 +125,28 @@ export function Place({
               ref={button}
               type="button"
               aria-label={`Change ${label}`}
+              // It lies over the value, so the value cannot say this by itself.
+              title={hintOf(column.is, text, aside)}
               onClick={() => setEdited(true)}
               className="absolute inset-0 cursor-text rounded-md"
             />
           )}
           {/* A link in there can be pressed, and everything else is the button below it. */}
-          <span className="pointer-events-none relative flex min-w-0 flex-1 [&_a]:pointer-events-auto">
-            {text ? (
-              <Value is={column.is} text={text} links whole={!isLine} />
+          <span
+            className={cn(
+              "relative flex min-w-0 flex-1",
+              isOpen && "pointer-events-none [&_a]:pointer-events-auto",
+            )}
+          >
+            {text && column.isAll ? (
+              <First is={column.is} all={lines} opens />
+            ) : text ? (
+              <Value
+                {...{ is: column.is, text, aside, isLine }}
+                links
+                whole={!isLine}
+                isTold={!!column.made}
+              />
             ) : !isOpen ? (
               <span className="text-text-3">None</span>
             ) : isLine ? (

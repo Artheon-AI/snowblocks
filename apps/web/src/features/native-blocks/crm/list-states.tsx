@@ -1,36 +1,29 @@
-import { Building2, Plus, Users } from "lucide-react";
-import type { ReactNode } from "react";
+import { Plus } from "lucide-react";
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
 import type { RecordKind } from "@/lib/place";
 import { recordKinds } from "./kinds";
 
-/** What stands there while there are none. */
-const nothing: Record<RecordKind, { icon: ReactNode; text: string }> = {
-  contact: {
-    icon: <Users aria-hidden />,
-    text: "Contacts are the people you talk to, with or without a company.",
-  },
-  company: { icon: <Building2 aria-hidden />, text: "Add one by its name or its website." },
-};
-
 /** A page with nothing on it yet: what belongs here, and the way to start. */
 export function Nothing({ kind, add }: { kind: RecordKind; add: (() => void) | undefined }) {
-  const { one, many } = recordKinds[kind];
-  const { icon, text } = nothing[kind];
+  const { one, many, pageIcon: Icon, nothing, awaits } = recordKinds[kind];
+  // Whoever only reads cannot start here.
+  const says = add || !awaits;
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center text-balance">
+    <div
+      // It stands in place of the whole page, so the tabs before it go.
+      data-nothing=""
+      className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center text-balance"
+    >
       <div className="flex max-w-sm flex-col items-center gap-2">
         <span className="mb-2 grid size-8 place-items-center rounded-lg border border-hair-2 text-foreground [&_svg]:size-4">
-          {icon}
+          <Icon aria-hidden />
         </span>
         <h2 className="text-sm font-semibold">
-          {add ? `No ${many.toLowerCase()} yet` : "Nobody here yet"}
+          {says ? `No ${many.toLowerCase()} yet` : "Nobody here yet"}
         </h2>
-        <p className="text-sm/relaxed text-text-2">
-          {add ? text : "Companies and contacts appear here once your team adds them."}
-        </p>
+        <p className="text-sm/relaxed text-text-2">{says ? nothing : awaits}</p>
       </div>
       {add && (
         <Button className="max-sm:h-11" onClick={add}>
@@ -52,25 +45,45 @@ export function Failed({ many, retry }: { many: string; retry: () => void }) {
   );
 }
 
+/** Grey columns with cards, for a board. */
+const Columns = () => (
+  <div aria-hidden className="flex h-full px-(--space-2)">
+    {[3, 2, 3, 1].map((cards, at) => (
+      <div
+        key={at}
+        className="flex w-64 min-w-56 flex-1 flex-col gap-2 border-r border-hair px-(--space-2) pt-(--space-3) max-sm:w-[82vw] max-sm:flex-none"
+      >
+        <span className="skeleton mb-(--space-3) h-3 w-24 rounded-xs" />
+        {Array.from({ length: cards }, (_, card) => (
+          <span key={card} className="skeleton h-22 rounded-lg" />
+        ))}
+      </div>
+    ))}
+  </div>
+);
 /** Grey bars, but only for an answer that takes a while. */
-export function Loading({ many }: { many: string }) {
+export function Loading({ many, isBoard }: { many: string; isBoard?: boolean }) {
   return (
     <div
       role="status"
       className="min-h-0 flex-1 animate-in overflow-hidden duration-0 fade-in fill-mode-backwards delay-150"
     >
       <span className="sr-only">Loading {many.toLowerCase()}…</span>
-      {Array.from({ length: 12 }, (_, at) => (
-        <span
-          key={at}
-          aria-hidden
-          className="flex h-(--line-h) items-center gap-8 border-b border-hair px-(--space-4) max-sm:h-16"
-        >
-          <span className="skeleton h-3 w-40 rounded-xs" />
-          <span className="skeleton h-3 w-24 rounded-xs" />
-          <span className="skeleton h-3 w-32 rounded-xs max-sm:hidden" />
-        </span>
-      ))}
+      {isBoard ? (
+        <Columns />
+      ) : (
+        Array.from({ length: 12 }, (_, at) => (
+          <span
+            key={at}
+            aria-hidden
+            className="flex h-(--line-h) items-center gap-8 border-b border-hair px-(--space-4) max-sm:h-16"
+          >
+            <span className="skeleton h-3 w-40 rounded-xs" />
+            <span className="skeleton h-3 w-24 rounded-xs" />
+            <span className="skeleton h-3 w-32 rounded-xs max-sm:hidden" />
+          </span>
+        ))
+      )}
     </div>
   );
 }

@@ -21,8 +21,28 @@ it("finds a record again that moved far down, and looks for none that left the l
   const records = createRecords(
     kinds,
     {
-      ...{ hits: nothing, save: nothing, history: nothing, fields: nothing, similar: nothing },
-      ...{ add: nothing, move: nothing, undo: nothing, erase: nothing },
+      ...{
+        hits: nothing,
+        board: nothing,
+        column: nothing,
+        save: nothing,
+        history: nothing,
+        fields: nothing,
+        similar: nothing,
+      },
+      ...{
+        add: nothing,
+        move: nothing,
+        undo: nothing,
+        change: nothing,
+        erase: nothing,
+        run: nothing,
+        keepRun: nothing,
+        option: nothing,
+        mentions: nothing,
+        stays: nothing,
+        put: nothing,
+      },
       list: () =>
         Promise.resolve({
           ...{ ...point(), linked: [], people: [], count: ids.length, next: "50" },
@@ -50,7 +70,7 @@ it("finds a record again that moved far down, and looks for none that left the l
   await render(
     <InCrm records={records}>
       <Stepper
-        {...{ kind: "contact", id: "id-1", as: "page" }}
+        {...{ kind: "contact", id: "id-1" }}
         trail={{ query: { kind: "contact" }, isOpener: true }}
       />
     </InCrm>,

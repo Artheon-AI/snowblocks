@@ -132,6 +132,47 @@ test("a list runs again once the days of the workspace begin at another hour", a
   expect(p.asked.list).toBe(2);
 });
 
+test("another rate or currency reaches the lists and fields with amounts, and no others", async () => {
+  const [plain, p] = [page(), page()];
+  p.currencies.push("EUR");
+  for (const one of [plain, p]) {
+    await one.records.learn(kind);
+    await one.open();
+    await wait(5000);
+    one.currencies.push("GBP");
+    one.records.otherRates();
+    await wait(5000);
+  }
+  expect([plain.asked.list, p.asked.list]).toEqual([1, 2]);
+  const value = p.records.fields(kind)?.find((one) => one.field === "value");
+  expect(value).toMatchObject({ currencies: ["EUR", "GBP"] });
+});
+
+test("another stage or its chance reaches the fields and lists of an open page", async () => {
+  const p = page();
+  await p.records.learn(kind);
+  await p.open();
+  await wait(5000);
+  const hears = (options: boolean) => {
+    const news = { revision: 2, mark: "first 2", known: true, changed: [], many: [], options };
+    p.records.hear(p.records.point(), news);
+    return wait(5000);
+  };
+  p.currencies.push("EUR");
+  await hears(false);
+  expect(p.asked.list).toBe(1);
+  // What is on its way already can be from before.
+  p.hold();
+  void p.records.learn(kind);
+  p.currencies.push("GBP");
+  await hears(true);
+  await p.release();
+  await wait(5000);
+  expect(p.asked.list).toBe(2);
+  const value = p.records.fields(kind)?.find((one) => one.field === "value");
+  expect(value).toMatchObject({ currencies: ["EUR", "GBP"] });
+});
+
 test("a change during the first run of a list makes it run again", async () => {
   const p = page();
   await p.open();
@@ -365,4 +406,54 @@ test("rows that somebody deletes go at once and come back where they were, while
   await wait(5000);
   expect(shows()).toEqual([["id-0", "id-1", "id-2", "id-3", "id-4"], 5, true]);
   expect(p.records.acts().map(({ what }) => what.did)).toEqual(["trashed", "trashed"]);
+});
+
+test("several records say the same as one change, and none of them leaves its list when that is taken back", async () => {
+  const p = page(5);
+  await p.open();
+  p.list.hold();
+  const [ids, at] = [["id-1", "id-2", "id-4"], { kind: "contact", column: "first_name" }];
+  const names = () => ids.map((id) => p.saved(id)?.first_name);
+  const before = names();
+  const last = () => p.records.acts().at(-1)!;
+  // One of them says so already.
+  p.other("id-4", "name", "Zoe King");
+  await p.news();
+  p.records.editAll(ids, at, "Zoe");
+  await settled();
+  expect(names()).toEqual(["Zoe", "Zoe", "Zoe"]);
+  expect(p.asked.changed).toEqual([["id-1", "id-2"]]);
+  expect([last().state, last().what]).toMatchObject([
+    "done",
+    { did: "set", ids: ["id-1", "id-2"] },
+  ]);
+  p.records.undoLast();
+  await settled();
+  expect(names()).toEqual([...before.slice(0, 2), "Zoe"]);
+  expect(p.list.get().ids).toHaveLength(5);
+  // Nothing is left to take back after a change that nobody needed.
+  p.records.editAll(["id-4"], at, "Zoe");
+  await settled();
+  expect([last().state, last().change, p.records.undoLast()]).toEqual(["done", undefined, false]);
+  expect(p.asked.changed).toHaveLength(1);
+});
+
+test("somebody else was at one of several records, so none of them is changed", async () => {
+  const p = page(3);
+  await p.open();
+  const at = { kind: "contact", column: "first_name" };
+  p.other("id-1", "name", "Cleo Berg");
+  p.records.editAll(["id-0", "id-1"], at, "Zoe");
+  await settled();
+  const { state, problem } = p.records.acts().at(-1)!;
+  expect([state, problem, p.saved("id-0")?.first_name === "Zoe"]).toEqual([
+    "refused",
+    "changed",
+    false,
+  ]);
+  expect(p.records.undoLast()).toBe(false);
+  // They were read again meanwhile, so the next attempt goes through.
+  p.records.editAll(["id-0", "id-1"], at, "Zoe");
+  await settled();
+  expect([p.saved("id-0")?.first_name, p.saved("id-1")?.first_name]).toEqual(["Zoe", "Zoe"]);
 });

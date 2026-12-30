@@ -185,6 +185,58 @@ async fn a_condition_in_words_finds_what_the_filter_of_a_program_finds() {
     }
 }
 
+/// Our own fields of a contact have no day that is still to come, so a team has one here.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_list_can_be_asked_for_days_that_lie_ahead() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let pool = door.db.pool().unwrap();
+    sqlx::query!(
+        "INSERT INTO record_fields (workspace_id, kind, key, name, type, place)
+        VALUES ($1, 'contact', 'own.renewal', 'Renewal', 'date', 1)",
+        business.workspace,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let days = sqlx::query_scalar!(
+        r#"SELECT (current_date + ahead)::text AS "day!"
+        FROM unnest(ARRAY[-1, 0, 1, 30, 31]) WITH ORDINALITY days (ahead, at) ORDER BY at"#
+    );
+    let days = days.fetch_all(pool).await.unwrap();
+    let asking = Asking::start(&door, &business).await;
+    let called = [
+        "Ada Past",
+        "Bea Today",
+        "Cid Soon",
+        "Dan Month",
+        "Eva Later",
+    ];
+    let contacts = called.iter().zip(&days);
+    let contacts = contacts.map(|(name, day)| json!({ "name": name, "own.renewal": day }));
+    asking.add("contact", contacts.collect()).await;
+    for (words, fits) in [
+        ("renewal in the next 30 days", &called[1..4]),
+        ("own.renewal in_next 1", &called[1..3]),
+        ("renewal more than 30 days away", &called[4..]),
+        ("own.renewal more_than_away 1", &called[3..]),
+        ("renewal is tomorrow", &called[2..3]),
+        ("renewal in the last 1 day", &called[..2]),
+        ("renewal before today", &called[..1]),
+        ("renewal after Today", &called[2..]),
+    ] {
+        let typed = asking
+            .typed(&["record", "list", "contact", "--where", words])
+            .await;
+        assert_eq!(names(&typed), fits, "{words}");
+        let given = json!({ "kind": "contact", "where": [words] });
+        let (called, failed) = asking.call("record_list", given).await;
+        assert!(!failed, "{called}");
+        assert_eq!(names(&called), fits, "{words}");
+    }
+}
+
 /// Companies have what contacts have not, and conditions, a search and an order go together.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
@@ -232,6 +284,8 @@ async fn a_condition_that_fits_nothing_says_what_would() {
         ("owner is mallory", "unknown_name", ""),
         ("main_company is Nowhere", "unknown_name", ""),
         ("created_at after yesterday", "usage", ""),
+        ("created_at in the next 30 days", "usage", ""),
+        ("created_at is next week", "usage", ""),
     ] {
         let typed = asking
             .typed(&["record", "list", "contact", "--where", words])

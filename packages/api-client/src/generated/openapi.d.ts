@@ -909,6 +909,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/crm/pipeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Shows each stage of the pipeline with its number of deals, what they are worth, and the first ones. */
+        post: operations["readPipeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/crm/pipeline/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lists the IDs of the deals in one stage, in the order of the board. */
+        post: operations["listPipelineStage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/crm/settings": {
         parameters: {
             query?: never;
@@ -1269,6 +1303,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/records/mentions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finds the texts that a person looks at before these are erased, for the Owner and Admins.
+         * @description Whoever is erased goes out of every text that has their whole name, an address or a number. A
+         *     first or a last name alone stays there.
+         */
+        post: operations["findMentions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/options/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds, changes or removes one option of a choice, for the Owner and Admins.
+         * @description Whoever removes one gives its records another one in the same change, however many there are.
+         *     `undoRecords` takes all of it back.
+         */
+        post: operations["changeOption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/records/read": {
         parameters: {
             query?: never;
@@ -1280,6 +1356,40 @@ export interface paths {
         put?: never;
         /** Reads up to 100 records by their ID, as they are or as they were at a version. */
         post: operations["readRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads what an agent changed in one go: each value before and after, without what was taken back. */
+        post: operations["readRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/run/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keeps what an agent of this person changed, so that no line says it any more. */
+        post: operations["keepRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1568,6 +1678,9 @@ export interface components {
              */
             off: string[];
         };
+        BTreeMap: {
+            [key: string]: string;
+        };
         Block: {
             /**
              * @description The ready-made app it stands for, by its ID in `catalog/apps.json`. It never changes, also
@@ -1657,9 +1770,23 @@ export interface components {
             restored: boolean;
             workspace: components["schemas"]["WorkspaceName"];
         };
+        CalledRecord: {
+            /** @description Such as `company`. */
+            kind: string;
+            /** @description The name, or for a contact also an address. */
+            name: string;
+        };
         CancelReset: {
             account_id: string;
             actor: components["schemas"]["AccountContext"];
+        };
+        /** @description Where a card goes in its column. If the other one is not there any more, it goes on top. */
+        CardPlace: {
+            /** @description Directly below the record with this ID. */
+            below: string;
+        } | {
+            /** @description Directly above it. */
+            above: string;
         };
         ChangeAdministrator: {
             /** @description Who becomes an administrator or stops being one. */
@@ -1669,8 +1796,24 @@ export interface components {
             password: string;
         };
         ChangeCrmSettings: {
-            creates_companies: boolean;
+            /** @description Missing if it stays as it is. */
+            creates_companies?: boolean | null;
+            currency?: components["schemas"]["ChangeCurrency"] | null;
+            /** @description Missing if it stays as it is. */
+            won_makes_customer?: boolean | null;
             workspace: components["schemas"]["WorkspaceContext"];
+        };
+        /**
+         * @description What is to happen to one other currency. Each of the two is `none` if the workspace does not have
+         *     it, `daily` for the rate of the day, or what one of it is worth in the currency of the workspace,
+         *     such as `1.153`.
+         */
+        ChangeCurrency: {
+            /** @description By its ISO code, such as `GBP`. */
+            currency: string;
+            /** @description What the person saw. */
+            from: string;
+            to: string;
         };
         ChangeEmail: {
             actor: components["schemas"]["AccountContext"];
@@ -1690,11 +1833,18 @@ export interface components {
              * @description How many records it changed. None for an undo that put nothing back.
              */
             count: number;
+            /**
+             * Format: int64
+             * @description How many of those an undo cannot take back any more, because they were erased since.
+             */
+            erased?: number;
             /** @description Names the change, such as for taking it back. */
             id: string;
             /** @description Whether it still counts. One that was taken back does not. */
             in_force: boolean;
             of_run?: components["schemas"]["ChangesOfRun"] | null;
+            /** @description The options of the team that it changed. */
+            options?: components["schemas"]["ChangedOption"][];
             person?: components["schemas"]["Person"] | null;
             /** Format: int64 */
             revision: number;
@@ -1712,6 +1862,25 @@ export interface components {
             from: string;
             /** @description 1 to 100 characters. Spaces around it are left out. */
             name: string;
+        };
+        /** @description One change of a list: one of `add`, `edit` and `remove`. */
+        ChangeOption: {
+            add?: components["schemas"]["OptionSays"] | null;
+            /** @description As in a save. */
+            agent?: string | null;
+            edit?: components["schemas"]["OptionSays"] | null;
+            /**
+             * @description Which option to edit or remove. For a new one it can be left out, or a client chooses a random
+             *     UUID.
+             */
+            id?: string | null;
+            /** @description Such as `stage`. A field with a choice says which list it has. */
+            list: string;
+            /** @description A random UUID. The same request with the same one is done once. */
+            operation_id: string;
+            remove?: components["schemas"]["RemoveOption"] | null;
+            saw?: components["schemas"]["OptionSays"] | null;
+            workspace: components["schemas"]["WorkspaceContext"];
         };
         ChangePassword: {
             actor: components["schemas"]["AccountContext"];
@@ -1738,6 +1907,26 @@ export interface components {
             to: components["schemas"]["Settings"];
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        /** @description The change that somebody did not see yet. */
+        ChangedMeanwhile: {
+            /** @description What the agent called itself that did it for this person. */
+            agent?: string | null;
+            at: string;
+            person?: components["schemas"]["Person"] | null;
+        };
+        /** @description What a change did to an option, with what it was called then. */
+        ChangedOption: {
+            /**
+             * @description `name`, `colour`, `place`, `removed` and the numbers of its list, as far as they changed. A
+             *     place says only whether it moved.
+             */
+            fields: components["schemas"]["ReplacedField"][];
+            id: string;
+            list: string;
+            name: string;
+            to?: components["schemas"]["OtherOption"] | null;
+            what: components["schemas"]["OptionDid"];
+        };
         ChangedRecord: {
             id: string;
             kind: string;
@@ -1747,9 +1936,19 @@ export interface components {
             changes: number;
             /**
              * Format: int64
+             * @description Those that still count, and of which nothing is left to take back, because it was erased.
+             */
+            erased?: number;
+            /**
+             * Format: int64
              * @description Those that still count.
              */
             in_force: number;
+            /**
+             * Format: int64
+             * @description Those of which only a part is left.
+             */
+            partly_erased?: number;
             /**
              * Format: int64
              * @description Those that were taken back, and of which something stayed as it was.
@@ -1849,8 +2048,16 @@ export interface components {
             time_zone?: string | null;
         };
         CrmSettings: {
+            /** @description Whether this server asks the bank for the rate of the day. */
+            asks_bank: boolean;
             /** @description Whether a new contact brings the company of their address along, if it is not there yet. */
             creates_companies: boolean;
+            /** @description Those that a deal can be in as well, by their codes. */
+            currencies: components["schemas"]["OtherCurrency"][];
+            /** @description The currency of the workspace, by its ISO code. */
+            currency: string;
+            /** @description Whether the company of a deal becomes a customer when that is won. */
+            won_makes_customer: boolean;
         };
         DescribeFields: {
             /** @description Such as `contact`. */
@@ -1908,7 +2115,7 @@ export interface components {
             field: string;
             /** @description What the field said when it was decided. None if it was empty. */
             saw?: unknown;
-            /** @description What it should say. None empties it. */
+            /** @description What it should say, as in `add`. None empties it. */
             want?: unknown;
         };
         /**
@@ -1970,6 +2177,20 @@ export interface components {
             error: "invalid_currency";
         } | {
             /** @enum {string} */
+            error: "invalid_rate";
+        } | {
+            /** @enum {string} */
+            error: "no_rate";
+        } | {
+            /** Format: int64 */
+            deals: number;
+            /** @enum {string} */
+            error: "currency_used";
+        } | {
+            /** @enum {string} */
+            error: "currency_limit";
+        } | {
+            /** @enum {string} */
             error: "app_unavailable";
         } | {
             /** @enum {string} */
@@ -2013,6 +2234,44 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "history_unavailable";
+        } | {
+            /** @enum {string} */
+            error: "option_unknown";
+        } | {
+            /** @description What the agent called itself that did it for this person. */
+            agent?: string | null;
+            /** @description What the person is called. None if the history does not tell. */
+            by?: string | null;
+            /** @enum {string} */
+            error: "option_changed";
+        } | {
+            /** @enum {string} */
+            error: "option_name_taken";
+        } | {
+            /** @enum {string} */
+            error: "option_limit";
+            most: number;
+        } | {
+            /** @enum {string} */
+            error: "last_option";
+        } | {
+            /** @enum {string} */
+            error: "option_fixed";
+        } | {
+            /** @enum {string} */
+            error: "option_used";
+            /** Format: int64 */
+            records: number;
+            /** @description The one to offer first. */
+            to?: string | null;
+            /**
+             * Format: int64
+             * @description Those of them that are in the trash.
+             */
+            trashed: number;
+        } | {
+            /** @enum {string} */
+            error: "options_for_admins";
         } | {
             /** @enum {string} */
             error: "change_unknown";
@@ -2148,7 +2407,7 @@ export interface components {
             needed: boolean;
             /** @description How a list filters by it. It sorts by every field. */
             operators: components["schemas"]["FilterOperator"][];
-            /** @description What each value says beside itself. A list sorts and filters by it like by a field. */
+            /** @description What a link says about both ends. A list sorts and filters by it like by a field. */
             parts?: components["schemas"]["FieldPart"][];
         };
         FieldDescriptions: {
@@ -2162,12 +2421,28 @@ export interface components {
             /** @description What Snowblocks knows it by, such as `customer`. */
             means?: string | null;
             name: string;
+            /**
+             * @description The numbers that only the options of its list have, such as `chance`, or `most_days`: so many
+             *     days a record is meant to have it, and longer is worth a look.
+             */
+            numbers?: {
+                [key: string]: number;
+            };
+            /** @description Whether the team removed it. Then nobody is offered it, and what has it already still says it. */
+            removed?: boolean;
         };
-        FieldPart: {
-            /** @description Such as `companies.job_title`. */
+        FieldPart: components["schemas"]["FieldType"] & {
+            /** @description What to offer while it is empty. */
+            add: string;
+            /** @description What the link calls it. */
+            called: string;
+            /** @description What a list calls it: the field and what the link calls it, with a dot between. */
             field: string;
+            /** @description What people call it. */
             name: string;
             operators: components["schemas"]["FilterOperator"][];
+            /** @description How it reads with the record that the link leads to. `{part}` and `{record}` stand for them. */
+            reads: string;
         };
         FieldType: {
             /** @description Whether it can have several lines. */
@@ -2181,11 +2456,19 @@ export interface components {
             /** @description Whether it is a whole number from 0. */
             whole: boolean;
         } | {
+            /** @description The first one is that of the workspace. */
+            currencies: string[];
+            /** @enum {string} */
+            type: "money";
+        } | {
             /** @enum {string} */
             type: "date";
         } | {
             /** @enum {string} */
             type: "moment";
+        } | {
+            /** @enum {string} */
+            type: "days";
         } | {
             options: components["schemas"]["FieldOption"][];
             /** @enum {string} */
@@ -2209,7 +2492,17 @@ export interface components {
             /** @enum {string} */
             type: "website";
         } | {
+            /**
+             * @description The word for a record that nobody has yet, such as `new_company`. A save then takes its
+             *     name as `new` in the place of `id`, and adds it. Without the word it has to be there.
+             */
+            adds?: string | null;
             kind: string;
+            /**
+             * @description The list is in the order in which they were added, and each has its `place` there, which
+             *     can be left out. False if it is not there.
+             */
+            ordered?: boolean;
             /** @enum {string} */
             type: "link";
         } | {
@@ -2226,15 +2519,21 @@ export interface components {
             /** @description Those that say nothing there fit too. Only with an operator that compares. */
             or_empty?: boolean;
             /**
-             * @description What to compare with, if the operator needs it: a text, a number, a day such as `2026-12-27`,
-             *     an ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of
+             * @description What to compare with, if the operator needs it: a text, a number, an amount of money as its
+             *     exact text, a day such as `2026-12-27`, an ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of
              *     IDs, of which one has to fit, or none.
              */
             value?: unknown;
         };
         /** @enum {string} */
-        FilterOperator: "contains" | "is" | "is_not" | "more_than" | "less_than" | "before" | "after" | "in_last" | "more_than_ago" | "during" | "empty" | "filled";
+        FilterOperator: "contains" | "is" | "is_not" | "more_than" | "less_than" | "before" | "after" | "in_last" | "more_than_ago" | "in_next" | "more_than_away" | "during" | "empty" | "filled";
+        FindMentions: {
+            /** @description Of any kinds. What is not in the trash is passed over. */
+            ids: string[];
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         FindSimilar: {
+            called?: components["schemas"]["CalledRecord"] | null;
             draft?: components["schemas"]["Draft"] | null;
             /** @description Or these records, up to 100. */
             ids?: string[] | null;
@@ -2308,6 +2607,9 @@ export interface components {
         }) | (components["schemas"]["RecordsChange"] & {
             /** @enum {string} */
             entry: "save";
+        }) | (components["schemas"]["ChangeMade"] & {
+            /** @enum {string} */
+            entry: "options";
         });
         /** @description An invitation as managers see it. Its link was only ever shown to whoever made it. */
         Invitation: {
@@ -2371,6 +2673,10 @@ export interface components {
             joined: boolean;
             workspace: components["schemas"]["Workspace"];
         };
+        KeepRun: {
+            run: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         /** @description How an update went that is over. */
         LastUpdate: {
             /**
@@ -2415,12 +2721,29 @@ export interface components {
             kind: string;
             name: string;
         };
+        /** @description One stage of the same board, and from where. */
+        ListPipelineStage: {
+            /** @description Of these one is enough, beside all of `where`. Both together are up to 20. */
+            any?: components["schemas"]["FilterCondition"][];
+            /** @description What `next` was in the answer before. None for the beginning. */
+            cursor?: string | null;
+            search?: string | null;
+            sort?: components["schemas"]["Sort"][];
+            /** @description The ID of the stage. */
+            stage: string;
+            where?: components["schemas"]["FilterCondition"][];
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         /** @description Which list, and from where. */
         ListRecords: {
+            /** @description Of these one is enough, beside all of `where`. Both together are up to 20. */
+            any?: components["schemas"]["FilterCondition"][];
             /** @description What `next` was in the answer before. None for the beginning. */
             cursor?: string | null;
             /** @description Such as `contact`. */
             kind: string;
+            /** @description Whether to say what agents changed on them, for the line on each. */
+            runs?: boolean;
             /**
              * @description Words that all have to be in what a record is found by: its name, addresses, numbers and web
              *     addresses, or in those of a record that it belongs to. Accents and capital letters make no
@@ -2448,6 +2771,17 @@ export interface components {
             /** @description All of these have to fit. */
             where?: components["schemas"]["FilterCondition"][];
             workspace: components["schemas"]["WorkspaceContext"];
+            /** @description Whether to say what the records are worth, for a kind that has a value in money. */
+            worth?: boolean;
+        };
+        LiveRun: {
+            /**
+             * Format: int64
+             * @description For how many milliseconds it changed nothing. Shortly after a change the agent is still at
+             *     work.
+             */
+            quiet: number;
+            run: string;
         };
         LoadedPicture: {
             /** @description The image in Base64. */
@@ -2498,6 +2832,25 @@ export interface components {
             at: string;
             by?: components["schemas"]["Person"] | null;
         };
+        /** @description A text of a record that stays. */
+        Mention: {
+            /** @description The key of the field that says it. */
+            field: string;
+            id: string;
+            kind: string;
+            /** @description What the record is called. */
+            name: string;
+            text: string;
+            trashed: boolean;
+            /** @description The words in it that may name somebody who is erased, as they stand there. */
+            words: string[];
+        };
+        /** @description The texts that would still have a part of a name. */
+        Mentions: {
+            count: number;
+            /** @description The first 50. */
+            mentions: components["schemas"]["Mention"][];
+        };
         /** @description A version that somebody could update to. All of it is from a list that we signed. */
         NewerVersion: {
             /** @description What is new, a sentence of plain text for each thing. */
@@ -2520,6 +2873,76 @@ export interface components {
             /** @description The last part of the link. */
             request: string;
         };
+        /** @description What a change of an option did, also when it is repeated. */
+        OptionChanged: {
+            /** @description Names this revision in this history. Give it to `undoRecords` to take the change back. */
+            mark?: string | null;
+            option?: components["schemas"]["ChangedOption"] | null;
+            /**
+             * Format: int64
+             * @description How many records got another option, also in the trash.
+             */
+            records: number;
+            /**
+             * Format: int64
+             * @description None if it already was like this, so nothing changed.
+             */
+            revision?: number | null;
+        };
+        /** @enum {string} */
+        OptionDid: "added" | "edited" | "removed" | "restored";
+        /** @description An option that an undo left as it is. */
+        OptionName: {
+            list: string;
+            /** @description As it is called now. */
+            name: string;
+        };
+        OptionSays: {
+            colour?: string | null;
+            /** @description Up to 60 characters. No other one in the list is called the same. */
+            name?: string | null;
+            /** @description What only the options of this list have, such as `chance`. Null empties one. */
+            numbers?: {
+                [key: string]: number | null;
+            };
+            place?: components["schemas"]["CardPlace"] | null;
+        };
+        /** @description Another currency of the workspace. */
+        OtherCurrency: {
+            /** @description By its ISO code, such as `GBP`. */
+            currency: string;
+            /** @description The day of which the rate of the day is. Missing for one that somebody typed. */
+            day?: string | null;
+            /** @description Whether that day is so long ago that it matters. */
+            old: boolean;
+            /**
+             * @description What one of it is worth in the currency of the workspace, as an exact text. Missing if nobody
+             *     knows it.
+             */
+            rate?: string | null;
+            /** @description Whether somebody typed it. Otherwise it is the rate of the day. */
+            typed: boolean;
+            /**
+             * Format: int64
+             * @description How many open deals keep it from being removed: without a rate of the bank nobody would know
+             *     what they are worth. Missing if nothing does.
+             */
+            used?: number | null;
+        };
+        OtherOption: {
+            id: string;
+            name: string;
+        };
+        OwnRun: {
+            agent: string;
+            /** @description When it last changed something. */
+            at: string;
+            /** @description None if nothing changed that since the last answer. */
+            did?: components["schemas"]["RunCount"][] | null;
+            /** Format: int64 */
+            quiet: number;
+            run: string;
+        };
         /**
          * @description The colour of a block's tile.
          * @enum {string}
@@ -2534,6 +2957,83 @@ export interface components {
             name: string;
             /** @description What they type to sign in. Nobody else on the instance has the same one. */
             username: string;
+        };
+        Pipeline: {
+            /** @description The kinds whose records decide what is on the board and in which order. */
+            depends_on: string[];
+            /** @description The records that those link to. */
+            linked: components["schemas"]["Record"][];
+            /** @description Why the deals were lost that are in the column of Lost. */
+            lost_because: components["schemas"]["PipelineReason"][];
+            /** @description Names this revision in this history. */
+            mark: string;
+            /** @description Everybody whom the fields of the records name. */
+            people: components["schemas"]["RecordPerson"][];
+            /** @description The first cards of all stages. */
+            records: components["schemas"]["Record"][];
+            /**
+             * Format: int64
+             * @description All of it is as it was at this revision.
+             */
+            revision: number;
+            /** @description What agents changed on these records, for the line on each. Only what one is still about. */
+            runs?: {
+                [key: string]: components["schemas"]["RunOnRecord"][];
+            };
+            /** @description In their order. */
+            stages: components["schemas"]["PipelineStage"][];
+            /**
+             * @description What each of these records is worth in the currency of the workspace, by its ID. One is left
+             *     out if it has no value, or if nobody knows the rate for its currency.
+             */
+            worth: components["schemas"]["BTreeMap"];
+        };
+        PipelineEnded: {
+            /**
+             * Format: int64
+             * @description All that fit, however long ago they closed.
+             */
+            all: number;
+            /** @description Those that closed this month. */
+            month: components["schemas"]["PipelineMonth"];
+        };
+        PipelineIds: {
+            /** @description As in the answer with the whole board. */
+            depends_on: string[];
+            /** @description Up to 10,000, in the order of the board. */
+            ids: string[];
+            mark: string;
+            /** @description Where to go on. None after the last one. */
+            next?: string | null;
+            /** Format: int64 */
+            revision: number;
+        };
+        PipelineMonth: {
+            /** Format: int64 */
+            count: number;
+            sums: components["schemas"]["RecordSums"];
+        };
+        PipelineReason: {
+            /** Format: int64 */
+            count: number;
+            /** @description The ID of its option. None for those of which nobody said why, such as some of an import. */
+            reason?: string | null;
+        };
+        PipelineStage: {
+            /**
+             * Format: int64
+             * @description How many deals fit, also those of which only the number is here. Of Won and Lost it is those
+             *     that closed in the last three months.
+             */
+            count: number;
+            ended?: components["schemas"]["PipelineEnded"] | null;
+            /** @description The first cards, in their order. */
+            ids: string[];
+            /** @description Where `listPipelineStage` goes on. None after the last one. */
+            next?: string | null;
+            /** @description The ID of its option. */
+            stage: string;
+            sums: components["schemas"]["RecordSums"];
         };
         /**
          * @description A change that was committed, and with it everything before it. Another history can
@@ -2567,20 +3067,50 @@ export interface components {
             fields?: string[] | null;
             /**
              * @description Which record, which change or which run. None for everything that happened in this workspace,
-             *     where a run stands once, at its newest change. A change lists each of its records. A company
-             *     has what happened to the contacts that are linked to it now as well.
+             *     where a run stands once, at its newest change. A change lists each of its records. A record
+             *     also has what happened to those that belong to it now: a company to its contacts and deals,
+             *     and a contact to the deals that they are in.
              */
             id?: string | null;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        /** @description What a person looks at on the board. It is said as for a list of deals. */
+        ReadPipeline: {
+            /** @description Of these one is enough, beside all of `where`. Both together are up to 20. */
+            any?: components["schemas"]["FilterCondition"][];
+            search?: string | null;
+            /**
+             * @description Without it an open stage has the order by hand, with new ones on top. Won and Lost always
+             *     begin with what closed last.
+             */
+            sort?: components["schemas"]["Sort"][];
+            /**
+             * @description Won and Lost keep their columns also where a condition says which stages somebody does not
+             *     want to see.
+             */
+            where?: components["schemas"]["FilterCondition"][];
             workspace: components["schemas"]["WorkspaceContext"];
         };
         ReadRecords: {
             /** @description Of any kinds. */
             ids: string[];
+            /** @description Whether to say what agents changed on them, for the line on each. */
+            runs?: boolean;
+            /** @description Whether to say what goes on without those that are in the trash. */
+            stays?: boolean;
             /**
              * Format: int64
              * @description How each of them was at this version. None for how it is now.
              */
             version?: number | null;
+            workspace: components["schemas"]["WorkspaceContext"];
+            /** @description Whether to say what they are worth now, for a kind that has a value in money. */
+            worth?: boolean;
+        };
+        ReadRun: {
+            /** @description What `next` was in the answer before. */
+            cursor?: string | null;
+            run: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         Readiness: {
@@ -2648,7 +3178,7 @@ export interface components {
              *     all of them. For one that came back it is what it came back without.
              */
             fields: components["schemas"]["ReplacedField"][];
-            /** @description Which record it changed. In the timeline of a company it can be a contact. */
+            /** @description Which record it changed. In the timeline of a company it can be a contact or a deal. */
             kind: string;
             record_id: string;
             /**
@@ -2668,6 +3198,11 @@ export interface components {
             linked: components["schemas"]["Record"][];
             /** @description Where to go on. None after the first change. */
             next?: string | null;
+            /**
+             * Format: int64
+             * @description How many entries of a record come after these. None for the history of anything else.
+             */
+            older?: number | null;
             /** @description Everybody whom those values name. */
             people: components["schemas"]["RecordPerson"][];
         };
@@ -2733,6 +3268,16 @@ export interface components {
              * @description All of it is as it was at this revision.
              */
             revision: number;
+            /** @description What agents changed on these records, if somebody asked for it. Only what a line is still about. */
+            runs?: {
+                [key: string]: components["schemas"]["RunOnRecord"][];
+            };
+            sums?: components["schemas"]["RecordSums"] | null;
+            /**
+             * @description What each of these records is worth in the currency of the workspace, by its ID. One is left
+             *     out if it has no value, or if nobody knows the rate for its currency.
+             */
+            worth?: components["schemas"]["BTreeMap"];
         };
         /** @description Everyone in a workspace may read all of its records, so this gives nothing away. */
         RecordName: {
@@ -2742,6 +3287,11 @@ export interface components {
         };
         /** @description What changed since that revision. */
         RecordNews: {
+            /**
+             * @description The columns of a board in which somebody put cards in order, as the IDs of their options. No
+             *     record changed for it.
+             */
+            arranged?: string[];
             /** @description Up to 200 records that changed. Read again what is on screen. */
             changed: components["schemas"]["ChangedRecord"][];
             /**
@@ -2753,8 +3303,14 @@ export interface components {
             many: string[];
             /** @description Names this revision in this history. */
             mark: string;
+            /**
+             * @description Whether an option changed that records can say. Ask again what the fields are, and read lists
+             *     again that are sorted by one or say what is expected.
+             */
+            options?: boolean;
             /** Format: int64 */
             revision: number;
+            runs?: components["schemas"]["RunNews"] | null;
         };
         /** @description Somebody whom a record names by the ID of their account. */
         RecordPerson: components["schemas"]["Person"] & {
@@ -2770,6 +3326,7 @@ export interface components {
         RecordProblem: {
             /** @description The place of the record in the save, from 0. */
             at: number;
+            changed?: components["schemas"]["ChangedMeanwhile"] | null;
             /** @description None if it is about the whole record. */
             field?: string | null;
             has?: components["schemas"]["RecordName"] | null;
@@ -2783,7 +3340,20 @@ export interface components {
             want?: unknown;
         };
         /** @enum {string} */
-        RecordProblemReason: "invalid" | "changed" | "taken" | "missing" | "used" | "trashed" | "not_trashed";
+        RecordProblemReason: "invalid" | "removed" | "too_many" | "changed" | "taken" | "missing" | "used" | "trashed" | "erased" | "not_trashed";
+        /** @description What all records of a list are worth together, in the currency of the workspace. */
+        RecordSums: {
+            currency: string;
+            /** @description What each is worth times the chance that it comes. Only of records that have a chance. */
+            expected?: string | null;
+            /** @description An exact text, such as `15900.50`. */
+            total: string;
+            /**
+             * Format: int64
+             * @description How many are left out, because nobody knows a rate for their currency.
+             */
+            without_rate: number;
+        };
         Records: {
             /** @description The records that those link to, as they are now. */
             linked: components["schemas"]["Record"][];
@@ -2797,6 +3367,24 @@ export interface components {
             records: components["schemas"]["Record"][];
             /** Format: int64 */
             revision: number;
+            /** @description What agents changed on these records, if somebody asked for it. Only what a line is still about. */
+            runs?: {
+                [key: string]: components["schemas"]["RunOnRecord"][];
+            };
+            /**
+             * @description How many of each kind go on without a record in the trash that they link to, by its ID, if
+             *     somebody asked for it. A deal that is over is not in it.
+             */
+            stays?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            } | null;
+            /**
+             * @description What each is worth in the currency of the workspace, by its ID, if somebody asked for it. One
+             *     is left out if it has no value, or if nobody knows the rate for its currency.
+             */
+            worth?: components["schemas"]["BTreeMap"];
         };
         RecordsChange: components["schemas"]["ChangeMade"] & {
             /** @description The first of its records. */
@@ -2831,6 +3419,10 @@ export interface components {
             /** @description The member to remove, not the person asking. */
             membership_id: string;
             workspace: components["schemas"]["WorkspaceContext"];
+        };
+        RemoveOption: {
+            /** @description The option that its records get. Needed if any record has it, also in the trash. */
+            to?: string | null;
         };
         RemovePhoto: {
             actor: components["schemas"]["AccountContext"];
@@ -2893,9 +3485,98 @@ export interface components {
         };
         /** @enum {string} */
         Role: "owner" | "admin" | "editor" | "viewer";
-        /** @description One record, with one of `add`, `edit` and `trash`. */
+        /** @description What is left of a run, record by record, in the order in which it changed them. */
+        RunChanges: {
+            did: components["schemas"]["RunCount"][];
+            /** @description The records that these are about and that their values name, as they are now. */
+            linked: components["schemas"]["Record"][];
+            /** @description Names this revision in this history. */
+            mark: string;
+            next?: string | null;
+            people: components["schemas"]["RecordPerson"][];
+            records: components["schemas"]["RunRecord"][];
+            /** Format: int64 */
+            revision: number;
+        };
+        /** @description How much of a run is left in the records of one kind. */
+        RunCount: {
+            /** Format: int64 */
+            added: number;
+            /**
+             * Format: int64
+             * @description Those that it moved to the trash.
+             */
+            deleted: number;
+            kind: string;
+            /** Format: int64 */
+            records: number;
+            /** Format: int64 */
+            restored: number;
+            /**
+             * Format: int64
+             * @description The values that it changed, and on how many records.
+             */
+            values: number;
+        };
+        /** @description What agents did that a page has not heard yet. */
+        RunNews: {
+            /**
+             * @description The runs that a line on a record can be about. One that is missing is over for everybody,
+             *     also where an older answer still has it.
+             */
+            live: components["schemas"]["LiveRun"][];
+            /** @description Another one means that something else is so about these runs. Send it with the next request. */
+            mark: string;
+            own?: components["schemas"]["OwnRun"] | null;
+        };
+        RunOnRecord: {
+            agent: string;
+            /**
+             * Format: int64
+             * @description The revision at which it began. A page that heard of the runs before that does not know it.
+             */
+            began: number;
+            /** @description Whose agent it was. */
+            person: components["schemas"]["Person"];
+            /**
+             * Format: int64
+             * @description For how many milliseconds it changed nothing, as with the news.
+             */
+            quiet: number;
+            /**
+             * @description Whether the line on the record can be about it. The marks on the values stay for its person as
+             *     long as the line over their pages does.
+             */
+            recent: boolean;
+            run: string;
+            values: components["schemas"]["RunValue"][];
+        };
+        RunRecord: {
+            id: string;
+            kind: string;
+            values: components["schemas"]["RunValue"][];
+            /** @description `added`, `deleted` or `restored`, if it did that. */
+            what?: string | null;
+        };
+        /** @description A field that a run changed. */
+        RunValue: {
+            at: string;
+            field: string;
+            /**
+             * @description What was there before the run and after it. A field that a record can have several of has each
+             *     that came, went or changed.
+             */
+            parts: components["schemas"]["ReplacedField"][];
+            /** @description Whether it still says what the run made of it. If not, somebody changed it since. */
+            stands: boolean;
+        };
+        /** @description One record, with one of `add`, `edit`, `trash` and `place`. Beside an `edit` there can be a `place`. */
         SaveRecord: {
-            /** @description The fields of a new record. A field that it can have several of takes a list. */
+            /**
+             * @description The fields of a new record. A field that it can have several of takes a list. A link whose
+             *     field `adds` takes the name of a record that nobody has yet as `new` in the place of its
+             *     `id`. It is added in the same save, unless one has that name by then.
+             */
             add?: {
                 [key: string]: unknown;
             } | null;
@@ -2907,6 +3588,7 @@ export interface components {
             id?: string | null;
             /** @description Such as `contact`. */
             kind: string;
+            place?: components["schemas"]["CardPlace"] | null;
             /**
              * @description `true` puts it in the trash. It keeps everything that it says, and others can have its
              *     addresses. `false` brings it back, without those that somebody else has by then.
@@ -2923,8 +3605,15 @@ export interface components {
             /** @description Each record once. All of them are saved, or none. */
             records: components["schemas"]["SaveRecord"][];
             workspace: components["schemas"]["WorkspaceContext"];
+            /** @description Whether to say what they are worth together after it, for a kind that has a value in money. */
+            worth?: boolean;
         };
         SavedRecord: {
+            /**
+             * @description The fields that a new record says something in because of another one in the save, such as the
+             *     status of a company whose deal is won. An answer that is given again leaves it out.
+             */
+            follows?: string[];
             id: string;
             kind: string;
             /**
@@ -2932,6 +3621,7 @@ export interface components {
              *     back it is what it came back without.
              */
             replaced: components["schemas"]["ReplacedField"][];
+            stood?: components["schemas"]["CardPlace"] | null;
             /** @description Who has the addresses now that it came back without. */
             taken?: components["schemas"]["TakenValue"][];
             /**
@@ -2942,7 +3632,11 @@ export interface components {
         };
         /** @description What a save did, also when it is repeated. */
         SavedRecords: {
-            /** @description New records that those brought along, such as the company of a new contact. */
+            /**
+             * @description New records that those brought along, such as the company of a new contact, and others that
+             *     changed because of them, such as a company that is a customer now. One that somebody named as
+             *     `new` is missing here if it was there by then.
+             */
             also: components["schemas"]["SavedRecord"][];
             /** @description Names this revision in this history. */
             mark?: string | null;
@@ -2953,12 +3647,18 @@ export interface components {
              * @description None if every field already said what it should, so nothing changed.
              */
             revision?: number | null;
+            sums?: components["schemas"]["RecordSums"] | null;
         };
         /** @description Up to which revision a client heard of every change. */
         SeenRecords: {
             mark: string;
             /** Format: int64 */
             revision: number;
+            /**
+             * @description The `mark` of the last `runs` that the client was told, and empty before the first. Without
+             *     it the answer says nothing of them.
+             */
+            runs?: string | null;
             /**
              * @description The later revisions of which it has an answer to a read or a save. A copy of the database
              *     can be from in between.
@@ -3050,6 +3750,11 @@ export interface components {
             trashed_at?: string | null;
         };
         SimilarRecords: {
+            /**
+             * @description For a name that nobody outside the trash has: up to three whose name is almost the same, the
+             *     closest one first.
+             */
+            closest: components["schemas"]["RecordName"][];
             links_to?: components["schemas"]["LinksTo"] | null;
             /** @description Only those that somebody is like. */
             similar: components["schemas"]["Similar"][];
@@ -3089,9 +3794,11 @@ export interface components {
             field?: string | null;
             has?: components["schemas"]["RecordName"] | null;
             id: string;
+            /** @description Such as `contact`, or `option` for an option of the team. */
             kind: string;
             /** @description What is there now. */
             now?: unknown;
+            option?: components["schemas"]["OptionName"] | null;
             /** @description What the undo wanted there. None if it wanted nothing there. */
             want?: unknown;
         };
@@ -3101,7 +3808,7 @@ export interface components {
          * @description Why it stays.
          * @enum {string}
          */
-        StaysBecause: "changed" | "taken" | "missing" | "invalid" | "trashed" | "erased" | "linked";
+        StaysBecause: "changed" | "taken" | "missing" | "invalid" | "trashed" | "erased" | "linked" | "holds" | "last";
         /** @description An address that somebody else has now. */
         TakenValue: {
             field: string;
@@ -3137,6 +3844,8 @@ export interface components {
         UndoRecords: {
             /** @description As in a save. */
             agent?: string | null;
+            /** @description Only this field of it, with what goes with it. */
+            field?: string | null;
             /** @description Which change, as the history says it, or which run. */
             id: string;
             /**
@@ -3144,15 +3853,30 @@ export interface components {
              *     and give it as `id` to take back the undo.
              */
             operation_id: string;
+            /**
+             * @description Take back only what this run of an agent changed on this record. That is one change of its
+             *     own in the history, and `left` is 0.
+             */
+            record?: string | null;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         /** @description What an undo did until now, over all requests with its ID. */
         UndoneRecords: {
             /**
+             * @description The change that took back a part of a run, as the history names it. None if nothing changed, or
+             *     if the undo was about more than that.
+             */
+            change?: string | null;
+            /**
              * Format: int64
              * @description How many changes it took back.
              */
             changes: number;
+            /**
+             * Format: int64
+             * @description How many it left alone, because everything that they changed was erased since.
+             */
+            erased?: number;
             /**
              * Format: int64
              * @description How many changes are left. Repeat the request until there are none.
@@ -3165,6 +3889,8 @@ export interface components {
             linked: components["schemas"]["Record"][];
             /** @description Names this revision in this history. */
             mark: string;
+            /** @description What it did to options of the team. */
+            options?: components["schemas"]["ChangedOption"][];
             /** @description Everybody whom those values name. */
             people: components["schemas"]["RecordPerson"][];
             /**
@@ -6596,6 +7322,138 @@ export interface operations {
             };
         };
     };
+    readPipeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadPipeline"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pipeline"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    listPipelineStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListPipelineStage"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineIds"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     getCrmSettings: {
         parameters: {
             query?: never;
@@ -6693,6 +7551,24 @@ export interface operations {
             };
             /** @description Only for the Owner and Admins. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Someone else changed the currency, open deals use it, or the workspace has too many. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not a currency beside that of the workspace, or not a rate. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7981,6 +8857,151 @@ export interface operations {
             };
         };
     };
+    findMentions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindMentions"];
+            };
+        };
+        responses: {
+            /** @description The first 50, and how many there are. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mentions"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    changeOption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeOption"];
+            };
+        };
+        responses: {
+            /** @description What this operation did, also when it is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptionChanged"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for the Owner and Admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The list has no such option any more. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The list does not allow it, records have the option, or the operation ID already stands for something else. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not a name of an option. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     readRecords: {
         parameters: {
             query?: never;
@@ -8038,6 +9059,139 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    readRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadRun"];
+            };
+        };
+        responses: {
+            /** @description Its records, or none if nothing of it is left. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunChanges"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    keepRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepRun"];
+            };
+        };
+        responses: {
+            /** @description The lines about it are gone, on every device and for everybody. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description No agent of this person has such a run. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the request. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8384,7 +9538,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Someone else changed one of them. Read the workspace again. */
+            /** @description Someone else changed one of them, or nobody knows a rate between the two currencies. */
             409: {
                 headers: {
                     [name: string]: unknown;

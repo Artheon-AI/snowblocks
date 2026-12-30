@@ -292,7 +292,7 @@ fn failure(output: &Value, by_name: bool) -> Text {
         text = text.rows(&listed(choices));
     }
     if let Some(problems) = output["problems"].as_array() {
-        text = text.rows(&record::problems(problems));
+        text = text.rows(&record::problems(problems, output));
     }
     match look.or(said("repeat").filter(|_| !by_name)) {
         Some(command) => text.command(command),

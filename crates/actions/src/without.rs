@@ -59,6 +59,11 @@ pub const WITHOUT: &[(&str, &str)] = &[
          scrolls. `record list` goes through the same list.",
     ),
     (
+        "listPipelineStage",
+        "It has the IDs of a whole column of the board, for a program that shows it as someone \
+         scrolls. `record list` with the stage as a condition has the same deals.",
+    ),
+    (
         "findInRecords",
         "It says where on a table a text stands, for whoever looks at one. `record list --search` \
          finds the records.",
@@ -67,6 +72,16 @@ pub const WITHOUT: &[(&str, &str)] = &[
         "findSimilar",
         "`record add` asks it about what it added, and `record show` and others find a record by its \
          name with it, so nobody has to think of it.",
+    ),
+    (
+        "readRun",
+        "It has what is left of a run, record by record, for the window that shows it. `record history` \
+         with the run has each change, and `record undo` takes back all of it or a part.",
+    ),
+    (
+        "keepRun",
+        "It says that a person looked at what their agent changed and is done with it. An agent that \
+         could say so would take that look away, and in a terminal no line about it stands.",
     ),
     (
         "loadPicture",
@@ -121,11 +136,10 @@ mod tests {
 
     /// What is wrong with the table for these operations, each with what to do.
     fn problems(operations: &[&str]) -> Vec<String> {
-        // Two actions of one group can do the same operation, such as adding and changing.
-        let in_actions = GROUPS.iter().flat_map(|group| {
-            let operations = group.actions.iter().flat_map(|action| action.operations);
-            operations.copied().collect::<BTreeSet<_>>()
-        });
+        // Several actions can do the same operation, such as changing a record and moving a deal.
+        let in_actions = GROUPS.iter().flat_map(|group| group.actions);
+        let in_actions = in_actions.flat_map(|action| action.operations).copied();
+        let in_actions = in_actions.collect::<BTreeSet<_>>().into_iter();
         let reasons = WITHOUT.iter().map(|(id, _)| *id);
         let known: Vec<_> = in_actions.chain(reasons).collect();
         let mut problems = Vec::new();
@@ -139,8 +153,7 @@ mod tests {
                      crates/actions/src/without.rs."
                 )),
                 _ => problems.push(format!(
-                    "{id} is in crates/actions/src more than once. Keep it in one group, or in \
-                     WITHOUT."
+                    "{id} is in an action and in WITHOUT, or there twice. Keep it in one of them."
                 )),
             }
         }

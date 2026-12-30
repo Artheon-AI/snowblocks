@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO currency_factors (workspace_id, currency, factor)\n        SELECT $1, $3, round(f.factor * $4::text::numeric, 60)\n        FROM currency_factors f WHERE f.workspace_id = $1 AND f.currency = $2\n        ON CONFLICT (workspace_id, currency) DO UPDATE SET factor = EXCLUDED.factor\n        WHERE NOT EXISTS (SELECT FROM deals d WHERE d.workspace_id = $1 AND d.rate_to = $3)\n            AND NOT EXISTS (SELECT FROM deal_endings e\n                WHERE e.workspace_id = $1 AND e.rate_to = $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6cec63f9685541992e4be20be786458ab0ecbfbb635db0c56976551455f053c8"
+}

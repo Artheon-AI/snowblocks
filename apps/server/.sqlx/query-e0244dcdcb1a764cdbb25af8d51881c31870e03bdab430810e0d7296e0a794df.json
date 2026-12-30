@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO deal_endings (workspace_id, deal_id, number, ended, closed, once, currency,\n                rate, rate_to, rate_of, rate_by)\n            SELECT workspace_id, id, 1 + (SELECT count(*) FROM deal_endings), 'won', '2026-12-01',\n                CASE WHEN $2::text IS NOT NULL THEN 5 END, $2, $3::text::numeric, $4,\n                $5::text::date, $6 FROM deals WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e0244dcdcb1a764cdbb25af8d51881c31870e03bdab430810e0d7296e0a794df"
+}

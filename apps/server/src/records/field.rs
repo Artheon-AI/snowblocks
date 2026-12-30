@@ -1,19 +1,25 @@
 //! What a field is. There is one description for each, whoever made it, and its type decides how a
 //! value is read, checked, compared and told. `docs/adr/0021-fields-and-values.md` says why.
+mod link;
+mod money;
 mod value;
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 use serde::Serialize;
 use serde_json::Value;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use self::value::{email_key, id_or_nothing, lines, link, once, phone_key, profile_key};
+use self::value::{email_key, id_or_nothing, lines, once, phone_key, profile_key};
 use super::domains;
 use super::kind::{Field, Fields, Invalid};
+use super::save::Reason;
 
-pub(super) use self::value::{id_in, is_day, number, text};
+pub(crate) use self::link::{Link, Part};
+pub(crate) use self::value::is_day;
+pub(super) use self::value::{id_in, number, text};
 
 /// What a record is called has at most so many characters, and so has a job title.
 pub(crate) const LONGEST_NAME: usize = 200;
@@ -33,16 +39,13 @@ pub(crate) struct Description {
     pub(crate) needed: bool,
     /// What a new record says if nobody decided it. Nobody at all is a decision as well.
     pub(crate) starts: Start,
-    /// It is written once, by the save that adds the record.
-    pub(crate) made: bool,
+    /// Set if nobody can say it.
+    pub(crate) made: Option<Made>,
     /// Whether a search looks in it. It always does in what somebody is found by.
     pub(crate) searched: bool,
     pub(crate) stored: Stored,
     /// How a list finds a text in what its cell shows, if that is not its value or takes long.
     pub(crate) says: Option<Says>,
-    /// What each of its values says beside itself, such as a job title. A list sorts and filters by
-    /// it like by a field.
-    pub(crate) parts: &'static [Self],
 }
 
 /// Where a list finds a field in PostgreSQL. In every piece of SQL `r` is the record and `$1` its
@@ -63,12 +66,16 @@ pub(crate) struct Elsewhere {
     pub(crate) joins: &'static [&'static str],
     /// Its value, or of several the one that counts first. Null if there is none.
     pub(crate) value: &'static str,
-    /// What a list sorts by, if that is not the value.
+    /// What a list sorts by and compares, if that is not the value. Of a day it is the `date` in the
+    /// column, so that an index can find it.
     pub(crate) order: Option<&'static str>,
     /// All values, of a field that has several.
     pub(crate) all: Option<All>,
     /// The kind that this reads beside its own.
     pub(crate) reads: Option<&'static str>,
+    /// Its value without the joins, for an answer about a few records, if those would read much more
+    /// than that.
+    pub(crate) of_few: Option<&'static str>,
 }
 
 impl Elsewhere {
@@ -79,7 +86,15 @@ impl Elsewhere {
             order: None,
             all: None,
             reads: None,
+            of_few: None,
         }
+    }
+
+    /// A day in a column. A list compares it as it is saved, and everybody else reads a text.
+    pub(crate) const fn day(value: &'static str, column: &'static str) -> Self {
+        let mut this = Self::value(value);
+        this.order = Some(column);
+        this
     }
 
     pub(crate) const fn several(first: &'static str, all: All) -> Self {
@@ -109,9 +124,20 @@ pub(crate) struct Says {
     pub(crate) ids: Option<&'static str>,
 }
 
+/// How a field that nobody can say comes to its value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Made {
+    /// The save says it.
+    Saved,
+    /// It is worked out from the others each time that somebody reads the record. So no change has it.
+    Read,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Start {
     Empty,
+    /// The option that stands first in its list.
+    First,
     /// The option that has this meaning.
     Means(&'static str),
     /// Whoever adds it, also through their agent.
@@ -130,6 +156,29 @@ pub(crate) struct Choice {
     pub(crate) colour: String,
     /// What Snowblocks knows it by, such as `customer`.
     pub(crate) means: Option<String>,
+    /// Whether the team removed it. Then nobody is offered it, and what has it already still says it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(crate) removed: bool,
+    /// The numbers that only the options of its list have, such as `chance`, or `most_days`: so many
+    /// days a record is meant to have it, and longer is worth a look.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[schema(required = false)]
+    pub(crate) numbers: BTreeMap<String, i64>,
+}
+
+impl Choice {
+    /// An option of which nothing but the ID matters.
+    pub(super) const fn only(id: Uuid) -> Self {
+        Self {
+            id,
+            name: String::new(),
+            colour: String::new(),
+            means: None,
+            removed: false,
+            numbers: BTreeMap::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -143,10 +192,19 @@ pub(crate) enum Type {
     Count,
     /// Any number.
     Number,
+    /// Amounts in one of these currencies, which `Shape` reads. The first is that of the workspace.
+    Money {
+        currencies: Vec<String>,
+    },
     /// A day such as `2026-12-27`, the same everywhere.
-    Date,
-    /// A moment in UTC.
+    Date {
+        /// Whether it can lie ahead. Then a list can be asked for the days that come.
+        ahead: bool,
+    },
+    /// A moment in UTC, at which something happened.
     Moment,
+    /// Since when something is so, and for how many days by now. A list compares the days.
+    Days,
     /// The ID of one of these options, which `Shape` reads from this list.
     Choice {
         list: Cow<'static, str>,
@@ -164,10 +222,8 @@ pub(crate) enum Type {
     Domain,
     /// The address of a page. Its domain joins the domains of the record.
     Website,
-    /// Another record of this kind, with what somebody is there: `{"id", "job_title"}`.
-    Link {
-        kind: &'static str,
-    },
+    /// Another record.
+    Link(Link),
     /// The one of the values of that field that counts first.
     MainOf(&'static str),
 }
@@ -180,6 +236,14 @@ struct Read {
 }
 
 impl Description {
+    /// Where the day of this field is a `date`, if it is one.
+    pub(crate) const fn date(&self) -> Option<&'static str> {
+        match (&self.is, self.stored) {
+            (Type::Date { .. }, Stored::Elsewhere(at)) => at.order,
+            _ => None,
+        }
+    }
+
     pub(crate) const fn new(key: &'static str, name: &'static str, is: Type) -> Self {
         Self {
             key: Cow::Borrowed(key),
@@ -188,17 +252,25 @@ impl Description {
             most: None,
             needed: false,
             starts: Start::Empty,
-            made: false,
+            made: None,
             searched: false,
             stored: Stored::Column,
             says: None,
-            parts: &[],
         }
     }
 
     /// One of our options.
     pub(crate) const fn choice(key: &'static str, name: &'static str) -> Self {
-        let list = Cow::Borrowed(key);
+        Self::choice_of(key, key, name)
+    }
+
+    /// The same with the options of a list that is not called like it.
+    pub(crate) const fn choice_of(
+        list: &'static str,
+        key: &'static str,
+        name: &'static str,
+    ) -> Self {
+        let list = Cow::Borrowed(list);
         let options = Vec::new();
         Self::new(key, name, Type::Choice { list, options })
     }
@@ -209,7 +281,12 @@ impl Description {
     }
 
     pub(crate) const fn made(mut self) -> Self {
-        self.made = true;
+        self.made = Some(Made::Saved);
+        self
+    }
+
+    pub(crate) const fn follows(mut self) -> Self {
+        self.made = Some(Made::Read);
         self
     }
 
@@ -228,11 +305,6 @@ impl Description {
         self
     }
 
-    pub(crate) const fn parts(mut self, parts: &'static [Self]) -> Self {
-        self.parts = parts;
-        self
-    }
-
     pub(crate) const fn several(mut self, most: usize) -> Self {
         self.most = Some(most);
         self
@@ -241,6 +313,19 @@ impl Description {
     pub(crate) const fn needed(mut self) -> Self {
         self.needed = true;
         self
+    }
+
+    /// Its link, if it has any.
+    pub(super) const fn link(&self) -> Option<&Link> {
+        match &self.is {
+            Type::Link(link) => Some(link),
+            _ => None,
+        }
+    }
+
+    /// What each of its values says beside itself, such as a job title.
+    pub(super) fn parts(&self) -> &[Part] {
+        self.link().map_or(&[], |link| &link.parts)
     }
 
     /// What a search looks for in this value. None if it does not look in this field.
@@ -252,7 +337,7 @@ impl Description {
         }
     }
 
-    fn field(&self, key: String) -> Field {
+    pub(super) fn field(&self, key: String) -> Field {
         Field {
             name: self.key.clone(),
             key: if self.most.is_some() {
@@ -283,6 +368,11 @@ impl Description {
             return None;
         };
         Some(self.is.read(all, value).ok()??.key)
+    }
+
+    /// Whether somebody typed what it says, in their own words.
+    pub(super) const fn is_typed(&self) -> bool {
+        matches!(self.is, Type::Text { .. }) && self.made.is_none()
     }
 
     /// What this value identifies its record by: the type in `identities` and the key there.
@@ -362,7 +452,8 @@ impl Type {
                 }
             },
             Self::Number => Ok(once(number(value)?)),
-            Self::Date => {
+            Self::Money { currencies } => money::read(value, currencies),
+            Self::Date { .. } => {
                 let day = text(value, LONGEST_NAME)?;
                 if day.is_some_and(|day| !is_day(day)) {
                     return Err(Invalid);
@@ -370,7 +461,7 @@ impl Type {
                 Ok(once(day))
             }
             // Nobody types it.
-            Self::Moment => Err(Invalid),
+            Self::Moment | Self::Days => Err(Invalid),
             Self::Choice { options, .. } => {
                 let chosen = id_or_nothing(value)?;
                 if chosen.is_some_and(|id| options.iter().all(|one| one.id != id)) {
@@ -404,7 +495,7 @@ impl Type {
                 }))
             }
             Self::Website => typed(LONGEST_TEXT, |text| domains::read(text).map(|(key, _)| key)),
-            Self::Link { .. } => link(value),
+            Self::Link(link) => link.read(value),
             Self::MainOf(of) => {
                 let of = find(all, of).ok_or(Invalid)?;
                 let read = of.is.read(all, value)?;
@@ -419,29 +510,88 @@ impl Type {
     /// How a main one names this value.
     pub(super) fn called(&self, value: &Value) -> Value {
         match self {
-            Self::Link { .. } => value["id"].clone(),
+            Self::Link(_) => value["id"].clone(),
             _ => value.clone(),
         }
     }
 }
 
 /// Apply the rules that hold for every kind, after a change. `before` is empty for a new record.
-/// Names the fields that do not fit.
-pub(super) fn settle(all: &[Description], before: &Fields, after: &mut Fields) -> Vec<String> {
+/// Names the fields that do not fit, and why.
+pub(super) fn settle(
+    all: &[Description],
+    before: &Fields,
+    after: &mut Fields,
+) -> Vec<(String, Reason)> {
     let mut wrong = Vec::new();
     for one in all {
         let count = after.keys().filter(|field| field.name == one.key).count();
-        if one.most.is_some_and(|most| count > most) || (one.needed && count == 0) {
-            wrong.push(one.key.clone().into_owned());
+        if one.most.is_some_and(|most| count > most) {
+            wrong.push((one.key.clone().into_owned(), Reason::TooMany));
+        }
+        if one.needed && count == 0 {
+            wrong.push((one.key.clone().into_owned(), Reason::Invalid));
         }
         if let Type::MainOf(of) = one.is
             && let Some(of) = find(all, of)
             && !keep_main(all, one, of, before, after)
         {
-            wrong.push(one.key.clone().into_owned());
+            wrong.push((one.key.clone().into_owned(), Reason::Invalid));
         }
     }
     wrong
+}
+
+pub(super) struct Unoffered<'a> {
+    pub(super) field: &'a Field,
+    pub(super) says: &'a Value,
+    pub(super) reason: Reason,
+    /// Whether it would take the place of something else.
+    pub(super) replaces: bool,
+}
+
+/// What a record says for the first time that nobody is offered any more, by its field and why that
+/// does not fit: an amount in a currency that the workspace does not have, or an option that the team
+/// removed. A link can say such an option as well.
+pub(super) fn unoffered<'a>(
+    all: &'a [Description],
+    before: &Fields,
+    after: &'a Fields,
+) -> Vec<Unoffered<'a>> {
+    let is_gone = |is: &Type, saw: Option<&Value>, says: &Value| match is {
+        Type::Choice { options, .. } => {
+            let id = id_in(says);
+            saw != Some(says) && options.iter().any(|one| one.removed && Some(one.id) == id)
+        }
+        _ => false,
+    };
+    let wrong = after.iter().filter_map(|(field, says)| {
+        let (of, saw) = (find(all, &field.name)?, before.get(field));
+        let mut replaces = saw.is_some();
+        let reason = match &of.is {
+            Type::Money { currencies } if !money::is_offered(currencies, saw, says) => {
+                Reason::Invalid
+            }
+            Type::Link(link)
+                if link.parts.iter().any(|part| {
+                    let saw = saw.map(|link| &link[part.key()]);
+                    replaces = saw.is_some_and(|saw| !saw.is_null());
+                    is_gone(&part.is.is, saw, &says[part.key()])
+                }) =>
+            {
+                Reason::Removed
+            }
+            is if is_gone(is, saw, says) => Reason::Removed,
+            _ => return None,
+        };
+        Some(Unoffered {
+            field,
+            says,
+            reason,
+            replaces,
+        })
+    });
+    wrong.collect()
 }
 
 /// Whoever has one of these always has a main one. Gives false if somebody chose one that the
@@ -481,11 +631,12 @@ mod tests {
         Description::new("name", "Name", Type::line(5)).needed(),
         Description::new("emails", "Addresses", Type::Email).several(3),
         Description::new("main_email", "Main address", Type::MainOf("emails")),
-        Description::new("places", "Places", Type::Link { kind: "place" }).several(3),
+        Description::new("places", "Places", Type::Link(Link::to("place", &[]))).several(3),
         Description::new("main_place", "Main place", Type::MainOf("places")),
         Description::new("website", "Website", Type::Website),
         Description::new("domains", "Domains", Type::Domain).several(3),
     ];
+    const DAY: Type = Type::Date { ahead: true };
     const HERE: &str = "00000000-0000-4000-8000-000000000001";
 
     fn read(field: &str, value: impl Into<Value>) -> Result<(String, Option<Value>), Invalid> {
@@ -563,6 +714,8 @@ mod tests {
             name: "Prospect".to_owned(),
             colour: "blue".to_owned(),
             means: None,
+            removed: false,
+            numbers: BTreeMap::new(),
         }];
         let list = "status".into();
         let status = Type::Choice { list, options };
@@ -587,7 +740,7 @@ mod tests {
             assert_eq!(read(&Type::Number, wrong), Err(Invalid));
         }
         for day in ["2024-02-29", "2026-12-31"] {
-            assert_eq!(read(&Type::Date, day.into()), Ok(Some(day.into())));
+            assert_eq!(read(&DAY, day.into()), Ok(Some(day.into())));
         }
         for wrong in [
             "2026-02-29",
@@ -596,25 +749,7 @@ mod tests {
             "2026-12-27T10:00:00Z",
             "+026-01-01",
         ] {
-            assert_eq!(read(&Type::Date, wrong.into()), Err(Invalid), "{wrong}");
-        }
-    }
-
-    #[test]
-    fn a_link_is_found_by_where_it_leads() {
-        let title = json!({ "id": HERE, "job_title": " Adviser " });
-        let expected = json!({ "id": HERE, "job_title": "Adviser" });
-        assert_eq!(read("places", title), Ok((HERE.to_owned(), Some(expected))));
-        for same in [HERE.into(), json!({ "id": HERE, "job_title": null })] {
-            let expected = json!({ "id": HERE });
-            assert_eq!(read("places", same), Ok((HERE.to_owned(), Some(expected))));
-        }
-        for wrong in [
-            json!({ "job_title": "Adviser" }),
-            json!({ "id": HERE, "title": "Adviser" }),
-            json!("Berg"),
-        ] {
-            assert_eq!(read("places", wrong.clone()), Err(Invalid), "{wrong}");
+            assert_eq!(read(&DAY, wrong.into()), Err(Invalid), "{wrong}");
         }
     }
 
@@ -654,16 +789,16 @@ mod tests {
             ),
         ] {
             let mut settled = after.clone();
-            assert_eq!(settle(ALL, &before, &mut settled), [""; 0], "{after:?}");
+            assert_eq!(settle(ALL, &before, &mut settled), [], "{after:?}");
             let main = settled.get(&MAIN).and_then(Value::as_str);
             assert_eq!(main, expected, "{after:?}");
         }
         let mut stranger = emails(&[a], Some("z@x.example"));
         let wrong = settle(ALL, &emails(&[], None), &mut stranger);
-        assert_eq!(wrong, ["main_email"]);
+        assert_eq!(wrong, [("main_email".to_owned(), Reason::Invalid)]);
         // A main link is only the ID.
-        let mut linked = has(&[("places", json!({ "id": HERE, "job_title": "Adviser" }))]);
-        assert_eq!(settle(ALL, &Fields::new(), &mut linked), [""; 0]);
+        let mut linked = has(&[("places", json!({ "id": HERE }))]);
+        assert_eq!(settle(ALL, &Fields::new(), &mut linked), []);
         assert_eq!(linked[&Field::once("main_place")], HERE);
     }
 
@@ -673,9 +808,12 @@ mod tests {
             let all = (0..count).map(|at| ("emails", format!("{at}@x.example").into()));
             has(&all.collect::<Vec<_>>())
         };
-        assert_eq!(settle(ALL, &Fields::new(), &mut many(3)), [""; 0]);
-        assert_eq!(settle(ALL, &Fields::new(), &mut many(4)), ["emails"]);
+        assert_eq!(settle(ALL, &Fields::new(), &mut many(3)), []);
+        assert_eq!(
+            settle(ALL, &Fields::new(), &mut many(4)),
+            [("emails".to_owned(), Reason::TooMany)]
+        );
         let wrong = settle(ALL, &Fields::new(), &mut Fields::new());
-        assert_eq!(wrong, ["name"]);
+        assert_eq!(wrong, [("name".to_owned(), Reason::Invalid)]);
     }
 }

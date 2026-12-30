@@ -19,7 +19,7 @@ export function useWidth(part: RefObject<HTMLElement | null>, start: number) {
   useLayoutEffect(() => {
     const element = part.current;
     if (!element) return;
-    const measure = () => setWidth(element.clientWidth);
+    const measure = () => setWidth(element.offsetWidth);
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(element);

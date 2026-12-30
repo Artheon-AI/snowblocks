@@ -28,7 +28,13 @@ pub(crate) const GROUP: Group = Group {
     help: "",
     commands: &[
         Entry::of(&shared::SHOW, "", &[], shown),
-        Entry::of(&shared::CHECK, "", &[], shown),
+        Entry::of(
+            &shared::CHECK,
+            "The server says nothing about itself, and GitHub sees its address. NAME version \
+             update gets a newer version.",
+            &[],
+            shown,
+        ),
         Entry::of(
             &shared::DAILY,
             "Example:\n  NAME version daily off",

@@ -291,7 +291,9 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     "Nobody works at several companies",
   );
   const by = new Set<string>();
-  for (const { id } of [...contacts, ...(await records("company", "Tidewell", "mia"))]) {
+  const companies = await records("company", "Tidewell", "mia");
+  const today = ["Zoë Lindgren", "Jiří Dvořák", "Oscar Field", "Oatfield Bakery"];
+  for (const { id } of [...contacts, ...companies].filter(({ name }) => today.includes(name))) {
     const history = await done<{ entries: { person: { username: string }; agent?: string }[] }>([
       ...["record", "history", id, "-w", "Tidewell", "--as", "mia"],
     ]);
@@ -306,6 +308,21 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     ["Jirka Dvořák"],
   );
 
+  // Deals have a past. One was lost and opened again, and all that says when agrees on the days.
+  type Event = { at: string; person: { username: string } };
+  const halls = ["Tarn Outdoor, climbing halls", "-w", "Tidewell", "--as", "mia"];
+  const { entries } = await done<{ entries: Event[] }>(["record", "history", ...halls]);
+  const ago = (at: string) =>
+    (Date.parse(new Date().toISOString().slice(0, 10)) - Date.parse(at.slice(0, 10))) / 86_400_000;
+  assert.deepEqual(
+    entries.map(({ at, person }) => [ago(at), person.username]),
+    [6, 150, 198, 210].map((days) => [days, "nora"]),
+  );
+  const { record: shown } = await done<{ record: { created_at: string } }>([
+    ...["record", "show", ...halls],
+  ]);
+  assert.equal(shown.created_at, entries.at(-1)!.at);
+
   // Adam signs in with both of his names, as in a browser.
   const { instance_id } = await readiness(url);
   for (const username of ["adam", "adam@artheon.ai"])
@@ -315,6 +332,15 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   const refused = { error: "forbidden" };
   await says(1, refused, ["api", "listBlocks", "--as", "oscar", "--workspace", "Tidewell"]);
   await says(1, refused, ["api", "listBlocks", "--as", "adam", "--workspace", "Oatfield Bakery"]);
+
+  // Nobody adds a company by a slip of the pen, and the refusal says how to add one.
+  const slip = {
+    error: "unknown_name",
+    message: 'No company is called "Nordlis". Closest: Nordlys.',
+    next: 'To add it, write new_company="Nordlis".',
+  };
+  const ines = ["record", "add", "contact", "name=Ines", "companies=Nordlis", "-w", "Tidewell"];
+  await says(2, slip, [...ines, ...nora]);
 
   // Doing it again changes nothing, and neither does looking.
   const seeded = a.dump();
@@ -357,8 +383,8 @@ export async function checkSeed(a: Postgres, b: Postgres) {
 
   // Other data stays, and the way out is named.
   const { instance_id: foreign } = await readiness(other.url);
-  const alex = { instance_id: foreign, username: "alex", password: "synthetic workspace phrase" };
-  sessionCookie(await claim(other.url, { ...alex, code: issueCode(b, "code") }));
+  const adam = { instance_id: foreign, username: "adam", password: "synthetic workspace phrase" };
+  sessionCookie(await claim(other.url, { ...adam, code: issueCode(b, "code") }));
   const filled = b.dump();
   const full = await says(2, { error: "other_data" }, ["dev", "seed"], elsewhere, second);
   assert.match(full.next!, /just fresh/);
@@ -366,12 +392,30 @@ export async function checkSeed(a: Postgres, b: Postgres) {
 
   // Someone who signed in there from here still cannot be acted as, because it is the instance of
   // another checkout. From that one they can.
-  const login = ["api", "signIn", "--username", "alex", "--password", "-"];
-  const asAlex = ["api", "listSessions", "--as", "alex"];
-  for (const from of [own, second]) await says(0, {}, login, elsewhere, from, alex.password);
-  await says(0, {}, asAlex, elsewhere, second);
-  const refusedThere = await says(2, { error: "other_checkout" }, asAlex, elsewhere);
+  const login = ["api", "signIn", "--username", "adam", "--password", "-"];
+  const asAdam = ["api", "listSessions", "--as", "adam"];
+  for (const from of [own, second]) await says(0, {}, login, elsewhere, from, adam.password);
+  await says(0, {}, asAdam, elsewhere, second);
+  const refusedThere = await says(2, { error: "other_checkout" }, asAdam, elsewhere);
   assert.match(refusedThere.message!, /--as works only in the local instance of this checkout/);
+
+  // Days in the past are written straight into a database, and only into that of this checkout. A
+  // large workspace elsewhere is filled all the same, with everything from today.
+  type Large = { dated: boolean; workspace_id: string };
+  const fill = ["dev", "fill", "--one-in", "101"];
+  const there = await says(0, {}, fill, elsewhere);
+  const here = await says(0, {}, fill);
+  const oldest = (database: Postgres, { workspace_id }: Large) =>
+    database.sql(`SELECT max(now()::date - entered_at::date) FROM deal_stays
+      WHERE workspace_id = '${workspace_id}'`);
+  for (const [database, answer, dated] of [
+    [a, here, true],
+    [b, there, false],
+  ] as const) {
+    const large = answer as unknown as Large;
+    assert.equal(large.dated, dated);
+    assert.equal(Number(oldest(database, large)) > 600, dated);
+  }
   await other.stop();
 
   // Starting over gives the same again, whatever was changed or remembered before.

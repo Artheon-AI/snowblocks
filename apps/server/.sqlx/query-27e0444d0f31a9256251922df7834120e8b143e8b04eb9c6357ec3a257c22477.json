@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (current_date + by)::text AS \"day!\"\n        FROM unnest(ARRAY[0, 1, 2, -1, 30, 31, 7, -30, 95, -95, 366, -366]) by",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "27e0444d0f31a9256251922df7834120e8b143e8b04eb9c6357ec3a257c22477"
+}

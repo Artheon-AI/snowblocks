@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT trim_scale(rate)::text AS rate, rate_to, rate_of::text AS rate_of, rate_by\n        FROM deals WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rate",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "rate_to",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "rate_to"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "rate_of",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "rate_by",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "rate_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      null,
+      true
+    ]
+  },
+  "hash": "02aefa9b8daab2e982a88897b3248d0915d2ccf04aebb1f8c6dd325b4ad1473a"
+}

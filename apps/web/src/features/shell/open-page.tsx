@@ -94,6 +94,7 @@ export function OpenPage({
         {...{ person, search, list, pick, arrived, name }}
         add={() => add()}
         recent={nav.recent}
+        visited={nav.visited}
         names={nav.names}
       />
     );

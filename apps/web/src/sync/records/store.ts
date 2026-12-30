@@ -1,4 +1,5 @@
-import type { News, RecordData, RecordPerson, RecordPoint, Records, Relied } from "./types";
+import type { Runs } from "./runs";
+import type { News, Person, RecordData, RecordPerson, RecordPoint, Records, Relied } from "./types";
 
 type Held = {
   /** Missing once a read left it out. */
@@ -23,20 +24,33 @@ export const retryAfter = (failures: number) => Math.min(10_000, 500 * 2 ** (fai
 export function createStore({
   read,
   links,
+  workedOut,
   first,
   changed,
+  met,
+  runs,
 }: {
   read: (ids: string[]) => Promise<Records | undefined>;
   /** The records that this one links to. */
   links: (record: RecordData) => string[];
+  /** The fields that a kind says only in an answer about the record itself. */
+  workedOut: (kind: string) => string[];
   /** The page has its first records, and can hear of changes from now on. */
   first: () => void;
   /** Another record is there now, or none, or it was read again and is the same. */
   changed: (id: string) => void;
+  /** Somebody else is among `named`, or is called something else. */
+  met: () => void;
+  /** What agents changed on the records. */
+  runs: Pick<Runs, "take">;
 }) {
   let held = new Map<string, Held>();
+  /** What each is worth in the currency of the workspace, as far as it is worth something. */
+  let worths = new Map<string, string>();
   /** Everybody whom an answer named, by their account. The last one knows their name best. */
   let people = new Map<string, RecordPerson>();
+  /** The same people and whoever the history names, by their username. */
+  let named: ReadonlyMap<string, Person> = new Map();
   /** The revision with which the server last named a record, or a kind with many changes. */
   let heard = new Map<string, number>();
   let many = new Map<string, number>();
@@ -77,36 +91,76 @@ export function createStore({
       seen = [...seen, { revision, mark }].slice(-POINTS);
   }
 
+  /** An answer named these people. */
+  function meet(all: Person[]) {
+    const news = all.filter(({ username, name }) => named.get(username)?.name !== name);
+    if (!news.length) return;
+    named = new Map([...named, ...news.map((person) => [person.username, person] as const)]);
+    met();
+  }
+
   /**
    * The only place where a record comes in. Answers can arrive in another order than they were
    * made in. Of two versions the higher one counts. Without a record there is no version, and what
    * a record links to can be erased without another one, so then the later revision counts.
    */
-  function take({ revision, mark, records, linked, people: named }: Records, asked: string[] = []) {
+  function take(
+    { revision, mark, records, linked, people: somebody, worth = {}, runs: ran = {} }: Records,
+    asked: string[] = [],
+  ) {
     rely({ revision, mark });
-    for (const person of named) people.set(person.account_id, person);
+    for (const person of somebody) people.set(person.account_id, person);
+    meet(somebody);
+    const own = new Set(records.map(({ id }) => id));
     const found = new Map([...linked, ...records].map((record) => [record.id, record]));
     const erased = new Set<string>();
+    const old: string[] = [];
     for (const id of new Set([...asked, ...found.keys()])) {
-      const [now, before] = [found.get(id), held.get(id)];
+      const before = held.get(id);
+      const now = own.has(id) ? found.get(id) : withKnown(found.get(id), before?.record);
       const isNewer = (now?.version ?? 0) - (before?.record?.version ?? 0);
       const isOlder =
         before && (now && before.record && isNewer ? isNewer < 0 : revision < before.at);
       // One that went because of some news does not come back with an answer from before that.
       if (isOlder || (!before && revision < newsOf(id, now))) continue;
       if (!now && (!before || before.record)) erased.add(id);
+      // Only of the records themselves an answer says what they are worth.
+      const isWorth = !own.has(id) || worths.get(id) === worth[id];
+      if (own.has(id) && worth[id] !== undefined) worths.set(id, worth[id]);
+      else if (own.has(id) || !now) worths.delete(id);
+      const isRun = (own.has(id) || !now) && runs.take(id, ran[id]);
       const isSame = !!before && JSON.stringify(before.record) === JSON.stringify(now);
       held.set(id, {
         record: isSame ? before.record : now,
         at: Math.max(before?.at ?? 0, revision),
       });
-      if (!isSame || asked.includes(id)) changed(id);
+      if (!isSame || !isWorth || isRun || asked.includes(id)) changed(id);
+      // Another version can be worth something else, and this answer did not say it.
+      if (now && isNewer && !own.has(id) && workedOut(now.kind).some((key) => key in now))
+        old.push(id);
+    }
+    if (old.length) {
+      old.forEach((id) => again.add(id));
+      load();
     }
     if (!erased.size) return;
     // Whatever led there leads nowhere now, and nobody else says so.
     for (const [id, { record }] of held)
       if (record && links(record).some((to) => erased.has(to))) again.add(id);
     load();
+  }
+
+  /**
+   * A record that another one leads to comes without what is worked out for it. What is known of
+   * that stays, or a table would lose it with the next answer about something else.
+   */
+  function withKnown(now: RecordData | undefined, before: RecordData | undefined) {
+    const known = now && before ? workedOut(now.kind).filter((key) => key in before) : [];
+    if (!known.length) return now;
+    const all: RecordData = { ...before!, ...now! };
+    // In the order of before, so that the same record is seen to be the same.
+    const said = Object.entries(all).filter(([key]) => key in now! || known.includes(key));
+    return Object.fromEntries(said) as RecordData;
   }
 
   /** What somebody looks at, and what those are called that it links to. */
@@ -151,7 +205,10 @@ export function createStore({
 
   return {
     get: (id: string) => held.get(id)?.record,
+    worth: (id: string) => worths.get(id),
     person: (account: string) => people.get(account),
+    meet,
+    named: () => named,
     /** Whether the server said that there is no such record. */
     isGone: (id: string) => held.has(id) && !held.get(id)!.record,
     /** Whether what is known of it is all that the server told of. */
@@ -162,6 +219,11 @@ export function createStore({
     /** Read it once more, because it was just saved. */
     reread(id: string) {
       again.add(id);
+      load();
+    },
+    /** Something else than the record changed what this kind says, so each is read once more. */
+    outdate(kind: string) {
+      for (const [id, { record }] of held) if (record?.kind === kind) again.add(id);
       load();
     },
     /** Keep the records with these IDs up to date, until the returned function is called. */
@@ -199,7 +261,9 @@ export function createStore({
       history++;
       const ids = [...held.keys()];
       [held, heard, many, people] = [new Map(), new Map(), new Map(), new Map()];
-      [again, loading] = [new Set(), new Set()];
+      worths = new Map();
+      [again, loading, named] = [new Set(), new Set(), new Map()];
+      met();
       ids.forEach(changed);
       load();
       return true;

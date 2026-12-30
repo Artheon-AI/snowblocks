@@ -2,14 +2,17 @@
 //! and the SQL for it.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use snowblocks_actions::amount::Amount;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::kept;
 use super::search::digits;
-use super::statement::{Day, Statement, anywhere};
+use super::statement::{Day, Has, Statement, anywhere};
 use crate::platform::{Failure, id};
-use crate::records::field::{Description, LONGEST_NAME, Stored, Type, is_day, number, text};
+use crate::records::field::{
+    Description, Elsewhere, LONGEST_NAME, Stored, Type, is_day, number, text,
+};
 
 /// A hundred years.
 const MOST_DAYS: u64 = 36_500;
@@ -25,14 +28,30 @@ pub(crate) struct Condition {
     pub(super) field: String,
     /// One of the operators of that field, see `describeFields`.
     pub(super) is: Operator,
-    /// What to compare with, if the operator needs it: a text, a number, a day such as `2026-12-27`,
-    /// an ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of
+    /// What to compare with, if the operator needs it: a text, a number, an amount of money as its
+    /// exact text, a day such as `2026-12-27`, an ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of
     /// IDs, of which one has to fit, or none.
     #[serde(default)]
     pub(super) value: Value,
     /// Those that say nothing there fit too. Only with an operator that compares.
     #[serde(default)]
     pub(super) or_empty: bool,
+}
+
+impl Condition {
+    pub(crate) fn new(field: &str, is: Operator, value: impl Into<Value>) -> Self {
+        Self {
+            field: field.to_owned(),
+            is,
+            value: value.into(),
+            or_empty: false,
+        }
+    }
+
+    /// Whether it only leaves out records that say something certain in this field.
+    pub(crate) fn leaves_out(&self, field: &str) -> bool {
+        self.field == field && self.is == Operator::IsNot
+    }
 }
 
 /// A stretch of days that somebody names. Weeks begin on Monday.
@@ -45,8 +64,10 @@ pub(super) struct Period {
 }
 impl Period {
     fn read(text: &str) -> Option<Self> {
-        if text == "today" {
-            return Some(Self { unit: None, by: 0 });
+        match text {
+            "today" => return Some(Self { unit: None, by: 0 }),
+            "tomorrow" => return Some(Self { unit: None, by: 1 }),
+            _ => {}
         }
         let (which, unit) = text.split_once(' ')?;
         let by = match which {
@@ -67,6 +88,15 @@ impl Period {
             by,
         })
     }
+
+    /// Its first day, and the one after its last.
+    fn days(self) -> (Day, Day) {
+        let Self { unit, by } = self;
+        match unit {
+            Some(unit) => (Day::Begins(unit, by), Day::Begins(unit, by + 1)),
+            None => (Day::Ago(-by), Day::Ago(-by - 1)),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -78,15 +108,21 @@ pub(crate) enum Operator {
     Is,
     /// Also those that say nothing.
     IsNot,
+    /// Of money it is the whole of it, in the currency of the workspace.
     MoreThan,
     LessThan,
-    /// Days begin in the time zone of the workspace.
+    /// A day, or a period as in `during`: before its first day, or after its last. Days begin in the
+    /// time zone of the workspace.
     Before,
     After,
     /// Today and so many days before.
     InLast,
     MoreThanAgo,
-    /// `today`, or `this`, `last` or `next` with `week`, `month`, `quarter` or `year`.
+    /// Today and so many days after. Only a field whose days can lie ahead has this and the next one.
+    InNext,
+    MoreThanAway,
+    /// `today`, or `this` or `last` with `week`, `month`, `quarter` or `year`. A field with
+    /// `in_next` also has `tomorrow`, and `next` with one of these.
     During,
     Empty,
     Filled,
@@ -98,8 +134,8 @@ pub(in crate::records) fn operators(
     field: &Description,
 ) -> &'static [Operator] {
     use Operator::{
-        After, Before, Contains, During, Empty, Filled, InLast, Is, IsNot, LessThan, MoreThan,
-        MoreThanAgo,
+        After, Before, Contains, During, Empty, Filled, InLast, InNext, Is, IsNot, LessThan,
+        MoreThan, MoreThanAgo, MoreThanAway,
     };
     match kept(all, field) {
         Type::Text { .. }
@@ -108,9 +144,24 @@ pub(in crate::records) fn operators(
         | Type::Profile { .. }
         | Type::Domain
         | Type::Website => &[Contains, Empty, Filled],
-        Type::Count | Type::Number => &[MoreThan, LessThan, Empty, Filled],
-        Type::Choice { .. } | Type::Person | Type::Link { .. } => &[Is, IsNot, Empty, Filled],
-        Type::Date | Type::Moment => &[Before, After, InLast, MoreThanAgo, During, Empty, Filled],
+        Type::Count | Type::Number | Type::Days | Type::Money { .. } => {
+            &[MoreThan, LessThan, Empty, Filled]
+        }
+        Type::Choice { .. } | Type::Person | Type::Link(_) => &[Is, IsNot, Empty, Filled],
+        Type::Date { ahead: true } => &[
+            Before,
+            After,
+            InLast,
+            InNext,
+            MoreThanAgo,
+            MoreThanAway,
+            During,
+            Empty,
+            Filled,
+        ],
+        Type::Date { .. } | Type::Moment => {
+            &[Before, After, InLast, MoreThanAgo, During, Empty, Filled]
+        }
         Type::MainOf(_) => &[],
     }
 }
@@ -131,10 +182,14 @@ pub(super) enum Test {
     IsNot(Vec<Uuid>),
     MoreThan(String),
     LessThan(String),
-    Before(String),
-    After(String),
+    /// The first day that does not fit.
+    Before(Day),
+    /// The first day that fits.
+    After(Day),
     InLast(i32),
+    InNext(i32),
     MoreThanAgo(i32),
+    MoreThanAway(i32),
     During(Period),
     Empty,
     Filled,
@@ -142,14 +197,21 @@ pub(super) enum Test {
 
 impl Test {
     pub(super) fn read(is: &Type, operator: Operator, value: &Value) -> Option<Self> {
-        let number = || Some(number(value).ok()??.to_string());
+        let number = || match is {
+            Type::Money { .. } => Some(Amount::exact(value.as_str()?)?.to_string()),
+            _ => Some(number(value).ok()??.to_string()),
+        };
         let chosen = || match value {
             Value::Array(all) if (1..=MOST_VALUES).contains(&all.len()) => {
                 all.iter().map(|one| one.as_str().and_then(id)).collect()
             }
             one => one.as_str().and_then(id).map(|id| vec![id]),
         };
-        let day = || value.as_str().filter(|day| is_day(day)).map(str::to_owned);
+        // The first day of what somebody named, and the one after its last.
+        let day = || match value.as_str()? {
+            day if is_day(day) => Some((Day::Given(day.to_owned()), Day::After(day.to_owned()))),
+            period => Period::read(period).map(Period::days),
+        };
         let days = || {
             let days = value.as_u64().filter(|days| (1..=MOST_DAYS).contains(days));
             days.and_then(|days| i32::try_from(days).ok())
@@ -160,10 +222,12 @@ impl Test {
             Operator::IsNot => Self::IsNot(chosen()?),
             Operator::MoreThan => Self::MoreThan(number()?),
             Operator::LessThan => Self::LessThan(number()?),
-            Operator::Before => Self::Before(day()?),
-            Operator::After => Self::After(day()?),
+            Operator::Before => Self::Before(day()?.0),
+            Operator::After => Self::After(day()?.1),
             Operator::InLast => Self::InLast(days()?),
+            Operator::InNext => Self::InNext(days()?),
             Operator::MoreThanAgo => Self::MoreThanAgo(days()?),
+            Operator::MoreThanAway => Self::MoreThanAway(days()?),
             Operator::During => Self::During(Period::read(value.as_str()?)?),
             Operator::Empty if value.is_null() => Self::Empty,
             Operator::Filled if value.is_null() => Self::Filled,
@@ -172,13 +236,23 @@ impl Test {
         test.is_known(is).then_some(test)
     }
 
-    /// An option has to be there. Whether a person or a record is, only the records can say.
+    /// Whether it asks only for days that are still to come.
+    const fn lies_ahead(&self) -> bool {
+        matches!(
+            self,
+            Self::InNext(_) | Self::MoreThanAway(_) | Self::During(Period { by: 1.., .. })
+        )
+    }
+
+    /// An option has to be there, and days that come only fit where they can lie ahead. Whether a
+    /// person or a record is there, only the records can say.
     fn is_known(&self, is: &Type) -> bool {
         match (self, is) {
             (Self::Is(ids) | Self::IsNot(ids), Type::Choice { options, .. }) => {
                 ids.iter().all(|id| options.iter().any(|one| one.id == *id))
             }
-            _ => true,
+            (_, Type::Date { ahead: true }) => true,
+            _ => !self.lies_ahead(),
         }
     }
 }
@@ -203,7 +277,7 @@ impl Fits<'_> {
             _ => None,
         };
         let Some(several) = several else {
-            return self.test(all, |all| all.value(self.field).map(|_| ()));
+            return self.test(all, |all| all.compared(self.field).map(|_| ()));
         };
         // One of the values has to fit, and for these two none may.
         let (none, test) = match &self.test {
@@ -248,6 +322,7 @@ impl Fits<'_> {
         let Self {
             field, is, test, ..
         } = self;
+        let has = Has::of(field, is);
         // Each of these is `value`, a sign and what to compare with.
         match test {
             Test::Contains(text) => match is {
@@ -280,13 +355,21 @@ impl Fits<'_> {
                 all.one_of(field, ids).sql(") IS NOT TRUE");
             }
             Test::MoreThan(number) | Test::LessThan(number) => {
-                value(all)?;
+                // What money is worth can be something else than what the record says.
+                match field.stored {
+                    Stored::Elsewhere(Elsewhere {
+                        order: Some(order), ..
+                    }) if matches!(is, Type::Money { .. }) => {
+                        all.sql(order);
+                    }
+                    _ => value(all)?,
+                }
                 all.sql(if matches!(test, Test::MoreThan(_)) {
                     " > "
                 } else {
                     " < "
                 });
-                let own = matches!(field.stored, Stored::Own);
+                let own = matches!((is, field.stored), (Type::Number, Stored::Own));
                 all.bind(number.clone()).sql(if own {
                     "::text::jsonb"
                 } else {
@@ -295,34 +378,31 @@ impl Fits<'_> {
             }
             Test::Before(day) => {
                 value(all)?;
-                all.sql(" < ").day(is, &Day::Given(day.clone()));
+                all.sql(" < ").day(has, day);
             }
             Test::After(day) => {
                 value(all)?;
-                all.sql(" >= ").day(is, &Day::After(day.clone()));
-            }
-            Test::InLast(days) => {
-                all.sql("(");
-                value(all)?;
-                all.sql(" >= ").day(is, &Day::Ago(*days)).sql(" AND ");
-                value(all)?;
-                // Not a day that is still to come.
-                all.sql(" < ").day(is, &Day::Ago(-1)).sql(")");
+                all.sql(" >= ").day(has, day);
             }
             Test::MoreThanAgo(days) => {
                 value(all)?;
-                all.sql(" < ").day(is, &Day::Ago(*days));
+                all.sql(" < ").day(has, &Day::Ago(*days));
             }
-            Test::During(Period { unit, by }) => {
-                let (first, after) = match unit {
-                    Some(unit) => (Day::Begins(*unit, *by), Day::Begins(*unit, by + 1)),
-                    None => (Day::Ago(-by), Day::Ago(-by - 1)),
-                };
-                all.sql("(");
+            Test::MoreThanAway(days) => {
                 value(all)?;
-                all.sql(" >= ").day(is, &first).sql(" AND ");
-                value(all)?;
-                all.sql(" < ").day(is, &after).sql(")");
+                all.sql(" >= ").day(has, &Day::Ago(-days - 1));
+            }
+            Test::InLast(days) => {
+                let (first, after) = (Day::Ago(*days), Day::Ago(-1));
+                all.days(has, value, &first, &after)?;
+            }
+            Test::InNext(days) => {
+                let (first, after) = (Day::Ago(0), Day::Ago(-days - 1));
+                all.days(has, value, &first, &after)?;
+            }
+            Test::During(period) => {
+                let (first, after) = period.days();
+                all.days(has, value, &first, &after)?;
             }
             Test::Empty | Test::Filled => {
                 value(all)?;

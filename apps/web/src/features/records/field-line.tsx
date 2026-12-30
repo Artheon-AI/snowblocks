@@ -2,12 +2,13 @@ import { Bot } from "lucide-react";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
-import { cellOf, textsOf } from "@/sync/records/columns";
+import { textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
-import { useCell, useOpen, useSeen, useTimeline } from "@/sync/records/use-records";
+import { useCell, useMarked, useOpen, useSeen } from "@/sync/records/use-records";
 import { oneOf } from "./changes";
 import { FieldMenu } from "./field-menu";
 import { Place } from "./place";
+import { hintOf, useAgentName } from "./run-line";
 import { Others, othersOf } from "./several";
 import { useShown, useSource } from "./source";
 
@@ -31,7 +32,11 @@ export function Line({
   below?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const agent = useFresh(about);
+  const shown = useSource();
+  const marked = useMarked(shown.records, about);
+  const nameOf = useAgentName();
+  const isNew = useJustNow(marked?.value.at);
+  const who = marked && nameOf(marked);
   return (
     <div
       className="group/line grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-x-1"
@@ -50,13 +55,16 @@ export function Line({
         <span className="truncate">{label}</span>
       </dt>
       <dd className="relative min-w-0">
-        <div className={cn("rounded-md", agent && "flash")}>{children}</div>
-        {agent && (
+        <div className={cn("rounded-md", isNew && "flash")}>{children}</div>
+        {marked && (
           <span
-            title={`${agent}, just now`}
+            title={isNew ? `${who!}, just now` : hintOf(shown, about.kind, marked, who!)}
             className="pointer-events-none absolute top-[calc(var(--row-h)/2)] right-1.5 -translate-y-1/2 text-icon group-hover/line:opacity-0 max-sm:top-5.5"
           >
-            <Bot aria-label={`Changed by ${agent}, just now`} className="size-3.5" />
+            <Bot
+              aria-label={`Changed by ${who!}${isNew ? ", just now" : ""}`}
+              className="size-3.5"
+            />
           </span>
         )}
         <FieldMenu at={about} {...{ label, another, source, open, setOpen }} />
@@ -67,19 +75,9 @@ export function Line({
 }
 
 const JUST_NOW = 60_000;
-/** The agent that changed this while somebody looks at it, for as long as that is news. */
-function useFresh({ kind, id, column }: At) {
-  const { records } = useSource();
-  const { entries } = useTimeline(records, { kind, id });
-  const { of, main, fields } = records.column({ kind, column })!;
-  const own = of ? [of, ...(main ? [main] : [])] : fields;
-  const last = entries?.find(
-    (entry) =>
-      entry.entry === "change" &&
-      entry.record_id === id &&
-      entry.fields.some(({ field }) => own.includes(field)),
-  );
-  const until = last?.agent && last.in_force ? Date.parse(last.at) + JUST_NOW : 0;
+/** Whether a moment was within the last minute. Says so again once it was not. */
+function useJustNow(at: string | undefined) {
+  const until = at ? Date.parse(at) + JUST_NOW : 0;
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!until) return;
@@ -87,18 +85,32 @@ function useFresh({ kind, id, column }: At) {
     const timer = setTimeout(() => setNow(Date.now()), left);
     return () => clearTimeout(timer);
   }, [until]);
-  return until > now ? last!.agent! : undefined;
+  return until > now;
 }
 
-/** One field in the details of a record: its name, and all its values, each changed where it is. */
+/**
+ * One field in the details of a record: its name, and all its values, each changed where it is. What
+ * people choose together stands on one line, such as "Ines Castell +1".
+ */
 export function FieldLine({ at }: { at: At }) {
+  const { records } = useSource();
+  const all = records.changedIn(at);
+  if (all.column === at.column) return <EachLine at={at} />;
+  const label = records.column(at)!.label;
+  return (
+    <Line label={label} about={all}>
+      <Place at={all} label={label.toLowerCase()} className="pr-7" />
+    </Line>
+  );
+}
+function EachLine({ at }: { at: At }) {
   const { records, canEdit } = useSource();
   const { label, is, of } = records.column(at)!;
   const text = useShown(is, useCell(records, at).text);
   const seen = useSeen(records, at.id);
   useOpen(records, at.id);
   const [isAdding, setAdding] = useState(false);
-  const what = oneOf[is.type] ?? "value";
+  const what = oneOf(is);
   const most = records.fields(at.kind)!.find(({ field }) => field === of)?.most ?? 0;
   const count = of && seen ? textsOf(seen, of).length : 0;
   const hasMore = !!of && (isAdding || count > 1 || othersOf(records, at).length > 0);
@@ -118,21 +130,19 @@ export function FieldLine({ at }: { at: At }) {
   );
 }
 
-/** What somebody is at the record that a field leads to, on a line of its own. */
-export function TitleLine({ kind, id, field }: { kind: string; id: string; field: string }) {
+/** What a link says about both ends, on a line of its own. */
+export function PartLine({ at }: { at: At }) {
   const { records } = useSource();
-  const at = { kind, id, column: cellOf.title(field) };
-  const { label, through } = records.column(at)!;
-  const link = { kind, id, column: through! };
-  const { is, label: needs } = records.column(link)!;
-  const linked = useShown(is, useCell(records, link).text);
+  const { label, through, needs } = records.column(at)!;
+  const link = { ...at, column: through! };
+  const linked = useShown(records.column(link)!.is, useCell(records, link).text);
   return (
     <Line label={label} about={at}>
       {linked ? (
         <Place key={linked} at={at} label={label.toLowerCase()} className="pr-7" />
       ) : (
         <p className="flex min-h-(--row-h) items-center px-2 text-text-3 max-sm:min-h-11">
-          <span className="truncate">Needs a {needs.toLowerCase()}</span>
+          <span className="truncate">Needs a {needs}</span>
         </p>
       )}
     </Line>

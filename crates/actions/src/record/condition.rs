@@ -2,7 +2,8 @@
 //! What a field can be asked comes from the instance, so a field of a team is one like every other.
 use serde_json::{Value, json};
 
-use super::names::all;
+use super::names::{all, not_an_amount};
+use crate::amount::Money;
 use crate::outcome::Problem;
 use crate::text;
 
@@ -23,15 +24,16 @@ const OPERATORS: &[(&str, &[&str])] = &[
     ("is_not", &["is not", "is_not"]),
     ("is", &["is"]),
     ("more_than_ago", &["more than", "more_than_ago"]),
+    ("more_than_away", &["more than", "more_than_away"]),
     ("more_than", &["more than", "more_than"]),
     ("less_than", &["less than", "less_than"]),
     ("before", &["before"]),
     ("after", &["after"]),
     ("in_last", &["in the last", "in last", "in_last"]),
+    ("in_next", &["in the next", "in next", "in_next"]),
     // The last one, so that `is before` is no period.
-    ("during", &["during", "is"]),
+    ("during", &["during", "is in", "is", "in"]),
 ];
-const PERIODS: &str = "today, or this, last or next with week, month, quarter or year";
 
 /// A condition whose field and operator are known. An option, a person or a record in it still goes
 /// by name.
@@ -134,18 +136,29 @@ impl Condition {
         }
         let (field, rest) = named(kind, fields, given).map_err(about)?;
         let has = |is: &str| all(&field["operators"]).iter().any(|one| one == is);
-        let mut read = Self::ways(rest).into_iter();
-        let Some((is, value)) = read.find(|(is, _)| has(is)) else {
-            let message = format!(
-                "This is nothing that the field {} can be asked.",
-                text(&field["field"])
-            );
+        let refused = |message: String| {
             let next = "Write it like one of these.";
-            return Err(about(
-                Problem::new("usage", message, next).with("choices", examples(&field)),
-            ));
+            about(Problem::new("usage", message, next).with("choices", examples(&field)))
         };
-        let value = valued(is, value).map_err(about)?;
+        let key = text(&field["field"]);
+        let ahead = has("in_next");
+        let no_days_ahead = || refused(format!("The field {key} has no days ahead."));
+        let ways = Self::ways(rest);
+        let Some(&(is, value)) = ways.iter().find(|(is, _)| has(is)) else {
+            let mut asked = ways.iter().map(|(is, _)| *is);
+            let days = asked.any(|is| ["in_next", "more_than_away"].contains(&is));
+            return Err(if days && has("in_last") {
+                no_days_ahead()
+            } else {
+                refused(format!(
+                    "This is nothing that the field {key} can be asked."
+                ))
+            });
+        };
+        if is == "during" && !ahead && is_ahead(plain(value)) {
+            return Err(no_days_ahead());
+        }
+        let value = valued(&field, is, value, ahead).map_err(about)?;
         Ok(Self {
             field,
             is,
@@ -157,6 +170,8 @@ impl Condition {
     /// Every way to read what comes behind the field.
     fn ways(rest: &str) -> Vec<(&'static str, &str)> {
         let mut ways = Vec::new();
+        let inside = behind(rest, "is in").or_else(|| behind(rest, "in"));
+        let names_period = inside.is_some_and(is_period);
         for (is, words) in OPERATORS {
             for start in [Some(rest), behind(rest, "is")].into_iter().flatten() {
                 for word in *words {
@@ -169,16 +184,22 @@ impl Condition {
                         let mut day = day.filter_map(|day| before(value, day));
                         day.next().unwrap_or(value)
                     };
+                    let ends = |word: &&str| before(value, word).is_some();
                     let value = match *is {
                         "empty" | "filled" if value.is_empty() => value,
                         "empty" | "filled" => continue,
-                        "more_than_ago" => match before(value, "ago") {
-                            Some(value) => days(value),
-                            None if word.contains('_') => days(value),
-                            None => continue,
-                        },
-                        "more_than" if before(value, "ago").is_some() => continue,
-                        "in_last" => days(value),
+                        "more_than_ago" | "more_than_away" => {
+                            match before(value, &is["more_than_".len()..]) {
+                                Some(value) => days(value),
+                                None if word.contains('_') => days(value),
+                                None => continue,
+                            }
+                        }
+                        "more_than" if ["ago", "away"].iter().any(ends) => continue,
+                        // "In next month" is the name of a month, and counts no days.
+                        "in_last" | "in_next" if names_period => continue,
+                        "during" if word.ends_with("in") && !names_period => continue,
+                        "in_last" | "in_next" => days(value),
                         _ => value,
                     };
                     if !value.is_empty() || matches!(*is, "empty" | "filled") {
@@ -202,27 +223,54 @@ fn plain(value: &str) -> &str {
     inside.unwrap_or(value)
 }
 
-fn valued(is: &str, value: &str) -> Result<Value, Problem> {
+/// `ahead` says whether the days of the field can lie ahead.
+fn valued(field: &Value, is: &str, value: &str, ahead: bool) -> Result<Value, Problem> {
     let value = plain(value);
     let wrong = |message: &str, next: String| Err(Problem::new("usage", message, next));
     match is {
         "empty" | "filled" => Ok(Value::Null),
+        "more_than" | "less_than" if field["type"] == "money" => {
+            let money = Money::given(&value.into()).unwrap_or_default();
+            let next = "Write one amount, such as 18k. It is compared with the whole value.";
+            let (Some(once), None) = (money.once, money.monthly) else {
+                return Err(not_an_amount("Not an amount.", next));
+            };
+            // Deals of all currencies are compared by what they are worth here.
+            let own = text(&field["currencies"][0]);
+            if money.currency.is_some_and(|currency| currency != own) {
+                let message = format!("Values are compared in {own}.");
+                let next = "Write the amount in that currency, or leave the currency out.";
+                return Err(not_an_amount(&message, next));
+            }
+            Ok(once.to_string().into())
+        }
         "more_than" | "less_than" => match serde_json::from_str::<Value>(value) {
             Ok(number) if number.is_number() => Ok(number),
             _ => wrong("This is no number.", "Write one such as 50.".to_owned()),
         },
-        "in_last" | "more_than_ago" => match value.parse::<u64>() {
+        "in_last" | "in_next" | "more_than_ago" | "more_than_away" => match value.parse::<u64>() {
             Ok(days) if (1..=MOST_DAYS).contains(&days) => Ok(days.into()),
             _ => wrong(
                 "This is no number of days.",
                 format!("Write one from 1 to {MOST_DAYS}, such as 30 days."),
             ),
         },
-        "during" if !is_period(value) => wrong("This is no period.", format!("Write {PERIODS}.")),
+        "during" if !is_period(value) => {
+            let (days, which) = if ahead {
+                ("today, tomorrow", "this, last or next")
+            } else {
+                ("today", "this or last")
+            };
+            wrong(
+                "This is no period.",
+                format!("Write {days}, or {which} with week, month, quarter or year."),
+            )
+        }
         "during" => Ok(value.to_lowercase().into()),
+        "before" | "after" if is_period(value) => Ok(value.to_lowercase().into()),
         "before" | "after" if !is_day(value) => wrong(
             "This is no day.",
-            "Write a day such as 2026-12-27.".to_owned(),
+            "Write a day such as 2026-12-27, or today, or this week.".to_owned(),
         ),
         "contains" if value.chars().count() > LONGEST => wrong(
             "This is too long to look for.",
@@ -234,14 +282,20 @@ fn valued(is: &str, value: &str) -> Result<Value, Problem> {
 
 fn is_period(text: &str) -> bool {
     let text = text.to_lowercase();
-    text == "today"
+    ["today", "tomorrow"].contains(&&*text)
         || text.split_once(' ').is_some_and(|(which, unit)| {
             ["this", "last", "next"].contains(&which)
                 && ["week", "month", "quarter", "year"].contains(&unit)
         })
 }
 
-fn is_day(text: &str) -> bool {
+/// Whether it is a period that begins after today.
+fn is_ahead(text: &str) -> bool {
+    let first = text.split(' ').next().unwrap_or_default().to_lowercase();
+    is_period(text) && ["tomorrow", "next"].contains(&&*first)
+}
+
+pub(super) fn is_day(text: &str) -> bool {
     let shape = text.len() == 10
         && text.bytes().enumerate().all(|(at, byte)| match at {
             4 | 7 => byte == b'-',
@@ -268,10 +322,12 @@ fn examples(field: &Value) -> Value {
     let of = |is: &str| match is {
         "empty" | "filled" => String::new(),
         "contains" => " berg".to_owned(),
+        "more_than" | "less_than" if field["type"] == "money" => " 18k".to_owned(),
         "more_than" | "less_than" => " 50".to_owned(),
         "before" | "after" => " 2026-12-27".to_owned(),
-        "in_last" => " 30 days".to_owned(),
+        "in_last" | "in_next" => " 30 days".to_owned(),
         "more_than_ago" => " 30 days ago".to_owned(),
+        "more_than_away" => " 30 days away".to_owned(),
         "during" => " this month".to_owned(),
         _ => match text(&field["options"][0]["name"]) {
             "" => " NAME".to_owned(),
@@ -333,6 +389,13 @@ mod tests {
         ];
         let mut status = field("status", "Status", &chosen);
         status["options"] = json!([{ "id": "o1", "name": "Customer" }]);
+        let mut value = field(
+            "value",
+            "Value",
+            &["more_than", "less_than", "empty", "filled"],
+        );
+        value["type"] = "money".into();
+        value["currencies"] = json!(["EUR"]);
         vec![
             status,
             field("owner", "Owner", &chosen),
@@ -343,7 +406,13 @@ mod tests {
                 "Employees",
                 &["more_than", "less_than", "empty", "filled"],
             ),
+            value,
             field("created_at", "Created", &moment),
+            field(
+                "due",
+                "Due",
+                &[&moment[..], &["in_next", "more_than_away"]].concat(),
+            ),
             field("own.size", "Size", &chosen),
             field("own.location", "Location", &chosen),
             field("own.a", "Tier", &chosen),
@@ -409,6 +478,13 @@ mod tests {
                 "before",
                 json!("2028-02-29"),
             ),
+            ("due before Today", "due", "before", json!("today")),
+            (
+                "due is after next month",
+                "due",
+                "after",
+                json!("next month"),
+            ),
             (
                 "created_at in the last 30 days",
                 "created_at",
@@ -453,6 +529,62 @@ mod tests {
         ] {
             assert_eq!(read(given), Ok((field.to_owned(), is, value)), "{given}");
         }
+    }
+
+    #[test]
+    fn money_is_compared_with_one_amount() {
+        for (given, is, amount) in [
+            ("value is more than €18.5k", "more_than", "18500"),
+            ("value less than 1.250,50", "less_than", "1250.50"),
+        ] {
+            assert_eq!(read(given), Ok(("value".to_owned(), is, json!(amount))));
+        }
+        for (given, message) in [
+            ("value more than 0,125", "Not an amount."),
+            ("value more than 600 a month", "Not an amount."),
+            ("value more than $5", "Values are compared in EUR."),
+        ] {
+            assert_eq!(read(given).unwrap_err()["message"], message, "{given}");
+        }
+    }
+
+    #[test]
+    fn a_day_can_lie_ahead_where_the_field_says_so() {
+        for (given, is, value) in [
+            ("due in the next 30 days", "in_next", json!(30)),
+            ("due is in the next 1 day", "in_next", json!(1)),
+            ("due in_next 7", "in_next", json!(7)),
+            ("due more than 30 days away", "more_than_away", json!(30)),
+            ("due is more than 1 day away", "more_than_away", json!(1)),
+            ("due more_than_away 7", "more_than_away", json!(7)),
+            ("due more than 7 days ago", "more_than_ago", json!(7)),
+            ("due is tomorrow", "during", json!("tomorrow")),
+            ("due is Next quarter", "during", json!("next quarter")),
+            ("due during next year", "during", json!("next year")),
+            ("due in next month", "during", json!("next month")),
+            ("due is in last Week", "during", json!("last week")),
+        ] {
+            assert_eq!(read(given), Ok(("due".to_owned(), is, value)), "{given}");
+        }
+        for given in [
+            "created_at in the next 30 days",
+            "created_at in_next 30",
+            "created_at more than 30 days away",
+            "created_at is tomorrow",
+            "created_at is \"next week\"",
+        ] {
+            let never = read(given).unwrap_err();
+            let message = "The field created_at has no days ahead.";
+            assert_eq!(never["message"], message, "{given}");
+            assert_eq!(never["condition"], given);
+            let example = json!({ "name": "created_at in the last 30 days" });
+            assert_eq!(never["choices"][2], example);
+        }
+        // This one has no days at all.
+        assert_eq!(
+            read("employees in the next 30 days").unwrap_err()["message"],
+            "This is nothing that the field employees can be asked."
+        );
     }
 
     #[test]
@@ -520,7 +652,7 @@ mod tests {
         ] {
             assert_eq!(
                 refused(given)["next"],
-                "Write a day such as 2026-12-27.",
+                "Write a day such as 2026-12-27, or today, or this week.",
                 "{given}"
             );
         }
@@ -530,8 +662,24 @@ mod tests {
         ] {
             assert_eq!(refused(given)["message"], "This is no number of days.");
         }
-        let period = refused("created_at is this decade");
-        assert_eq!(period["message"], "This is no period.");
+        assert_eq!(
+            refused("due in the next week")["message"],
+            "This is no number of days."
+        );
+        for (given, next) in [
+            (
+                "created_at is this decade",
+                "Write today, or this or last with week, month, quarter or year.",
+            ),
+            (
+                "due is next decade",
+                "Write today, tomorrow, or this, last or next with week, month, quarter or year.",
+            ),
+        ] {
+            let period = refused(given);
+            assert_eq!(period["message"], "This is no period.");
+            assert_eq!(period["next"], next);
+        }
         assert_eq!(
             refused("employees more than many")["next"],
             "Write one such as 50."

@@ -1,55 +1,45 @@
+import { withoutValuesOf, type Act } from "./act";
 import type { At } from "./edits";
+import { createMoves, type Move } from "./moves";
 import * as steps from "./steps";
-import type { Did } from "./steps";
+import type { Back, Did, Step } from "./steps";
 import type { Store } from "./store";
 import type { Undos } from "./undos";
-import type { Named, Problem, Requests, TakenValue, Undone } from "./types";
+import type {
+  Column,
+  EditField,
+  Follows,
+  Named,
+  OptionChange,
+  OptionRefused,
+  PartOfRun,
+  Problem,
+  RecordData,
+  Requests,
+} from "./types";
 
-/** Something that this person did to whole records, or took back. */
-export type Act = {
-  /** Names the operation, and an undo in the history as well. A repeat has the same. */
-  id: string;
-  does: "add" | "delete" | "restore" | "erase" | "undo";
-  what: Did;
-  /** An undo after which `what` counts again. */
-  isAgain?: boolean;
-  /** Without an answer it is `unknown`, and asked again as soon as the server says anything. */
-  state: "waiting" | "doing" | "unknown" | "stopped" | "refused" | "done";
-  problem?: Problem;
-  /** An answer was lost, so a refusal says nothing about the first time. */
-  isUnsure?: boolean;
-  /** The name that they typed to erase it. It is nowhere else, and goes with this page. */
-  called?: string;
-  /** The edit that it was about was not saved, and waits for its person. */
-  unsaved?: At;
-  /** The change or the run that an undo is about. Missing until that is saved. */
-  target?: string;
-  undone?: Undone;
-  /** What the history calls it, if it changed anything. */
-  change?: string;
-  /** The addresses that a record came back without. */
-  taken?: TakenValue[];
-  /** Another record that was added with it, such as the company of a new contact. */
-  brought?: Named;
+/** What somebody does to an option, and who hears why not. */
+export type OptionAct = {
+  /** What it is called in a message. */
+  name: string;
+  what: "added" | "edited" | "moved" | "removed";
+  /** What the option is called that its records get. */
+  to?: string | undefined;
+  refused: (why: OptionRefused) => boolean;
 };
+
 /** The server takes so many records as one change. */
 export const MOST_AT_ONCE = 500;
+/** So many can be read at once. */
+const BATCH = 100;
 /** So many that are over are remembered. */
 const MOST = 50;
 /** Whether nothing of it is under way any more. */
 export const isOver = ({ state }: Act) =>
   state === "done" || state === "refused" || state === "stopped";
 
-/** An address that somebody did not get back, without naming this one as its holder. */
-const unheldBy = <T extends Pick<TakenValue, "has">>(one: T, id: string): T =>
-  one.has?.id === id ? { ...one, has: null } : one;
-/** What an undo said, without what stayed of a field of this record. */
-function withoutValuesOf(undone: Undone, id: string): Undone {
-  const left = undone.stayed.filter((one) => !one.field || one.id !== id);
-  const gone = undone.stayed.length - left.length;
-  const stayed = left.map((one) => unheldBy(one, id));
-  return { ...undone, stayed, stayed_count: undone.stayed_count - gone };
-}
+/** After taking these back the records are where they were. */
+const stays: Did["did"][] = ["moved", "noted", "changed", "set", "part", "option"];
 
 /** Whether the records are there after it, and not in the trash. */
 export function isThere({ what: { did }, does, isAgain }: Act) {
@@ -66,15 +56,24 @@ export function createActs({
   store,
   requests,
   edits,
+  boards,
+  columnOf,
+  isOfBoard,
+  options,
   undos,
   changed,
   wake,
   made,
   moved,
 }: {
-  store: Pick<Store, "take" | "rely" | "reread">;
-  requests: Pick<Requests, "move" | "undo" | "erase">;
-  edits: {
+  store: Pick<Store, "isCurrent" | "take" | "rely" | "reread">;
+  requests: Pick<Requests, "read" | "change" | "move" | "put" | "undo" | "erase" | "option">;
+  /** The columns of the boards. */
+  boards: Parameters<typeof createMoves>[0]["boards"] & {
+    /** This person changed something that decides what is where. */
+    refresh: () => void;
+  };
+  edits: Parameters<typeof createMoves>[0]["edits"] & {
     /** Leave every cell of a record. */
     finish: (id: string) => void;
     /** No edit of this record is on its way any more. */
@@ -83,6 +82,17 @@ export function createActs({
     refused: (edit: string) => At | undefined;
     /** Nobody wants what was typed in this record any more. */
     forget: (id: string) => void;
+    /** The record with what this person did to it. */
+    seen: (id: string) => RecordData | undefined;
+  };
+  columnOf: (at: Pick<At, "kind" | "column">) => Column;
+  /** Whether records of this kind stand on a board by this column. */
+  isOfBoard: (at: Pick<At, "kind" | "column">) => boolean;
+  /** What this person changes about the options of the team, for every place that shows them. */
+  options: {
+    show: (id: string, change: OptionChange) => void;
+    saved: (id: string) => void;
+    drop: (id: string) => void;
   };
   /** Those of runs that are not finished, also after a reload. */
   undos: Undos;
@@ -97,7 +107,10 @@ export function createActs({
 }) {
   let all: Act[] = [];
   let done = steps.none;
-  /** Undos go one after another, or the one before would stand in the way of the next. */
+  /**
+   * Undos and moves of cards go one after another, or the one before would stand in the way of the
+   * next.
+   */
   let line = Promise.resolve();
   let inLine = 0;
   /** Those that got no answer, until it is time to ask again. */
@@ -131,6 +144,7 @@ export function createActs({
       if (!isHere(act)) return undefined;
       if (answer) return answer;
       set(act.id, { state: "unknown", isUnsure: true });
+      edits.holdIs(act.id, "unknown");
       // The server said something in the meantime, and may say nothing more for long.
       if (times !== before) continue;
       await new Promise<void>((again) => asking.push(again));
@@ -162,6 +176,54 @@ export function createActs({
     wake();
   }
 
+  /** Say the same in one cell of all of these, or in none of them. */
+  async function editAll(what: Extract<Did, { did: "set" }>) {
+    const { kind, ids, want } = what;
+    const act = begin({ id: crypto.randomUUID(), does: "edit", what, state: "waiting" });
+    done = steps.add(done, { id: act.id, what });
+    made();
+    ids.forEach(edits.finish);
+    await Promise.all(ids.map(edits.settled));
+    const refuse = (problem: Problem) => {
+      // Whoever tries again sees what is there by now.
+      ids.forEach(store.reread);
+      set(act.id, { state: "refused", problem });
+      ended(act.id);
+    };
+    // Those far down in a long list were never read, and others changed since.
+    const unread = ids.filter((id) => !store.isCurrent(id));
+    for (let from = 0; from < unread.length; from += BATCH) {
+      const some = unread.slice(from, from + BATCH);
+      const answer = await ask(act, () => requests.read(some));
+      if (!answer) return;
+      store.take(answer, some);
+    }
+    const all: (Named & { edit: EditField[] })[] = [];
+    for (const id of ids) {
+      const record = edits.seen(id);
+      if (!record) return refuse("missing");
+      const edit = columnOf(what).edit(record, want);
+      if (edit.length) all.push({ kind, id, edit });
+    }
+    const about = { ...what, ids: all.map(({ id }) => id) };
+    // They all say so already.
+    if (!all.length) {
+      set(act.id, { state: "done" });
+      return ended(act.id);
+    }
+    done = steps.about(done, act.id, about);
+    set(act.id, { what: about });
+    const answer = await ask(act, () => requests.change(act.id, all));
+    if (!answer) return;
+    if ("problem" in answer) return refuse(answer.problem);
+    const { revision, mark } = answer;
+    if (revision && mark) store.rely({ revision, mark });
+    about.ids.forEach(store.reread);
+    set(act.id, { state: "done", ...(mark && { change: mark }) });
+    ended(act.id, mark);
+    wake();
+  }
+
   /** Erase a record for good. Nothing of it stays on this page either, and nobody undoes it. */
   async function erase(record: Named, called?: string) {
     const what: Did = { did: "erased", ...record };
@@ -183,51 +245,123 @@ export function createActs({
     done = steps.forgotten(done, id);
     const isLeft = (act: Act) =>
       !isOver(act) || act.does === "erase" || !steps.isAbout(act.what, id);
-    all = all.filter(isLeft).map(({ undone, taken, ...act }) => ({
-      ...act,
-      ...(undone && { undone: withoutValuesOf(undone, id) }),
-      ...(taken && { taken: taken.map((one) => unheldBy(one, id)) }),
-    }));
+    all = all.filter(isLeft).map((act) => withoutValuesOf(act, id));
     changed();
   }
 
   /** Go on with an undo until nothing is left, or until somebody stops it. */
   async function undoing(act: Act) {
-    const { target } = now(act.id) ?? {};
+    const { target, part } = now(act.id) ?? {};
     if (!target) return;
+    const { what } = act;
+    const over = moves.takeBack(act, done.undos[act.id]?.step.id);
     for (;;) {
-      const answer = await ask(act, () => requests.undo(act.id, target));
+      const answer = await ask(act, () => requests.undo(act.id, target, part));
       if (!answer) return;
       if ("problem" in answer) {
         done = steps.dropped(done, act.id);
         undos.delete(target);
+        over?.();
         return set(act.id, { state: "refused", problem: answer.problem });
       }
       const { revision, mark, linked, people, left, records } = answer;
       store.take({ revision, mark, records: [], linked, people });
-      const change = records ? { change: act.id } : {};
+      const by = part ? answer.change : act.id;
+      const change = records && by ? { change: by } : {};
       // Whatever it did not change is nothing that can be taken back.
       if (!left) undos.delete(target);
-      if (!left && !records) done = steps.dropped(done, act.id);
+      if (!left && !records && !answer.options?.length) done = steps.dropped(done, act.id);
+      // The history knows a part by the change that took it back.
+      else if (part && by) done = steps.saved(done, act.id, by);
       const state = !left ? "done" : stopping.has(act.id) ? "stopped" : "doing";
       // Whoever has the records says what they are called, for as long as they are there.
       set(act.id, { state, undone: { ...answer, linked: [], people: [] }, ...change });
-      const { what } = act;
       const ids = steps.idsOf(what);
       ids.forEach(store.reread);
-      const stayed = answer.stayed.filter(({ field }) => !field).map(({ id }) => id);
-      if (records && what.did !== "changed")
-        moved(
-          ids.filter((id) => !stayed.includes(id)),
-          isThere(act),
-        );
+      const isBack = (id: string) => !answer.stayed.some((one) => one.id === id && !one.field);
+      over?.(answer.stayed);
+      if (what.did === "moved" || what.did === "option" || records) boards.refresh();
+      if (records && !stays.includes(what.did)) moved(ids.filter(isBack), isThere(act));
       wake();
+      // The history does not know the order of a column, so what else was dropped there goes back too.
+      if (state === "done" && what.did === "moved" && what.stood?.length)
+        await moves.putBack(act, what, crypto.randomUUID());
       if (state !== "doing") return;
     }
   }
-  function queue(undo: () => Promise<void>) {
+  function queue(go: () => Promise<void>) {
     inLine++;
-    line = line.then(undo).finally(() => inLine--);
+    line = line.then(go).finally(() => inLine--);
+  }
+  const moves = createMoves({
+    ...{ requests, store, edits, boards, begin, set, ask, queue, made, wake },
+    steps: {
+      add: (id, what) => void (done = steps.add(done, { id, what })),
+      about: (id, what) => void (done = steps.about(done, id, what)),
+      ended,
+    },
+  });
+  /** Take back a drop within a column, which the history does not know. */
+  function putBack({ what }: Step) {
+    if (what.did !== "placed") return;
+    const id = crypto.randomUUID();
+    const act = begin({ id, does: "undo", what, state: inLine ? "waiting" : "doing" });
+    made();
+    queue(() => moves.putBack(act, what, id));
+  }
+
+  /**
+   * Change the options of a list, one change after the other. Every place shows it at once.
+   * `refused` hears why it was not saved, and says whether somebody reads that where they are.
+   */
+  function changeOption(
+    change: OptionChange,
+    { name, what, to, refused }: OptionAct,
+  ): { id: string; done: Promise<void> } {
+    const id = crypto.randomUUID();
+    const said: Did = { did: "option", list: change.list, name, what, gave: to };
+    const state = inLine ? "waiting" : "doing";
+    const act = begin({ id, does: "edit", what: said, state });
+    done = steps.add(done, { id, what: said });
+    made();
+    options.show(id, change);
+    const answered = new Promise<void>((over) =>
+      queue(async () => {
+        const answer = await ask(act, () => requests.option(id, change));
+        if (!answer || "problem" in answer) {
+          options.drop(id);
+          if (answer) {
+            ended(id);
+            if (refused(answer)) all = all.filter((one) => one.id !== id);
+            else set(id, { state: "refused", problem: answer.problem });
+            changed();
+            // What is there is something else than they saw.
+            wake();
+          }
+          return over();
+        }
+        const { revision, mark, records } = answer;
+        if (revision && mark) store.rely({ revision, mark });
+        options.saved(id);
+        set(id, { state: "done", what: { ...said, records }, ...(mark && { change: mark }) });
+        ended(id, mark);
+        // A column can be new, gone or elsewhere.
+        boards.refresh();
+        wake();
+        over();
+      }),
+    );
+    return { id, done: answered };
+  }
+  /** Take back something that is in no history. */
+  function takeBack({ what }: Step, back: Back) {
+    const act = begin({ id: crypto.randomUUID(), does: "undo", what, state: "waiting" });
+    queue(async () => {
+      const answer = await ask(act, back);
+      if (!answer) return;
+      const { problem } = answer;
+      set(act.id, problem ? { state: "refused", problem } : { state: "done" });
+    });
   }
 
   function goOn(id: string) {
@@ -256,8 +390,39 @@ export function createActs({
     return id;
   }
 
+  /** Take back what a run changed on one record, or in one field of it, and nothing else. */
+  function undoPart(
+    target: string,
+    {
+      kind,
+      record: id,
+      field,
+      what: whole,
+    }: PartOfRun & {
+      kind: string;
+      /** What it did to the whole record, if it did that: `added`, `deleted` or `restored`. */
+      what?: string;
+    },
+  ) {
+    const did = whole === "added" || whole === "deleted" || whole === "restored" ? whole : "part";
+    const what: Did =
+      did === "part" ? { did, kind, id, ...(field && { field }) } : { did, kind, id };
+    const act = begin({
+      ...{ id: crypto.randomUUID(), does: "undo", what, target },
+      state: inLine ? "waiting" : "doing",
+      part: { record: id, ...(field && { field }) },
+    });
+    done = steps.add(done, { id: act.id, what, isUndo: true });
+    made();
+    queue(() => undoing(act));
+  }
+
   /** That step was saved as this change, or changed nothing, or was refused. */
-  function ended(id: string, change?: string) {
+  function ended(id: string, change?: string, follows?: Follows[]) {
+    const what = done.all.find((step) => step.id === id)?.what;
+    // What a cell says is seen there, but not what else is different because of it.
+    if (change && what && follows?.some(({ fields }) => fields.length))
+      begin({ id: change, does: "edit", what, state: "done", change, follows });
     if (change) done = steps.saved(done, id, change);
     else if (!edits.refused(id)) done = steps.dropped(done, id);
     waiting.get(id)?.(change);
@@ -286,16 +451,50 @@ export function createActs({
       const what: Did = isOne ? { did: "deleted", ...first } : { did: "trashed", ids, called };
       void move("delete", records, what);
     },
+    /** Say this in one cell of up to `MOST_AT_ONCE` records, as one change. */
+    editAll: (records: string[], { kind, column }: Pick<At, "kind" | "column">, want: string) => {
+      if (!records.length) return;
+      if (isOfBoard({ kind, column })) moves.move({ kind, column, ids: records, to: want });
+      else void editAll({ did: "set", ...{ kind, column, want, ids: records } });
+    },
+    /** Move up to `MOST_AT_ONCE` cards of a board, as one change. */
+    move: (move: Move) => moves.move(move),
+    /** Move those all the same that somebody else moved first. */
+    moveAgain: (id: string) => {
+      const { what, kept = [], place } = now(id) ?? {};
+      if (what?.did !== "moved" && what?.did !== "placed" && what?.did !== "noted") return;
+      const from = new Map(kept.flatMap(({ id, now }) => (now ? [[id, now] as const] : [])));
+      const { kind, column, to, also } = what;
+      moves.move({ kind, column, to, place, from, also, ids: [...from.keys()] });
+    },
+    changeOption,
+    /** They changed something else that holds for everybody, which `back` takes back. */
+    changedSetting: (called: string, back: Back) => {
+      const id = crypto.randomUUID();
+      done = steps.add(done, { id, change: id, what: { did: "setting", called }, back });
+      made();
+    },
     restore: (record: Named) => void move("restore", [record], { did: "restored", ...record }),
     erase: (record: Named, called?: string) => void erase(record, called),
     forget,
     undo,
+    undoPart,
     /** What this person did last here, as long as it can be taken back. */
     lastStep: () => steps.last(done)?.id,
     /** Take back what this person did last on this page. Says whether there was anything. */
     undoLast: (): boolean => {
       const step = steps.last(done);
       if (!step) return false;
+      if (step.back) {
+        done = steps.dropped(done, step.id);
+        takeBack(step, step.back);
+        return true;
+      }
+      if (step.change && step.what.did === "placed") {
+        done = steps.dropped(done, step.id);
+        putBack(step);
+        return true;
+      }
       if (step.change) {
         undo(step.change, step.what);
         return true;
@@ -312,6 +511,12 @@ export function createActs({
       queue(async () => {
         const change = await isSaved;
         if (!isHere(act)) return;
+        if (change && step.what.did === "placed") {
+          // Only now it is known beside which cards they stood.
+          const what = now(step.id)?.what;
+          if (what?.did === "placed") await moves.putBack(act, what, id);
+          return;
+        }
         if (change) {
           const again = steps.add(done, { ...step, change });
           done = steps.undone(again, { change, what: step.what }, id).steps;
@@ -339,16 +544,27 @@ export function createActs({
      */
     added(
       record: Named,
-      { mark }: { mark: string },
+      { mark, follows }: { mark: string; follows?: Follows[] | undefined },
       {
         brought,
         isSeen,
-      }: { brought?: Named | undefined; isSeen?: (() => Promise<boolean>) | undefined } = {},
+        says,
+        stands,
+      }: {
+        says?: string | undefined;
+        stands?: string | undefined;
+        brought?: Named | undefined;
+        isSeen?: (() => Promise<boolean>) | undefined;
+      } = {},
     ) {
       const what: Did = { did: "added", ...record };
       done = steps.add(done, { id: mark, change: mark, what });
-      const act: Act = { id: mark, does: "add", what, state: "done", change: mark };
-      const say = () => void begin({ ...act, ...(brought && { brought }) });
+      const act: Act = {
+        ...{ id: mark, does: "add", what, state: "done", change: mark },
+        ...(follows && { follows }),
+        ...(stands && { stands }),
+      };
+      const say = () => void begin({ ...act, ...(says ? { says } : brought && { brought }) });
       if (!isSeen) return say();
       changed();
       // Meanwhile they can have taken it back.
@@ -366,6 +582,7 @@ export function createActs({
       [all, done] = [[], steps.none];
       waiting.forEach((go) => go(undefined));
       waiting.clear();
+      moves.restored();
       undos.clear();
       askAgain();
       changed();

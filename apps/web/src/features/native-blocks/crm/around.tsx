@@ -5,33 +5,53 @@ import {
   use,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 import { Scrim } from "@/components/window";
 import { Messages } from "@/features/records/messages";
-import { RecordsProvider, type Opening } from "@/features/records/source";
+import { RecordsProvider, type Opening, type OpeningBeside } from "@/features/records/source";
+import type { Views } from "@/features/records/table/views";
+import { keptOf, type Trails, type Way } from "@/features/records/way-back";
+import { goneFrom } from "@/features/records/way";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
+import { goOnHere } from "@/lib/focus";
 import { changesPlace, isUnderRecords, recordPlace, type RecordKind } from "@/lib/place";
 import { editsRecords, managesTeam } from "@/lib/roles";
+import { useToday } from "@/lib/today";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
-import { AddRecord } from "./add-record";
-import type { Draft } from "./draft";
-import { recordKinds } from "./kinds";
+import { useTypedForm } from "@/sync/unsaved";
+import { DealWindows, useAsking } from "./deals/deal-windows";
+import type { TypedDeal } from "./deals/deal-draft";
+import { EndingOfDeals } from "./deals/use-ending";
+import { ofDeals } from "./deals/of-deals";
+import type { Draft } from "./making";
+import { windows } from "./forms";
+import { allOf, recordKinds } from "./kinds";
 import { KeepsLines } from "./lines";
+import { useRates } from "./settings-query";
 
-/** The list that somebody goes through in a tab, by the tab and the kind. Only this page knows it. */
-const trailKey = (tab: string, kind: RecordKind) => `${tab} ${kind}`;
+const wayOf = (from: Query | Way): Way => ("query" in from ? from : { query: from });
+/** Whether a table shows the very list that they opened a record from. */
+const isListOf = (table: Way | undefined, from: Query | Way | undefined) =>
+  !!table &&
+  !!from &&
+  !table.fixed &&
+  !wayOf(from).fixed &&
+  JSON.stringify(table.query) === JSON.stringify(wayOf(from).query);
+/** What the table of a kind shows in a tab. */
+const tableKey = (tab: string, kind: string) => `${tab} ${kind}`;
 
 /** The list that somebody goes through. */
-export type Trail = {
-  query: Query;
+export type Trail = Way & {
   /** They opened the record from it, so it is somewhere in there. */
   isOpener: boolean;
 };
@@ -39,14 +59,22 @@ type Crm = {
   /** Opens the window for a new one, which knows this already. Missing for whoever only reads. */
   add: ((kind: RecordKind, known?: Partial<Draft>) => void) | undefined;
   /**
-   * The list from which somebody opened a record of this kind in the tab that is open, or else that
-   * of the table there.
+   * The list from which somebody opened the record of the page, or the one beside it, or else that
+   * of the table of its kind in this tab.
    */
-  trail: (kind: RecordKind) => Trail | undefined;
+  trail: (of: keyof Trails, kind: RecordKind) => Trail | undefined;
   /** The table of this kind shows this list now, and whoever goes through it goes on in it. */
-  follow: (kind: RecordKind, now: Query) => void;
+  follow: (kind: RecordKind, now: Query, view: string | undefined) => void;
+  /** Opens the stages and the reasons, from one of them. Missing for whoever cannot change them. */
+  arrange: ((stage?: string) => void) | undefined;
   /** Whether the window for a new one is open. */
   isAdding: boolean;
+  /**
+   * What stands in the form of a board. It waits here while its column is folded, after that was
+   * removed, and while they look at another page.
+   */
+  typed: RefObject<TypedDeal | undefined>;
+  keepTyped: (now: TypedDeal | undefined) => void;
 };
 const InCrm = createContext<Crm | null>(null);
 export function useCrm() {
@@ -63,96 +91,165 @@ export function CrmAround({
   records,
   people,
   nav,
+  views: { way },
   children,
 }: {
   /** Missing until this membership has its records. */
   records: RecordsOfPage | undefined;
   people: TeamProps;
   nav: Navigation;
+  views: Views;
   children: ReactNode;
 }) {
-  const [trails, setTrails] = useState<Record<string, Query | "table">>({});
-  /** What the table of each tab shows, by the same key. */
-  const [tables, setTables] = useState<Record<string, Query>>({});
+  /** By the step of the tab at which they opened the record. */
+  const [trails, setTrails] = useState(way.kept.trails);
+  /** What the table of each tab shows. */
+  const [tables, setTables] = useState(way.kept.tables);
+  const keep = useEffectEvent(() => {
+    if (!records) return;
+    const kept = (one: Way | "table" | undefined) =>
+      one && one !== "table" ? keptOf(records, one) : one;
+    way.goOn({
+      trails: Object.fromEntries(
+        Object.entries(trails).map(([step, { page, beside }]) => [
+          step,
+          { page: kept(page), beside: kept(beside) },
+        ]),
+      ),
+      tables: Object.fromEntries(
+        Object.entries(tables).flatMap(([key, one]) => {
+          const list = keptOf(records, one);
+          return list ? [[key, list]] : [];
+        }),
+      ),
+    });
+  });
+  useEffect(() => keep(), [trails, tables]);
+  useEffect(() => {
+    const last = () => keep();
+    window.addEventListener("pagehide", last);
+    return () => window.removeEventListener("pagehide", last);
+  }, []);
   const latestTables = useRef(tables);
   useLayoutEffect(() => void (latestTables.current = tables));
   const latest = useRef(nav);
   useLayoutEffect(() => void (latest.current = nav));
+  const { rates, askRates } = useRates(people);
   const zone = people.workspace.time_zone;
-  const knownZone = useRef(zone);
+  // What is late and what this month brought are other records once a day is over, or begins elsewhere.
+  const days = `${zone} ${useToday(zone)}`;
+  const knownDays = useRef(days);
   useEffect(() => {
-    if (knownZone.current === zone) return;
-    knownZone.current = zone;
+    if (knownDays.current === days) return;
+    knownDays.current = days;
     records?.otherDays();
-  }, [records, zone]);
-  // It stays the same, or every cell would be drawn again with the page.
+  }, [records, days]);
+  /** They go on through this list from the record that they opened just now. */
+  const goOn = useCallback((step: string, change: Trails, from?: string) => {
+    setTrails((all) => ({
+      ...all,
+      [step]: { ...(from && all[from]), ...change },
+    }));
+  }, []);
+  // They stay the same, or every cell would be drawn again with the page.
   const open = useCallback(
-    (kind: RecordKind | "changes", id: string, { separate, from, as, isPassed }: Opening = {}) => {
-      const { go, open: opens, tab } = latest.current;
+    (kind: RecordKind | "changes", id: string, { separate, from, isNext }: Opening = {}) => {
+      const { tab, go, pass } = latest.current;
       if (kind === "changes") return void go(changesPlace(id), separate);
-      // From anywhere else it opens over the page with all of its kind.
-      const over = isUnderRecords(tab.place) ? tab.place : recordKinds[kind].page;
-      const shown = opens(recordPlace(kind, id), {
-        over,
-        ...(as && { as }),
-        ...(separate && { separate }),
-        ...(isPassed && { isPassed }),
+      const place = recordPlace(kind, id);
+      if (isNext) return void pass(place);
+      const table = latestTables.current[tableKey(tab.id, kind)];
+      // The table knows which view it is.
+      goOn(go(place, separate).step, {
+        page: from && (isListOf(table, from) ? table : wayOf(from)),
       });
-      if (!from) return;
-      const key = trailKey(shown, kind);
-      const isTable = JSON.stringify(from) === JSON.stringify(latestTables.current[key]);
-      setTrails((all) => ({ ...all, [key]: isTable ? "table" : from }));
     },
-    [],
+    [goOn],
+  );
+  const beside = useCallback(
+    (kind: RecordKind, id: string, { from, isNext, isToggle }: OpeningBeside = {}) => {
+      const { tab, beside: show, closePeek } = latest.current;
+      const place = recordPlace(kind, id);
+      if (isToggle && tab.peek === place) return closePeek();
+      // One in the trash stands only on its page.
+      if (records && goneFrom(records, id)) return;
+      // From anywhere else it opens beside the page with all of its kind.
+      const next = show(place, isUnderRecords(tab.place) ? tab.place : allOf(kind).page);
+      if (isNext) return;
+      const table = latestTables.current[tableKey(next.id, kind)];
+      const its = isListOf(table, from) ? "table" : from && wayOf(from);
+      // The page under it goes on in its own list.
+      goOn(next.step, { beside: its }, next.place === tab.place ? tab.step : undefined);
+    },
+    [goOn, records],
   );
   const { active } = nav;
+  const { step } = nav.tab;
   const follow = useCallback(
-    (kind: RecordKind, now: Query) =>
-      setTables((all) => ({ ...all, [trailKey(active, kind)]: now })),
+    (kind: RecordKind, query: Query, view: string | undefined) =>
+      setTables((all) => ({ ...all, [tableKey(active, kind)]: { query, view } })),
     [active],
   );
   const canEdit = !!records && editsRecords(people.workspace.role);
 
-  const [about, setAbout] = useState<{ kind: RecordKind; known?: Partial<Draft> | undefined }>({
-    kind: "company",
-  });
+  const [about, setAbout] = useState<{ kind: RecordKind; known?: Partial<Draft> | undefined }>();
   const [isAdding, setAdding] = useState(false);
   /** Each time it is a new window. One that still fades out is saving, and would stay locked. */
   const [opened, setOpened] = useState(0);
   /** What had the keyboard. The window takes it before anything else could note that. */
   const opener = useRef<Element>(null);
-  const wasAdded = useRef(false);
+  const isShowing = useRef(false);
   const add = useCallback((kind: RecordKind, known?: Partial<Draft>) => {
-    wasAdded.current = false;
+    isShowing.current = false;
     opener.current = document.activeElement;
     setAbout({ kind, known });
     setOpened((times) => times + 1);
     setAdding(true);
   }, []);
+  const typed = useRef<TypedDeal>(undefined);
+  const [hasTyped, setHasTyped] = useState(false);
+  useTypedForm(hasTyped);
+  const keepTyped = useCallback((now: TypedDeal | undefined) => {
+    typed.current = now;
+    setHasTyped(!!now);
+  }, []);
+  const { ask, ...asking } = useAsking();
+  const manages = canEdit && managesTeam(people.workspace.role);
   const crm = useMemo<Crm>(
     () => ({
+      arrange: manages ? (start) => ask({ window: "stages", start }) : undefined,
       add: canEdit ? add : undefined,
-      trail(kind) {
-        const [from, table] = [trails, tables].map((all) => all[trailKey(active, kind)]);
-        const query = !from || from === "table" ? (table as Query | undefined) : from;
-        return query && { query, isOpener: !!from };
+      trail(of, kind) {
+        const from = trails[step]?.[of];
+        const way = !from || from === "table" ? tables[tableKey(active, kind)] : from;
+        return way && { ...way, isOpener: !!from };
       },
       follow,
       isAdding: isAdding && canEdit,
+      ...{ typed, keepTyped },
     }),
-    [canEdit, add, trails, tables, follow, active, isAdding],
+    [canEdit, manages, ask, add, trails, tables, follow, active, step, isAdding, keepTyped],
   );
+  const { ending, block } = useMemo(
+    () => ofDeals(canEdit ? records : undefined, zone, ask, manages),
+    [canEdit, records, zone, ask, manages],
+  );
+  const Window = about && windows[about.kind];
   return (
     <RecordsProvider
-      {...{ people, records, open, canEdit }}
+      {...{ people, records, open, beside, canEdit, rates, askRates, block }}
+      kinds={recordKinds}
       canErase={managesTeam(people.workspace.role)}
     >
       <Toast.Provider>
         <InCrm value={crm}>
-          <KeepsLines records={records}>{children}</KeepsLines>
+          <EndingOfDeals value={ending}>
+            <KeepsLines records={records}>{children}</KeepsLines>
+          </EndingOfDeals>
           {records && (
             <>
               <Messages />
+              <DealWindows {...asking} />
               <Dialog.Root
                 open={crm.isAdding}
                 // A stray click must not throw away what someone typed.
@@ -161,22 +258,27 @@ export function CrmAround({
               >
                 <Dialog.Portal>
                   <Scrim />
-                  <AddRecord
-                    key={opened}
-                    {...about}
-                    close={() => setAdding(false)}
-                    // The table selects the new one, and has the keyboard then.
-                    finalFocus={() => {
-                      const from = opener.current;
-                      if (wasAdded.current) return false;
-                      return from instanceof HTMLElement && from.isConnected ? from : true;
-                    }}
-                    added={(id) => {
-                      setAdding(false);
-                      wasAdded.current = true;
-                      open(about.kind, id);
-                    }}
-                  />
+                  {Window && (
+                    <Window
+                      key={opened}
+                      known={about.known}
+                      close={() => setAdding(false)}
+                      // They go on in the one that opens beside the page.
+                      finalFocus={() => {
+                        const from = opener.current;
+                        if (isShowing.current) {
+                          setTimeout(() => goOnHere(document.querySelector("[data-peek]")));
+                          return false;
+                        }
+                        return from instanceof HTMLElement && from.isConnected ? from : true;
+                      }}
+                      show={(kind, id) => {
+                        setAdding(false);
+                        isShowing.current = true;
+                        beside(kind, id);
+                      }}
+                    />
+                  )}
                 </Dialog.Portal>
               </Dialog.Root>
             </>

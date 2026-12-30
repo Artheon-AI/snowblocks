@@ -1,4 +1,4 @@
-//! The lists of contacts and companies in every order and with every filter, as a program asks the
+//! The lists of contacts, companies and deals in every order and with every filter, as a program asks the
 //! routes for them.
 mod every_field;
 
@@ -548,6 +548,11 @@ async fn a_list_says_what_it_depends_on_and_what_does_not_fit() {
         condition("created_at", "in_last", 0.into()),
         condition("created_at", "in_last", 36_501.into()),
         condition("created_at", "during", "this decade".into()),
+        // Nobody was added on a day that is still to come.
+        condition("created_at", "in_next", 30.into()),
+        condition("created_at", "more_than_away", 30.into()),
+        condition("created_at", "during", "tomorrow".into()),
+        condition("created_at", "during", "next week".into()),
         condition("status", "is", json!([])),
         condition("status", "is", json!([option, nowhere])),
         json!({ "where": [{ "field": "status", "is": "empty", "or_empty": true }] }),
@@ -794,14 +799,15 @@ async fn a_day_begins_in_the_time_zone_of_the_workspace() {
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn postgresql_counts_again_soon_after_much_was_saved() {
     let office = Office::open().await;
-    for batch in 0..4 {
+    // On a busy machine a larger save can take longer than a write may.
+    for batch in 0..20 {
         let new = |at| {
             json!({ "kind": "contact", "add": {
                 "first_name": "Ann", "emails": [format!("{batch}-{at}@many.example")],
                 "phones": [format!("+420 777 {batch:03} {at:03}")],
             } })
         };
-        let many: Vec<_> = (0..500).map(new).collect();
+        let many: Vec<_> = (0..100).map(new).collect();
         office.save(&office.business.owner, json!(many)).await;
     }
     let counting = tokio::spawn(count_again(office.db.clone()));

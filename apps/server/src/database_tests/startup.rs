@@ -7,6 +7,7 @@ use sqlx::migrate::{Migration, MigrationType, Migrator};
 use sqlx::{AssertSqlSafe, PgPool, SqlStr};
 use tokio::sync::oneshot;
 use tokio::time::{Instant, sleep};
+use uuid::Uuid;
 
 use super::{Business, add, blocks, team};
 use crate::platform::{
@@ -219,6 +220,75 @@ async fn an_earlier_account_is_called_by_its_username() {
     operator(&place).await.unwrap();
     let names = "SELECT string_agg(username || '=' || name, ' ' ORDER BY email) FROM accounts";
     assert_eq!(ask(&pool, names).await, "Felix.B=Felix.B nora=nora");
+}
+
+/// A workspace gets the first options once: with the migration that brings them if it was there, and
+/// when it is made otherwise. What it had made of its own options stays.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_earlier_workspace_gets_what_a_deal_can_be() {
+    let earlier = MIGRATOR.iter().filter(|file| file.version < 25).cloned();
+    let earlier = Migrator::with_migrations(earlier.collect());
+    let (mut place, pool) = empty(Box::leak(Box::new(earlier))).await;
+    let db = operator(&place).await.unwrap();
+    let there = Business::start(&db).await.workspace;
+    drop(db);
+    run(
+        &pool,
+        "UPDATE record_options SET name = 'Client' WHERE name = 'Customer';
+        DELETE FROM record_options WHERE list = 'source'",
+    )
+    .await;
+    place.migrations = &MIGRATOR;
+    let db = operator(&place).await.unwrap();
+    let new = Business::start(&db).await.workspace;
+    drop(operator(&place).await.unwrap());
+    let options = async |workspace: Uuid, lists: &str| {
+        let all = format!(
+            "SELECT coalesce(string_agg(concat_ws(' ', list, name, colour, place, means, chance,
+                most_days), ', ' ORDER BY list, place), '') FROM record_options
+            WHERE workspace_id = '{workspace}' AND list IN ({lists})"
+        );
+        ask(&pool, all).await
+    };
+    let stages = "stage New slate 1 10 7, stage Meeting blue 2 30 14, stage Proposal violet 3 50 21, \
+        stage Negotiation amber 4 80 14, stage Won green 5 won 100, stage Lost red 6 lost 0";
+    assert_eq!(options(there, "'stage'").await, stages);
+    let of_deals = "'stage', 'type', 'lost_because', 'role'";
+    assert_eq!(options(there, of_deals).await, options(new, of_deals).await);
+    // The tab with the renewals finds them by that, whatever a team calls them.
+    let types = options(there, "'type'").await;
+    assert!(types.ends_with("Renewal violet 3 renewal"), "{types}");
+    assert_eq!(options(there, "'source'").await, "");
+    let statuses = options(there, "'status'").await;
+    assert!(
+        statuses.contains("status Client green 2 customer"),
+        "{statuses}"
+    );
+}
+
+/// Whatever leads to a record is looked for by it when that is erased.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn every_link_to_a_record_has_an_index() {
+    let (place, pool) = empty(&MIGRATOR).await;
+    drop(operator(&place).await.unwrap());
+    let links =
+        "FROM pg_constraint c WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace
+        AND c.confrelid IN (SELECT i.conrelid FROM pg_constraint i WHERE i.contype = 'f'
+            AND i.confrelid = 'accounts'::regclass AND (SELECT a.attname FROM pg_attribute a
+                WHERE a.attrelid = i.conrelid AND a.attnum = i.conkey[1]) = 'added_by')";
+    let known = ask(
+        &pool,
+        format!("SELECT string_agg(DISTINCT confrelid::regclass::text, ' ') {links}"),
+    );
+    assert_eq!(known.await, "companies contacts deals");
+    let slow = format!(
+        "SELECT coalesce(string_agg(conrelid::regclass || ' ' || conname, ', '), '') {links}
+            AND NOT EXISTS (SELECT FROM pg_index i WHERE i.indrelid = c.conrelid
+                AND i.indpred IS NULL AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey)"
+    );
+    assert_eq!(ask(&pool, slow).await, "");
 }
 
 #[tokio::test]

@@ -5,29 +5,63 @@ type Schemas = components["schemas"];
 /** A record as the server gives it. Which fields it has beside these depends on its kind. */
 export type RecordData = Schemas["Record"];
 export type RecordName = Schemas["RecordName"];
+export type ReplacedField = Schemas["ReplacedField"];
+/** The IDs that new ones got from a save, by their text here, see `newText`. */
+export type Known = Map<string, string>;
 export type EditField = Schemas["EditField"];
 export type News = Schemas["RecordNews"];
 export type Change = Schemas["HistoryEntry"];
+export type ChangedOption = Schemas["ChangedOption"];
+/** Whoever did something. An agent did it for a person, and the server by itself has nobody. */
+export type By = Pick<Change, "person" | "agent">;
 export type History = Schemas["RecordHistory"];
 /** A revision, and the mark that it has in its history. Another history has another mark there. */
 export type RecordPoint = { revision: number; mark: string };
 /** Up to where the page heard of every change, and the later points that answers were from. */
 export type Relied = RecordPoint & { seen: RecordPoint[] };
+/** What agents changed, as far as somebody still has a line about it. */
+export type RunNews = Schemas["RunNews"];
+/** How much is left of a run in one kind. */
+export type RunCount = Schemas["RunCount"];
+export type OwnRun = Schemas["OwnRun"] & { did: RunCount[] };
+export type RunOnRecord = Schemas["RunOnRecord"];
+export type RunValue = Schemas["RunValue"];
+export type RunRecord = Schemas["RunRecord"];
+export type RunChanges = Schemas["RunChanges"];
+/** Of a run only what it changed on one record, or in one field of it. */
+export type PartOfRun = { record: string; field?: string };
+
+/** Texts that keep a part of a name when somebody is erased, and how many there are. */
+export type Mentions = Schemas["Mentions"];
 
 /** What the server says about one field of a kind: its name, its type and what it can hold. */
 export type Field = Schemas["FieldDescription"];
 export type FieldType = Schemas["FieldType"];
+/** What a link says about both ends, such as a job title at a company. */
+export type FieldPart = Schemas["FieldPart"];
 export type Option = Schemas["FieldOption"];
+export type Person = Schemas["Person"];
 /** Somebody whom a record names, also after they left. */
 export type RecordPerson = Schemas["RecordPerson"];
 
 /** Which record something is about. */
 export type Named = { kind: string; id: string };
+/** Another record that a save added or changed because of what it saved, and what changed there. */
+export type Follows = Named & { fields: string[] };
+/** What records are worth together, in the currency of the workspace. */
+export type Sums = Schemas["RecordSums"];
 /** What an undo did until now, over all requests with its ID. */
 export type Undone = Schemas["UndoneRecords"];
 /** A value that an undo left as it was, with what it wanted there and why. */
 export type Stayed = Schemas["StayedField"];
 export type TakenValue = Schemas["TakenValue"];
+
+/** Beside which card of its column another one is put. */
+export type CardPlace = Schemas["CardPlace"];
+/** One card for another column, for another place in it, or for both. */
+export type Putting = Named & { edit: EditField[]; place?: CardPlace };
+/** Whom somebody else moved first, or what else was in the way. */
+export type PutProblem = Schemas["RecordProblem"];
 
 /** What a cell shows of a record, and what an edit there changes. */
 export type Column = {
@@ -47,6 +81,14 @@ export type Column = {
   asks: string;
   /** The cell with the link that it is about. Without a link it has nothing to say. */
   through?: string;
+  /** The kind of record that the link leads to. */
+  needs?: string;
+  /** What the link says there. */
+  part?: FieldPart;
+  /** The cell with all of the values, where people choose them together. */
+  all?: string;
+  /** It is that cell. Its text has a line for each value. */
+  isAll?: boolean;
   /** It is about one of several values, and has nothing to show once there is another one. */
   isOne?: boolean;
   /** The fields that the cell shows. An edit conflicts only over these. */
@@ -56,11 +98,65 @@ export type Column = {
   /** What to send so that a record they saw says this. Nothing if it does already. */
   edit: (saw: RecordData, want: string) => EditField[];
 };
+/** What a cell says beside its value. */
+export type Aside = {
+  /** In the place of the value. */
+  says?: string;
+  /** The rest of it, for whoever points at the cell. */
+  hint?: string;
+  /** It is worth a look: `late` once a day has passed, and `long` once something takes too long. */
+  is?: "late" | "long";
+};
+/** What only the page knows of a record. */
+export type AboutRecord = {
+  /** Which day it is in the workspace. */
+  today: string;
+  /** How many days ago this moment was there. */
+  daysSince: (moment: string) => number;
+  /** The option that the record has in this field. */
+  option: (field: string) => Option | undefined;
+  /** What it is worth in the currency of the workspace, and which one that is. */
+  worth: string | undefined;
+  currency: string | undefined;
+};
+/** The option in this field has to mean one of these. An open stage means nothing. */
+export type Only = {
+  field: string;
+  means: (string | null)[];
+  /** What somebody hears who tries it all the same. */
+  why: string;
+};
+/**
+ * How a sentence says what a change did to a field, where "set the closed to" would be none. The
+ * sentences of its own have `{it}`, `{from}` and `{to}` in them, and begin with what was done.
+ */
+export type Words = {
+  /** What it is called there, such as "closing day". */
+  what?: string;
+  set?: string;
+  changed?: string;
+  cleared?: string;
+  /**
+   * Fields that only say more of it when they change with it, by what stands before their value.
+   * One with nothing there is not said: it follows from the rest.
+   */
+  along?: Record<string, string>;
+};
 /** What the engine has to know of a kind of record. Each block describes its own. */
 export type Kind = {
   name: string;
   /** Cells that show something else than one field, such as a name in two parts. */
   columns?: Record<string, Column>;
+  /** What else a cell says, such as that a day has passed, by what the record says elsewhere. */
+  aside?: (column: string, record: RecordData, about: AboutRecord) => Aside | undefined;
+  /** Cells that nobody changes unless the record is so, such as why a deal was lost. */
+  only?: Record<string, Only>;
+  /** Cells that nobody can empty, although a record can be without them until then. */
+  needed?: string[];
+  /** Days that have to lie ahead. Today is over too soon. */
+  ahead?: string[];
+  /** Fields of which one has to say something, and what it says to whoever empties the last one. */
+  together?: { fields: string[]; says: string };
   /** What a field is called where it stands alone, if its description says it at length. */
   labels?: Record<string, string>;
   /**
@@ -72,8 +168,27 @@ export type Kind = {
   beside?: string;
   /** The fields with links to other records, such as the companies of a contact. */
   links?: string[];
+  /**
+   * The choice by which its records stand in the columns of a board, and what else a record says
+   * once it is in another one. The server decides, and the page shows it until it has answered.
+   */
+  board?: {
+    column: string;
+    brings: (
+      record: RecordData,
+      to: { was: Option | undefined; is: Option | undefined; today: string },
+    ) => Record<string, unknown>;
+  };
   /** The kinds of records whose changes are in the history of this one too. */
   joins?: string[];
+  /** The column under which a table says what all of them come to together. */
+  sum?: string;
+  /** What the server works out for an answer about the record itself, and leaves out elsewhere. */
+  workedOut?: string[];
+  /** The kinds from which something is worked out that this one says, such as a sum. */
+  follows?: string[];
+  /** By the field. */
+  words?: Record<string, Words>;
 };
 
 /** Why an edit was not saved. The first ones come from the save, see `RecordProblemReason`. */
@@ -88,29 +203,81 @@ export type Problem =
 
 /** Without a point if nothing changed. */
 type Saved =
-  | ({ version: number } & Partial<RecordPoint>)
+  | ({
+      version: number;
+      /** Whom it added or found by a new name. */ known?: Known;
+      follows?: Follows[];
+    } & Partial<RecordPoint>)
   | { problem: Problem; has?: RecordName | undefined };
+/** `stood` says beside which card each stood before, and `sums` what they are worth together. */
+type Put =
+  | ({
+      records: { id: string; version: number; stood?: CardPlace }[];
+      follows?: Follows[];
+      sums?: Sums;
+    } & Partial<RecordPoint>)
+  | { problem: Problem; problems: PutProblem[] };
 type Moved = ({ taken: TakenValue[] } & Partial<RecordPoint>) | { problem: Problem };
 type Erased = RecordPoint | { problem: Problem };
 /** A new record, with an ID of its own from the start. */
 export type Adding = { kind: string; id: string; add: Record<string, unknown> };
 /** Who is like a draft, and whom a save would link it to. */
-export type SimilarTo = Schemas["SimilarRecords"];
+export type SimilarTo = Pick<Schemas["SimilarRecords"], "similar" | "links_to">;
+/** Nothing more is known of somebody new than what people call them, whatever their fields are. */
+type OnlyName = string;
 export type SimilarRecord = Schemas["SimilarRecord"];
 /** What became of new records. Without an answer nobody knows. */
 export type Added =
-  | { also: { kind: string; id: string }[]; revision: number; mark: string }
+  | {
+      also: { kind: string; id: string }[];
+      follows?: Follows[];
+      revision: number;
+      mark: string;
+    }
   | { problem: Problem; problems: Schemas["RecordProblem"][] };
 /** `linked` are the records that those link to, and `people` whoever they name. */
 export type Records = RecordPoint & {
   records: RecordData[];
   linked: RecordData[];
   people: RecordPerson[];
+  /** What those that are worth money are worth in the currency of the workspace, by their ID. */
+  worth?: Record<string, string>;
+  /** What agents changed on them, by their ID. */
+  runs?: Record<string, RunOnRecord[]>;
 };
+/** What an option says or is to say. Null empties a number. */
+export type OptionSays = {
+  name?: string;
+  colour?: string;
+  numbers?: Record<string, number | null>;
+  place?: CardPlace;
+};
+/** One change of a list of options. A new one has an ID of its own from the start. */
+export type OptionChange = { list: string; id: string } & (
+  | { add: OptionSays & { name: string } }
+  /** `saw` is what they saw of what they change. */
+  | { edit: OptionSays; saw: OptionSays }
+  /** `to` is the one that its records get. */
+  | { remove: { to?: string } }
+);
+/** Why a list stays as it is, with what the server says about it. */
+export type OptionRefused = { problem: Problem } & Partial<
+  Pick<Extract<Schemas["Failure"], { error: "option_used" }>, "records" | "trashed" | "to"> &
+    Pick<Extract<Schemas["Failure"], { error: "option_limit" }>, "most"> &
+    Pick<Extract<Schemas["Failure"], { error: "option_changed" }>, "by" | "agent">
+>;
 /** What the engine asks the server for. Nothing comes back when it did not answer. */
 export type Requests = {
   list: (query: Query, cursor?: string) => Promise<Schemas["RecordList"] | undefined>;
   ids: (query: Query, cursor?: string) => Promise<Schemas["RecordIds"] | undefined>;
+  /** The same records in columns by their stage: the first cards of each, with its sums. */
+  board: (query: Query) => Promise<Schemas["Pipeline"] | undefined>;
+  /** How one column of it goes on. */
+  column: (
+    query: Query,
+    stage: string,
+    cursor: string,
+  ) => Promise<Schemas["PipelineIds"] | undefined>;
   /** In which of the cells that a table shows the search stands. */
   hits: (query: Query, cursor?: string) => Promise<Schemas["RecordHits"] | undefined>;
   /** Up to 100 at a time. */
@@ -121,23 +288,50 @@ export type Requests = {
     id: string,
     edit: EditField[],
   ) => Promise<Saved | undefined>;
+  /** Change up to 500 records as one change, all or none. */
+  change: (
+    operation: string,
+    records: (Named & { edit: EditField[] })[],
+  ) => Promise<Partial<RecordPoint> | { problem: Problem } | undefined>;
+  /**
+   * Move up to 500 cards of a board as one change, all or none. Each problem names its card. `worth`
+   * asks what they are worth together after it.
+   */
+  put: (operation: string, cards: Putting[], worth?: boolean) => Promise<Put | undefined>;
   /**
    * Put up to 500 records in the trash as one change, or bring them back, all or none. `taken` are
    * the addresses that they lost there.
    */
   move: (operation: string, records: Named[], to: "trash" | "back") => Promise<Moved | undefined>;
+  /** Change the options of a list. `records` counts those that got another one. */
+  option: (
+    operation: string,
+    change: OptionChange,
+  ) => Promise<({ records: number } & Partial<RecordPoint>) | OptionRefused | undefined>;
   /** Erase a record from the trash for good. */
   erase: (operation: string, id: string) => Promise<Erased | undefined>;
   /** Take back a change or a run. The same operation goes on with it, until nothing is left. */
-  undo: (operation: string, id: string) => Promise<Undone | { problem: Problem } | undefined>;
+  undo: (
+    operation: string,
+    id: string,
+    part?: PartOfRun,
+  ) => Promise<Undone | { problem: Problem } | undefined>;
+  /** What is left of a run, a page at a time. */
+  run: (run: string, cursor?: string) => Promise<RunChanges | undefined>;
+  /** Be done with a run of this person. */
+  keepRun: (run: string) => Promise<"kept" | "refused" | undefined>;
   /** The newest first, a page at a time. */
   history: (about: About, cursor?: string) => Promise<History | undefined>;
   /** What the records of a kind can say. */
   fields: (kind: string) => Promise<Field[] | undefined>;
+  /** The texts that a person looks at before a record is erased. */
+  mentions: (id: string) => Promise<Mentions | undefined>;
+  /** How many of each kind go on without this one, which is in the trash. */
+  stays: (id: string) => Promise<Record<string, number> | undefined>;
   /** New records, all or none. The same operation gets the same answer again. */
   add: (operation: string, records: Adding[]) => Promise<Added | undefined>;
   /** Who is there already that is like a new record with these fields. */
-  similar: (kind: string, add: Adding["add"]) => Promise<SimilarTo | undefined>;
+  similar: (kind: string, add: Adding["add"] | OnlyName) => Promise<SimilarTo | undefined>;
 };
 
 /**
@@ -152,6 +346,8 @@ export type Query = {
   sort?: Schemas["Sort"][];
   /** All of them have to hold. `operators` of a field says which ones it has. */
   where?: Schemas["FilterCondition"][];
+  /** Of these one is enough, beside all of `where`. */
+  any?: Schemas["FilterCondition"][];
   search?: string;
   /**
    * The fields that a table shows. The search then also finds what people read there, such as the
@@ -160,4 +356,9 @@ export type Query = {
   shown?: string[];
   /** Those in the trash and no others, the last one first. */
   trash?: boolean;
+  /**
+   * In the order of a board: one stage after the other, without what has ended. Without `sort` the
+   * cards of a stage stay where people put them.
+   */
+  board?: boolean;
 };

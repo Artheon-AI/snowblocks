@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { companies } from "../../src/features/native-blocks/crm/companies";
 import { contacts } from "../../src/features/native-blocks/crm/contacts";
 import { createRecords } from "../../src/sync/records/records";
 import { page, settled, wait } from "./page";
@@ -23,6 +24,8 @@ test("a company that changes is read again while one of its contacts is in sight
       ...{
         ids: unused,
         hits: unused,
+        board: unused,
+        column: unused,
         save: unused,
         history: unused,
         list: unused,
@@ -30,7 +33,14 @@ test("a company that changes is read again while one of its contacts is in sight
         similar: unused,
         add: unused,
         ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
+        change: () => Promise.resolve(undefined),
         erase: () => Promise.resolve(undefined),
+        run: () => Promise.resolve(undefined),
+        option: () => Promise.resolve(undefined),
+        keepRun: () => Promise.resolve(undefined),
+        mentions: () => Promise.resolve(undefined),
+        stays: () => Promise.resolve(undefined),
+        put: () => Promise.resolve(undefined),
       },
       read: (ids) => {
         asked.push(ids);
@@ -60,6 +70,67 @@ test("a company that changes is read again while one of its contacts is in sight
   leave();
   await change("Berg Office");
   expect(asked.length).toBe(2);
+});
+
+test("what a company says about its deals is read again after one of them changed", async () => {
+  let revision = 1;
+  const company = { kind: "company", id: "berg", version: 1, name: "Berg", open_deals: "900" };
+  const unused = () => Promise.resolve(undefined);
+  const records = createRecords(
+    [companies, contacts],
+    {
+      ...{
+        ids: unused,
+        hits: unused,
+        board: unused,
+        column: unused,
+        save: unused,
+        history: unused,
+      },
+      ...{ list: unused, fields: unused, similar: unused, add: unused, move: unused, undo: unused },
+      ...{
+        change: unused,
+        erase: unused,
+        run: unused,
+        keepRun: unused,
+        option: unused,
+        mentions: unused,
+        stays: unused,
+        put: unused,
+      },
+      read: ([id]) => {
+        // A record to which another one leads comes without what is worked out for it.
+        const { open_deals: _, ...linked } = company;
+        const ada = {
+          kind: "contact",
+          id: "ada",
+          version: 1,
+          name: "Ada",
+          companies: [{ id: "berg" }],
+        };
+        const all =
+          id === "ada"
+            ? { records: [ada], linked: [linked], people: [] }
+            : { records: [{ ...company }], linked: [], people: [] };
+        return Promise.resolve({ revision, mark: "one", ...all });
+      },
+    },
+    { restored: () => {}, unsaved: () => {} },
+  );
+  records.show(["berg"]);
+  await settled();
+  revision++;
+  // The company did not change, so it keeps its version.
+  company.open_deals = "2400";
+  const changed = [{ kind: "deal", id: "pilot" }];
+  records.hear(records.point(), { revision, mark: "one", known: true, changed, many: [] });
+  await settled();
+  expect(records.get("berg")).toMatchObject({ version: 1, open_deals: "2400" });
+  // Somebody looks at a contact of it, whose answer has less of the company.
+  records.show(["ada"]);
+  await settled();
+  expect(records.get("ada")).toBeDefined();
+  expect(records.get("berg")).toMatchObject({ open_deals: "2400" });
 });
 
 /** Runs the list again while its answer is held, and lets a later read overtake it. */

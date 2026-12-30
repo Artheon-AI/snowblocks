@@ -25,12 +25,25 @@ function page(about: About, count: number) {
       list: unused,
       ids: unused,
       hits: unused,
+      board: unused,
+      column: unused,
       save: unused,
       fields: unused,
       similar: unused,
       add: unused,
     },
-    ...{ move: unused, undo: unused, erase: unused },
+    ...{
+      move: unused,
+      undo: unused,
+      change: unused,
+      erase: unused,
+      run: unused,
+      keepRun: unused,
+      option: unused,
+      mentions: unused,
+      stays: unused,
+      put: unused,
+    },
     read: (ids) => {
       const records = ids.map((id) => ({ kind: "contact", id, version: 1, name: `${id} read` }));
       const [{ revision, id: mark }] = entries as [Change];

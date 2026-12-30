@@ -2,17 +2,18 @@ import { expect, it } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { companies as companyKind } from "@/features/native-blocks/crm/companies";
-import { contacts } from "@/features/native-blocks/crm/contacts";
+import { kinds } from "@/features/native-blocks/crm/kinds";
 import { RecordPage } from "@/features/native-blocks/crm/record-page";
 import { FieldLine } from "@/features/records/field-line";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import { useSource } from "@/features/records/source";
 import { RecordTable } from "@/features/records/table/record-table";
 import { createRecords } from "@/sync/records/records";
+import { asSent, knownFrom, settled } from "@/sync/records/newcomers";
 import type { EditField, Field, Problem, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { InCrm, type Opened } from "./native-blocks/crm/in-crm";
+import { jobTitle } from "./records/job-title";
 
 const about = (field: string, name = field) => ({
   ...{ field, name, needed: false, made: false },
@@ -36,7 +37,14 @@ const fields: Field[] = [
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },
   { ...about("phones", "Phones"), type: "phone", most: 20 },
   { ...about("domains", "Domains"), type: "domain", most: 20 },
-  { ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
+  {
+    ...about("companies", "Companies"),
+    type: "link",
+    kind: "company",
+    most: 20,
+    adds: "new_company",
+    parts: [jobTitle],
+  },
   { ...about("main_company", "Main company"), type: "main", of: "companies" },
 ];
 const company = (id: string, name: string) => ({ kind: "company", id, version: 1, name });
@@ -73,7 +81,7 @@ async function open({
 }: Record<string, unknown> & {
   canEdit?: boolean;
   columns?: string[];
-  /** Show the whole page of the contact. */
+  /** Show the page of the contact, whose fields have a tab in this narrow window. */
   hasPage?: boolean;
 }) {
   let revision = 1;
@@ -84,6 +92,8 @@ async function open({
   const companies = [{ ...company("berg", "Berg"), status: "c" }, company("lind", "Lind Studio")];
   const sent: EditField[][] = [];
   let refuses: Problem | undefined;
+  /** Answers wait for this one. */
+  let held: Promise<void> | undefined;
   const point = () => ({
     revision,
     mark: "one",
@@ -106,32 +116,48 @@ async function open({
     ada.version++;
   }
   const records = createRecords(
-    [contacts, companyKind],
+    kinds,
     {
-      list: ({ kind, search = "" }) => {
+      list: async ({ kind, search = "" }) => {
+        await held;
         const fits = ({ name }: { name: string }) => name.toLowerCase().includes(search);
-        const all = kind === "company" ? companies.filter(fits) : [structuredClone(ada)];
-        return Promise.resolve({ ...point(), count: all.length, records: all, next: null });
+        const of = { company: companies.filter(fits), contact: [structuredClone(ada)] };
+        // Nobody has a deal.
+        const all = of[kind as keyof typeof of] ?? [];
+        return { ...point(), count: all.length, records: all, next: null };
       },
       hits: () => Promise.resolve(undefined),
+      board: () => Promise.resolve(undefined),
+      column: () => Promise.resolve(undefined),
       ids: () => Promise.resolve({ ...point(), ids: ["ada"], next: null }),
       read: () => Promise.resolve({ ...point(), records: [structuredClone(ada)] }),
       save: (_, __, ___, edits) => {
-        sent.push(edits);
+        sent.push(edits.map(asSent));
         if (refuses) return Promise.resolve({ problem: refuses });
-        save(edits);
-        return Promise.resolve({ version: ada.version, revision, mark: "one" });
+        const names = edits.flatMap(({ want }) => (want as { new?: string } | null)?.new ?? []);
+        companies.push(...names.map((name) => company("fresh", name)));
+        const replaced = [{ field: "companies", before: null, after: { id: "fresh" } }];
+        const known = knownFrom(edits, replaced);
+        save(settled(edits, known));
+        return Promise.resolve({ version: ada.version, known, revision, mark: "one" });
       },
       history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
-      fields: () => Promise.resolve(fields),
+      fields: (kind) => Promise.resolve(kind === "deal" ? [] : fields),
       similar: () => Promise.resolve({ similar: [], links_to: null }),
       add: () => Promise.resolve(undefined),
       ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
+      change: () => Promise.resolve(undefined),
       erase: () => Promise.resolve(undefined),
+      run: () => Promise.resolve(undefined),
+      option: () => Promise.resolve(undefined),
+      keepRun: () => Promise.resolve(undefined),
+      mentions: () => Promise.resolve(undefined),
+      stays: () => Promise.resolve(undefined),
+      put: () => Promise.resolve(undefined),
     },
     { restored: () => {}, unsaved: () => {} },
   );
-  await Promise.all(["contact", "company"].map(records.learn));
+  await Promise.all(["contact", "company", "deal"].map(records.learn));
   records.list({ kind: "contact" }).show();
   await expect.poll(() => records.get("ada")).toBeDefined();
   const opened: Opened[] = [];
@@ -139,8 +165,15 @@ async function open({
     <InCrm {...{ records, canEdit, opened }} members={people}>
       {hasPage && (
         <RecordPage
-          {...{ kind: "contact", id: "ada", part: undefined, under: "page", isCovered: false }}
-          {...{ setPart: () => {}, leave: () => {} }}
+          {...{
+            kind: "contact",
+            id: "ada",
+            part: "Details",
+            under: "page",
+            isCovered: false,
+            showRun: () => {},
+          }}
+          {...{ setPart: () => {}, leave: () => {}, toAll: () => {} }}
         />
       )}
       <dl className="w-80">
@@ -156,6 +189,12 @@ async function open({
   return {
     ...{ sent, records, opened },
     refuse: (problem?: Problem) => void (refuses = problem),
+    /** Lists are not answered until the answer is called. */
+    hold() {
+      let answer = () => {};
+      held = new Promise((go) => (answer = go));
+      return () => answer();
+    },
     /** Somebody else saves. */
     other(edits: EditField[]) {
       const asked = records.point()!;
@@ -208,7 +247,7 @@ it("changes a value of each type where it stands", async () => {
     ["linkedin", "linkedin.com/in/ada"],
   ]);
   await change("started").click();
-  await userEvent.fill(page.getByLabelText("started", { exact: true }), "2040-03-01");
+  await userEvent.fill(page.getByRole("textbox", { name: "started" }), "1 Mar 2040");
   await userEvent.keyboard("{Enter}");
   expect(last(p)).toEqual([["started", "2040-03-01"]]);
   await expect.poll(() => text(line("started"))).toContain("1 Mar 2040");
@@ -279,7 +318,10 @@ it("links another company and says what the contact does there", async () => {
   await expect.element(page.getByRole("option", { name: "Lind Studio" })).toBeVisible();
   expect(page.getByRole("option", { name: "Berg" }).query()).toBeNull();
   await userEvent.keyboard("lind");
-  await expect.element(page.getByRole("option")).toHaveAttribute("data-highlighted");
+  // Once the answer is there, a new one with this name is offered as well.
+  await expect
+    .element(page.getByRole("option", { name: "Lind Studio" }))
+    .toHaveAttribute("data-highlighted");
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => last(p)).toEqual([["companies", { id: "lind" }]]);
   await change("job title at Lind Studio").click();
@@ -299,6 +341,81 @@ it("never links a company that does not fit what somebody typed", async () => {
       ["companies", { id: "lind" }],
       ["main_company", "lind"],
     ]);
+});
+
+it("adds a company that nobody has, once the server said that nobody has it", async () => {
+  const p = await open({ companies: [], columns: ["main_company", "companies.job_title"] });
+  const offered = page.getByRole("option", { name: /^New company/ });
+  await change("company").click();
+  await expect.element(page.getByRole("option", { name: "Berg" })).toBeVisible();
+  expect(offered.query()).toBeNull();
+  const answer = p.hold();
+  await userEvent.keyboard("Fjelpost{Enter}");
+  await expect.element(page.getByText("Searching…")).toBeVisible();
+  // Longer than the pause before it is looked for.
+  await new Promise((go) => setTimeout(go, 400));
+  await userEvent.keyboard("{Enter}");
+  expect(offered.query()).toBeNull();
+  answer();
+  await expect.element(offered).toHaveTextContent("New company “Fjelpost”");
+  await expect.element(offered).toHaveAttribute("data-highlighted");
+  expect(p.sent).toEqual([]);
+  await userEvent.keyboard("{Enter}");
+  // What waits for it is about the one that was added.
+  p.records.set({ kind: "contact", id: "ada", column: "companies.job_title" }, "Buyer");
+  await expect.poll(said).toContain("Fjelpost");
+  await expect
+    .poll(() => p.sent.map((all) => all.map(({ want }) => want)))
+    .toEqual([[{ new: "Fjelpost" }, { new: "Fjelpost" }], [{ id: "fresh", job_title: "Buyer" }]]);
+  expect(p.sent[1]![0]!.saw).toEqual({ id: "fresh" });
+  await expect.poll(said).toMatch(/Fjelpost.*Buyer/);
+  expect(p.records.needing()).toEqual([]);
+});
+
+it("keeps the space of a name that somebody types before the search has the keyboard", async () => {
+  const p = await open({ companies: [], columns: ["main_company"] });
+  await change("company").click();
+  await expect.element(page.getByRole("option", { name: "Berg" })).toBeVisible();
+  // The button of the list, which has the keyboard until its search is there.
+  const button = document.querySelector("dd [aria-expanded=true]")!;
+  for (const key of "Quay North") {
+    button.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    await Promise.resolve();
+  }
+  const offered = page.getByRole("option", { name: "New company “Quay North”" });
+  await expect.element(offered).toBeVisible();
+  expect(p.sent).toEqual([]);
+});
+
+it("offers no second company with a name that is there", async () => {
+  const p = await open({
+    ...{ companies: [{ id: "berg" }], main_company: "berg", columns: ["main_company"] },
+  });
+  const offered = page.getByRole("option", { name: /^New company/ });
+  await change("company").click();
+  await userEvent.keyboard("lind studio");
+  await expect.element(page.getByRole("option", { name: "Lind Studio" })).toBeVisible();
+  expect(offered.query()).toBeNull();
+  // Behind those that come close.
+  await userEvent.keyboard("{Backspace}{Backspace}");
+  await expect.element(offered).toBeVisible();
+  const names = page.getByRole("option").elements();
+  expect(names.map((one) => one.textContent)).toEqual([
+    expect.stringContaining("Lind Studio"),
+    "New company “lind stud”",
+  ]);
+  await userEvent.keyboard("{Escape}{Escape}");
+  // One that is linked already is not in the list, and still it is there.
+  await page.getByRole("button", { name: "More about company" }).click();
+  await page.getByRole("button", { name: "Add another company" }).click();
+  await userEvent.keyboard("berg");
+  await expect.element(page.getByText("No matches")).toBeVisible();
+  expect(offered.query()).toBeNull();
+  await userEvent.keyboard("holm");
+  await expect.element(offered).toHaveAttribute("data-highlighted");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => last(p)).toEqual([["companies", { new: "bergholm" }]]);
+  await expect.element(page.getByText("bergholm is added")).toBeVisible();
 });
 
 it("does not show a company in the trash, and keeps the link to it", async () => {

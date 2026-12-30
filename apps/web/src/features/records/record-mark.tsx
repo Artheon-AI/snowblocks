@@ -1,8 +1,54 @@
+import type { LucideIcon } from "lucide-react";
+import { createContext, use, type ComponentType } from "react";
+
 import { cn } from "@/lib/utils";
+
+/** How the records of a kind look. The block that has them says it. */
+export type KindLook = {
+  /** What several of them are called. One of them is called like the kind. */
+  many: string;
+  /** Stands for the kind, also beside a field that leads to one. */
+  icon: LucideIcon;
+  /** The same beside a field that can lead to several. */
+  several?: LucideIcon;
+  /** The shape of the mark of one. */
+  shape: string;
+  /** Its icon stands in the mark, and not the first letter of a name. */
+  isSign?: boolean;
+  /** Why a value of one had to stay while something else in the block still depends on it. */
+  holds?: string;
+  /** One is somebody, whom the texts of others can name. */
+  isPerson?: boolean;
+  /** Ends the sentence that one is in the trash with what stays without it. */
+  Stays?: ComponentType<{ id: string }>;
+};
+/** By the kind. */
+export const KindLooks = createContext<Record<string, KindLook>>({});
+export const useLook = (kind: string | undefined) => use(KindLooks)[kind ?? ""];
+/** Says how many of a kind these are, such as "2 deals". */
+export function useCounts() {
+  const looks = use(KindLooks);
+  return (kind: string, count: number) =>
+    `${count.toLocaleString("en")} ${count === 1 ? kind : (looks[kind]?.many.toLowerCase() ?? "records")}`;
+}
+export function useCount(kind: string) {
+  const counted = useCounts();
+  return (count: number) => counted(kind, count);
+}
+
+/** Stands for somebody whom only the next save adds, where that is said beside it. */
+export function NewMark({ kind }: { kind: string }) {
+  const { icon: Icon } = useLook(kind) ?? {};
+  return (
+    <span aria-hidden className="grid size-5 shrink-0 place-items-center text-icon">
+      {Icon && <Icon className="size-3.5" />}
+    </span>
+  );
+}
 
 const letters = new Intl.Segmenter();
 
-/** Stands for a person or a company where their name is beside it. A person's is round. */
+/** Stands for a record where its name is beside it. */
 export function RecordMark({
   kind,
   name,
@@ -13,17 +59,19 @@ export function RecordMark({
   name: string | undefined;
   className?: string;
 }) {
+  const { icon: Icon, shape, isSign } = useLook(kind) ?? {};
   const [first] = letters.segment(name ?? "");
   return (
     <span
       aria-hidden
       className={cn(
-        "grid size-5 shrink-0 place-items-center bg-(--wash-press) text-[10px] leading-none font-medium text-foreground uppercase",
-        kind === "company" ? "rounded-[22%] font-semibold" : "rounded-full",
+        "grid size-5 shrink-0 place-items-center text-[10px] leading-none font-medium uppercase",
+        isSign ? "border border-hair-2 bg-card text-icon" : "bg-(--wash-press) text-foreground",
+        shape,
         className,
       )}
     >
-      {first?.segment}
+      {isSign && Icon ? <Icon className="size-[58%]" /> : first?.segment}
     </span>
   );
 }

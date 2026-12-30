@@ -1,5 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { Bot, Copy, MoreHorizontal, Trash2 } from "lucide-react";
+import type { FC } from "react";
 
 import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
 import { buttonVariants } from "@/components/ui/button";
@@ -9,11 +10,16 @@ import { Place } from "@/features/records/place";
 import { RecordLink } from "@/features/records/record-link";
 import { RecordMark } from "@/features/records/record-mark";
 import { useShown, useSource } from "@/features/records/source";
+import { todayIn } from "@/lib/days";
 import { useInstanceOrigin } from "@/lib/desktop";
 import { recordPlace, type RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { cellOf } from "@/sync/records/columns";
-import { useCell, useOf } from "@/sync/records/use-records";
+import { useCell, useOf, useSeen } from "@/sync/records/use-records";
+import { RestItem } from "./board/move-menu";
+import { isPaused, type Standing } from "./deals/days";
+import { useEnding, useRest } from "./deals/use-ending";
+import { recordKinds } from "./kinds";
 
 type About = {
   kind: RecordKind;
@@ -33,6 +39,7 @@ export function Head({
   wide: boolean;
 }) {
   const { kind, id } = about;
+  const { Under, Text } = heads[kind];
   const { records, canEdit } = useSource();
   const name = useOf(records, id, () => records.called(id));
   const buttons = (
@@ -41,14 +48,14 @@ export function Head({
     </div>
   );
   return (
-    <div className="flex min-w-0 flex-col gap-(--space-3)">
-      <div className="flex items-start gap-3">
+    <div className={cn("flex min-w-0 flex-col", wide ? "gap-(--space-3)" : "gap-(--space-4)")}>
+      <div className={cn("flex items-start", wide ? "gap-3" : "gap-(--space-3-5)")}>
         <RecordMark
           {...{ kind, name }}
-          className={cn("size-(--mark-lg) text-base", kind === "company" && "rounded-xl")}
+          className={cn("size-(--mark-lg) text-base", recordKinds[kind].large)}
         />
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 self-center">
-          <h2 className={cn("type-title", wide ? "text-xl" : "text-lg")}>
+          <h2 className="type-title text-xl">
             <Place
               at={{ kind, id, column: "name" }}
               label="name"
@@ -56,12 +63,12 @@ export function Head({
               empty={name ?? "No name"}
             />
           </h2>
-          {kind === "contact" ? <WhatTheyDo id={id} /> : <Domain id={id} />}
+          <Under id={id} />
         </div>
         {/* In a narrow place the buttons that write to somebody need a line below the name. */}
         {buttons}
       </div>
-      {kind === "company" && <Description id={id} canEdit={canEdit} />}
+      {Text && <Text {...{ id, canEdit }} />}
     </div>
   );
 }
@@ -90,7 +97,7 @@ function WhatTheyDo({ id }: { id: string }) {
   const { records } = useSource();
   const at = { kind: "contact", id, column: "companies" };
   const company = useShown(records.column(at)!.is, useCell(records, at).text);
-  const title = useCell(records, { ...at, column: cellOf.title("companies") }).text;
+  const title = useCell(records, { ...at, column: cellOf.part("companies.job_title") }).text;
   if (!company) return null;
   return (
     <p className="text-pretty wrap-anywhere text-text-2">
@@ -104,9 +111,53 @@ function Domain({ id }: { id: string }) {
   const { text } = useCell(records, { kind: "company", id, column: "domains" });
   return <p className="truncate text-text-2">{text || "Company"}</p>;
 }
+/** The company. Without one the name says all that there is. */
+function WithWhom({ id }: { id: string }) {
+  const { records } = useSource();
+  const at = { kind: "deal", id, column: "company" };
+  const company = useShown(records.column(at)!.is, useCell(records, at).text);
+  if (!company) return null;
+  return (
+    <p className="truncate text-text-2">
+      <RecordLink kind="company" id={company} className="text-foreground" />
+    </p>
+  );
+}
+
+/** Only an open deal can rest. */
+function RestOfDeal({ id }: { id: string }) {
+  const { records, zone } = useSource();
+  const ending = useEnding();
+  const rest = useRest();
+  const seen = useSeen(records, id) as Standing | undefined;
+  if (!ending || records.barred({ kind: "deal", id, column: "paused_until" })) return null;
+  return (
+    <RestItem
+      isPaused={isPaused(seen, todayIn(zone))}
+      pause={() => ending.pause(id)}
+      resume={() => void rest(id, "")}
+    />
+  );
+}
+
+/** What stands under the name of a record, and below all of the head. */
+const heads: Record<
+  RecordKind,
+  {
+    Under: FC<{ id: string }>;
+    Text?: FC<{ id: string; canEdit: boolean }>;
+    /** What its menu changes. */
+    Changes?: FC<{ id: string }>;
+  }
+> = {
+  company: { Under: Domain, Text: Description },
+  contact: { Under: WhatTheyDo },
+  deal: { Under: WithWhom, Changes: RestOfDeal },
+};
 
 function More({ kind, id, under, leave }: About) {
   const { records, canEdit } = useSource();
+  const { Changes } = heads[kind];
   const copied = useCopied();
   const page = `${useInstanceOrigin()}${window.location.pathname}?page=${recordPlace(kind, id)}`;
   return (
@@ -136,6 +187,7 @@ function More({ kind, id, under, leave }: About) {
             >
               <Bot aria-hidden /> Copy for your agent
             </MenuItem>
+            {canEdit && Changes && <Changes id={id} />}
             {canEdit && (
               <>
                 <MenuRule />

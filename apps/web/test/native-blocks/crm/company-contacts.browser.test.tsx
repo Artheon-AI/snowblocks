@@ -10,6 +10,7 @@ import { createRecords } from "@/sync/records/records";
 import type { Field, Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { InCrm, type Opened } from "./in-crm";
+import { jobTitle } from "../../records/job-title";
 
 const about = (field: string, name: string) => ({
   ...{ field, name, needed: false, made: false },
@@ -19,7 +20,13 @@ const line = { type: "text", longest: 200, lines: false } as const;
 const fields: Record<string, Field[]> = {
   contact: [
     { ...about("first_name", "First name"), ...line },
-    { ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
+    {
+      ...about("companies", "Companies"),
+      type: "link",
+      kind: "company",
+      most: 20,
+      parts: [jobTitle],
+    },
     { ...about("main_company", "Main company"), type: "main", of: "companies" },
     { ...about("emails", "Email addresses"), type: "email", most: 20 },
     { ...about("main_email", "Main email address"), type: "main", of: "emails" },
@@ -68,6 +75,8 @@ async function open(
         return Promise.resolve(now.answers ? answer : undefined);
       },
       hits: () => Promise.resolve(undefined),
+      board: () => Promise.resolve(undefined),
+      column: () => Promise.resolve(undefined),
       ids: (_, from) =>
         Promise.resolve({
           ...point,
@@ -84,7 +93,14 @@ async function open(
       similar: () => Promise.resolve(undefined),
       add: () => Promise.resolve(undefined),
       ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
+      change: () => Promise.resolve(undefined),
       erase: () => Promise.resolve(undefined),
+      run: () => Promise.resolve(undefined),
+      option: () => Promise.resolve(undefined),
+      keepRun: () => Promise.resolve(undefined),
+      mentions: () => Promise.resolve(undefined),
+      stays: () => Promise.resolve(undefined),
+      put: () => Promise.resolve(undefined),
     },
     { restored: () => {}, unsaved: () => {} },
   );
@@ -96,7 +112,13 @@ async function open(
       <div className="flex h-150 w-full flex-col">
         <RecordPage
           {...{ kind: "company", id: "berg", part, setPart }}
-          {...{ under: "page", isCovered: false, leave: () => {} }}
+          {...{
+            under: "page",
+            isCovered: false,
+            showRun: () => {},
+            leave: () => {},
+            toAll: () => {},
+          }}
         />
       </div>
     );
@@ -114,8 +136,8 @@ const lines = () => [...document.querySelectorAll("li")].map((one) => one.innerT
 it("shows everybody who works at a company with their job title there", async () => {
   await page.viewport(1200, 700);
   const p = await open(few);
-  // What happened comes first.
-  await expect.element(tab("Activity")).toHaveAttribute("aria-selected", "true");
+  // How things stand comes first.
+  await expect.element(tab("Overview")).toHaveAttribute("aria-selected", "true");
   await expect.element(tab("Contacts")).toHaveTextContent("Contacts4");
   await tab("Contacts").click();
   await expect.poll(lines).toEqual([
@@ -180,10 +202,10 @@ it("says when it could not load them, and tries again", async () => {
   await expect.poll(() => lines().length).toBe(4);
 });
 
-it("begins with the details on a phone, and has three tabs", async () => {
+it("begins with the overview on a phone", async () => {
   await page.viewport(375, 700);
   await open(few);
-  await expect.element(tab("Details")).toHaveAttribute("aria-selected", "true");
+  await expect.element(tab("Overview")).toHaveAttribute("aria-selected", "true");
   await tab("Contacts").click();
   await expect.poll(() => lines().length).toBe(4);
   await page.viewport(1200, 700);

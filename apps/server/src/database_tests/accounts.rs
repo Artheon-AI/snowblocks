@@ -215,6 +215,25 @@ pub(super) async fn until_waiting(held: &mut PgConnection, count: i64) {
     }
 }
 
+/// Nobody writes to these tables before this ends, and everyone can read them. It never waits in
+/// line, because a test that counts who waits for it would count this one too.
+async fn nobody_writes(db: &Database) -> Write {
+    let started = Instant::now();
+    loop {
+        let mut held = Write::begin(db).await.unwrap();
+        let lock = sqlx::query!("LOCK TABLE sessions, terminal_requests IN SHARE MODE NOWAIT");
+        if lock.execute(held.db()).await.is_ok() {
+            return held;
+        }
+        drop(held);
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the tables are never free"
+        );
+        sleep(Duration::from_millis(2)).await;
+    }
+}
+
 /// Both are past every check when the account becomes free, and `first` gets it first.
 fn in_order<A, B>(
     db: &Database,
@@ -342,12 +361,7 @@ async fn whoever_collects_nothing_writes_nothing() {
     let db = connect().await;
     let soon = Duration::from_secs(1);
     let made_up = draw();
-    let mut held = Write::begin(&db).await.unwrap();
-    // Nobody writes to the table before this ends, and everyone can read it.
-    sqlx::query!("LOCK TABLE sessions IN SHARE MODE")
-        .execute(held.db())
-        .await
-        .unwrap();
+    let held = nobody_writes(&db).await;
     let answer = timeout(soon, collect(&db, &made_up)).await;
     drop(held);
     // All tests share the count of guesses.
@@ -361,11 +375,7 @@ async fn whoever_collects_nothing_writes_nothing() {
         field(collect_terminal(&db, request).await.ok().unwrap(), "status")
     };
     assert_eq!(collect().await, "waiting");
-    let mut held = Write::begin(&db).await.unwrap();
-    sqlx::query!("LOCK TABLE terminal_requests IN SHARE MODE")
-        .execute(held.db())
-        .await
-        .unwrap();
+    let held = nobody_writes(&db).await;
     let answer = timeout(soon, collect()).await;
     drop(held);
     assert_eq!(answer.as_deref(), Ok("waiting"));

@@ -12,26 +12,23 @@ import { daysLeft, isAlmostErased } from "@/lib/dates";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { Query } from "@/sync/records/types";
-import { useList, useOf, useShown } from "@/sync/records/use-records";
-import { recordKinds } from "./kinds";
+import { useLists, useOf, useShown } from "@/sync/records/use-records";
+import { kindNames, recordKinds } from "./kinds";
 
 /** So many stand in the window at once. Whoever looks for another one types its name. */
 const MOST = 200;
 /** From so many on there is something to find. */
 const MANY = 8;
 
-const inTrash = (kind: RecordKind, search = ""): Query => ({
-  kind,
-  trash: true,
-  ...(search && { search }),
-});
+/** The deleted ones of every kind. */
+const inTrash = (search = "") =>
+  kindNames.map((kind): Query => ({ kind, trash: true, ...(search && { search }) }));
+const sum = (lists: { count?: number }[]) => lists.reduce((all, { count = 0 }) => all + count, 0);
 /** How many records of all kinds are in the trash. Nothing until that is known. */
 export function useTrashCount() {
   const { records } = useSource();
-  const contacts = useList(records, inTrash("contact"));
-  const companies = useList(records, inTrash("company"));
-  if (contacts.count === undefined || companies.count === undefined) return undefined;
-  return contacts.count + companies.count;
+  const lists = useLists(records, inTrash());
+  return lists.some(({ count }) => count === undefined) ? undefined : sum(lists);
 }
 
 /** Everything that somebody deleted, for as long as it can be brought back. */
@@ -43,22 +40,16 @@ export function TrashWindow({
   const [text, setText] = useState("");
   const search = usePaused(text.trim());
   const all = useTrashCount();
-  const contacts = useList(records, inTrash("contact", search));
-  const companies = useList(records, inTrash("company", search));
-  const lists = [contacts, companies];
+  const lists = useLists(records, inTrash(search));
   const window = useRef<HTMLDivElement>(null);
-  const ids = useMemo(
-    () => [...contacts.ids.slice(0, MOST), ...companies.ids.slice(0, MOST)],
-    [contacts.ids, companies.ids],
-  );
+  const ids = useMemo(() => lists.flatMap(({ ids }) => ids.slice(0, MOST)), [lists]);
   useShown(records, ids);
   useEffect(() => {
-    void contacts.list.reach(MOST);
-    void companies.list.reach(MOST);
-  }, [contacts.list, companies.list, ids]);
+    lists.forEach(({ list }) => void list.reach(MOST));
+  }, [lists]);
   const items = useNewest(ids);
   const isKnown = lists.every(({ count }) => count !== undefined);
-  const count = (contacts.count ?? 0) + (companies.count ?? 0);
+  const count = sum(lists);
   // The row with the button that had the keyboard is gone.
   useEffect(() => {
     if (document.activeElement === document.body) window.current?.focus({ preventScroll: true });
@@ -107,7 +98,7 @@ export function TrashWindow({
             className="flex max-h-[60dvh] flex-col divide-y divide-hair overflow-y-auto"
           >
             {items.map(({ kind, id, trashedAt }) => (
-              <Line key={id} {...{ kind, id, trashedAt }} />
+              <Line key={id} {...{ kind, id, trashedAt }} leave={close} />
             ))}
             {count > items.length && (
               <li className="py-3 text-text-2">
@@ -153,12 +144,12 @@ function useNewest(ids: string[]) {
   return items;
 }
 
-function Line({ kind, id, trashedAt }: Item) {
+function Line({ kind, id, trashedAt, leave }: Item & { leave: () => void }) {
   const { records, canEdit, canErase } = useSource();
   const name = useOf(records, id, () => records.called(id));
   const [isAsking, ask] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const { one, stays } = recordKinds[kind];
+  const { one, goes, stays } = recordKinds[kind];
   return (
     <li className="flex min-h-(--item-h) items-center gap-2.5 py-1.5 max-sm:flex-wrap">
       <RecordMark {...{ kind, name }} className="size-7 text-xs" />
@@ -185,7 +176,7 @@ function Line({ kind, id, trashedAt }: Item) {
               Erase now
             </Button>
             <EraseQuestion
-              {...{ kind, id, stays }}
+              {...{ kind, id, goes, stays, leave }}
               isOpen={isAsking}
               close={() => ask(false)}
               opener={button}

@@ -102,6 +102,12 @@ export async function browserFind(database: Postgres, browser: Browser) {
     return { ...on(visitor.page), on };
   }
 
+  /** What stands there for a text that nothing here has, once all records were asked. */
+  const unknown = (text: string) => [
+    `Search contacts for “${text}”\nCommand`,
+    ...["company", "contact", "deal"].map((kind) => `New ${kind} “${text}”\nCommand`),
+  ];
+
   type Cases = Record<string, () => Promise<Visitor>>;
   /** These leave the blocks and each other's access alone. */
   const reading: Cases = {
@@ -271,15 +277,15 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await inTheMiddle(alex.page);
       const many = await alex.options.count();
       const place = await alex.window.boundingBox();
-      for (const [text, only] of [
-        ["wik", "Wiki"],
-        ["nothing like this", "Search contacts for"],
+      for (const [text, first, count] of [
+        ["wik", "Wiki", 1],
+        ["nothing like this", "Search contacts for", 4],
       ] as const) {
         await alex.input.fill(text);
-        await alex.page.waitForFunction((name) => {
-          const [first, ...others] = document.querySelectorAll('[role="option"]');
-          return !others.length && first?.textContent.includes(name);
-        }, only);
+        await alex.selected.filter({ hasText: first }).waitFor();
+        // The last of them comes with the answer about the records.
+        await alex.options.nth(count - 1).waitFor();
+        assert.equal(await alex.options.count(), count);
         assert(many > 1);
         assert.deepEqual(await alex.window.boundingBox(), place, "The search window moved");
       }
@@ -293,11 +299,17 @@ export async function browserFind(database: Postgres, browser: Browser) {
       for (const text of ["orchard", "south-sales", southSales.block_id]) {
         await alex.searchFor(text);
         await alex.says("No matches");
-        assert.deepEqual(await alex.options.allInnerTexts(), [
-          `Search contacts for “${text}”\nCommand`,
-        ]);
+        await alex.option(`New deal “${text}”`).waitFor();
+        assert.deepEqual(await alex.options.allInnerTexts(), unknown(text));
         await alex.input.press("Escape");
       }
+      // A name that nobody has begins a new one, and the keyboard goes along into its window.
+      await alex.searchFor("Fjellpost");
+      await alex.option("New contact “Fjellpost”").click();
+      const name = alex.page.getByRole("dialog", { name: "New contact" }).locator("[name=who]");
+      await alex.focused(name);
+      assert.equal(await name.inputValue(), "Fjellpost");
+      await alex.page.keyboard.press("Escape");
       await alex.searchFor("sales");
       assert.equal(await alex.options.count(), 1);
       await alex.preview.getByText(blocks.Sales!.destination, { exact: true }).waitFor();
@@ -388,42 +400,42 @@ export async function browserFind(database: Postgres, browser: Browser) {
   };
   const changing: Cases = {
     "renamed, then removed": async () => {
-      const block = await save(north, "Pipeline");
+      const block = await save(north, "Outreach");
       const alex = await start("alex", desktop, linkTo(block.block_id));
-      await alex.heading("Pipeline");
+      await alex.heading("Outreach");
       await alex.button("New tab").press("Enter");
       await alex.heading("Welcome back, alex");
-      assert.deepEqual(await alex.recent(), ["Pipeline"]);
-      await alex.searchFor("pipeline");
-      await alex.option("Pipeline").waitFor();
-      const { block: renamed } = await added(await edit(north, block, { name: "Deals" }));
+      assert.deepEqual(await alex.recent(), ["Outreach"]);
+      await alex.searchFor("outreach");
+      await alex.option("Outreach").waitFor();
+      const { block: renamed } = await added(await edit(north, block, { name: "Forecast" }));
       await alex.says("No matches");
-      await alex.input.fill("deals");
-      await alex.option("Deals").waitFor();
+      await alex.input.fill("forecast");
+      await alex.option("Forecast").waitFor();
       await alex.input.press("Escape");
       const everywhere = async () => {
-        await alex.tile("Deals").waitFor();
-        assert.deepEqual(await alex.recent(), ["Deals"]);
-        assert.deepEqual(await alex.tabs(), ["Deals", "Home"]);
-        assert(!(await alex.page.content()).includes("Pipeline"));
+        await alex.tile("Forecast").waitFor();
+        assert.deepEqual(await alex.recent(), ["Forecast"]);
+        assert.deepEqual(await alex.tabs(), ["Forecast", "Home"]);
+        assert(!(await alex.page.content()).includes("Outreach"));
       };
       await everywhere();
       await alex.page.reload();
       await everywhere();
 
       // It is removed while it is the result about to be opened.
-      await alex.searchFor("ea");
-      await alex.selected.filter({ hasText: "Deals" }).waitFor();
+      await alex.searchFor("re");
+      await alex.selected.filter({ hasText: "Forecast" }).waitFor();
       assert((await alex.options.count()) > 1);
       await removed(await remove(north, renamed));
-      await alex.option("Deals").waitFor({ state: "detached" });
+      await alex.option("Forecast").waitFor({ state: "detached" });
       await alex.input.press("Enter");
       assert(await alex.input.isVisible(), "Something else opened in its place");
       assert.equal(await alex.selected.count(), 0);
       await alex.input.press("Escape");
       const nowhere = async () => {
         await alex.says("No recent places yet.");
-        assert.equal(await alex.tile("Deals").count(), 0);
+        assert.equal(await alex.tile("Forecast").count(), 0);
         assert.deepEqual(await alex.tabs(), ["Home"]);
         const stored = await alex.page.evaluate(() => JSON.stringify(localStorage));
         assert(!stored.includes(block.block_id), "A removed block is still remembered");
@@ -498,7 +510,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
   for (const value of [
     ...Object.keys(blocks).filter((name) => name !== "Chat"),
     "Pipeline",
-    "Deals",
+    "Forecast",
     "Orchard",
     new URL(outside.url).host,
     ...Object.values(blocks).map((block) => block.block_id),

@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.stage::text AS \"stage!\", s.counts, c.at IS NOT DISTINCT FROM s.entered_at\n            AND s.entered_at >= coalesce(max(s.entered_at) OVER earlier, s.entered_at)\n            AND s.number = row_number() OVER (ORDER BY s.number) AS \"fits!\"\n        FROM deal_stays s\n        JOIN record_changes c ON c.workspace_id = s.workspace_id AND c.revision = s.revision\n        WHERE s.workspace_id = $1 AND s.deal_id = $2\n        WINDOW earlier AS (ORDER BY s.number ROWS UNBOUNDED PRECEDING EXCLUDE CURRENT ROW)\n        ORDER BY s.number",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stage!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "counts",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "deal_stays",
+            "name": "counts"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "fits!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "37ba47a331e2bdb0fa0dcf5599637e869ac601cbea991f428e3c356490f01808"
+}

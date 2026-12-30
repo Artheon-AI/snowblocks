@@ -169,7 +169,7 @@ async fn a_deleted_company_is_found_by_nobody() {
 async fn many_records_are_deleted_as_one_change() {
     let office = Office::open().await;
     let owner = &office.business.owner;
-    let new = (0..500).map(|at| {
+    let new = (0..250).map(|at| {
         json!({ "kind": "contact", "add": { "first_name": format!("Mo {at:03}"),
             "emails": [format!("mo{at}@many.example"), format!("mo{at}@home.example")],
             "companies": [] } })
@@ -360,7 +360,7 @@ async fn the_trash_lists_the_last_one_first() {
     clippy::disallowed_methods,
     reason = "a table that nobody knows of yet counts as well"
 )]
-async fn places_with(office: &Office, word: &str) -> Vec<String> {
+pub(super) async fn places_with(office: &Office, word: &str) -> Vec<String> {
     let pool = office.db.pool().unwrap();
     let tables = sqlx::query_scalar!(
         r#"SELECT c.oid::regclass::text AS "table!" FROM pg_class c
@@ -408,8 +408,14 @@ async fn nothing_is_left_of_what_was_erased() {
     ];
     let both = &office.save(owner, omar(both)).await["records"][0]["id"];
     let one = &office.save(owner, omar(one)).await["records"][0]["id"];
+    // So does a deal with both of them.
+    let deal = json!([{ "kind": "deal", "add": { "name": word, "company": { "id": company },
+        "contacts": [{ "id": id }] } }]);
+    let deal = &office.save(owner, deal).await["records"][0]["id"];
     // Each has a history with the word in it.
     let edits = json!([
+        { "kind": "deal", "id": deal, "edit": [
+            { "field": "name", "saw": word, "want": format!("{word} pilot") } ] },
         { "kind": "contact", "id": id, "edit": [
             { "field": "last_name", "saw": word, "want": format!("{word}-lind") },
             { "field": "emails", "saw": email, "want": null },
@@ -418,19 +424,20 @@ async fn nothing_is_left_of_what_was_erased() {
             { "field": "description", "saw": word, "want": format!("{word} again") } ] },
     ]);
     let edited = office.save(owner, edits).await;
-    assert_eq!(edited["revision"], 6, "{edited}");
-    let all = json!([id, company]);
+    assert_eq!(edited["revision"], 7, "{edited}");
+    let all = json!([id, company, deal]);
     let (status, answer) = office
         .post(
             owner,
             "records/erase",
-            erasing(json!([id, company, Uuid::nil()])),
+            erasing(json!([id, company, deal, Uuid::nil()])),
         )
         .await;
     assert_eq!(status, StatusCode::CONFLICT);
     let told = answer["problems"].as_array().unwrap().iter();
     let told: Vec<_> = told.map(|one| &one["reason"]).collect();
-    assert_eq!(told, ["not_trashed", "not_trashed", "missing"], "{answer}");
+    assert_eq!(told[..3], ["not_trashed"; 3], "{answer}");
+    assert_eq!(told[3..], ["missing"], "{answer}");
     // An undo remembers what it could not put back.
     let later = json!([{ "kind": "company", "id": company, "edit": [
         { "field": "description", "saw": format!("{word} again"), "want": "Later" } ] }]);
@@ -438,8 +445,9 @@ async fn nothing_is_left_of_what_was_erased() {
     let undo = json!({ "operation_id": Uuid::new_v4(), "id": edited["mark"] });
     let undone = office.ok(owner, "records/undo", undo).await;
     assert_eq!(undone["stayed_count"], 1, "{undone}");
-    let gone = json!([trash("contact", id), trash("company", company)]);
-    office.save(owner, gone).await;
+    let gone = [("contact", id), ("company", company), ("deal", deal)];
+    let gone = gone.map(|(kind, id)| trash(kind, id));
+    office.save(owner, json!(gone)).await;
     assert!(places_with(&office, word).await.len() >= 5);
 
     let (status, _) = office
@@ -451,7 +459,7 @@ async fn nothing_is_left_of_what_was_erased() {
     assert_eq!(answer["ids"], all);
     assert_eq!(office.ok(admin, "records/erase", erase).await, answer);
     assert_eq!(places_with(&office, word).await, [""; 0]);
-    let read = office.ok(owner, "records/read", json!({ "ids": [id, company] }));
+    let read = office.ok(owner, "records/read", json!({ "ids": all }));
     assert_eq!(read.await["records"], json!([]));
 
     // It says when it was here and who did what, and nothing else.
@@ -565,8 +573,8 @@ async fn the_server_erases_what_was_in_the_trash_for_30_days() {
     let new = |name: &str| json!({ "kind": "contact", "add": { "first_name": name } });
     // More than one save can hold, and of both kinds.
     let mut all = Vec::new();
-    for _ in 0..3 {
-        let mut batch = vec![new("Mo"); 499];
+    for _ in 0..6 {
+        let mut batch = vec![new("Mo"); 249];
         batch.push(json!({ "kind": "company", "add": { "name": "Old" } }));
         let saved = office.save(owner, json!(batch)).await;
         let ids = saved["records"].as_array().unwrap().iter();

@@ -1,9 +1,9 @@
 import {
   Building2,
-  ContactRound,
   Link2,
   Plus,
   Server,
+  Settings2,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
@@ -13,16 +13,18 @@ import { BlockMark } from "@/features/blocks/block-mark";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { goElsewhere, useElsewhere } from "@/features/connections/elsewhere";
-import { recordKinds } from "@/features/native-blocks/crm/kinds";
+import { kindNames, recordKinds } from "@/features/native-blocks/crm/kinds";
+import { useNewOnes, useNobody } from "@/features/native-blocks/crm/search-adds";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { inText, useDesktop, useInstanceHost } from "@/lib/desktop";
-import { blockPlace, type Place } from "@/lib/place";
+import { blockPlace, recordIn, type Place, type RecordKind } from "@/lib/place";
 import { addTitle, managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
+import type { RecordsOfPage } from "@/sync/records/records";
 import { CrmIcon, placeLook } from "./place-look";
 import { crm, help, places } from "./places";
-import { scopes, type Scope } from "./settings-window";
+import { scopes, type SettingsPage } from "./settings-window";
 
 type Result = {
   id: string;
@@ -39,12 +41,16 @@ type Result = {
 /** Where the results come from, and what opens them. */
 export type Sources = {
   recent: Navigation["recent"];
+  names: Navigation["names"];
   list: WorkspaceBlocks;
   switcher: Switcher;
-  settings: (scope: Scope) => void;
+  settings: (page: SettingsPage) => void;
   pick: Navigation["go"];
-  /** Opens the table of contacts with this search. */
-  searchContacts: (text: string, newTab: boolean) => void;
+  /** Opens the table of a kind with this search. */
+  searchRecords: (kind: RecordKind, text: string, newTab: boolean) => void;
+  /** Missing until this membership has its records. */
+  records: RecordsOfPage | undefined;
+  hide: () => void;
   /** Missing for people who cannot add blocks. */
   add: () => void;
 };
@@ -52,12 +58,14 @@ export type Sources = {
 /** What can be found with this text: the places and commands of the workspace, the last visited first. */
 export function useResults(
   query: string,
-  { recent, list, switcher, settings, pick, searchContacts, add }: Sources,
+  { recent, names, list, switcher, settings, pick, searchRecords, records, hide, add }: Sources,
 ) {
   const desktop = useDesktop();
   const elsewhere = useElsewhere();
   const instanceHost = useInstanceHost();
   const { current } = switcher;
+  const term = query.trim().toLowerCase();
+  const has = (text: ReactNode) => typeof text === "string" && text.toLowerCase().includes(term);
   const command = (
     title: string,
     description: string,
@@ -76,7 +84,10 @@ export function useResults(
     place,
     run: (newTab: boolean) => pick(place, newTab),
   });
+  const newOnes = useNewOnes(hide);
   const items: Result[] = [
+    // Without a word there are enough of them.
+    ...(term ? newOnes() : []),
     ...(list.blocks ?? []).map((block) => ({
       ...go(blockPlace(block.block_id)),
       title: block.name,
@@ -144,7 +155,7 @@ export function useResults(
           : scope === "Workspace"
             ? "Name, time zone and your role"
             : scope === "CRM"
-              ? "Currency, and what a new contact creates"
+              ? "Currencies, and what happens by itself"
               : switcher.canCreate
                 ? "Address, accounts and new workspaces"
                 : "Address and your account",
@@ -152,6 +163,13 @@ export function useResults(
         () => settings(scope),
       ),
     ),
+    ...(managesTeam(current.role)
+      ? [
+          command("Change the pipeline", "Stages, chances and lost reasons", Settings2, () =>
+            settings("Pipeline"),
+          ),
+        ]
+      : []),
     command(
       "Team settings",
       managesTeam(current.role)
@@ -168,39 +186,53 @@ export function useResults(
       ? [command("Connections", "Every Snowblocks this app knows", Server, desktop.manage)]
       : []),
   ];
-  const term = query.trim().toLowerCase();
-  const has = (text: ReactNode) => typeof text === "string" && text.toLowerCase().includes(term);
+  /** Records are only among what they opened last. */
+  function recordAt(place: Place): Result[] {
+    const record = recordIn(place);
+    if (!record || names.get(place) === undefined) return [];
+    const { one } = recordKinds[record.kind];
+    const { title, icon } = placeLook(place, undefined, names);
+    return [
+      {
+        ...go(place),
+        title,
+        icon,
+        kind: one,
+        description: `This ${one.toLowerCase()} is in the CRM`,
+      },
+    ];
+  }
   const visited = term
     ? []
-    : recent.flatMap((place) => items.find((item) => item.place === place) ?? []);
+    : recent.flatMap((place) => items.find((item) => item.place === place) ?? recordAt(place));
   const others = items
     .filter(
       (item) => !visited.includes(item) && [item.title, item.note, item.description].some(has),
     )
     .sort((a, b) => Number(has(b.title)) - Number(has(a.title)));
   const { failed } = list;
-  // Only contacts are not in here, so they are where to go on.
+  // Records are not in here, so they are where to go on.
   const isNothing = !visited.length && !others.length && (!!list.blocks || failed);
   const further: Result[] = isNothing
-    ? [
-        {
-          ...command(
-            `Search contacts for “${query.trim()}”`,
-            "By name, address, phone or company",
-            ContactRound,
-            () => {},
-          ),
-          id: "search-contacts",
-          place: recordKinds.contact.page,
-          run: (newTab) => searchContacts(query.trim(), newTab),
-        },
-      ]
+    ? kindNames.flatMap((kind) => {
+        const { many, page, finds } = recordKinds[kind];
+        const what = many.toLowerCase();
+        if (!finds) return [];
+        return {
+          ...command(`Search ${what} for “${query.trim()}”`, finds.by, finds.icon, () => {}),
+          ...{ id: `search-${what}`, place: page },
+          run: (newTab: boolean) => searchRecords(kind, query.trim(), newTab),
+        };
+      })
     : [];
-  const results = [...visited, ...others, ...further];
+  // Somebody whom nobody has yet can be added at once.
+  const unknown = isNothing && term.length > 1 ? query.trim() : "";
+  const named: Result[] = useNobody(records, unknown) ? newOnes(unknown) : [];
+  const results = [...visited, ...others, ...further, ...named];
   const groups = [
     { label: "Recent", items: visited },
     { label: visited.length ? "Everything else" : undefined, items: others },
-    { label: undefined, items: further },
+    { label: undefined, items: [...further, ...named] },
   ];
   return { groups, results, isNothing };
 }

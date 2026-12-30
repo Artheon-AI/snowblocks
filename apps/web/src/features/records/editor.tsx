@@ -1,12 +1,14 @@
-import { useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 
 import { cn } from "@/lib/utils";
 import type { FieldType } from "@/sync/records/types";
-import { useCell, useOf } from "@/sync/records/use-records";
+import { useCell, useColumn, useOf } from "@/sync/records/use-records";
 import type { EditorProps, Leaving } from "./leaving";
 import { needsYou } from "./notice";
 import { Picker } from "./picker";
+import { EditDay, EditLinks, EditMoney } from "./pop-editor";
 import { useSource } from "./source";
+import { pastedValue } from "./table/clipboard";
 import { isChosen } from "./way";
 
 const keyboards: Partial<Record<FieldType["type"], "email" | "tel" | "url" | "decimal">> = {
@@ -17,8 +19,13 @@ const keyboards: Partial<Record<FieldType["type"], "email" | "tel" | "url" | "de
 /** Changes one value where it stands. The type of its field decides how. */
 export function Editor(props: EditorProps) {
   const { records } = useSource();
-  const { is } = records.column(props.at)!;
+  const { is, isAll } = useColumn(records, props.at)!;
+  // Whoever types over an amount goes on with the text, and so does whoever has to repair one.
+  const [isTyped] = useState(() => !!records.cell(props.at).state);
+  if (isAll) return <EditLinks {...props} />;
   if (isChosen(is)) return <Picker {...props} />;
+  if (is.type === "date") return <EditDay {...props} is={is} />;
+  if (is.type === "money" && !isTyped) return <EditMoney {...props} is={is} />;
   return <Typed {...props} is={is} />;
 }
 
@@ -62,9 +69,7 @@ function Typed({ at, label, place, hint, leave, controlRef, is }: EditorProps & 
     if (key !== "ArrowDown" && !all) event.stopPropagation();
     if (!to) return;
     event.preventDefault();
-    // A day that is only half typed is none, so it changes nothing.
-    const isHalf = event.currentTarget.validity.badInput;
-    if (key === "Escape" || isHalf) records.cancel(at);
+    if (key === "Escape") records.cancel(at);
     else records.leave(at);
     leave(to);
   }
@@ -97,21 +102,6 @@ function Typed({ at, label, place, hint, leave, controlRef, is }: EditorProps & 
       />
     );
   const height = place === "cell" ? "h-full" : "h-(--row-h) max-sm:h-11";
-  if (is.type === "date")
-    return (
-      <input
-        ref={own as RefObject<HTMLInputElement>}
-        {...shared}
-        type="date"
-        // The browser keeps what is half typed. It would be gone if we wrote the value.
-        defaultValue={cell.text}
-        max="9999-12-31"
-        onChange={({ target }) => {
-          if (!target.validity.badInput) records.type(at, target.value);
-        }}
-        className={cn(looks[place], height)}
-      />
-    );
   return (
     <input
       ref={own as RefObject<HTMLInputElement>}
@@ -120,7 +110,19 @@ function Typed({ at, label, place, hint, leave, controlRef, is }: EditorProps & 
       autoCapitalize={is.type === "text" ? undefined : "none"}
       value={cell.text}
       onChange={(event) => records.type(at, event.target.value, true)}
-      className={cn(looks[place], height, "placeholder:text-text-3")}
+      onPaste={(event) => {
+        const value = is.type === "money" ? pastedValue(event) : undefined;
+        if (value !== undefined) records.type(at, value, true);
+      }}
+      className={cn(
+        looks[place],
+        height,
+        "placeholder:text-text-3",
+        // "€1,500 + 600/month for 24 months" is longer than its cell.
+        is.type === "money" &&
+          place === "cell" &&
+          "absolute top-0 right-0 z-20 w-[max(100%,15rem)] rounded-(--r-sm) text-right outline-2 -outline-offset-2 outline-ring outline-solid",
+      )}
     />
   );
 }

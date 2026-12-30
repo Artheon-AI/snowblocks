@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH known AS (SELECT s.deal_id, s.number, s.counts, u.depth IS NOT NULL AS undone,\n                        coalesce(u.depth % 2 = 0, s.counts) AS holds\n                    FROM deal_stays s LEFT JOIN undone_by($1, $3) u ON u.revision = s.revision\n                    WHERE s.workspace_id = $1 AND s.deal_id = ANY($2)),\n                later AS (SELECT *, coalesce(bool_or(holds) OVER (PARTITION BY deal_id\n                        ORDER BY number DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),\n                        false) AS was_left\n                    FROM known)\n            UPDATE deal_stays s SET counts = t.holds AND (t.counts OR NOT t.was_left) FROM later t\n            WHERE s.workspace_id = $1 AND s.deal_id = t.deal_id AND s.number = t.number\n                AND t.undone",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "226c04324698b0fcb1b9cbaf6f6c7cbdf29f0a174c44b9b2029fe034a2103761"
+}

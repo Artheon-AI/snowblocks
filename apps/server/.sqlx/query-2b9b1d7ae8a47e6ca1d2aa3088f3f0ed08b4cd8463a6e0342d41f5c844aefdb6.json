@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.revision AS \"revision!\", count(*) AS \"records!\",\n            count(*) = (SELECT count(*) FROM changed_records a\n                WHERE a.workspace_id = $1 AND a.revision = r.revision)\n                AND (SELECT c.options IS NULL FROM record_changes c\n                    WHERE c.workspace_id = $1 AND c.revision = r.revision) AS \"all!\"\n        FROM changed_records r LEFT JOIN (SELECT record_id FROM changed_records\n            WHERE workspace_id = $1 AND what = 'erased') e ON e.record_id = r.record_id\n        WHERE r.workspace_id = $1 AND r.revision = ANY($2)\n            AND (e.record_id IS NOT NULL OR r.what = 'edited' AND r.fields = '[]'\n                -- Whoever erased somebody took them out of the texts of others. That is as final.\n                OR EXISTS (SELECT FROM changed_records a WHERE a.workspace_id = $1\n                    AND a.revision = r.revision AND a.what = 'erased'))\n        GROUP BY r.revision",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "records!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "all!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "2b9b1d7ae8a47e6ca1d2aa3088f3f0ed08b4cd8463a6e0342d41f5c844aefdb6"
+}

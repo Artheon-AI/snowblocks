@@ -2,25 +2,36 @@
 //! by the Owner or an Admin, or by the server once they have been there for 30 days.
 //!
 //! What stays is that there was a record with this ID, when it changed and who did that. The ID can
-//! then never be used again.
+//! then never be used again. A record that was about somebody stays as well, and no longer names them.
+mod forget;
+mod meanwhile;
+mod texts;
+
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::time::sleep;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use self::forget::Forgets;
+use self::texts::{About, People};
 use super::decide::difference;
 use super::enter::By;
 use super::read::new_id;
 use super::request::{Problem, Reason, Refused, RefusedBecause, Unsaved};
-use super::{Actor, Done, Happens, MOST, record};
+use super::{Actor, Beside, Done, Happens, MOST, record};
 use crate::platform::{
     Database, Failure, Role, WorkspaceContext, Write, digest, id, valid_operation,
 };
-use crate::records::field::settle;
-use crate::records::kind::{Fields, Kind, Kinds, Loaded};
+use crate::records::field::{Type, find as described, settle};
+use crate::records::kind::{Field, Fields, Kind, Kinds, Loaded};
+use crate::records::shape::Shape;
+use crate::records::traces::known;
+
+pub(super) use self::meanwhile::{erased_since, revision};
 
 /// How often the server looks for what has been in the trash for long enough.
 const TIDY: Duration = Duration::from_hours(1);
@@ -99,7 +110,7 @@ pub(crate) async fn erase(
     if !missing.is_empty() {
         return Err(refused(&mut write, actor.workspace, &missing).await?);
     }
-    let (revision, mark) = record(write, &actor, &operation, &done, None).await?;
+    let (revision, mark) = record(write, &actor, &operation, &done, Beside::default()).await?;
     Ok(Erased {
         revision,
         mark: mark.to_string(),
@@ -108,7 +119,7 @@ pub(crate) async fn erase(
 }
 
 /// The change that this operation made before.
-async fn earlier(
+pub(super) async fn earlier(
     write: &mut Write,
     actor: &Actor,
     (operation, request): &(&str, Vec<u8>),
@@ -170,6 +181,15 @@ async fn refused(
     }))
 }
 
+/// What one kind has to do with what is erased.
+struct Held {
+    kind: &'static dyn Kind,
+    erased: Vec<Uuid>,
+    /// Those that link to one that goes.
+    left: Vec<Uuid>,
+    about: About,
+}
+
 /// Remove those of these records that are in the trash. All that this touches is held before the
 /// first is removed, each kind before those that link to it, as in every save.
 async fn wipe(
@@ -178,20 +198,46 @@ async fn wipe(
     kinds: Kinds,
     ids: &[Uuid],
 ) -> Result<Vec<Done>, Failure> {
-    let (mut held, mut gone, mut done) = (Vec::new(), Vec::new(), Vec::new());
+    let shape = Shape::read(write.db(), kinds, workspace).await?;
+    let (mut held, mut done) = (Vec::new(), Vec::new());
+    let (mut people, mut forgets) = (People::default(), Forgets::default());
     for kind in kinds {
-        let left = if gone.is_empty() {
-            Vec::new()
-        } else {
-            kind.left_by(write.db(), workspace, &gone).await?
-        };
-        let all: Vec<_> = ids.iter().chain(&left).copied().collect();
+        let mut left = Vec::new();
+        if !forgets.gone.is_empty() {
+            left = kind.left_by(write.db(), workspace, &forgets.gone).await?;
+        }
+        let mut about = About::new();
+        if !people.all.is_empty() {
+            // After those were held, so nobody comes to be about one of them any more.
+            let who = people.ids();
+            let all = kind.once_about(write.db(), workspace, &who).await?;
+            for (record, person) in all {
+                about.entry(record).or_default().push(person);
+            }
+        }
+        let all: Vec<_> = ids.iter().chain(&left).chain(about.keys()).collect();
+        let all: Vec<_> = all.into_iter().copied().collect();
         kind.lock(write.db(), workspace, &all).await?;
         let mut these = kind.load(write.db(), workspace, ids).await?;
         these.retain(|one| one.trashed_at.is_some());
         let erased: Vec<_> = these.iter().map(|one| one.id).collect();
-        gone.extend_from_slice(&erased);
-        held.push((*kind, erased, left));
+        about.retain(|id, _| !erased.contains(id));
+        if let Some(person) = kind.person() {
+            let who = (*kind, &person);
+            let known = known(write.db(), workspace, who, shape.of(*kind), &these).await?;
+            people.all.extend(known);
+            people.instead = person.instead;
+        }
+        if !about.is_empty() {
+            forgets.texts(&about, shape.of(*kind));
+        }
+        forgets.gone.extend_from_slice(&erased);
+        held.push(Held {
+            kind: *kind,
+            erased,
+            left,
+            about,
+        });
         done.extend(these.into_iter().map(|record| Done {
             at: 0,
             kind: *kind,
@@ -202,56 +248,87 @@ async fn wipe(
                 ..record
             },
             replaced: Vec::new(),
+            follows: Vec::new(),
         }));
     }
-    for (kind, erased, _) in held.iter().rev() {
-        kind.erase(write.db(), workspace, erased).await?;
+    let mut said = Vec::new();
+    for one in &held {
+        let mut was = Vec::new();
+        if !one.left.is_empty() {
+            let gone = &forgets.gone;
+            was = one
+                .kind
+                .let_go(write.db(), workspace, &one.left, gone)
+                .await?;
+        }
+        said.push(was);
     }
-    for (kind, _, left) in held {
-        done.extend(others(write, workspace, kind, &left, &gone).await?);
+    for one in held.iter().rev() {
+        if !one.erased.is_empty() {
+            one.kind.erase(write.db(), workspace, &one.erased).await?;
+        }
+    }
+    for (one, was) in held.iter().zip(said) {
+        done.extend(others(write, workspace, one, was, (&shape, &people)).await?);
     }
     for (at, one) in done.iter_mut().enumerate() {
         one.at = at;
     }
-    if !gone.is_empty() {
-        forget(write, workspace, &gone).await?;
+    if !forgets.gone.is_empty() {
+        forgets.forget(write, workspace).await?;
     }
     Ok(done)
 }
 
-/// Whoever had one of them as the main one gets the next that they have. Only that is a change:
+/// Write down what others said of them, and take their name out of what others say. Whoever had one of
+/// them as the main one gets the next that they have, and without a next one there is nothing to say:
 /// nobody was shown a record in the trash.
 async fn others(
     write: &mut Write,
     workspace: Uuid,
-    kind: &'static dyn Kind,
-    left: &[Uuid],
-    gone: &[Uuid],
+    Held { kind, about, .. }: &Held,
+    said: Vec<(Uuid, Field, Value)>,
+    (shape, people): (&Shape, &People),
 ) -> Result<Vec<Done>, Failure> {
-    if left.is_empty() {
+    let mut was: HashMap<Uuid, Fields> = HashMap::new();
+    for (id, field, value) in said {
+        was.entry(id).or_default().insert(field, value);
+    }
+    let ids: HashSet<_> = was.keys().chain(about.keys()).copied().collect();
+    if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let was = kind.let_go(write.db(), workspace, left, gone).await?;
-    let was: HashMap<_, _> = was.into_iter().collect();
-    let ids: Vec<_> = was.keys().copied().collect();
+    let ids: Vec<_> = ids.into_iter().collect();
     let mut done = Vec::new();
     for mut record in kind.load(write.db(), workspace, &ids).await? {
-        let before = record.fields.clone();
+        let mut before = record.fields.clone();
+        before.extend(was.remove(&record.id).unwrap_or_default());
+        let who = about.get(&record.id).map_or(&[][..], Vec::as_slice);
+        let changed = people.leave(shape.of(*kind), &mut record.fields, who);
         settle(kind.fields(), &before, &mut record.fields);
         let mut replaced = difference(&before, &record.fields);
+        let is_main = |field: &str| {
+            let of = described(kind.fields(), field);
+            of.is_some_and(|of| matches!(of.is, Type::MainOf(_)))
+        };
+        replaced.retain(|one| one.after.is_some() || !is_main(&one.field));
+        for one in &mut replaced {
+            // It named them, so the history does not say it.
+            if changed.contains(&one.field) {
+                one.before = None;
+            }
+        }
         if replaced.is_empty() {
             continue;
-        }
-        for one in &mut replaced {
-            one.before = was.get(&record.id).map(|id| id.to_string().into());
         }
         record.version += 1;
         done.push(Done {
             at: 0,
-            kind,
+            kind: *kind,
             happens: Happens::Edited,
             record,
             replaced,
+            follows: Vec::new(),
         });
     }
     let mut records: Vec<_> = done.iter().map(|one| &one.record).collect();
@@ -259,42 +336,10 @@ async fn others(
     if !records.is_empty() {
         kind.write(write.db(), workspace, &records).await?;
     }
+    if !about.is_empty() {
+        people.leave_notes(write, workspace, *kind, about).await?;
+    }
     Ok(done)
-}
-
-/// Take what the history says about these out of it. The digest of a save could tell whether
-/// somebody with a certain address was in it.
-async fn forget(write: &mut Write, workspace: Uuid, gone: &[Uuid]) -> Result<(), Failure> {
-    // In one order, because two records of one import can be erased by two people at once.
-    sqlx::query!(
-        "SELECT c.revision FROM record_changes c WHERE c.workspace_id = $1 AND c.revision IN
-            (SELECT r.revision FROM changed_records r
-                WHERE r.workspace_id = $1 AND r.record_id = ANY($2))
-        ORDER BY c.revision FOR NO KEY UPDATE",
-        workspace,
-        gone,
-    )
-    .fetch_all(write.db())
-    .await?;
-    sqlx::query!(
-        "UPDATE record_changes c SET request = '' WHERE c.workspace_id = $1 AND c.request <> ''
-            AND c.revision IN (SELECT r.revision FROM changed_records r
-                WHERE r.workspace_id = $1 AND r.record_id = ANY($2))",
-        workspace,
-        gone,
-    )
-    .execute(write.db())
-    .await?;
-    sqlx::query!(
-        "WITH kept AS (DELETE FROM record_undo_kept WHERE workspace_id = $1 AND record_id = ANY($2))
-        UPDATE changed_records SET fields = CASE what WHEN 'edited' THEN '[]'::jsonb END
-        WHERE workspace_id = $1 AND record_id = ANY($2) AND fields IS NOT NULL",
-        workspace,
-        gone,
-    )
-    .execute(write.db())
-    .await?;
-    Ok(())
 }
 
 /// Erase what has been in the trash for 30 days, until the server stops.
@@ -363,7 +408,8 @@ async fn erase_due(
     }
     let done = wipe(&mut write, workspace, kinds, &ids).await?;
     if !done.is_empty() {
-        record(write, &actor, &(&operation, Vec::new()), &done, None).await?;
+        let operation = (&*operation, Vec::new());
+        record(write, &actor, &operation, &done, Beside::default()).await?;
     }
     Ok(())
 }

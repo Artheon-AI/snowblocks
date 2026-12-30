@@ -73,7 +73,7 @@ pub const LIST: Action = Action {
     name: "list",
     about: "Lists the blocks in the order of your rail.",
     more: "Those that you took off your rail are listed apart, in JSON under off_rail. Personal \
-           ones are only yours, and no other member is told of them.",
+           ones are only yours.",
     arguments: &[],
     in_workspace: true,
     operations: &["listBlocks"],
@@ -111,13 +111,13 @@ pub const ADD: Action = Action {
         Argument::text(
             "app",
             "NAME",
-            "A ready-made app by its name or ID, or the name for one of your own",
+            "A ready-made app, or the name for one of your own",
         )
         .needed(Need::Required),
         Argument::text(
             "address",
             "ADDRESS",
-            "Where your own app is, such as crm.example.com",
+            "Of your own app, such as crm.example.com",
         )
         .not_with(&["name", "part"]),
         Argument::text("name", "NAME", "Another name for a ready-made app"),
@@ -126,10 +126,7 @@ pub const ADD: Action = Action {
             "PART",
             "Your part of its address, such as acme in acme.atlassian.net",
         ),
-        Argument::flag(
-            "personal",
-            "Only for you, as every member can. No other member is told of it",
-        ),
+        Argument::flag("personal", "Only for you. No other member is told of it"),
         COLOUR,
         ICON,
     ],
@@ -164,8 +161,7 @@ pub const SHARE: Action = Action {
     name: "share",
     about: "Gives everyone in the workspace a block that is only yours.",
     more: "It belongs to the workspace from then on, and nobody can make it personal again. The \
-           others get it at the end of their rail. It stays where it is on yours. Nobody is told \
-           what it was called before.",
+           others get it at the end of their rail.",
     arguments: &[BLOCK],
     in_workspace: true,
     operations: &["shareBlock"],
@@ -191,8 +187,7 @@ pub const REMOVE: Action = Action {
 pub const ARRANGE: Action = Action {
     name: "arrange",
     about: "Moves blocks in your own rail, takes them off it or brings them back.",
-    more: "Nobody else's rail changes. Several move together, in the order you give. A block that \
-           you take off stays off on all your devices, also after someone changes it. A personal \
+    more: "Nobody else's rail changes. Several move together, in the order you give. A personal \
            block is not taken off but removed.",
     arguments: &[
         Argument::new(
@@ -260,17 +255,12 @@ pub const WATCH: Action = Action {
 };
 
 const BLOCK: Argument = Argument::text("block", "BLOCK", "Its name or ID").needed(Need::Required);
-const COLOUR: Argument = Argument::new(
-    "colour",
-    "COLOUR",
-    Kind::Choice(&COLOURS),
-    "The colour of its tile",
-);
+const COLOUR: Argument = Argument::new("colour", "COLOUR", Kind::Choice(&COLOURS), "Of its tile");
 const ICON: Argument = Argument::new(
     "icon",
     "ICON",
     Kind::Choice(&ICONS),
-    "The picture on its tile, with logo for that of its app and none for its first letter",
+    "On its tile. logo is that of its app, none its first letter",
 );
 
 /// In the order in which the app offers them.

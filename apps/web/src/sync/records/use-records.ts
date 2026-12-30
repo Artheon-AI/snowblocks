@@ -1,13 +1,14 @@
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { useToday } from "@/lib/today";
 import { workKey, type Work } from "@/sync/work";
 import type { At } from "./edits";
 import type { Found } from "./hits";
 import { createRecords, type RecordsOfPage } from "./records";
 import { requestsOf } from "./requests";
-import type { About, Kind, Query } from "./types";
+import type { About, Aside, Kind, Query } from "./types";
 import { undosOf } from "./undos";
 
 /**
@@ -77,6 +78,41 @@ export function useList(
   useEffect(() => (isOfOne ? showCalmly(() => list.show()) : list.show()), [list, isOfOne]);
   return { list, ...useSyncExternalStore(list.watch, list.get) };
 }
+/** Several lists at once, such as one for each kind. It gives the same until one of them changes. */
+export function useLists(
+  records: RecordsOfPage,
+  queries: Query[],
+  /** They are about a record that can be passed by. */
+  isOfOne = false,
+) {
+  const wanted = JSON.stringify(queries);
+  const all = useMemo(() => {
+    const lists = (JSON.parse(wanted) as Query[]).map((query) => records.list(query));
+    const read = () => lists.map((list) => ({ list, now: list.get() }));
+    let last = read();
+    let given = last.map(({ list, now }) => ({ list, ...now }));
+    return {
+      get: () => {
+        const next = read();
+        if (next.some(({ now }, at) => now !== last[at]!.now)) {
+          last = next;
+          given = next.map(({ list, now }) => ({ list, ...now }));
+        }
+        return given;
+      },
+      watch: (changed: () => void) => {
+        const stops = lists.map((list) => list.watch(changed));
+        return () => stops.forEach((stop) => stop());
+      },
+      show() {
+        const hides = lists.map((list) => list.show());
+        return () => hides.forEach((hide) => hide());
+      },
+    };
+  }, [records, wanted]);
+  useEffect(() => (isOfOne ? showCalmly(() => all.show()) : all.show()), [all, isOfOne]);
+  return useSyncExternalStore(all.watch, all.get);
+}
 /**
  * The list that somebody sorts, filters and searches. The rows of the last one stay until there is
  * an answer about the new one, so nothing blinks while they type. `isReading` is true meanwhile,
@@ -112,8 +148,9 @@ export function useTimeline(records: RecordsOfPage, about: About) {
 }
 /** Keep these records up to date for as long as this is on screen. */
 export function useShown(records: RecordsOfPage, ids: string[]) {
-  const all = ids.join(" ");
-  useEffect(() => records.show(all ? all.split(" ") : []), [records, all]);
+  // A name can have a space in it, see `newText`.
+  const all = ids.join("\n");
+  useEffect(() => records.show(all ? all.split("\n") : []), [records, all]);
 }
 /** One cell. Whatever uses it is drawn again only when this very cell says something else. */
 export const useCell = (records: RecordsOfPage, at: At) =>
@@ -136,12 +173,29 @@ export function useFields(records: RecordsOfPage, kind: string) {
   }, [records, kind]);
   return { fields, failed };
 }
+/** What a cell is about, also after somebody changed the options that it can have. */
+export const useColumn = (records: RecordsOfPage, at: Pick<At, "kind" | "column">) =>
+  useSyncExternalStore(
+    (changed) => records.watch("fields", changed),
+    () => records.column(at),
+  );
 /** A part of one record, or nothing while it is not there. */
 export const useOf = <T extends string | number | boolean | undefined>(
   records: RecordsOfPage,
   id: string,
   part: () => T,
 ) => useSyncExternalStore((changed) => records.watch(id, changed), part);
+/** What a cell says beside its value, in the time zone of the workspace. */
+export function useAside(records: RecordsOfPage, at: At, zone: string) {
+  // What is long or late today was not yesterday.
+  useToday(zone);
+  // A text stays the same, so the cell is drawn again only when it says something else.
+  const said = useOf(records, at.id, () => {
+    const aside = records.aside(at, zone);
+    return aside && JSON.stringify(aside);
+  });
+  return useMemo(() => (said ? (JSON.parse(said) as Aside) : undefined), [said]);
+}
 /** One record with what this person did to it. */
 export const useSeen = (records: RecordsOfPage, id: string) =>
   useSyncExternalStore(
@@ -157,6 +211,27 @@ export const useOpen = (records: RecordsOfPage, id: string) =>
 /** The cells with something that waits for this person. */
 export const useNeeding = (records: RecordsOfPage) =>
   useSyncExternalStore(records.watchNeeding, records.needing);
+/** What an agent changed on a record, as long as somebody has a line about it. */
+export const useRun = (records: RecordsOfPage, id: string) =>
+  useSyncExternalStore(
+    (changed) => records.watch(id, changed),
+    () => records.run(id),
+  );
+/** What an agent made of the value in a cell, as long as somebody has a line about it. */
+export const useMarked = (records: RecordsOfPage, at: At) =>
+  useSyncExternalStore(
+    (changed) => records.watch(at.id, changed),
+    () => records.marked(at),
+  );
+/** The same for everything on a record. */
+export const useMarks = (records: RecordsOfPage, id: string) =>
+  useSyncExternalStore(
+    (changed) => records.watch(id, changed),
+    () => records.marks(id),
+  );
+/** What the newest agent of this person changed, until they are done with it. */
+export const useOwnRun = (records: RecordsOfPage) =>
+  useSyncExternalStore(records.watchRun, records.ownRun);
 /** What this person did to whole records or took back on this page. */
 export const useActs = (records: RecordsOfPage) =>
   useSyncExternalStore(records.watchActs, records.acts);

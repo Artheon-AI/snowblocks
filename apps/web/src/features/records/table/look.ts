@@ -1,3 +1,4 @@
+import { readMoney, totalOf } from "@/lib/amounts";
 import { bareAddress } from "@/lib/links";
 import { dayFor, dayLabel, isDay } from "@/lib/days";
 import { fold } from "@/lib/fold";
@@ -12,7 +13,7 @@ const digitsIn = (text: string) => text.replace(/\D/g, "").replace(/^00/, "");
 export function saysSo(
   is: FieldType,
   text: string,
-  /** What an option, a person or another record is called. */
+  /** What an option, a person or another record is called, or how many days it is. */
   name: string,
   look: string,
 ): boolean {
@@ -23,9 +24,15 @@ export function saysSo(
       const digits = /\p{L}/u.test(sought) ? "" : digitsIn(sought);
       return !!digits && digitsIn(text).includes(digits);
     }
-    case "number": {
+    case "number":
+    case "days": {
       const number = sought.replaceAll(",", "");
-      return !!number && text.includes(number);
+      return !!number && (is.type === "days" ? name : text).includes(number);
+    }
+    case "money": {
+      const amount = sought.replace(/[, €$£]/g, "");
+      const read = readMoney(text);
+      return !!amount && typeof read !== "string" && totalOf(read).includes(amount);
     }
     case "date":
     case "moment": {

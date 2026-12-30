@@ -15,12 +15,7 @@ pub(crate) const GROUP: Group = Group {
            https://crm.example.com/mcp. It opens a page in your browser, where you allow it. In the \
            app, Agents under You in the settings has the command for Claude Code and Codex.",
     commands: &[
-        Entry::of(
-            &shared::LIST,
-            "Settings in the app has the command that connects one, under You and Agents.",
-            &[],
-            listed,
-        ),
+        Entry::of(&shared::LIST, "", &[], listed),
         Entry::of(
             &shared::DISCONNECT,
             "Example:\n  NAME agent disconnect Codex",

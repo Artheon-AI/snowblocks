@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.run AS \"run!\", count(*) AS \"changes!\",\n            coalesce(array_agg(c.revision)\n                FILTER (WHERE u.undoes IS NULL OR in_force($1, c.revision)), '{}') AS \"in_force!\",\n            count(*) FILTER (WHERE u.undoes IS NOT NULL\n                AND stayed_of($1, c.revision) IS NOT NULL) AS \"stayed!\"\n        FROM record_changes c\n        LEFT JOIN (SELECT DISTINCT undoes FROM record_changes\n            WHERE workspace_id = $1 AND undoes IS NOT NULL) u ON u.undoes = c.revision\n        WHERE c.workspace_id = $1 AND c.run = ANY($2) GROUP BY c.run",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "run"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "changes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "in_force!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "stayed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "03bfeef8b28c9d13ac2036a33eaf7557a133ec7be0efdfb55f298b5b7b65a865"
+}

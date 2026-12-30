@@ -1,11 +1,11 @@
 import { ArrowLeft, ArrowRight, GalleryVerticalEnd, Menu, Search } from "lucide-react";
-import type { ReactNode, Ref, RefObject } from "react";
+import type { MouseEventHandler, ReactNode, Ref, RefObject } from "react";
 
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import WorkspaceSwitcher, { type Switcher } from "@/features/workspace/workspace-switcher";
 import { useDesktop } from "@/lib/desktop";
-import { continueHere } from "@/lib/focus";
+import { continueHere, letGo } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
 import { changesIn, recordIn } from "@/lib/place";
 import { cn } from "@/lib/utils";
@@ -22,7 +22,7 @@ function Tool({
   slim?: boolean;
   children: ReactNode;
   disabled?: boolean;
-  onClick: () => void;
+  onClick: MouseEventHandler<HTMLButtonElement>;
   ref?: RefObject<HTMLButtonElement | null>;
 }) {
   return (
@@ -67,7 +67,8 @@ export function TopBar({
   const { place, back, forward } = nav.tab;
   const section = missing ? undefined : sectionOf(place);
   /** One record, or one change, which belongs to the page with all of them. */
-  const isOne = !!section && !!(recordIn(place) || changesIn(place));
+  const isRecord = !!section && !!recordIn(place);
+  const isOne = isRecord || (!!section && !!changesIn(place));
   // On a wider window the rail and the tabs say which page it is.
   const title = missing
     ? undefined
@@ -83,18 +84,45 @@ export function TopBar({
         narrow && desktop && "title-bar",
       )}
     >
-      {narrow && (
-        <Tool ref={menu} label="Open navigation" onClick={openMenu}>
-          <Menu />
-        </Tool>
-      )}
-      {/* A browser has its own. */}
-      {narrow && desktop && (
-        <>
-          <Tool slim label="Back" disabled={!back.length} onClick={() => nav.step("back")}>
+      {narrow &&
+        (isRecord ? (
+          <Tool
+            label="Back"
+            onClick={(event) => {
+              letGo(event);
+              nav.leave(section.page!);
+            }}
+          >
             <ArrowLeft />
           </Tool>
-          <Tool slim label="Forward" disabled={!forward.length} onClick={() => nav.step("forward")}>
+        ) : (
+          <Tool ref={menu} label="Open navigation" onClick={openMenu}>
+            <Menu />
+          </Tool>
+        ))}
+      {/* A browser has its own. */}
+      {narrow && desktop && !isRecord && (
+        <>
+          <Tool
+            slim
+            label="Back"
+            disabled={!back.length}
+            onClick={(event) => {
+              letGo(event);
+              nav.step("back");
+            }}
+          >
+            <ArrowLeft />
+          </Tool>
+          <Tool
+            slim
+            label="Forward"
+            disabled={!forward.length}
+            onClick={(event) => {
+              letGo(event);
+              nav.step("forward");
+            }}
+          >
             <ArrowRight />
           </Tool>
         </>
@@ -114,6 +142,7 @@ export function TopBar({
       <h1
         ref={continueHere}
         tabIndex={-1}
+        data-holds=""
         aria-label={title === undefined ? switcher.current.name : undefined}
         className={cn(
           "min-w-0 outline-none",

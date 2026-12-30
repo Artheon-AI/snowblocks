@@ -7,11 +7,11 @@ use serde_json::{Map, Value};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::field::{Type, find as described, id_in};
+use super::field::{Description, Type, find as described, id_in};
 use super::kind::{Kind, Kinds, Loaded, find};
 use super::shape::Shape;
 use crate::accounts::Named;
-use crate::platform::{Database, Failure, WorkspaceContext, Write, digest};
+use crate::platform::{Database, Failure, WorkspaceContext, Write, digest, id};
 
 /// A record as it is saved. Beside these it has the fields of its kind that say something. One that
 /// it can have several of is a list.
@@ -52,6 +52,12 @@ impl Record {
                 fields.insert(field.name.to_string(), value.clone());
             }
         }
+        for of in kind.fields() {
+            let links = of.link().zip(fields.get_mut(&*of.key));
+            if let Some((link, Value::Array(all))) = links {
+                link.sort(all);
+            }
+        }
         Self {
             kind: kind.name().to_owned(),
             id: record.id,
@@ -60,6 +66,16 @@ impl Record {
             name: kind.title(&record.fields),
             fields,
         }
+    }
+
+    pub(super) const fn id(&self) -> Uuid {
+        self.id
+    }
+
+    /// The same with a field that the answer worked out.
+    pub(super) fn with(mut self, field: &str, value: Value) -> Self {
+        self.fields.insert(field.to_owned(), value);
+        self
     }
 }
 
@@ -79,6 +95,8 @@ pub(crate) struct Somebody {
 pub(super) struct Reading {
     pub(super) write: Write,
     pub(super) workspace: Uuid,
+    /// Who reads.
+    pub(super) account: Option<Uuid>,
     pub(super) revision: i64,
     pub(super) mark: String,
 }
@@ -105,6 +123,7 @@ impl Reading {
         .ok_or(Failure::Unauthorized)?;
         Ok(Self {
             workspace: reader.id.ok_or(Failure::Forbidden)?,
+            account: id(&workspace.actor.account_id),
             revision: reader.revision,
             mark: reader.mark.ok_or(Failure::Unavailable)?,
             write,
@@ -143,11 +162,11 @@ impl Reading {
     ) -> Result<Vec<Record>, Failure> {
         let mut wanted: HashMap<&'static str, HashSet<Uuid>> = HashMap::new();
         for &(kind, field, value) in values {
-            let of = described(kind.fields(), field).map(|of| &of.is);
-            if let (Some(Type::Link { kind }), Some(id)) = (of, id_in(value))
+            let link = described(kind.fields(), field).and_then(Description::link);
+            if let (Some(link), Some(id)) = (link, id_in(value))
                 && !known.contains(&id)
             {
-                wanted.entry(kind).or_default().insert(id);
+                wanted.entry(link.kind).or_default().insert(id);
             }
         }
         let mut linked = Vec::new();

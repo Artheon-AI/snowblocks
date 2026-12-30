@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id AS \"id!\" FROM unnest($2::uuid[], $3::uuid[]) AS c (id, status)\n        JOIN record_options o ON o.workspace_id = $1 AND o.id = c.status AND o.means = 'customer'\n        WHERE EXISTS (SELECT FROM deals d\n            JOIN record_options s ON s.workspace_id = $1 AND s.id = d.stage AND s.means = 'won'\n            WHERE d.workspace_id = $1 AND d.company = c.id AND d.trashed_at IS NULL\n                AND (d.id = ANY($5) OR d.id <> ALL($4) AND EXISTS (SELECT FROM changed_records r\n                    WHERE r.workspace_id = $1 AND r.record_id = d.id AND r.revision > $6\n                        AND (r.what = 'added' OR r.fields @> '[{\"field\": \"stage\"}]'\n                            OR r.fields @> '[{\"field\": \"company\"}]'))))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray",
+        "UuidArray",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "39e6347705e31f4e5d6dc54eaf6b4121c10cd5a58cc07cf098419f95ed65ef63"
+}

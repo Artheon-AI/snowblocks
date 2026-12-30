@@ -1,6 +1,9 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useRef, type ReactNode } from "react";
 
+import { Edge } from "@/components/edge";
+import { listWidths } from "@/features/tabs/model";
 import type { Navigation } from "@/features/tabs/use-navigation";
+import { useWidth } from "@/lib/narrow";
 import { places, sectionOf, type Section } from "./places";
 
 const row =
@@ -76,45 +79,24 @@ export function ShowStart({ show }: { show: () => void }) {
     </>
   );
 }
-export function ResizeHandle({ nav }: { nav: Navigation }) {
-  const start = useRef<{ x: number; width: number } | null>(null);
-  const edge = useRef<HTMLDivElement>(null);
-  // Until someone chooses a width it comes from the styles, so it is read from the page.
-  const [width, setWidth] = useState(nav.width ?? 240);
-  useEffect(() => {
-    const list = edge.current!.previousElementSibling as HTMLElement;
-    const watch = new ResizeObserver(() => setWidth(list.offsetWidth));
-    watch.observe(list);
-    return () => watch.disconnect();
-  }, []);
+/** The list with the edge that changes its width. Until someone does, the look decides. */
+export function PageListColumn({ nav, children }: { nav: Navigation; children: ReactNode }) {
+  const column = useRef<HTMLDivElement>(null);
+  const width = useWidth(column, nav.width ?? 240);
   return (
-    <div ref={edge} className="relative w-0">
+    <div className="hidden sm:flex">
       <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize the page list"
-        aria-valuemin={192}
-        aria-valuemax={360}
-        aria-valuenow={width}
-        tabIndex={0}
-        className="absolute inset-y-2 -left-1 z-10 w-2 touch-none cursor-ew-resize after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:rounded-full hover:after:bg-hair-3 focus-visible:after:bg-ring"
-        onPointerDown={(event) => {
-          event.currentTarget.setPointerCapture(event.pointerId);
-          start.current = { x: event.clientX, width };
-        }}
-        onPointerMove={(event) => {
-          if (start.current) nav.resize(start.current.width + event.clientX - start.current.x);
-        }}
-        onLostPointerCapture={() => {
-          start.current = null;
-        }}
-        onDoubleClick={() => nav.resize()}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowLeft") nav.resize(width - 10);
-          if (event.key === "ArrowRight") nav.resize(width + 10);
-          if (event.key === "Home") nav.resize(192);
-          if (event.key === "End") nav.resize(360);
-        }}
+        ref={column}
+        className="flex w-(--list-w) border-r border-hair"
+        style={{ width: nav.width }}
+      >
+        {children}
+      </div>
+      <Edge
+        label="Resize the page list"
+        of="left"
+        {...{ width, ...listWidths }}
+        resize={nav.resize}
       />
     </div>
   );

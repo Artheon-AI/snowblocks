@@ -48,7 +48,7 @@ export function ColumnsButton(props: Columns) {
           <>
             <ul ref={list} aria-label="Shown" className="flex max-h-96 flex-col overflow-y-auto">
               {rest.map((column, at) => {
-                const { label, is } = records.column({ kind, column: column.name })!;
+                const { label, is, of } = records.column({ kind, column: column.name })!;
                 return (
                   <li
                     key={column.name}
@@ -58,7 +58,7 @@ export function ColumnsButton(props: Columns) {
                     )}
                   >
                     <Grip name={label} of={gripOf(column.name)} />
-                    <FieldIcon is={is} />
+                    <FieldIcon {...{ is, of }} />
                     <span className="min-w-0 flex-1 truncate">{label}</span>
                     <Button
                       variant="tool"

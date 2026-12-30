@@ -1,12 +1,15 @@
-import { PanelRight } from "lucide-react";
 import { memo, useEffect, useRef } from "react";
 
+import { BesideButton } from "@/features/records/beside-button";
+
+import { inWords, small } from "@/features/records/changes";
 import { Editor } from "@/features/records/editor";
 import { isLeft, type Leaving } from "@/features/records/leaving";
 import { Mark } from "@/features/records/mark";
 import { needsYou, Notice } from "@/features/records/notice";
 import { RecordLink } from "@/features/records/record-link";
 import { RecordMark } from "@/features/records/record-mark";
+import { hintOf, useAgentName } from "@/features/records/run-line";
 import { Others, othersOf } from "@/features/records/several";
 import { personIn, useShown, useSource, wordsOf } from "@/features/records/source";
 import { Value } from "@/features/records/value";
@@ -15,11 +18,22 @@ import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
-import { useCell, useOf } from "@/sync/records/use-records";
+import {
+  useAside,
+  useCell,
+  useColumn,
+  useMarked,
+  useMarks,
+  useOf,
+} from "@/sync/records/use-records";
+import { isCounted } from "./layout";
 import { saysSo } from "./look";
 
 /** What can be pressed in a question or a note below a cell. The keyboard gets there with Tab. */
 export const inNote = "[data-note] :is(a, button)";
+
+/** How a press opens a record: in a tab of its own, or beside the table and closed again there. */
+export type How = { separate?: boolean; isBeside?: boolean };
 
 /** One value of one record. It is drawn again only when it says something else. */
 export const TableCell = memo(function TableCell({
@@ -35,6 +49,7 @@ export const TableCell = memo(function TableCell({
   typed,
   look,
   isFound,
+  isOpened,
   press,
   select,
   edit,
@@ -56,8 +71,10 @@ export const TableCell = memo(function TableCell({
   look: string;
   /** The search stands at this one. */
   isFound: boolean;
+  /** It is the name of the record that is open beside the table. */
+  isOpened: boolean;
   /** Opens the record, in a tab of its own with ⌘ or Ctrl, or beside the table. */
-  press: (id: string, how: { separate?: boolean; isBeside?: boolean }) => void;
+  press: (id: string, how: How) => void;
   select: (id: string, column: string) => void;
   edit: () => void;
   leave: (to: Leaving) => void;
@@ -65,14 +82,16 @@ export const TableCell = memo(function TableCell({
   const at = { kind, id, column };
   const source = useSource();
   const { records, canEdit } = source;
-  const own = useCell(records, at);
+  /** Where it is changed. */
+  const own = useCell(records, records.changedIn(at));
   const linked = useLinked(records, at);
   const borrows = records.borrows(at);
   const isBorrowed = !!borrows && !!linked;
   /** Where the value is that the cell shows. */
   const from = isBorrowed ? { kind: borrows.kind, id: linked, column } : at;
   const cell = useCell(records, from);
-  const { is, of, through } = records.column(from)!;
+  const { is, of, through } = useColumn(records, from)!;
+  const { needs } = records.column(at)!;
   const shown = useShown(
     is,
     !isBorrowed && linked === "" && through && !own.state ? "" : cell.text,
@@ -80,6 +99,8 @@ export const TableCell = memo(function TableCell({
   const way = useOf(records, id, () => wayOf(records, at, canEdit));
   const isRead = useOf(records, id, () => !!records.get(id) || records.isMissing(id));
   const isGone = useOf(records, id, () => !!goneFrom(records, id));
+  const aside = useAside(records, at, source.zone);
+  const isTogether = !!records.column(at)!.all;
   const several = !!of && !through && !isBorrowed;
   const others = useOf(records, id, () => (several ? othersOf(records, at).length : 0));
   /** Something beside the first value waits for them, which only the editor shows. */
@@ -92,7 +113,7 @@ export const TableCell = memo(function TableCell({
   );
   // It closed because somebody deleted the record, or took a role or a company away.
   useEffect(() => {
-    if (isEdited && way !== "free") records.leave({ kind, id, column });
+    if (isEdited && way !== "free") records.leave(records.changedIn({ kind, id, column }));
   }, [records, isEdited, way, kind, id, column]);
   const control = useRef<HTMLElement>(null);
   const below = useRef<HTMLDivElement>(null);
@@ -100,7 +121,7 @@ export const TableCell = memo(function TableCell({
   const asks = !isBorrowed && needsYou(own);
   const isTold = asks && isActive;
   const isElsewhere = isEdited && way === "elsewhere";
-  const hasOthers = isOpen && several && (others > 0 || !!own.saved);
+  const hasOthers = isOpen && several && !isTogether && (others > 0 || !!own.saved);
   const isBelow = isTold || hasOthers || isElsewhere;
   useEffect(() => {
     if (isBelow) below.current?.scrollIntoView({ block: "nearest" });
@@ -153,9 +174,10 @@ export const TableCell = memo(function TableCell({
           "sticky left-(--lead) z-10 border-r border-hair bg-panel font-medium group-hover/row:bg-[linear-gradient(var(--wash-hover),var(--wash-hover))] group-data-on/row:bg-[linear-gradient(var(--wash-on),var(--wash-on))]",
         isHit &&
           "bg-[linear-gradient(color-mix(in_oklab,var(--mk-amber)_22%,transparent),color-mix(in_oklab,var(--mk-amber)_22%,transparent))]!",
-        // Once they wrote something else there, it is no place of the search any more.
+        // Once they wrote something else there, it is no place of the search any more. The name also
+        // stands for what the search found in a column that nobody sees, such as a contact.
         isFound &&
-          isHit &&
+          (isHit || column === "name") &&
           "rounded-(--r-sm) outline-2 -outline-offset-2 outline-mark-amber outline-solid",
         isSelected &&
           (isOpen
@@ -164,7 +186,12 @@ export const TableCell = memo(function TableCell({
       )}
     >
       {isOpen ? (
-        <Editor {...{ at, label, typed, leave }} controlRef={control} place="cell" />
+        <Editor
+          {...{ label, typed, leave }}
+          at={records.changedIn(at)}
+          controlRef={control}
+          place="cell"
+        />
       ) : !isRead && !own.state ? (
         <span aria-label="Loading…" className="mx-2 h-3 w-3/5 rounded-xs bg-(--wash-on)" />
       ) : (
@@ -172,14 +199,14 @@ export const TableCell = memo(function TableCell({
           className={cn(
             "flex min-w-0 flex-1 items-center gap-1.5 px-2",
             isFirst && "gap-2 in-[[data-reads]]:pl-(--space-4)",
-            is.type === "number" && "justify-end",
+            isCounted(is) && "justify-end",
             isGone && "opacity-55",
           )}
         >
           {column === "name" ? (
-            <Name {...{ kind, id, records, press }} name={shown} />
+            <Name {...{ kind, id, records, press, isOpened }} name={shown} />
           ) : (
-            <Value is={is} text={shown} opens="press" />
+            <Value {...{ is, aside }} text={shown} opens="press" />
           )}
           {others > 0 && <span className="shrink-0 font-normal text-text-3">+{others}</span>}
         </span>
@@ -187,19 +214,24 @@ export const TableCell = memo(function TableCell({
       {(asksBeside || asks || (!isBorrowed && own.state === "slow")) && (
         <Mark cell={asksBeside && !asks ? { ...own, state: "refused" } : own} className="mr-2" />
       )}
+      {!isBorrowed && !isOpen && (isFirst ? <RowMark {...{ kind, id }} /> : <CellMark at={at} />)}
       {isBelow && (
         <div
           ref={below}
           data-note=""
-          className="absolute top-full left-0 z-20 scroll-my-(--th-h) pt-1 pb-3"
+          className={cn(
+            "absolute top-full left-0 z-20 scroll-my-(--th-h) pt-1 pb-3",
+            // The list of a choice opens in the same place, and is narrower.
+            !isTold && !isElsewhere && "[[aria-expanded=true]~&]:invisible",
+          )}
         >
           <div className="flex max-h-72 w-80 max-w-[calc(100vw-2rem)] cursor-default flex-col overflow-y-auto rounded-xl border border-hair-2 bg-popover font-normal whitespace-normal shadow-(--sh-toast)">
             {isTold && (
               <div className="p-3">
                 <Notice
-                  {...{ at }}
+                  at={records.changedIn(at)}
                   cell={own}
-                  column={records.column(at)!}
+                  column={records.column(records.changedIn(at))!}
                   done={(typing) => (typing && isOpen ? control.current?.focus() : leave("here"))}
                 />
               </div>
@@ -212,7 +244,7 @@ export const TableCell = memo(function TableCell({
                     <RecordLink kind={borrows.kind as RecordKind} id={linked} />.
                   </>
                 ) : (
-                  `A ${label.toLowerCase()} needs a company.`
+                  `A ${label.toLowerCase()} needs a ${needs}.`
                 )}
               </p>
             )}
@@ -228,19 +260,52 @@ export const TableCell = memo(function TableCell({
   );
 });
 
-/** What people call the record, which opens it. Some contacts have only an address. */
+/** On a value that an agent changed, for as long as somebody has a line about it. */
+function CellMark({ at }: { at: At }) {
+  const source = useSource();
+  const marked = useMarked(source.records, at);
+  const nameOf = useAgentName();
+  if (!marked) return null;
+  const who = nameOf(marked);
+  return <Corner who={who} title={hintOf(source, at.kind, marked, who)} />;
+}
+/** The name says it for the whole row, as what changed can be in a column that is hidden. */
+function RowMark({ kind, id }: { kind: string; id: string }) {
+  const { records } = useSource();
+  const all = useMarks(records, id);
+  const nameOf = useAgentName();
+  const [first] = all.values();
+  if (!first) return null;
+  const who = nameOf(first);
+  const names = (records.fields(kind) ?? []).flatMap(({ field, name }) =>
+    all.has(field) ? [small(name)] : [],
+  );
+  return <Corner who={who} title={`${who} changed ${inWords(names)}`} />;
+}
+const Corner = ({ who, title }: { who: string; title: string }) => (
+  <span
+    title={title}
+    className="absolute top-0 right-0 size-0 border-t-6 border-l-6 border-t-icon border-l-transparent"
+  >
+    <span className="sr-only">, changed by {who}</span>
+  </span>
+);
+
+/** What people call the record, which opens it. Some have only an address. */
 function Name({
   kind,
   id,
   name,
   press,
   records,
+  isOpened,
 }: {
   kind: string;
   id: string;
   name: string;
-  press: (id: string, how: { separate?: boolean; isBeside?: boolean }) => void;
+  press: (id: string, how: How) => void;
   records: RecordsOfPage;
+  isOpened: boolean;
 }) {
   const called = useOf(records, id, () => records.called(id));
   const gone = useOf(records, id, () => goneFrom(records, id));
@@ -261,18 +326,19 @@ function Name({
       >
         {name || called}
       </button>
-      {gone && <span className="shrink-0 font-normal text-text-2">In the trash</span>}
-      <button
-        type="button"
-        tabIndex={-1}
-        data-no-focus
-        aria-label={`Open ${name || (called ?? "")} beside the table`}
-        title="Open beside the table  Space"
-        onClick={() => press(id, { isBeside: true })}
-        className="ml-auto grid size-(--ctl-xs) shrink-0 cursor-pointer place-items-center rounded-md text-icon opacity-0 group-hover/row:opacity-100 hover:bg-(--wash-on) hover:text-foreground pointer-coarse:opacity-100"
-      >
-        <PanelRight aria-hidden className="size-3.5" />
-      </button>
+      {gone ? (
+        <span className="shrink-0 font-normal text-text-2">In the trash</span>
+      ) : (
+        <BesideButton
+          name={name || (called ?? "")}
+          isOpen={isOpened}
+          press={() => press(id, { isBeside: true })}
+          className={cn(
+            "ml-auto",
+            !isOpened && "opacity-0 group-hover/row:opacity-100 pointer-coarse:opacity-100",
+          )}
+        />
+      )}
     </>
   );
 }

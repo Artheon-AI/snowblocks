@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE record_options SET chance = $3::bigint, most_days = $4::bigint\n                WHERE workspace_id = $1 AND id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6b36f0df8e082d7ae0febb60e6b3881ba75a49d92bd8b3b0c99645ab7e13b5be"
+}

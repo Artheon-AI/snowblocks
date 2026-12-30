@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT trim_scale(CASE WHEN g.low IS NULL THEN coalesce(g.high - 1, 1)\n            WHEN g.high IS NULL THEN g.low + 1 ELSE (g.low + g.high) * 0.5 END)::text AS \"place!\"\n        FROM (SELECT $1::text::numeric AS low, $2::text::numeric AS high) g",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "place!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fdd2606d6a4349eb88366851e9c2766291e1fec0f5a2f37e9f0563514f4d5836"
+}

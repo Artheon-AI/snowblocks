@@ -1,19 +1,60 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type FC, type ReactNode } from "react";
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
 import { Activity } from "@/features/records/activity";
+import { PartRow, type Part } from "@/features/records/part-row";
+import { RecordRunLine, type RunShown } from "@/features/records/run-line";
 import { Fixed, useSource } from "@/features/records/source";
+import { isFree } from "@/lib/focus";
 import { useWidth } from "@/lib/narrow";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { useFields, useOf } from "@/sync/records/use-records";
 import { CompanyContacts, ContactCount } from "./company-contacts";
+import { ContactsOfDeal, DealContactCount } from "./deals/contacts-of-deal";
+import { DealHead } from "./deals/deal-head";
+import { DealCount, DealsOfRecord } from "./deals/deals-of-record";
 import { Details } from "./details";
 import { Head } from "./head";
 import { InTheTrash } from "./in-the-trash";
-import { recordKinds } from "./kinds";
-import { PartRow, type Part } from "./parts";
+import { allOf, recordKinds } from "./kinds";
+import { Overview } from "./overview";
+
+/**
+ * What the page of a kind has beside its overview and the activity. The keys can be for something
+ * else. No list finds anybody by what is in the trash, and an empty one would say that nobody is there.
+ */
+const others: Record<RecordKind, (id: string, hasKeys: boolean, isTrashed: boolean) => Part[]> = {
+  company: (id, hasKeys, isTrashed) =>
+    isTrashed
+      ? []
+      : [
+          {
+            name: "Contacts",
+            count: <ContactCount company={id} />,
+            shows: <CompanyContacts company={id} hasKeys={hasKeys} />,
+          },
+          dealsOf("company", id),
+        ],
+  contact: (id, _, isTrashed) => (isTrashed ? [] : [dealsOf("contact", id)]),
+  deal: (id) => [
+    {
+      name: "Contacts",
+      count: <DealContactCount deal={id} />,
+      shows: <ContactsOfDeal deal={id} />,
+    },
+  ],
+};
+const dealsOf = (kind: RecordKind, id: string): Part => ({
+  name: "Deals",
+  count: <DealCount {...{ kind, id }} />,
+  shows: <DealsOfRecord {...{ kind, id }} />,
+});
+/** What stands below the head, for a kind that has more to say there. */
+const below: Partial<Record<RecordKind, FC<{ id: string; isBeside: boolean }>>> = {
+  deal: DealHead,
+};
 
 type About = {
   kind: RecordKind;
@@ -25,13 +66,17 @@ type About = {
   under: "page" | "peek";
   /** Another record is open over it, and has the keys. */
   isCovered: boolean;
-  /** Closes the peek, or leads to all of its kind. */
+  /** Opens the window with what an agent changed. */
+  showRun: (what: RunShown) => void;
+  /** Closes the peek, or leads back to where they opened the page. */
   leave: () => void;
+  /** Leads to where all of its kind are. */
+  toAll: () => void;
 };
 
-/** A contact or a company. One in the trash can be read there, and brought back. */
+/** A record of any kind. One in the trash can be read there, and brought back. */
 export function RecordPage(about: About) {
-  const { kind, id, leave, under } = about;
+  const { kind, id, leave, toAll, under } = about;
   const { records } = useSource();
   const trashedAt = useOf(records, id, () => records.get(id)?.trashed_at ?? undefined);
   const isGone = useOf(records, id, () => records.isGone(kind, id));
@@ -50,13 +95,22 @@ export function RecordPage(about: About) {
           This {recordKinds[kind].one.toLowerCase()} is not there
         </h2>
         <p className="text-pretty text-text-2">It was erased, or the link is not right.</p>
-        <Button variant="outline" className="max-sm:h-11" onClick={leave}>
-          {under === "peek" ? "Close" : `All ${recordKinds[kind].many.toLowerCase()}`}
+        <Button
+          variant="outline"
+          className="max-sm:h-11"
+          onClick={under === "peek" ? leave : toAll}
+        >
+          {under === "peek" ? "Close" : allOf(kind).title}
         </Button>
       </Centred>
     );
   return (
-    <div ref={page} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+    <div
+      ref={page}
+      tabIndex={-1}
+      data-holds={under === "page" ? "" : undefined}
+      className="flex min-h-0 flex-1 flex-col outline-none"
+    >
       {trashedAt && <InTheTrash {...{ kind, id, trashedAt, leave }} />}
       <Fixed when={!!trashedAt}>
         <Body key={id} {...about} />
@@ -65,15 +119,39 @@ export function RecordPage(about: About) {
   );
 }
 
-function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
+/** What scrolls on the page. It has the keyboard until somebody chooses something, so the arrows scroll. */
+function Scroller({
+  under,
+  className,
+  children,
+}: Pick<About, "under"> & { className: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const isPage = under === "page";
+  useLayoutEffect(() => {
+    if (isPage && isFree()) box.current!.focus({ preventScroll: true });
+  }, [isPage]);
+  return (
+    <div
+      ref={box}
+      {...(isPage && { tabIndex: -1, "data-holds": "", "data-keeps": "part" })}
+      className={cn("page-scroll relative min-h-0 flex-1 overflow-y-auto outline-none", className)}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: About) {
   const { records } = useSource();
   const { fields, failed } = useFields(records, kind);
   const isRead = useOf(records, id, () => !!records.get(id));
+  const isTrashed = useOf(records, id, () => !!records.get(id)?.trashed_at);
   const box = useRef<HTMLDivElement>(null);
-  const width = useWidth(box, under === "peek" ? 400 : 1000);
+  const width = useWidth(box, 1000);
   const place = useId();
   const what = recordKinds[kind].one.toLowerCase();
-  const isNarrow = width < 700;
+  // However wide somebody makes it, a peek stays one column.
+  const isNarrow = under === "peek" || width < 700;
   const shows = () => {
     if (!fields && failed)
       return (
@@ -94,54 +172,61 @@ function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
           Loading…
         </p>
       );
-    const head = <Head {...{ kind, id, under, leave }} wide={!isNarrow} />;
     const details = <Details {...{ kind, id, fields }} />;
     const parts: Part[] = [
+      {
+        name: "Overview",
+        shows: <Overview {...{ kind, id, isTrashed }} isBeside={!isNarrow} go={setPart} />,
+      },
       ...(isNarrow ? [{ name: "Details", shows: details }] : []),
       { name: "Activity", shows: <Activity about={{ kind, id }} empty="Nothing here yet." /> },
-      ...(kind === "company"
-        ? [
-            {
-              name: "Contacts",
-              count: <ContactCount company={id} />,
-              // The keys are for the page, and not for what is over it or under it.
-              shows: <CompanyContacts company={id} hasKeys={under === "page" && !isCovered} />,
-            },
-          ]
-        : []),
+      // The keys are for the page, and not for what is over it or under it.
+      ...others[kind](id, under === "page" && !isCovered, isTrashed),
     ];
     const open = parts.find(({ name }) => name === part) ?? parts[0]!;
+    const Below = below[kind];
+    const run = !isTrashed && <RecordRunLine {...{ kind, id }} show={showRun} />;
+    const head = (
+      <>
+        <Head {...{ kind, id, under, leave }} wide={!isNarrow} />
+        {isNarrow && run}
+        {Below && <Below id={id} isBeside={!isNarrow || open.name === "Details"} />}
+      </>
+    );
     const row = {
       ...{ id: place, label: `Parts of this ${what}`, parts, open: open.name, choose: setPart },
     };
     const shown = { id: place, role: "tabpanel", "aria-label": open.name };
     if (isNarrow)
       return (
-        <div className="page-scroll @container relative min-h-0 flex-1 overflow-y-auto">
-          <div className="flex flex-col gap-(--space-4) px-(--space-4) pt-(--space-4) pb-(--space-3)">
+        <Scroller {...{ under }} className="@container">
+          <div className="flex flex-col gap-(--space-5) px-(--space-5) pt-(--space-6) pb-(--space-4)">
             {head}
           </div>
-          <PartRow {...row} className="px-(--space-4)" />
-          <div {...shown} className="px-(--space-4) pt-(--space-4) pb-(--space-10)">
+          <PartRow {...row} className="px-(--space-5)" />
+          <div {...shown} className="px-(--space-5) pt-(--space-6) pb-(--space-10)">
             {open.shows}
           </div>
-        </div>
+        </Scroller>
       );
     return (
       <>
-        <div className="shrink-0 border-b border-hair px-(--space-6) py-(--space-5)">{head}</div>
+        <div className="@container flex shrink-0 flex-col gap-(--space-4) border-b border-hair px-(--space-6) py-(--space-5)">
+          {head}
+        </div>
         <div className="flex min-h-0 flex-1">
           <div className="@container flex min-w-0 flex-1 flex-col">
             <PartRow {...row} className="px-(--space-6)" />
-            <div
-              {...shown}
-              className="page-scroll relative min-h-0 flex-1 overflow-y-auto px-(--space-6) pt-(--space-5) pb-(--space-10)"
-            >
-              <div className="mx-auto max-w-3xl">{open.shows}</div>
-            </div>
+            <Scroller {...{ under }} className="px-(--space-6) pt-(--space-5) pb-(--space-10)">
+              <div className="mx-auto flex max-w-3xl flex-col gap-(--space-5)">
+                {run}
+                <div {...shown}>{open.shows}</div>
+              </div>
+            </Scroller>
           </div>
           <aside
             aria-label="Details"
+            data-keeps="details"
             className={cn(
               "page-scroll relative shrink-0 overflow-y-auto border-l border-hair",
               width < 860 ? "w-72 p-(--space-4)" : "w-80 p-(--space-5)",

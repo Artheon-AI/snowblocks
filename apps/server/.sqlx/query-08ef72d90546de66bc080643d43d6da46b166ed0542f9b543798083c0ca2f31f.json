@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ago::bigint AS \"ago!\", (current_date - ago)::text AS \"day!\"\n        FROM unnest(ARRAY[-30, -1, 0, 1, 30]) ago",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ago!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "day!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "08ef72d90546de66bc080643d43d6da46b166ed0542f9b543798083c0ca2f31f"
+}

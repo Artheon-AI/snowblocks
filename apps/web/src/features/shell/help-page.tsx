@@ -2,6 +2,7 @@ import type { components } from "@snowblocks/api-client";
 import type { ComponentProps } from "react";
 
 import { Keys } from "@/components/keys";
+import { anyKind } from "@/features/native-blocks/crm/kinds";
 
 type Role = components["schemas"]["Role"];
 
@@ -76,8 +77,9 @@ const groups: {
     title: "In a list of records",
     rows: [
       ["Move down and up", { keys: ["J", "K"], between: "or" }],
-      ["Open the selected record", { keys: ["↵"] }],
-      ["Open it in a side peek", { keys: ["Space"] }],
+      ["Open the page of the selected record", { keys: ["↵"] }],
+      ["Open or close it beside the list", { keys: ["Space"] }],
+      ["Go back to the list", { keys: ["Esc"] }],
     ],
   },
   {
@@ -85,7 +87,8 @@ const groups: {
     rows: [
       ["Search the page", { keys: ["mod", "F"] }],
       ["Filter the page", { keys: ["/"] }],
-      ["Add a company or contact", { keys: ["N"] }],
+      [`Add a ${anyKind}`, { keys: ["N"] }],
+      ["Move a deal to the next stage", { keys: ["Shift", "→"] }],
       ["Select a row", { keys: ["X"] }],
       ["Select every row", { keys: ["mod", "A"] }],
       ["Change the selected cell", { keys: ["↵"] }],

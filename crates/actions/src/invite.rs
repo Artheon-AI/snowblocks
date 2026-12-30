@@ -117,7 +117,7 @@ pub const REVOKE: Action = Action {
 pub const ACCEPT: Action = Action {
     name: "accept",
     about: "Joins a workspace with a link that someone sent you.",
-    more: "You get the role that the link was made for.",
+    more: "",
     // Its name keeps it out of every record.
     arguments: &[Argument::new(
         "link",
@@ -134,12 +134,9 @@ pub const ACCEPT: Action = Action {
     run: Run::Everywhere(|work| Box::pin(accept(work))),
 };
 
-const INVITATION: Argument = Argument::text(
-    "invitation",
-    "ID",
-    "Its ID, or the first 8 characters of it",
-)
-.needed(Need::Required);
+const INVITATION: Argument =
+    Argument::text("invitation", "ID", "Its ID or the first 8 characters of it")
+        .needed(Need::Required);
 
 async fn create(work: &mut Work<'_>) -> Result<Value, Outcome> {
     work.gives(work.text("role").unwrap_or_default(), "invite create")?;

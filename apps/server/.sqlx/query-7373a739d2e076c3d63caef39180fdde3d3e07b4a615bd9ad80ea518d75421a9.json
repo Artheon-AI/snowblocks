@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT deals FROM deal_orders WHERE workspace_id = $1 AND stage = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "deals",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "deal_orders",
+            "name": "deals"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7373a739d2e076c3d63caef39180fdde3d3e07b4a615bd9ad80ea518d75421a9"
+}

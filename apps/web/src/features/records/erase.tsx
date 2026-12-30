@@ -14,6 +14,8 @@ import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { isOver } from "@/sync/records/acts";
 import { useActs, useOf } from "@/sync/records/use-records";
+import { MentionsOf } from "./mentions";
+import { useLook } from "./record-mark";
 import { useSource } from "./source";
 
 /** Capitals, accents and spaces are no reason to type a name again. */
@@ -24,14 +26,18 @@ const plain = (name: string) =>
 export function EraseQuestion({
   kind,
   id,
+  goes,
   stays,
   isOpen,
   close,
   opener,
   erased,
+  leave,
 }: {
   kind: RecordKind;
   id: string;
+  /** What goes, in a sentence. */
+  goes: string;
   /** What does not go with it. */
   stays: string | undefined;
   isOpen: boolean;
@@ -40,11 +46,13 @@ export function EraseQuestion({
   opener: RefObject<HTMLElement | null>;
   /** Leads away from a page that will be gone. */
   erased?: (() => void) | undefined;
+  /** Closes the window that this stands over, when they go to a text that names them. */
+  leave?: (() => void) | undefined;
 }) {
   return (
     <AlertDialog open={isOpen} onOpenChange={(open) => !open && close()}>
       <AlertDialogContent finalFocus={opener}>
-        <Question {...{ kind, id, stays, close, erased }} />
+        <Question {...{ kind, id, goes, stays, close, erased, leave }} />
       </AlertDialogContent>
     </AlertDialog>
   );
@@ -53,12 +61,15 @@ export function EraseQuestion({
 function Question({
   kind,
   id,
+  goes,
   stays,
   close,
   erased,
+  leave,
 }: Omit<Parameters<typeof EraseQuestion>[0], "isOpen" | "opener">) {
   const { records } = useSource();
   const name = useOf(records, id, () => records.called(id)) ?? "";
+  const { isPerson } = useLook(kind) ?? {};
   const [typed, setTyped] = useState("");
   const isRight = !!name && plain(typed) === plain(name);
   return (
@@ -75,11 +86,17 @@ function Question({
     >
       <AlertDialogTitle>Erase {name} now?</AlertDialogTitle>
       <AlertDialogDescription>
-        {kind === "contact"
-          ? "They go from everywhere, with their history."
-          : "It goes from everywhere, with its history."}{" "}
-        {stays && `${stays} `}This cannot be undone.
+        {goes} {stays && `${stays} `}This cannot be undone.
       </AlertDialogDescription>
+      {isPerson && (
+        <MentionsOf
+          id={id}
+          leave={() => {
+            close();
+            leave?.();
+          }}
+        />
+      )}
       <label className="mt-1 flex flex-col gap-(--space-1-5) font-medium">
         <span className="wrap-anywhere">Type {name} to confirm</span>
         <Input

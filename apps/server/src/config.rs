@@ -2,7 +2,9 @@ use std::net::{Ipv4Addr, SocketAddr};
 
 use http::HeaderValue;
 use snowblocks_local::{ConfigError, env, is_local_authority, port, server_addr};
+use url::Url;
 
+use crate::bank::ADDRESS;
 use crate::origin::PublicOrigin;
 
 pub const DEFAULT_WEB_PORT: u16 = 5173;
@@ -30,6 +32,8 @@ pub struct ServerConfig {
     pub(crate) update: Option<std::path::PathBuf>,
     /// Where to leave a request for an update. Only a server that a service updates has this.
     pub(crate) ask_for_update: Option<std::path::PathBuf>,
+    /// Where the rates of currencies are from. None if nobody is asked for them.
+    pub(crate) bank: Option<String>,
     /// Another place with releases than ours. They have to be signed just the same.
     pub(crate) releases: Option<String>,
 }
@@ -105,6 +109,15 @@ impl ServerConfig {
             web_dir: get("SNOWBLOCKS_WEB_DIR").map(Into::into),
             update: get("SNOWBLOCKS_UPDATE").map(Into::into),
             ask_for_update: get("SNOWBLOCKS_ASK_FOR_UPDATE").map(Into::into),
+            bank: match get("SNOWBLOCKS_RATES") {
+                // No test asks the real one, whatever it does.
+                None => (!cfg!(test)).then(|| ADDRESS.to_owned()),
+                Some(off) if off.eq_ignore_ascii_case("off") => None,
+                Some(other) => match Url::parse(&other) {
+                    Ok(url) if matches!(url.scheme(), "http" | "https") => Some(other),
+                    _ => return Err(ConfigError::InvalidRates),
+                },
+            },
             releases: get("SNOWBLOCKS_RELEASES"),
         })
     }

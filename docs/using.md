@@ -14,8 +14,8 @@ If the address begins with `http://127.0.0.1`, Snowblocks runs only for that mac
 
 | Role | What it adds |
 | --- | --- |
-| Viewer | Open the blocks of the workspace, see its contacts and companies, its settings and who else is in it, arrange their own rail, and add personal blocks |
-| Editor | Add and change contacts and companies |
+| Viewer | Open the blocks of the workspace, see its contacts, companies and deals, its settings and who else is in it, arrange their own rail, and add personal blocks |
+| Editor | Add and change contacts, companies and deals |
 | Admin | Add, edit and remove blocks for everyone, rename the workspace, change its settings, and invite, change and remove Editors and Viewers |
 | Owner | Everything, also with Admins. Hands over or deletes the workspace. There is always exactly one |
 
@@ -28,8 +28,10 @@ Everyone in a workspace sees the others under **Settings → Workspace**: name, 
 Everyone sees them, and the Owner and Admins change them. A change applies to everyone at once.
 
 - **Time zone**, under **Settings → Workspace**. A workspace that is created in the app starts with the time zone of the browser, and one from a terminal or an agent with UTC.
-- **Workspace currency**, under **Settings → CRM**. It is the euro until somebody changes it.
+- **Workspace currency**, under **Settings → CRM**. It is the euro until somebody changes it. Another one changes no deal: each keeps its amount and its currency, and sums are in the new one. Once deals have a value, that needs a rate between the two.
+- **Other currencies** for deals, so far only in a terminal or through an agent. `snowblocks crm edit --currency GBP --rate daily` adds one with the rate of the day from the European Central Bank, and `--rate 1.2` says yourself what a pound is worth in your currency. `--rate none` removes it, unless open deals would lose what they are worth. A deal without a rate is saved all the same, and a sum says how many it leaves out.
 - **Create the company of a new contact**, under **Settings → CRM**. It is on until somebody turns it off.
+- **Winning a deal makes its company a customer.** It is on too, and `snowblocks crm edit --won-makes-customer off` turns it off, so far only in a terminal or through an agent.
 
 In a terminal, `snowblocks workspace edit` and `snowblocks crm edit` change them. `snowblocks workspace list` and `snowblocks crm show` say what they are.
 
@@ -44,13 +46,16 @@ A block stands for an app that your team uses. It opens the app in a new tab and
 
 ## Contacts and companies
 
-A workspace keeps the people it knows. **CRM** below **Home** shows them in a table that everyone works in at once, and you see what others change as they do it. Select a cell and type, or press Enter to change what is there. Enter saves it and Esc takes it back. **New contact** or N adds somebody. A click on a name opens everything about them beside the table, and from there as a page of its own. How a table opens its records is up to you. **Help** lists all the keys. Your agent can do the same, and so can a terminal, where `snowblocks record --help` shows the commands.
+A workspace keeps the people it knows. **CRM** below **Home** shows them in a table that everyone works in at once, and you see what others change as they do it. Select a cell and type, or press Enter to change what is there. Enter saves it and Esc takes it back. **New contact** or N adds somebody. A click on a name opens their page, and Esc brings you back to where you were in the table. The icon in the row, or Space, opens them beside the table. **Help** lists all the keys. Your agent can do the same, and so can a terminal, where `snowblocks record --help` shows the commands. A deal can say what it is worth, such as `1,500 + 600/month for 24 months`, and a list of deals ends with their sum. It can be in any currency of the workspace, such as `£6,600`, and counts with what that is worth in yours. `stage=Won` wins a deal, and `stage=Lost lost_because=Price` loses it, with `lost_note=` and `try_again_on=` if you like. Any open stage opens it again, and `stage=` chooses one for you: where it was lost, or the last open one after a win. `paused_until=2030-01-11` pauses an open deal until that day.
+
+**Deals** opens with the pipeline: a column for each stage, what its deals are worth together and what is expected of them, and at the edge what was won and lost this month. A press on a card opens the deal, **What a card shows** chooses its fields for you, and **As a table** shows the same deals in rows. Deals are added, changed and moved in a terminal or through an agent so far.
 
 - **Several people can edit one contact.** Different fields are all saved. If somebody changed the same field meanwhile, yours is not saved. You see both values and who the other one is from, and choose.
 - **What is not saved stays with you.** Above the table stands which cells wait for you, also after you lost the connection. Closing or reloading the page loses them, and signing out says so first.
 - **An email address belongs to one contact or company.** So does a LinkedIn profile, and a web domain to one company. Another one with it is refused, and you hear who has it. If only the name or the phone is alike, it is added and you hear of both.
 - **A new contact comes with their company.** It is the one with the domain of their work address, and a new one if nobody has it yet. Addresses at free mail services say nothing. **No company** adds somebody without one, and `companies=` does it in a terminal.
-- **Deleting can be taken back.** What somebody deletes stays in the trash for 30 days, which is in the menu above each table, and **Undo** in the message or ⌘Z brings it back at once. The Owner and Admins can erase it for good before that.
+- **Deleting can be taken back.** What somebody deletes stays in the trash for 30 days, which is in the menu above each table, and **Undo** in the message or ⌘Z brings it back at once. The Owner and Admins can erase it for good before that. The deals of an erased contact stay and say "Removed contact", and texts with only their first or last name are listed for you to correct first.
+- **You see what your agent changed.** A line above the pages of the CRM says how much it was. Behind **Show** is each value before and after, and you take back one, or all of them, or keep the changes. Your team sees on each record what an agent changed there.
 - **The history stays.** **Recent changes** has everything, and takes back one change or all that an agent did in one go. It names who changed what, and which agent did it for them. Every member of the workspace can read it.
 
 ## Invite people
@@ -69,7 +74,7 @@ All three are at the end of **Settings → Workspace**.
 
 - **Transfer.** The new Owner has everything at once, and the former one becomes an Admin. Only the new Owner can give it back. Open invitations for Admins stop working until the new Owner replaces them.
 - **Leave.** You lose access at once, together with your rail and your personal blocks. Blocks that you added for everyone stay. The Owner has to transfer the workspace first, or delete it.
-- **Delete.** Blocks, contacts and companies with their history, rails, memberships and invitations are gone for good. Accounts, other workspaces and the apps behind the blocks stay. An earlier [copy of the database](restore.md) still has the workspace.
+- **Delete.** Blocks, contacts, companies and deals with their history, rails, memberships and invitations are gone for good. Accounts, other workspaces and the apps behind the blocks stay. An earlier [copy of the database](restore.md) still has the workspace.
 
 ## Changes by several people
 

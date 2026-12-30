@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH actor AS MATERIALIZED (SELECT a.workspace_id, m.account_id\n                FROM active_membership($1,$2,$3,$4,$5) a LEFT JOIN memberships m ON m.id = a.membership_id),\n            kept AS (UPDATE newest_runs n SET kept = true FROM actor a\n                WHERE n.workspace_id = a.workspace_id AND n.account_id = a.account_id AND n.run = $6)\n        SELECT a.workspace_id IS NOT NULL AS \"member!\", EXISTS (SELECT FROM record_changes c\n            WHERE c.workspace_id = a.workspace_id AND c.account_id = a.account_id AND c.run = $6\n                AND c.undoes IS NULL) AS \"own!\"\n        FROM actor a",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "member!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "own!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "2faf3b4dd0ce417c27e5db645599c0ae5751d8e8ba1d8a1443ebe095b2debf9d"
+}

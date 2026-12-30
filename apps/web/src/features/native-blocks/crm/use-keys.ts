@@ -1,6 +1,8 @@
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, type RefObject } from "react";
 
-import { hasWindow, isElsewhere } from "@/lib/keys";
+import { isFree } from "@/lib/focus";
+
+import { hasWindow, isElsewhere, isTyping, isUnder, isUndoKey } from "@/lib/keys";
 
 /** Hear a key wherever the keyboard is. */
 function useKeydown(heard: (event: KeyboardEvent) => void) {
@@ -15,18 +17,34 @@ function useKeydown(heard: (event: KeyboardEvent) => void) {
 /** ⌘Z, or Ctrl and Z, also in the peek. In a text that somebody types it belongs to the browser. */
 export function useUndoKey(undo: (() => void) | undefined) {
   useKeydown((event) => {
-    const { key, metaKey, ctrlKey, altKey, shiftKey, repeat } = event;
-    const isUndo = key.toLowerCase() === "z" && metaKey !== ctrlKey && !altKey && !shiftKey;
-    if (!undo || !isUndo || event.defaultPrevented || isElsewhere(event, true)) return;
+    if (!undo || !isUndoKey(event) || event.defaultPrevented || isElsewhere(event, true)) return;
     event.preventDefault();
     // Whoever holds it down takes back one thing.
-    if (!repeat) undo();
+    if (!event.repeat) undo();
+  });
+}
+/** The same in a window with settings, as long as no other one is over it. */
+export function useUndoKeyIn(
+  window: RefObject<HTMLElement | null>,
+  undo: (() => void) | undefined,
+) {
+  useKeydown((event) => {
+    const { target } = event;
+    const own = window.current?.closest('[role="dialog"]');
+    const isHere = own && (target === document.body || own.contains(target as Node));
+    if (!undo || !isHere || !isUndoKey(event) || event.defaultPrevented) return;
+    if (isUnder(own) || isTyping(event)) return;
+    event.preventDefault();
+    if (!event.repeat) undo();
   });
 }
 
-/** Letters that do something on a page of the CRM, while nobody types and no window is open. */
+/**
+ * Keys that do something on a page of the CRM, while nobody types and no window is open. An arrow is
+ * only for the record in the peek, and elsewhere it goes through a table or scrolls.
+ */
 export function useKeys(
-  acts: Record<string, ((isHeld: boolean) => void) | undefined>,
+  acts: Record<string, (() => void) | undefined>,
   /** They are about the record in the peek, which can be a window itself. */
   isInPeek = false,
 ) {
@@ -35,8 +53,26 @@ export function useKeys(
     const isTaken =
       event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing;
     if (!act || isTaken || isElsewhere(event, isInPeek)) return;
+    if (
+      event.key.startsWith("Arrow") &&
+      !isFree() &&
+      !document.activeElement?.closest("[data-peek]")
+    )
+      return;
     event.preventDefault();
-    act(event.repeat);
+    act();
+  });
+}
+
+/** Escape leads from the page of a record back to where somebody opened it. */
+export function useLeaveKey(leave: (() => void) | undefined) {
+  useKeydown((event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+    if (!leave || isElsewhere(event)) return;
+    event.preventDefault();
+    // A tab of the app can have the keyboard, and they go on in the list.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    leave();
   });
 }
 

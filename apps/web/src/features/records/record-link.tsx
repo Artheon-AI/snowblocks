@@ -2,6 +2,7 @@ import type { MouseEvent } from "react";
 
 import { changesPlace, recordPlace, type RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
+import { newName } from "@/sync/records/newcomers";
 import { useOf } from "@/sync/records/use-records";
 import { RecordMark } from "./record-mark";
 import { useSource, type Opening } from "./source";
@@ -55,9 +56,12 @@ export function RecordLink({
 }) {
   const { records } = useSource();
   const name = useOf(records, id, () => records.called(id));
+  const link = useRecordLink(kind, id);
+  // It has no page before it is saved.
+  const isNew = newName(id) !== undefined;
   return (
     <a
-      {...useRecordLink(kind, id)}
+      {...(isNew ? {} : link)}
       {...(tabIndex !== undefined && { tabIndex })}
       className={cn(
         "rounded-sm hover:underline hover:decoration-foreground/40 hover:underline-offset-[3px]",

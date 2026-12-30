@@ -4,21 +4,49 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 
 use super::changes::{PART, records};
-use super::names::{Names, all};
+use super::names::{Names, all, called};
 use super::save::{save, save_with};
 use super::{nowhere, read};
 use crate::client::Risk;
+use crate::lookup::is_id;
+use crate::native_blocks::pipeline::option::{sentence, stayed};
 use crate::outcome::{Outcome, Problem};
 use crate::text;
 use crate::work::Work;
 
 /// So many of those that go are named before somebody confirms it.
 const MOST_NAMED: usize = 5;
+/// So many texts are named that somebody may want to correct before.
+const MOST_MENTIONED: usize = 10;
 
 pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let id = work.given("id");
+    if !is_id(text(id)) {
+        let message = format!(
+            "This takes the ID of a change, and \"{}\" is none.",
+            text(id)
+        );
+        let next = work.said("{record history} says the ID of each change of a record.");
+        return Err(Problem::new("usage", message, next).into());
+    }
     let mut input = json!({ "workspace": place.context, "id": id });
+    if let Some(record) = work.text("record") {
+        if !is_id(record) {
+            let message = format!("This takes the ID of a record, and \"{record}\" is none.");
+            let next = work.said("{record history} with the run says the ID of each record.");
+            return Err(Problem::new("usage", message, next).into());
+        }
+        input["record"] = record.into();
+    }
+    if let Some(field) = work.text("field") {
+        if input["record"].is_null() {
+            let message = "A field alone does not say of which record.";
+            let next = "Name the record as well.";
+            return Err(Problem::new("usage", message, next).into());
+        }
+        input["field"] = field.into();
+    }
     if let Some(undo) = work.text("undo") {
         input["operation_id"] = undo.into();
     }
@@ -39,14 +67,20 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let kinds: HashSet<_> = all(&undone["stayed"])
         .iter()
         .map(|one| text(&one["kind"]))
+        .filter(|kind| *kind != OPTION)
         .collect();
+    let mut labels = Vec::new();
     for kind in kinds {
         // The changes are taken back by now, so this may not say that nothing happened. Without it
         // the fields have only their keys.
         let _ = names.describe(work, kind).await;
+        labels.extend_from_slice(all(&names.labels(kind)));
     }
     let stayed = all(&undone["stayed"]).iter().map(|one| {
         let (kind, field) = (text(&one["kind"]), text(&one["field"]));
+        if kind == OPTION {
+            return stayed(one);
+        }
         let mut said = names.name_of(&one["id"]);
         said["kind"] = one["kind"].clone();
         said["field"] = one["field"].clone();
@@ -58,18 +92,42 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
             said[part] = names.said(kind, field, &one[part]);
         }
         said["because"] = one["because"].clone();
+        if one["because"] == "holds" {
+            said["why"] = STILL_WON.into();
+        }
         said["has"] = one["has"].clone();
         said
     });
     let stayed: Vec<_> = stayed.collect();
+    // Of several changes nobody knows which records went with which option.
+    let records = undone["records"]
+        .as_i64()
+        .filter(|_| undone["changes"] == 1);
+    let options = all(&undone["options"]).iter();
+    let options: Vec<_> = options.map(|one| sentence(one, records)).collect();
     let next = (undone["left"] != 0)
         .then_some("Call it again with the same id and this undo, until left is 0.");
-    Ok(json!({
+    let mut said = json!({
         "workspace": place.shown, "id": id, "undo": undone["undo"], "changes": undone["changes"],
-        "records": undone["records"], "left": undone["left"], "stayed": stayed,
-        "stayed_count": undone["stayed_count"], "next": next,
-    }))
+        "records": undone["records"], "options": options, "left": undone["left"], "stayed": stayed,
+        "stayed_count": undone["stayed_count"], "next": next, "labels": labels,
+    });
+    // How many more changes there were of which nothing is left.
+    if undone["erased"].as_i64() > Some(0) {
+        said["erased"] = undone["erased"].clone();
+    }
+    // A part of a run goes back in a change of its own, and that is what somebody undoes.
+    if !undone["change"].is_null() {
+        said["change"] = undone["change"].clone();
+    }
+    Ok(said)
 }
+
+/// Why a company stays a customer although a win of it was taken back.
+const STILL_WON: &str = "another deal of this company is won";
+
+/// What the API calls an option of the team in what stayed.
+const OPTION: &str = "option";
 
 /// Move records to the trash, or back.
 pub(super) async fn moved(work: &mut Work<'_>, trash: bool) -> Result<Value, Outcome> {
@@ -106,6 +164,7 @@ pub(super) async fn erase(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let mut names = Names::new(&place);
     let these = names.read(work, &ids).await?;
+    let input = json!({ "workspace": place.context, "ids": ids });
     // One is confirmed by its name, and many by how many they are.
     let name = match &these[..] {
         [one] => match text(&one["name"]) {
@@ -128,26 +187,67 @@ pub(super) async fn erase(work: &mut Work<'_>) -> Result<Value, Outcome> {
                 format!(": {}{more}", first.collect::<Vec<_>>().join(", "))
             }
         };
+        let mentions = work.call("findMentions", input.clone()).await?;
         let ids: Vec<_> = ids.iter().map(|id| text(id)).collect();
         work.ask(&Risk {
             happens: format!(
                 "This erases {name} for good{whom}. Everything that the history says about it goes \
-                 as well. Only when it was here and who changed it stays."
+                 as well. Only when it was here and who changed it stays.{}",
+                mentioned(&mentions)
             ),
             name: &name,
             command: "record erase",
             what: &ids,
         })?;
     }
-    let input = json!({ "workspace": place.context, "ids": ids });
     save_with(work, &place, &mut names, "eraseRecords", input).await?;
     Ok(json!({ "workspace": place.shown, "records": these }))
 }
 
-/// The IDs that were given, each once.
+/// The texts that keep a first or a last name, because only a person can tell whose it is.
+fn mentioned(found: &Value) -> String {
+    let listed = all(&found["mentions"]).iter().take(MOST_MENTIONED);
+    let mut says: Vec<_> = listed
+        .map(|one| {
+            let words: Vec<_> = all(&one["words"]).iter().map(text).collect();
+            let name = match text(&one["name"]) {
+                "" => text(&one["id"]),
+                name => name,
+            };
+            let (kind, field) = (text(&one["kind"]), text(&one["field"]));
+            format!(
+                "the {field} of the {kind} \"{name}\" ({})",
+                words.join(", ")
+            )
+        })
+        .collect();
+    if says.is_empty() {
+        return String::new();
+    }
+    let count = found["count"].as_u64().unwrap_or_default();
+    let more = count.saturating_sub(says.len() as u64);
+    if more > 0 {
+        says.push(format!("{more} more"));
+    }
+    format!(
+        " A first or a last name alone stays, so look at these before: {}.",
+        says.join(", ")
+    )
+}
+
+/// The IDs that were given, each once. Whatever moves here is meant by nothing else, because a name
+/// can fit another one tomorrow.
 fn given_ids<'a>(work: &Work<'a>) -> Result<Vec<&'a Value>, Problem> {
     let mut seen = HashSet::new();
     let ids = records(work)?.iter();
+    if let Some(other) = ids.clone().find(|id| !is_id(text(id))) {
+        let message = format!(
+            "This takes the ID of a record, and \"{}\" is none.",
+            text(other)
+        );
+        let next = work.said("{record show} finds a record by its name and says its ID.");
+        return Err(Problem::new("no_record", message, next));
+    }
     Ok(ids.filter(|id| seen.insert(text(id))).collect())
 }
 
@@ -168,7 +268,7 @@ impl Names<'_> {
                 }
             })?;
             named.push(
-                json!({ "kind": record["kind"], "id": record["id"], "name": record["name"] }),
+                json!({ "kind": record["kind"], "id": record["id"], "name": called(record) }),
             );
         }
         Ok(named)

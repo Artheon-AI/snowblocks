@@ -8,12 +8,14 @@ export type Told = {
   entries?: Change[];
   /** There are older ones. */
   hasMore: boolean;
+  /** How many, where the server says it. */
+  older?: number | undefined;
   /** Older ones are on their way. */
   isReading: boolean;
   /** The last request was not answered. */
   failed: boolean;
 };
-type Found = { entries: Change[]; next: string | undefined };
+type Found = { entries: Change[]; next: string | undefined; older: number | undefined };
 
 /**
  * What happened to a record, in a run or everywhere. It is read again after something changed that
@@ -46,9 +48,12 @@ export function createTimeline(
   }
   function apply(found: Found) {
     next = found.next;
-    set({ entries: found.entries, hasMore: !!next });
+    set({ entries: found.entries, hasMore: !!next, older: found.older });
   }
-  async function page(isLate: () => boolean, from?: Found): Promise<Found | undefined> {
+  async function page(
+    isLate: () => boolean,
+    from?: Pick<Found, "entries" | "next">,
+  ): Promise<Found | undefined> {
     const history = await requests.history(about, from?.next);
     if (!history || isLate()) return undefined;
     const { linked, people } = history;
@@ -57,7 +62,7 @@ export function createTimeline(
     const [newest] = entries;
     if (newest)
       store.take({ revision: newest.revision, mark: newest.id, records: [], linked, people });
-    return { entries, next: history.next ?? undefined };
+    return { entries, next: history.next ?? undefined, older: history.older ?? undefined };
   }
   const runner = createRunner({
     store: { history: () => store.history() + turn },

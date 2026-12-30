@@ -3,7 +3,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Value, json};
+use sqlx::types::Json;
 
+use super::arrange::{Remembered, stood};
 use super::request::{Replaced, SaveRecord, Saved, SavedRecord};
 use super::whose::{lost, whose};
 use super::{Actor, Asked, Happens};
@@ -39,11 +41,13 @@ pub(super) async fn earlier(
 ) -> Result<Option<Saved>, Failure> {
     let rows = sqlx::query!(
         r#"SELECT c.revision AS "revision!", c.mark AS "mark!",
-            c.account_id = $3 AS "theirs!", c.request AS "request!", r.place AS "place!",
-            r.kind AS "kind!", r.record_id AS "id!", r.version AS "version!", r.what AS "what!",
+            c.account_id = $3 AS "theirs!", c.request AS "request!",
+            c.arranged AS "arranged?: Json<Vec<Remembered>>", r.place AS "place?",
+            r.kind AS "kind?", r.record_id AS "id?", r.version AS "version?", r.what AS "what?",
             r.fields
         FROM record_changes c
-        JOIN changed_records r ON r.workspace_id = c.workspace_id AND r.revision = c.revision
+        -- One that only put cards in order changed no record.
+        LEFT JOIN changed_records r ON r.workspace_id = c.workspace_id AND r.revision = c.revision
         WHERE c.workspace_id = $1 AND c.operation_id = $2 ORDER BY r.place"#,
         actor.workspace,
         operation,
@@ -54,7 +58,10 @@ pub(super) async fn earlier(
     let Some(first) = rows.first() else {
         return Ok(None);
     };
-    let places = rows.iter().map(|row| usize::try_from(row.place));
+    let arranged = first.arranged.as_ref().map_or(&[][..], |Json(all)| all);
+    let stood = stood(arranged);
+    let places = rows.iter().filter_map(|row| row.place).map(usize::try_from);
+    let places = places.chain(arranged.iter().map(|one| Ok(one.at)));
     let places: Result<_, _> = places.collect();
     let places = places.map_err(|_| Failure::Unavailable)?;
     if !first.theirs || first.request != requested(records, &places)? {
@@ -83,15 +90,23 @@ pub(super) async fn earlier(
         let replaced: Vec<Replaced> = replaced
             .map_err(|_| Failure::Unavailable)?
             .unwrap_or_default();
-        let back = find(kinds, &row.kind).filter(|_| row.what == Happens::Restored.name());
+        let (Some(place), Some(kind), Some(id)) = (row.place, row.kind, row.id) else {
+            continue;
+        };
+        let (Some(version), Some(what)) = (row.version, row.what) else {
+            continue;
+        };
+        let place = usize::try_from(place).map_err(|_| Failure::Unavailable)?;
+        let back = find(kinds, &kind).filter(|_| what == Happens::Restored.name());
         let saved = SavedRecord {
-            kind: row.kind,
-            id: row.id,
-            version: row.version,
+            kind,
+            id,
+            version,
+            stood: stood.get(&place).copied(),
             taken: back.map_or_default(|kind| lost(kind, &replaced)),
             replaced,
+            follows: Vec::new(),
         };
-        let place = usize::try_from(row.place).map_err(|_| Failure::Unavailable)?;
         answers.insert(place, saved);
     }
     let records = asked.iter().map(|one| {
@@ -101,7 +116,9 @@ pub(super) async fn earlier(
                 id: one.id?,
                 version: *versions.get(&one.id?)?,
                 replaced: Vec::new(),
+                follows: Vec::new(),
                 taken: Vec::new(),
+                stood: stood.get(&one.at).copied(),
             })
         })
     });
@@ -114,5 +131,6 @@ pub(super) async fn earlier(
         records,
         // What they brought along has its place after them.
         also: answers.into_values().collect(),
+        sums: None,
     }))
 }

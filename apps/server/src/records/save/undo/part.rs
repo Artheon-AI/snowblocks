@@ -1,0 +1,227 @@
+//! Takes back what a run changed on one record, or in one field of it. The rest of each change stays in
+//! force, so this is a change like any other, and undoing that brings back what the agent made of it.
+use std::collections::{BTreeSet, HashMap};
+
+use sqlx::types::Json;
+use uuid::Uuid;
+
+use super::stayed::{answer, keep};
+use super::{Back, Undone, spare};
+use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest};
+use crate::records::answer::Reading;
+use crate::records::kind::{Kinds, find};
+use crate::records::runs::{goes_back_with, rules};
+use crate::records::save::decide::fit;
+use crate::records::save::enter::By;
+use crate::records::save::read::read;
+use crate::records::save::request::{EditField, Replaced};
+use crate::records::save::store::store;
+use crate::records::save::{Actor, Beside, Done, Found, Move, Undoes, Yields, options, record};
+use crate::records::shape::Shape;
+
+/// Which part of which run.
+pub(super) struct Of<'a> {
+    pub(super) run: Uuid,
+    /// None if the request says a field and no record, or none that there can be.
+    pub(super) record: Option<Uuid>,
+    pub(super) field: Option<&'a str>,
+}
+
+pub(super) async fn undo(
+    db: &Database,
+    kinds: Kinds,
+    of: &Of<'_>,
+    (workspace, token, agent): (&WorkspaceContext, &str, Option<&str>),
+    undo: Uuid,
+) -> Result<Undone, Failure> {
+    let about = of.record.ok_or(Failure::InvalidRequest)?;
+    let by = By::Person {
+        workspace,
+        token,
+        agent,
+        may: Role::edits,
+    };
+    while !try_part(db, kinds, of, about, &by, undo).await? {}
+    let mut reading = Reading::open(db, workspace, token).await?;
+    answer(&mut reading, kinds, (0, 0), undo).await
+}
+
+/// Gives false if it has to begin again, as for a whole change.
+async fn try_part(
+    db: &Database,
+    kinds: Kinds,
+    of: &Of<'_>,
+    about: Uuid,
+    by: &By<'_>,
+    undo: Uuid,
+) -> Result<bool, Failure> {
+    let By::Person { workspace, .. } = by else {
+        return Err(Failure::Unavailable);
+    };
+    let mut write = Write::in_line(db, &format!("records/{}", workspace.workspace_id)).await?;
+    let operation = undo.to_string();
+    let actor = by.enter(&mut write, &operation).await?;
+    let field = of.field.unwrap_or_default();
+    let request = digest(&format!("{} {about} {field}", of.run));
+    let earlier = sqlx::query_scalar!(
+        "SELECT request FROM record_changes WHERE workspace_id = $1 AND operation_id = $2",
+        actor.workspace,
+        operation,
+    )
+    .fetch_optional(write.db())
+    .await?;
+    match earlier {
+        Some(earlier) if earlier != request => Err(Failure::OperationReused),
+        // It has its answer already.
+        Some(_) => Ok(true),
+        None => take_back(write, kinds, &actor, (of, about), (undo, request)).await,
+    }
+}
+
+/// What puts back the values that still say what the run made of them, and where the record was, with
+/// its changes there.
+async fn part(
+    write: &mut Write,
+    kinds: Kinds,
+    actor: &Actor,
+    &Of { run, field, .. }: &Of<'_>,
+    about: Uuid,
+) -> Result<(Option<Back>, Vec<i64>), Failure> {
+    let revisions = sqlx::query_scalar!(
+        "SELECT c.revision FROM changed_records r
+        JOIN record_changes c ON c.workspace_id = $1 AND c.revision = r.revision
+        WHERE r.workspace_id = $1 AND r.record_id = $2 AND c.run = $3 AND c.undoes IS NULL
+            AND in_force($1, c.revision) ORDER BY c.revision",
+        actor.workspace,
+        about,
+        run,
+    )
+    .fetch_all(write.db())
+    .await?;
+    let known = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT FROM record_changes
+            WHERE workspace_id = $1 AND run = $2 AND undoes IS NULL) AS "known!""#,
+        actor.workspace,
+        run,
+    )
+    .fetch_one(write.db())
+    .await?;
+    if !known {
+        return Err(Failure::ChangeUnknown);
+    }
+    let rows = sqlx::query!(
+        r#"SELECT v.kind AS "kind!", v.what AS "what!", v.field, v.parts AS "parts: Json<Vec<Replaced>>"
+        FROM run_values($1, ARRAY[$2::uuid], ARRAY[$3::uuid], 0, $4) v WHERE v.stands"#,
+        actor.workspace,
+        run,
+        about,
+        rules(kinds),
+    )
+    .fetch_all(write.db())
+    .await?;
+    let (mut back, mut is_new) = (None::<Back>, false);
+    let mut came_without = Vec::new();
+    for row in rows {
+        let kind = find(kinds, &row.kind).ok_or(Failure::Unavailable)?;
+        let is_asked = |own: &str| field.is_none_or(|field| goes_back_with(kind, own, field));
+        if !row.field.as_deref().map_or(field.is_none(), is_asked) {
+            continue;
+        }
+        let back = back.get_or_insert_with(|| Back {
+            kind,
+            id: about,
+            edits: Vec::new(),
+            moves: None,
+        });
+        match &*row.what {
+            "added" => is_new = true,
+            what => {
+                let parts = row.parts.map_or_else(Vec::new, |parts| parts.0);
+                let edits = parts.into_iter().map(|one| EditField {
+                    field: one.field,
+                    saw: one.after,
+                    want: one.before,
+                });
+                match what {
+                    "edited" => back.edits.extend(edits),
+                    _ => came_without.extend(edits),
+                }
+            }
+        }
+        back.moves = back.moves.or_else(|| Move::back(&row.what));
+    }
+    if let Some(back) = &mut back {
+        // The run can have said something else there since.
+        came_without.retain(|one| back.edits.iter().all(|edit| edit.field != one.field));
+        back.edits.append(&mut came_without);
+        // One that it added goes to the trash as it is, so whoever brings it back finds all of it.
+        if is_new {
+            back.edits.clear();
+        }
+    }
+    Ok((back, revisions))
+}
+
+/// One save. Nothing holds the record while its values are read, so what somebody changes in between
+/// no longer says what this saw, and stays. What went out of the history in between must not come back.
+/// Then this gives false.
+async fn take_back(
+    mut write: Write,
+    kinds: Kinds,
+    actor: &Actor,
+    (of, about): (&Of<'_>, Uuid),
+    (undo, request): (Uuid, Vec<u8>),
+) -> Result<bool, Failure> {
+    let (back, revisions) = part(&mut write, kinds, actor, of, about).await?;
+    let (Some(back), Some(last)) = (back, revisions.last()) else {
+        return Ok(true);
+    };
+    let undoes = Undoes {
+        revision: *last,
+        run: undo,
+    };
+    // An option that is about to be removed would leave this record behind with it.
+    options::hold(&mut write, actor.workspace, &options::Sets::Any).await?;
+    let asked = [back.asked(0, Yields::Everything, false)];
+    let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
+    let (mut read, _) = read(&asked, kinds, &shape, actor)?;
+    let (alone, held) = (BTreeSet::new(), HashMap::new());
+    let workspace = actor.workspace;
+    let found = Found::with(&mut write, workspace, kinds, &shape, &read, &alone, held).await?;
+    if !found.records.contains_key(&back.id) {
+        return Ok(true);
+    }
+    // Only the texts of a record go out of its history while it stays, and never come into it.
+    let (now, _) = part(&mut write, kinds, actor, of, about).await?;
+    let wants = |of: &Back| of.edits.iter().filter(|edit| edit.want.is_some()).count();
+    if now.is_none_or(|now| wants(&now) < wants(&back)) {
+        return Ok(false);
+    }
+    let since = revisions.first().copied().unwrap_or(*last);
+    spare(
+        &mut write,
+        kinds,
+        actor,
+        (since, &revisions),
+        &found,
+        &mut read,
+    )
+    .await?;
+    let done = fit(&mut read, &found, actor, Vec::new()).map_err(|_| Failure::Unavailable)?;
+    for (one, done) in read.iter_mut().zip(&done) {
+        one.told(&done.record.fields);
+    }
+    let returned = options::Returned::default();
+    keep(&mut write, workspace, &undoes, (&read, &returned)).await?;
+    if !done.iter().any(Done::changes) {
+        write.finish().await?;
+        return Ok(true);
+    }
+    store(&mut write, workspace, kinds, &found, &done).await?;
+    let beside = Beside {
+        part_of: revisions,
+        ..Beside::default()
+    };
+    record(write, actor, &(&undo.to_string(), request), &done, beside).await?;
+    Ok(true)
+}

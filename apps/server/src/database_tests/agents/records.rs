@@ -173,7 +173,13 @@ async fn a_viewer_changes_no_record_from_a_terminal_or_with_an_agent() {
     let server = Server::start(&door.db).await;
     in_a_terminal(&door.db, &viewer).await;
 
-    let lines: [(&[&str], &str, Value); 3] = [
+    let lines: [(&[&str], &str, Value); 4] = [
+        // They hear that they may not, and not how to write it so that they still may not.
+        (
+            &["record", "add", "deal", "company=Nowhere"],
+            "record_add",
+            json!({ "kind": "deal", "records": [{ "company": "Nowhere" }] }),
+        ),
         (
             &["record", "add", "contact", "name=Omar"],
             "record_add",
@@ -415,18 +421,18 @@ async fn many_new_contacts_come_back_as_ids_and_names() {
     let business = Business::start(&door.db).await;
     let theirs = agent(&door, &business.owner).await;
     let new = |at: usize| json!({ "name": format!("Person {at}"), "emails": [format!("p{at}@many.example")] });
-    let many: Vec<_> = (0..500).map(new).collect();
+    let many: Vec<_> = (0..40).map(new).collect();
     let given = json!({ "kind": "contact", "records": many });
     let (added, failed) = call(&door, &theirs, "record_add", given).await;
     assert!(!failed, "{added}");
     let records = added["records"].as_array().unwrap();
-    assert_eq!(records.len(), 500);
-    let last = records[499].as_object().unwrap();
+    assert_eq!(records.len(), 40);
+    let last = records[39].as_object().unwrap();
     assert_eq!(last.len(), 3, "{last:?}");
     // The next change of it asks for the version.
     assert_eq!(
         (&last["name"], &last["version"]),
-        (&"Person 499".into(), &1.into())
+        (&"Person 39".into(), &1.into())
     );
     let [company] = &added["also"].as_array().unwrap()[..] else {
         panic!("All of them have the same company: {}", added["also"]);
@@ -600,6 +606,15 @@ async fn a_person_and_an_agent_take_back_what_was_done() {
     let erased = typed(&erase).await;
     assert_eq!(erased["records"][0]["name"], "Nora Holm", "{erased}");
     assert_eq!(typed(&["record", "show", id]).await["error"], "no_record");
+    // An agent hears of each of its changes that nothing of it is left, and takes none back.
+    let told = tool("record_history", json!({})).await;
+    let entries = told["entries"].as_array().unwrap();
+    let is_own = |one: &&Value| one["record"]["id"] == *id && one["what"] == "edited";
+    let gone = entries.iter().find(is_own).unwrap();
+    assert_eq!([&gone["count"], &gone["erased"]], [1, 1], "{gone}");
+    let again = json!({ "id": gone["id"] });
+    let (refused, failed) = call(&door, &theirs, "record_undo", again).await;
+    assert!(failed && refused["error"] == "change_unknown", "{refused}");
 }
 
 /// The size of an answer does not grow with what it did.
@@ -609,13 +624,14 @@ async fn an_agent_takes_back_a_long_run_in_short_answers() {
     let door = Door::open().await;
     let business = Business::start(&door.db).await;
     let theirs = agent(&door, &business.owner).await;
-    // A call may be as long as a save.
+    // Five of these changes are more than one call takes back. Each is small, because a save may take
+    // two seconds, also here where every test runs at once.
     let far = "A long way from here. ".repeat(10);
     let new = |at: usize| json!({ "name": format!("Person {at}"), "location": far });
     let mut ids = Vec::new();
     let mut run = Value::Null;
-    for _ in 0..3 {
-        let many: Vec<_> = (0..500).map(new).collect();
+    for _ in 0..5 {
+        let many: Vec<_> = (0..101).map(new).collect();
         let given = json!({ "kind": "contact", "records": many });
         let (added, _) = call(&door, &theirs, "record_add", given).await;
         let first = added["records"][0]["id"].clone();
@@ -659,10 +675,10 @@ async fn an_agent_takes_back_a_long_run_in_short_answers() {
         assert!(undone["next"].is_string());
         given["undo"] = undone["undo"].clone();
     };
-    assert_eq!(calls, 3);
+    assert_eq!(calls, 2);
     assert_eq!(
         [&last["changes"], &last["records"], &last["stayed_count"]],
-        [3, 1460, 40]
+        [5, 465, 40]
     );
     assert_eq!(last["stayed"].as_array().unwrap().len(), 20);
 }

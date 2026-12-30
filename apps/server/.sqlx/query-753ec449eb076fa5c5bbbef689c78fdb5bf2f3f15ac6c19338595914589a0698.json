@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.revision FROM changed_records r\n        JOIN record_changes c ON c.workspace_id = $1 AND c.revision = r.revision\n        WHERE r.workspace_id = $1 AND r.record_id = $2 AND c.run = $3 AND c.undoes IS NULL\n            AND in_force($1, c.revision) ORDER BY c.revision",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "revision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "753ec449eb076fa5c5bbbef689c78fdb5bf2f3f15ac6c19338595914589a0698"
+}

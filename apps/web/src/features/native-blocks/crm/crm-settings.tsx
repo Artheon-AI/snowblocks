@@ -1,34 +1,61 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { Alert } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { useUndoLast } from "@/features/records/messages";
 import type { TeamProps } from "@/features/team/types";
-import { ask, privateRequest, type Problem } from "@/lib/api";
+import type { Problem } from "@/lib/api";
 import { managesTeam } from "@/lib/roles";
-import { useWhileShown } from "@/lib/while-shown";
-import { Unit } from "@/features/workspace/units";
-import { crmSettings, useCrmSettings } from "./settings-query";
+import { Currencies } from "./settings/currencies";
+import { Locked } from "./settings/pipeline";
+import { useChangeSettings, useCrmSettings } from "./settings-query";
 import { useTrashCount } from "./trash-window";
+import { useUndoKeyIn } from "./use-keys";
 
 /** How the CRM works for everyone in the workspace. The Owner and Admins change it. */
 export function CrmSettings({ people, trash }: { people: TeamProps; trash: () => void }) {
-  const { client, actor, workspace, signedOut } = people;
-  const id = useId();
+  const locked = !managesTeam(people.workspace.role);
+  const box = useRef<HTMLDivElement>(null);
+  const undo = useUndoLast();
+  useUndoKeyIn(box, locked ? undefined : undo);
+  const { data, isError, isFetching, refetch } = useCrmSettings(people);
   return (
-    <>
-      <section aria-labelledby={id} className="flex flex-col gap-(--space-3)">
-        <h2 id={id} className="type-title w-fit text-lg">
-          Currencies
-        </h2>
-        <dl className="surface-card rounded-xl px-(--space-4)">
-          <Unit setting="currency" {...{ client, actor, signedOut, workspace }} />
-        </dl>
-      </section>
-      <NewContacts {...people} />
+    <div ref={box} className="flex flex-col gap-(--space-7)">
+      {locked && <Locked />}
+      {isError && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Alert>
+            {data
+              ? "Could not check the settings. They may be out of date."
+              : "Could not load the settings."}
+          </Alert>
+          <Button
+            variant="outline"
+            className="max-sm:h-11"
+            disabled={isFetching}
+            focusableWhenDisabled
+            onClick={() => void refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+      <Currencies {...{ people, locked }} />
+      <Rule
+        {...{ people, locked }}
+        setting="won_makes_customer"
+        title="Deals"
+        label="Won makes the company a customer"
+      />
+      <Rule
+        {...{ people, locked }}
+        setting="creates_companies"
+        title="New contacts"
+        label="Create the company of a new contact"
+      />
       <Trash open={trash} />
-    </>
+    </div>
   );
 }
 
@@ -66,77 +93,57 @@ function Trash({ open }: { open: () => void }) {
   );
 }
 
-function NewContacts(props: TeamProps) {
-  const { client, actor, workspace, signedOut, recheck } = props;
-  const { workspace_id, membership_id } = workspace;
-  const cache = useQueryClient();
-  const whileShown = useWhileShown();
-  const settings = useCrmSettings(props);
+/** Something that the CRM does by itself, or not. */
+function Rule({
+  people,
+  locked,
+  setting,
+  title,
+  label,
+}: {
+  people: TeamProps;
+  locked: boolean;
+  setting: "won_makes_customer" | "creates_companies";
+  title: string;
+  label: string;
+}) {
+  const settings = useCrmSettings(people);
+  const { send, changed } = useChangeSettings(people);
   const id = useId();
   /** What they chose, until the instance has it. */
   const [chosen, setChosen] = useState<boolean>();
   const [failure, setFailure] = useState<Problem>();
-  const creates = chosen ?? settings.data?.creates_companies;
+  const is = chosen ?? settings.data?.[setting];
 
   async function choose(next: boolean) {
     if (chosen !== undefined) return;
     setChosen(next);
     setFailure(undefined);
-    const why = await ask(
-      () =>
-        client.POST("/api/workspaces/{workspace_id}/crm/settings/change", {
-          ...privateRequest,
-          signal: AbortSignal.timeout(15000),
-          params: { path: { workspace_id } },
-          body: { workspace: { actor, workspace_id, membership_id }, creates_companies: next },
-        }),
-      () => whileShown(signedOut),
-    );
-    if (why === "forbidden") whileShown(recheck);
-    await cache.invalidateQueries({ queryKey: crmSettings });
+    const why = await send({ [setting]: next });
     setChosen(undefined);
     setFailure(why);
+    if (!why) changed("the settings of the CRM", () => send({ [setting]: !next }));
   }
   return (
     <section aria-labelledby={id} className="flex flex-col gap-(--space-3)">
       <h2 id={id} className="type-title w-fit text-lg">
-        New contacts
+        {title}
       </h2>
       <div className="surface-card flex min-h-[calc(var(--item-h)+4px)] flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl px-(--space-4) py-(--space-2-5)">
-        <span id={`${id}-companies`} className="min-w-0 flex-1">
-          Create the company of a new contact
+        <span id={`${id}-label`} className="min-w-0 flex-1">
+          {label}
         </span>
-        {creates === undefined ? (
-          settings.isError ? (
-            <Button
-              variant="outline"
-              className="max-sm:h-11"
-              disabled={settings.isFetching}
-              focusableWhenDisabled
-              onClick={() => void settings.refetch()}
-            >
-              Retry
-            </Button>
-          ) : (
-            <span aria-hidden className="skeleton h-3 w-8 rounded-xs" />
-          )
-        ) : managesTeam(workspace.role) ? (
+        {is === undefined ? (
+          !settings.isError && <span aria-hidden className="skeleton h-3 w-8 rounded-xs" />
+        ) : (
           <Switch
-            aria-labelledby={`${id}-companies`}
-            checked={creates}
+            aria-labelledby={`${id}-label`}
+            checked={is}
+            disabled={locked}
             onCheckedChange={(next) => void choose(next)}
           />
-        ) : (
-          <span className="font-medium">{creates ? "On" : "Off"}</span>
         )}
       </div>
-      {settings.isError && (
-        <Alert>
-          {creates === undefined
-            ? "Could not load the settings."
-            : "Could not check the settings. This may be out of date."}
-        </Alert>
-      )}
       {failure && (
         <Alert>
           {failure === "forbidden"

@@ -6,16 +6,21 @@ export type Shown = { name: string; width: number };
 export type Sort = NonNullable<Query["sort"]>[number];
 /** So many fields a list can be sorted by. */
 export const MOST_SORTS = 10;
-/** How a record opens: beside the page, in a window in the centre, or as a page of its own. */
-export type OpenIn = "side" | "center" | "page";
-/** What somebody made of a table. What they left as it was is missing. */
+/** What somebody made of a table, or of the board in its place. What they left as it was is missing. */
 export type TableLayout = {
-  /** How a press on a record opens it. Beside the page until they choose something else. */
-  opens?: OpenIn | undefined;
   /** The first one is the name. */
   columns?: Shown[] | undefined;
   /** By name until they choose something else, and in no special order once it is empty. */
   sort?: Sort[] | undefined;
+  /** Whether they want a board or a table. */
+  board?: boolean | undefined;
+  /**
+   * The columns of the board that they folded, by the ID of their option. What has ended starts
+   * folded, so there it means that they opened it.
+   */
+  turned?: string[] | undefined;
+  /** The fields that a card of the board shows. None is a choice as well. */
+  card?: string[] | undefined;
 };
 /** How wide a column can be. */
 export const narrowest = 72;
@@ -30,7 +35,10 @@ export function readLayouts(saved: unknown): Record<string, TableLayout> {
   return Object.fromEntries(all.map(([kind, one]) => [kind, readLayout(one)]));
 }
 function readLayout(saved: TableLayout | null): TableLayout {
-  const { columns, sort, opens } = saved ?? {};
+  const { columns, sort, board, turned, card } = saved ?? {};
+  const texts = (all: unknown) =>
+    Array.isArray(all) ? all.filter((one): one is string => typeof one === "string") : [];
+  const stages = texts(turned);
   // A device can still have the one field of before.
   const by = [sort ?? []]
     .flat()
@@ -49,14 +57,20 @@ function readLayout(saved: TableLayout | null): TableLayout {
     ...(known.length && {
       columns: known.map(({ name, width }) => ({ name, width: fittingWidth(width) })),
     }),
-    ...((opens === "center" || opens === "page") && { opens }),
     ...((by.length || Array.isArray(sort)) && { sort: by }),
+    ...(typeof board === "boolean" && { board }),
+    ...(stages.length && { turned: stages }),
+    ...(Array.isArray(card) && { card: texts(card) }),
   };
 }
 
+/** Whether it is an amount or a number, which stands at the right. */
+export const isCounted = ({ type }: FieldType) =>
+  type === "number" || type === "money" || type === "days";
 /** What the two orders of a column are called. */
-export function sortWords({ type }: FieldType): [up: string, down: string] {
-  if (type === "number") return ["Smallest first", "Largest first"];
+export function sortWords(is: FieldType): [up: string, down: string] {
+  const { type } = is;
+  if (isCounted(is)) return ["Smallest first", "Largest first"];
   if (type === "date" || type === "moment") return ["Earliest first", "Latest first"];
   if (type === "choice") return ["First to last", "Last to first"];
   return ["A to Z", "Z to A"];

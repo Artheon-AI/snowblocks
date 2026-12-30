@@ -5,7 +5,14 @@ import { MOST_AT_ONCE } from "@/sync/records/acts";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { useShown } from "@/sync/records/use-records";
 
-type State = { scope: string; ids: ReadonlySet<string>; wantsAll: boolean; last?: string };
+type State = {
+  scope: string;
+  ids: ReadonlySet<string>;
+  wantsAll: boolean;
+  last?: string;
+  /** They ticked these before they went elsewhere, and the list can be another one since. */
+  isBack?: boolean;
+};
 const none: ReadonlySet<string> = new Set();
 
 /**
@@ -21,10 +28,15 @@ export function useTicks(
   }: { ids: string[]; count: number | undefined; isReading: boolean },
   /** What the list is asked for. */
   scope: string,
+  /** What they had ticked when they left the list. */
+  before: string[] = [],
 ) {
   /** One that is deleted cannot be ticked. */
   const isGone = (id: string) => !!goneFrom(records, id);
-  const [known, setState] = useState<State>({ scope, ids: none, wantsAll: false });
+  const [known, setState] = useState<State>(() => {
+    const ids = before.length ? new Set(before.filter((id) => !isGone(id))) : none;
+    return { scope, ids, wantsAll: false, isBack: ids.size > 0 };
+  });
   let state = known;
   if (state.scope !== scope) setState((state = { scope, ids: none, wantsAll: false }));
   // Until there is an answer, the rows are still those of the last search.
@@ -33,6 +45,11 @@ export function useTicks(
     setState(
       (state = { scope, ids: new Set(listed.filter((id) => !isGone(id))), wantsAll: false }),
     );
+  if (state.isBack && isKnown) {
+    const there = new Set(listed);
+    const ids = new Set([...state.ids].filter((id) => there.has(id)));
+    setState((state = { ...state, ids, isBack: false }));
+  }
   const { ids, wantsAll } = state;
   // Whatever somebody deletes meanwhile is not ticked any more, also far away from what is in
   // sight. With more than these nobody can do anything.
@@ -68,6 +85,12 @@ export function useTicks(
       setState({ scope, ids: next, wantsAll: false, last: id });
     },
     all: () => setState({ ...state, wantsAll: true }),
+    /** These as well, such as a column of a board. */
+    add: (more: string[]) =>
+      setState((now) => ({
+        ...now,
+        ids: new Set([...now.ids, ...more.filter((id) => !isGone(id))]),
+      })),
     clear: () => setState({ scope, ids: none, wantsAll: false }),
     /** The list has other rows now. Whoever is in it no more is not ticked either. */
     keep(rows: { ids: string[]; count?: number }) {

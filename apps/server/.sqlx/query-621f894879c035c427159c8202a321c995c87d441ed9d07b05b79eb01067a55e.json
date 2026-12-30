@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT row AS \"row!: Json<Row>\" FROM companies c CROSS JOIN LATERAL company_row(c) row\n                WHERE c.workspace_id = $1 AND c.id = ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row!: Json<Row>",
+        "type_info": "Json",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "621f894879c035c427159c8202a321c995c87d441ed9d07b05b79eb01067a55e"
+}

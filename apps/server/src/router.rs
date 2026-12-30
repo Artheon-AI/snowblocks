@@ -15,6 +15,7 @@ use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::accounts::{self, ClaimError};
+use crate::bank::Bank;
 use crate::config::ServerConfig;
 use crate::door::{self, Door};
 use crate::native_blocks::crm;
@@ -51,11 +52,16 @@ async fn trace_request(request: Request, next: Next) -> Response {
 }
 
 /// How many seconds a request may take. One that ends early changes nothing, so whoever repeats it
-/// starts again. What removes much at once has 30 seconds of its own in the database.
+/// starts again. What removes or brings back much at once has 30 seconds of its own in the database.
 fn patience(route: Option<&str>) -> u64 {
     let removes = |route: &str| {
-        ["/records/erase", "/delete"]
-            .iter()
+        let much = [
+            "/records/erase",
+            "/records/options/change",
+            "/records/undo",
+            "/delete",
+        ];
+        much.iter()
             .any(|end| route.strip_prefix("/api/workspaces/{workspace_id}") == Some(end))
     };
     if route.is_some_and(|route| pictures::brings_a_file(route) || removes(route)) {
@@ -136,6 +142,7 @@ pub(crate) fn inside(
         .layer(cors)
         .layer(Extension(door.clone()))
         .layer(Extension(versions))
+        .layer(Extension(Bank::new(config)))
         .layer(middleware::from_fn_with_state(door, door::keep_out));
 
     let (router, document) = api().split_for_parts();
@@ -223,6 +230,8 @@ mod tests {
                 "/api/workspaces/{workspace_id}/delete",
                 "/api/workspaces/{workspace_id}/picture",
                 "/api/workspaces/{workspace_id}/records/erase",
+                "/api/workspaces/{workspace_id}/records/options/change",
+                "/api/workspaces/{workspace_id}/records/undo",
             ]
         );
         assert_eq!(patience(None), 12);

@@ -3905,6 +3905,178 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/crm/pipeline": {
+      "post": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "Shows each stage of the pipeline with its number of deals, what they are worth, and the first ones.",
+        "operationId": "readPipeline",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadPipeline"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pipeline"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/crm/pipeline/stage": {
+      "post": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "Lists the IDs of the deals in one stage, in the order of the board.",
+        "operationId": "listPipelineStage",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListPipelineStage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineIds"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/crm/settings": {
       "post": {
         "tags": [
@@ -4032,6 +4204,26 @@
           },
           "403": {
             "description": "Only for the Owner and Admins.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed the currency, open deals use it, or the workspace has too many.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a currency beside that of the workspace, or not a rate.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5673,6 +5865,194 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/mentions": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Finds the texts that a person looks at before these are erased, for the Owner and Admins.",
+        "description": "Whoever is erased goes out of every text that has their whole name, an address or a number. A\nfirst or a last name alone stays there.",
+        "operationId": "findMentions",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindMentions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The first 50, and how many there are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mentions"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/options/change": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Adds, changes or removes one option of a choice, for the Owner and Admins.",
+        "description": "Whoever removes one gives its records another one in the same change, however many there are.\n`undoRecords` takes all of it back.",
+        "operationId": "changeOption",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeOption"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What this operation did, also when it is repeated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptionChanged"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for the Owner and Admins.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The list has no such option any more.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The list does not allow it, records have the option, or the operation ID already stands for something else.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a name of an option.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/records/read": {
       "post": {
         "tags": [
@@ -5749,6 +6129,174 @@
             }
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/run": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Reads what an agent changed in one go: each value before and after, without what was taken back.",
+        "operationId": "readRun",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Its records, or none if nothing of it is left.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunChanges"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/run/keep": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Keeps what an agent of this person changed, so that no line says it any more.",
+        "operationId": "keepRun",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeepRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The lines about it are gone, on every device and for everybody."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No agent of this person has such a run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the request.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6191,7 +6739,7 @@
             }
           },
           "409": {
-            "description": "Someone else changed one of them. Read the workspace again.",
+            "description": "Someone else changed one of them, or nobody knows a rate between the two currencies.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6773,6 +7321,15 @@
         },
         "additionalProperties": false
       },
+      "BTreeMap": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "propertyNames": {
+          "type": "string"
+        }
+      },
       "Block": {
         "type": "object",
         "required": [
@@ -6977,6 +7534,24 @@
           }
         }
       },
+      "CalledRecord": {
+        "type": "object",
+        "required": [
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Such as `company`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name, or for a contact also an address."
+          }
+        },
+        "additionalProperties": false
+      },
       "CancelReset": {
         "type": "object",
         "required": [
@@ -6992,6 +7567,37 @@
           }
         },
         "additionalProperties": false
+      },
+      "CardPlace": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Directly below the record with this ID.",
+            "required": [
+              "below"
+            ],
+            "properties": {
+              "below": {
+                "type": "string",
+                "description": "Directly below the record with this ID."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Directly above it.",
+            "required": [
+              "above"
+            ],
+            "properties": {
+              "above": {
+                "type": "string",
+                "description": "Directly above it."
+              }
+            }
+          }
+        ],
+        "description": "Where a card goes in its column. If the other one is not there any more, it goes on top."
       },
       "ChangeAdministrator": {
         "type": "object",
@@ -7018,15 +7624,59 @@
       "ChangeCrmSettings": {
         "type": "object",
         "required": [
-          "workspace",
-          "creates_companies"
+          "workspace"
         ],
         "properties": {
           "creates_companies": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Missing if it stays as it is."
+          },
+          "currency": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangeCurrency",
+                "description": "Missing if they stay as they are."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "won_makes_customer": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Missing if it stays as it is."
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeCurrency": {
+        "type": "object",
+        "description": "What is to happen to one other currency. Each of the two is `none` if the workspace does not have\nit, `daily` for the rate of the day, or what one of it is worth in the currency of the workspace,\nsuch as `1.153`.",
+        "required": [
+          "currency",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "By its ISO code, such as `GBP`."
+          },
+          "from": {
+            "type": "string",
+            "description": "What the person saw."
+          },
+          "to": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -7084,6 +7734,11 @@
             "format": "int64",
             "description": "How many records it changed. None for an undo that put nothing back."
           },
+          "erased": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many of those an undo cannot take back any more, because they were erased since."
+          },
           "id": {
             "type": "string",
             "description": "Names the change, such as for taking it back."
@@ -7102,6 +7757,13 @@
                 "type": "null"
               }
             ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedOption"
+            },
+            "description": "The options of the team that it changed."
           },
           "person": {
             "oneOf": [
@@ -7167,6 +7829,86 @@
           "name": {
             "type": "string",
             "description": "1 to 100 characters. Spaces around it are left out."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeOption": {
+        "type": "object",
+        "description": "One change of a list: one of `add`, `edit` and `remove`.",
+        "required": [
+          "workspace",
+          "operation_id",
+          "list"
+        ],
+        "properties": {
+          "add": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OptionSays",
+                "description": "A new option. It needs a name. Without a colour it gets the next one, and without a place it\nstands at the end."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As in a save."
+          },
+          "edit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OptionSays",
+                "description": "What is left out stays as it is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which option to edit or remove. For a new one it can be left out, or a client chooses a random\nUUID."
+          },
+          "list": {
+            "type": "string",
+            "description": "Such as `stage`. A field with a choice says which list it has."
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "A random UUID. The same request with the same one is done once."
+          },
+          "remove": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RemoveOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saw": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OptionSays",
+                "description": "What the person saw of that. If somebody made it say something else, nothing changes. A place\nis always taken as it is wished."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
           }
         },
         "additionalProperties": false
@@ -7244,6 +7986,79 @@
         },
         "additionalProperties": false
       },
+      "ChangedMeanwhile": {
+        "type": "object",
+        "description": "The change that somebody did not see yet.",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the agent called itself that did it for this person."
+          },
+          "at": {
+            "type": "string"
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Person",
+                "description": "None if the server did it itself."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ChangedOption": {
+        "type": "object",
+        "description": "What a change did to an option, with what it was called then.",
+        "required": [
+          "list",
+          "id",
+          "name",
+          "what",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacedField"
+            },
+            "description": "`name`, `colour`, `place`, `removed` and the numbers of its list, as far as they changed. A\nplace says only whether it moved."
+          },
+          "id": {
+            "type": "string"
+          },
+          "list": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "to": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OtherOption",
+                "description": "Where its records went, or came back from."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "what": {
+            "$ref": "#/components/schemas/OptionDid"
+          }
+        }
+      },
       "ChangedRecord": {
         "type": "object",
         "required": [
@@ -7271,10 +8086,20 @@
             "type": "integer",
             "format": "int64"
           },
+          "erased": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those that still count, and of which nothing is left to take back, because it was erased."
+          },
           "in_force": {
             "type": "integer",
             "format": "int64",
             "description": "Those that still count."
+          },
+          "partly_erased": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those of which only a part is left."
           },
           "stayed": {
             "type": "integer",
@@ -7628,12 +8453,35 @@
       "CrmSettings": {
         "type": "object",
         "required": [
-          "creates_companies"
+          "creates_companies",
+          "won_makes_customer",
+          "currency",
+          "currencies",
+          "asks_bank"
         ],
         "properties": {
+          "asks_bank": {
+            "type": "boolean",
+            "description": "Whether this server asks the bank for the rate of the day."
+          },
           "creates_companies": {
             "type": "boolean",
             "description": "Whether a new contact brings the company of their address along, if it is not there yet."
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherCurrency"
+            },
+            "description": "Those that a deal can be in as well, by their codes."
+          },
+          "currency": {
+            "type": "string",
+            "description": "The currency of the workspace, by its ISO code."
+          },
+          "won_makes_customer": {
+            "type": "boolean",
+            "description": "Whether the company of a deal becomes a customer when that is won."
           }
         }
       },
@@ -7804,7 +8652,7 @@
             "description": "What the field said when it was decided. None if it was empty."
           },
           "want": {
-            "description": "What it should say. None empties it."
+            "description": "What it should say, as in `add`. None empties it."
           }
         },
         "additionalProperties": false
@@ -8006,6 +8854,7 @@
           },
           {
             "type": "object",
+            "description": "Not the name of a time zone, such as `Europe/Prague`.",
             "required": [
               "error"
             ],
@@ -8020,6 +8869,7 @@
           },
           {
             "type": "object",
+            "description": "Not the code of a currency, such as `EUR`.",
             "required": [
               "error"
             ],
@@ -8034,6 +8884,72 @@
           },
           {
             "type": "object",
+            "description": "Not what one of a currency can be worth in another, such as `1.153`.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_rate"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Nobody knows a rate between the currency that the workspace has and the one that it should get.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "no_rate"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Open deals are in this currency, and without its rate nobody knows what they are worth.",
+            "required": [
+              "deals",
+              "error"
+            ],
+            "properties": {
+              "deals": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "error": {
+                "type": "string",
+                "enum": [
+                  "currency_used"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The workspace has as many other currencies as it can have.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "currency_limit"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "No app in the list has this ID, or it is no longer offered.",
             "required": [
               "error"
             ],
@@ -8048,6 +8964,7 @@
           },
           {
             "type": "object",
+            "description": "The block stands for no app, so it has no logo to show.",
             "required": [
               "error"
             ],
@@ -8118,6 +9035,7 @@
           },
           {
             "type": "object",
+            "description": "The Owner cannot leave before someone else is the Owner.",
             "required": [
               "error"
             ],
@@ -8132,6 +9050,7 @@
           },
           {
             "type": "object",
+            "description": "The instance keeps at least one administrator.",
             "required": [
               "error"
             ],
@@ -8188,6 +9107,7 @@
           },
           {
             "type": "object",
+            "description": "Someone gave the workspace another name meanwhile.",
             "required": [
               "error"
             ],
@@ -8202,6 +9122,7 @@
           },
           {
             "type": "object",
+            "description": "Someone else set another time zone or currency meanwhile.",
             "required": [
               "error"
             ],
@@ -8244,6 +9165,164 @@
           },
           {
             "type": "object",
+            "description": "The list has no such option, or the team removed it.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "option_unknown"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Somebody made the option say something else than whoever wants to change it saw.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "agent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What the agent called itself that did it for this person."
+              },
+              "by": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What the person is called. None if the history does not tell."
+              },
+              "error": {
+                "type": "string",
+                "enum": [
+                  "option_changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Another option of the list has this name.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "option_name_taken"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The list has as many options as it can have.",
+            "required": [
+              "most",
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "option_limit"
+                ]
+              },
+              "most": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "It is the last one, and the list cannot be without.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "last_option"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Snowblocks knows this option by what it means, so only its name changes, or nothing stands\nthere.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "option_fixed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Records have it, and nobody said which one they get.",
+            "required": [
+              "records",
+              "trashed",
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "option_used"
+                ]
+              },
+              "records": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The one to offer first."
+              },
+              "trashed": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Those of them that are in the trash."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "What a run or a change did to options is only taken back by whoever may change them.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "options_for_admins"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "No change and no run of this workspace has this ID.",
             "required": [
               "error"
             ],
@@ -8258,6 +9337,7 @@
           },
           {
             "type": "object",
+            "description": "The page was loaded before the server was updated, and has to be loaded again.",
             "required": [
               "error"
             ],
@@ -8426,6 +9506,7 @@
           },
           {
             "type": "object",
+            "description": "The workspace has as many open invitations as it can have.",
             "required": [
               "error"
             ],
@@ -8440,6 +9521,7 @@
           },
           {
             "type": "object",
+            "description": "Not the current password of the person who is signed in.",
             "required": [
               "error"
             ],
@@ -8454,6 +9536,7 @@
           },
           {
             "type": "object",
+            "description": "No link of this instance to set a new password.",
             "required": [
               "error"
             ],
@@ -8482,6 +9565,7 @@
           },
           {
             "type": "object",
+            "description": "A newer link was made, this one was cancelled, or the password changed since.",
             "required": [
               "error"
             ],
@@ -8510,6 +9594,7 @@
           },
           {
             "type": "object",
+            "description": "No terminal asked for this sign-in, or whoever allowed it signed out since.",
             "required": [
               "error"
             ],
@@ -8524,6 +9609,7 @@
           },
           {
             "type": "object",
+            "description": "Someone answered it, or the terminal has its session already.",
             "required": [
               "error"
             ],
@@ -8552,6 +9638,7 @@
           },
           {
             "type": "object",
+            "description": "Nobody allowed it in time.",
             "required": [
               "error"
             ],
@@ -8566,6 +9653,7 @@
           },
           {
             "type": "object",
+            "description": "Not the name of a host on the internet.",
             "required": [
               "error"
             ],
@@ -8580,6 +9668,7 @@
           },
           {
             "type": "object",
+            "description": "Nobody has shown that the domain leads to this instance.",
             "required": [
               "error"
             ],
@@ -8594,6 +9683,7 @@
           },
           {
             "type": "object",
+            "description": "The operator of the instance did not open it at an IP address.",
             "required": [
               "error"
             ],
@@ -8608,6 +9698,7 @@
           },
           {
             "type": "object",
+            "description": "Someone set another domain meanwhile.",
             "required": [
               "error"
             ],
@@ -8622,6 +9713,7 @@
           },
           {
             "type": "object",
+            "description": "Not a still PNG, JPEG or WebP image, or a damaged one.",
             "required": [
               "error"
             ],
@@ -8636,6 +9728,7 @@
           },
           {
             "type": "object",
+            "description": "The file has more bytes than a picture may have.",
             "required": [
               "error"
             ],
@@ -8650,6 +9743,7 @@
           },
           {
             "type": "object",
+            "description": "The image has more pixels than the server would unpack, however small the file is.",
             "required": [
               "error"
             ],
@@ -8664,6 +9758,7 @@
           },
           {
             "type": "object",
+            "description": "Someone chose another picture meanwhile, or removed it.",
             "required": [
               "error"
             ],
@@ -8678,6 +9773,7 @@
           },
           {
             "type": "object",
+            "description": "No such picture, or none that whoever asks may see.",
             "required": [
               "error"
             ],
@@ -8692,6 +9788,7 @@
           },
           {
             "type": "object",
+            "description": "Nothing here can update this instance: its image comes from Docker Compose, or somebody\nbuilt it.",
             "required": [
               "error"
             ],
@@ -8706,6 +9803,7 @@
           },
           {
             "type": "object",
+            "description": "Nothing answered where the releases are.",
             "required": [
               "error"
             ],
@@ -8720,6 +9818,7 @@
           },
           {
             "type": "object",
+            "description": "What answered there is not a list of versions that we signed.",
             "required": [
               "error"
             ],
@@ -8734,6 +9833,7 @@
           },
           {
             "type": "object",
+            "description": "Too many attempts at this in the last minute.",
             "required": [
               "error"
             ],
@@ -8748,6 +9848,7 @@
           },
           {
             "type": "object",
+            "description": "Too many attempts at this in the last day.",
             "required": [
               "error"
             ],
@@ -8762,6 +9863,7 @@
           },
           {
             "type": "object",
+            "description": "Too many others wait for the same work. It says nothing about whoever asks.",
             "required": [
               "error"
             ],
@@ -8776,6 +9878,7 @@
           },
           {
             "type": "object",
+            "description": "The instance is being updated, so it did not even look at the request.",
             "required": [
               "error"
             ],
@@ -8855,7 +9958,7 @@
                 "items": {
                   "$ref": "#/components/schemas/FieldPart"
                 },
-                "description": "What each value says beside itself. A list sorts and filters by it like by a field."
+                "description": "What a link says about both ends. A list sorts and filters by it like by a field."
               }
             }
           }
@@ -8901,31 +10004,69 @@
           },
           "name": {
             "type": "string"
+          },
+          "numbers": {
+            "type": "object",
+            "description": "The numbers that only the options of its list have, such as `chance`, or `most_days`: so many\ndays a record is meant to have it, and longer is worth a look.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "removed": {
+            "type": "boolean",
+            "description": "Whether the team removed it. Then nobody is offered it, and what has it already still says it."
           }
         }
       },
       "FieldPart": {
-        "type": "object",
-        "required": [
-          "field",
-          "name",
-          "operators"
-        ],
-        "properties": {
-          "field": {
-            "type": "string",
-            "description": "Such as `companies.job_title`."
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FieldType"
           },
-          "name": {
-            "type": "string"
-          },
-          "operators": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FilterOperator"
+          {
+            "type": "object",
+            "required": [
+              "field",
+              "called",
+              "name",
+              "add",
+              "reads",
+              "operators"
+            ],
+            "properties": {
+              "add": {
+                "type": "string",
+                "description": "What to offer while it is empty."
+              },
+              "called": {
+                "type": "string",
+                "description": "What the link calls it."
+              },
+              "field": {
+                "type": "string",
+                "description": "What a list calls it: the field and what the link calls it, with a dot between."
+              },
+              "name": {
+                "type": "string",
+                "description": "What people call it."
+              },
+              "operators": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FilterOperator"
+                }
+              },
+              "reads": {
+                "type": "string",
+                "description": "How it reads with the record that the link leads to. `{part}` and `{record}` stand for them."
+              }
             }
           }
-        }
+        ]
       },
       "FieldType": {
         "oneOf": [
@@ -8974,6 +10115,29 @@
           },
           {
             "type": "object",
+            "description": "`once`, `monthly` with `months`, or both, and `currency`. An amount is an exact text of up to\nsix decimals, such as `833.333333`. An answer also has the `total`, rounded to cents.",
+            "required": [
+              "currencies",
+              "type"
+            ],
+            "properties": {
+              "currencies": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The first one is that of the workspace."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "money"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Such as `2026-12-27`.",
             "required": [
               "type"
@@ -8998,6 +10162,21 @@
                 "type": "string",
                 "enum": [
                   "moment"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "`since`, such as `2026-12-27T09:30:00.000Z`, and how many `days` that is ago in the time zone\nof the workspace. A list compares and sorts by the days.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "days"
                 ]
               }
             }
@@ -9112,14 +10291,25 @@
           },
           {
             "type": "object",
-            "description": "`id` of a record of this kind, and `job_title`.",
+            "description": "`id` of a record of this kind, and each of `parts` as it is `called`.",
             "required": [
               "kind",
               "type"
             ],
             "properties": {
+              "adds": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The word for a record that nobody has yet, such as `new_company`. A save then takes its\nname as `new` in the place of `id`, and adds it. Without the word it has to be there."
+              },
               "kind": {
                 "type": "string"
+              },
+              "ordered": {
+                "type": "boolean",
+                "description": "The list is in the order in which they were added, and each has its `place` there, which\ncan be left out. False if it is not there."
               },
               "type": {
                 "type": "string",
@@ -9171,7 +10361,7 @@
             "description": "Those that say nothing there fit too. Only with an operator that compares."
           },
           "value": {
-            "description": "What to compare with, if the operator needs it: a text, a number, a day such as `2026-12-27`,\nan ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of\nIDs, of which one has to fit, or none."
+            "description": "What to compare with, if the operator needs it: a text, a number, an amount of money as its\nexact text, a day such as `2026-12-27`, an ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of\nIDs, of which one has to fit, or none."
           }
         },
         "additionalProperties": false
@@ -9188,10 +10378,34 @@
           "after",
           "in_last",
           "more_than_ago",
+          "in_next",
+          "more_than_away",
           "during",
           "empty",
           "filled"
         ]
+      },
+      "FindMentions": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Of any kinds. What is not in the trash is passed over.",
+            "maxItems": 500,
+            "minItems": 1
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
       },
       "FindSimilar": {
         "type": "object",
@@ -9199,6 +10413,17 @@
           "workspace"
         ],
         "properties": {
+          "called": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CalledRecord",
+                "description": "Or somebody of whom only the name is known, as in a link with `new`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "draft": {
             "oneOf": [
               {
@@ -9445,6 +10670,29 @@
               }
             ],
             "description": "A change of several records, or of none, in the history of a run or of everything."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChangeMade",
+                "description": "A change of options of the team that changed no record."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "entry"
+                ],
+                "properties": {
+                  "entry": {
+                    "type": "string",
+                    "enum": [
+                      "options"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A change of options of the team that changed no record."
           }
         ],
         "description": "One thing that happened. A client leaves out those that it does not know."
@@ -9652,6 +10900,22 @@
           }
         }
       },
+      "KeepRun": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "run"
+        ],
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "LastUpdate": {
         "type": "object",
         "description": "How an update went that is over.",
@@ -9785,6 +11049,60 @@
           }
         }
       },
+      "ListPipelineStage": {
+        "type": "object",
+        "description": "One stage of the same board, and from where.",
+        "required": [
+          "workspace",
+          "stage"
+        ],
+        "properties": {
+          "any": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterCondition"
+            },
+            "description": "Of these one is enough, beside all of `where`. Both together are up to 20.",
+            "maxItems": 20
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What `next` was in the answer before. None for the beginning."
+          },
+          "search": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sort"
+            },
+            "maxItems": 10
+          },
+          "stage": {
+            "type": "string",
+            "description": "The ID of the stage."
+          },
+          "where": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterCondition"
+            },
+            "maxItems": 20
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "ListRecords": {
         "type": "object",
         "description": "Which list, and from where.",
@@ -9793,6 +11111,14 @@
           "kind"
         ],
         "properties": {
+          "any": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterCondition"
+            },
+            "description": "Of these one is enough, beside all of `where`. Both together are up to 20.",
+            "maxItems": 20
+          },
           "cursor": {
             "type": [
               "string",
@@ -9803,6 +11129,10 @@
           "kind": {
             "type": "string",
             "description": "Such as `contact`."
+          },
+          "runs": {
+            "type": "boolean",
+            "description": "Whether to say what agents changed on them, for the line on each."
           },
           "search": {
             "type": [
@@ -9850,9 +11180,30 @@
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
+          },
+          "worth": {
+            "type": "boolean",
+            "description": "Whether to say what the records are worth, for a kind that has a value in money."
           }
         },
         "additionalProperties": false
+      },
+      "LiveRun": {
+        "type": "object",
+        "required": [
+          "run",
+          "quiet"
+        ],
+        "properties": {
+          "quiet": {
+            "type": "integer",
+            "format": "int64",
+            "description": "For how many milliseconds it changed nothing. Shortly after a change the agent is still at\nwork."
+          },
+          "run": {
+            "type": "string"
+          }
+        }
       },
       "LoadedPicture": {
         "type": "object",
@@ -9996,6 +11347,69 @@
           }
         }
       },
+      "Mention": {
+        "type": "object",
+        "description": "A text of a record that stays.",
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "trashed",
+          "field",
+          "text",
+          "words"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "The key of the field that says it."
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "What the record is called."
+          },
+          "text": {
+            "type": "string"
+          },
+          "trashed": {
+            "type": "boolean"
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The words in it that may name somebody who is erased, as they stand there."
+          }
+        }
+      },
+      "Mentions": {
+        "type": "object",
+        "description": "The texts that would still have a part of a name.",
+        "required": [
+          "mentions",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mention"
+            },
+            "description": "The first 50."
+          }
+        }
+      },
       "NewerVersion": {
         "type": "object",
         "description": "A version that somebody could update to. All of it is from a list that we signed.",
@@ -10071,6 +11485,210 @@
         },
         "additionalProperties": false
       },
+      "OptionChanged": {
+        "type": "object",
+        "description": "What a change of an option did, also when it is repeated.",
+        "required": [
+          "records"
+        ],
+        "properties": {
+          "mark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Names this revision in this history. Give it to `undoRecords` to take the change back."
+          },
+          "option": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangedOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many records got another option, also in the trash."
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "None if it already was like this, so nothing changed."
+          }
+        }
+      },
+      "OptionDid": {
+        "type": "string",
+        "enum": [
+          "added",
+          "edited",
+          "removed",
+          "restored"
+        ]
+      },
+      "OptionName": {
+        "type": "object",
+        "description": "An option that an undo left as it is.",
+        "required": [
+          "list",
+          "name"
+        ],
+        "properties": {
+          "list": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "As it is called now."
+          }
+        }
+      },
+      "OptionSays": {
+        "type": "object",
+        "properties": {
+          "colour": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Up to 60 characters. No other one in the list is called the same."
+          },
+          "numbers": {
+            "type": "object",
+            "description": "What only the options of this list have, such as `chance`. Null empties one.",
+            "additionalProperties": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "place": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CardPlace",
+                "description": "Beside which other one it stands. Below means after it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "OtherCurrency": {
+        "type": "object",
+        "description": "Another currency of the workspace.",
+        "required": [
+          "currency",
+          "typed",
+          "old"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "By its ISO code, such as `GBP`."
+          },
+          "day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The day of which the rate of the day is. Missing for one that somebody typed."
+          },
+          "old": {
+            "type": "boolean",
+            "description": "Whether that day is so long ago that it matters."
+          },
+          "rate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What one of it is worth in the currency of the workspace, as an exact text. Missing if nobody\nknows it."
+          },
+          "typed": {
+            "type": "boolean",
+            "description": "Whether somebody typed it. Otherwise it is the rate of the day."
+          },
+          "used": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many open deals keep it from being removed: without a rate of the bank nobody would know\nwhat they are worth. Missing if nothing does."
+          }
+        }
+      },
+      "OtherOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "OwnRun": {
+        "type": "object",
+        "required": [
+          "run",
+          "agent",
+          "at",
+          "quiet"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "description": "When it last changed something."
+          },
+          "did": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RunCount"
+            },
+            "description": "None if nothing changed that since the last answer."
+          },
+          "quiet": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "run": {
+            "type": "string"
+          }
+        }
+      },
       "Paint": {
         "type": "string",
         "description": "The colour of a block's tile.",
@@ -10101,6 +11719,230 @@
           "username": {
             "type": "string",
             "description": "What they type to sign in. Nobody else on the instance has the same one."
+          }
+        }
+      },
+      "Pipeline": {
+        "type": "object",
+        "required": [
+          "revision",
+          "mark",
+          "stages",
+          "lost_because",
+          "records",
+          "linked",
+          "people",
+          "worth",
+          "depends_on"
+        ],
+        "properties": {
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds whose records decide what is on the board and in which order."
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "The records that those link to."
+          },
+          "lost_because": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineReason"
+            },
+            "description": "Why the deals were lost that are in the column of Lost."
+          },
+          "mark": {
+            "type": "string",
+            "description": "Names this revision in this history."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPerson"
+            },
+            "description": "Everybody whom the fields of the records name."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "The first cards of all stages."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All of it is as it was at this revision."
+          },
+          "runs": {
+            "type": "object",
+            "description": "What agents changed on these records, for the line on each. Only what one is still about.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/RunOnRecord"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineStage"
+            },
+            "description": "In their order."
+          },
+          "worth": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "What each of these records is worth in the currency of the workspace, by its ID. One is left\nout if it has no value, or if nobody knows the rate for its currency."
+          }
+        }
+      },
+      "PipelineEnded": {
+        "type": "object",
+        "required": [
+          "all",
+          "month"
+        ],
+        "properties": {
+          "all": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All that fit, however long ago they closed."
+          },
+          "month": {
+            "$ref": "#/components/schemas/PipelineMonth",
+            "description": "Those that closed this month."
+          }
+        }
+      },
+      "PipelineIds": {
+        "type": "object",
+        "required": [
+          "revision",
+          "mark",
+          "ids",
+          "depends_on"
+        ],
+        "properties": {
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "As in the answer with the whole board."
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to 10,000, in the order of the board."
+          },
+          "mark": {
+            "type": "string"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to go on. None after the last one."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PipelineMonth": {
+        "type": "object",
+        "required": [
+          "count",
+          "sums"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sums": {
+            "$ref": "#/components/schemas/RecordSums"
+          }
+        }
+      },
+      "PipelineReason": {
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of its option. None for those of which nobody said why, such as some of an import."
+          }
+        }
+      },
+      "PipelineStage": {
+        "type": "object",
+        "required": [
+          "stage",
+          "count",
+          "sums",
+          "ids"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many deals fit, also those of which only the number is here. Of Won and Lost it is those\nthat closed in the last three months."
+          },
+          "ended": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PipelineEnded",
+                "description": "Only of Won and Lost."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The first cards, in their order."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where `listPipelineStage` goes on. None after the last one."
+          },
+          "stage": {
+            "type": "string",
+            "description": "The ID of its option."
+          },
+          "sums": {
+            "$ref": "#/components/schemas/RecordSums"
           }
         }
       },
@@ -10207,7 +12049,51 @@
               "string",
               "null"
             ],
-            "description": "Which record, which change or which run. None for everything that happened in this workspace,\nwhere a run stands once, at its newest change. A change lists each of its records. A company\nhas what happened to the contacts that are linked to it now as well."
+            "description": "Which record, which change or which run. None for everything that happened in this workspace,\nwhere a run stands once, at its newest change. A change lists each of its records. A record\nalso has what happened to those that belong to it now: a company to its contacts and deals,\nand a contact to the deals that they are in."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReadPipeline": {
+        "type": "object",
+        "description": "What a person looks at on the board. It is said as for a list of deals.",
+        "required": [
+          "workspace"
+        ],
+        "properties": {
+          "any": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterCondition"
+            },
+            "description": "Of these one is enough, beside all of `where`. Both together are up to 20.",
+            "maxItems": 20
+          },
+          "search": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sort"
+            },
+            "description": "Without it an open stage has the order by hand, with new ones on top. Won and Lost always\nbegin with what closed last.",
+            "maxItems": 10
+          },
+          "where": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterCondition"
+            },
+            "description": "Won and Lost keep their columns also where a condition says which stages somebody does not\nwant to see.",
+            "maxItems": 20
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -10231,6 +12117,14 @@
             "maxItems": 100,
             "minItems": 1
           },
+          "runs": {
+            "type": "boolean",
+            "description": "Whether to say what agents changed on them, for the line on each."
+          },
+          "stays": {
+            "type": "boolean",
+            "description": "Whether to say what goes on without those that are in the trash."
+          },
           "version": {
             "type": [
               "integer",
@@ -10239,6 +12133,33 @@
             "format": "int64",
             "description": "How each of them was at this version. None for how it is now.",
             "minimum": 1
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          },
+          "worth": {
+            "type": "boolean",
+            "description": "Whether to say what they are worth now, for a kind that has a value in money."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReadRun": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "run"
+        ],
+        "properties": {
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What `next` was in the answer before."
+          },
+          "run": {
+            "type": "string"
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -10470,7 +12391,7 @@
               },
               "kind": {
                 "type": "string",
-                "description": "Which record it changed. In the timeline of a company it can be a contact."
+                "description": "Which record it changed. In the timeline of a company it can be a contact or a deal."
               },
               "record_id": {
                 "type": "string"
@@ -10523,6 +12444,14 @@
               "null"
             ],
             "description": "Where to go on. None after the first change."
+          },
+          "older": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many entries of a record come after these. None for the history of anything else."
           },
           "people": {
             "type": "array",
@@ -10698,6 +12627,34 @@
             "type": "integer",
             "format": "int64",
             "description": "All of it is as it was at this revision."
+          },
+          "runs": {
+            "type": "object",
+            "description": "What agents changed on these records, if somebody asked for it. Only what a line is still about.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/RunOnRecord"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "sums": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordSums",
+                "description": "What the whole list is worth, if somebody asked for it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "worth": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "What each of these records is worth in the currency of the workspace, by its ID. One is left\nout if it has no value, or if nobody knows the rate for its currency."
           }
         }
       },
@@ -10732,6 +12689,13 @@
           "many"
         ],
         "properties": {
+          "arranged": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The columns of a board in which somebody put cards in order, as the IDs of their options. No\nrecord changed for it."
+          },
           "changed": {
             "type": "array",
             "items": {
@@ -10754,9 +12718,24 @@
             "type": "string",
             "description": "Names this revision in this history."
           },
+          "options": {
+            "type": "boolean",
+            "description": "Whether an option changed that records can say. Ask again what the fields are, and read lists\nagain that are sorted by one or say what is expected."
+          },
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "runs": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RunNews",
+                "description": "What agents did, if a record changed or something else is so about them since."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -10814,6 +12793,17 @@
             "description": "The place of the record in the save, from 0.",
             "minimum": 0
           },
+          "changed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangedMeanwhile",
+                "description": "Who made it say that. None if the history does not tell."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "field": {
             "type": [
               "string",
@@ -10856,13 +12846,46 @@
         "type": "string",
         "enum": [
           "invalid",
+          "removed",
+          "too_many",
           "changed",
           "taken",
           "missing",
           "used",
           "trashed",
+          "erased",
           "not_trashed"
         ]
+      },
+      "RecordSums": {
+        "type": "object",
+        "description": "What all records of a list are worth together, in the currency of the workspace.",
+        "required": [
+          "currency",
+          "total",
+          "without_rate"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What each is worth times the chance that it comes. Only of records that have a chance."
+          },
+          "total": {
+            "type": "string",
+            "description": "An exact text, such as `15900.50`."
+          },
+          "without_rate": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many are left out, because nobody knows a rate for their currency."
+          }
+        }
       },
       "Records": {
         "type": "object",
@@ -10901,6 +12924,43 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "runs": {
+            "type": "object",
+            "description": "What agents changed on these records, if somebody asked for it. Only what a line is still about.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/RunOnRecord"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "stays": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "How many of each kind go on without a record in the trash that they link to, by its ID, if\nsomebody asked for it. A deal that is over is not in it.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "propertyNames": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "worth": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "What each is worth in the currency of the workspace, by its ID, if somebody asked for it. One\nis left out if it has no value, or if nobody knows the rate for its currency."
           }
         }
       },
@@ -11017,6 +13077,19 @@
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoveOption": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The option that its records get. Needed if any record has it, also in the trash."
           }
         },
         "additionalProperties": false
@@ -11215,9 +13288,235 @@
           "viewer"
         ]
       },
+      "RunChanges": {
+        "type": "object",
+        "description": "What is left of a run, record by record, in the order in which it changed them.",
+        "required": [
+          "revision",
+          "mark",
+          "did",
+          "records",
+          "linked",
+          "people"
+        ],
+        "properties": {
+          "did": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunCount"
+            }
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "The records that these are about and that their values name, as they are now."
+          },
+          "mark": {
+            "type": "string",
+            "description": "Names this revision in this history."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPerson"
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunRecord"
+            }
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RunCount": {
+        "type": "object",
+        "description": "How much of a run is left in the records of one kind.",
+        "required": [
+          "kind",
+          "values",
+          "records",
+          "added",
+          "deleted",
+          "restored"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "deleted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those that it moved to the trash."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "restored": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "values": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The values that it changed, and on how many records."
+          }
+        }
+      },
+      "RunNews": {
+        "type": "object",
+        "description": "What agents did that a page has not heard yet.",
+        "required": [
+          "mark",
+          "live"
+        ],
+        "properties": {
+          "live": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveRun"
+            },
+            "description": "The runs that a line on a record can be about. One that is missing is over for everybody,\nalso where an older answer still has it."
+          },
+          "mark": {
+            "type": "string",
+            "description": "Another one means that something else is so about these runs. Send it with the next request."
+          },
+          "own": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OwnRun",
+                "description": "The newest run of whoever asks, for the line over their pages. None if that is over."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RunOnRecord": {
+        "type": "object",
+        "required": [
+          "run",
+          "began",
+          "recent",
+          "quiet",
+          "person",
+          "agent",
+          "values"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "began": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The revision at which it began. A page that heard of the runs before that does not know it."
+          },
+          "person": {
+            "$ref": "#/components/schemas/Person",
+            "description": "Whose agent it was."
+          },
+          "quiet": {
+            "type": "integer",
+            "format": "int64",
+            "description": "For how many milliseconds it changed nothing, as with the news."
+          },
+          "recent": {
+            "type": "boolean",
+            "description": "Whether the line on the record can be about it. The marks on the values stay for its person as\nlong as the line over their pages does."
+          },
+          "run": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunValue"
+            }
+          }
+        }
+      },
+      "RunRecord": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "values"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunValue"
+            }
+          },
+          "what": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`added`, `deleted` or `restored`, if it did that."
+          }
+        }
+      },
+      "RunValue": {
+        "type": "object",
+        "description": "A field that a run changed.",
+        "required": [
+          "field",
+          "at",
+          "stands",
+          "parts"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacedField"
+            },
+            "description": "What was there before the run and after it. A field that a record can have several of has each\nthat came, went or changed."
+          },
+          "stands": {
+            "type": "boolean",
+            "description": "Whether it still says what the run made of it. If not, somebody changed it since."
+          }
+        }
+      },
       "SaveRecord": {
         "type": "object",
-        "description": "One record, with one of `add`, `edit` and `trash`.",
+        "description": "One record, with one of `add`, `edit`, `trash` and `place`. Beside an `edit` there can be a `place`.",
         "required": [
           "kind"
         ],
@@ -11227,7 +13526,7 @@
               "object",
               "null"
             ],
-            "description": "The fields of a new record. A field that it can have several of takes a list.",
+            "description": "The fields of a new record. A field that it can have several of takes a list. A link whose\nfield `adds` takes the name of a record that nobody has yet as `new` in the place of its\n`id`. It is added in the same save, unless one has that name by then.",
             "additionalProperties": {},
             "propertyNames": {
               "type": "string"
@@ -11253,6 +13552,17 @@
           "kind": {
             "type": "string",
             "description": "Such as `contact`."
+          },
+          "place": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CardPlace",
+                "description": "Where its card goes in its column of the board, once everything else of the save is done. The\nfirst one writes the order of the whole column as it stands. It is no part of the record: that\ngets no other version for it, and no history. A column of what has ended has no order by hand,\nso there it changes nothing. With an `edit` of the field of the column that sees and wants the\nsame, somebody hears who moved the card away meanwhile."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "trash": {
             "type": [
@@ -11293,6 +13603,10 @@
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
+          },
+          "worth": {
+            "type": "boolean",
+            "description": "Whether to say what they are worth together after it, for a kind that has a value in money."
           }
         },
         "additionalProperties": false
@@ -11306,6 +13620,13 @@
           "replaced"
         ],
         "properties": {
+          "follows": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The fields that a new record says something in because of another one in the save, such as the\nstatus of a company whose deal is won. An answer that is given again leaves it out."
+          },
           "id": {
             "type": "string"
           },
@@ -11318,6 +13639,17 @@
               "$ref": "#/components/schemas/ReplacedField"
             },
             "description": "What was there before, for each field that changed. Empty for a new record. For one that came\nback it is what it came back without."
+          },
+          "stood": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CardPlace",
+                "description": "Where its card stood in its column before it got another place there. To take that back, send\nit as the `place`, of several cards from the top of the column to the bottom. What others put\nin order meanwhile stays."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "taken": {
             "type": "array",
@@ -11346,7 +13678,7 @@
             "items": {
               "$ref": "#/components/schemas/SavedRecord"
             },
-            "description": "New records that those brought along, such as the company of a new contact."
+            "description": "New records that those brought along, such as the company of a new contact, and others that\nchanged because of them, such as a company that is a customer now. One that somebody named as\n`new` is missing here if it was there by then."
           },
           "mark": {
             "type": [
@@ -11369,6 +13701,17 @@
             ],
             "format": "int64",
             "description": "None if every field already said what it should, so nothing changed."
+          },
+          "sums": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordSums",
+                "description": "What the records are worth together now, if somebody asked for it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -11386,6 +13729,13 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "runs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `mark` of the last `runs` that the client was told, and empty before the first. Without\nit the answer says nothing of them."
           },
           "seen": {
             "type": "array",
@@ -11652,9 +14002,17 @@
       "SimilarRecords": {
         "type": "object",
         "required": [
-          "similar"
+          "similar",
+          "closest"
         ],
         "properties": {
+          "closest": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordName"
+            },
+            "description": "For a name that nobody outside the trash has: up to three whose name is almost the same, the\nclosest one first."
+          },
           "links_to": {
             "oneOf": [
               {
@@ -11778,10 +14136,22 @@
             "type": "string"
           },
           "kind": {
-            "type": "string"
+            "type": "string",
+            "description": "Such as `contact`, or `option` for an option of the team."
           },
           "now": {
             "description": "What is there now."
+          },
+          "option": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OptionName",
+                "description": "Which option it is."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "want": {
             "description": "What the undo wanted there. None if it wanted nothing there."
@@ -11805,7 +14175,9 @@
           "invalid",
           "trashed",
           "erased",
-          "linked"
+          "linked",
+          "holds",
+          "last"
         ]
       },
       "TakenValue": {
@@ -11924,6 +14296,13 @@
             ],
             "description": "As in a save."
           },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only this field of it, with what goes with it."
+          },
           "id": {
             "type": "string",
             "description": "Which change, as the history says it, or which run."
@@ -11931,6 +14310,13 @@
           "operation_id": {
             "type": "string",
             "description": "A random UUID, which names this undo. Send the same one again to go on with what is left,\nand give it as `id` to take back the undo."
+          },
+          "record": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Take back only what this run of an agent changed on this record. That is one change of its\nown in the history, and `left` is 0."
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -11954,10 +14340,22 @@
           "mark"
         ],
         "properties": {
+          "change": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The change that took back a part of a run, as the history names it. None if nothing changed, or\nif the undo was about more than that."
+          },
           "changes": {
             "type": "integer",
             "format": "int64",
             "description": "How many changes it took back."
+          },
+          "erased": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many it left alone, because everything that they changed was erased since."
           },
           "left": {
             "type": "integer",
@@ -11974,6 +14372,13 @@
           "mark": {
             "type": "string",
             "description": "Names this revision in this history."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedOption"
+            },
+            "description": "What it did to options of the team."
           },
           "people": {
             "type": "array",

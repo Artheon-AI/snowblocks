@@ -46,6 +46,7 @@ export function wayOf(records: RecordsOfPage, at: At, canEdit: boolean) {
   if (!canEdit || records.column(at)!.made || goneFrom(records, at.id)) return "fixed";
   if (!records.get(at.id))
     return isChosen(records.column(at)!.is) || records.borrows(at) ? "unread" : "free";
+  if (records.barred(at)) return "fixed";
   const linked = linkedFrom(records, at);
   if (linked === undefined) return "free";
   return records.borrows(at) ? (linked ? "elsewhere" : "free") : linked ? "free" : "elsewhere";

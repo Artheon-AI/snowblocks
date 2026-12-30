@@ -10,8 +10,9 @@ import {
 } from "react";
 
 import { useTell } from "@/features/records/messages";
-import { invalid } from "@/features/records/notice";
+import { invalid } from "@/features/records/refused";
 import type { RecordKind } from "@/lib/place";
+import { textOf } from "@/sync/records/columns";
 import { emptyLine, type Line, type Sent } from "@/sync/records/lines";
 import type { RecordsOfPage } from "@/sync/records/records";
 
@@ -113,7 +114,9 @@ export function KeepsLines({
       }
       if (!records) return;
       put(sent);
-      const result = await records.add(it.operation, [it.one], () => comesInSight(id));
+      const result = await records.add(it.operation, [it.one], {
+        ...(it.says ? { says: it.says } : { isSeen: () => comesInSight(id) }),
+      });
       if (!result) return fail("Could not confirm that this was saved.", { isUnknown: true });
       if ("also" in result) return drop(it);
       const [problem] = result.problems;
@@ -121,7 +124,11 @@ export function KeepsLines({
       if (problem?.reason === "taken")
         return fail("Already here.", { has: problem.has ?? undefined });
       if (problem?.field === "name") return fail("This name is too long.");
-      fail(field ? invalid(field) : "This was not accepted. Check your access and try again.");
+      fail(
+        field
+          ? invalid(field, textOf(problem?.want))
+          : "This was not accepted. Check your access and try again.",
+      );
     }
     return { change, save, drop };
   }, [records]);

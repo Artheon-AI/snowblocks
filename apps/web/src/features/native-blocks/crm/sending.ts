@@ -1,0 +1,52 @@
+import { useRef, useState } from "react";
+
+import { invalid } from "@/features/records/refused";
+import { useSource } from "@/features/records/source";
+import { textOf } from "@/sync/records/columns";
+import type { Added, Adding, Field } from "@/sync/records/types";
+
+type Sent = {
+  all: Adding[];
+  /** What the page says once it is there, if that is more than that it is added. */
+  says?: string;
+};
+type Refused = Extract<Added, { problem: unknown }>;
+
+/** Sends what a window adds. A lost answer is asked for again with the same, so nothing is added twice. */
+export function useSending() {
+  const { records } = useSource();
+  const [state, setState] = useState<"saving" | "unknown">();
+  const sent = useRef<Sent & { operation: string }>(undefined);
+  return {
+    state,
+    setState,
+    /** Without anything it sends what was sent before. Nothing comes back while nobody knows. */
+    async send(next?: Sent): Promise<{ id: string } | Refused | undefined> {
+      if (next) sent.current = { operation: crypto.randomUUID(), ...next };
+      const { operation, all, says } = sent.current!;
+      setState("saving");
+      const result = await records.add(operation, all, { says });
+      if (!result) {
+        setState("unknown");
+        return undefined;
+      }
+      sent.current = undefined;
+      // The window that closes now stays as it is, or a second press would add another one.
+      if ("also" in result) return { id: all.at(-1)!.id };
+      setState(undefined);
+      return result;
+    },
+  };
+}
+
+export const notAccepted = "This was not accepted. Check your access and try again.";
+export const changedMeanwhile = "Something here changed meanwhile. Check it and try again.";
+/** Why the instance did not take it, and the field that this is about, if somebody can see that one. */
+export function whyNot([problem]: Refused["problems"], fields: Field[] | undefined) {
+  const { reason, field: name = "", want } = problem ?? {};
+  if (reason === "taken" || reason === "missing") return { why: changedMeanwhile };
+  const field = fields?.find((one) => one.field === name);
+  if (field) return { name: field.field, why: invalid(field, textOf(want)), want };
+  // The name of somebody is of two fields together, and none of them is it.
+  return name === "name" ? { name, why: "This name is too long.", want } : { why: notAccepted };
+}

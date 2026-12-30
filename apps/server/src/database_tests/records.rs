@@ -1,18 +1,20 @@
 //! Saving, listing and following records, as a program sends it to the routes. `race` and `overlap`
 //! are about many at once, and `agents/records.rs` about what people and agents make of it.
-use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
+use axum::{Extension, Router};
 use serde_json::{Value, json};
 use tokio::time::{Duration, Instant, sleep};
 use tower::Service;
 use uuid::Uuid;
 
 use super::actions::joins;
+use super::startup::empty;
 use super::{Business, Person, connect};
 use crate::config::ServerConfig;
 use crate::origin::Origins;
-use crate::platform::{Database, Write, secret};
+use crate::platform::{Database, MIGRATOR, Write, operator, secret};
+use crate::records::{Kinds, person_routes, routes};
 use crate::router::router;
 use crate::versions::Versions;
 
@@ -25,7 +27,16 @@ pub(super) struct Office {
 
 impl Office {
     pub(super) async fn open() -> Self {
-        let db = connect().await;
+        Self::at(connect().await).await
+    }
+
+    /// In a database that no other test has, for what belongs to the whole instance.
+    pub(super) async fn alone() -> Self {
+        let (place, _) = empty(&MIGRATOR).await;
+        Self::at(operator(&place).await.unwrap()).await
+    }
+
+    pub(super) async fn at(db: Database) -> Self {
         let config = ServerConfig::from_vars(|_| None).unwrap();
         let origins = Origins::new(None, None);
         Self {
@@ -35,8 +46,19 @@ impl Office {
         }
     }
 
+    /// The same with other kinds of records, and only the routes for those.
+    pub(super) async fn with(kinds: Kinds) -> Self {
+        let office = Self::open().await;
+        let routes = routes().merge(person_routes()).layer(Extension(kinds));
+        Self {
+            router: routes.with_state(office.db.clone()).into(),
+            ..office
+        }
+    }
+
     /// `more` is what a request says beside who asks for which workspace.
     pub(super) async fn post(&self, who: &Person, path: &str, more: Value) -> (StatusCode, Value) {
+        few_enough(&more["records"]);
         let body: Value = who.asks(more);
         let path = format!("/api/workspaces/{}/{path}", who.context.workspace_id);
         let request = Request::post(path)
@@ -48,7 +70,9 @@ impl Office {
         let answer = self.router.clone().call(request).await.unwrap();
         let status = answer.status();
         let body = to_bytes(answer.into_body(), usize::MAX).await.unwrap();
-        (status, serde_json::from_slice(&body).unwrap())
+        // Some answers have nothing to say.
+        let answer = (!body.is_empty()).then(|| serde_json::from_slice(&body).unwrap());
+        (status, answer.unwrap_or_default())
     }
 
     pub(super) async fn ok(&self, who: &Person, path: &str, more: Value) -> Value {
@@ -85,10 +109,31 @@ impl Office {
         told["entries"].as_array().unwrap().clone()
     }
 
+    /// Everything that happened until now is so many minutes older.
+    pub(super) async fn wait(&self, minutes: i32) {
+        sqlx::query!(
+            "UPDATE record_changes SET at = at - make_interval(mins => $2) WHERE workspace_id = $1",
+            self.business.workspace,
+            minutes,
+        )
+        .execute(self.db.pool().unwrap())
+        .await
+        .unwrap();
+    }
+
     async fn list(&self, who: &Person) -> Value {
         self.ok(who, "records/list", json!({ "kind": "contact" }))
             .await
     }
+}
+
+/// A save may take two seconds. Here, where every test runs at once, 500 records often need longer.
+pub(super) fn few_enough(records: &Value) {
+    let many = records.as_array().map_or(0, Vec::len);
+    assert!(
+        many <= 250,
+        "{many} records in one save can take longer than a write may. Save up to 250 at a time."
+    );
 }
 
 pub(super) fn saving(records: impl Into<Value>) -> Value {
@@ -665,15 +710,7 @@ async fn an_agent_in_a_terminal_is_named_with_its_run() {
         ("Codex", 9),
         ("Codex", 11),
     ] {
-        sqlx::query!(
-            "UPDATE record_changes SET at = at - make_interval(mins => $2)
-            WHERE workspace_id = $1",
-            office.business.workspace,
-            later,
-        )
-        .execute(pool)
-        .await
-        .unwrap();
+        office.wait(later).await;
         let (status, saved) = add(agent).await;
         assert_eq!(status, StatusCode::OK, "{saved}");
         let id = saved["records"][0]["id"].as_str().unwrap();

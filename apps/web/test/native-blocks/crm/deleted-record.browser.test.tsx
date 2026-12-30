@@ -8,12 +8,21 @@ import { createRecords } from "@/sync/records/records";
 import type { Field, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { InCrm } from "./in-crm";
+import { jobTitle } from "../../records/job-title";
 
 const about = { needed: false, made: false, operators: [] };
 const line = { type: "text", longest: 200, lines: false } as const;
 const fields: Field[] = [
   { field: "first_name", name: "First name", ...about, ...line },
-  { field: "companies", name: "Companies", ...about, type: "link", kind: "company", most: 20 },
+  {
+    field: "companies",
+    name: "Companies",
+    ...about,
+    type: "link",
+    kind: "company",
+    most: 20,
+    parts: [jobTitle],
+  },
   { field: "main_company", name: "Main company", ...about, type: "main", of: "companies" },
   { field: "location", name: "Location", ...about, ...line },
 ];
@@ -46,10 +55,19 @@ async function open({ canEdit = true } = {}) {
         list: nothing,
         ids: nothing,
         hits: nothing,
+        board: nothing,
+        column: nothing,
         similar: nothing,
         add: nothing,
         undo: nothing,
+        change: nothing,
         erase: nothing,
+        run: nothing,
+        keepRun: nothing,
+        option: nothing,
+        mentions: nothing,
+        stays: nothing,
+        put: nothing,
       },
       read: (ids) =>
         Promise.resolve({ ...point(), records: ids.flatMap((id) => now.get(id) ?? []) }),
@@ -70,8 +88,15 @@ async function open({ canEdit = true } = {}) {
     <InCrm {...{ records, canEdit }}>
       <div className="flex h-150 w-250 flex-col">
         <RecordPage
-          {...{ kind: "contact", id: "ada", part: undefined, under: "page", isCovered: false }}
-          {...{ setPart: () => {}, leave: () => {} }}
+          {...{
+            kind: "contact",
+            id: "ada",
+            part: undefined,
+            under: "page",
+            isCovered: false,
+            showRun: () => {},
+          }}
+          {...{ setPart: () => {}, leave: () => {}, toAll: () => {} }}
         />
       </div>
     </InCrm>,
@@ -89,11 +114,15 @@ it("deletes from the menu, says how long they stay, and brings them back", async
   // What they are stays, to read.
   await expect.element(page.getByText("Oslo")).toBeVisible();
   expect(button("Change location").query()).toBeNull();
+  // Their deals are found by nobody now, and "None" would not be true.
+  expect(page.getByRole("tab", { name: "Deals" }).query()).toBeNull();
+  expect(page.getByText("Open deals").query()).toBeNull();
   await button("More").click();
   expect(page.getByRole("menuitem", { name: "Delete" }).query()).toBeNull();
   await userEvent.keyboard("{Escape}");
   await button("Restore").click();
   await expect.element(button("Change location")).toBeVisible();
+  await expect.element(page.getByRole("tab", { name: "Deals" })).toBeVisible();
   expect(page.getByText(/in the trash/).query()).toBeNull();
   const ada = { kind: "contact", id: "ada" };
   expect(p.moved).toEqual([

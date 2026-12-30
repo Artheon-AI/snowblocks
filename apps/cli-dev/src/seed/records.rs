@@ -1,16 +1,16 @@
-//! The people and companies that both workspaces know, and what two people and an agent changed
+//! The people and companies that Tidewell came to know today, and what two people and an agent changed
 //! about them since. Everybody here is invented, and nobody can be reached at these numbers.
+use serde::Deserialize;
 use serde_json::{Value, json};
 use snowblocks_cli::{Outcome, new_id, once};
 use snowblocks_server::api::{EditField, SaveRecord, SaveRecords};
 
 use super::Seed;
 use super::agents::Agent;
-use super::people::{OATFIELD, TIDEWELL};
+use super::people::TIDEWELL;
 
 /// The agent finds options and people by their names, as every agent does.
 pub(super) async fn fill(seed: &Seed<'_>, agent: &Agent) -> Result<(), Outcome> {
-    let id = || new_id().map_err(Outcome::NotRun);
     let (cafe, bakery) = (id()?, id()?);
     let (zoe, jiri, oscar) = (id()?, id()?, id()?);
 
@@ -85,17 +85,11 @@ pub(super) async fn fill(seed: &Seed<'_>, agent: &Agent) -> Result<(), Outcome> 
     });
     save(seed, "felix", TIDEWELL, vec![contact(&twice, &jiri)]).await?;
     save(seed, "felix", TIDEWELL, vec![deleted(&twice)]).await?;
+    Ok(())
+}
 
-    // The bakery knows the agency, and one who supplies it.
-    let known = vec![
-        new(
-            &json!({ "first_name": "Nora", "last_name": "Berg", "emails": ["nora@tidewell.example"] }),
-        ),
-        new(
-            &json!({ "first_name": "Bjørn", "last_name": "Aasen", "emails": ["bjorn@kvernmill.example"] }),
-        ),
-    ];
-    save(seed, "oscar", OATFIELD, known).await
+pub(super) fn id() -> Result<String, Outcome> {
+    new_id().map_err(Outcome::NotRun)
 }
 
 pub(super) fn record(kind: &str, id: Option<&str>, fields: &Value) -> SaveRecord {
@@ -105,6 +99,7 @@ pub(super) fn record(kind: &str, id: Option<&str>, fields: &Value) -> SaveRecord
         add: fields.as_object().cloned(),
         edit: None,
         trash: None,
+        place: None,
     }
 }
 
@@ -123,17 +118,25 @@ fn new(fields: &Value) -> SaveRecord {
 
 /// Give a contact a value where there was none.
 fn edit(id: &str, field: &str, want: Value) -> SaveRecord {
-    let field = EditField {
-        field: field.to_owned(),
-        saw: None,
-        want: Some(want),
-    };
+    edited("contact", id, vec![change(field, None, Some(want))])
+}
+
+pub(super) fn edited(kind: &str, id: &str, fields: Vec<EditField>) -> SaveRecord {
     SaveRecord {
-        kind: "contact".to_owned(),
+        kind: kind.to_owned(),
         id: Some(id.to_owned()),
         add: None,
-        edit: Some(vec![field]),
+        edit: Some(fields),
         trash: None,
+        place: None,
+    }
+}
+
+pub(super) fn change(field: &str, saw: Option<Value>, want: Option<Value>) -> EditField {
+    EditField {
+        field: field.to_owned(),
+        saw,
+        want,
     }
 }
 
@@ -144,21 +147,30 @@ fn deleted(id: &str) -> SaveRecord {
         add: None,
         edit: None,
         trash: Some(true),
+        place: None,
     }
 }
 
-async fn save(
+/// What a save answers, as far as the seed needs it.
+#[derive(Deserialize)]
+struct Saved {
+    mark: String,
+}
+
+/// Gives the mark by which people name this change.
+pub(super) async fn save(
     seed: &Seed<'_>,
     person: &'static str,
     workspace: &'static str,
     records: Vec<SaveRecord>,
-) -> Result<(), Outcome> {
+) -> Result<String, Outcome> {
     let save = SaveRecords {
         workspace: seed.within(person, workspace).await?,
         operation_id: once().map_err(Outcome::NotRun)?,
         agent: None,
         records,
+        worth: false,
     };
-    let _: Value = seed.call("saveRecords", Some(person), &save).await?;
-    Ok(())
+    let saved: Saved = seed.call("saveRecords", Some(person), &save).await?;
+    Ok(saved.mark)
 }

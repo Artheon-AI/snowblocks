@@ -39,7 +39,7 @@ A copied data directory only starts with the same major version of PostgreSQL th
    - who was an instance administrator then. Whoever was removed since is one again, and whoever became one since is not
    - ownership that was transferred since. The former Owner is the Owner again, with every right that goes with it, and the member who took over has their earlier role
    - workspaces that were deleted since, with their blocks, rails and members. Nobody is told that one is back
-   - contacts and companies that were erased since. [Erase them again](#erase-again-who-was-erased-since)
+   - contacts, companies and deals that were erased since. [Erase them again](#erase-again-who-was-erased-since)
    - the domain of the instance. If you open the copy at an IP address, new links lead to that domain, so look at it under **Settings → Snowblocks instance**. Otherwise it does not count
    - the first setup, if the copy is older than the claim. Then whoever has a new setup code can claim the instance, so keep it private until you have.
 
@@ -80,14 +80,16 @@ WHERE r.what = 'erased' AND c.at > 'TIME_OF_THE_COPY'
 ORDER BY w.name, r.kind;
 ```
 
-It also lists what the server erased by itself after 30 days in the trash. The Owner or an Admin of the workspace then does it again, once Snowblocks runs. For one or two, open the link of the record, `?page=record-contact-ID` or `?page=record-company-ID`, choose **Delete** in its menu and then **Erase now**. For more, use a terminal:
+It also lists what the server erased by itself after 30 days in the trash. The Owner or an Admin of the workspace then does it again, once Snowblocks runs. For one or two, open the link of the record, `?page=record-contact-ID`, `?page=record-company-ID` or `?page=record-deal-ID`, choose **Delete** in its menu and then **Erase now**. For more, use a terminal:
 
 ```sh
 snowblocks record remove ID -w WORKSPACE
 snowblocks record erase ID -w WORKSPACE
 ```
 
-`WORKSPACE` is the name or the ID, and two workspaces can have the same name. Both commands take up to 500 IDs. The second one asks for the name first, or for several for their number, such as `2 records`. A script gives it with `--confirm`. If one ID is answered with `no_record`, nothing is done with the others either. That record was added after the copy was made and is not in it, so leave it out. Without the old database, only the people who asked for it know whom to erase. Every other copy that you keep has them too, until you delete it.
+`WORKSPACE` is the name or the ID, and two workspaces can have the same name. Both commands take up to 500 IDs. The second one asks for the name first, or for several for their number, such as `2 records`. A script gives it with `--confirm`. A contact goes out of their deals again as well, with their name, addresses and numbers. What somebody corrected by hand before, such as a first name alone, is back in the copy too. The question lists these texts again, and a script with `--confirm` does not see them.
+
+If one ID is answered with `no_record`, nothing is done with the others either. That record was added after the copy was made and is not in it, so leave it out. Without the old database, only the people who asked for it know whom to erase. Every other copy that you keep has them too, until you delete it.
 
 ## Open the database while Snowblocks is stopped
 

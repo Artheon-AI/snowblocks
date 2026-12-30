@@ -3,12 +3,15 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::types::Json;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::answer::{Reading, Record, Somebody};
 use super::cursor::Cursor;
+use super::gone::{Gone, gone};
 use super::kind::{Kinds, find};
+use super::options::ChangedOption;
 use super::save::Replaced;
 use super::shape::Shape;
 use crate::accounts::Named;
@@ -23,8 +26,9 @@ const FEW: i64 = 3;
 pub(crate) struct ReadHistory {
     pub(super) workspace: WorkspaceContext,
     /// Which record, which change or which run. None for everything that happened in this workspace,
-    /// where a run stands once, at its newest change. A change lists each of its records. A company
-    /// has what happened to the contacts that are linked to it now as well.
+    /// where a run stands once, at its newest change. A change lists each of its records. A record
+    /// also has what happened to those that belong to it now: a company to its contacts and deals,
+    /// and a contact to the deals that they are in.
     id: Option<String>,
     /// Only what changed one of these fields of that record itself.
     fields: Option<Vec<String>>,
@@ -45,6 +49,8 @@ pub(crate) struct History {
     people: Vec<Somebody>,
     /// Where to go on. None after the first change.
     next: Option<String>,
+    /// How many entries of a record come after these. None for the history of anything else.
+    older: Option<i64>,
 }
 
 /// One thing that happened. A client leaves out those that it does not know.
@@ -56,6 +62,8 @@ enum Entry {
     Change(Change),
     /// A change of several records, or of none, in the history of a run or of everything.
     Save(Save),
+    /// A change of options of the team that changed no record.
+    Options(Made),
 }
 
 /// Who changed something, and when.
@@ -83,6 +91,12 @@ struct Made {
     undoes: Option<Uuid>,
     /// How many records it changed. None for an undo that put nothing back.
     count: i64,
+    /// How many of those an undo cannot take back any more, because they were erased since.
+    #[serde(skip_serializing_if = "is_none")]
+    erased: i64,
+    /// The options of the team that it changed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    options: Vec<ChangedOption>,
     /// What stayed as it was when this change was taken back. None if nothing did.
     stayed: Option<Left>,
     /// How much its run did. None without a run.
@@ -105,6 +119,17 @@ struct OfRun {
     in_force: i64,
     /// Those that were taken back, and of which something stayed as it was.
     stayed: i64,
+    /// Those that still count, and of which nothing is left to take back, because it was erased.
+    #[serde(skip_serializing_if = "is_none")]
+    erased: i64,
+    /// Those of which only a part is left.
+    #[serde(skip_serializing_if = "is_none")]
+    partly_erased: i64,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "Serde wants it so")]
+pub(super) const fn is_none(count: &i64) -> bool {
+    *count == 0
 }
 
 #[derive(Serialize, ToSchema)]
@@ -112,7 +137,7 @@ struct OfRun {
 struct Change {
     #[serde(flatten)]
     made: Made,
-    /// Which record it changed. In the timeline of a company it can be a contact.
+    /// Which record it changed. In the timeline of a company it can be a contact or a deal.
     kind: String,
     #[schema(value_type = String)]
     record_id: Uuid,
@@ -201,7 +226,7 @@ pub(super) async fn history(
             let until = more.unwrap_or(reading.revision);
             let revisions = sqlx::query_scalar!(
                 "SELECT revision FROM record_changes c WHERE workspace_id = $1 AND revision < $2
-                    AND revision <= $3 AND NOT EXISTS (SELECT FROM record_changes later
+                    AND revision <= $3 AND NOT c.only_arranged AND NOT EXISTS (SELECT FROM record_changes later
                         WHERE later.workspace_id = $1 AND later.run = c.run
                             AND later.revision > c.revision AND later.revision <= $3)
                 ORDER BY revision DESC LIMIT $4",
@@ -240,7 +265,8 @@ async fn about(reading: &mut Reading, text: &str) -> Result<About, Failure> {
     let found = sqlx::query!(
         r#"SELECT EXISTS (SELECT FROM record_changes
                 WHERE workspace_id = $1 AND run = $2) AS "is_run!",
-            (SELECT revision FROM record_changes WHERE workspace_id = $1 AND mark = $2) AS change"#,
+            (SELECT revision FROM record_changes WHERE workspace_id = $1 AND mark = $2
+                AND NOT only_arranged) AS change"#,
         reading.workspace,
         wanted,
     )
@@ -259,6 +285,7 @@ async fn made(reading: &mut Reading, revisions: &[i64]) -> Result<Vec<Made>, Fai
         r#"SELECT c.revision AS "revision!", c.mark AS "mark!", moment(c.at) AS "at!", a.username AS "username?",
             a.name AS "name?", c.agent, c.source AS "source!", c.run, u.mark AS "undoes?",
             in_force($1, c.revision) AS "in_force!", stayed_of($1, c.revision) AS stayed,
+            c.options AS "options: Json<Vec<ChangedOption>>",
             (SELECT count(*) FROM changed_records r
                 WHERE r.workspace_id = $1 AND r.revision = c.revision) AS "count!"
         FROM record_changes c
@@ -274,6 +301,7 @@ async fn made(reading: &mut Reading, revisions: &[i64]) -> Result<Vec<Made>, Fai
     runs.sort_unstable();
     runs.dedup();
     let runs = of_runs(reading, &runs).await?;
+    let all_gone = gone(reading.write.db(), reading.workspace, revisions).await?;
     let mut all = Vec::new();
     for row in rows {
         let stayed = row
@@ -293,6 +321,8 @@ async fn made(reading: &mut Reading, revisions: &[i64]) -> Result<Vec<Made>, Fai
             in_force: row.in_force,
             undoes: row.undoes,
             count: row.count,
+            erased: all_gone.get(&row.revision).map_or(0, |gone| gone.records),
+            options: row.options.map_or_default(|Json(all)| all),
             stayed: stayed.transpose().map_err(|_| Failure::Unavailable)?,
             of_run: row.run.and_then(|run| runs.get(&run).copied()),
         });
@@ -305,7 +335,8 @@ async fn of_runs(reading: &mut Reading, runs: &[Uuid]) -> Result<HashMap<Uuid, O
     // Only what was taken back is looked at one by one.
     let rows = sqlx::query!(
         r#"SELECT c.run AS "run!", count(*) AS "changes!",
-            count(*) FILTER (WHERE u.undoes IS NULL OR in_force($1, c.revision)) AS "in_force!",
+            coalesce(array_agg(c.revision)
+                FILTER (WHERE u.undoes IS NULL OR in_force($1, c.revision)), '{}') AS "in_force!",
             count(*) FILTER (WHERE u.undoes IS NOT NULL
                 AND stayed_of($1, c.revision) IS NOT NULL) AS "stayed!"
         FROM record_changes c
@@ -317,12 +348,18 @@ async fn of_runs(reading: &mut Reading, runs: &[Uuid]) -> Result<HashMap<Uuid, O
     )
     .fetch_all(reading.write.db())
     .await?;
+    let counting: Vec<_> = rows.iter().flat_map(|row| &row.in_force).copied().collect();
+    let erased = gone(reading.write.db(), reading.workspace, &counting).await?;
     let all = rows.into_iter().map(|row| {
-        let (changes, in_force, stayed) = (row.changes, row.in_force, row.stayed);
+        let gone = row.in_force.iter().filter_map(|one| erased.get(one));
+        let (all, partly): (Vec<Gone>, Vec<Gone>) = gone.copied().partition(|gone| gone.all);
+        let count = |all: usize| i64::try_from(all).unwrap_or(i64::MAX);
         let of_run = OfRun {
-            changes,
-            in_force,
-            stayed,
+            changes: row.changes,
+            in_force: count(row.in_force.len()),
+            stayed: row.stayed,
+            erased: count(all.len()),
+            partly_erased: count(partly.len()),
         };
         (row.run, of_run)
     });
@@ -401,8 +438,29 @@ async fn timeline(
     )
     .fetch_all(reading.write.db())
     .await?;
+    let older = if i64::try_from(rows.len()).is_ok_and(|read| read <= ENTRIES) {
+        0
+    } else {
+        let all = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "all!" FROM changed_records c
+            WHERE c.workspace_id = $1 AND c.record_id = ANY($2)
+                AND (c.revision < $3 OR c.revision = $3 AND c.place > $4::bigint)
+                AND ($5::text[] IS NULL OR EXISTS (SELECT FROM jsonb_array_elements(c.fields) f
+                    WHERE f->>'field' = ANY($5)))"#,
+            reading.workspace,
+            &records,
+            before,
+            place.unwrap_or(-1),
+            fields as Option<&[String]>,
+        )
+        .fetch_one(reading.write.db())
+        .await?;
+        all - ENTRIES
+    };
     let kind = kind.map(|kind| kind.name().to_owned());
-    one_by_one(reading, kinds, kind, rows).await
+    let mut history = one_by_one(reading, kinds, kind, rows).await?;
+    history.older = Some(older);
+    Ok(history)
 }
 
 /// Every record of one change, in the order of the change.
@@ -423,6 +481,12 @@ async fn one_change(
     )
     .fetch_all(reading.write.db())
     .await?;
+    if rows.is_empty() && place < 0 {
+        let mut made = made(reading, &[revision]).await?;
+        made.retain(|one| !one.options.is_empty());
+        let entries = made.into_iter().map(Entry::Options).collect();
+        return answer(reading, kinds, None, entries, None).await;
+    }
     one_by_one(reading, kinds, None, rows).await
 }
 
@@ -491,6 +555,7 @@ async fn changes(
         let mut rows = first.remove(&made.revision).unwrap_or_default();
         entries.push(match rows.pop() {
             Some(row) if made.count == 1 => row.with(made)?,
+            None if !made.options.is_empty() => Entry::Options(made),
             last => {
                 rows.extend(last);
                 let touched = rows.into_iter().map(|row| Touched {
@@ -522,6 +587,7 @@ async fn answer(
                 continue;
             }
             Entry::Change(change) => change,
+            Entry::Options(_) => continue,
         };
         own.push(one.record_id);
         let kind = find(kinds, &one.kind);
@@ -544,5 +610,6 @@ async fn answer(
         linked,
         people,
         next: next.as_ref().map(Cursor::text).transpose()?,
+        older: None,
     })
 }

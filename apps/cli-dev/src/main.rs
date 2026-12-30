@@ -124,7 +124,7 @@ async fn develop(
     if name == Some(seed::NAME) {
         seed::run(&app, &ours).await
     } else if name == Some(large::NAME) {
-        large::run(&app, &ours).await
+        large::run(&app, &ours, options).await
     } else {
         Ok(doctor::run(&app, &ours.checkout, options).await)
     }

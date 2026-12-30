@@ -48,3 +48,30 @@ pub(crate) fn valid_operation(value: &str) -> bool {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || c == b'-')
 }
+
+/// A setting after a change by somebody who saw `from`, or nothing if somebody else changed it to
+/// something else.
+pub(crate) fn after(saved: String, from: &str, to: String) -> Option<String> {
+    if to == from {
+        Some(saved)
+    } else {
+        (saved == from || saved == to).then_some(to)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::after;
+
+    #[test]
+    fn only_what_the_person_saw_is_replaced() {
+        let after =
+            |saved: &str, from: &str, to: &str| after(saved.to_owned(), from, to.to_owned());
+        assert_eq!(after("EUR", "EUR", "CZK").as_deref(), Some("CZK"));
+        // Again after a lost reply, and two who want the same.
+        assert_eq!(after("CZK", "EUR", "CZK").as_deref(), Some("CZK"));
+        // Somebody else chose this one, and nobody meant to change it.
+        assert_eq!(after("USD", "EUR", "EUR").as_deref(), Some("USD"));
+        assert_eq!(after("USD", "EUR", "CZK"), None);
+    }
+}

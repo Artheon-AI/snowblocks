@@ -1,16 +1,26 @@
-import { type ExecFileSyncOptions, execFileSync, spawn } from "node:child_process";
+import {
+  type ChildProcess,
+  type ExecFileSyncOptions,
+  execFileSync,
+  spawn,
+} from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { availableParallelism, homedir, loadavg } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { availableParallelism, cpus, homedir, loadavg, tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { asOurselves, isRootless } from "./docker.ts";
 import { portProblem } from "./ports.ts";
+import { ask, at, type Context, pick, round, save, server } from "./speed/asking.ts";
+import { dealRequests, lostOf, type Request } from "./speed/deals.ts";
+import { longHistory } from "./speed/history.ts";
 
 // Measures the limits of docs/adr/0019-lists-of-any-size.md over HTTP: a release build of the
-// server and its PostgreSQL share two processors and 4 GB in one container, with 100,000 contacts
-// and 20,000 companies, while eight people work and an import runs into another workspace.
+// server and its PostgreSQL share two processors and 4 GB in one container, with 100,000 contacts,
+// 20,000 companies and 25,000 deals, while eight people work and an import runs into another
+// workspace. At the end it measures by itself what a long history makes slower.
 //
 // What asks runs outside of the container. It takes none of the two processors on a Mac, whose
 // Docker has a machine of its own, and says so elsewhere. Everything here is made and removed by
@@ -26,6 +36,13 @@ const limits = {
   hits: 150,
   open: 50,
   edit: 50,
+  board: 100,
+  ordered: 100,
+  sought: 150,
+  move: 50,
+  deals: 100,
+  company: 100,
+  companies: 100,
   import: Infinity,
 };
 type Group = keyof typeof limits;
@@ -37,6 +54,13 @@ const rates: Record<Group, number> = {
   hits: 4,
   open: 10,
   edit: 5,
+  board: 1,
+  ordered: 1,
+  sought: 0.5,
+  move: 1.5,
+  deals: 1,
+  company: 0.5,
+  companies: 0.5,
   import: 5,
 };
 const titles: Record<Group, string> = {
@@ -46,10 +70,19 @@ const titles: Record<Group, string> = {
   hits: "Where a search stands",
   open: "Open a record",
   edit: "Save an edit",
+  board: "The board",
+  ordered: "In another order, filtered",
+  sought: "The board with a search",
+  move: "Move a card",
+  deals: "First deals and their sums",
+  company: "The page of a company",
+  companies: "Companies and open deals",
   import: "Import of 500",
 };
 const seconds = Number(process.env["SNOWBLOCKS_SPEED_SECONDS"] ?? 60);
 
+/** How often each thing is asked that is measured by itself. */
+const often = Math.max(3, Math.min(20, seconds));
 const hasBrowser = process.argv.includes("--browser");
 /** How often the browser does each thing. */
 const times = Math.max(3, Math.round(seconds / 2));
@@ -79,7 +112,15 @@ const sql = (text: string) =>
 
 let made = false;
 let sessions: string | undefined;
+/** Goes around the network of Docker, see `bridge.ts`. */
+let bridge: { folder: string; near: ChildProcess } | undefined;
 function cleanUp() {
+  if (bridge) {
+    bridge.near.kill();
+    run("docker", ["rm", "--force", `${name}-bridge`], { stdio: "pipe" });
+    rmSync(bridge.folder, { recursive: true, force: true });
+  }
+  bridge = undefined;
   if (made) run("docker", ["rm", "--force", "--volumes", name], { stdio: "pipe" });
   made = false;
   if (sessions) rmSync(sessions, { recursive: true, force: true });
@@ -111,7 +152,7 @@ async function build() {
   ]);
   await long("docker", [
     ...["run", "--rm", "--init", "--cpus", String(Math.ceil(availableParallelism() / 3))],
-    ...["--user", `${String(process.getuid!())}:${String(process.getgid!())}`],
+    ...asOurselves(),
     ...["-e", "HOME=/tmp", "-e", "CARGO_TARGET_DIR=/target", "-e", "CARGO_NET_OFFLINE=true"],
     ...["-v", `${process.cwd()}:/src:ro`, "-v", `${target}:/target`, "-w", "/src"],
     ...["-v", `${cargoHome}/registry:/usr/local/cargo/registry:ro`, image],
@@ -127,33 +168,38 @@ async function freePort() {
     if (!(await portProblem("127.0.0.1", port))) return port;
 }
 
-type Headers = Record<string, string>;
-let address = "";
-async function post(where: string, body: unknown, headers: Headers = {}) {
-  const answer = await fetch(`${address}/api/${where}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...headers },
-    body: JSON.stringify(body),
-  });
-  const text = await answer.text();
-  if (!answer.ok) throw new Error(`${where}: ${String(answer.status)} ${text.slice(0, 500)}`);
-  return (text ? JSON.parse(text) : undefined) as unknown;
+/** The processors of PostgreSQL and the server. Docker without root ignores a limit of its own. */
+const two = ["-c", "0,1"];
+/** Reach the server at this port of ours without the network of Docker. */
+function bridgeTo(port: number) {
+  const folder = mkdtempSync(path.join(tmpdir(), "snowblocks-speed-"));
+  const program = path.join(import.meta.dirname, "speed/bridge.ts");
+  const near = [program, String(port), path.join(folder, "socket")];
+  bridge = { folder, near: spawn(process.execPath, near, { stdio: "inherit" }) };
+  run("docker", [
+    ...["run", "--detach", "--rm", "--name", `${name}-bridge`, "--network", `container:${name}`],
+    ...["-v", `${process.execPath}:/bun:ro`, "-v", `${program}:/bridge.ts:ro`],
+    ...["-v", `${folder}:/shared`, "--entrypoint", "/bun"],
+    ...[postgres, "/bridge.ts", "/shared/socket", String(port)],
+  ]);
 }
 
 /** As the Compose file of a release does it, except that both are in one container. */
 async function start() {
   const port = await freePort();
-  address = `http://127.0.0.1:${String(port)}`;
+  server.address = `http://127.0.0.1:${String(port)}`;
   made = true;
+  const isAround = isRootless();
   run("docker", [
-    ...["run", "--detach", "--rm", "--name", name, "--cpuset-cpus", "0,1", "--memory", "4g"],
-    ...["--publish", `127.0.0.1:${String(port)}:${String(port)}`],
+    ...["run", "--detach", "--rm", "--name", name, "--memory", "4g", "--entrypoint", "taskset"],
+    ...(isAround ? [] : ["--publish", `127.0.0.1:${String(port)}:${String(port)}`]),
     ...["-e", "POSTGRES_HOST_AUTH_METHOD=trust"],
     ...["-e", "POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=C"],
     ...["-v", `${target}/release/snowblocks-server:/usr/local/bin/snowblocks-server:ro`],
     ...(hasBrowser ? ["-v", `${path.resolve("apps/web/dist")}:/web:ro`] : []),
-    ...[postgres, "-clog_error_verbosity=terse"],
+    ...[postgres, ...two, "docker-entrypoint.sh", "postgres", "-clog_error_verbosity=terse"],
   ]);
+  if (isAround) bridgeTo(port);
   // The first one, which only prepares the folder, does not listen there.
   const ready = [name, "pg_isready", "-q", "-h", "127.0.0.1"];
   await until("PostgreSQL", () => Promise.resolve(inside(ready)));
@@ -172,11 +218,11 @@ async function start() {
   ]);
   run("docker", [
     ...["exec", "--detach", "--user", "postgres", ...env, name],
-    ...["sh", "-c", "exec snowblocks-server >/tmp/server.log 2>&1"],
+    ...["sh", "-c", `exec taskset ${two.join(" ")} snowblocks-server >/tmp/server.log 2>&1`],
   ]);
   let instance = "";
   await until("Snowblocks", async () => {
-    const answer = (await (await fetch(`${address}/api/readiness`)).json()) as {
+    const answer = (await (await fetch(`${server.address}/api/readiness`)).json()) as {
       instance_id?: string;
     };
     if (!answer.instance_id) throw new Error(JSON.stringify(answer));
@@ -205,7 +251,7 @@ async function until(what: string, works: () => Promise<unknown>) {
 
 /** `just snowblocks`, which has the session of Adam for this address. */
 function developing(args: string[], input?: string) {
-  const env = { ...process.env, SNOWBLOCKS_API_URL: address };
+  const env = { ...process.env, SNOWBLOCKS_API_URL: server.address };
   const stdio = ["pipe", "pipe", "inherit"] as const;
   return run("target/debug/snowblocks-dev", args, {
     env,
@@ -243,14 +289,31 @@ function prepareFill() {
       END IF;
       RETURN NEW;
     END $$;
-    CREATE TRIGGER spread BEFORE INSERT ON contacts FOR EACH ROW EXECUTE FUNCTION spread();`);
+    CREATE TRIGGER spread BEFORE INSERT ON contacts FOR EACH ROW EXECUTE FUNCTION spread();
+    -- Deals and their stays are up to four months old, or else each is new and in its stage today.
+    -- They belong to the same people.
+    CREATE FUNCTION spread_deal() RETURNS trigger LANGUAGE plpgsql AS $$
+    DECLARE n bigint := hashtextextended(NEW.id::text, 0) & 2147483647;
+    BEGIN
+      NEW.created_at := now() - (n % 120) * interval '1 day' - (n % 86400) * interval '1 second';
+      NEW.owner := (${quoted(options.people)})[1 + n % 9];
+      RETURN NEW;
+    END $$;
+    CREATE FUNCTION spread_stay() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      SELECT now() - (now() - d.created_at) / NEW.number INTO NEW.entered_at
+      FROM deals d WHERE d.workspace_id = NEW.workspace_id AND d.id = NEW.deal_id;
+      RETURN NEW;
+    END $$;
+    CREATE TRIGGER spread BEFORE INSERT ON deals FOR EACH ROW EXECUTE FUNCTION spread_deal();
+    CREATE TRIGGER spread BEFORE INSERT ON deal_stays FOR EACH ROW EXECUTE FUNCTION spread_stay();`);
 }
-
-type Context = { workspace: Record<string, unknown>; headers: Headers };
 
 function finishFill(instance: string, large: string) {
   sql(`DROP TRIGGER spread ON contacts;
-    DROP FUNCTION spread;
+    DROP TRIGGER spread ON deals;
+    DROP TRIGGER spread ON deal_stays;
+    DROP FUNCTION spread, spread_deal, spread_stay;
     INSERT INTO record_fields (workspace_id, kind, key, name, type, place)
     SELECT '${large}', 'contact', 'own.' || key, key, type, 1 FROM (VALUES ('plan', 'choice'),
       ('score', 'number'), ('since', 'date'), ('note', 'text'), ('trainer', 'person')) f (key, type);
@@ -265,11 +328,11 @@ function finishFill(instance: string, large: string) {
     SELECT id, '${options.people[0]!}', 'owner' FROM made RETURNING workspace_id`);
   sql(`INSERT INTO memberships (workspace_id, account_id, role)
     SELECT '${large}', id::uuid, 'editor' FROM unnest(ARRAY['${options.people.join("','")}']) id`);
-  const enter = (workspace: string, account: string): Context => {
+  const enter = (workspace: string, account: string, kind = "browser"): Context => {
     const token = randomBytes(16).toString("hex");
     const digest = createHash("sha256").update(token).digest("hex");
     sql(`INSERT INTO sessions (account_id, token_hash, expires_at, kind)
-      VALUES ('${account}', '\\x${digest}', now() + interval '1 day', 'browser')`);
+      VALUES ('${account}', '\\x${digest}', now() + interval '1 day', '${kind}')`);
     const membership = sql(`SELECT id FROM memberships
       WHERE workspace_id = '${workspace}' AND account_id = '${account}'`);
     return {
@@ -284,24 +347,20 @@ function finishFill(instance: string, large: string) {
   return {
     people: options.people.map((account) => enter(large, account)),
     importer: enter(importing, options.people[0]!),
+    // Whoever may erase somebody, in a terminal, where an agent can work for them.
+    owner: enter(large, sql("SELECT id FROM accounts WHERE username = 'adam'"), "terminal"),
   };
 }
 
-const ask = <Answer>(who: Context, what: string, more: object) =>
-  post(
-    `workspaces/${String(who.workspace["workspace_id"])}/records/${what}`,
-    { workspace: who.workspace, ...more },
-    who.headers,
-  ) as Promise<Answer>;
-
 /** A list, with what the numbers call it. */
 type List = { called: string; asks: Record<string, unknown> };
+const of = (kind: string) => ({ company: "companies ", deal: "deals " })[kind] ?? "";
 const by = (field: string, descending = false, kind = "contact"): List => ({
-  called: `${kind === "contact" ? "" : "companies "}by ${field}${descending ? ", last first" : ""}`,
+  called: `${of(kind)}by ${field}${descending ? ", last first" : ""}`,
   asks: { kind, sort: [{ field, descending }] },
 });
 const only = (field: string, is: string, value: unknown = null, kind = "contact"): List => ({
-  called: `${kind === "contact" ? "" : "companies "}${field} ${is.replaceAll("_", " ")}`,
+  called: `${of(kind)}${field} ${is.replaceAll("_", " ")}`,
   asks: { kind, where: [{ field, is, value }] },
 });
 const search = (text: string): List => ({
@@ -333,21 +392,26 @@ type Field = {
 /** Every order and one filter of each kind, with values that some of them have. */
 async function every(who: Context) {
   const lists: List[] = [];
-  const some = await ask<{ records: { id: string }[] }>(who, "list", {
-    kind: "company",
-  });
-  const values: Record<string, unknown> = {
+  const first = async (kind: string) =>
+    (await ask<{ records: { id: string }[] }>(who, "records/list", { kind })).records[0]?.id;
+  const [company, contact] = [await first("company"), await first("contact")];
+  const values: Record<string, string | number> = {
     contains: "an",
     more_than: 100,
     less_than: 100,
     before: "2026-01-01",
     after: "2026-01-01",
     in_last: 30,
+    in_next: 30,
     more_than_ago: 30,
+    more_than_away: 30,
     during: "this month",
   };
-  for (const kind of ["contact", "company"]) {
-    const { fields } = await ask<{ fields: Field[] }>(who, "fields", { kind });
+  // An amount is a text, so that none is rounded.
+  const saying = (is: string, type: string) =>
+    type === "money" && values[is] ? String(values[is]) : (values[is] ?? null);
+  for (const kind of ["contact", "company", "deal"]) {
+    const { fields } = await ask<{ fields: Field[] }>(who, "records/fields", { kind });
     const all = fields.flatMap((field) => [field, ...(field.parts ?? [])]);
     const whole = {
       field: "name",
@@ -357,9 +421,10 @@ async function every(who: Context) {
     if (kind === "contact") all.unshift(whole);
     for (const { field, type, operators, options: chosen } of all) {
       lists.push(by(field, false, kind), by(field, true, kind));
-      const id = chosen?.[0]?.id ?? (type === "person" ? options.people[0] : some.records[0]?.id);
+      const linked = field === "contacts" ? contact : company;
+      const id = chosen?.[0]?.id ?? (type === "person" ? options.people[0] : linked);
       for (const is of operators)
-        lists.push(only(field, is, is.startsWith("is") ? id : (values[is] ?? null), kind));
+        lists.push(only(field, is, is.startsWith("is") ? id : saying(is, type), kind));
     }
   }
   return lists;
@@ -367,7 +432,7 @@ async function every(who: Context) {
 
 type Mix = { rows: List[]; ids: List[]; search: List[]; hits: List[] };
 async function mixes(who: Context) {
-  const { fields } = await ask<{ fields: Field[] }>(who, "fields", {
+  const { fields } = await ask<{ fields: Field[] }>(who, "records/fields", {
     kind: "contact",
   });
   const status = fields.find(({ field }) => field === "status")?.options;
@@ -375,6 +440,7 @@ async function mixes(who: Context) {
   const others = [
     ...[by("name", true), by("main_company"), by("status"), by("own.note"), by("owner")],
     ...[by("created_at", true), customer],
+    by("open_deals", true),
     more("by status, then name, last first", {
       sort: [
         { field: "status", descending: false },
@@ -396,15 +462,10 @@ async function mixes(who: Context) {
     search: words.map(search),
     hits: words.map((word) => more(search(word).called, { search: word, shown })),
   });
-  return { half: mix(others.length), quarter: mix(others.length / 3) };
+  return { half: mix(others.length), quarter: mix(Math.round(others.length / 3)) };
 }
 
 type Took = { group: Group; called: string; ms: number };
-const at = (all: number[], share: number) =>
-  all.toSorted((a, b) => a - b)[Math.min(all.length - 1, Math.floor(all.length * share))] ?? NaN;
-const round = (ms: number) => ms.toFixed(ms < 10 ? 1 : 0).padStart(6);
-const pick = <T>(all: T[]) => all[Math.floor(Math.random() * all.length)]!;
-
 /** How long the processors of the container worked, in seconds. */
 const worked = () => {
   const text = inside([name, "cat", "/sys/fs/cgroup/cpu.stat"]);
@@ -435,21 +496,16 @@ async function load(people: Context[], importer: Context, ids: string[], mix: Mi
   const opened: { id: string; location?: string }[] = [];
   const open = async () => {
     const asked = { ids: [pick(ids)] };
-    const answer = await ask<{ records: typeof opened }>(pick(people), "read", asked);
+    const answer = await ask<{ records: typeof opened }>(pick(people), "records/read", asked);
     // Whoever edits it later says what is there now, so each is open only once.
     const at = opened.findIndex(({ id }) => id === answer.records[0]!.id);
     if (at < 0) opened.push(answer.records[0]!);
   };
   const list = (what: string, lists: List[]) => {
     const { called, asks } = pick(lists);
-    return { called, work: () => ask(pick(people), what, asks) };
+    return { called, work: () => ask(pick(people), `records/${what}`, asks) };
   };
-  const save = (who: Context, records: object[]) =>
-    ask(who, "save", {
-      operation_id: randomBytes(16).toString("hex"),
-      records,
-    });
-  const requests: Record<Group, () => { called: string; work: () => Promise<unknown> }> = {
+  const requests: Record<Group, () => Request> = {
     rows: () => list("list", mix.rows),
     ids: () => list("ids", mix.ids),
     search: () => list("list", mix.search),
@@ -470,6 +526,7 @@ async function load(people: Context[], importer: Context, ids: string[], mix: Mi
         work: () => (id ? save(pick(people), [{ kind: "contact", id, edit }]) : open()),
       };
     },
+    ...(await dealRequests(people)),
     import: () => ({ called: "", work: () => save(importer, contacts()) }),
   };
   await Promise.all(Array.from({ length: 5 }, open));
@@ -579,7 +636,7 @@ async function alone(who: Context, lists: List[], times: number) {
     const ms: number[] = [];
     for (let left = times; left; left--) {
       const from = performance.now();
-      await ask(who, "list", asks);
+      await ask(who, "records/list", asks);
       ms.push(performance.now() - from);
     }
     const slow = at(ms, 0.95);
@@ -596,7 +653,7 @@ async function alone(who: Context, lists: List[], times: number) {
 type Seen = { what: string; ms: (number | null)[]; limit?: number };
 /** Somebody works in a browser of their own process, so that the load here does not slow it. */
 async function person() {
-  const child = spawn("node", ["apps/web/test/speed.mts", address, String(times)], {
+  const child = spawn("node", ["apps/web/test/speed.mts", server.address, String(times)], {
     stdio: ["ignore", "pipe", "inherit"],
     env: { ...process.env, SNOWBLOCKS_SPEED_PASSWORD: password },
   });
@@ -636,12 +693,12 @@ try {
 asks, runs on the computer itself (${String(availableParallelism())} processors).`);
   if (process.platform === "linux")
     console.log(
-      "It may take time from those two here. Start it with taskset -c 2- to prevent that.",
+      `It may take time from those two here. Start it with taskset -c 2-${String(cpus().length - 1)} to prevent that.`,
     );
   const { instance, code } = await start();
   sessions = path.resolve(
     ".data/snowblocks/sessions",
-    new URL(address).host.replaceAll(/[.:]/g, (sign) => (sign === "." ? "%2E" : "%3A")),
+    new URL(server.address).host.replaceAll(/[.:]/g, (sign) => (sign === "." ? "%2E" : "%3A")),
   );
   if (existsSync(sessions)) rmSync(sessions, { recursive: true });
   const adam = ["--username", "adam", "--email", "adam@large.example"];
@@ -653,8 +710,8 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     seconds: number;
   };
   console.log(`Filled over HTTP in ${String(filled.seconds)}s.`);
-  const { people, importer } = finishFill(instance, filled.workspace_id);
-  const { ids } = await ask<{ ids: string[] }>(people[0]!, "ids", {
+  const { people, importer, owner } = finishFill(instance, filled.workspace_id);
+  const { ids } = await ask<{ ids: string[] }>(people[0]!, "records/ids", {
     kind: "contact",
   });
   const { half, quarter } = await mixes(people[0]!);
@@ -684,7 +741,7 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     console.log(
       `\nPostgreSQL was done with its tables by itself after ${String(await settle())}s.`,
     );
-    await alone(people[0]!, await every(people[0]!), 20);
+    await alone(people[0]!, await every(people[0]!), often);
     report(
       "THE NUMBERS THAT COUNT: half of the first rows by name",
       await load(people, importer, ids, half, seconds * 2),
@@ -695,6 +752,8 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
       "A quarter of the first rows by name",
       await load(people, importer, ids, quarter, seconds),
     );
+    await settle();
+    if (!(await longHistory(owner, await lostOf(owner), often))) met = false;
   }
   console.log(
     `\n${String(imported)} contacts were imported meanwhile. ${sql("SELECT pg_size_pretty(pg_database_size('snowblocks'))")} in all.`,

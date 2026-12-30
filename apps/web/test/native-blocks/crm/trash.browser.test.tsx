@@ -7,12 +7,12 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { kinds } from "@/features/native-blocks/crm/kinds";
+import { kinds, recordKinds } from "@/features/native-blocks/crm/kinds";
 import { TrashWindow } from "@/features/native-blocks/crm/trash-window";
 import { Messages } from "@/features/records/messages";
 import { RecordsProvider } from "@/features/records/source";
 import { createRecords } from "@/sync/records/records";
-import type { Field, RecordData } from "@/sync/records/types";
+import type { Field, Mentions, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 
 const about = { needed: false, made: false, operators: [] };
@@ -25,7 +25,13 @@ const fields: Field[] = [
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 
 /** The trash of a workspace with two contacts and a company in it. */
-async function open(role: { canEdit: boolean; canErase: boolean }, refuses?: "not_trashed") {
+async function open(
+  role: { canEdit: boolean; canErase: boolean },
+  {
+    refuses,
+    mentions = () => ({ mentions: [], count: 0 }),
+  }: { refuses?: "not_trashed"; mentions?: () => Mentions | undefined } = {},
+) {
   let revision = 1;
   const contact = (id: string, name: string, days: number) => {
     const [emails, version] = [[`${id}@holm.example`], 1];
@@ -52,6 +58,8 @@ async function open(role: { canEdit: boolean; canErase: boolean }, refuses?: "no
       ...{
         ids: nothing,
         hits: nothing,
+        board: nothing,
+        column: nothing,
         similar: nothing,
         add: nothing,
         undo: nothing,
@@ -75,6 +83,13 @@ async function open(role: { canEdit: boolean; canErase: boolean }, refuses?: "no
         there = [{ ...back, version: 2 }];
         return Promise.resolve({ ...leave(one!.id), taken: [] });
       },
+      change: () => Promise.resolve(undefined),
+      put: () => Promise.resolve(undefined),
+      run: () => Promise.resolve(undefined),
+      option: () => Promise.resolve(undefined),
+      keepRun: () => Promise.resolve(undefined),
+      mentions: () => Promise.resolve(mentions()),
+      stays: () => Promise.resolve({}),
       erase: (_, id) => {
         asked.push(["erase", id]);
         return Promise.resolve(refuses ? { problem: refuses } : leave(id));
@@ -92,11 +107,16 @@ async function open(role: { canEdit: boolean; canErase: boolean }, refuses?: "no
   await page.viewport(1000, 700);
   await render(
     <QueryClientProvider client={new QueryClient()}>
-      <RecordsProvider {...{ people, records, ...role }} open={() => {}}>
+      <RecordsProvider
+        kinds={recordKinds}
+        {...{ people, records, ...role }}
+        open={(_, id) => void asked.push(["open", id])}
+        beside={() => {}}
+      >
         <Toast.Provider>
           <Dialog.Root defaultOpen>
             <Dialog.Portal>
-              <TrashWindow close={() => {}} finalFocus={() => null} />
+              <TrashWindow close={() => void asked.push(["close"])} finalFocus={() => null} />
             </Dialog.Portal>
           </Dialog.Root>
           <Messages />
@@ -146,10 +166,51 @@ it("erases only somebody whose name was typed", async () => {
 });
 
 it("says so when somebody else brought them back before", async () => {
-  await open({ canEdit: true, canErase: true }, "not_trashed");
+  await open({ canEdit: true, canErase: true }, { refuses: "not_trashed" });
   await button("Erase Ída Falk now").click();
   await userEvent.keyboard("ida falk{Enter}");
   await expect
     .element(page.getByText("This is not in the trash any more, so it stays."))
     .toBeVisible();
+});
+
+const named = (id: string, more: object) => ({
+  ...{ kind: "deal", id, name: "Pilot", trashed: false, field: "name", text: "Pilot" },
+  ...{ words: ["Ida"], ...more },
+});
+
+it("lists first what only a person can judge, and leads there", async () => {
+  const note = `${"They said that it is too early for them. ".repeat(3)}Ida will call.`;
+  const mentions = () => ({
+    mentions: [
+      named("one", { name: "Ida's pilot", text: "Ida's pilot" }),
+      named("two", { field: "emails", text: note, trashed: true }),
+    ],
+    count: 60,
+  });
+  const asked = await open({ canEdit: true, canErase: true }, { mentions });
+  await button("Erase Ída Falk now").click();
+  const first = page.getByRole("region", { name: "Look at these first" });
+  await expect.element(first.getByText("and 58 more")).toBeVisible();
+  const links = first.getByRole("link");
+  expect(links.elements().map((one) => one.textContent)).toEqual([
+    "Ida's pilot",
+    "Pilot, in the trashEmail addresses: …said that it is too early for them. Ida will call.",
+  ]);
+  // Whoever goes on types the name as always.
+  await expect.element(page.getByRole("textbox")).toHaveFocus();
+  await links.first().click();
+  expect(asked).toEqual([["close"], ["open", "one"]]);
+  await expect.element(first).not.toBeInTheDocument();
+});
+
+it("says so when nobody knows what names them", async () => {
+  let answer: Mentions | undefined;
+  await open({ canEdit: true, canErase: true }, { mentions: () => answer });
+  await button("Erase Ída Falk now").click();
+  await expect.element(page.getByText(/^Could not look for texts/)).toBeVisible();
+  answer = { mentions: [], count: 0 };
+  await button("Retry").click();
+  await expect.element(page.getByText(/^Could not look for texts/)).not.toBeInTheDocument();
+  expect(page.getByRole("region", { name: "Look at these first" }).query()).toBeNull();
 });

@@ -16,6 +16,7 @@ import type {
   SimilarRecord,
   Undone,
 } from "../../src/sync/records/types";
+import { jobTitle } from "./job-title";
 
 type Contact = {
   first_name?: string | undefined;
@@ -37,8 +38,8 @@ const fields: Field[] = [
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },
   {
     ...{ ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
-    parts: ["job_title"],
-  } as unknown as Field,
+    parts: [jobTitle],
+  },
   { ...about("main_company", "Main company"), type: "main", of: "companies" },
 ];
 export const columnNamed = (name: string) => columnOf(contacts, fields, name)!;
@@ -94,9 +95,18 @@ export function page(count = 3) {
   /** A search looks in the companies of a contact as well. */
   const needs = ({ search }: Query) => (search ? ["contact", "company"] : ["contact"]);
 
+  /** What amounts can be in. A record has one only if a test says so. */
+  const currencies: string[] = [];
   const queries: Query[] = [];
-  const asked: { list: number; ids: number; read: string[][]; save: string[]; history: number } = {
-    ...{ list: 0, ids: 0, read: [], save: [], history: 0 },
+  const asked: {
+    list: number;
+    ids: number;
+    read: string[][];
+    save: string[];
+    changed: string[][];
+    history: number;
+  } = {
+    ...{ list: 0, ids: 0, read: [], save: [], changed: [], history: 0 },
   };
   const done = new Map<string, { version: number; revision: number; mark: string }>();
   let offline = false;
@@ -142,6 +152,8 @@ export function page(count = 3) {
   }
   /** What was so before somebody moved records, by the change. */
   const back = new Map<string, { id: string; trashed_at: string | null | undefined }[]>();
+  /** Taking back what one change edited. */
+  const backwards = new Map<string, () => void>();
   function trash(all: { id: string; trashed_at: string | null | undefined }[]) {
     revision++;
     for (const { id, trashed_at } of all) {
@@ -179,6 +191,8 @@ export function page(count = 3) {
       return answer({ revision, mark: mark(), ids, next, depends_on: needs(query) });
     },
     // Two rows at a time, where the name says it, and the address as well.
+    board: () => Promise.resolve(undefined),
+    column: () => Promise.resolve(undefined),
     hits: (query, cursor) => {
       const [from, all] = [Number(cursor ?? 0), order(query)];
       const next = from + 2 < all.length ? String(from + 2) : null;
@@ -207,7 +221,11 @@ export function page(count = 3) {
       asked.history++;
       return answer({ entries: history.get(id!) ?? [], ...nobody });
     },
-    fields: () => Promise.resolve(fields),
+    fields: () => {
+      const of = [...currencies];
+      const value: Field = { ...about("value", "Value"), type: "money", currencies: of };
+      return Promise.resolve(of.length ? [...fields, value] : fields);
+    },
     similar: () => answer({ similar: [{ id: null, records: alike }], links_to: null }),
     add: (_, [record]) => {
       put(record!.id!, record!.add as Contact);
@@ -220,12 +238,43 @@ export function page(count = 3) {
       back.set(mark(), before);
       return answer({ revision, mark: mark(), taken: [] });
     },
+    change: (operation, all) => {
+      asked.changed.push(all.map(({ id }) => id));
+      const problem = refusal?.problem;
+      if (problem) return answer({ problem });
+      const isFree = (edit: EditField[], id: string) =>
+        edit.every(({ field, saw }) => {
+          const now = (saved.get(id) as Record<string, unknown> | undefined)?.[field];
+          return (now ?? null) === (saw ?? null);
+        });
+      if (!all.every(({ id, edit }) => isFree(edit, id))) return answer({ problem: "changed" });
+      all.forEach(({ id, edit }) => change(id, edit, { person: "Nora" }));
+      backwards.set(mark(), () =>
+        all.forEach(({ id, edit }) =>
+          change(
+            id,
+            edit.map(({ field, saw, want }) => ({ field, saw: want, want: saw })),
+            { person: "Nora" },
+          ),
+        ),
+      );
+      done.set(operation, { version: 0, revision, mark: mark() });
+      return answer({ revision, mark: mark() });
+    },
     undo: (undo, id) => {
-      trash(back.get(id)!);
+      const backward = backwards.get(id);
+      if (backward) backward();
+      else trash(back.get(id)!);
       const count = { records: 1, left: 0, stayed: stays, stayed_count: stays.length };
       const linked = stays.map((one) => saved.get(one.id)!);
       return answer({ undo, changes: 1, ...count, revision, mark: mark(), people: [], linked });
     },
+    put: () => Promise.resolve(undefined),
+    run: () => answer(undefined),
+    option: () => answer(undefined),
+    keepRun: () => answer(undefined),
+    mentions: () => answer(undefined),
+    stays: () => answer(undefined),
     erase: (_, id) => {
       gone(id);
       return answer({ revision, mark: mark() });
@@ -244,6 +293,7 @@ export function page(count = 3) {
   return {
     ...{ alike, stays, asked, queries, heard, records, at },
     list: records.list({ kind: "contact" }),
+    currencies,
     open: async () => {
       records.list({ kind: "contact" }).show();
       await wait(0);

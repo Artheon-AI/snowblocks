@@ -1,12 +1,17 @@
 import { Menu } from "@base-ui/react/menu";
-import { Building2, ChevronDown, MoreHorizontal, Plus, Trash2, UserRound } from "lucide-react";
+import { ChevronDown, MoreHorizontal, Plus, Settings2, Trash2 } from "lucide-react";
 
-import { MenuItem, MenuLabel, menuSurface } from "@/components/menu";
+import { MenuItem, MenuLabel, MenuRule, menuSurface } from "@/components/menu";
 import { buttonVariants } from "@/components/ui/button";
+import { listedOn, type Place, type RecordKind } from "@/lib/place";
+import { askedOf } from "@/features/records/table/chip";
+import { conditionsOf } from "@/features/records/table/condition";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
-import { useList } from "@/sync/records/use-records";
+import { useFields, useLists } from "@/sync/records/use-records";
 import { useCrm } from "./around";
+import { filtersOf } from "./deal-views";
+import { kindNames, recordKinds } from "./kinds";
 import { useTrashCount } from "./trash-window";
 
 const positioner = { sideOffset: 4, collisionPadding: 8, className: "z-50" };
@@ -48,10 +53,6 @@ export function CrmMenu({
 export function NewInCrm({ picked }: { picked: () => void }) {
   const { add } = useCrm();
   if (!add) return null;
-  const start = (kind: Parameters<typeof add>[0]) => () => {
-    picked();
-    add(kind);
-  };
   return (
     <Menu.Root>
       <Menu.Trigger
@@ -66,12 +67,20 @@ export function NewInCrm({ picked }: { picked: () => void }) {
           <Menu.Popup className={cn(menuSurface, "w-44 outline-none")}>
             <Menu.Group>
               <MenuLabel>New in CRM</MenuLabel>
-              <MenuItem onClick={start("company")}>
-                <Building2 aria-hidden className="text-icon" /> Company
-              </MenuItem>
-              <MenuItem onClick={start("contact")}>
-                <UserRound aria-hidden className="text-icon" /> Contact
-              </MenuItem>
+              {kindNames.map((kind) => {
+                const { icon: Icon, one } = recordKinds[kind];
+                return (
+                  <MenuItem
+                    key={kind}
+                    onClick={() => {
+                      picked();
+                      add(kind);
+                    }}
+                  >
+                    <Icon aria-hidden className="text-icon" /> {one}
+                  </MenuItem>
+                );
+              })}
             </Menu.Group>
           </Menu.Popup>
         </Menu.Positioner>
@@ -81,7 +90,16 @@ export function NewInCrm({ picked }: { picked: () => void }) {
 }
 
 /** What can be done with the page itself. */
-export function More({ trash, label }: { trash: () => void; label: string }) {
+export function More({
+  trash,
+  arrange,
+  label,
+}: {
+  trash: () => void;
+  /** Missing where there are no stages, and for whoever cannot change them. */
+  arrange: (() => void) | undefined;
+  label: string;
+}) {
   const count = useTrashCount();
   return (
     <Menu.Root>
@@ -95,6 +113,14 @@ export function More({ trash, label }: { trash: () => void; label: string }) {
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-50">
           <Menu.Popup className={cn(menuSurface, "w-52 outline-none")}>
+            {arrange && (
+              <>
+                <MenuItem onClick={arrange}>
+                  <Settings2 aria-hidden /> Stages and reasons
+                </MenuItem>
+                <MenuRule />
+              </>
+            )}
             <MenuItem onClick={trash}>
               <Trash2 aria-hidden /> Trash
               {!!count && (
@@ -110,10 +136,20 @@ export function More({ trash, label }: { trash: () => void; label: string }) {
   );
 }
 
-/** How many there are of a kind. Nothing while nobody knows. */
-export function CountOf({ records, kind }: { records: RecordsOfPage; kind: string }) {
-  const { count } = useList(records, { kind });
-  if (count === undefined) return null;
+/** How many records a page has. Nothing on one without any, and while nobody knows. */
+export function CountOf({ records, place }: { records: RecordsOfPage; place: Place }) {
+  const kind = listedOn(place);
+  return kind ? <Count {...{ records, kind }} /> : null;
+}
+function Count({ records, kind }: { records: RecordsOfPage; kind: RecordKind }) {
+  const { counts } = recordKinds[kind];
+  const { fields } = useFields(records, kind);
+  const where =
+    fields &&
+    conditionsOf(filtersOf(counts ?? [], fields), (field) => askedOf(records, kind, field));
+  const [list] = useLists(records, where ? [{ kind, where }] : []);
+  const count = list?.count;
+  if (count === undefined || (counts && !count)) return null;
   return (
     <span className="ml-auto shrink-0 pr-0.5 text-xs font-normal text-text-3 tabular-nums">
       {count.toLocaleString("en")}

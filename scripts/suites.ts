@@ -80,8 +80,12 @@ export const all = [
   ...["deny-rust", "test-rust-doc", "test-browser", "test-remote"],
   "test-remote-webkit",
 ];
-/** Journeys that test-all leaves out, because they take long and find something only when sync changed. */
+/**
+ * Journeys that test-all leaves out, because they take long and find something only when sync changed.
+ * On a machine without much power one takes almost ten minutes by itself, so it has this many.
+ */
 export const long = ["converge-browser"];
+export const longMinutes = 25;
 
 /** Places that need more than `just check` and `just test-all`, and what to run for them. */
 export const more: [what: string, where: RegExp, run: string][] = [

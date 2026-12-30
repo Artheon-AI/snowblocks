@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT w.currency AS own,\n            coalesce(\n                (SELECT c.rate FROM workspace_currencies c\n                    WHERE c.workspace_id = w.id AND c.currency = $2),\n                (SELECT b.rate FROM bank_rate($2, w.currency) b)\n            )::text AS rate,\n            EXISTS (SELECT FROM deals d WHERE d.workspace_id = w.id AND d.currency IS NOT NULL)\n                OR EXISTS (SELECT FROM deal_endings e\n                    WHERE e.workspace_id = w.id AND e.currency IS NOT NULL)\n                OR EXISTS (SELECT FROM workspace_currencies c\n                    WHERE c.workspace_id = w.id AND c.currency <> $2 AND c.rate IS NOT NULL)\n                AS \"needed!\"\n        FROM workspaces w WHERE w.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "own",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "rate",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "needed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "0e8de4b18152a119beb8734c4619fdf43256ebefbd0063c9979cf11aad3d7363"
+}

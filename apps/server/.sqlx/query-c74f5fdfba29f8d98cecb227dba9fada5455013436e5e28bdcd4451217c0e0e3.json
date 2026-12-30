@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT stage FROM deal_orders WHERE workspace_id = $1 AND deals && $2\n        ORDER BY stage FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stage",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deal_orders",
+            "name": "stage"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c74f5fdfba29f8d98cecb227dba9fada5455013436e5e28bdcd4451217c0e0e3"
+}

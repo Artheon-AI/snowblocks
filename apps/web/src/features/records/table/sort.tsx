@@ -10,7 +10,7 @@ import { FieldList } from "./field-list";
 import { MOST_SORTS, sortWords, type Sort, type TableLayout } from "./layout";
 
 /** Amounts are read from the top, and names from A. */
-const fromTheTop = ["number"];
+const fromTheTop = ["number", "money"];
 
 /** What the list is sorted by, one field after the other. */
 export function SortButton({

@@ -8,15 +8,18 @@ mod address;
 mod administrators;
 mod agents;
 mod invitations;
+mod links;
 mod lists;
 mod names;
 mod native_blocks;
+mod newcomers;
 mod overlap;
 mod ownership;
 mod people;
 mod pictures;
 mod race;
 mod records;
+mod runs;
 mod settings;
 mod startup;
 mod trash;
@@ -44,7 +47,7 @@ fn cookie(db: &Database, host: &str, session: &str) -> String {
 }
 
 /// Connect like the server does. Each has connections of its own.
-async fn connect() -> Database {
+pub(crate) async fn connect() -> Database {
     let socket = std::env::var("SNOWBLOCKS_TEST_DATABASE")
         .expect("Run just test-database, which starts a disposable PostgreSQL");
     let db = Database::start(Some(socket.into()), |_| async {}, |_| async {});

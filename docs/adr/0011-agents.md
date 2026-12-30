@@ -93,7 +93,7 @@ A tool can end what its own agent works with, or do something that nobody can un
 
 We use `rmcp`, the official library, without sessions of its own: every request stands for itself, so a restart ends nothing. It takes the versions of the protocol that today's programs send. The check of the host name is ours, because the one of the library knows only `localhost` and has to be told every other name before it starts. Ours knows the domain that was added a moment ago.
 
-The tools are made from the shared table and named after it, such as `block_add`. Their descriptions are part of every conversation of the agent, so a test keeps them small. An action that is no tool [says why in the table](0010-one-table-of-actions.md#decision).
+The tools are made from the shared table and named after it, such as `block_add`. Their descriptions are part of every conversation of the agent, so a test keeps them small. What all of them have in common, such as what a workspace is given for, stands once in the introduction. No schema says that it takes no other arguments, because the refusal names those that it takes. An action that is no tool [says why in the table](0010-one-table-of-actions.md#decision).
 
 - **A tool takes a workspace only if it is about one.** Otherwise an agent fills it in and believes that it matters.
 - **Answers are shorter than those of the command line** and use the words of the arguments, so that an agent can give back what it read: `colour`, and not `paint`. They lead to the page in the app. A list leaves out what is empty or not so. Of many ready-made apps there are only the names.

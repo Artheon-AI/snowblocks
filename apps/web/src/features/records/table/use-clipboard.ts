@@ -1,33 +1,43 @@
 import { useEffect, useEffectEvent, type RefObject } from "react";
 
-import { chooseIn } from "@/features/records/picker";
+import { called } from "@/components/person";
+import { useSay } from "@/features/records/messages";
+import { chooseIn, hiddenIn } from "@/features/records/picker";
 import { isTrashed, useSource, wordsOf } from "@/features/records/source";
-import { linkedFrom, wayOf } from "@/features/records/way";
+import { goneFrom, linkedFrom, wayOf, type Way } from "@/features/records/way";
+import { todayIn } from "@/lib/days";
+import { linesOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import { copied, OWN, pasted, theOne } from "./clipboard";
 
 /** Copies from the selected cell of a table, and pastes into it, while the table has the keyboard. */
 export function useClipboard(
   box: RefObject<HTMLElement | null>,
-  at: At | undefined,
-  /** Opens the cell, which says why nothing can be pasted there. */
+  selected: At | undefined,
+  /** Opens the cell, which says where its value is changed. */
   edit: () => void,
-  say: (problem: string) => void,
 ) {
+  const say = useSay();
+  const refuse = (why: string) => say("Nothing was pasted", { why });
   const source = useSource();
-  const { records, canEdit, members } = source;
+  const { records, canEdit, members, zone } = source;
   /** The value that the selected cell shows, with what it is. */
   function valueAt(cell: At) {
     const [borrows, linked] = [records.borrows(cell), linkedFrom(records, cell)];
     if (linked === "" && !borrows) return undefined;
     const from = borrows && linked ? { ...cell, kind: borrows.kind, id: linked } : cell;
-    const [{ is }, { text }] = [records.column(from)!, records.cell(from)];
-    return isTrashed(records, is, text) ? undefined : { is, text };
+    const at = records.changedIn(from);
+    const { is, isAll } = records.column(at)!;
+    const all = isAll ? linesOf(records.cell(at).text) : [records.cell(at).text];
+    const shown = all.filter((one) => !isTrashed(records, is, one));
+    if (!shown.length) return undefined;
+    const words = shown.map((one) => wordsOf(source, is, one)).join(", ");
+    return { is, text: shown.join("\n"), words };
   }
   function copy(event: ClipboardEvent) {
-    const value = at && valueAt(at);
+    const value = selected && valueAt(selected);
     if (!value || !event.clipboardData) return;
-    const all = copied(value.is, value.text, wordsOf(source, value.is, value.text));
+    const all = copied(value.is, value.text, value.words);
     for (const [type, text] of Object.entries(all)) event.clipboardData.setData(type, text);
   }
   /** All that something else in a cell takes away, such as a company with the job title there. */
@@ -36,33 +46,56 @@ export function useClipboard(
     return JSON.stringify(seen && records.column(cell)!.edit(seen, ""));
   };
   async function paste(event: ClipboardEvent) {
-    if (!at || !event.clipboardData) return;
-    const way = wayOf(records, at, canEdit);
-    if (way !== "free") return edit();
-    const { is, label } = records.column(at)!;
+    if (!selected || !event.clipboardData) return;
+    const way = wayOf(records, selected, canEdit);
+    if (way === "elsewhere") edit();
+    if (way !== "free") return refuse(whyNot(selected, way));
+    const at = records.changedIn(selected);
+    const { is, label, isAll } = records.column(at)!;
     const given = {
       words: event.clipboardData.getData("text/plain"),
       own: event.clipboardData.getData(OWN),
     };
-    const people = [...(members?.values() ?? [])].map(({ account_id, name }) => ({
-      ...{ id: account_id, name },
+    const people = [...(members?.values() ?? [])].map((member) => ({
+      ...{ id: member.account_id, name: member.name, called: called(member) },
     }));
-    let what = pasted({ is, label }, given, people);
+    const today = todayIn(zone);
+    const about = { today, days: records.daysOf(at, today) };
+    let what = pasted({ is, label, ...(isAll && { isAll }) }, given, people, about);
     if (what && "find" in what && is.type === "link") {
       const before = seenIn(at);
       const answer = await records.find(is.kind, what.find);
       // Nobody replaces what they did not see.
       if (seenIn(at) !== before || wayOf(records, at, canEdit) !== "free")
-        return say("This changed meanwhile. Paste again.");
+        return refuse("This changed meanwhile. Paste again.");
       what = answer
         ? theOne(answer.found, what.find, `No ${is.kind} is called “${what.find}”.`)
         : { problem: "Could not search. Check your connection." };
     }
-    if (what && "problem" in what) say(what.problem);
-    else if (what && "text" in what) chooseIn(records, at, what.text);
+    if (!what) return;
+    if ("problem" in what) return refuse(what.problem);
+    if (!("text" in what)) return;
+    const { edit: change } = records.column(at)!;
+    const seen = records.seen(at.id);
+    const text = isAll ? [...hiddenIn(records, at), what.text].join("\n") : what.text;
+    const isOther = !seen || change(seen, text).length > 0;
+    if (!chooseIn(source, at, text)) return;
+    // What is there already is nothing to take back.
+    say("1 cell pasted", { isChange: isOther });
+  }
+  function whyNot(cell: At, way: Way) {
+    const { label, needs } = records.column(cell)!;
+    if (!canEdit) return "Viewers can look at records, and not change them.";
+    if (way === "unread") return "This is still loading. Paste again.";
+    if (goneFrom(records, cell.id)) return "This is in the trash.";
+    if (way !== "elsewhere") return records.barred(cell) ?? `${label} cannot be changed.`;
+    const borrows = records.borrows(cell);
+    return borrows
+      ? `The ${label.toLowerCase()} is that of the ${borrows.kind}.`
+      : `A ${label.toLowerCase()} needs a ${needs}.`;
   }
   const onClipboard = useEffectEvent((event: ClipboardEvent) => {
-    if (document.activeElement !== box.current || !at) return;
+    if (document.activeElement !== box.current || !selected) return;
     event.preventDefault();
     if (event.type === "copy") copy(event);
     if (event.type === "paste") void paste(event);

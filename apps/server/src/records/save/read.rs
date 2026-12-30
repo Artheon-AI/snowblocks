@@ -6,17 +6,15 @@ use uuid::Uuid;
 
 use super::brings::whom_it_brings;
 use super::request::{EditField, Problem, Reason, SaveRecord};
-use super::{
-    Actor, Asked, Brings, Edit, Given, Identity, Kept, MOST, Move, Read, Stays, What, Yields,
-};
+use super::{Actor, Asked, Brings, Edit, Given, Identity, Kept, Move, Read, Stays, What, Yields};
 use crate::platform::{Failure, id as known_id};
 use crate::records::field::{Choice, Description, Start, Type, domain_of, find as described};
 use crate::records::kind::{Field, Fields, Invalid, Kind, Kinds, find};
 use crate::records::shape::Shape;
 
-/// The records of a request. None if the request itself makes no sense.
-pub(super) fn asked(kinds: Kinds, records: &[SaveRecord]) -> Option<Vec<Asked<'_>>> {
-    if records.is_empty() || records.len() > MOST {
+/// The records of a request. None if the request itself makes no sense, or has more than `most`.
+pub(super) fn asked(kinds: Kinds, records: &[SaveRecord], most: usize) -> Option<Vec<Asked<'_>>> {
+    if records.is_empty() || records.len() > most {
         return None;
     }
     let mut ids = HashSet::new();
@@ -36,14 +34,24 @@ pub(super) fn asked(kinds: Kinds, records: &[SaveRecord]) -> Option<Vec<Asked<'_
                 let to = if trash { Move::ToTrash } else { Move::Back };
                 (known_id(record.id.as_ref()?), Given::Change(&[], Some(to)))
             }
+            (None, None, None) if record.place.is_some() => {
+                (known_id(record.id.as_ref()?), Given::Change(&[], None))
+            }
             _ => return None,
         };
+        let kind = find(kinds, &record.kind)?;
+        let fits = kind.board().is_some() && record.add.is_none() && record.trash.is_none();
+        if record.place.is_some() && !fits {
+            return None;
+        }
         id.is_none_or(|id| ids.insert(id)).then_some(Asked {
             at,
-            kind: find(kinds, &record.kind)?,
+            kind,
             named: record.id.clone(),
             id,
             given,
+            place: record.place,
+            replaces: false,
             yields: if record.trash == Some(false) {
                 Yields::Taken
             } else {
@@ -87,7 +95,11 @@ pub(super) fn read<'a>(
                 }
                 What::Add(added)
             }
-            Given::Change(edits, moves) => What::Change(edited(fields, edits, &mut wrong), moves),
+            Given::Change(edits, moves) => {
+                // What only the save says is in the history too, and an undo puts it back.
+                let made = one.yields == Yields::Everything;
+                What::Change(edited(fields, edits, made, &mut wrong), moves)
+            }
         };
         if one.yields.to(Reason::Invalid) {
             // Such as the option of a list that a team removed.
@@ -134,7 +146,7 @@ pub(in crate::records) fn added(
             Value::Array(all) => (true, &all[..]),
             one => (false, std::slice::from_ref(one)),
         };
-        let known = described(all, name).filter(|of| !of.made);
+        let known = described(all, name).filter(|of| of.made.is_none());
         let of = known.filter(|of| of.most.is_some() == several);
         if values.is_empty() && of.is_none() {
             wrong.push(Problem {
@@ -145,7 +157,11 @@ pub(in crate::records) fn added(
         }
         for value in values {
             match of.map(|of| of.read(all, value)) {
-                Some(Ok((field, value))) => {
+                Some(Ok((field, mut value))) => {
+                    if let Some((link, value)) = of.and_then(Description::link).zip(value.as_mut())
+                    {
+                        link.put(&field, value, &fields);
+                    }
                     // The same address twice is one, as it was typed first.
                     fields.entry(field).or_insert(value.unwrap_or_default());
                 }
@@ -181,8 +197,12 @@ pub(super) fn start<'a>(
 ) {
     for of in all.filter(|of| !given.contains_key(&*of.key)) {
         let value: Option<Value> = match (of.starts, &of.is) {
+            (Start::First, Type::Choice { options, .. }) => {
+                let first = options.iter().find(|one| !one.removed);
+                first.map(|one| one.id.to_string().into())
+            }
             (Start::Means(wanted), Type::Choice { options, .. }) => {
-                let means = |one: &&Choice| one.means.as_deref() == Some(wanted);
+                let means = |one: &&Choice| one.means.as_deref() == Some(wanted) && !one.removed;
                 let option = options.iter().find(means);
                 option.map(|one| one.id.to_string().into())
             }
@@ -204,10 +224,15 @@ pub(super) fn place(of: &Description) -> Field {
     }
 }
 
-fn edited(all: &[Description], given: &[EditField], wrong: &mut Vec<Problem>) -> Vec<Edit> {
+fn edited(
+    all: &[Description],
+    given: &[EditField],
+    made: bool,
+    wrong: &mut Vec<Problem>,
+) -> Vec<Edit> {
     let mut edits: Vec<Edit> = Vec::new();
     for edit in given {
-        let of = described(all, &edit.field).filter(|of| !of.made);
+        let of = described(all, &edit.field).filter(|of| made || of.made.is_none());
         let read = |value: &Option<Value>| {
             let value = value.as_ref();
             let of = of.ok_or(Invalid)?;

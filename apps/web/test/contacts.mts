@@ -8,6 +8,7 @@ import { visit, type Place } from "./blocks.mts";
 import { promptly } from "./live.mts";
 import { setVisible, webOrigin } from "./support.mts";
 import { expect, seedTeam, signIn } from "./team.mts";
+import { wayBack } from "./way-back.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 export type Contact = {
@@ -35,7 +36,7 @@ export const contactsOf = async (place: Place) =>
       200,
     ),
   ) as Contacts;
-type Edit = { field: string; saw: string | null; want: string | null };
+type Edit = { field: string; saw: string | null; want: string | { new: string } | null };
 type Saving = { kind?: "company"; id: string } & (
   | { add: object }
   | { edit: Edit[] }
@@ -151,6 +152,9 @@ export async function openContacts(page: Page) {
   // On a phone the list is in the menu, which a press on the CRM closes.
   const menu = page.getByRole("button", { name: "Open navigation" });
   const isPhone = (page.viewportSize()?.width ?? 0) < 640;
+  // The page of a record has the way back in its place.
+  const back = page.getByRole("button", { name: "Back", exact: true });
+  if (isPhone && (await back.isVisible())) await back.press("Enter");
   const list = async () => {
     if (isPhone && (await menu.isVisible())) await menu.press("Enter");
     await crm.waitFor();
@@ -251,13 +255,15 @@ async function activityOf(
 ) {
   const list = (c: Person) => c.page.getByRole("list", { name: "Activity" });
   const says = (c: Person) => list(c).getByRole("paragraph").allInnerTexts();
-  /** What happened on one day is one line, which each of them opens. */
+  /** What happened on one day is one line, which each of them opens in the tab of all. */
   const look = async () => {
-    for (const c of [dev, cam])
+    for (const c of [dev, cam]) {
+      await c.page.getByRole("tab", { name: "Activity" }).press("Enter");
       await list(c)
         .getByRole("button", { name: /made \d+ changes/, expanded: false })
         .first()
         .press("Enter");
+    }
   };
   /** Wait until both read the same, with this at the top. */
   async function same(newest: string) {
@@ -295,7 +301,10 @@ async function activityOf(
   await same("alex set the location to Turku");
   await edit(undefined, some[3]!.id, "location", "Bergen");
   assert.equal((await same("alex set the location of Zed 3 to Bergen")).length, 25);
-  await dev.button("Show older").press("Enter");
+  // It says how many there are: 25 of 33 are on the page.
+  const more = dev.page.getByRole("button", { name: /^Show older/ });
+  assert.equal(await more.innerText(), "Show older, 8 more");
+  await more.press("Enter");
   await list(dev).getByText("added this company").waitFor();
   assert.equal((await says(dev)).length, 33);
   // The older ones stay when something new comes.
@@ -335,7 +344,7 @@ async function pageOfARecord(
     .getByRole("complementary", { name: "Idalia" })
     .or(dev.page.locator("[data-peek]"));
   await beside.getByText(/^\d of \d in Contacts$/).waitFor();
-  await dev.button("Open as a page").press("Enter");
+  await dev.button("Open the full page").press("Enter");
   await dev.page.getByRole("grid").waitFor({ state: "detached" });
   // The other one has the link.
   await cam.page.goto(link("contact", id));
@@ -394,7 +403,8 @@ async function lookingFor(north: Place, dev: Person, ida: string) {
   const all = (await contactsOf(north)).count;
   // Two rows are ticked. A search goes to the cells that say it, and leaves them ticked.
   await page.getByRole("grid").press("ArrowDown");
-  for (const key of ["x", "ArrowDown", "x"]) await page.keyboard.press(key);
+  for (const key of ["ControlOrMeta+ArrowUp", "x", "ArrowDown", "x"])
+    await page.keyboard.press(key);
   await chosen.getByText("2 selected").waitFor();
   await page.keyboard.press("ControlOrMeta+f");
   await page.keyboard.type("wen");
@@ -561,6 +571,44 @@ async function deletingInTheTable(north: Place, { dev, cam }: Record<"dev" | "ca
   for (const c of [dev, cam]) await c.counts(before);
 }
 
+/**
+ * Two people name the same new company in the same moment. There is one of it, both contacts are
+ * there, and an undo takes back only what the other one does not use.
+ */
+async function namingANewCompany(
+  north: Place,
+  people: Record<"dev" | "cam", Person>,
+  contacts: Record<"dev" | "cam", string>,
+) {
+  const column = "main_company";
+  const both = (["dev", "cam"] as const).map((who) => ({ c: people[who], id: contacts[who] }));
+  await Promise.all(
+    both.map(async ({ c, id }) => {
+      await c.select(id, column);
+      await c.page.keyboard.type("Quay North");
+      await c.page.getByRole("option", { name: "New company “Quay North”" }).waitFor();
+    }),
+  );
+  await Promise.all(both.map(({ c }) => c.page.keyboard.press("Enter")));
+  for (const { c } of both)
+    await Promise.all(both.map(({ id }) => c.shows(id, "Quay North", column)));
+  const named = async () =>
+    (await contactsOf(north)).linked.filter(({ name }) => name === "Quay North").length;
+  assert.equal(await named(), 1, "There are two of the same company");
+  const { dev } = people;
+  await dev.page.keyboard.press("ControlOrMeta+z");
+  await dev.page.getByText(/^Undone: changed the company/).waitFor();
+  await Promise.all(both.map(({ c }) => c.shows(contacts.cam, "Quay North", column)));
+  assert.equal(await named(), 1, "The company went although the other contact is there");
+  // Rows that somebody changed hold still, and those of a new page do not.
+  // The column of the cell is remembered, and in the one with the names a letter is a command.
+  for (const { c, id } of both) {
+    await c.select(id);
+    await c.page.reload();
+    await c.open();
+  }
+}
+
 /** Somebody is added once, also when the answer is lost, and not when they are there already. */
 async function addingAContact(
   north: Place,
@@ -619,7 +667,13 @@ async function addingAContact(
 
   // They stand where the order puts them, and no reload brings them elsewhere.
   await dev.counts(before + 2);
-  await dev.stand((await contactsOf(north)).records.slice(0, 10).map(({ id }) => id));
+  const all = (await contactsOf(north)).records.map(({ id }) => id);
+  await dev.stand(all.slice(0, 10));
+  // The new one is open beside the table, and the arrows go on from there.
+  const isBeside = (id: string) => dev.page.waitForURL((url) => url.search.endsWith(id));
+  await isBeside(ids[1]!);
+  await dev.page.keyboard.press("ArrowDown");
+  await isBeside(all[all.indexOf(ids[1]!) + 1]!);
 
   // Somebody in the trash is named and does not keep their address.
   await expect(await saveContacts(north, [{ id: ids[0]!, trash: true }]), 200);
@@ -677,10 +731,9 @@ async function addingAContact(
   await dev.says("2 of 4 in Fjord");
   await dev.page.keyboard.press("j");
   await dev.says("3 of 4 in Fjord");
-  await dev.page.goBack();
-  await dev.says("2 of 4 in Fjord");
-  await dev.page.goBack();
-  await beside("Abel Lund").waitFor({ state: "detached" });
+  // One step back is the page of the company, with the same part and the keyboard on the same line.
+  await dev.page.keyboard.press("Escape");
+  await contacts.getByRole("link", { name: "Abel Lund" }).and(dev.page.locator(":focus")).waitFor();
   await dev.open();
 }
 
@@ -829,6 +882,7 @@ export async function browserContacts(database: Postgres, browser: Browser) {
   assert.deepEqual([lost, once.length], [1, 1]);
 
   await pageOfARecord(north, await alex.enter("South"), address, ida, { dev, cam });
+  await namingANewCompany(north, { dev, cam }, { dev: bea, cam: wen });
   await lookingFor(north, dev, ida);
   await deletingInTheTable(north, { dev, cam });
 
@@ -855,6 +909,12 @@ export async function browserContacts(database: Postgres, browser: Browser) {
   const inSight = (await dev.page.evaluate(table)).rows.length;
   assert(inSight < 80, `${String(inSight)} rows are drawn`);
   assert(Math.max(0, ...read) <= inSight, `It read ${read.join()} contacts at once`);
+  await wayBack(dev.page, "Contacts");
+  await dev.button(/^Companies/).press("Enter");
+  await dev.page.getByRole("grid", { name: "Companies" }).press("ArrowDown");
+  await dev.page.keyboard.press("ArrowDown");
+  await wayBack(dev.page, "Companies");
+  await dev.open();
 
   // The instance goes back to a copy. The page says so, shows what there is now, and leaves
   // what Cam had typed with Cam.

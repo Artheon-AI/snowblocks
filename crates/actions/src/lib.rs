@@ -14,6 +14,8 @@
 //! - `operations` reads the description of the API, and `refusal` its answers.
 //! - `picture` is what a photo and the picture of a workspace have in common.
 //! - `link` makes and reads the links that hand someone access.
+//! - `amount` reads what somebody types for an amount of money, and says it.
+//! - `rate` does the same for what a currency is worth in another.
 //! - `person` and `words` say who somebody is, and a time, a role or a few names in a sentence.
 //!
 //! `docs/adr/0010-one-table-of-actions.md` says why.
@@ -22,6 +24,7 @@ pub mod action;
 pub mod address;
 pub mod admin;
 pub mod agent;
+pub mod amount;
 pub mod block;
 pub mod client;
 pub mod invite;
@@ -34,6 +37,7 @@ pub mod operations;
 pub mod outcome;
 pub mod person;
 pub mod picture;
+pub mod rate;
 pub mod record;
 pub mod refusal;
 pub mod version;

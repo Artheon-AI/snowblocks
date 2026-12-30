@@ -14,17 +14,20 @@ import type { Query } from "@/sync/records/types";
 import { useCell, useFields, useList, useOf } from "@/sync/records/use-records";
 import { useCrm } from "./around";
 import { useKeys } from "./use-keys";
+import { contactsOf } from "./what-stays";
 
-/** Everybody who works at a company, also those who have another main one. */
-export const contactsOf = (company: string): Query => ({
-  kind: "contact",
-  where: [{ field: "companies", is: "is", value: company }],
-});
 /** The company whose contacts a list has, all of them and nobody else. */
 export function companyIn(query: Query | undefined) {
   const [one, ...others] = query?.where ?? [];
   const isIt = one?.field === "companies" && one.is === "is" && !one.or_empty;
-  if (!isIt || others.length || query?.search || typeof one.value !== "string") return undefined;
+  if (
+    !isIt ||
+    others.length ||
+    query?.any?.length ||
+    query?.search ||
+    typeof one.value !== "string"
+  )
+    return undefined;
   return one.value;
 }
 
@@ -62,7 +65,7 @@ export function CompanyContacts({
   };
   return (
     <div className="@container flex flex-col">
-      <div className="flex min-h-(--ctl-sm) items-center justify-between gap-2 pb-(--space-2)">
+      <div className="flex min-h-[calc(var(--ctl-sm)+var(--space-2))] items-center justify-between gap-2 pb-(--space-2)">
         {(count === undefined && failed) || (!fields && hasNoFields) ? (
           <>
             <p role="alert">Could not load the contacts</p>
@@ -97,18 +100,21 @@ export function CompanyContacts({
           {...{ list, length }}
           ids={ids}
           height="h-(--item-h)"
-          line={(id) => <Line {...{ company, id }} />}
+          line={(id) => <ContactLine {...{ company, id }} />}
         />
       )}
     </div>
   );
 }
 
-function Line({ company, id }: { company: string; id: string }) {
+export function ContactLine({ company, id }: { company: string; id: string }) {
   const { records } = useSource();
   const at = { kind: "contact", id };
   const name = useOf(records, id, () => records.called(id));
-  const title = useCell(records, { ...at, column: cellOf.title("companies", company) }).text;
+  const title = useCell(records, {
+    ...at,
+    column: cellOf.part("companies.job_title", company),
+  }).text;
   const email = useCell(records, { ...at, column: "emails" }).text;
   const from = contactsOf(company);
   const link = useRecordLink("contact", id, { from });

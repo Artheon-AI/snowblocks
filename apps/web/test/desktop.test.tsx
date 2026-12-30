@@ -4,6 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { SnowblocksApp } from "@/app";
+// The app loads this once it is needed. Compiling it takes longer than a test waits when the
+// checkout is new and the machine is busy.
+import "@/features/shell/station";
 import { holdOnly } from "@/lib/held-link";
 import { wide } from "./viewport";
 

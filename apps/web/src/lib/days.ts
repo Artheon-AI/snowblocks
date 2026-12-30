@@ -1,5 +1,8 @@
 /** A day as "2026-12-28", whatever the time zone is. */
 export type Day = string;
+/** The days from which somebody can choose, both ends among them. */
+export type Days = { first?: Day; last?: Day };
+export const isWithin = (day: Day, { first = "", last = "~" }: Days) => day >= first && day <= last;
 
 const LONG = 86_400_000;
 const months = [
@@ -12,12 +15,43 @@ const timeOf = (day: Day) => Date.parse(`${day}T00:00:00Z`);
 const dayAt = (time: number): Day => new Date(time).toISOString().slice(0, 10);
 const made = (year: number, month: number, day: number) => dayAt(Date.UTC(year, month - 1, day));
 
+/** The first and the last day of today, tomorrow, or this, last or next week, month, quarter or year. */
+export function periodDays(period: string, now: Day): [first: Day, last: Day] {
+  if (period === "today") return [now, now];
+  if (period === "tomorrow") return [addDays(now, 1), addDays(now, 1)];
+  const [which, unit] = period.split(" ") as [string, string];
+  const by = which === "last" ? -1 : which === "next" ? 1 : 0;
+  if (unit === "week") {
+    const monday = addDays(now, by * 7 - placeInWeek(now));
+    return [monday, addDays(monday, 6)];
+  }
+  const long = unit === "month" ? 1 : unit === "quarter" ? 3 : 12;
+  const first = monthFrom(now, by * long - ((Number(now.slice(5, 7)) - 1) % long));
+  return [first, addDays(monthFrom(first, long), -1)];
+}
+
 /** The day that it is at this moment for whoever looks. */
 export function dayFor(at: Date): Day {
   const two = (part: number) => String(part).padStart(2, "0");
   return `${String(at.getFullYear())}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
 }
 export const today = () => dayFor(new Date());
+/** The day that it is there. */
+export const todayIn = (timeZone: string): Day => dayIn(new Date(), timeZone);
+/** The day that it was there at this moment. */
+export function dayIn(at: Date, timeZone: string): Day {
+  const known = clocks.get(timeZone);
+  const clock = known ?? new Intl.DateTimeFormat("en-CA", { timeZone, dateStyle: "short" });
+  if (!known) clocks.set(timeZone, clock);
+  return clock.format(at);
+}
+/** To make one takes longer than all that it says for a board, where each card asks for the day. */
+const clocks = new Map<string, Intl.DateTimeFormat>();
+/** How many days lie between two days. */
+export const daysBetween = (first: Day, last: Day) => (timeOf(last) - timeOf(first)) / LONG;
+/** How many days ago this moment was there. They change at midnight. */
+export const daysSince = (moment: string, timeZone: string) =>
+  Math.max(0, daysBetween(dayIn(new Date(moment), timeZone), todayIn(timeZone)));
 export const isDay = (text: string) => {
   const time = /^\d{4}-\d\d-\d\d$/.test(text) ? timeOf(text) : NaN;
   return !isNaN(time) && dayAt(time) === text;
@@ -42,8 +76,18 @@ export function dayLabel(day: Day, now = today()) {
   if (ahead === 1) return "Tomorrow";
   if (ahead === -1) return "Yesterday";
   if (ahead > 1 && ahead < 7) return weekdays[new Date(timeOf(day)).getUTCDay()]!;
+  return shortDay(day, now);
+}
+const near = ["Today", "Tomorrow", "Yesterday"];
+/** The same within a sentence, such as "closes tomorrow". */
+export function dayInside(day: Day, now = today()) {
+  const said = dayLabel(day, now);
+  return near.includes(said) ? said.toLowerCase() : said;
+}
+/** The day itself, also when it is near: "20 Jan", or with its year when that is far away. */
+export function shortDay(day: Day, now = today()) {
   const text = `${String(Number(day.slice(8)))} ${monthName(day).slice(0, 3)}`;
-  return Math.abs(ahead) > 270 ? `${text} ${day.slice(0, 4)}` : text;
+  return Math.abs(timeOf(day) - timeOf(now)) > 270 * LONG ? `${text} ${day.slice(0, 4)}` : text;
 }
 
 const small: Record<string, number> = { a: 1, an: 1 };
@@ -53,8 +97,11 @@ const small: Record<string, number> = { a: 1, an: 1 };
 const placeOf = (names: string[], said: string) =>
   names.findIndex((name) => name.toLowerCase().startsWith(said));
 
-/** Reads "Friday", "in 3 days", "next week", "20 Jan", "Jan 20", "20.1." and "2027-01-20". */
-export function readDay(text: string, now = today()): Day | undefined {
+/**
+ * Reads "Friday", "in 3 days", "next week", "20 Jan", "Jan 20", "20.1." and "2027-01-20". Where no
+ * day lies ahead, such as when something was created, a day without its year is the last one.
+ */
+export function readDay(text: string, now = today(), isPast = false): Day | undefined {
   const said = text
     .trim()
     .toLowerCase()
@@ -77,6 +124,7 @@ export function readDay(text: string, now = today()): Day | undefined {
     if (year) return isThere(made(Number(year), month, day));
     // Whoever leaves the year out in December means the January that comes.
     const near = made(thisYear, month, day);
+    if (isPast) return isThere(near > now ? made(thisYear - 1, month, day) : near);
     return isThere(near < at(-30) ? made(thisYear + 1, month, day) : near);
   }
   if (!said) return undefined;
@@ -102,6 +150,8 @@ export function readDay(text: string, now = today()): Day | undefined {
   const inWeek = /^(next )?([a-z]{3,9})$/.exec(said);
   if (inWeek) {
     const place = placeOf(weekdays, inWeek[2]!);
+    if (place >= 0 && isPast && !inWeek[1])
+      return at(-((placeInWeek(now) - ((place + 6) % 7) + 7) % 7 || 7));
     if (place >= 0) return nextWeekday(place, !!inWeek[1]);
   }
   if (isDay(said)) return said;

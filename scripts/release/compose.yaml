@@ -11,6 +11,7 @@ services:
       SNOWBLOCKS_PORT: ${SNOWBLOCKS_PORT:-3001}
       # Without a value here, it is what .env says, or not set at all.
       SNOWBLOCKS_PUBLIC_ORIGIN:
+      SNOWBLOCKS_RATES:
     # Only this machine reaches it here. The same port on both sides, because links name it.
     ports: ["127.0.0.1:${SNOWBLOCKS_PORT:-3001}:${SNOWBLOCKS_PORT:-3001}"]
     volumes: ["socket:/run/snowblocks:ro"]

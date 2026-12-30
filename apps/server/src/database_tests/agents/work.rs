@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::door::{Access, Door, HERE, Program};
 use crate::database_tests::actions::joins;
+use crate::database_tests::records::few_enough;
 use crate::database_tests::{Business, blocks, team};
 
 /// The protocol that programs speak today, and the one before it.
@@ -44,6 +45,7 @@ async fn send(door: &Door, access: &Access, version: &str, method: &str, params:
 
 /// What a tool says, and whether it says that it failed.
 pub(super) async fn call(door: &Door, access: &Access, tool: &str, given: Value) -> (Value, bool) {
+    few_enough(&given["records"]);
     let given = json!({ "name": tool, "arguments": given });
     let mut said = send(door, access, NOW, "tools/call", given).await;
     let text: Value = serde_json::from_str(said["content"][0]["text"].as_str().unwrap()).unwrap();

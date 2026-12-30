@@ -6,9 +6,15 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { kinds } from "@/features/native-blocks/crm/kinds";
+import { kinds, recordKinds } from "@/features/native-blocks/crm/kinds";
+import { Messages } from "@/features/records/messages";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
-import { RecordsProvider, useSource, type Opening } from "@/features/records/source";
+import {
+  RecordsProvider,
+  useSource,
+  type Opening,
+  type OpeningBeside,
+} from "@/features/records/source";
 import { RecordTable } from "@/features/records/table/record-table";
 import { Ticked } from "@/features/records/table/ticked";
 import { useTicks } from "@/features/records/table/ticks";
@@ -16,6 +22,7 @@ import { cellOf } from "@/sync/records/columns";
 import { createRecords } from "@/sync/records/records";
 import type { EditField, Field, Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
+import { jobTitle } from "./records/job-title";
 
 const about = (field: string, name: string) => ({
   ...{ field, name, needed: false, made: false },
@@ -26,7 +33,13 @@ const option = (id: string, name: string) => ({ id, name, colour: "blue" });
 const fields: Field[] = [
   { ...about("first_name", "First name"), ...line },
   { ...about("last_name", "Last name"), ...line },
-  { ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
+  {
+    ...about("companies", "Companies"),
+    type: "link",
+    kind: "company",
+    most: 20,
+    parts: [jobTitle],
+  },
   { ...about("main_company", "Main company"), type: "main", of: "companies" },
   { ...about("emails", "Email addresses"), type: "email", most: 20 },
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },
@@ -76,7 +89,7 @@ function Held({
         {...{ closePeek: undefined, after: null }}
         {...{ arrange: () => {}, filter: () => {}, leave: () => {} }}
       />
-      <Ticked {...{ ticks, remove }} count={rows.count ?? 0} clear={ticks.clear} />
+      <Ticked {...{ kind, ticks, remove }} count={rows.count ?? 0} clear={ticks.clear} />
     </>
   );
 }
@@ -98,6 +111,7 @@ async function open({
   part = Infinity,
 } = {}) {
   let revision = 1;
+  let can = fields;
   /** What each answer about single records waits for. */
   const now: { reads?: Promise<void>; refuses?: boolean; ids?: Promise<unknown> } = {};
   const saved = new Map<string, Saved>();
@@ -184,8 +198,10 @@ async function open({
         return Promise.resolve({ version, revision, mark: "one" });
       },
       hits: () => Promise.resolve(undefined),
+      board: () => Promise.resolve(undefined),
+      column: () => Promise.resolve(undefined),
       history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
-      fields: () => Promise.resolve(fields),
+      fields: () => Promise.resolve(can),
       similar: () => Promise.resolve({ similar: [], links_to: null }),
       add: () => Promise.resolve(undefined),
       move: (_, all) => {
@@ -200,7 +216,14 @@ async function open({
         const none = { changes: 1, records: 1, left: 0, stayed: [], stayed_count: 0 };
         return Promise.resolve({ undo, ...none, ...point() });
       },
+      change: () => Promise.resolve(undefined),
       erase: () => Promise.resolve(undefined),
+      run: () => Promise.resolve(undefined),
+      option: () => Promise.resolve(undefined),
+      keepRun: () => Promise.resolve(undefined),
+      mentions: () => Promise.resolve(undefined),
+      stays: () => Promise.resolve(undefined),
+      put: () => Promise.resolve(undefined),
     },
     { restored: () => {}, unsaved: () => {} },
   );
@@ -212,16 +235,19 @@ async function open({
     ...{ client, actor: { instance_id: "one", account_id: "nora" }, workspace: {} },
     ...{ signedOut: () => {}, recheck: () => {} },
   } as unknown as ComponentProps<typeof RecordsProvider>["people"];
-  const opened: [string, Opening | undefined][] = [];
+  const opened: [string, Opening | OpeningBeside | undefined, "beside"?][] = [];
   const cache = new QueryClient();
   const drawn = (canEdit: boolean, query?: Query) => (
     <QueryClientProvider client={cache}>
       <RecordsProvider
+        kinds={recordKinds}
         {...{ records, canEdit }}
         people={team}
         open={(_, one, how) => void opened.push([one, how])}
+        beside={(_, one, how) => void opened.push([one, how, "beside"])}
       >
         <Toast.Provider>
+          <Messages />
           <div className="flex h-96 w-200 flex-col">
             <Held
               kind="contact"
@@ -260,6 +286,19 @@ async function open({
       trash(ids, "2026-01-06T10:00:00Z");
       const changed = ids.map((id) => ({ kind: "contact", id }));
       records.hear(before, { revision, mark: "one", known: true, changed, many: [] });
+      await Promise.resolve();
+    },
+    /** Somebody else calls every option by another name. */
+    async rename(name: string) {
+      const before = { revision, mark: "one", seen: [] };
+      can = fields.map((field) =>
+        field.type === "choice"
+          ? { ...field, options: field.options.map((one) => ({ ...one, name })) }
+          : field,
+      );
+      revision++;
+      const news = { known: true, options: true, changed: [], many: [] };
+      records.hear(before, { revision, mark: "one", ...news });
       await Promise.resolve();
     },
     sent: () => sent,
@@ -304,16 +343,29 @@ it("changes fifty cells with the keyboard alone", async () => {
       ...{ first_name: "Ada", last_name: `King${String(at)}`, status: "c", owner: "mia" },
       ...{ emails: [`ada${String(at)}@one.example`], location: `Oulu ${String(at)}` },
     });
-});
+  // Several hundred real key presses, 15 s by themselves and four times that on a busy machine.
+}, 120_000);
 
 it("goes to every place with the keyboard, and leaves with Tab once no cell is selected", async () => {
-  const p = await open({ rows: 200 });
+  let goOn = () => {};
+  const p = await open({ rows: 200, all: new Promise<void>((go) => (goOn = go)) });
   const goes = async (keys: string, to: string | undefined) => {
     await userEvent.keyboard(keys);
     await expect.poll(p.at, { message: keys }).toBe(to);
   };
+  // No key leads behind the rows that are known, and from there they go on once more are here.
+  await goes("{PageDown}".repeat(8), "49 name");
+  await goes("{ArrowDown}", "49 name");
+  goOn();
+  await expect.poll(() => p.records.list(usual).get().ids.length).toBe(200);
+  await goes("{ArrowDown}", "50 name");
+  await goes(held("{ArrowUp}"), "0 name");
   await goes("jjk", "1 name");
   await goes("{End}", "1 location");
+  await goes("{Enter}", "1 location");
+  await expect.element(p.grid.getByRole("textbox")).toHaveFocus();
+  await goes("{Escape}", "1 location");
+  await expect.element(p.grid).toHaveFocus();
   await goes("{Tab}", "2 name");
   await goes("{Shift>}{Tab}{/Shift}", "1 location");
   await goes("{Home}", "1 name");
@@ -329,7 +381,7 @@ it("goes to every place with the keyboard, and leaves with Tab once no cell is s
   // On its name Enter opens it, and Space opens it beside the table from every cell.
   await goes(" {Home}{Enter}", "0 name");
   expect(p.opened).toEqual([
-    ["id-0", { from: usual, as: "side" }],
+    ["id-0", { from: usual, isToggle: true }, "beside"],
     ["id-0", { from: usual }],
   ]);
   await goes("{Escape}", undefined);
@@ -500,8 +552,10 @@ it("saves what somebody typed and left before the record is there", async () => 
 });
 
 it("types nothing into a cell out of sight after a click where no row is yet", async () => {
-  const p = await open({ rows: 200, all: new Promise(() => {}) });
-  await userEvent.keyboard("{End}");
+  let goOn = () => {};
+  const p = await open({ rows: 200, all: new Promise<void>((go) => (goOn = go)) });
+  // They change their mind while the last row is on its way.
+  await userEvent.keyboard(`{End}${held("{ArrowDown}")}`);
   await expect.poll(p.at).toBe("0 location");
   const grid = p.grid.element();
   grid.scrollTop = 5000;
@@ -510,6 +564,8 @@ it("types nothing into a cell out of sight after a click where no row is yet", a
   await userEvent.keyboard("770{Enter}");
   expect(p.records.cell({ kind: "contact", id: "id-0", column: "location" }).text).toBe("Turku");
   expect(p.sent()).toBe(0);
+  goOn();
+  await expect.element(page.getByText("Person 125")).toBeVisible();
   expect(grid.getAttribute("aria-activedescendant")).toBeNull();
 });
 
@@ -557,7 +613,7 @@ it("names a text as not saved once its cell closed under it", async () => {
 });
 
 it("says why a cell cannot be changed here, and leads to where it can", async () => {
-  const title = cellOf.title("companies");
+  const title = cellOf.part("companies.job_title");
   const p = await open({
     ...{ rows: 2, columns: ["name", title, "main_company", "status", "created_at"] },
     first: { status: "p", companies: [{ id: "berg", job_title: "CEO" }], main_company: "berg" },
@@ -621,7 +677,7 @@ it("deletes no part of what is more than one change can hold", async () => {
   const p = await open({ rows: 501 });
   await userEvent.keyboard(held("a"));
   await expect.element(page.getByText("501 selected")).toBeVisible();
-  await expect.element(page.getByText("Up to 500 can be deleted at once")).toBeVisible();
+  await expect.element(page.getByText("Up to 500 can be changed at once")).toBeVisible();
   await page.getByRole("button", { name: "Delete" }).click({ force: true });
   expect(p.moves).toEqual([]);
   await userEvent.keyboard("{ArrowDown}");
@@ -632,4 +688,11 @@ it("deletes no part of what is more than one change can hold", async () => {
   await expect.element(page.getByText("500 selected")).toBeVisible();
   await page.getByRole("button", { name: "Delete" }).click();
   await expect.poll(() => p.moves.at(-1)?.length).toBe(500);
+});
+
+it("says the new name of an option in an open table, although no record changed", async () => {
+  const p = await open();
+  await expect.element(p.cell(3, "status")).toHaveTextContent("Prospect");
+  await p.rename("Lead");
+  await expect.element(p.cell(3, "status")).toHaveTextContent("Lead");
 });

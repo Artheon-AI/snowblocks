@@ -2,21 +2,29 @@
 //! saved or none. `docs/adr/0018-how-records-are-saved.md` says why it works this way.
 //!
 //! Unlike a turn it lets others change the same workspace. Its locks are always taken in this
-//! order: the workspace (only against deletion), session, membership, the records by kind and ID,
+//! order: the workspace (only against deletion), the operation, its currencies (only against whoever
+//! changes them), session, membership, whoever sets an option or changes one (`save/options.rs`), whoever adds a record or looks
+//! for the name of a new one (`save/newcomers.rs`), the records by kind and ID,
 //! what identifies somebody by its text, the records that a new link leads to (only against their
-//! deletion), and last the revision, which every other save of the workspace waits for. The IDs of
+//! deletion), the orders on a board by the ID of the column (`save/arrange.rs`), and last the revision, which every other save of the workspace waits for. The IDs of
 //! the records are known before the first of them is locked. Nothing else writes to the history.
 //!
 //! `save` below has the order of the steps. Each step is a file in `save/`, and the types that go
 //! from one to the next are here.
 //!
+//! `save/options.rs` changes the options of a list, with every record that says one that goes.
 //! `save/undo.rs` makes a save out of what a change did, and `save/erase.rs` one that removes
 //! records for good.
+mod ahead;
+mod arrange;
 mod brings;
 mod decide;
 mod enter;
 mod erase;
+mod follows;
 mod found;
+mod newcomers;
+mod options;
 mod read;
 mod repeated;
 mod request;
@@ -31,23 +39,29 @@ use serde_json::{Map, Value};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use self::arrange::{arrange, remembered, stood};
 use self::decide::fit;
 use self::enter::By;
+use self::found::There;
+use self::newcomers::newcomers;
 use self::read::{asked, read};
 use self::repeated::{earlier, requested};
 use self::store::store;
 use self::whose::{lost, refused, whose};
-use super::field::{Description, find as described};
-use super::kind::{Field, Fields, Kind, Kinds, Loaded};
+use super::field::{Description, Type, find as described};
+use super::kind::{Change, Field, Fields, Follows, Kind, Kinds, Loaded, Place};
+use super::query::{Sums, together};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, Role, Write, valid_operation};
 
 pub(crate) use self::erase::{EraseRecords, Erased, erase, tidy};
+pub(crate) use self::options::change as change_option;
 pub use self::request::{EditField, SaveRecord, SaveRecords};
 pub(crate) use self::request::{Holder, Problem, Reason, Replaced, Saved, SavedRecord, Unsaved};
 pub(crate) use self::undo::{UndoRecords, Undone, undo};
 pub(super) use self::{
     brings::{Whom, join_domain, whom, whom_it_brings},
+    newcomers::nowhere_yet,
     read::{added, identified},
 };
 
@@ -62,7 +76,7 @@ pub(crate) async fn save(
     destination: &str,
 ) -> Result<Saved, Unsaved> {
     let workspace = input.workspace.at(destination)?;
-    let asked = asked(kinds, &input.records).filter(|_| valid_operation(&input.operation_id));
+    let asked = asked(kinds, &input.records, MOST).filter(|_| valid_operation(&input.operation_id));
     let Some(asked) = asked else {
         workspace.allows(db, token, Role::edits).await?;
         return Err(Failure::InvalidRequest.into());
@@ -73,44 +87,86 @@ pub(crate) async fn save(
         agent: input.agent.as_deref(),
         may: Role::edits,
     };
+    let since = erase::revision(db, &workspace).await?;
     let mut write = Write::in_line(db, &format!("records/{}", workspace.workspace_id)).await?;
     let actor = by.enter(&mut write, &input.operation_id).await?;
     let operation = input.operation_id.as_str();
-    if let Some(earlier) =
+    if let Some(mut earlier) =
         earlier(&mut write, kinds, &actor, operation, &input.records, &asked).await?
     {
+        earlier.sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
         return Ok(earlier);
     }
+    let sets = options::Sets::of(kinds, &asked);
+    options::hold(&mut write, actor.workspace, &sets).await?;
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
-    let (mut read, problems) = read(&asked, kinds, &shape, &actor)?;
-    let found = Found::hold(&mut write, actor.workspace, kinds, &read).await?;
+    let new = newcomers(&mut write, kinds, &shape, &actor, &input.records).await?;
+    let named = match &new {
+        Some(new) => self::read::asked(kinds, &new.records, usize::MAX),
+        None => None,
+    };
+    let all = named.as_deref().unwrap_or(&asked);
+    let (mut read, mut problems) = read(all, kinds, &shape, &actor)?;
+    let (mut found, follows) =
+        follows::hold(&mut write, actor.workspace, kinds, &shape, &read).await?;
+    problems.extend(erase::erased_since(&mut write, kinds, &actor, since, &read).await?);
+    let beside = follows::beside(kinds, &found, all, &follows);
+    read.extend(self::read::read(&beside, kinds, &shape, &actor)?.0);
+    found.follows = follows;
     let done = match fit(&mut read, &found, &actor, problems) {
         Ok(done) => done,
-        Err(problems) => return Err(refused(&mut write, actor.workspace, kinds, problems).await?),
+        Err(problems) => {
+            let problems = match &new {
+                Some(new) => new.told(problems, &asked),
+                None => problems,
+            };
+            return Err(refused(&mut write, actor.workspace, kinds, problems).await?);
+        }
     };
     let (records, also) = done.split_at(asked.len());
-    let [mut records, also] =
-        [records, also].map(|all| all.iter().map(Done::answer).collect::<Vec<_>>());
-    if !done.iter().any(Done::changes) {
+    let mut records: Vec<_> = records.iter().map(Done::answer).collect();
+    // One that was only looked at has nothing to say.
+    let also = also.iter().filter(|one| one.changes());
+    let also = also.map(Done::answer).collect();
+    let changes = done.iter().any(Done::changes);
+    if changes {
+        store(&mut write, actor.workspace, kinds, &found, &done).await?;
+    }
+    let arranged = arrange(&mut write, actor.workspace, all, &done).await?;
+    if !changes && arranged.is_empty() {
         whose(&mut write, actor.workspace, kinds, &mut records).await?;
         return Ok(Saved {
             revision: None,
             mark: None,
+            sums: worth(&mut write, actor.workspace, &asked, input.worth).await?,
             records,
             also,
         });
     }
-    store(&mut write, actor.workspace, kinds, &found, &done).await?;
+    let stood = stood(&arranged);
+    for (at, record) in records.iter_mut().enumerate() {
+        record.stood = stood.get(&at).copied();
+    }
     // It may be somebody whom this save adds.
     whose(&mut write, actor.workspace, kinds, &mut records).await?;
-    let changed: HashSet<_> = done
+    let touched: HashSet<_> = done
         .iter()
         .filter(|one| one.changes())
         .map(|one| one.at)
+        .chain(arranged.iter().map(|one| one.at))
         .collect();
-    let request = requested(&input.records, &changed)?;
-    let (revision, mark) = record(write, &actor, &(operation, request), &done, None).await?;
+    let request = requested(&input.records, &touched)?;
+    let beside = Beside {
+        arranged: remembered(&arranged)?,
+        ..Beside::default()
+    };
+    let request = (operation, request);
+    let (revision, mark) = note(&mut write, &actor, &request, &done, beside).await?;
+    // Only now one that closed has the rate that it keeps.
+    let sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
+    write.finish().await?;
     Ok(Saved {
+        sums,
         revision: Some(revision),
         mark: Some(mark.to_string()),
         records,
@@ -118,15 +174,49 @@ pub(crate) async fn save(
     })
 }
 
+/// What the records of a save are worth together as they are now. They are of one kind.
+async fn worth(
+    write: &mut Write,
+    workspace: Uuid,
+    asked: &[Asked<'_>],
+    wanted: bool,
+) -> Result<Option<Sums>, Failure> {
+    let Some(first) = asked.first().filter(|_| wanted) else {
+        return Ok(None);
+    };
+    let ids = asked.iter().filter_map(|one| one.id).collect();
+    together(write.db(), workspace, first.kind, ids).await
+}
+
 /// Take the next revision, write the change to the history and commit all of it.
 async fn record(
     mut write: Write,
     actor: &Actor,
+    request: &(&str, Vec<u8>),
+    done: &[Done],
+    beside: Beside<'_>,
+) -> Result<(i64, Uuid), Failure> {
+    let noted = note(&mut write, actor, request, done, beside).await?;
+    // Every statement succeeded, so the transaction still works.
+    write.finish().await?;
+    Ok(noted)
+}
+
+/// The same without the commit.
+async fn note(
+    write: &mut Write,
+    actor: &Actor,
     (operation, request): &(&str, Vec<u8>),
     done: &[Done],
-    undoes: Option<&Undoes>,
+    Beside {
+        arranged,
+        options,
+        undoes,
+        part_of,
+    }: Beside<'_>,
 ) -> Result<(i64, Uuid), Failure> {
-    // Every other save of this workspace waits from here on, so nothing slow may follow.
+    // Every other save of this workspace waits from here on. So only the history comes behind it,
+    // and what a kind keeps with the number of the change.
     let revision = sqlx::query_scalar!(
         "INSERT INTO record_revisions AS r (workspace_id, revision) VALUES ($1, 1)
         ON CONFLICT (workspace_id) DO UPDATE SET revision = r.revision + 1 RETURNING revision",
@@ -146,31 +236,40 @@ async fn record(
         let says = one.happens == Happens::Edited || !one.replaced.is_empty();
         fields.push(says.then_some(replaced));
     }
-    let mut more: BTreeMap<_, i64> = BTreeMap::new();
-    for one in done {
-        *more.entry(one.kind.name().to_owned()).or_default() += one.more();
-    }
-    more.retain(|_, more| *more != 0);
-    let (counted, more): (Vec<_>, Vec<_>) = more.into_iter().unzip();
+    // An undo that put nothing back is in the history all the same.
+    let only_arranged = arranged.is_some() && ids.is_empty() && options.is_none();
+    let (counted, more) = more_of_each(done);
     // A statement after the one that waited, so it sees the last change of the same agent. Two of
     // its calls at once are then in one run. After an undo it starts another one, or what it does
-    // from then on would belong to what was taken back.
+    // from then on would belong to what was taken back. Nor does it add to what its person kept, or
+    // nobody would be told of it.
     let mark = sqlx::query_scalar!(
         r#"WITH change AS (INSERT INTO record_changes
                 (workspace_id, revision, operation_id, request, account_id, source, agent, undoes,
-                    run)
-            SELECT $1, $2, $3, $4, $5, $6, $7, $14, CASE WHEN $15::uuid IS NOT NULL THEN $15
+                    arranged, only_arranged, options, part_of, run)
+            SELECT $1, $2, $3, $4, $5, $6, $7, $14, $18, $19, $20, nullif($21::bigint[], '{}'),
+                CASE WHEN $19 THEN NULL
+                WHEN $15::uuid IS NOT NULL THEN $15
                 WHEN $7::text IS NOT NULL THEN coalesce(
                 (SELECT CASE WHEN last.at > clock_timestamp() - interval '10 minutes'
                         AND last.undoes IS NULL AND NOT EXISTS (SELECT FROM record_changes c
                             JOIN record_changes u ON u.workspace_id = $1 AND u.undoes = c.revision
                             WHERE c.workspace_id = $1 AND c.run = last.run)
+                        AND NOT EXISTS (SELECT FROM newest_runs n WHERE n.workspace_id = $1
+                            AND n.account_id = $5 AND n.run = last.run AND n.kept)
                         THEN last.run END
                     FROM (SELECT c.at, c.run, c.undoes FROM record_changes c
                         WHERE c.workspace_id = $1 AND c.account_id = $5 AND c.source = $6
-                            AND c.agent = $7 ORDER BY c.revision DESC LIMIT 1) last),
+                            AND c.agent = $7 AND NOT c.only_arranged ORDER BY c.revision DESC LIMIT 1) last),
                 gen_random_uuid()) END
-            RETURNING mark),
+            RETURNING mark, run),
+        -- An older run that goes on after another one began does not become the newest again.
+        newest AS (INSERT INTO newest_runs AS n (workspace_id, account_id, run, began)
+            SELECT $1, $5, c.run, $2 FROM change c
+            WHERE $7::text IS NOT NULL AND $14::bigint IS NULL AND NOT $19 AND NOT EXISTS
+                (SELECT FROM record_changes o WHERE o.workspace_id = $1 AND o.run = c.run)
+            ON CONFLICT (workspace_id, account_id) DO UPDATE
+                SET run = excluded.run, began = excluded.began, kept = false),
         records AS (INSERT INTO changed_records
                 (workspace_id, revision, place, kind, record_id, version, what, fields)
             SELECT $1, $2, r.* FROM unnest($8::int[], $9::text[], $10::uuid[], $11::bigint[],
@@ -199,12 +298,50 @@ async fn record(
         undoes.map(|one| one.run),
         &counted,
         &more,
+        arranged,
+        only_arranged,
+        options,
+        &part_of,
     )
     .fetch_one(write.db())
     .await?;
-    // That was the last statement, so it also proves that the transaction still works.
-    write.finish().await?;
+    let changed = done.iter().filter(|one| one.changes());
+    let kinds: BTreeMap<_, _> = changed.map(|one| (one.kind.name(), one.kind)).collect();
+    for (name, kind) in kinds {
+        let changed = done.iter().filter(|one| one.changes());
+        let changed =
+            changed.filter(|one| one.kind.name() == name && one.happens != Happens::Erased);
+        let change = Change {
+            revision,
+            takes_back: undoes.is_some() || !part_of.is_empty(),
+            records: changed.map(|one| (&one.record, &*one.replaced)).collect(),
+        };
+        kind.follow(write.db(), actor.workspace, &change).await?;
+    }
     Ok((revision, mark))
+}
+
+/// How many records there are more of each kind, or fewer.
+fn more_of_each(done: &[Done]) -> (Vec<String>, Vec<i64>) {
+    let mut more: BTreeMap<_, i64> = BTreeMap::new();
+    for one in done {
+        *more.entry(one.kind.name().to_owned()).or_default() += one.more();
+    }
+    more.retain(|_, more| *more != 0);
+    more.into_iter().unzip()
+}
+
+/// What a change has beside its records.
+#[derive(Default)]
+struct Beside<'a> {
+    /// The cards that it put in order, see `arrange.rs`.
+    arranged: Option<Value>,
+    /// The options that it changed, see `options.rs`.
+    options: Option<Value>,
+    undoes: Option<&'a Undoes>,
+    /// The changes of a run of which it takes back only a part. To the history that is a change like
+    /// any other.
+    part_of: Vec<i64>,
 }
 
 /// What the history says about them.
@@ -233,6 +370,11 @@ struct Asked<'a> {
     /// The ID of a record that is edited, or of a new one. None if it cannot be the ID of anything.
     id: Option<Uuid>,
     given: Given<'a>,
+    /// Where its card goes on the board.
+    place: Option<Place>,
+    /// Whether it only gets another option in the place of one that the team removed, or the first one
+    /// back. That happens in the trash as well.
+    replaces: bool,
     yields: Yields,
 }
 
@@ -326,6 +468,10 @@ enum Stays {
     Erased,
     /// Others are linked to the record since.
     Linked,
+    /// Something else brings it about as well, and that still holds.
+    Holds,
+    /// It is the last option that its list needs.
+    Last,
 }
 
 impl From<Reason> for Stays {
@@ -371,6 +517,32 @@ impl Read<'_> {
         }
     }
 
+    /// Whether it empties the field that its kind fills from a record that it links to.
+    fn borrows(&self) -> bool {
+        let borrows = self.asked.kind.borrows();
+        let empties = |edit: &Edit| edit.want.is_none() && Some(&edit.field) == borrows.as_ref();
+        matches!(&self.what, What::Change(edits, _) if edits.iter().any(empties))
+    }
+
+    /// What it was asked to say in a field that it has once.
+    fn wants(&self, field: &str) -> Option<&Value> {
+        let is_it = |one: &Field| one.name == field && !one.repeats();
+        match &self.what {
+            What::Add(fields) => fields
+                .iter()
+                .find(|(one, _)| is_it(one))
+                .map(|(_, want)| want),
+            What::Change(edits, _) => edits.iter().find(|one| is_it(&one.field))?.want.as_ref(),
+        }
+    }
+
+    /// What it no longer wants to say here, because somebody changed that since.
+    fn gave_up(&self, field: &Field) -> Option<&Value> {
+        let changed =
+            |one: &&Kept| one.because == Stays::Changed && one.field.as_ref() == Some(field);
+        self.kept.iter().find(changed)?.want.as_ref()
+    }
+
     /// Everything that it adds or takes away and that identifies somebody. A record that goes to
     /// the trash gives up all that it has, and one that comes back wants all of it again.
     fn identities(&self, records: &HashMap<Uuid, Loaded>) -> Vec<Identity> {
@@ -397,13 +569,16 @@ struct Found {
     holders: HashMap<Identity, Option<(String, Uuid)>>,
     /// The IDs of new records that were used before.
     used: HashSet<Uuid>,
-    /// Those of the records that the save links to and that are there, and whether they are in the
-    /// trash.
-    linked: HashMap<Uuid, bool>,
+    /// Those of the records that the save links to and that are there.
+    linked: HashMap<Uuid, There>,
     /// Those of the people that the save names and that are members.
     members: HashSet<Uuid>,
     /// The kinds that a new record may bring along here.
     brought: HashSet<&'static str>,
+    /// Which day it is in the workspace.
+    today: String,
+    /// What some of the records say because of others in this save.
+    follows: Vec<Follows>,
 }
 
 /// One record while it is decided.
@@ -435,6 +610,7 @@ impl Draft<'_> {
                 fields: self.after,
             },
             replaced,
+            follows: Vec::new(),
         };
         done.record.version += i64::from(done.changes());
         done
@@ -450,6 +626,8 @@ struct Done {
     /// As it is afterwards.
     record: Loaded,
     replaced: Vec<Replaced>,
+    /// What a new one says because of others in the save.
+    follows: Vec<String>,
 }
 
 /// What happens to a record in a save.
@@ -491,6 +669,27 @@ fn identities<'a>(
         let identity = described(all, &field.name)?.identity(field, value)?;
         Some((identity, field, value))
     })
+}
+
+/// What people call a record. Whoever has no name goes by their main address, or else by the first
+/// thing that identifies them.
+pub(super) fn called(kind: &'static dyn Kind, fields: &Fields) -> String {
+    let name = kind.title(fields);
+    if !name.is_empty() {
+        return name;
+    }
+    let mains = kind.fields().iter().filter_map(|one| {
+        let Type::MainOf(of) = one.is else {
+            return None;
+        };
+        let main = one.field(String::new());
+        let value = fields.get(&main)?;
+        described(kind.fields(), of)?.identity(&main, value)?;
+        Some(value)
+    });
+    let known = identities(kind, fields).map(|(.., written)| written);
+    let written = mains.chain(known).find_map(Value::as_str);
+    written.unwrap_or_default().to_owned()
 }
 
 /// The part of it that nobody else can have. That is nothing for a record in the trash.
@@ -541,6 +740,8 @@ impl Done {
                 Vec::new()
             },
             replaced: self.replaced.clone(),
+            follows: self.follows.clone(),
+            stood: None,
         }
     }
 }

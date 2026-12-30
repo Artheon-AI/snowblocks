@@ -12,18 +12,21 @@ import { accessChanged } from "./queries";
 
 type Workspace = components["schemas"]["Workspace"];
 type Setting = "time_zone" | "currency";
+/** Saves what they chose, or what was there before. */
+export type Save = (isBack?: boolean) => Promise<Problem | undefined>;
 
 const names = new Intl.DisplayNames("en", { type: "currency" });
+export const currencyName = (code: string) => names.of(code) ?? code;
 const label = {
   time_zone: (name: string) => name.replaceAll("_", " "),
-  currency: (code: string) => `${names.of(code) ?? code} (${code})`,
+  currency: (code: string) => `${currencyName(code)} (${code})`,
 };
 const byLabel = (setting: Setting, values: string[]) =>
   values
     .map((value) => ({ value, label: label[setting](value) }))
     .toSorted((a, b) => a.label.localeCompare(b.label, "en"));
 /** Some browsers leave out UTC, which every workspace can have. */
-const choices = {
+export const choices = {
   time_zone: byLabel("time_zone", [...new Set(["UTC", ...Intl.supportedValuesOf("timeZone")])]),
   currency: byLabel("currency", currencies),
 };
@@ -39,12 +42,18 @@ export function Unit({
   actor,
   signedOut,
   workspace,
+  around = (_to, save) => save(),
+  isDisabled = false,
 }: {
   setting: Setting;
   client: SnowblocksApiClient;
   actor: components["schemas"]["AccountContext"];
   signedOut: () => void;
   workspace: Workspace;
+  /** Where saving it takes more than that. */
+  around?: (to: string, save: Save) => ReturnType<Save>;
+  /** Whoever cannot change it sees it as something that others can change. */
+  isDisabled?: boolean;
 }) {
   const cache = useQueryClient();
   const whileShown = useWhileShown();
@@ -58,23 +67,28 @@ export function Unit({
     if (chosen !== undefined) return;
     setChosen(value);
     setFailure(undefined);
-    const from = { time_zone, currency };
-    const why = await ask(
-      () =>
-        client.POST("/api/workspaces/{workspace_id}/settings", {
-          ...privateRequest,
-          signal: AbortSignal.timeout(15000),
-          params: { path: { workspace_id } },
-          body: {
-            workspace: { actor, workspace_id, membership_id },
-            from,
-            to: { ...from, [setting]: value },
-          },
-        }),
-      () => whileShown(signedOut),
-    );
-    // What the instance has now is shown, whatever was asked for.
-    await accessChanged(cache);
+    const [now, next] = [workspace[setting], value];
+    const why = await around(value, async (isBack = false) => {
+      const [from, to] = isBack ? [next, now] : [now, next];
+      const units = { time_zone, currency };
+      const refused = await ask(
+        () =>
+          client.POST("/api/workspaces/{workspace_id}/settings", {
+            ...privateRequest,
+            signal: AbortSignal.timeout(15000),
+            params: { path: { workspace_id } },
+            body: {
+              workspace: { actor, workspace_id, membership_id },
+              from: { ...units, [setting]: from },
+              to: { ...units, [setting]: to },
+            },
+          }),
+        () => whileShown(signedOut),
+      );
+      // What the instance has now is shown, whatever was asked for.
+      await accessChanged(cache);
+      return refused;
+    });
     setChosen(undefined);
     setFailure(why);
   }
@@ -83,7 +97,7 @@ export function Unit({
     <div className="flex min-h-[calc(var(--item-h)+4px)] flex-wrap items-center justify-between gap-x-4 gap-y-2 py-(--space-2-5)">
       <dt id={labelled}>{texts[setting].name}</dt>
       <dd className="min-w-0">
-        {managesTeam(workspace.role) ? (
+        {isDisabled || managesTeam(workspace.role) ? (
           <Combobox
             aria-labelledby={labelled}
             aria-busy={chosen !== undefined}
@@ -93,6 +107,7 @@ export function Unit({
             choose={(next) => void choose(next)}
             search={texts[setting].search}
             readOnly={chosen !== undefined}
+            disabled={isDisabled}
           />
         ) : (
           <span className="font-medium wrap-anywhere">{label[setting](workspace[setting])}</span>

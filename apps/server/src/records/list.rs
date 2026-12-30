@@ -1,4 +1,6 @@
 //! Reads records: the first rows of a list, only its IDs, or where it says something.
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -6,12 +8,13 @@ use uuid::Uuid;
 use super::answer::{Reading, Record, Somebody, values};
 use super::cursor::Cursor;
 use super::kind::{Kind, Kinds, find};
-use super::query::{Asked, Condition, Query, Sort};
+use super::query::{Asked, Condition, Each, OnBoard, Query, Sort, Sums, Valued, each};
+use super::runs::{RunOnRecord, RunsOfRecords, said};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext};
 
 const ROWS: i64 = 50;
-const MOST_IDS: i64 = 10_000;
+pub(super) const MOST_IDS: i64 = 10_000;
 /// Whoever looks for something mostly sees the first cells. The others come once they go on.
 const FIRST_HITS: i64 = 1000;
 
@@ -50,9 +53,19 @@ pub(crate) struct ListRecords {
     #[serde(default, rename = "where")]
     #[schema(max_items = 20)]
     conditions: Vec<Condition>,
+    /// Of these one is enough, beside all of `where`. Both together are up to 20.
+    #[serde(default)]
+    #[schema(max_items = 20)]
+    any: Vec<Condition>,
     /// Whether to list the trash, and not what is outside of it.
     #[serde(default)]
     trash: bool,
+    /// Whether to say what the records are worth, for a kind that has a value in money.
+    #[serde(default)]
+    worth: bool,
+    /// Whether to say what agents changed on them, for the line on each.
+    #[serde(default)]
+    runs: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -64,6 +77,18 @@ pub(crate) struct List {
     mark: String,
     /// How many records the whole list has.
     count: i64,
+    /// What the whole list is worth, if somebody asked for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sums: Option<Sums>,
+    /// What each of these records is worth in the currency of the workspace, by its ID. One is left
+    /// out if it has no value, or if nobody knows the rate for its currency.
+    #[serde(skip_serializing_if = "Each::is_empty")]
+    #[schema(required = false)]
+    worth: Each,
+    /// What agents changed on these records, if somebody asked for it. Only what a line is still about.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[schema(required = false)]
+    runs: BTreeMap<String, Vec<RunOnRecord>>,
     /// The next ones, in their order.
     records: Vec<Record>,
     /// The records that those link to.
@@ -155,7 +180,9 @@ impl ListRecords {
             time_zone: self.time_zone.as_deref(),
             sort: &self.sort,
             conditions: &self.conditions,
+            any: &self.any,
             trash: self.trash,
+            board: OnBoard::default(),
         }
     }
 }
@@ -184,16 +211,35 @@ pub(super) async fn list(
         .map(|one| (kind, one.loaded(fields)));
     let records: Vec<_> = records.collect();
     let known = records.iter().map(|(_, record)| record.id).collect();
+    let (mut sums, mut worth) = (None, Valued::default());
+    let mut depends_on = query.depends_on();
+    if input.worth {
+        let ids = records.iter().map(|(_, record)| record.id).collect();
+        sums = query.sums(reading.write.db(), workspace).await?;
+        let reads = kind.adds().and_then(|adds| adds.reads());
+        depends_on.extend(reads.filter(|kind| !depends_on.contains(kind)));
+        worth = each(reading.write.db(), workspace, kind, ids).await?;
+    }
+    let mut runs = RunsOfRecords::new();
+    if input.runs {
+        let ids: Vec<_> = records.iter().map(|(_, record)| record.id).collect();
+        runs = reading.runs(kinds, &ids).await?;
+    }
+    let mut all = values(&records);
+    all.extend(said(&runs, |_| Some(kind)));
     Ok(List {
         count,
-        people: reading.people(shape, &values(&records)).await?,
-        linked: reading.linked(kinds, &values(&records), &known).await?,
+        sums,
+        people: reading.people(shape, &all).await?,
+        linked: reading.linked(kinds, &all, &known).await?,
+        runs,
         records: records
             .iter()
-            .map(|(kind, one)| Record::new(*kind, one))
+            .map(|(kind, one)| worth.on(Record::new(*kind, one)))
             .collect(),
+        worth: worth.each,
         next: next(listed.next.as_ref())?,
-        depends_on: query.depends_on(),
+        depends_on,
         revision: reading.revision,
         mark: std::mem::take(&mut reading.mark),
     })

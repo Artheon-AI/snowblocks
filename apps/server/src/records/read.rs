@@ -1,5 +1,5 @@
 //! Reads some records by their ID, as they are now or as they were at a version.
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -7,8 +7,10 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::answer::{Reading, Record, Somebody, values};
-use super::field::find as described;
+use super::field::{Made, find as described};
 use super::kind::{Field, Fields, Kind, Kinds, Loaded};
+use super::query::{Each, Valued, each};
+use super::runs::{RunOnRecord, RunsOfRecords, said};
 use super::save::Replaced;
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext, Write, id};
@@ -25,6 +27,15 @@ pub(crate) struct ReadRecords {
     /// How each of them was at this version. None for how it is now.
     #[schema(minimum = 1)]
     version: Option<i64>,
+    /// Whether to say what they are worth now, for a kind that has a value in money.
+    #[serde(default)]
+    worth: bool,
+    /// Whether to say what agents changed on them, for the line on each.
+    #[serde(default)]
+    runs: bool,
+    /// Whether to say what goes on without those that are in the trash.
+    #[serde(default)]
+    stays: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -35,6 +46,19 @@ pub(crate) struct Found {
     /// Those that are there or in the trash, in the order of the request. One that is missing was
     /// never here.
     pub(crate) records: Vec<Record>,
+    /// What each is worth in the currency of the workspace, by its ID, if somebody asked for it. One
+    /// is left out if it has no value, or if nobody knows the rate for its currency.
+    #[serde(skip_serializing_if = "Each::is_empty")]
+    #[schema(required = false)]
+    worth: Each,
+    /// What agents changed on these records, if somebody asked for it. Only what a line is still about.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[schema(required = false)]
+    runs: BTreeMap<String, Vec<RunOnRecord>>,
+    /// How many of each kind go on without a record in the trash that they link to, by its ID, if
+    /// somebody asked for it. A deal that is over is not in it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stays: Option<BTreeMap<String, BTreeMap<String, i64>>>,
     /// The records that those link to, as they are now.
     linked: Vec<Record>,
     /// Everybody whom the fields of the records name.
@@ -62,16 +86,62 @@ pub(crate) async fn read(
     let records: Vec<_> = ids.iter().filter_map(|id| records.remove(id)).collect();
     let known = records.iter().map(|(_, record)| record.id).collect();
     let shape = Shape::read(reading.write.db(), kinds, at).await?;
+    let mut worth = Valued::default();
+    if input.worth {
+        for kind in kinds {
+            let ids = records.iter().filter(|(of, _)| of.name() == kind.name());
+            let ids = ids.map(|(_, record)| record.id).collect();
+            worth.extend(each(reading.write.db(), at, *kind, ids).await?);
+        }
+    }
+    let mut runs = RunsOfRecords::new();
+    if input.runs && input.version.is_none() {
+        let ids: Vec<_> = records.iter().map(|(_, record)| record.id).collect();
+        runs = reading.runs(kinds, &ids).await?;
+    }
+    let stays = if input.stays {
+        Some(without(&mut reading, kinds, &records).await?)
+    } else {
+        None
+    };
+    let mut all = values(&records);
+    all.extend(said(&runs, |id| {
+        let mut of = records.iter().filter(|(_, one)| one.id.to_string() == id);
+        of.next().map(|(kind, _)| *kind)
+    }));
     Ok(Found {
-        people: reading.people(&shape, &values(&records)).await?,
-        linked: reading.linked(kinds, &values(&records), &known).await?,
+        people: reading.people(&shape, &all).await?,
+        linked: reading.linked(kinds, &all, &known).await?,
+        runs,
+        stays,
         records: records
             .iter()
-            .map(|(kind, one)| Record::new(*kind, one))
+            .map(|(kind, one)| worth.on(Record::new(*kind, one)))
             .collect(),
+        worth: worth.each,
         revision: reading.revision,
         mark: reading.mark,
     })
+}
+
+/// What goes on without those of these that are in the trash. No list says it, because nobody is
+/// found by what is in there.
+async fn without(
+    reading: &mut Reading,
+    kinds: Kinds,
+    records: &[(&'static dyn Kind, Loaded)],
+) -> Result<BTreeMap<String, BTreeMap<String, i64>>, Failure> {
+    let mut all = BTreeMap::new();
+    for (_, record) in records.iter().filter(|(_, one)| one.trashed_at.is_some()) {
+        let mut stay = BTreeMap::new();
+        for kind in kinds {
+            let db = reading.write.db();
+            let count = kind.goes_on_without(db, reading.workspace, record.id);
+            stay.insert(kind.name().to_owned(), count.await?);
+        }
+        all.insert(record.id.to_string(), stay);
+    }
+    Ok(all)
 }
 
 /// Take back what changed since a version, from the newest. The history has what was there before.
@@ -117,6 +187,11 @@ async fn roll_back(
             put_back(*kind, &mut record.fields, &one);
         }
         record.version = change.version - 1;
+        // Nobody kept what is only worked out.
+        let kept = |field: &Field| {
+            described(kind.fields(), &field.name).is_none_or(|of| of.made != Some(Made::Read))
+        };
+        record.fields.retain(|field, _| kept(field));
     }
     Ok(())
 }

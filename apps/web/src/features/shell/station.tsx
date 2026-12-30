@@ -21,9 +21,10 @@ import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useBlocks } from "@/features/blocks/use-blocks";
 import { CrmAround } from "@/features/native-blocks/crm/around";
 import { CrmSettings } from "@/features/native-blocks/crm/crm-settings";
-import { kinds, recordKinds } from "@/features/native-blocks/crm/kinds";
+import { kinds } from "@/features/native-blocks/crm/kinds";
 import { CountOf, CrmMenu, NewInCrm } from "@/features/native-blocks/crm/page-menus";
 import { crmSettings } from "@/features/native-blocks/crm/settings-query";
+import { PipelineSettings } from "@/features/native-blocks/crm/settings/pipeline";
 import { TrashWindow } from "@/features/native-blocks/crm/trash-window";
 import { createViews } from "@/features/records/table/views";
 import type { Arrange } from "@/features/rail/arrange";
@@ -41,7 +42,7 @@ import { useLook, useTheme } from "@/lib/appearance";
 import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
-import { blockIn, recordIn, viewOf } from "@/lib/place";
+import { blockIn, recordPages } from "@/lib/place";
 import { addTitle, managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
 import { useUpdating } from "@/lib/updating";
 import { cn } from "@/lib/utils";
@@ -55,7 +56,7 @@ import { AccountMenu } from "./account-menu";
 import { LogOutNotice, useLogOut } from "./log-out";
 import { OpenPage } from "./open-page";
 import { OwnerNotice } from "./owner-notice";
-import { PageList, ResizeHandle, ShowStart } from "./page-list";
+import { PageList, PageListColumn, ShowStart } from "./page-list";
 import { PhoneMenu } from "./phone-menu";
 import { PhoneTabs } from "./phone-tabs";
 import { crm, help, sectionOf, type Section } from "./places";
@@ -131,7 +132,7 @@ export default function Station({
   const renaming = useRenaming(list);
   const [before] = useState(() => device.current.places);
   const nav = useNavigation(actor, current, list, before);
-  const [views] = useState(createViews);
+  const [views] = useState(() => createViews(nav.key));
   const block = blockIn(nav.tab.place);
   const starting = nav.tab.place === "start";
   const section = nav.unavailable ? undefined : sectionOf(nav.tab.place);
@@ -160,9 +161,6 @@ export default function Station({
     hide();
     // The menu of a phone opens everything in the same tab.
     const apart = separate && !(visible && windowName === "menu");
-    const record = recordIn(place);
-    // A record opens over the page with all of its kind, the way they like it there.
-    if (record) return nav.open(place, { over: recordKinds[record.kind].page, separate: !!apart });
     return nav.go(place, apart);
   };
   function search() {
@@ -293,7 +291,7 @@ export default function Station({
     <>
       <CrmMenu
         title={crm.title}
-        openTab={() => nav.go(crm.pages[0], true)}
+        openTab={() => nav.go(crm.pages[0]!, true)}
         trash={trash}
         settings={() => settings("CRM")}
       />
@@ -305,10 +303,7 @@ export default function Station({
       {...{ nav, pick }}
       section={of}
       head={of === crm && crmHead}
-      countOf={(place) => {
-        const kind = viewOf(place);
-        return kind !== "changes" && list.records && <CountOf records={list.records} kind={kind} />;
-      }}
+      countOf={(place) => list.records && <CountOf records={list.records} place={place} />}
     >
       {of === help && manages && !offered && <ShowStart show={() => pick("start")} />}
     </PageList>
@@ -325,7 +320,7 @@ export default function Station({
   const updating = useUpdating(client);
   const stale = !updating && (unchecked || list.outdated || (list.failed && !!list.blocks));
   return (
-    <CrmAround {...{ people, nav }} records={list.records}>
+    <CrmAround {...{ people, nav, views }} records={list.records}>
       {/* Windows lie over everything in here, whatever layer it has. */}
       <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
         <TitleBar {...{ nav, search, addresses, manageAddress }} blocks={list.blocks} />
@@ -345,21 +340,12 @@ export default function Station({
             id="sheet"
             ref={sheet}
             tabIndex={-1}
+            data-holds=""
             role="tabpanel"
             aria-labelledby={"tab-" + nav.active}
             className="flex min-w-0 flex-1 overflow-hidden bg-panel outline-none sm:surface-panel sm:mr-(--inset) sm:mb-(--inset) sm:rounded-panel"
           >
-            {section && (
-              <div className="hidden sm:flex">
-                <div
-                  className="flex w-(--list-w) border-r border-hair"
-                  style={{ width: nav.width }}
-                >
-                  {pagesOf(section.section)}
-                </div>
-                <ResizeHandle nav={nav} />
-              </div>
-            )}
+            {section && <PageListColumn nav={nav}>{pagesOf(section.section)}</PageListColumn>}
             <div className="@container/body relative flex min-w-0 flex-1">
               <div className="flex min-w-0 flex-1 flex-col">
                 <TopBar
@@ -477,6 +463,7 @@ export default function Station({
                 agents={<AgentSettings {...{ client, actor, signedOut }} />}
                 team={team(current)}
                 crm={list.records && <CrmSettings {...{ people, trash }} />}
+                pipeline={list.records && <PipelineSettings locked={!manages} />}
                 details={
                   <WorkspaceDetails
                     {...{ client, actor, signedOut, list, renaming }}
@@ -491,12 +478,14 @@ export default function Station({
               />
             ) : (
               <SearchWindow
-                {...{ list, switcher, settings, pick, finalFocus }}
+                {...{ list, switcher, settings, pick, hide, finalFocus }}
+                records={list.records}
                 add={rail.add}
                 recent={nav.recent}
-                searchContacts={(search, newTab) => {
-                  const tab = pick(recordKinds.contact.page, newTab);
-                  views.ask(tab, "contact", { filters: [], search, only: true });
+                names={nav.names}
+                searchRecords={(kind, search, newTab) => {
+                  const tab = pick(recordPages[kind], newTab);
+                  views.ask(tab.id, kind, { filters: undefined, isAny: false, search, only: true });
                 }}
               />
             )}

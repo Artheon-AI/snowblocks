@@ -7,7 +7,7 @@ import { BlockMark } from "@/features/blocks/block-mark";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import { RecordMark } from "@/features/records/record-mark";
 import type { Names } from "@/features/tabs/use-names";
-import { blockIn, changesIn, recordIn, type Place } from "@/lib/place";
+import { blockIn, changesIn, pageOf, recordIn, type Place } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { Shown } from "@/sync/edits";
 import { crm, places, sectionOf } from "./places";
@@ -31,7 +31,7 @@ export function placeLook(
   if (changesIn(place)) return { title: "Changes", icon: <History aria-hidden /> };
   const id = blockIn(place);
   if (!id) {
-    const { title, icon: Icon } = places[place as keyof typeof places];
+    const { title, icon: Icon } = places[pageOf(place) as keyof typeof places];
     return { title, icon: <Icon aria-hidden /> };
   }
   const block = blocks?.find((b) => b.block_id === id);

@@ -5,8 +5,11 @@
 //! Everything here goes through the router, as a program, a browser or a stranger would send it.
 //! After a change to `agents` or to the guards in `router.rs`, take each protection away once and
 //! watch its test fail.
+mod deals;
 mod door;
 mod finding;
+mod newcomers;
+mod pipeline;
 mod records;
 mod roles;
 mod work;

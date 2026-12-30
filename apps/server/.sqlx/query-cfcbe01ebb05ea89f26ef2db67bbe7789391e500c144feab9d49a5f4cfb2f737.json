@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM deals WHERE workspace_id = $1 AND stage = (SELECT stage FROM deals\n            WHERE workspace_id = $1 GROUP BY stage ORDER BY count(*) DESC LIMIT 1)\n        ORDER BY random() LIMIT 4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cfcbe01ebb05ea89f26ef2db67bbe7789391e500c144feab9d49a5f4cfb2f737"
+}

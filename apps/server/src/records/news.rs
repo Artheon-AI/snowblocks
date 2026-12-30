@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::runs::RunNews;
 use crate::platform::valid_operation;
 
 const MOST_POINTS: usize = 50;
@@ -22,6 +23,9 @@ pub(crate) struct Known {
     #[serde(default, deserialize_with = "few")]
     #[schema(max_items = 50)]
     seen: Vec<Point>,
+    /// The `mark` of the last `runs` that the client was told, and empty before the first. Without
+    /// it the answer says nothing of them.
+    pub(crate) runs: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -67,6 +71,18 @@ pub(crate) struct News {
     pub(crate) changed: Vec<ChangedRecord>,
     /// The kinds that changed, if it was too much to name each record.
     pub(crate) many: Vec<String>,
+    /// The columns of a board in which somebody put cards in order, as the IDs of their options. No
+    /// record changed for it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) arranged: Vec<String>,
+    /// Whether an option changed that records can say. Ask again what the fields are, and read lists
+    /// again that are sorted by one or say what is expected.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(crate) options: bool,
+    /// What agents did, if a record changed or something else is so about them since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) runs: Option<RunNews>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -80,7 +96,10 @@ impl News {
     /// Whether a client that waits since then has to hear of it. An undo that put nothing back
     /// changed no record, and still a change counts no more.
     pub(crate) fn is_any(&self, since: &Known) -> bool {
-        !self.known || self.revision > since.revision
+        let runs = self.runs.as_ref();
+        !self.known
+            || self.revision > since.revision
+            || runs.is_some_and(|runs| Some(&runs.mark) != since.runs.as_ref())
     }
 }
 

@@ -1,15 +1,49 @@
 import type { At } from "./edits";
-import type { Named } from "./types";
+import type { CardPlace, Named, Problem } from "./types";
 
+/** Beside which card one stood before somebody moved it, the top one first. */
+export type Stood = { id: string; place: CardPlace }[];
+/** What somebody says with an option, by the field, such as why a deal was lost. */
+export type Also = Record<string, unknown>;
+type Cards = {
+  kind: string;
+  column: string;
+  to: string;
+  ids: string[];
+  stood?: Stood;
+  also?: Also;
+};
 /** What was done, as far as a message needs it to name it. */
 export type Did =
   | ({ did: "added" | "deleted" | "restored" | "erased" | "changed" } & Named)
   | { did: "edited"; at: At }
   /** Several records that went to the trash as one change, such as "contacts". */
   | { did: "trashed"; ids: string[]; called: string }
+  /** The same value in one cell of several records, such as another owner. */
+  | { did: "set"; kind: string; column: string; want: string; ids: string[] }
+  /** Cards of a board in another column. All of them had ended before, if they are `open` again. */
+  | ({ did: "moved"; open?: boolean } & Cards)
+  /** Something else that goes with the option that they have, and keep. */
+  | ({ did: "noted" } & Cards)
+  /** Cards at another place of their column. The history knows nothing of it. */
+  | ({ did: "placed" } & Cards)
+  /** An option of the team. `gave` is what its records got. */
+  | {
+      did: "option";
+      list: string;
+      name: string;
+      what: "added" | "edited" | "moved" | "removed";
+      records?: number;
+      gave?: string | undefined;
+    }
+  /** Something else that holds for the whole workspace, such as "the currency". */
+  | { did: "setting"; called: string }
   /** One change of several records. */
   | { did: "save"; records: number }
-  | { did: "run"; changes: number };
+  /** Everything that an agent did in one go. It has a name where somebody saw the line about it. */
+  | { did: "run"; changes: number; agent?: string }
+  /** Of that only what is on one record, or in one field of it. */
+  | ({ did: "part"; field?: string } & Named);
 
 /** One thing that this person did on this page, and can take back. */
 export type Step = {
@@ -20,7 +54,10 @@ export type Step = {
   change?: string;
   /** It is an undo of `what`. */
   isUndo?: boolean;
+  /** Takes back what is in no history. Nothing comes back when there was no answer. */
+  back?: Back;
 };
+export type Back = () => Promise<{ problem?: Problem } | undefined>;
 export type Steps = {
   /** The last one was done last. */
   all: Step[];
@@ -31,8 +68,7 @@ export const none: Steps = { all: [], undos: {} };
 const MOST = 50;
 
 /** The whole records that this names. */
-export const idsOf = (what: Did) =>
-  "id" in what ? [what.id] : what.did === "trashed" ? what.ids : [];
+export const idsOf = (what: Did) => ("id" in what ? [what.id] : "ids" in what ? what.ids : []);
 /** Whether this names the record. */
 export const isAbout = (what: Did, id: string) =>
   "id" in what ? what.id === id : what.did === "edited" && what.at.id === id;
@@ -47,6 +83,11 @@ export const add = (steps: Steps, step: Step): Steps => ({
 export const saved = (steps: Steps, id: string, change: string): Steps => ({
   ...steps,
   all: steps.all.map((step) => (step.id === id ? { ...step, change } : step)),
+});
+/** It turned out to be about less than this person asked for. */
+export const about = (steps: Steps, id: string, what: Did): Steps => ({
+  ...steps,
+  all: steps.all.map((step) => (step.id === id ? { ...step, what } : step)),
 });
 export const dropped = (steps: Steps, id: string): Steps => ({
   ...steps,

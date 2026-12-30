@@ -213,6 +213,7 @@ pub(super) async fn reorder(db: &mut PgConnection) -> Result<(), Problem> {
             UPDATE public.contacts SET first_name = first_name
             WHERE alike <> public.plain(first_name || ' ' || last_name);
             UPDATE public.companies SET name = name WHERE alike <> public.alike(name);
+            UPDATE public.deals SET name = name WHERE alike <> public.plain(name);
             ALTER COLLATION public.neutral REFRESH VERSION;
         END $$"
     )

@@ -42,11 +42,17 @@ export function nameOfEmail(email: string): string {
 
 /** What one typed line says about a new record: its name, and what stands beside it. */
 export type Read = { name: string; email?: string; website?: string };
-export function readLine(kind: "contact" | "company", line: string): Read | undefined {
+/** A company says its name or its website. */
+export function readCompany(line: string): Read | undefined {
+  const said = line.trim();
+  const domain = domainIn(said);
+  if (domain) return { name: nameOfDomain(domain), website: said };
+  return said ? { name: said } : undefined;
+}
+/** A contact says a name, an address or both. */
+export function readContact(line: string): Read | undefined {
   const said = line.trim();
   if (!said) return undefined;
-  if (kind === "company")
-    return domainIn(said) ? { name: nameOfDomain(domainIn(said)!), website: said } : { name: said };
   const email = emailIn(said);
   if (!email) return { name: said };
   // As a mail program copies it: "Ines Castell <ines@…>".

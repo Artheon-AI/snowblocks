@@ -14,6 +14,16 @@ pub(crate) enum Failure {
     InvalidTimeZone,
     /// Not the code of a currency, such as `EUR`.
     InvalidCurrency,
+    /// Not what one of a currency can be worth in another, such as `1.153`.
+    InvalidRate,
+    /// Nobody knows a rate between the currency that the workspace has and the one that it should get.
+    NoRate,
+    /// Open deals are in this currency, and without its rate nobody knows what they are worth.
+    CurrencyUsed {
+        deals: i64,
+    },
+    /// The workspace has as many other currencies as it can have.
+    CurrencyLimit,
     /// No app in the list has this ID, or it is no longer offered.
     AppUnavailable,
     /// The block stands for no app, so it has no logo to show.
@@ -35,6 +45,36 @@ pub(crate) enum Failure {
     SettingsChanged,
     LayoutChanged,
     HistoryUnavailable,
+    /// The list has no such option, or the team removed it.
+    OptionUnknown,
+    /// Somebody made the option say something else than whoever wants to change it saw.
+    OptionChanged {
+        /// What the person is called. None if the history does not tell.
+        by: Option<String>,
+        /// What the agent called itself that did it for this person.
+        agent: Option<String>,
+    },
+    /// Another option of the list has this name.
+    OptionNameTaken,
+    /// The list has as many options as it can have.
+    OptionLimit {
+        most: usize,
+    },
+    /// It is the last one, and the list cannot be without.
+    LastOption,
+    /// Snowblocks knows this option by what it means, so only its name changes, or nothing stands
+    /// there.
+    OptionFixed,
+    /// Records have it, and nobody said which one they get.
+    OptionUsed {
+        records: i64,
+        /// Those of them that are in the trash.
+        trashed: i64,
+        /// The one to offer first.
+        to: Option<String>,
+    },
+    /// What a run or a change did to options is only taken back by whoever may change them.
+    OptionsForAdmins,
     /// No change and no run of this workspace has this ID.
     ChangeUnknown,
     /// The page was loaded before the server was updated, and has to be loaded again.
@@ -121,6 +161,7 @@ impl IntoResponse for Failure {
             | Self::InvalidDestination
             | Self::InvalidTimeZone
             | Self::InvalidCurrency
+            | Self::InvalidRate
             | Self::AppUnavailable
             | Self::NoLogo
             | Self::InvalidUsername
@@ -131,7 +172,7 @@ impl IntoResponse for Failure {
             | Self::PictureTooManyPixels
             | Self::WrongPassword => StatusCode::UNPROCESSABLE_ENTITY,
             Self::PictureTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::Forbidden | Self::OptionsForAdmins => StatusCode::FORBIDDEN,
             Self::RateLimited | Self::TooManyToday | Self::Busy => StatusCode::TOO_MANY_REQUESTS,
             Self::AccessChanged
             | Self::OwnerMustTransfer
@@ -140,6 +181,15 @@ impl IntoResponse for Failure {
             | Self::BlockChanged
             | Self::NameChanged
             | Self::SettingsChanged
+            | Self::NoRate
+            | Self::CurrencyUsed { .. }
+            | Self::CurrencyLimit
+            | Self::OptionChanged { .. }
+            | Self::OptionNameTaken
+            | Self::OptionLimit { .. }
+            | Self::LastOption
+            | Self::OptionFixed
+            | Self::OptionUsed { .. }
             | Self::LayoutChanged
             | Self::HistoryUnavailable
             | Self::ClientTooOld
@@ -157,6 +207,7 @@ impl IntoResponse for Failure {
             Self::BlockUnavailable
             | Self::PictureUnavailable
             | Self::ChangeUnknown
+            | Self::OptionUnknown
             | Self::InvitationUnknown
             | Self::ResetUnknown
             | Self::SignInUnknown => StatusCode::NOT_FOUND,

@@ -17,10 +17,8 @@ pub(in crate::records) fn whom_it_brings(
     given: &Map<String, Value>,
     added: &Fields,
 ) -> Option<(Field, &'static str, String, String)> {
-    let (link, kind) = all.iter().find_map(|one| match one.is {
-        Type::Link { kind } => Some((one, kind)),
-        _ => None,
-    })?;
+    let mut links = all.iter().filter_map(|one| Some((one, one.link()?.kind)));
+    let (link, kind) = links.next()?;
     if given.get(&*link.key).is_some_and(|given| !given.is_null()) {
         return None;
     }
@@ -100,7 +98,7 @@ pub(super) fn link(
             Some(Whom::New(mut fields)) => {
                 join_domain(brings.kind.fields(), &Fields::new(), &mut fields);
                 // Whoever adds the one adds the other. The kind says everything else.
-                let made = brings.kind.fields().iter().filter(|of| of.made);
+                let made = brings.kind.fields().iter().filter(|of| of.made.is_some());
                 start(made, &Map::new(), actor, &mut fields);
                 holders.insert(domain, (brings.kind.name().to_owned(), brings.id));
                 also.push(Done {
@@ -114,6 +112,7 @@ pub(super) fn link(
                         fields,
                     },
                     replaced: Vec::new(),
+                    follows: Vec::new(),
                 });
                 brings.id
             }

@@ -2,9 +2,20 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 
 import { privateRequest } from "@/lib/api";
 import { knownRefusal } from "@/lib/refusal";
-import type { Requests } from "./types";
+import { asSent, knownFrom } from "./newcomers";
+import type { Follows, OptionRefused, Query, Requests } from "./types";
 
 type Schemas = components["schemas"];
+
+/** Those that changed because of a save, for whoever wants to say so. */
+const following = (also: Schemas["SavedRecord"][]): { follows?: Follows[] } =>
+  also.length
+    ? {
+        follows: also.map(({ kind, id, replaced, follows = [] }) => ({
+          ...{ kind, id, fields: [...replaced.map(({ field }) => field), ...follows] },
+        })),
+      }
+    : {};
 
 /** What the engine asks one server for, as one membership. */
 export function requestsOf(
@@ -32,12 +43,52 @@ export function requestsOf(
   const seenHere = ({ shown }: { shown?: string[] | undefined }) =>
     shown && { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
   const from = (cursor?: string) => (cursor === undefined ? {} : { cursor });
+  /** Save what somebody did to records that are there, all or none. */
+  async function together(
+    operation_id: string,
+    records: Schemas["SaveRecords"]["records"],
+  ): ReturnType<Requests["move"]> {
+    try {
+      const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
+        ...options(15_000),
+        body: { workspace, operation_id, records },
+      });
+      if (answer.data) {
+        const { records, revision, mark } = answer.data;
+        const taken = records.flatMap((record) => record.taken ?? []);
+        return { taken, ...(revision && mark && { revision, mark }) };
+      }
+      const problem = knownRefusal(answer);
+      if (!problem) return undefined;
+      const first =
+        answer.error && "problems" in answer.error ? answer.error.problems[0] : undefined;
+      if (!first) refused();
+      return { problem: first?.reason ?? problem };
+    } catch {
+      // Nobody answered.
+      return undefined;
+    }
+  }
+  /** What a board is asked for. */
+  const asking = ({ sort, where, any, search }: Query) => ({
+    ...(sort && { sort }),
+    ...(where && { where }),
+    ...(any && { any }),
+    ...(search && { search }),
+  });
   return {
     list: (query, cursor) =>
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/list", {
           ...options(10_000),
-          body: { workspace, ...query, ...seenHere(query), ...from(cursor) },
+          body: {
+            workspace,
+            ...query,
+            ...seenHere(query),
+            ...from(cursor),
+            worth: true,
+            runs: true,
+          },
         }),
       ),
     ids: (query, cursor) =>
@@ -45,6 +96,20 @@ export function requestsOf(
         client.POST("/api/workspaces/{workspace_id}/records/ids", {
           ...options(10_000),
           body: { workspace, ...query, ...seenHere(query), ...from(cursor) },
+        }),
+      ),
+    board: (query) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/crm/pipeline", {
+          ...options(10_000),
+          body: { workspace, ...asking(query) },
+        }),
+      ),
+    column: (query, stage, cursor) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/crm/pipeline/stage", {
+          ...options(10_000),
+          body: { workspace, stage, cursor, ...asking(query) },
         }),
       ),
     hits: ({ search = "", ...query }, cursor) =>
@@ -58,7 +123,7 @@ export function requestsOf(
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/read", {
           ...options(10_000),
-          body: { workspace, ids },
+          body: { workspace, ids, worth: true, runs: true },
         }),
       ),
     history: ({ id, fields }, cursor) =>
@@ -81,7 +146,12 @@ export function requestsOf(
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/similar", {
           ...options(10_000),
-          body: { workspace, draft: { kind, add } },
+          body: {
+            workspace,
+            ...(typeof add === "string"
+              ? { called: { kind, name: add } }
+              : { draft: { kind, add } }),
+          },
         }),
       ),
     async add(operation_id, records) {
@@ -91,8 +161,12 @@ export function requestsOf(
           body: { workspace, operation_id, records },
         });
         // Something new always has a revision.
-        if (answer.data)
-          return { ...answer.data, revision: answer.data.revision!, mark: answer.data.mark! };
+        if (answer.data) {
+          const { records, also, revision, mark } = answer.data;
+          // A company that was added with its deal can follow from it as well.
+          const follows = following([...records, ...also]);
+          return { ...answer.data, ...follows, revision: revision!, mark: mark! };
+        }
         const problem = knownRefusal(answer);
         if (!problem) return undefined;
         const problems = answer.error && "problems" in answer.error ? answer.error.problems : [];
@@ -103,31 +177,68 @@ export function requestsOf(
         return undefined;
       }
     },
-    async move(operation_id, all, to) {
+    change: (operation, all) =>
+      together(
+        operation,
+        all.map(({ edit, ...record }) => ({ ...record, edit: edit.map(asSent) })),
+      ),
+    async put(operation_id, records, worth = false) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
           ...options(15_000),
-          body: {
-            ...{ workspace, operation_id },
-            records: all.map(({ kind, id }) => ({ kind, id, trash: to === "trash" })),
-          },
+          body: { workspace, operation_id, records, worth },
         });
         if (answer.data) {
-          const { records, revision, mark } = answer.data;
-          const taken = records.flatMap((record) => record.taken ?? []);
-          return { taken, ...(revision && mark && { revision, mark }) };
+          const { records, revision, mark, also, sums } = answer.data;
+          const cards = records.map(({ id, version, stood }) => ({
+            ...{ id, version },
+            ...(stood && { stood }),
+          }));
+          return {
+            ...{ records: cards, ...following(also) },
+            ...(sums && { sums }),
+            ...(revision && mark && { revision, mark }),
+          };
         }
         const problem = knownRefusal(answer);
         if (!problem) return undefined;
-        const first =
-          answer.error && "problems" in answer.error ? answer.error.problems[0] : undefined;
-        if (!first) refused();
-        return { problem: first?.reason ?? problem };
+        const problems = answer.error && "problems" in answer.error ? answer.error.problems : [];
+        if (!problems.length) refused();
+        return { problem, problems };
       } catch {
         // Nobody answered.
         return undefined;
       }
     },
+    async option(operation_id, change) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/options/change", {
+          // As for `erase`: every record that has it gets another one.
+          ...options(65_000),
+          body: { workspace, operation_id, ...change },
+        });
+        if (answer.data) {
+          const { records, revision, mark } = answer.data;
+          return { records, ...(revision && mark && { revision, mark }) };
+        }
+        const problem = knownRefusal(answer);
+        if (!problem) return undefined;
+        if (problem === "forbidden" || problem === "unauthorized") refused();
+        const { error: _, ...more } = answer.error as { error: string } & Omit<
+          OptionRefused,
+          "problem"
+        >;
+        return { problem, ...more };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
+    move: (operation, all, to) =>
+      together(
+        operation,
+        all.map(({ kind, id }) => ({ kind, id, trash: to === "trash" })),
+      ),
     async erase(operation_id, id) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/erase", {
@@ -147,11 +258,12 @@ export function requestsOf(
         return undefined;
       }
     },
-    async undo(operation_id, id) {
+    async undo(operation_id, id, part) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/undo", {
-          ...options(15_000),
-          body: { workspace, operation_id, id },
+          // As for `erase`: it can bring a stage back with all of its deals.
+          ...options(65_000),
+          body: { workspace, operation_id, id, ...part },
         });
         if (answer.data) return answer.data;
         const problem = knownRefusal(answer);
@@ -162,15 +274,54 @@ export function requestsOf(
         return undefined;
       }
     },
+    mentions: (id) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/mentions", {
+          ...options(10_000),
+          body: { workspace, ids: [id] },
+        }),
+      ),
+    stays: async (id) => {
+      const read = client.POST("/api/workspaces/{workspace_id}/records/read", {
+        ...options(10_000),
+        body: { workspace, ids: [id], stays: true },
+      });
+      return (await reading(read))?.stays?.[id];
+    },
+    run: (run, cursor) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/run", {
+          ...options(10_000),
+          body: { workspace, run, ...from(cursor) },
+        }),
+      ),
+    async keepRun(run) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/run/keep", {
+          ...options(10_000),
+          body: { workspace, run },
+        });
+        if (answer.response.ok) return "kept";
+        if (!knownRefusal(answer)) return undefined;
+        refused();
+        return "refused";
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
     async save(operation_id, kind, id, edit) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
           ...options(15_000),
-          body: { workspace, operation_id, records: [{ kind, id, edit }] },
+          body: { workspace, operation_id, records: [{ kind, id, edit: edit.map(asSent) }] },
         });
         if (answer.data) {
-          const { records, revision, mark } = answer.data;
-          return { version: records[0]!.version, ...(revision && mark && { revision, mark }) };
+          const { records, revision, mark, also } = answer.data;
+          const [{ version, replaced }] = records as [(typeof records)[number]];
+          const known = knownFrom(edit, replaced ?? []);
+          const point = revision && mark && { revision, mark };
+          return { version, known, ...following(also), ...point };
         }
         const problem = knownRefusal(answer);
         if (!problem) return undefined;

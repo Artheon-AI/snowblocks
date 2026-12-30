@@ -42,7 +42,7 @@ We measured it with 5,000 open and 20,000 closed deals, 2,000 of them in one col
 
 ## Consequences
 
-- Over HTTP a move takes 10 to 22 ms for 19 of 20 answers on a quiet server. Under [the load of `just speed`](0019-lists-of-any-size.md#consequences) half of them took 51 and 75 ms on four slower processors, and 19 of 20 took 627 and 503 ms, with a limit of 50 ms. A place among 2,000 cards took half of the moves 72 ms, and one without a place 27 ms.
+- Over HTTP a move takes 10 to 22 ms for 19 of 20 answers on a quiet server, and 22 and 25 ms under [the load of `just speed`](0019-lists-of-any-size.md#consequences), with a limit of 50 ms. On four slower processors the same load makes it 627 and 503 ms. There a place among 2,000 cards took half of the moves 72 ms, and one without a place 27 ms.
 - The board sorts a column by a list and not by an index. With 2,000 cards in it this is part of what [the whole board](0019-lists-of-any-size.md#what-counts-as-fast-enough) takes.
 - The list keeps the IDs of deals that left for up to 30 days, and longer until the next drop writes it anew. Erasing a deal takes it out at once. A stage that is removed keeps its list, so its cards stand where they stood once somebody takes that back. An ID says nothing about its deal.
 - Won and Lost have no order by hand. They stand by the day on which they closed.

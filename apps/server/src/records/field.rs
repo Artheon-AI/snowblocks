@@ -542,6 +542,14 @@ pub(super) fn settle(
     wrong
 }
 
+pub(super) struct Unoffered<'a> {
+    pub(super) field: &'a Field,
+    pub(super) says: &'a Value,
+    pub(super) reason: Reason,
+    /// Whether it would take the place of something else.
+    pub(super) replaces: bool,
+}
+
 /// What a record says for the first time that nobody is offered any more, by its field and why that
 /// does not fit: an amount in a currency that the workspace does not have, or an option that the team
 /// removed. A link can say such an option as well.
@@ -549,7 +557,7 @@ pub(super) fn unoffered<'a>(
     all: &'a [Description],
     before: &Fields,
     after: &'a Fields,
-) -> Vec<(&'a Field, &'a Value, Reason)> {
+) -> Vec<Unoffered<'a>> {
     let is_gone = |is: &Type, saw: Option<&Value>, says: &Value| match is {
         Type::Choice { options, .. } => {
             let id = id_in(says);
@@ -559,6 +567,7 @@ pub(super) fn unoffered<'a>(
     };
     let wrong = after.iter().filter_map(|(field, says)| {
         let (of, saw) = (find(all, &field.name)?, before.get(field));
+        let mut replaces = saw.is_some();
         let reason = match &of.is {
             Type::Money { currencies } if !money::is_offered(currencies, saw, says) => {
                 Reason::Invalid
@@ -566,6 +575,7 @@ pub(super) fn unoffered<'a>(
             Type::Link(link)
                 if link.parts.iter().any(|part| {
                     let saw = saw.map(|link| &link[part.key()]);
+                    replaces = saw.is_some_and(|saw| !saw.is_null());
                     is_gone(&part.is.is, saw, &says[part.key()])
                 }) =>
             {
@@ -574,7 +584,12 @@ pub(super) fn unoffered<'a>(
             is if is_gone(is, saw, says) => Reason::Removed,
             _ => return None,
         };
-        Some((field, says, reason))
+        Some(Unoffered {
+            field,
+            says,
+            reason,
+            replaces,
+        })
     });
     wrong.collect()
 }

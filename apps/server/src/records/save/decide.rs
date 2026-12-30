@@ -11,7 +11,7 @@ use super::{
     Actor, Done, Draft, Edit, Found, Happens, Identity, Kept, Move, NOW, Read, Stays, What, Yields,
     called,
 };
-use crate::records::field::{Type, find as described, id_in, settle, unoffered};
+use crate::records::field::{Type, Unoffered, find as described, id_in, settle, unoffered};
 use crate::records::kind::{Around, Field, Fields, Loaded};
 
 /// Decide until everything fits that is not refused, and leave out what gives way.
@@ -237,15 +237,16 @@ fn decide(
         wrong.extend(settle(one.read.fields, &one.before, &mut one.after));
         // An undo brings an amount back in its currency, also when the workspace no longer has that
         // one. Leaving it out would lose what the record was worth. An option that is gone still has
-        // its name.
-        if !around.undoes() {
-            let unoffered = unoffered(one.read.fields, &one.before, &one.after);
-            problems.extend(unoffered.into_iter().map(|(field, want, reason)| Problem {
-                want: Some(want.clone()),
-                field: Some(field.name.to_string()),
-                ..one.read.asked.problem(reason)
-            }));
-        }
+        // its name, which says more than nothing, but not more than one that is there.
+        let refuses =
+            |one: &Unoffered<'_>| !around.undoes() || one.reason == Reason::Removed && one.replaces;
+        let unoffered = unoffered(one.read.fields, &one.before, &one.after);
+        let unoffered = unoffered.into_iter().filter(refuses);
+        problems.extend(unoffered.map(|gone| Problem {
+            want: Some(gone.says.clone()),
+            field: Some(gone.field.name.to_string()),
+            ..one.read.asked.problem(gone.reason)
+        }));
         problems.extend(wrong.into_iter().map(|(field, reason)| Problem {
             want: one.read.wants(&field).cloned(),
             field: Some(field),

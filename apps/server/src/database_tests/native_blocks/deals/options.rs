@@ -22,7 +22,7 @@ fn asks(list: &str, more: &Value) -> Value {
 const PATH: &str = "records/options/change";
 
 impl Sales {
-    async fn changes(&self, list: &str, more: Value) -> Value {
+    pub(super) async fn changes(&self, list: &str, more: Value) -> Value {
         let owner = &self.office.business.owner;
         self.office.ok(owner, PATH, asks(list, &more)).await
     }
@@ -34,7 +34,7 @@ impl Sales {
     }
 
     /// Remove this stage, and give its deals to the other one.
-    async fn drops(&self, name: &str, to: &str) -> Value {
+    pub(super) async fn drops(&self, name: &str, to: &str) -> Value {
         let to = json!({ "to": self.stages.id(to) });
         let id = self.stages.id(name);
         self.changes("stage", json!({ "id": id, "remove": to }))
@@ -48,7 +48,7 @@ impl Sales {
     }
 
     /// The stages that a deal can go to, in their order.
-    async fn offered(&self, field: &str) -> Vec<Value> {
+    pub(super) async fn offered(&self, field: &str) -> Vec<Value> {
         let mut all = Options::of(&self.office, field).await;
         let mut all = std::mem::take(all.0.as_array_mut().unwrap());
         all.retain(|one| one["removed"].is_null());
@@ -71,7 +71,7 @@ impl Sales {
 }
 
 /// What the answer of an undo says stayed: what it is about, its field and why.
-fn stayed(undone: &Value) -> Vec<[&str; 3]> {
+pub(super) fn stayed(undone: &Value) -> Vec<[&str; 3]> {
     let all = undone["stayed"].as_array().unwrap().iter();
     let text = |one: &Value| one.as_str().unwrap_or_default().to_owned();
     all.map(|one| {

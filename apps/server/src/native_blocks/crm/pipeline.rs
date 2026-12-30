@@ -241,7 +241,7 @@ pub(super) async fn read(
         .iter()
         .find(|one| one.means.as_deref() == Some("lost"));
     let lost = lost.ok_or(Failure::Unavailable)?.id;
-    let reasons = offered(board.options(LOST_BECAUSE));
+    let reasons = board.options(LOST_BECAUSE);
 
     let of = open(wanted, sort, &going);
     let by = vec![(cut(BOARD.field, None), going)];
@@ -313,11 +313,13 @@ fn offered(mut all: Vec<Choice>) -> Vec<Choice> {
     all
 }
 
-/// The reasons with their numbers. Those of which nobody said why are there only if there are any.
+/// The reasons with their numbers. One that the team removed is there only if deals say it still, and
+/// so are those of which nobody said why.
 fn said(reasons: &[Choice], why: &HashMap<Uuid, Share>, lost: i64) -> Vec<Reason> {
     let count = |one: &Choice| why.get(&one.id).map_or(0, |part| part.count);
     let without = lost - reasons.iter().map(count).sum::<i64>();
-    let all = reasons.iter().map(|one| Reason {
+    let shown = reasons.iter().filter(|one| !one.removed || count(one) > 0);
+    let all = shown.map(|one| Reason {
         reason: Some(one.id),
         count: count(one),
     });

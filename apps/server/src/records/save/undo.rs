@@ -327,6 +327,7 @@ async fn try_back(
         // They come back first, because a record only goes back to an option that is there.
         returned =
             options::give_back(&mut write, kinds, actor.workspace, &changed, &mut ahead).await?;
+        stay_there(&mut back, &returned);
         go_along(&mut back, std::mem::take(&mut returned.moves));
     }
     let asked: Vec<_> = back
@@ -397,6 +398,28 @@ async fn try_back(
     };
     record(write, &actor, &(&operation, request), &done, beside).await?;
     Ok(true)
+}
+
+/// A record that has an option which stays after all keeps it.
+fn stay_there(back: &mut [Back], returned: &options::Returned) {
+    let whole = returned
+        .kept
+        .iter()
+        .filter(|(_, field, ..)| field.is_empty());
+    let stay: Vec<_> = whole.map(|(id, ..)| id.to_string()).collect();
+    let says = |value: &Value| {
+        value
+            .as_str()
+            .is_some_and(|id| stay.iter().any(|one| one == id))
+    };
+    for one in back {
+        one.edits.retain(|edit| {
+            let saw = edit.saw.as_ref();
+            // A link can say it too, such as a role.
+            let parts = saw.and_then(Value::as_object).into_iter().flatten();
+            !saw.is_some_and(says) && !parts.map(|(_, part)| part).any(says)
+        });
+    }
 }
 
 /// Every record that has an option which goes again gets the other one, whatever else this undo wants

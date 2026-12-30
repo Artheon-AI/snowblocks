@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import { cellOf, linesOf } from "@/sync/records/columns";
 import { newName } from "@/sync/records/newcomers";
 import type { Column } from "@/sync/records/types";
-import { useCell, useColumn, useOf, useShown } from "@/sync/records/use-records";
+import { useCell, useColumn, useFields, useOf, useShown } from "@/sync/records/use-records";
 
 /** The cell with everybody who is in a deal. */
 const everyone = (deal: string) => ({ kind: "deal", id: deal, column: cellOf.all("contacts") });
@@ -46,6 +46,7 @@ export function ContactsOfDeal({ deal }: { deal: string }) {
   const cell = useCell(records, at);
   const column = useColumn(records, at);
   const ids = useContactsOf(deal);
+  const { fields, failed } = useFields(records, "contact");
   const box = useRef<HTMLDivElement>(null);
   /** The place of the line that somebody took away with the keyboard in it. */
   const left = useRef<number>(undefined);
@@ -68,6 +69,24 @@ export function ContactsOfDeal({ deal }: { deal: string }) {
     if (records.cell(its).state) return;
     say(`${name} removed from the deal`, { isChange: true });
   }
+  if (!fields)
+    return failed ? (
+      <div role="alert" className="flex items-center justify-between gap-2">
+        <p>Could not load the contacts</p>
+        <Button
+          variant="outline"
+          size="sm"
+          className="max-sm:h-11"
+          onClick={() => void records.learn("contact")}
+        >
+          Retry
+        </Button>
+      </div>
+    ) : (
+      <p role="status" className="text-text-2">
+        Loading contacts…
+      </p>
+    );
   return (
     <div ref={box} tabIndex={-1} className="@container flex flex-col outline-none">
       <div className="flex min-h-[calc(var(--ctl-sm)+var(--space-2))] items-center justify-between gap-2 pb-(--space-2)">

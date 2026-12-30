@@ -8,7 +8,14 @@ import { dayLabel, daysSince, wholeDay } from "@/lib/days";
 import type { RecordKind } from "@/lib/place";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
-import { useAside, useCell, useColumn, useList, useSeen } from "@/sync/records/use-records";
+import {
+  useAside,
+  useCell,
+  useColumn,
+  useFields,
+  useList,
+  useSeen,
+} from "@/sync/records/use-records";
 import { counted, nameIn, wholeSum, withoutRate } from "./board/words";
 import { ContactLine, contactsOf } from "./company-contacts";
 import { ContactOfDeal, useContactsOf } from "./deals/contacts-of-deal";
@@ -125,6 +132,7 @@ function DealFigures({ id }: { id: string }) {
               name: "Value",
               value: sayAmount(totalOf(value), value.currency),
               note: noteOf(value, worth && sayAmount(worth, own)),
+              title: noteOf(value, worth && sayAmount(worth, own)),
             }
           : { name: "Value", value: "Not set" },
         hasEnded(stage)
@@ -204,7 +212,9 @@ function Deals({ kind, id, go }: { kind: RecordKind; id: string; go: Go }) {
 }
 
 function Contacts({ count, go, children }: { count: number; go: Go; children: ReactNode }) {
-  if (!count) return null;
+  // Nobody can say what they are before that is known.
+  const { fields } = useFields(useSource().records, "contact");
+  if (!count || !fields) return null;
   return (
     <PartOfRecord
       title="Contacts"

@@ -124,8 +124,8 @@ const lines = () => [...document.querySelectorAll("li")].map((one) => one.innerT
 it("shows everybody who works at a company with their job title there", async () => {
   await page.viewport(1200, 700);
   const p = await open(few);
-  // What happened comes first.
-  await expect.element(tab("Activity")).toHaveAttribute("aria-selected", "true");
+  // How things stand comes first.
+  await expect.element(tab("Overview")).toHaveAttribute("aria-selected", "true");
   await expect.element(tab("Contacts")).toHaveTextContent("Contacts4");
   await tab("Contacts").click();
   await expect.poll(lines).toEqual([
@@ -190,10 +190,10 @@ it("says when it could not load them, and tries again", async () => {
   await expect.poll(() => lines().length).toBe(4);
 });
 
-it("begins with the details on a phone, and has three tabs", async () => {
+it("begins with the overview on a phone", async () => {
   await page.viewport(375, 700);
   await open(few);
-  await expect.element(tab("Details")).toHaveAttribute("aria-selected", "true");
+  await expect.element(tab("Overview")).toHaveAttribute("aria-selected", "true");
   await tab("Contacts").click();
   await expect.poll(() => lines().length).toBe(4);
   await page.viewport(1200, 700);

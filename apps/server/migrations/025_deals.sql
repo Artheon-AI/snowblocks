@@ -538,8 +538,9 @@ CREATE FUNCTION value_key(entry jsonb) RETURNS text LANGUAGE sql IMMUTABLE PARAL
 
 -- What these runs did that somebody can still see: each field that they changed, with what was there
 -- before the run and after it, and each record that they added, moved to the trash or brought back.
--- What says again what it said before the run is not in it, whoever saw to that. `stands` is whether
--- it still says what the run made of it, and not something newer.
+-- What says again what it said before the run is not in it, whoever saw to that. Neither is a field of
+-- a record that somebody else moved to the trash since. `stands` is whether it still says what the run
+-- made of it, and nobody said anything there since, also not the same.
 --
 -- `these` names the records, or is empty for all of them, and then `since` is ignored. No run in it
 -- began before `since`. `rules` has the fields that are not alone, as `Rule` in `src/records/runs.rs`
@@ -574,21 +575,38 @@ RETURNS TABLE (run uuid, kind text, record_id uuid, what text, field text, parts
                 WITH ORDINALITY AS e (entry, place)
             LEFT JOIN rule r ON r.kind = t.kind AND r.field = e.entry->>'field'
             WHERE t.what = 'edited' GROUP BY 1, 2, 3, 4, 5),
-        moved AS (SELECT DISTINCT ON (t.run, t.record_id) t.* FROM touched t
-            WHERE t.what <> 'edited' ORDER BY t.run, t.record_id, t.revision DESC),
+        -- Only what the moves of a run come to. One that it added and moved to the trash is nothing.
+        moved AS (SELECT m.run, m.kind, m.record_id, m.revision, m.came, m.at,
+                CASE WHEN m.first = 'added' THEN 'added' WHEN m.last = 'deleted' THEN 'deleted'
+                    ELSE 'restored' END AS what
+            FROM (SELECT t.run, t.kind, t.record_id, max(t.revision) AS revision, max(t.at) AS at,
+                    min(ARRAY[t.revision, t.place, 0]) AS came,
+                    (array_agg(t.what ORDER BY t.revision))[1] AS first,
+                    (array_agg(t.what ORDER BY t.revision DESC))[1] AS last
+                FROM touched t WHERE t.what <> 'edited' GROUP BY 1, 2, 3) m
+            WHERE (m.first = 'deleted') = (m.last = 'deleted')),
         -- Everything about these records since, read once for each of them.
-        later AS MATERIALIZED (SELECT r.record_id, r.kind, r.revision, r.what, r.fields
+        later AS MATERIALIZED (SELECT r.record_id, r.kind, r.revision, r.what, r.fields,
+                c.undoes IS NULL AND c.part_of IS NULL AND (NOT EXISTS (SELECT FROM record_changes u
+                    WHERE u.workspace_id = workspace AND u.undoes = c.revision)
+                    OR in_force(workspace, c.revision)) AS says
             FROM (SELECT t.record_id, min(t.revision) AS revision FROM touched t
                 GROUP BY t.record_id) first
             JOIN changed_records r ON r.workspace_id = workspace AND r.record_id = first.record_id
-                AND r.revision > first.revision),
-        newer AS (SELECT l.record_id, l.revision, e.entry->>'field' AS field,
+                AND r.revision > first.revision
+            JOIN record_changes c ON c.workspace_id = workspace AND c.revision = r.revision),
+        -- Where each record went last, if anybody moved it since.
+        went AS (SELECT DISTINCT ON (l.record_id) l.record_id, l.revision, l.what FROM later l
+            WHERE l.what <> 'edited' ORDER BY l.record_id, l.revision DESC),
+        newer AS (SELECT l.record_id, l.revision, l.says, e.entry->>'field' AS field,
                 CASE WHEN r.many THEN value_key(e.entry) ELSE '' END AS key,
                 nullif(e.entry->'after', 'null') AS after
             FROM later l CROSS JOIN LATERAL jsonb_array_elements(l.fields) AS e (entry)
             LEFT JOIN rule r ON r.kind = l.kind AND r.field = e.entry->>'field'),
         compared AS (SELECT DISTINCT ON (s.run, s.record_id, s.field, s.key) s.*,
-                n.revision IS NULL OR n.after IS NOT DISTINCT FROM s.after AS stands,
+                n.revision IS NULL OR n.after IS NOT DISTINCT FROM s.after
+                    AND NOT bool_or(n.says) OVER (PARTITION BY s.run, s.record_id, s.field, s.key)
+                    AS stands,
                 CASE WHEN n.revision IS NULL THEN s.after ELSE n.after END AS now
             FROM said s LEFT JOIN newer n ON n.record_id = s.record_id AND n.field = s.field
                 AND n.key = s.key AND n.revision > s.revision
@@ -599,15 +617,22 @@ RETURNS TABLE (run uuid, kind text, record_id uuid, what text, field text, parts
                 min(c.came) AS came, max(c.at) AS at, bool_or(c.stands) AS stands,
                 bool_and(c.after IS NULL) AS emptied
             FROM compared c WHERE c.now IS DISTINCT FROM c.before
+                AND c.after IS DISTINCT FROM c.before
+                AND NOT EXISTS (SELECT FROM went w WHERE w.record_id = c.record_id
+                    AND w.what = 'deleted' AND NOT EXISTS (SELECT FROM touched t
+                        WHERE t.run = c.run AND t.record_id = c.record_id AND t.revision = w.revision))
             GROUP BY c.run, c.kind, c.record_id, c.field)
     SELECT f.run, f.kind, f.record_id, 'edited', f.field, f.parts, f.came, f.at, f.stands,
         EXISTS (SELECT FROM rule r JOIN fields o ON o.run = f.run AND o.record_id = f.record_id
             AND o.field = r.beside
             WHERE r.kind = f.kind AND r.field = f.field AND (r.always OR f.emptied))
     FROM fields f
-    UNION ALL SELECT m.run, m.kind, m.record_id, m.what, NULL, NULL, ARRAY[m.revision, m.place, 0], m.at, true, false
-    FROM moved m WHERE NOT EXISTS (SELECT FROM later l WHERE l.record_id = m.record_id
-        AND l.revision > m.revision AND l.what <> 'edited')
+    UNION ALL SELECT m.run, m.kind, m.record_id, m.what, NULL, NULL, m.came, m.at, true, false
+    -- An undo that was undone leaves it where the run put it.
+    FROM moved m WHERE NOT EXISTS (SELECT FROM went w WHERE w.record_id = m.record_id
+            AND w.revision > m.revision AND (w.what = 'deleted') <> (m.what = 'deleted'))
+        AND NOT EXISTS (SELECT FROM later l WHERE l.record_id = m.record_id
+            AND l.revision > m.revision AND l.what <> 'edited' AND l.says)
 $$;
 
 -- For how many milliseconds an agent did nothing. Two servers can have different clocks.

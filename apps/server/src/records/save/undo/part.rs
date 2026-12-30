@@ -6,7 +6,7 @@ use sqlx::types::Json;
 use uuid::Uuid;
 
 use super::stayed::{answer, keep};
-use super::{Back, Undone};
+use super::{Back, Undone, spare};
 use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest};
 use crate::records::answer::Reading;
 use crate::records::kind::{Kinds, find};
@@ -16,7 +16,7 @@ use crate::records::save::enter::By;
 use crate::records::save::read::read;
 use crate::records::save::request::{EditField, Replaced};
 use crate::records::save::store::store;
-use crate::records::save::{Actor, Beside, Done, Found, Undoes, Yields, options, record};
+use crate::records::save::{Actor, Beside, Done, Found, Move, Undoes, Yields, options, record};
 use crate::records::shape::Shape;
 
 /// Which part of which run.
@@ -78,7 +78,8 @@ async fn try_part(
     }
 }
 
-/// What puts back the values that still say what the run made of them, and its changes there.
+/// What puts back the values that still say what the run made of them, and where the record was, with
+/// its changes there.
 async fn part(
     write: &mut Write,
     kinds: Kinds,
@@ -109,9 +110,8 @@ async fn part(
         return Err(Failure::ChangeUnknown);
     }
     let rows = sqlx::query!(
-        r#"SELECT v.kind AS "kind!", v.field AS "field!", v.parts AS "parts!: Json<Vec<Replaced>>"
-        FROM run_values($1, ARRAY[$2::uuid], ARRAY[$3::uuid], 0, $4) v
-        WHERE v.what = 'edited' AND v.stands"#,
+        r#"SELECT v.kind AS "kind!", v.what AS "what!", v.field, v.parts AS "parts: Json<Vec<Replaced>>"
+        FROM run_values($1, ARRAY[$2::uuid], ARRAY[$3::uuid], 0, $4) v WHERE v.stands"#,
         actor.workspace,
         run,
         about,
@@ -119,24 +119,36 @@ async fn part(
     )
     .fetch_all(write.db())
     .await?;
-    let mut back: Option<Back> = None;
+    let (mut back, mut is_new) = (None::<Back>, false);
     for row in rows {
         let kind = find(kinds, &row.kind).ok_or(Failure::Unavailable)?;
-        if field.is_some_and(|field| !goes_back_with(kind, &row.field, field)) {
+        let is_asked = |own: &str| field.is_none_or(|field| goes_back_with(kind, own, field));
+        if !row.field.as_deref().map_or(field.is_none(), is_asked) {
             continue;
         }
-        let edits = row.parts.0.into_iter().map(|one| EditField {
-            field: one.field,
-            saw: one.after,
-            want: one.before,
-        });
         let back = back.get_or_insert_with(|| Back {
             kind,
             id: about,
             edits: Vec::new(),
             moves: None,
         });
-        back.edits.extend(edits);
+        match &*row.what {
+            "added" => is_new = true,
+            "edited" => {
+                let parts = row.parts.map_or_else(Vec::new, |parts| parts.0);
+                back.edits.extend(parts.into_iter().map(|one| EditField {
+                    field: one.field,
+                    saw: one.after,
+                    want: one.before,
+                }));
+            }
+            _ => {}
+        }
+        back.moves = back.moves.or_else(|| Move::back(&row.what));
+    }
+    // One that the run added goes to the trash as it is, so whoever brings it back finds all of it.
+    if let Some(back) = back.as_mut().filter(|_| is_new) {
+        back.edits.clear();
     }
     Ok((back, revisions))
 }
@@ -176,6 +188,16 @@ async fn take_back(
     if now.is_none_or(|now| wants(&now) < wants(&back)) {
         return Ok(false);
     }
+    let since = revisions.first().copied().unwrap_or(*last);
+    spare(
+        &mut write,
+        kinds,
+        actor,
+        (since, &revisions),
+        &found,
+        &mut read,
+    )
+    .await?;
     let done = fit(&mut read, &found, actor, Vec::new()).map_err(|_| Failure::Unavailable)?;
     for (one, done) in read.iter_mut().zip(&done) {
         one.told(&done.record.fields);

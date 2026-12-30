@@ -101,6 +101,17 @@ pub(super) struct Back {
     pub(super) moves: Option<Move>,
 }
 
+impl Move {
+    /// What takes this back.
+    fn back(what: &str) -> Option<Self> {
+        match what {
+            "added" | "restored" => Some(Self::ToTrash),
+            "deleted" => Some(Self::Back),
+            _ => None,
+        }
+    }
+}
+
 impl Back {
     pub(super) fn asked(&self, at: usize, yields: Yields, replaces: bool) -> Asked<'_> {
         Asked {
@@ -361,7 +372,15 @@ async fn try_back(
             one.kept.clear();
         }
     }
-    spare(&mut write, kinds, &actor, undoes, &found, &mut read).await?;
+    spare(
+        &mut write,
+        kinds,
+        &actor,
+        (undoes.revision, &[]),
+        &found,
+        &mut read,
+    )
+    .await?;
     still_so(&mut write, kinds, &actor, undoes, &mut read).await?;
     let done = fit(&mut read, &found, &actor, Vec::new()).map_err(|_| Failure::Unavailable)?;
     for (one, done) in read.iter_mut().zip(&done) {
@@ -500,23 +519,19 @@ fn replaced_by(kinds: Kinds, said: &[SaidOf]) -> Result<Vec<Back>, Failure> {
             kind,
             id: row.record_id,
             edits: edits.collect(),
-            moves: match &*row.what {
-                "added" | "restored" => Some(Move::ToTrash),
-                "deleted" => Some(Move::Back),
-                _ => None,
-            },
+            moves: Move::back(&row.what),
         });
     }
     Ok(all)
 }
 
 /// What came into being goes to the trash, but not what somebody has touched since, and not what
-/// others were linked to since.
+/// others were linked to since. What else the same undo takes back, `own`, does not count.
 async fn spare(
     write: &mut Write,
     kinds: Kinds,
     actor: &Actor,
-    undoes: &Undoes,
+    (since, own): (i64, &[i64]),
     found: &Found,
     read: &mut [Read<'_>],
 ) -> Result<(), Failure> {
@@ -535,10 +550,12 @@ async fn spare(
         "SELECT DISTINCT r.record_id FROM changed_records r
         JOIN record_changes c ON c.workspace_id = $1 AND c.revision = r.revision
         WHERE r.workspace_id = $1 AND r.record_id = ANY($2) AND r.revision > $3
-            AND c.undoes IS NULL AND in_force($1, r.revision)",
+            AND r.revision <> ALL($4) AND c.undoes IS NULL AND c.part_of IS NULL
+            AND in_force($1, r.revision)",
         actor.workspace,
         &going,
-        undoes.revision,
+        since,
+        own,
     )
     .fetch_all(write.db())
     .await?;
@@ -576,7 +593,7 @@ async fn spare(
         actor.workspace,
         &from,
         &to,
-        undoes.revision,
+        since,
     )
     .fetch_all(write.db())
     .await?;

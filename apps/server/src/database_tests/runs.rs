@@ -1,5 +1,8 @@
 //! The lines about what an agent changed: over the pages of its person and on each record. Each
 //! reason for which one goes has a test, seen by the person of the agent and by somebody else.
+mod left;
+mod parts;
+
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use tokio::time::{Duration, Instant, sleep};

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT v.kind AS \"kind!\", v.field AS \"field!\", v.parts AS \"parts!: Json<Vec<Replaced>>\"\n        FROM run_values($1, ARRAY[$2::uuid], ARRAY[$3::uuid], 0, $4) v\n        WHERE v.what = 'edited' AND v.stands",
+  "query": "SELECT v.kind AS \"kind!\", v.what AS \"what!\", v.field, v.parts AS \"parts: Json<Vec<Replaced>>\"\n        FROM run_values($1, ARRAY[$2::uuid], ARRAY[$3::uuid], 0, $4) v WHERE v.stands",
   "describe": {
     "columns": [
       {
@@ -11,13 +11,19 @@
       },
       {
         "ordinal": 1,
-        "name": "field!",
+        "name": "what!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
         "ordinal": 2,
-        "name": "parts!: Json<Vec<Replaced>>",
+        "name": "field",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "parts: Json<Vec<Replaced>>",
         "type_info": "Jsonb",
         "origin": "Expression"
       }
@@ -33,8 +39,9 @@
     "nullable": [
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "a4fb7f2ab8793e4204e3838b0c6de60fdb81481b14f666bfb814190f1eed323c"
+  "hash": "e886f067d98f912c9a922202b88551d52373f822e17e9e76b3de61d47c14cd6f"
 }

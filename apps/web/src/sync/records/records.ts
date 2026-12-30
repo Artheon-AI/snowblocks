@@ -343,9 +343,14 @@ export function createRecords(
     similar: requests.similar,
     /**
      * Add new records, of which the last one is what somebody is after. Whoever got no answer asks
-     * again with the same operation. `isSeen` finds out whether they see it by itself.
+     * again with the same operation. `isSeen` finds out whether they see it by itself, and `says`
+     * is what the page tells them, if that is more than that it is added.
      */
-    async add(operation: string, records: Adding[], isSeen?: () => Promise<boolean>) {
+    async add(
+      operation: string,
+      records: Adding[],
+      { isSeen, says }: { isSeen?: () => Promise<boolean>; says?: string | undefined } = {},
+    ) {
       const began = store.history();
       const answer = await requests.add(operation, records);
       // It was added before the database went back to a copy, and may not be in that.
@@ -354,9 +359,10 @@ export function createRecords(
         store.rely(answer);
         const { kind, id } = records.at(-1)!;
         const others = [...records.slice(0, -1), ...answer.also].filter((one) => one.id !== id);
-        acts.added({ kind, id }, answer, { brought: others[0], isSeen });
+        acts.added({ kind, id }, answer, { brought: others[0], isSeen, says });
         const ids = [id, ...others.map((one) => one.id)];
         lists.forEach((list) => list.admit(ids));
+        boards.forEach((board) => board.refresh());
         // The lists learn of it by the news.
         wake();
       }

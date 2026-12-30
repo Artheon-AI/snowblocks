@@ -441,12 +441,17 @@ export function createActs({
       {
         brought,
         isSeen,
-      }: { brought?: Named | undefined; isSeen?: (() => Promise<boolean>) | undefined } = {},
+        says,
+      }: {
+        says?: string | undefined;
+        brought?: Named | undefined;
+        isSeen?: (() => Promise<boolean>) | undefined;
+      } = {},
     ) {
       const what: Did = { did: "added", ...record };
       done = steps.add(done, { id: mark, change: mark, what });
       const act: Act = { id: mark, does: "add", what, state: "done", change: mark };
-      const say = () => void begin({ ...act, ...(brought && { brought }) });
+      const say = () => void begin({ ...act, ...(says ? { says } : brought && { brought }) });
       if (!isSeen) return say();
       changed();
       // Meanwhile they can have taken it back.

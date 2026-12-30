@@ -476,7 +476,8 @@ export default function Station({
               />
             ) : (
               <SearchWindow
-                {...{ list, switcher, settings, pick, finalFocus }}
+                {...{ list, switcher, settings, pick, hide, finalFocus }}
+                records={list.records}
                 add={rail.add}
                 recent={nav.recent}
                 names={nav.names}

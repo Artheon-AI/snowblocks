@@ -70,13 +70,15 @@ function newOne(kind: string, text: string, there: string[]): Item[] {
 }
 
 /** Everything that this field can say, as far as it is known here. */
-function useOffer(
+export function useOffer(
   is: FieldType,
   text: string,
   taken: string[],
   isOpen: boolean,
   /** What is chosen now, where somebody can also add one. */
   now?: string,
+  /** Also an option that ends a record. */
+  hasEnds = false,
 ): Offer {
   const source = useSource();
   const { records, members, people } = source;
@@ -101,14 +103,16 @@ function useOffer(
     if (is.type === "choice")
       return {
         // Somebody who only asks can name every option.
-        items: (now === undefined ? is.options : offered(is.options, now)).map((option) => ({
-          ...{ value: option.id, label: option.name },
-          mark: isStatus(is) && (
-            <span className="mx-1 flex">
-              <Dot option={option} />
-            </span>
-          ),
-        })),
+        items: (now === undefined ? is.options : offered(is.options, now, hasEnds)).map(
+          (option) => ({
+            ...{ value: option.id, label: option.name },
+            mark: isStatus(is) && (
+              <span className="mx-1 flex">
+                <Dot option={option} />
+              </span>
+            ),
+          }),
+        ),
       };
     if (is.type === "person") {
       if (!members) return { items: [], status: "Loading the members…" };
@@ -138,7 +142,7 @@ function useOffer(
     if (!isLast && now !== undefined && is.type === "link" && is.adds)
       items.push(...newOne(kind!, text, [...found.found.map(({ name }) => name), chosen ?? ""]));
     return { items, status: found.isAll ? undefined : "Type to find another one." };
-  }, [source, is, kind, members, people, answer, taken, text, now]);
+  }, [source, is, kind, members, people, answer, taken, text, now, hasEnds]);
 }
 /** What tells one record from another one with the same name, such as where a contact works. */
 function noteOf(source: Parameters<typeof wordsOf>[0], kind: string, id: string) {
@@ -170,12 +174,18 @@ export function Choice({
   children,
   isLeft,
   isInCell = false,
+  search,
+  hasEnds = false,
   ...trigger
 }: {
   is: FieldType;
   label: string;
   /** What is chosen, or empty. */
   now: string;
+  /** What the field for typing says, if there is more to say than that. */
+  search?: string | undefined;
+  /** Whoever offers this asks as well for what a record says that has ended. */
+  hasEnds?: boolean | undefined;
   /** What choosing nothing is called. Without it something has to be chosen. */
   nothing?: string | undefined;
   /** These are chosen elsewhere already. */
@@ -199,7 +209,7 @@ export function Choice({
   const source = useSource();
   const [text, setText] = useState(typed);
   const [isOpen, setOpen] = useState(startsOpen);
-  const { items, status } = useOffer(is, text, taken, isOpen, now);
+  const { items, status } = useOffer(is, text, taken, isOpen, now, hasEnds);
   const empty: Item[] = nothing && !text ? [{ value: "", label: nothing }] : [];
   const isLink = is.type === "link";
   const isShort = !isLink && !text && !status && items.length <= FEW;
@@ -257,7 +267,7 @@ export function Choice({
         aria-label={label}
         isShort={isShort}
         className={isBare ? "w-60" : "w-(--anchor-width) min-w-56"}
-        search={isLink ? `Find a ${is.kind}` : `Search ${label.toLowerCase()}`}
+        search={search ?? (isLink ? `Find a ${is.kind}` : `Search ${label.toLowerCase()}`)}
         empty={status && !items.length ? "" : undefined}
         status={status}
         finalFocus={() => !isLeft?.()}
@@ -293,6 +303,7 @@ export function PickMany({
   nothing,
   sets = false,
   typed = "",
+  near = none,
   pick,
 }: {
   is: FieldType;
@@ -310,6 +321,8 @@ export function PickMany({
   sets?: boolean;
   /** The first letters of the search. */
   typed?: string;
+  /** These records stand before the others, such as those who work at a company. */
+  near?: string[];
   /** Whether nothing at all is chosen, where that is one of the choices. */
   empty?: boolean | undefined;
   pick: (value: string[], isEmpty: boolean) => void;
@@ -318,7 +331,11 @@ export function PickMany({
   const { records } = source;
   const [text, setText] = useState(typed);
   const isLink = is.type === "link";
-  const { items: offered, status } = useOffer(is, text, none, true, sets ? "" : undefined);
+  const { items: found, status } = useOffer(is, text, none, true, sets ? "" : undefined);
+  const offered = [
+    ...found.filter(({ value }) => near.includes(value)),
+    ...found.filter(({ value }) => !near.includes(value)),
+  ];
   // What is chosen stands first when the list opens, and holds still after that.
   const [first] = useState(value);
   useShownRecords(records, isLink ? first : none);
@@ -342,8 +359,8 @@ export function PickMany({
   const items =
     isLong && !text
       ? [
-          ...[...added, ...first].map(itemOf),
-          ...offered.filter((one) => !first.includes(one.value)),
+          ...[...new Set([...added, ...first, ...near])].map(itemOf),
+          ...offered.filter((one) => ![...first, ...near].includes(one.value)),
         ]
       : offered.filter((one) => isLink || fits(one.label, text));
   const hasEmpty = empty !== undefined && !text;

@@ -1,57 +1,27 @@
+import type { RecordKind } from "@/lib/place";
 import { leadsTo } from "@/sync/records/newcomers";
-import type { Adding, RecordData, SimilarTo } from "@/sync/records/types";
+import type { Adding, RecordData } from "@/sync/records/types";
 import { companies } from "./companies";
 import { contacts } from "./contacts";
-import { readCompany, readContact, type Read } from "./naming";
-import type { AddedKind } from "./kinds";
+import { dealMaking } from "./deals/deal-draft";
+import type { Around, Draft, Known, Making } from "./making";
+import { readCompany, readContact } from "./naming";
 
-/** What somebody said about a new record, of whatever kind. */
-export type Draft = {
-  /** The first line: a name, or the address of a contact or the website of a company. */
-  who: string;
-  email: string;
-  phone: string;
-  /** The ID of the company, or a new one. Undefined until they choose one, and empty for none. */
-  company: string | undefined;
-  title: string;
-  website: string;
-  status: string;
-  /** Undefined is whoever adds it, and empty nobody. */
-  owner: string | undefined;
-  industry: string;
-  location: string;
-  /** What else it starts with, such as what the filters of the table ask for. */
-  also: Record<string, unknown>;
-};
-export const empty: Draft = {
-  ...{ who: "", email: "", phone: "", company: undefined, title: "", website: "" },
-  ...{ status: "", owner: undefined, industry: "", location: "", also: {} },
-};
-/** The company that the server finds for the address, or would add. */
-export type Known = NonNullable<SimilarTo["links_to"]>;
+/** For whoever names no record that is there. */
+const nothing: Around = { called: () => undefined, fields: () => undefined };
 
-/** How a draft becomes a record of a kind. */
-type Making = {
-  /** What it starts with, from the values that the filters of a table name alone. */
-  start: (values: Record<string, string>) => Partial<Draft>;
-  /** What the first line says, or else the field with the address. */
-  read: (draft: Draft) => Read | undefined;
-  /** The fields of the new record beside those that every kind has. */
-  fields: (draft: Draft, read: Read | undefined) => Record<string, unknown>;
-  /** What is saved with it, when that is more than the record itself. */
-  saving?: (draft: Draft, own: Adding, known: Known, id: string) => Adding[] | undefined;
-};
-const filled = (all: Record<string, string | undefined>) =>
+export const filled = (all: Record<string, string | undefined>) =>
   Object.fromEntries(
     Object.entries(all).flatMap(([key, one]) => (one?.trim() ? [[key, one.trim()]] : [])),
   );
 
-const making: Record<AddedKind, Making> = {
+const making: Record<RecordKind, Making> = {
   company: {
     start(values) {
       const { status, industry, location, website, domains: _, ...also } = values;
       return { ...filled({ status, industry, location, website }), also };
     },
+    named: (who) => ({ who }),
     // Some are called like their website, and say it in both.
     read: ({ who, website }) =>
       who.trim() && website.trim() ? { name: who.trim() } : readCompany(who || website),
@@ -68,6 +38,7 @@ const making: Record<AddedKind, Making> = {
       const { companies, emails, phones, status: _, ...also } = values;
       return { ...filled({ company: companies, email: emails, phone: phones }), also };
     },
+    named: (who) => ({ who }),
     read: ({ who, email }) => readContact(who) ?? readContact(email),
     fields(draft, read) {
       const all: Record<string, unknown> = {};
@@ -95,6 +66,7 @@ const making: Record<AddedKind, Making> = {
       return known.id ? [contact] : [company, contact];
     },
   },
+  deal: dealMaking,
 };
 const linkTo = (id: string, { title }: Draft) => ({
   ...leadsTo(id),
@@ -106,30 +78,35 @@ const linkTo = (id: string, { title }: Draft) => ({
  * values that a filter names alone, by their field.
  */
 export function draftFor(
-  kind: AddedKind,
+  kind: RecordKind,
   { owner, ...values }: Record<string, string>,
+  around = nothing,
 ): Partial<Draft> {
-  return { ...(owner !== undefined && { owner }), ...making[kind].start(values) };
+  return { ...(owner !== undefined && { owner }), ...making[kind].start(values, around) };
 }
-/** What the first line says, or else the field with the address. */
-export const readDraft = (kind: AddedKind, draft: Draft) => making[kind].read(draft);
+/** What a new one starts with for whoever typed only this. */
+export const draftNamed = (kind: RecordKind, text: string) => making[kind].named(text);
+/** What it is called, as far as somebody said it. */
+export const readDraft = (kind: RecordKind, draft: Draft, around = nothing) =>
+  making[kind].read(draft, around);
 
 /** The fields of the new record, as far as somebody said them. */
-export function asked(kind: AddedKind, draft: Draft): Record<string, unknown> {
+export function asked(kind: RecordKind, draft: Draft, around = nothing): Record<string, unknown> {
   return {
     ...draft.also,
     ...(draft.owner !== undefined && { owner: draft.owner || null }),
-    ...making[kind].fields(draft, readDraft(kind, draft)),
+    ...making[kind].fields(draft, readDraft(kind, draft, around), around),
   };
 }
 /** What to save, with a company that is not there yet under `companyId`. */
 export function saving(
-  kind: AddedKind,
+  kind: RecordKind,
   draft: Draft,
   known: Known | undefined,
   id: string,
   companyId: string,
+  around = nothing,
 ): Adding[] {
-  const own = { kind, id, add: asked(kind, draft) };
+  const own = { kind, id, add: asked(kind, draft, around) };
   return (known && making[kind].saving?.(draft, own, known, companyId)) ?? [own];
 }

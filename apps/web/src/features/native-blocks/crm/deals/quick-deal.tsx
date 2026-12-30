@@ -317,7 +317,6 @@ function FindWhom({
   const [links] = useState(() => ({ company: unknown("company"), contact: unknown("contact") }));
   const companies = useOffer(company ?? links.company, text, nobody, isAsked, "");
   const contacts = useOffer(contact ?? links.contact, text, nobody, isAsked, "");
-  // A column has no room for where a company is.
   const aCompany = (item: Item) => ({
     item,
     // A column has no room for where a company is.

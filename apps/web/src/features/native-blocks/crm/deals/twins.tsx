@@ -1,5 +1,4 @@
-import { useSource } from "@/features/records/source";
-import { wordsOf } from "@/features/records/source";
+import { useSource, wordsOf } from "@/features/records/source";
 import { NameOf } from "@/features/records/record-link";
 import { readMoney, sayAmount, totalOf } from "@/lib/amounts";
 import { useCell, useColumn } from "@/sync/records/use-records";

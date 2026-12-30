@@ -136,7 +136,7 @@ async function run(seed: number, address: string, owner: Place, contexts: Browse
       const net = await network(page, random(seed * 131 + at), tally, {});
       await page.goto(`${address}?page=crm-deals`);
       await page.locator(`[id="card-${both}"]`).waitFor();
-      const own = ids.slice(at * 4, at * 4 + 4);
+      const own: string[] = ids.slice(at * 4, at * 4 + 4);
       // Whoever took a card out of the stage that goes away can be too late, and is told so.
       const late = new Set<string>();
       const answers: string[] = [];

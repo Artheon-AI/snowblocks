@@ -164,6 +164,10 @@ export type Kind = {
   };
   /** The kinds of records whose changes are in the history of this one too. */
   joins?: string[];
+  /** The column under which a table says what all of them come to together. */
+  sum?: string;
+  /** What the server works out for an answer about the record itself, and leaves out elsewhere. */
+  workedOut?: string[];
   /** The kinds from which something is worked out that this one says, such as a sum. */
   follows?: string[];
   /** By the field. */

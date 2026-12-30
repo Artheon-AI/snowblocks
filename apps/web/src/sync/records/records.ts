@@ -136,6 +136,7 @@ export function createRecords(
       (linksOf.get(record.kind) ?? []).flatMap((field) => {
         return textsOf(record, field);
       }),
+    workedOut: (kind) => kindOf(kind)?.workedOut ?? [],
     first: () => ask(),
     met: () => told.tell("named"),
     changed(id) {
@@ -394,6 +395,8 @@ export function createRecords(
     changedIn: (at: At): At => ({ ...at, column: column(at)!.all ?? at.column }),
     /** How a sentence says what a change did to the fields of a kind, see `Words`. */
     words: (kind: string) => kindOf(kind)?.words ?? noWords,
+    /** The column whose amounts a table of this kind adds up. */
+    sumOf: (kind: string) => kindOf(kind)?.sum,
     /** Whether a cell depends on how its record is. */
     depends: ({ kind, column }: Pick<At, "kind" | "column">) => !!kindOf(kind)?.only?.[column],
     /** The first and the last day that a cell can say, from the day that it is. */

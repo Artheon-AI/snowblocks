@@ -23,6 +23,7 @@ export const retryAfter = (failures: number) => Math.min(10_000, 500 * 2 ** (fai
 export function createStore({
   read,
   links,
+  workedOut,
   first,
   changed,
   met,
@@ -30,6 +31,8 @@ export function createStore({
   read: (ids: string[]) => Promise<Records | undefined>;
   /** The records that this one links to. */
   links: (record: RecordData) => string[];
+  /** The fields that a kind says only in an answer about the record itself. */
+  workedOut: (kind: string) => string[];
   /** The page has its first records, and can hear of changes from now on. */
   first: () => void;
   /** Another record is there now, or none, or it was read again and is the same. */
@@ -107,8 +110,10 @@ export function createStore({
     const own = new Set(records.map(({ id }) => id));
     const found = new Map([...linked, ...records].map((record) => [record.id, record]));
     const erased = new Set<string>();
+    const old: string[] = [];
     for (const id of new Set([...asked, ...found.keys()])) {
-      const [now, before] = [found.get(id), held.get(id)];
+      const before = held.get(id);
+      const now = own.has(id) ? found.get(id) : withKnown(found.get(id), before?.record);
       const isNewer = (now?.version ?? 0) - (before?.record?.version ?? 0);
       const isOlder =
         before && (now && before.record && isNewer ? isNewer < 0 : revision < before.at);
@@ -125,12 +130,32 @@ export function createStore({
         at: Math.max(before?.at ?? 0, revision),
       });
       if (!isSame || !isWorth || asked.includes(id)) changed(id);
+      // Another version can be worth something else, and this answer did not say it.
+      if (now && isNewer && !own.has(id) && workedOut(now.kind).some((key) => key in now))
+        old.push(id);
+    }
+    if (old.length) {
+      old.forEach((id) => again.add(id));
+      load();
     }
     if (!erased.size) return;
     // Whatever led there leads nowhere now, and nobody else says so.
     for (const [id, { record }] of held)
       if (record && links(record).some((to) => erased.has(to))) again.add(id);
     load();
+  }
+
+  /**
+   * A record that another one leads to comes without what is worked out for it. What is known of
+   * that stays, or a table would lose it with the next answer about something else.
+   */
+  function withKnown(now: RecordData | undefined, before: RecordData | undefined) {
+    const known = now && before ? workedOut(now.kind).filter((key) => key in before) : [];
+    if (!known.length) return now;
+    const all: RecordData = { ...before!, ...now! };
+    // In the order of before, so that the same record is seen to be the same.
+    const said = Object.entries(all).filter(([key]) => key in now! || known.includes(key));
+    return Object.fromEntries(said) as RecordData;
   }
 
   /** What somebody looks at, and what those are called that it links to. */

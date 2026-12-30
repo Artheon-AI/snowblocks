@@ -12328,7 +12328,6 @@
         "required": [
           "currency",
           "total",
-          "expected",
           "without_rate"
         ],
         "properties": {
@@ -12336,8 +12335,11 @@
             "type": "string"
           },
           "expected": {
-            "type": "string",
-            "description": "What each is worth times the chance that it comes."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What each is worth times the chance that it comes. Only of records that have a chance."
           },
           "total": {
             "type": "string",

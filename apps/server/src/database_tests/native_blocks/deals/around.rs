@@ -48,6 +48,24 @@ impl Sales {
             says
         );
         assert_eq!(list["depends_on"], json!([kind, "deal"]));
+        // Nobody else has any, so this is what the companies come to together. A deal with several
+        // contacts would count more than once under theirs.
+        let sums = match kind {
+            "company" => json!({
+                "currency": "EUR", "total": says["total"].as_str().unwrap_or("0"), "without_rate": 0
+            }),
+            _ => Value::Null,
+        };
+        assert_eq!(list["sums"], sums);
+        // Its rows do not depend on a deal without that filter, and its sum still does.
+        let asked = json!({ "kind": kind, "worth": true });
+        let all = self.office.ok(owner, "records/list", asked).await;
+        let on = if kind == "company" {
+            json!([kind, "deal"])
+        } else {
+            json!([kind])
+        };
+        assert_eq!((&all["sums"], &all["depends_on"]), (&sums, &on));
         says["total"].clone()
     }
 }

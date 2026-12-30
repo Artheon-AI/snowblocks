@@ -72,7 +72,7 @@ test("what a company says about its deals is read again after one of them change
   const company = { kind: "company", id: "berg", version: 1, name: "Berg", open_deals: "900" };
   const unused = () => Promise.resolve(undefined);
   const records = createRecords(
-    [companies],
+    [companies, contacts],
     {
       ...{
         ids: unused,
@@ -84,8 +84,20 @@ test("what a company says about its deals is read again after one of them change
       },
       ...{ list: unused, fields: unused, similar: unused, add: unused, move: unused, undo: unused },
       ...{ change: unused, erase: unused, put: unused },
-      read: () => {
-        const all = { records: [{ ...company }], linked: [], people: [] };
+      read: ([id]) => {
+        // A record to which another one leads comes without what is worked out for it.
+        const { open_deals: _, ...linked } = company;
+        const ada = {
+          kind: "contact",
+          id: "ada",
+          version: 1,
+          name: "Ada",
+          companies: [{ id: "berg" }],
+        };
+        const all =
+          id === "ada"
+            ? { records: [ada], linked: [linked], people: [] }
+            : { records: [{ ...company }], linked: [], people: [] };
         return Promise.resolve({ revision, mark: "one", ...all });
       },
     },
@@ -100,6 +112,11 @@ test("what a company says about its deals is read again after one of them change
   records.hear(records.point(), { revision, mark: "one", known: true, changed, many: [] });
   await settled();
   expect(records.get("berg")).toMatchObject({ version: 1, open_deals: "2400" });
+  // Somebody looks at a contact of it, whose answer has less of the company.
+  records.show(["ada"]);
+  await settled();
+  expect(records.get("ada")).toBeDefined();
+  expect(records.get("berg")).toMatchObject({ open_deals: "2400" });
 });
 
 /** Runs the list again while its answer is held, and lets a later read overtake it. */

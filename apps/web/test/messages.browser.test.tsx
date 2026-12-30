@@ -65,14 +65,18 @@ const Keys = () => {
 };
 
 /** A page whose server answers each undo with this. */
-async function open(undone: Partial<Undone> = {}, taken: object[] = []) {
+async function open(
+  undone: Partial<Undone> = {},
+  taken: object[] = [],
+  /** How many of a kind there are in every list. */
+  counts?: Record<string, number>,
+) {
   const nothing = () => Promise.resolve(undefined);
   const nobody = { linked: [], people: [] };
   const engine = createRecords(
     kinds,
     {
       ...{
-        list: nothing,
         ids: nothing,
         hits: nothing,
         board: nothing,
@@ -84,8 +88,16 @@ async function open(undone: Partial<Undone> = {}, taken: object[] = []) {
         erase: nothing,
         run: nothing,
         keepRun: nothing,
+        mentions: nothing,
         put: nothing,
       },
+      list: ({ kind }) =>
+        Promise.resolve(
+          counts && {
+            ...{ ...point, ...nobody, records: [], next: null, depends_on: [kind] },
+            count: counts[kind] ?? 0,
+          },
+        ),
       save: () => Promise.resolve({ version: 2, revision: 2, mark: "two" }),
       read: () => Promise.resolve({ ...point, records: [ada, other, berg, ...others], ...nobody }),
       fields: () => Promise.resolve(fields),
@@ -138,6 +150,28 @@ it("says who went to the trash, and Undo brings them back", async () => {
   await says("Ada Holm is in the trash");
   await page.getByRole("button", { name: "Undo" }).click();
   await says("Ada Holm is back");
+});
+
+it("says what stays without a company or a contact", async () => {
+  const records = await open({}, [], { contact: 2, deal: 1 });
+  records.show(["berg"]);
+  await expect.poll(() => records.get("berg")).toBeDefined();
+  records.delete(berg);
+  await says("Berg is in the trash. Its 2 contacts and 1 open deal stay.");
+  records.delete(ada!);
+  await says("Ada Holm is in the trash. Their 1 open deal stays.");
+});
+
+it("does not say that nothing stays while nobody knows", async () => {
+  const records = await open();
+  records.delete(ada!);
+  await says("Ada Holm is in the trash");
+});
+
+it("says how much of a run was erased since", async () => {
+  const records = await open({ changes: 3, erased: 2 });
+  records.undo("run", { did: "run", changes: 5 });
+  await says("Took back 3 changes. What 2 others did was erased since");
 });
 
 it("lets the message about something go once it was taken back, wherever that was", async () => {

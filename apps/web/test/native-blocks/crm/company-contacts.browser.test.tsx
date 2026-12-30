@@ -97,6 +97,7 @@ async function open(
       erase: () => Promise.resolve(undefined),
       run: () => Promise.resolve(undefined),
       keepRun: () => Promise.resolve(undefined),
+      mentions: () => Promise.resolve(undefined),
       put: () => Promise.resolve(undefined),
     },
     { restored: () => {}, unsaved: () => {} },

@@ -3846,7 +3846,7 @@ export interface components {
              * Format: int64
              * @description How many it left alone, because everything that they changed was erased since.
              */
-            erased: number;
+            erased?: number;
             /**
              * Format: int64
              * @description How many changes are left. Repeat the request until there are none.

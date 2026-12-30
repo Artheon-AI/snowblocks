@@ -1,10 +1,11 @@
 //! Somebody who is in deals is erased. The deals stay, and nothing in the database says any more who
 //! that was.
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgConnection;
+use tokio::time::{Duration, sleep};
 use uuid::Uuid;
 
 use super::super::super::accounts::until_waiting;
@@ -378,6 +379,38 @@ async fn whoever_waits_for_the_one_who_erases_brings_no_name_back() {
     }
 }
 
+/// Somebody was faster and changed the text. That one counts, and not the one from before.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_erases_waits_for_a_change_of_a_deal() {
+    let sales = Sales::open().await;
+    let office = &sales.office;
+    let zoe = Zoe::new(office).await;
+    let new = json!({ "name": format!("Pilot for {}", zoe.name), "company": { "new": "Berg" },
+        "contacts": [{ "id": zoe.id }] });
+    let id = add(office, new).await;
+    // Whoever is still in a deal is taken out of it, which also waits.
+    let left = json!([{ "field": "contacts", "saw": { "id": zoe.id } }]);
+    office
+        .save(&office.business.owner, edit("deal", &id, left))
+        .await;
+    trash(office, "contact", &zoe.id, true).await;
+    let mut held = office.db.pool().unwrap().begin().await.unwrap();
+    sqlx::query!(
+        "UPDATE deals SET name = $2 WHERE id = $1",
+        id.parse::<Uuid>().unwrap(),
+        format!("Renewal for {}", zoe.name),
+    )
+    .execute(&mut *held)
+    .await
+    .unwrap();
+    tokio::join!(erase(office, &zoe.id), async {
+        until_waiting(&mut held, 1).await;
+        held.commit().await.unwrap();
+    });
+    assert_eq!(sales.read(&id).await["name"], "Renewal for Removed contact");
+}
+
 /// Two people of one deal go at once, and the names of both go out of it.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs PostgreSQL: just test-database"]
@@ -402,7 +435,9 @@ async fn two_are_erased_from_one_deal_at_once() {
 }
 
 /// How many people are erased while others change their deals.
-const ERASED: usize = 8;
+const ERASED: usize = 6;
+/// So much happens before each of them goes.
+const STEPS: usize = 15;
 
 /// Change this deal in one of many ways, from what it says now. Whoever finds the name there writes
 /// it again.
@@ -470,7 +505,7 @@ async fn nobody_comes_back_while_others_go_on_with_their_deals() {
         trash(office, "contact", &zoe.id, true).await;
         all.push((zoe, deals));
     }
-    let (stop, all) = (AtomicBool::new(false), &all);
+    let (stop, steps, all) = (AtomicBool::new(false), AtomicUsize::new(0), &all);
     let sell = async |seller: usize| {
         let mut did = std::collections::HashMap::new();
         for at in seller.. {
@@ -479,6 +514,7 @@ async fn nobody_comes_back_while_others_go_on_with_their_deals() {
             }
             // Those who go next, so that somebody always changes the deal of whoever is erased.
             let (zoe, deals) = &all[at / 2 % ERASED];
+            steps.fetch_add(1, Relaxed);
             let (what, worked) = sells(&sales, zoe, &deals[at % 2], at + seller).await;
             *did.entry(what).or_insert(0) += usize::from(worked);
         }
@@ -486,7 +522,11 @@ async fn nobody_comes_back_while_others_go_on_with_their_deals() {
     };
     let erases = async {
         for (zoe, _) in all {
-            tokio::time::sleep(tokio::time::Duration::from_millis(250)).await;
+            // Enough of each kind happens in between, however slow the machine is.
+            let until = steps.load(Relaxed) + STEPS;
+            while steps.load(Relaxed) < until {
+                sleep(Duration::from_millis(5)).await;
+            }
             let gone = json!({ "operation_id": Uuid::new_v4(), "ids": [zoe.id] });
             other.ok(owner, "records/erase", gone).await;
         }

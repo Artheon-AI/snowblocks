@@ -128,7 +128,7 @@ struct OfRun {
 }
 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "Serde wants it so")]
-const fn is_none(count: &i64) -> bool {
+pub(super) const fn is_none(count: &i64) -> bool {
     *count == 0
 }
 

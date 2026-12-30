@@ -272,6 +272,7 @@ export function page(count = 3) {
     put: () => Promise.resolve(undefined),
     run: () => answer(undefined),
     keepRun: () => answer(undefined),
+    mentions: () => answer(undefined),
     erase: (_, id) => {
       gone(id);
       return answer({ revision, mark: mark() });

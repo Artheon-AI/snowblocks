@@ -17,7 +17,8 @@ import {
   useSeen,
 } from "@/sync/records/use-records";
 import { counted, nameIn, wholeSum, withoutRate } from "./board/words";
-import { ContactLine, contactsOf } from "./company-contacts";
+import { ContactLine } from "./company-contacts";
+import { contactsOf } from "./what-stays";
 import { ContactOfDeal, useContactsOf } from "./deals/contacts-of-deal";
 import { daysOf, hasEnded, inDays, type Standing } from "./deals/days";
 import { useDealsOf } from "./deals/deals-of";

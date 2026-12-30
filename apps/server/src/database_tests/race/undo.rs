@@ -456,19 +456,19 @@ async fn those_who_erase_one_import_do_not_wait_for_each_other() {
     }
     office.save(owner, all("trash", true.into())).await;
 
-    // A row that is written again stands at the end of its table.
+    // A row that is written again stands at the end of its table. Whichever of the two a plan begins
+    // with, it then comes to the newest change first.
     let (pool, workspace) = (office.db.pool().unwrap(), office.business.workspace);
-    let revisions = "SELECT revision FROM record_changes WHERE workspace_id = $1";
-    let there: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "{revisions} ORDER BY revision DESC"
-    )))
-    .bind(workspace)
-    .fetch_all(pool)
-    .await
-    .unwrap();
+    let all = sqlx::query_scalar!(
+        "SELECT revision FROM record_changes WHERE workspace_id = $1 ORDER BY revision DESC",
+        workspace,
+    );
+    let there = all.fetch_all(pool).await.unwrap();
     for revision in &there {
         sqlx::query!(
-            "UPDATE record_changes SET at = at WHERE workspace_id = $1 AND revision = $2",
+            "WITH records AS (UPDATE changed_records SET what = what
+                WHERE workspace_id = $1 AND revision = $2)
+            UPDATE record_changes SET at = at WHERE workspace_id = $1 AND revision = $2",
             workspace,
             revision,
         )
@@ -476,13 +476,11 @@ async fn those_who_erase_one_import_do_not_wait_for_each_other() {
         .await
         .unwrap();
     }
-    let stand = sqlx::AssertSqlSafe(format!("{revisions} ORDER BY ctid"));
-    let stand: Vec<i64> = sqlx::query_scalar(stand)
-        .bind(workspace)
-        .fetch_all(pool)
-        .await
-        .unwrap();
-    assert_eq!(stand, there);
+    let stand = sqlx::query_scalar!(
+        "SELECT revision FROM record_changes WHERE workspace_id = $1 ORDER BY ctid",
+        workspace,
+    );
+    assert_eq!(stand.fetch_all(pool).await.unwrap(), there);
     reads(
         &office,
         "indexscan indexonlyscan bitmapscan nestloop mergejoin",
@@ -537,9 +535,13 @@ async fn a_change_of_an_erased_record_is_taken_back_once() {
         .fetch_all(&mut *held)
         .await
         .unwrap();
-        let undo = || {
+        let undo = async || {
             let body = json!({ "operation_id": Uuid::new_v4(), "id": change });
-            office.ok(owner, "records/undo", body)
+            let (status, answer) = office.post(owner, "records/undo", body).await;
+            // Whoever comes after all of that finds nothing to take back.
+            let is_late = answer["error"] == "change_unknown";
+            assert!(status == StatusCode::OK || is_late, "{status} {answer}");
+            answer["changes"].as_i64().unwrap_or_default()
         };
         let erase = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
         let (_, both) = tokio::join!(other.ok(owner, "records/erase", erase), async {
@@ -552,7 +554,6 @@ async fn a_change_of_an_erased_record_is_taken_back_once() {
             });
             [one, two]
         });
-        let changes = both.iter().map(|one| one["changes"].as_i64().unwrap());
-        assert_eq!(changes.sum::<i64>(), 1, "{both:?}");
+        assert_eq!(both.iter().sum::<i64>(), 1, "{both:?}");
     }
 }

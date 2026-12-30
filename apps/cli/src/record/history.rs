@@ -49,6 +49,7 @@ pub(super) fn history(answer: &Value, here: &Here) -> Text {
             ", to undo a change"
         };
         let since = match (one["taken_back"] == true, text(&one["stayed"])) {
+            (false, _) if gone(one) => ", erased since",
             (false, _) => "",
             (_, "all") => ", undone since, but all of it stayed",
             (_, "some") => ", undone since, but some of it stayed",
@@ -89,6 +90,17 @@ fn did(what: &str) -> &str {
     }
 }
 
+/// Whether nothing is left of a change, because it was erased. What erased it says so itself.
+fn gone(one: &Value) -> bool {
+    let erasing = match text(&one["entry"]) {
+        "change" => {
+            one["what"] != "edited" || one["fields"].as_array().is_some_and(|all| !all.is_empty())
+        }
+        _ => records(one).iter().any(|one| one["what"] == "erased"),
+    };
+    !erasing && one["count"].as_i64() > Some(0) && one["erased"] == one["count"]
+}
+
 /// How much a run did, if that was more than the one change that stands for it.
 fn in_all(run: &Value) -> Option<Row> {
     let all = run["changes"].as_u64().filter(|all| *all > 1)?;
@@ -96,6 +108,12 @@ fn in_all(run: &Value) -> Option<Row> {
     let undone = all.saturating_sub(run["in_force"].as_u64().unwrap_or(all));
     if undone > 0 {
         let _ = write!(says, ", {undone} undone since");
+    }
+    if let Some(erased) = run["erased"].as_u64() {
+        let _ = write!(says, ", {erased} erased since");
+    }
+    if let Some(partly) = run["partly_erased"].as_u64() {
+        let _ = write!(says, ", a part of {partly} erased since");
     }
     if run["stayed"].as_u64().is_some_and(|stayed| stayed > 0) {
         let _ = write!(says, ", something stayed in {}", run["stayed"]);
@@ -129,6 +147,10 @@ pub(super) fn undone(answer: &Value, here: &Here) -> Text {
         "Took back {}",
         count(&answer["changes"], "change")
     ));
+    if !answer["erased"].is_null() {
+        let what = count(&answer["erased"], "more change");
+        done = done.line(&format!("What {what} did was erased since"));
+    }
     if let did @ 1.. = answer["options"].as_array().map_or(0, Vec::len) {
         let what = if did == 1 { "It" } else { "They" };
         done = done.line(&format!("{what} {}", did_to_options(answer)));
@@ -296,6 +318,45 @@ mod tests {
   Next: snowblocks record history --cursor next
 
 "
+        );
+    }
+
+    #[test]
+    fn a_history_says_what_was_erased_since() {
+        let of = |id: &str, more: Value| {
+            let mut one = json!({ "entry": "save", "id": id, "at": "2030-01-31T09:30:00.000Z",
+                "person": { "username": "nora", "name": "Nora Berg" }, "count": 1, "erased": 1 });
+            let all = more.as_object().cloned().unwrap_or_default();
+            one.as_object_mut().unwrap().extend(all);
+            one
+        };
+        let gone = json!([{ "id": "c1", "name": null, "what": "edited" }]);
+        let erasing = json!([{ "id": "c1", "name": null, "what": "erased" }]);
+        let answer = json!({ "cursor": "next", "entries": [
+            of("m3", json!({ "records": erasing })),
+            of("m2", json!({ "records": gone, "run": "r1", "of_run": { "changes": 5,
+                "in_force": 5, "stayed": 0, "erased": 2, "partly_erased": 1 } })),
+            of("m1", json!({ "entry": "change", "record": { "id": "d1", "name": "Pilot" },
+                "what": "edited", "version": 2, "fields": [] })),
+        ] });
+        let says = rendered(history, &answer);
+        for line in [
+            "Nora Berg (nora) erased c1\n",
+            "Nora Berg (nora) changed c1, erased since\n",
+            "In all  5 changes in this run, 2 erased since, a part of 1 erased since\n",
+            "Nora Berg (nora) changed Pilot, version 2, erased since\n",
+        ] {
+            assert!(says.contains(line), "{line}{says}");
+        }
+    }
+
+    #[test]
+    fn an_undo_says_what_was_erased_since() {
+        let answer = json!({ "changes": 3, "erased": 1, "stayed": [], "undo": "u1" });
+        let says = rendered(undone, &answer);
+        assert!(
+            says.contains("What 1 more change did was erased since"),
+            "{says}"
         );
     }
 

@@ -246,6 +246,13 @@ export function requestsOf(
         return undefined;
       }
     },
+    mentions: (id) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/mentions", {
+          ...options(10_000),
+          body: { workspace, ids: [id] },
+        }),
+      ),
     run: (run, cursor) =>
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/run", {

@@ -280,6 +280,7 @@ test("a company that was erased can be replaced, although its contact is no newe
         erase: nothing,
         run: nothing,
         keepRun: nothing,
+        mentions: nothing,
         put: nothing,
       },
       read(ids) {

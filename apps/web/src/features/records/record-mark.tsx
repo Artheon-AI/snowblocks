@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { createContext, use } from "react";
+import { createContext, use, type ComponentType } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -17,6 +17,10 @@ export type KindLook = {
   isSign?: boolean;
   /** Why a value of one had to stay while something else in the block still depends on it. */
   holds?: string;
+  /** One is somebody, whom the texts of others can name. */
+  isPerson?: boolean;
+  /** Ends the sentence that one is in the trash with what stays without it. */
+  Stays?: ComponentType<{ id: string }>;
 };
 /** By the kind. */
 export const KindLooks = createContext<Record<string, KindLook>>({});

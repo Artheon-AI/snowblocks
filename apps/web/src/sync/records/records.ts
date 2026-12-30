@@ -355,6 +355,7 @@ export function createRecords(
     watchNamed: (changed: () => void) => told.watch("named", changed),
     find,
     similar: requests.similar,
+    mentions: requests.mentions,
     /**
      * Add new records, of which the last one is what somebody is after. Whoever got no answer asks
      * again with the same operation. `isSeen` finds out whether they see it by itself, and `says`

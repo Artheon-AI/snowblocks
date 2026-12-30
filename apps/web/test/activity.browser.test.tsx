@@ -83,6 +83,7 @@ async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }
         erase: nothing,
         run: nothing,
         keepRun: nothing,
+        mentions: nothing,
         put: nothing,
       },
       undo: (_, id) => {

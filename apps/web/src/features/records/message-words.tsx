@@ -3,6 +3,7 @@ import { isThere } from "@/sync/records/acts";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { numbered, small } from "./changes";
 import { NameOf } from "./record-link";
+import { useLook } from "./record-mark";
 import { useSource } from "./source";
 import { howMany, StayedValue } from "./stayed";
 import { KeptWhere, MovedTo, NamesOf, SetTo, whyNoneOf } from "./where";
@@ -10,7 +11,8 @@ import { KeptWhere, MovedTo, NamesOf, SetTo, whyNoneOf } from "./where";
 /** What an act comes down to once it is done. */
 function Outcome({ act }: { act: Act }) {
   const { records, block } = useSource();
-  const { what, does, isAgain, undone } = act;
+  const { what, does, state, isAgain, undone } = act;
+  const { Stays } = useLook("kind" in what ? what.kind : undefined) ?? {};
   const own = block.words?.(act);
   if (own) return own;
   switch (what.did) {
@@ -19,7 +21,13 @@ function Outcome({ act }: { act: Act }) {
     case "restored": {
       const name = <NameOf id={what.id} missing={`An erased ${what.kind}`} />;
       if (does === "add") return act.says ?? <>{name} is added</>;
-      return isThere(act) ? <>{name} is back</> : <>{name} is in the trash</>;
+      if (isThere(act)) return <>{name} is back</>;
+      return (
+        <>
+          {name} is in the trash
+          {Stays && state === "done" && <Stays id={what.id} />}
+        </>
+      );
     }
     case "trashed": {
       const all = `${what.ids.length.toLocaleString("en")} ${what.called}`;
@@ -81,11 +89,13 @@ function Outcome({ act }: { act: Act }) {
       return <>{field ?? name} is back to what it was</>;
     }
     case "run": {
-      if (what.agent && !isAgain && !undone?.stayed_count)
+      if (what.agent && !isAgain && !undone?.stayed_count && !undone?.erased)
         return `Everything ${what.agent} changed is back to what it was`;
       const all = undone?.changes ?? what.changes;
       const count = numbered(all, "change");
-      return isAgain ? `The ${count} count${all === 1 ? "s" : ""} again` : `Took back ${count}`;
+      if (isAgain) return `The ${count} count${all === 1 ? "s" : ""} again`;
+      const erased = undone?.erased ?? 0;
+      return `Took back ${count}${erased ? `. What ${numbered(erased, "other")} did was erased since` : ""}`;
     }
   }
 }
@@ -138,7 +148,8 @@ export function Words({ act }: { act: Act }) {
     if (problem === "not_trashed") return "This is not in the trash any more, so it stays.";
     if (problem === "missing" && act.what.did === "trashed")
       return "Nothing was deleted. One of them is not there any more.";
-    if (problem === "missing" || problem === "change_unknown") return "This is not there any more.";
+    if (problem === "change_unknown") return "Nothing of this is left to take back.";
+    if (problem === "missing") return "This is not there any more.";
     return `This was not accepted. Check your access and try again.${some}`;
   }
   if ((does === "edit" || does === "move") && !act.change) return "They all say that already";
@@ -158,7 +169,9 @@ export function Words({ act }: { act: Act }) {
       </>
     );
   if (undone && !undone.changes)
-    return isAgain ? "This counts again already" : "This was taken back already";
+    return undone.erased
+      ? "Nothing of this is left to take back"
+      : isAgain ? "This counts again already" : "This was taken back already";
   const stayed = undone?.stayed_count ?? 0;
   const [first] = undone?.stayed ?? [];
   if (stayed && first) {

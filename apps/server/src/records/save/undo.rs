@@ -30,6 +30,7 @@ use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest, 
 use crate::records::answer::{Reading, Record, Somebody};
 use crate::records::field::{Description, find as described, id_in};
 use crate::records::gone::gone;
+use crate::records::history::is_none;
 use crate::records::kind::{Kind, Kinds, Undoing, find};
 use crate::records::options::ChangedOption;
 use crate::records::shape::Shape;
@@ -73,6 +74,7 @@ pub(crate) struct Undone {
     /// How many changes are left. Repeat the request until there are none.
     left: i64,
     /// How many it left alone, because everything that they changed was erased since.
+    #[serde(skip_serializing_if = "is_none")]
     erased: i64,
     /// What it did to options of the team.
     #[serde(skip_serializing_if = "Vec::is_empty")]

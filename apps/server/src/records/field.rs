@@ -73,6 +73,9 @@ pub(crate) struct Elsewhere {
     pub(crate) all: Option<All>,
     /// The kind that this reads beside its own.
     pub(crate) reads: Option<&'static str>,
+    /// Its value without the joins, for an answer about a few records, if those would read much more
+    /// than that.
+    pub(crate) of_few: Option<&'static str>,
 }
 
 impl Elsewhere {
@@ -83,6 +86,7 @@ impl Elsewhere {
             order: None,
             all: None,
             reads: None,
+            of_few: None,
         }
     }
 

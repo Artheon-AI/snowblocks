@@ -420,8 +420,8 @@ export async function browserPersonal(database: Postgres, browser: Browser) {
       assert.equal((await coloured).status(), 200);
       await desk.button("Edit").press("Enter");
       await name(desk).fill(desks);
-      await name(desk).press("Enter");
-      await back();
+      // The answer to it makes the desk read the list, which has to wait for the way back.
+      await back(() => name(desk).press("Enter"));
       const place = await (await signIn(running.url, instance_id, username)).enter("North");
       const isSo = async () => (await list(place)).blocks.find((block) => block.personal);
       for (let waited = 0; (await isSo())?.name !== desks; waited += 50) {

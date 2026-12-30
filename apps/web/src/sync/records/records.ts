@@ -23,10 +23,12 @@ import type {
   RecordData,
   Relied,
   Requests,
+  Words,
 } from "./types";
 
 /** So long a list or a timeline stays after the last one who looked at it. */
 const KEPT = 60_000;
+const noWords: Record<string, Words> = {};
 /** The server reads no longer search. */
 const LONGEST = 200;
 
@@ -390,6 +392,8 @@ export function createRecords(
     },
     /** The cell in which somebody changes what this one shows: all values, where they are chosen together. */
     changedIn: (at: At): At => ({ ...at, column: column(at)!.all ?? at.column }),
+    /** How a sentence says what a change did to the fields of a kind, see `Words`. */
+    words: (kind: string) => kindOf(kind)?.words ?? noWords,
     /** Whether a cell depends on how its record is. */
     depends: ({ kind, column }: Pick<At, "kind" | "column">) => !!kindOf(kind)?.only?.[column],
     /** The first and the last day that a cell can say, from the day that it is. */
@@ -486,16 +490,19 @@ export function createRecords(
     /** The server answered this membership, with what changed since `asked` if that was said. */
     hear(asked: Relied | undefined, news: News | undefined) {
       if (asked && news && store.hear(asked, news)) {
-        const kinds = [...news.changed.map((r) => r.kind), ...news.many];
+        const heard = [...news.changed.map((r) => r.kind), ...news.many];
         if (news.known) {
           if (news.arranged) boards.forEach((board) => board.arranged(news.arranged!));
           // A list can be sorted or filtered by an option, and what is expected depends on its chance.
           if (news.options) {
             new Set([...fields.keys(), ...learning.keys()]).forEach(learnAgain);
-            kinds.push(...fields.keys());
+            heard.push(...fields.keys());
           }
+          // What they say is worked out from others, so they have no change of their own.
+          for (const { name, follows = [] } of kinds)
+            if (follows.some((kind) => heard.includes(kind))) store.outdate(name);
           // An undo that put nothing back changed no record, and so no list.
-          if (kinds.length) followed.forEach((all) => all.forEach((one) => one.hear(kinds)));
+          if (heard.length) followed.forEach((all) => all.forEach((one) => one.hear(heard)));
           timelines.forEach((timeline) => timeline.hear(news));
         } else {
           edits.restored();

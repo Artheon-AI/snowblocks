@@ -20,6 +20,7 @@ import type { Place } from "@/lib/place";
 import { createRecords } from "@/sync/records/records";
 import type { Field, Putting, PutProblem, Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
+import { contactFields, role } from "./contact-fields";
 import { InCrm } from "./in-crm";
 
 const about = (field: string, name: string, more: Partial<Field> = {}) => ({
@@ -48,6 +49,7 @@ const fields: Field[] = [
   { ...about("expected_close", "Expected close"), type: "date" },
   { ...about("owner", "Owner"), type: "person" },
   { ...about("company", "Company"), type: "link", kind: "company" },
+  { ...about("contacts", "Contacts"), type: "link", kind: "contact", most: 50, parts: [role] },
   {
     ...{ ...about("type", "Type"), type: "choice", operators: ["is", "is_not"] },
     options: [option("fresh", "New business"), option("again", "Extension", { means: "renewal" })],
@@ -243,7 +245,8 @@ export async function open({
           records: deals.filter((deal) => ids.includes(deal.id)),
         }),
       history: () => Promise.resolve({ entries: [], ...nobody }),
-      fields: () => Promise.resolve(fields),
+      fields: (kind) =>
+        Promise.resolve({ deal: fields, contact: contactFields }[kind as "deal" | "contact"] ?? []),
     },
     { restored: () => {}, unsaved: () => {} },
   );

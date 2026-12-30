@@ -77,7 +77,9 @@ function Head({ id }: { id: string }) {
         id,
         isRun
           ? { did: "run", changes: left }
-          : whatOf(newest, newest.entry === "change" ? records.fields(newest.kind) : undefined),
+          : newest.entry === "change"
+            ? whatOf(newest, records.fields(newest.kind), records.words(newest.kind))
+            : whatOf(newest, undefined),
       );
   };
   const [name, press] = ((): [string, (() => void)?] => {

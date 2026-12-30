@@ -7,7 +7,7 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use super::deals::still_customers;
+use super::deals::{OPEN_OF_COMPANY, still_customers};
 use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
     All, Around, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Loaded, Pending, Row,
@@ -98,6 +98,7 @@ const FIELDS: &[Description] = &[
         .elsewhere(PHONES_IN),
     Description::new("linkedin", "LinkedIn", LINKEDIN),
     SOURCE,
+    OPEN_OF_COMPANY,
     CREATED,
     ADDED_BY,
     ADDED_WITH,
@@ -249,7 +250,9 @@ impl Kind for Companies {
     ) -> Pending<'a, Vec<Uuid>> {
         Box::pin(async move {
             Ok(sqlx::query_scalar!(
-                "SELECT contact_id FROM contact_companies WHERE workspace_id = $1 AND company_id = $2",
+                r#"SELECT contact_id AS "id!" FROM contact_companies
+                    WHERE workspace_id = $1 AND company_id = $2
+                UNION ALL SELECT id FROM deals WHERE workspace_id = $1 AND company = $2"#,
                 workspace,
                 id,
             )

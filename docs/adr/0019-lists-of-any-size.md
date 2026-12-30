@@ -95,6 +95,15 @@ In a browser on the same machine rows show within 300 ms after a click or the la
 
 - Beyond 10,000 a page loads more IDs when somebody scrolls there.
 - A list by a field without an index reads all records of the workspace. With 100,000 that takes about 40 ms, and with a million it would not do.
+- The orders that need more of each record than its name, such as its owner, its status or its open deals, find that in one index for each kind and not in the records. On 30 December 2026 the first rows of 100,000 contacts came over HTTP within this, in three rounds of 35 answers, on a server with 16 processors and none of the load above. The server before and the one after answered by turns:
+
+  | Order | Limit | Before, 19 of 20 | After, 19 of 20 |
+  | --- | --- | --- | --- |
+  | By open deals | 100 ms | 118 to 121 ms | 74 to 84 ms |
+  | By status, which contacts have from their company | 100 ms | 139 to 147 ms | 73 to 86 ms |
+  | By owner | 100 ms | 81 to 92 ms | 59 to 62 ms |
+
+  Nobody has measured them under the load since. `just speed` has the orders by status and by owner, and not yet the one by open deals.
 - With 29 requests a second and an import of 2,500 contacts a second beside them, the slowest one in twenty took 16 ms for the first rows and the count, 47 ms for 10,000 IDs sorted by company, 34 ms for a search and 3 ms for an edit. That is the time in PostgreSQL alone.
 - Over HTTP 19 of 20 answers took less than this on 28 December 2026. The first run was two minutes long, the second one six minutes beside a browser, and the third two minutes again with a new database:
 

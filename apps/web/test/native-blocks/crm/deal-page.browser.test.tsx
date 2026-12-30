@@ -7,6 +7,7 @@ import { RecordPage } from "@/features/native-blocks/crm/record-page";
 import { createRecords } from "@/sync/records/records";
 import type { EditField, Field, News, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
+import { contactFields, role } from "./contact-fields";
 import { InCrm } from "./in-crm";
 
 const about = (field: string, name: string, more: Partial<Field> = {}) => ({
@@ -35,7 +36,7 @@ const fields: Field[] = [
   { ...about("expected_close", "Expected close"), type: "date" },
   { ...about("owner", "Owner"), type: "person" },
   { ...about("company", "Company"), type: "link", kind: "company" },
-  { ...about("contacts", "Contacts"), type: "link", kind: "contact", most: 50 },
+  { ...about("contacts", "Contacts"), type: "link", kind: "contact", most: 50, parts: [role] },
   { ...about("source", "Source"), type: "choice", options: [option("web", "Website")] },
   { ...about("days_in_stage", "Days in stage", made), type: "days" },
   { ...about("paused_until", "Paused until"), type: "date" },
@@ -104,7 +105,8 @@ async function open(
           records: [deal, ...linked].filter(({ id }) => ids.includes(id)),
         }),
       history: () => Promise.resolve({ entries: [], ...nobody }),
-      fields: (kind) => Promise.resolve(kind === "deal" ? now : []),
+      fields: (kind) =>
+        Promise.resolve({ deal: now, contact: contactFields }[kind as "deal" | "contact"] ?? []),
       save(_, __, ___, edit) {
         sent.push(...edit);
         if (isRefused) return Promise.resolve({ problem: "removed" as const });

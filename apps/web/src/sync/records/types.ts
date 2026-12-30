@@ -109,6 +109,22 @@ export type Only = {
   /** What somebody hears who tries it all the same. */
   why: string;
 };
+/**
+ * How a sentence says what a change did to a field, where "set the closed to" would be none. The
+ * sentences of its own have `{it}`, `{from}` and `{to}` in them, and begin with what was done.
+ */
+export type Words = {
+  /** What it is called there, such as "closing day". */
+  what?: string;
+  set?: string;
+  changed?: string;
+  cleared?: string;
+  /**
+   * Fields that only say more of it when they change with it, by what stands before their value.
+   * One with nothing there is not said: it follows from the rest.
+   */
+  along?: Record<string, string>;
+};
 /** What the engine has to know of a kind of record. Each block describes its own. */
 export type Kind = {
   name: string;
@@ -148,6 +164,10 @@ export type Kind = {
   };
   /** The kinds of records whose changes are in the history of this one too. */
   joins?: string[];
+  /** The kinds from which something is worked out that this one says, such as a sum. */
+  follows?: string[];
+  /** By the field. */
+  words?: Record<string, Words>;
 };
 
 /** Why an edit was not saved. The first ones come from the save, see `RecordProblemReason`. */

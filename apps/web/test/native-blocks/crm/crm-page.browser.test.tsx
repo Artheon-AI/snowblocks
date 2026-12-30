@@ -86,10 +86,10 @@ async function open({
         put: nothing,
       },
       ...{ similar: nothing, add: nothing },
-      list: ({ trash, sort }) => {
+      list: ({ kind, trash, sort }) => {
         const all = sort?.[0]?.descending ? people.toReversed() : people;
-        const records = trash ? [] : all;
-        const list = { depends_on: ["contact"], next: null, count: records.length, records };
+        const records = trash || kind !== "contact" ? [] : all;
+        const list = { depends_on: [kind], next: null, count: records.length, records };
         return Promise.resolve({ ...point, ...nobody, ...list });
       },
       read: (ids) =>
@@ -105,7 +105,7 @@ async function open({
       },
       move: nothing,
       history: () => Promise.resolve({ entries: [], ...nobody }),
-      fields: () => Promise.resolve(fields),
+      fields: (kind) => Promise.resolve(kind === "contact" ? fields : []),
     },
     { restored: () => {}, unsaved: () => {} },
   );
@@ -311,6 +311,7 @@ it("shows the same record when the keyboard comes to the table", async () => {
 
 it("saves what somebody typed beside the table before it shows another record", async () => {
   const p = await open({ peek: placeOf(0) });
+  await beside("Ada Holm").getByRole("tab", { name: "Details" }).click();
   await beside("Ada Holm").getByRole("button", { name: "Change location" }).click();
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}Bergen");
   await nameIn("Cy Lind").hover();

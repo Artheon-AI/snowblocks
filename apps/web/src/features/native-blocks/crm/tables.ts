@@ -21,7 +21,12 @@ const widths: Record<RecordKind, Record<string, number>> = {
     runs_until: 112,
   },
 };
-const common: Record<string, number> = { added_by: 140, created_at: 112, source: 112 };
+const common: Record<string, number> = {
+  added_by: 140,
+  created_at: 112,
+  source: 112,
+  open_deals: 116,
+};
 export const widthOf = (kind: RecordKind, name: string) =>
   widths[kind][name] ?? common[name] ?? 160;
 
@@ -30,7 +35,10 @@ const start: Partial<Record<RecordKind, string[]>> = {
     ...["name", title, "main_company", "status", "main_email", "main_phone"],
     ...["owner", "added_by"],
   ],
-  company: ["name", "status", "owner", "website", "location", "added_by", "created_at"],
+  company: [
+    ...["name", "status", "owner", "open_deals", "website", "location", "added_by"],
+    "created_at",
+  ],
 };
 /** What a table that somebody arranged earlier calls a column that has another name now. */
 export const nameNow = (name: string) => (name === "companies#" ? title : name);

@@ -25,8 +25,9 @@ const FEW: i64 = 3;
 pub(crate) struct ReadHistory {
     pub(super) workspace: WorkspaceContext,
     /// Which record, which change or which run. None for everything that happened in this workspace,
-    /// where a run stands once, at its newest change. A change lists each of its records. A company
-    /// has what happened to the contacts that are linked to it now as well.
+    /// where a run stands once, at its newest change. A change lists each of its records. A record
+    /// also has what happened to those that belong to it now: a company to its contacts and deals,
+    /// and a contact to the deals that they are in.
     id: Option<String>,
     /// Only what changed one of these fields of that record itself.
     fields: Option<Vec<String>>,
@@ -47,6 +48,8 @@ pub(crate) struct History {
     people: Vec<Somebody>,
     /// Where to go on. None after the first change.
     next: Option<String>,
+    /// How many entries of a record come after these. None for the history of anything else.
+    older: Option<i64>,
 }
 
 /// One thing that happened. A client leaves out those that it does not know.
@@ -119,7 +122,7 @@ struct OfRun {
 struct Change {
     #[serde(flatten)]
     made: Made,
-    /// Which record it changed. In the timeline of a company it can be a contact.
+    /// Which record it changed. In the timeline of a company it can be a contact or a deal.
     kind: String,
     #[schema(value_type = String)]
     record_id: Uuid,
@@ -411,8 +414,29 @@ async fn timeline(
     )
     .fetch_all(reading.write.db())
     .await?;
+    let older = if i64::try_from(rows.len()).is_ok_and(|read| read <= ENTRIES) {
+        0
+    } else {
+        let all = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "all!" FROM changed_records c
+            WHERE c.workspace_id = $1 AND c.record_id = ANY($2)
+                AND (c.revision < $3 OR c.revision = $3 AND c.place > $4::bigint)
+                AND ($5::text[] IS NULL OR EXISTS (SELECT FROM jsonb_array_elements(c.fields) f
+                    WHERE f->>'field' = ANY($5)))"#,
+            reading.workspace,
+            &records,
+            before,
+            place.unwrap_or(-1),
+            fields as Option<&[String]>,
+        )
+        .fetch_one(reading.write.db())
+        .await?;
+        all - ENTRIES
+    };
     let kind = kind.map(|kind| kind.name().to_owned());
-    one_by_one(reading, kinds, kind, rows).await
+    let mut history = one_by_one(reading, kinds, kind, rows).await?;
+    history.older = Some(older);
+    Ok(history)
 }
 
 /// Every record of one change, in the order of the change.
@@ -562,5 +586,6 @@ async fn answer(
         linked,
         people,
         next: next.as_ref().map(Cursor::text).transpose()?,
+        older: None,
     })
 }

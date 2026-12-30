@@ -11,13 +11,16 @@ import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { useFields, useOf } from "@/sync/records/use-records";
 import { CompanyContacts, ContactCount } from "./company-contacts";
+import { ContactsOfDeal, DealContactCount } from "./deals/contacts-of-deal";
 import { DealHead } from "./deals/deal-head";
+import { DealCount, DealsOfRecord } from "./deals/deals-of-record";
 import { Details } from "./details";
 import { Head } from "./head";
 import { InTheTrash } from "./in-the-trash";
 import { allOf, recordKinds } from "./kinds";
+import { Overview } from "./overview";
 
-/** What the page of a kind has beside the activity. The keys can be for something else. */
+/** What the page of a kind has beside its overview and the activity. The keys can be for something else. */
 const others: Record<RecordKind, (id: string, hasKeys: boolean) => Part[]> = {
   company: (id, hasKeys) => [
     {
@@ -25,10 +28,22 @@ const others: Record<RecordKind, (id: string, hasKeys: boolean) => Part[]> = {
       count: <ContactCount company={id} />,
       shows: <CompanyContacts company={id} hasKeys={hasKeys} />,
     },
+    dealsOf("company", id),
   ],
-  contact: () => [],
-  deal: () => [],
+  contact: (id) => [dealsOf("contact", id)],
+  deal: (id) => [
+    {
+      name: "Contacts",
+      count: <DealContactCount deal={id} />,
+      shows: <ContactsOfDeal deal={id} />,
+    },
+  ],
 };
+const dealsOf = (kind: RecordKind, id: string): Part => ({
+  name: "Deals",
+  count: <DealCount {...{ kind, id }} />,
+  shows: <DealsOfRecord {...{ kind, id }} />,
+});
 /** What stands below the head, for a kind that has more to say there. */
 const below: Partial<Record<RecordKind, FC<{ id: string; isBeside: boolean }>>> = {
   deal: DealHead,
@@ -149,6 +164,10 @@ function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
       );
     const details = <Details {...{ kind, id, fields }} />;
     const parts: Part[] = [
+      {
+        name: "Overview",
+        shows: <Overview {...{ kind, id }} isBeside={!isNarrow} go={setPart} />,
+      },
       ...(isNarrow ? [{ name: "Details", shows: details }] : []),
       { name: "Activity", shows: <Activity about={{ kind, id }} empty="Nothing here yet." /> },
       // The keys are for the page, and not for what is over it or under it.

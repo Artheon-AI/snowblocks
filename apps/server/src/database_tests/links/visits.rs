@@ -55,6 +55,7 @@ const AT: Elsewhere = Elsewhere {
     order: Some("m.name"),
     all: None,
     reads: Some("company"),
+    of_few: None,
 };
 const PURPOSE: &[Part] = &[Part {
     is: Description::new(
@@ -91,6 +92,7 @@ const GUEST: Elsewhere = Elsewhere {
         from: EVERY,
     }),
     reads: Some("contact"),
+    of_few: None,
 };
 const ROLE: &[Part] = &[Part {
     is: Description::new(

@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 pub(super) use self::endings::Kept;
 pub(super) use self::undo::still_customers;
+pub(super) use self::worth::{OPEN_OF_COMPANY, OPEN_OF_CONTACT};
 
 use self::endings::{
     CLOSED_ON, LOST_BECAUSE, LOST_BEFORE, LOST_BEFORE_BECAUSE, LOST_BEFORE_NOTE, LOST_IN_STAGE,

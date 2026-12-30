@@ -18,7 +18,7 @@ check *journeys:
 test-all *names:
     @exec bun run scripts/test-all.ts {{names}}
 
-# Run one journey against an instance of its own. A wrong name gets you the list.
+# Run one journey against an instance of its own. A wrong name gets you the list. Not beside a check of this checkout: it builds the web client anew, and pages that open meanwhile stay empty.
 journey name: build-rust web-build
     node apps/web/test/instance.mts --only={{name}}
 

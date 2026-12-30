@@ -8,10 +8,24 @@ use crate::records::{Description, Elsewhere, Type, Worth};
 /// worth. Each list of rates and the chances of the stages are read once, however many
 /// deals there are.
 macro_rules! one {
-    () => {
-        "round(r.total * CASE
-    WHEN r.rate IS NOT NULL THEN r.rate * ((SELECT all_factors($1))->>r.rate_to)::numeric
-    WHEN r.closed IS NULL THEN ((SELECT all_rates($1))->>r.currency)::numeric END, 2)"
+    ($deal:literal) => {
+        concat!(
+            "round(",
+            $deal,
+            ".total * CASE
+    WHEN ",
+            $deal,
+            ".rate IS NOT NULL THEN ",
+            $deal,
+            ".rate * ((SELECT all_factors($1))->>",
+            $deal,
+            ".rate_to)::numeric
+    WHEN ",
+            $deal,
+            ".closed IS NULL THEN ((SELECT all_rates($1))->>",
+            $deal,
+            ".currency)::numeric END, 2)"
+        )
     };
 }
 macro_rules! chance {
@@ -19,15 +33,20 @@ macro_rules! chance {
         "((SELECT all_chances($1))->>r.stage::text)::numeric"
     };
 }
-const ONE: &str = one!();
+const ONE: &str = one!("r");
 /// Nothing is expected of a deal that is lost, so it says nothing there.
-const LIKELY: &str = concat!("nullif(round(", one!(), " * ", chance!(), " / 100, 2), 0)");
+const LIKELY: &str = concat!(
+    "nullif(round(",
+    one!("r"),
+    " * ",
+    chance!(),
+    " / 100, 2), 0)"
+);
 
 pub(super) const WORTH: Worth = Worth {
     one: ONE,
     chance: chance!(),
     valued: "r.currency IS NOT NULL",
-    expected: &EXPECTED,
 };
 
 /// What a deal is worth times the chance that it comes. An answer works it out, see `Worth`.
@@ -56,3 +75,60 @@ pub(super) const VALUE: Description = Description::new(
     order: Some(ONE),
     ..Elsewhere::value("r.total")
 });
+
+/// What the open deals `d` of somebody are worth together. Each is rounded before it is added, as in
+/// every other sum. One without a rate is left out, and whoever has no open deal says nothing.
+macro_rules! open {
+    () => {
+        concat!("coalesce(sum(", one!("d"), "), 0)")
+    };
+}
+const AMOUNT: Type = Type::Money {
+    currencies: Vec::new(),
+};
+/// The open deals of a company. A list reads all deals once, and an answer about a few companies
+/// only theirs.
+pub(in crate::native_blocks::crm) const OPEN_OF_COMPANY: Description =
+    Description::new("open_deals", "Open deals", AMOUNT)
+        .follows()
+        .elsewhere(Elsewhere {
+            joins: &[concat!(
+                "LEFT JOIN (SELECT d.company AS id, ",
+                open!(),
+                " AS worth FROM deals d WHERE d.workspace_id = $1 AND d.company IS NOT NULL
+                    AND d.closed IS NULL AND d.trashed_at IS NULL
+                GROUP BY d.company) of_open ON of_open.id = r.id"
+            )],
+            of_few: Some(concat!(
+                "(SELECT ",
+                open!(),
+                " FROM deals d WHERE d.workspace_id = $1 AND d.company = r.id
+                    AND d.closed IS NULL AND d.trashed_at IS NULL HAVING count(*) > 0)"
+            )),
+            reads: Some("deal"),
+            ..Elsewhere::value("of_open.worth")
+        });
+/// The same of the deals that a contact is in, and not of all that their company has.
+pub(in crate::native_blocks::crm) const OPEN_OF_CONTACT: Description =
+    Description::new("open_deals", "Open deals", AMOUNT)
+        .follows()
+        .elsewhere(Elsewhere {
+            joins: &[concat!(
+                "LEFT JOIN (SELECT l.contact_id AS id, ",
+                open!(),
+                " AS worth FROM deals d JOIN deal_contacts l
+                    ON l.workspace_id = d.workspace_id AND l.deal_id = d.id
+                WHERE d.workspace_id = $1 AND d.closed IS NULL AND d.trashed_at IS NULL
+                GROUP BY l.contact_id) of_open ON of_open.id = r.id"
+            )],
+            of_few: Some(concat!(
+                "(SELECT ",
+                open!(),
+                " FROM deal_contacts l JOIN deals d
+                    ON d.workspace_id = l.workspace_id AND d.id = l.deal_id
+                WHERE l.workspace_id = $1 AND l.contact_id = r.id
+                    AND d.closed IS NULL AND d.trashed_at IS NULL HAVING count(*) > 0)"
+            )),
+            reads: Some("deal"),
+            ..Elsewhere::value("of_open.worth")
+        });

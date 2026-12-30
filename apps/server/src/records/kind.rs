@@ -554,8 +554,9 @@ pub(crate) trait Kind: Sync {
         Box::pin(async { Ok(()) })
     }
 
-    /// Other records whose entries are in the timeline of this one as well, such as the contacts of
-    /// a company.
+    /// Other records whose entries are in the timeline of this one as well, such as the contacts and
+    /// the deals of a company. It names those that belong to it now, by an index of its own, so the
+    /// timeline reads no record beside them. One that leaves takes its entries along.
     fn joined<'a>(
         &'a self,
         _db: &'a mut PgConnection,

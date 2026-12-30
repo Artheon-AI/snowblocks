@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { companies } from "../../src/features/native-blocks/crm/companies";
 import { contacts } from "../../src/features/native-blocks/crm/contacts";
 import { createRecords } from "../../src/sync/records/records";
 import { page, settled, wait } from "./page";
@@ -64,6 +65,41 @@ test("a company that changes is read again while one of its contacts is in sight
   leave();
   await change("Berg Office");
   expect(asked.length).toBe(2);
+});
+
+test("what a company says about its deals is read again after one of them changed", async () => {
+  let revision = 1;
+  const company = { kind: "company", id: "berg", version: 1, name: "Berg", open_deals: "900" };
+  const unused = () => Promise.resolve(undefined);
+  const records = createRecords(
+    [companies],
+    {
+      ...{
+        ids: unused,
+        hits: unused,
+        board: unused,
+        column: unused,
+        save: unused,
+        history: unused,
+      },
+      ...{ list: unused, fields: unused, similar: unused, add: unused, move: unused, undo: unused },
+      ...{ change: unused, erase: unused, put: unused },
+      read: () => {
+        const all = { records: [{ ...company }], linked: [], people: [] };
+        return Promise.resolve({ revision, mark: "one", ...all });
+      },
+    },
+    { restored: () => {}, unsaved: () => {} },
+  );
+  records.show(["berg"]);
+  await settled();
+  revision++;
+  // The company did not change, so it keeps its version.
+  company.open_deals = "2400";
+  const changed = [{ kind: "deal", id: "pilot" }];
+  records.hear(records.point(), { revision, mark: "one", known: true, changed, many: [] });
+  await settled();
+  expect(records.get("berg")).toMatchObject({ version: 1, open_deals: "2400" });
 });
 
 /** Runs the list again while its answer is held, and lets a later read overtake it. */

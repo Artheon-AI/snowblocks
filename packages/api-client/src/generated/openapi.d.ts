@@ -2930,8 +2930,9 @@ export interface components {
             fields?: string[] | null;
             /**
              * @description Which record, which change or which run. None for everything that happened in this workspace,
-             *     where a run stands once, at its newest change. A change lists each of its records. A company
-             *     has what happened to the contacts that are linked to it now as well.
+             *     where a run stands once, at its newest change. A change lists each of its records. A record
+             *     also has what happened to those that belong to it now: a company to its contacts and deals,
+             *     and a contact to the deals that they are in.
              */
             id?: string | null;
             workspace: components["schemas"]["WorkspaceContext"];
@@ -3030,7 +3031,7 @@ export interface components {
              *     all of them. For one that came back it is what it came back without.
              */
             fields: components["schemas"]["ReplacedField"][];
-            /** @description Which record it changed. In the timeline of a company it can be a contact. */
+            /** @description Which record it changed. In the timeline of a company it can be a contact or a deal. */
             kind: string;
             record_id: string;
             /**
@@ -3050,6 +3051,11 @@ export interface components {
             linked: components["schemas"]["Record"][];
             /** @description Where to go on. None after the first change. */
             next?: string | null;
+            /**
+             * Format: int64
+             * @description How many entries of a record come after these. None for the history of anything else.
+             */
+            older?: number | null;
             /** @description Everybody whom those values name. */
             people: components["schemas"]["RecordPerson"][];
         };

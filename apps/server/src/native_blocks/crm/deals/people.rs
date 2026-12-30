@@ -18,6 +18,7 @@ pub(super) const AT_COMPANY: Elsewhere = Elsewhere {
     order: Some("m.name"),
     all: None,
     reads: Some("company"),
+    of_few: None,
 };
 pub(super) const NAMES_COMPANY: Says = Says {
     joins: &[AT],
@@ -49,6 +50,7 @@ pub(super) const WITH: Elsewhere = Elsewhere {
         from: EVERY,
     }),
     reads: Some("contact"),
+    of_few: None,
 };
 /// Whoever has no name is called by their address.
 pub(super) const NAMES_CONTACT: Says = Says {

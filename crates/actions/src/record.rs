@@ -81,15 +81,15 @@ pub const LIST: Action = Action {
         Argument::text(
             "search",
             "WORDS",
-            "In names, addresses, phones, websites, the company and contacts",
+            "In names, addresses, phones, websites, company and contacts",
         ),
         Argument::new(
             "where",
             "CONDITION",
             Kind::Texts,
-            "All have to fit. FIELD OPERATOR VALUE, such as owner is not nora (also those with \
-             none), status is Customer or Partner, phones is empty, value more than 18k, expected_close \
-             before today, created_at in the last 30 days",
+            "All must fit. FIELD OPERATOR VALUE, such as owner is not nora (or has none), stage is \
+             Won or Lost, phones is empty, value more than 18k, expected_close before today, \
+             created_at in the last 30 days",
         ),
         ANY,
         Argument::text("sort", "FIELD", "Such as status, created_at desc"),
@@ -597,8 +597,8 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
         },
         "money" => {
             "Such as 18k, 600 a month, 1,500 + 600/month for 24 months, or JSON with once, monthly, \
-             months and currency. Without months it is for 12, and without a currency in the one it \
-             had"
+             months and currency. Without months it is for 12, and without a currency in that of the \
+             amount it replaces, or else of the workspace"
         }
         "person" => "A username. {member list} has them",
         "link" => &link,

@@ -102,6 +102,12 @@ export async function browserFind(database: Postgres, browser: Browser) {
     return { ...on(visitor.page), on };
   }
 
+  /** What stands there for a text that nothing here has, once all records were asked. */
+  const unknown = (text: string) => [
+    `Search contacts for “${text}”\nCommand`,
+    ...["company", "contact", "deal"].map((kind) => `New ${kind} “${text}”\nCommand`),
+  ];
+
   type Cases = Record<string, () => Promise<Visitor>>;
   /** These leave the blocks and each other's access alone. */
   const reading: Cases = {
@@ -271,15 +277,15 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await inTheMiddle(alex.page);
       const many = await alex.options.count();
       const place = await alex.window.boundingBox();
-      for (const [text, only] of [
-        ["wik", "Wiki"],
-        ["nothing like this", "Search contacts for"],
+      for (const [text, first, count] of [
+        ["wik", "Wiki", 1],
+        ["nothing like this", "Search contacts for", 4],
       ] as const) {
         await alex.input.fill(text);
-        await alex.page.waitForFunction((name) => {
-          const [first, ...others] = document.querySelectorAll('[role="option"]');
-          return !others.length && first?.textContent.includes(name);
-        }, only);
+        await alex.selected.filter({ hasText: first }).waitFor();
+        // The last of them comes with the answer about the records.
+        await alex.options.nth(count - 1).waitFor();
+        assert.equal(await alex.options.count(), count);
         assert(many > 1);
         assert.deepEqual(await alex.window.boundingBox(), place, "The search window moved");
       }
@@ -293,11 +299,17 @@ export async function browserFind(database: Postgres, browser: Browser) {
       for (const text of ["orchard", "south-sales", southSales.block_id]) {
         await alex.searchFor(text);
         await alex.says("No matches");
-        assert.deepEqual(await alex.options.allInnerTexts(), [
-          `Search contacts for “${text}”\nCommand`,
-        ]);
+        await alex.option(`New deal “${text}”`).waitFor();
+        assert.deepEqual(await alex.options.allInnerTexts(), unknown(text));
         await alex.input.press("Escape");
       }
+      // A name that nobody has begins a new one, and the keyboard goes along into its window.
+      await alex.searchFor("Fjellpost");
+      await alex.option("New contact “Fjellpost”").click();
+      const name = alex.page.getByRole("dialog", { name: "New contact" }).locator("[name=who]");
+      await alex.focused(name);
+      assert.equal(await name.inputValue(), "Fjellpost");
+      await alex.page.keyboard.press("Escape");
       await alex.searchFor("sales");
       assert.equal(await alex.options.count(), 1);
       await alex.preview.getByText(blocks.Sales!.destination, { exact: true }).waitFor();

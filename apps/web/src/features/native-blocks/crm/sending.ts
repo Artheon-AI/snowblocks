@@ -26,7 +26,10 @@ export function useSending() {
       const { operation, all, says } = sent.current!;
       setState("saving");
       const result = await records.add(operation, all, { says });
-      if (!result) return void setState("unknown");
+      if (!result) {
+        setState("unknown");
+        return undefined;
+      }
       sent.current = undefined;
       // The window that closes now stays as it is, or a second press would add another one.
       if ("also" in result) return { id: all.at(-1)!.id };

@@ -110,8 +110,8 @@ export const all: Told[] = [
 
 /** Whether a deal fits, by the few ways in which these tests ask. */
 function fits(deal: object, { field, is, value }: NonNullable<Query["where"]>[number]) {
-  const said = (deal as Record<string, { id?: string } | undefined>)[field];
-  const has = String(said?.id ?? said);
+  const said = (deal as Record<string, { id: string } | string | undefined>)[field];
+  const has = typeof said === "object" ? said.id : String(said);
   if (is === "contains") return has.toLowerCase().includes(String(value).toLowerCase());
   return [value].flat().includes(has) === (is === "is");
 }

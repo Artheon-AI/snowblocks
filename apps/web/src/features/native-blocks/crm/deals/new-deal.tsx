@@ -38,7 +38,8 @@ const lineOf: Record<string, keyof Wrong> = { name: "about" };
 export function NewDeal({ known, show, close, finalFocus }: Adds) {
   const { records, me, zone } = useSource();
   const { draft, change, fields, typeOf, called, withContacts } = useDealDraft(known);
-  const { state, send } = useSending();
+  const sending = useSending();
+  const { state } = sending;
   const [wrong, setWrong] = useState<Wrong>({});
   const box = useRef<HTMLFormElement>(null);
   useOpenForm(true);
@@ -62,8 +63,8 @@ export function NewDeal({ known, show, close, finalFocus }: Adds) {
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (state === "saving" || !fields) return;
-    let result: Awaited<ReturnType<typeof send>>;
-    if (state === "unknown") result = await send();
+    let result: Awaited<ReturnType<typeof sending.send>>;
+    if (state === "unknown") result = await sending.send();
     else {
       if (!isWithSomebody(draft)) return refuse("company", "Choose a company or a contact.");
       const bad = box.current?.querySelector<HTMLElement>("fieldset input[aria-invalid=true]");
@@ -71,7 +72,7 @@ export function NewDeal({ known, show, close, finalFocus }: Adds) {
       if (stage?.means === "lost" && !draft.lost_because)
         return refuse("lost_because", "Choose a reason.");
       const all = saving("deal", draft, undefined, crypto.randomUUID(), "", records);
-      result = await send({ all, says: `${called || "Somebody"} has a new deal` });
+      result = await sending.send({ all, says: `${called || "Somebody"} has a new deal` });
     }
     if (!result) return;
     if ("id" in result) return show("deal", result.id);

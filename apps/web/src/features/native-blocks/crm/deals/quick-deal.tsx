@@ -67,7 +67,9 @@ export function QuickDeal({
   const box = useRef<HTMLFormElement>(null);
   useOpenForm(true);
   useTypedForm(!!(text || called || draft.about || value));
-  useEffect(() => void box.current?.scrollIntoView({ block: "nearest", inline: "nearest" }), []);
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, []);
   // Before the next key can be pressed, or that key would be a shortcut of the page.
   const next = useRef<"who" | "about" | "value" | undefined>("who");
   useLayoutEffect(() => {

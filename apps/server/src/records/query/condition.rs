@@ -111,7 +111,8 @@ pub(crate) enum Operator {
     /// Of money it is the whole of it, in the currency of the workspace.
     MoreThan,
     LessThan,
-    /// Days begin in the time zone of the workspace.
+    /// A day, or a period as in `during`: before its first day, or after its last. Days begin in the
+    /// time zone of the workspace.
     Before,
     After,
     /// Today and so many days before.
@@ -181,8 +182,10 @@ pub(super) enum Test {
     IsNot(Vec<Uuid>),
     MoreThan(String),
     LessThan(String),
-    Before(String),
-    After(String),
+    /// The first day that does not fit.
+    Before(Day),
+    /// The first day that fits.
+    After(Day),
     InLast(i32),
     InNext(i32),
     MoreThanAgo(i32),
@@ -204,7 +207,11 @@ impl Test {
             }
             one => one.as_str().and_then(id).map(|id| vec![id]),
         };
-        let day = || value.as_str().filter(|day| is_day(day)).map(str::to_owned);
+        // The first day of what somebody named, and the one after its last.
+        let day = || match value.as_str()? {
+            day if is_day(day) => Some((Day::Given(day.to_owned()), Day::After(day.to_owned()))),
+            period => Period::read(period).map(Period::days),
+        };
         let days = || {
             let days = value.as_u64().filter(|days| (1..=MOST_DAYS).contains(days));
             days.and_then(|days| i32::try_from(days).ok())
@@ -215,8 +222,8 @@ impl Test {
             Operator::IsNot => Self::IsNot(chosen()?),
             Operator::MoreThan => Self::MoreThan(number()?),
             Operator::LessThan => Self::LessThan(number()?),
-            Operator::Before => Self::Before(day()?),
-            Operator::After => Self::After(day()?),
+            Operator::Before => Self::Before(day()?.0),
+            Operator::After => Self::After(day()?.1),
             Operator::InLast => Self::InLast(days()?),
             Operator::InNext => Self::InNext(days()?),
             Operator::MoreThanAgo => Self::MoreThanAgo(days()?),
@@ -371,11 +378,11 @@ impl Fits<'_> {
             }
             Test::Before(day) => {
                 value(all)?;
-                all.sql(" < ").day(has, &Day::Given(day.clone()));
+                all.sql(" < ").day(has, day);
             }
             Test::After(day) => {
                 value(all)?;
-                all.sql(" >= ").day(has, &Day::After(day.clone()));
+                all.sql(" >= ").day(has, day);
             }
             Test::MoreThanAgo(days) => {
                 value(all)?;

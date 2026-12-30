@@ -267,9 +267,10 @@ fn valued(field: &Value, is: &str, value: &str, ahead: bool) -> Result<Value, Pr
             )
         }
         "during" => Ok(value.to_lowercase().into()),
+        "before" | "after" if is_period(value) => Ok(value.to_lowercase().into()),
         "before" | "after" if !is_day(value) => wrong(
             "This is no day.",
-            "Write a day such as 2026-12-27.".to_owned(),
+            "Write a day such as 2026-12-27, or today, or this week.".to_owned(),
         ),
         "contains" if value.chars().count() > LONGEST => wrong(
             "This is too long to look for.",
@@ -477,6 +478,13 @@ mod tests {
                 "before",
                 json!("2028-02-29"),
             ),
+            ("due before Today", "due", "before", json!("today")),
+            (
+                "due is after next month",
+                "due",
+                "after",
+                json!("next month"),
+            ),
             (
                 "created_at in the last 30 days",
                 "created_at",
@@ -644,7 +652,7 @@ mod tests {
         ] {
             assert_eq!(
                 refused(given)["next"],
-                "Write a day such as 2026-12-27.",
+                "Write a day such as 2026-12-27, or today, or this week.",
                 "{given}"
             );
         }

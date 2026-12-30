@@ -206,6 +206,7 @@ impl Has {
     }
 }
 
+#[derive(Clone)]
 pub(super) enum Day {
     Given(String),
     /// The one after it.
@@ -245,7 +246,7 @@ mod tests {
         let bound = all.0.build().take_arguments().unwrap().unwrap();
         // Nothing but the clock and the time zone is another one.
         let sql = all.0.into_string();
-        assert!(sql.contains("statement_timestamp()") && sql.contains(ZONE));
+        assert_eq!(sql.contains("statement_timestamp()"), sql.contains(ZONE));
         let sql = sql.replace("statement_timestamp()", &format!("timestamptz '{now}'"));
         let sql = sql.replace(ZONE, "'Europe/Prague'");
         let mut asked = QueryBuilder::<Postgres>::with_arguments(sql, bound);
@@ -289,6 +290,21 @@ mod tests {
             let days = found(db, now, Operator::During, &json!(period)).await;
             let expected = (first.to_owned(), last.to_owned());
             assert_eq!(days, expected, "{period} at {now}");
+        }
+        let (before, after) = (Operator::Before, Operator::After);
+        for (now, is, period, day) in [
+            (year, before, "today", "2026-12-30"),
+            (new_year, before, "today", "2026-12-31"),
+            (new_year, before, "this week", "2026-12-27"),
+            (new_year, before, "2027-01-01", "2026-12-31"),
+            (year, after, "today", "2027-01-01"),
+            (new_year, after, "tomorrow", "2027-01-03"),
+            (new_year, after, "this month", "2027-02-01"),
+            (new_year, after, "2027-01-01", "2027-01-02"),
+        ] {
+            let (first, last) = found(db, now, is, &json!(period)).await;
+            let found = if is == before { last } else { first };
+            assert_eq!(found, day, "{is:?} {period} at {now}");
         }
         for (now, is, days, first, last) in [
             (year, Operator::InNext, 1, "2026-12-31", "2027-01-01"),

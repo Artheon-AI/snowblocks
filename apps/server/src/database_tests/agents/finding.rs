@@ -223,6 +223,8 @@ async fn a_list_can_be_asked_for_days_that_lie_ahead() {
         ("own.renewal more_than_away 1", &called[3..]),
         ("renewal is tomorrow", &called[2..3]),
         ("renewal in the last 1 day", &called[..2]),
+        ("renewal before today", &called[..1]),
+        ("renewal after Today", &called[2..]),
     ] {
         let typed = asking
             .typed(&["record", "list", "contact", "--where", words])

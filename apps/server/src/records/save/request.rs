@@ -192,6 +192,9 @@ pub(crate) enum Reason {
     Used,
     /// It is in the trash, where nothing changes it.
     Trashed,
+    /// Somebody whom the record was about was erased while this save waited, and this text can name
+    /// them. Whoever sends it again means it.
+    Erased,
     /// It is not in the trash, and only what is there can be erased.
     NotTrashed,
 }

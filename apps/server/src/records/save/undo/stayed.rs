@@ -116,7 +116,7 @@ pub(super) async fn keep(
 pub(super) async fn answer(
     reading: &mut Reading,
     kinds: Kinds,
-    left: usize,
+    (left, gone): (usize, i64),
     run: Uuid,
 ) -> Result<Undone, Failure> {
     let counts = sqlx::query!(
@@ -210,6 +210,7 @@ pub(super) async fn answer(
         change: counts.change,
         records: counts.records,
         left: i64::try_from(left).unwrap_or(i64::MAX),
+        erased: gone,
         people,
         linked,
         stayed_count: counts.stayed,

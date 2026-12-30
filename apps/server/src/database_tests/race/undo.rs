@@ -11,8 +11,11 @@ use std::fmt::Write as _;
 use axum::http::StatusCode;
 use uuid::Uuid;
 
+use super::super::accounts::until_waiting;
 use super::super::records::{Office, saving};
+use super::super::startup::empty;
 use super::*;
+use crate::platform::{MIGRATOR, operator};
 
 const CONTACTS: usize = 4;
 const COMPANIES: usize = 2;
@@ -411,70 +414,145 @@ async fn whatever_is_taken_back_or_erased_the_history_fits() {
     assert!(worked.values().all(|count| *count > WORKED), "{worked:?}");
 }
 
-/// Contacts of one import share its changes. Whoever erases one of them empties these as well.
+/// Let every connection of this server read a table in one way only.
+async fn reads(server: &Office, how: &str) {
+    let pool = server.db.pool().unwrap();
+    let mut all = Vec::new();
+    for _ in 0..pool.options().get_max_connections() {
+        let mut one = pool.acquire().await.unwrap();
+        for off in how.split(' ') {
+            let set = format!("SET enable_{off} = off");
+            sqlx::query(sqlx::AssertSqlSafe(set))
+                .execute(&mut *one)
+                .await
+                .unwrap();
+        }
+        all.push(one);
+    }
+}
+
+/// Contacts of one import share its changes. Whoever erases one of them empties these as well. One of the
+/// two finds them from the first to the last, and the other one from the last to the first.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn those_who_erase_one_import_do_not_wait_for_each_other() {
-    let office = Arc::new(Office::open().await);
+    let (place, _) = empty(&MIGRATOR).await;
+    let office = Office::at(operator(&place).await.unwrap()).await;
+    let other = Office::at(operator(&place).await.unwrap()).await;
     let owner = &office.business.owner;
     let add = json!({ "kind": "contact", "add": { "first_name": "0", "companies": [] } });
-    let saved = office.save(owner, json!(vec![add; 100])).await;
-    let ids = saved["records"].as_array().unwrap().iter();
-    let ids: Vec<_> = ids.map(|one| one["id"].clone()).collect();
-    for step in 0..60 {
+    let saved = office.save(owner, json!([add, add])).await;
+    let ids = [0, 1].map(|at| saved["records"][at]["id"].clone());
+    let all = |what: &str, to: Value| {
+        let all = ids
+            .iter()
+            .map(|id| json!({ "kind": "contact", "id": id, what: to }));
+        all.collect::<Value>()
+    };
+    for step in 0..20 {
         let edit = json!([{ "field": "first_name", "saw": step.to_string(),
             "want": (step + 1).to_string() }]);
-        let all = ids.iter();
-        let all = all.map(|id| json!({ "kind": "contact", "id": id, "edit": edit }));
-        office.save(owner, all.collect()).await;
+        office.save(owner, all("edit", edit)).await;
     }
-    let all = ids.iter();
-    let all = all.map(|id| json!({ "kind": "contact", "id": id, "trash": true }));
-    office.save(owner, all.collect()).await;
+    office.save(owner, all("trash", true.into())).await;
 
-    // Few enough that nobody stands in line for as long as a write may, also on a busy machine.
-    let mut erased = JoinSet::new();
-    for ids in ids.chunks(10).map(<[_]>::to_vec) {
-        let office = Arc::clone(&office);
-        erased.spawn(async move {
-            for id in ids {
-                let body = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
-                let owner = &office.business.owner;
-                office.ok(owner, "records/erase", body).await;
-            }
-        });
+    // A row that is written again stands at the end of its table.
+    let (pool, workspace) = (office.db.pool().unwrap(), office.business.workspace);
+    let revisions = "SELECT revision FROM record_changes WHERE workspace_id = $1";
+    let there: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "{revisions} ORDER BY revision DESC"
+    )))
+    .bind(workspace)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    for revision in &there {
+        sqlx::query!(
+            "UPDATE record_changes SET at = at WHERE workspace_id = $1 AND revision = $2",
+            workspace,
+            revision,
+        )
+        .execute(pool)
+        .await
+        .unwrap();
     }
-    assert_eq!(erased.join_all().await.len(), 10);
+    let stand = sqlx::AssertSqlSafe(format!("{revisions} ORDER BY ctid"));
+    let stand: Vec<i64> = sqlx::query_scalar(stand)
+        .bind(workspace)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    assert_eq!(stand, there);
+    reads(
+        &office,
+        "indexscan indexonlyscan bitmapscan nestloop mergejoin",
+    )
+    .await;
+    reads(&other, "seqscan hashagg hashjoin").await;
+
+    // Both have some of them by the time that they come to the one in the middle.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT revision FROM record_changes WHERE workspace_id = $1 AND revision = $2 FOR UPDATE",
+        workspace,
+        there[there.len() / 2],
+    )
+    .fetch_one(&mut *held)
+    .await
+    .unwrap();
+    let erase = |server, id| {
+        let server: &Office = server;
+        let body = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
+        server.ok(owner, "records/erase", body)
+    };
+    tokio::join!(erase(&office, &ids[0]), erase(&other, &ids[1]), async {
+        until_waiting(&mut held, 2).await;
+        held.commit().await.unwrap();
+    });
 }
 
-/// Nothing of the record is left where they could wait for each other.
+/// It goes while two take the same change back, and nothing of the record is left where they could wait
+/// for each other.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn a_change_of_an_erased_record_is_taken_back_once() {
-    let office = Office::open().await;
+    // Of one workspace only two write at once on a server.
+    let (office, other) = tokio::join!(Office::open(), Office::open());
     let owner = &office.business.owner;
-    let add = json!({ "kind": "contact", "add": { "first_name": "0", "companies": [] } });
-    let saved = office.save(owner, json!([add])).await;
-    let id = &saved["records"][0]["id"];
-    let mut changes = Vec::new();
-    for step in 0..30 {
-        let edit = json!([{ "field": "first_name", "saw": step.to_string(),
-            "want": (step + 1).to_string() }]);
-        let edit = json!([{ "kind": "contact", "id": id, "edit": edit }]);
-        changes.push(office.save(owner, edit).await["mark"].clone());
-    }
-    let gone = json!([{ "kind": "contact", "id": id, "trash": true }]);
-    office.save(owner, gone).await;
-    let body = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
-    office.ok(owner, "records/erase", body).await;
+    for _ in 0..10 {
+        let id = &office
+            .add(owner, json!({ "first_name": "0", "companies": [] }))
+            .await;
+        let of = |what: &str, to: Value| json!([{ "kind": "contact", "id": id, what: to }]);
+        let edit = json!([{ "field": "first_name", "saw": "0", "want": "1" }]);
+        let change = &office.save(owner, of("edit", edit)).await["mark"];
+        office.save(owner, of("trash", true.into())).await;
 
-    for change in changes {
+        let mut held = office.db.pool().unwrap().begin().await.unwrap();
+        sqlx::query!(
+            "SELECT revision FROM record_changes WHERE (workspace_id, revision) IN (SELECT
+                workspace_id, revision FROM changed_records WHERE record_id = $1) FOR UPDATE",
+            id.parse::<Uuid>().unwrap(),
+        )
+        .fetch_all(&mut *held)
+        .await
+        .unwrap();
         let undo = || {
             let body = json!({ "operation_id": Uuid::new_v4(), "id": change });
             office.ok(owner, "records/undo", body)
         };
-        let (one, other) = tokio::join!(undo(), undo());
-        let both = [&one, &other].map(|one| one["changes"].as_i64().unwrap());
-        assert_eq!(both.iter().sum::<i64>(), 1, "{one} {other}");
+        let erase = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
+        let (_, both) = tokio::join!(other.ok(owner, "records/erase", erase), async {
+            until_waiting(&mut held, 1).await;
+            let (one, two, ()) = tokio::join!(undo(), undo(), async {
+                until_waiting(&mut held, 2).await;
+                // The other one waits for the first, which nobody sees from here.
+                sleep(Duration::from_millis(50)).await;
+                held.commit().await.unwrap();
+            });
+            [one, two]
+        });
+        let changes = both.iter().map(|one| one["changes"].as_i64().unwrap());
+        assert_eq!(changes.sum::<i64>(), 1, "{both:?}");
     }
 }

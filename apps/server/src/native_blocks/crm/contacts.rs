@@ -9,7 +9,7 @@ use super::deals::OPEN_OF_CONTACT;
 use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
     All, Around, Beside, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Link, Loaded,
-    Part, Pending, Row, Says, Table, Type, named, said,
+    Part, Pending, Person, Row, Says, Table, Type, named, said,
 };
 
 const FIRST_NAME: Field = Field::once("first_name");
@@ -223,6 +223,14 @@ impl Kind for Contacts {
     fn title(&self, fields: &Fields) -> String {
         let names = [said(fields, &FIRST_NAME), said(fields, &LAST_NAME)];
         names.join(" ").trim().to_owned()
+    }
+
+    fn person(&self) -> Option<Person> {
+        Some(Person {
+            first: FIRST_NAME,
+            last: LAST_NAME,
+            instead: "Removed contact",
+        })
     }
 
     /// An address is who they are, and of a name the first word is the first name.

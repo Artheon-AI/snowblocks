@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::answer::{Reading, Record, Somebody};
 use super::cursor::Cursor;
+use super::gone::{Gone, gone};
 use super::kind::{Kinds, find};
 use super::options::ChangedOption;
 use super::save::Replaced;
@@ -90,6 +91,9 @@ struct Made {
     undoes: Option<Uuid>,
     /// How many records it changed. None for an undo that put nothing back.
     count: i64,
+    /// How many of those an undo cannot take back any more, because they were erased since.
+    #[serde(skip_serializing_if = "is_none")]
+    erased: i64,
     /// The options of the team that it changed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     options: Vec<ChangedOption>,
@@ -115,6 +119,17 @@ struct OfRun {
     in_force: i64,
     /// Those that were taken back, and of which something stayed as it was.
     stayed: i64,
+    /// Those that still count, and of which nothing is left to take back, because it was erased.
+    #[serde(skip_serializing_if = "is_none")]
+    erased: i64,
+    /// Those of which only a part is left.
+    #[serde(skip_serializing_if = "is_none")]
+    partly_erased: i64,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "Serde wants it so")]
+const fn is_none(count: &i64) -> bool {
+    *count == 0
 }
 
 #[derive(Serialize, ToSchema)]
@@ -286,6 +301,7 @@ async fn made(reading: &mut Reading, revisions: &[i64]) -> Result<Vec<Made>, Fai
     runs.sort_unstable();
     runs.dedup();
     let runs = of_runs(reading, &runs).await?;
+    let all_gone = gone(reading.write.db(), reading.workspace, revisions).await?;
     let mut all = Vec::new();
     for row in rows {
         let stayed = row
@@ -305,6 +321,7 @@ async fn made(reading: &mut Reading, revisions: &[i64]) -> Result<Vec<Made>, Fai
             in_force: row.in_force,
             undoes: row.undoes,
             count: row.count,
+            erased: all_gone.get(&row.revision).map_or(0, |gone| gone.records),
             options: row.options.map_or_default(|Json(all)| all),
             stayed: stayed.transpose().map_err(|_| Failure::Unavailable)?,
             of_run: row.run.and_then(|run| runs.get(&run).copied()),
@@ -318,7 +335,8 @@ async fn of_runs(reading: &mut Reading, runs: &[Uuid]) -> Result<HashMap<Uuid, O
     // Only what was taken back is looked at one by one.
     let rows = sqlx::query!(
         r#"SELECT c.run AS "run!", count(*) AS "changes!",
-            count(*) FILTER (WHERE u.undoes IS NULL OR in_force($1, c.revision)) AS "in_force!",
+            coalesce(array_agg(c.revision)
+                FILTER (WHERE u.undoes IS NULL OR in_force($1, c.revision)), '{}') AS "in_force!",
             count(*) FILTER (WHERE u.undoes IS NOT NULL
                 AND stayed_of($1, c.revision) IS NOT NULL) AS "stayed!"
         FROM record_changes c
@@ -330,12 +348,18 @@ async fn of_runs(reading: &mut Reading, runs: &[Uuid]) -> Result<HashMap<Uuid, O
     )
     .fetch_all(reading.write.db())
     .await?;
+    let counting: Vec<_> = rows.iter().flat_map(|row| &row.in_force).copied().collect();
+    let erased = gone(reading.write.db(), reading.workspace, &counting).await?;
     let all = rows.into_iter().map(|row| {
-        let (changes, in_force, stayed) = (row.changes, row.in_force, row.stayed);
+        let gone = row.in_force.iter().filter_map(|one| erased.get(one));
+        let (all, partly): (Vec<Gone>, Vec<Gone>) = gone.copied().partition(|gone| gone.all);
+        let count = |all: usize| i64::try_from(all).unwrap_or(i64::MAX);
         let of_run = OfRun {
-            changes,
-            in_force,
-            stayed,
+            changes: row.changes,
+            in_force: count(row.in_force.len()),
+            stayed: row.stayed,
+            erased: count(all.len()),
+            partly_erased: count(partly.len()),
         };
         (row.run, of_run)
     });

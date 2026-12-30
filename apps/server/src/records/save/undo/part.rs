@@ -41,6 +41,23 @@ pub(super) async fn undo(
         agent,
         may: Role::edits,
     };
+    while !try_part(db, kinds, of, about, &by, undo).await? {}
+    let mut reading = Reading::open(db, workspace, token).await?;
+    answer(&mut reading, kinds, (0, 0), undo).await
+}
+
+/// Gives false if it has to begin again, as for a whole change.
+async fn try_part(
+    db: &Database,
+    kinds: Kinds,
+    of: &Of<'_>,
+    about: Uuid,
+    by: &By<'_>,
+    undo: Uuid,
+) -> Result<bool, Failure> {
+    let By::Person { workspace, .. } = by else {
+        return Err(Failure::Unavailable);
+    };
     let mut write = Write::in_line(db, &format!("records/{}", workspace.workspace_id)).await?;
     let operation = undo.to_string();
     let actor = by.enter(&mut write, &operation).await?;
@@ -56,14 +73,9 @@ pub(super) async fn undo(
     match earlier {
         Some(earlier) if earlier != request => return Err(Failure::OperationReused),
         // It has its answer already.
-        Some(_) => {}
-        None => {
-            let (back, revisions) = part(&mut write, kinds, &actor, of, about).await?;
-            take_back(write, kinds, &actor, (back, revisions), (undo, request)).await?;
-        }
+        Some(_) => Ok(true),
+        None => take_back(write, kinds, &actor, (of, about), (undo, request)).await,
     }
-    let mut reading = Reading::open(db, workspace, token).await?;
-    answer(&mut reading, kinds, 0, undo).await
 }
 
 /// What puts back the values that still say what the run made of them, and its changes there.
@@ -130,16 +142,18 @@ async fn part(
 }
 
 /// One save. Nothing holds the record while its values are read, so what somebody changes in between
-/// no longer says what this saw, and stays.
+/// no longer says what this saw, and stays. What went out of the history in between must not come back.
+/// Then this gives false.
 async fn take_back(
     mut write: Write,
     kinds: Kinds,
     actor: &Actor,
-    (back, revisions): (Option<Back>, Vec<i64>),
+    (of, about): (&Of<'_>, Uuid),
     (undo, request): (Uuid, Vec<u8>),
-) -> Result<(), Failure> {
+) -> Result<bool, Failure> {
+    let (back, revisions) = part(&mut write, kinds, actor, of, about).await?;
     let (Some(back), Some(last)) = (back, revisions.last()) else {
-        return Ok(());
+        return Ok(true);
     };
     let undoes = Undoes {
         revision: *last,
@@ -154,7 +168,13 @@ async fn take_back(
     let workspace = actor.workspace;
     let found = Found::with(&mut write, workspace, kinds, &shape, &read, &alone, held).await?;
     if !found.records.contains_key(&back.id) {
-        return Ok(());
+        return Ok(true);
+    }
+    // Only the texts of a record go out of its history while it stays, and never come into it.
+    let (now, _) = part(&mut write, kinds, actor, of, about).await?;
+    let wants = |of: &Back| of.edits.iter().filter(|edit| edit.want.is_some()).count();
+    if now.is_none_or(|now| wants(&now) < wants(&back)) {
+        return Ok(false);
     }
     let done = fit(&mut read, &found, actor, Vec::new()).map_err(|_| Failure::Unavailable)?;
     for (one, done) in read.iter_mut().zip(&done) {
@@ -163,7 +183,8 @@ async fn take_back(
     let returned = options::Returned::default();
     keep(&mut write, workspace, &undoes, (&read, &returned)).await?;
     if !done.iter().any(Done::changes) {
-        return write.finish().await;
+        write.finish().await?;
+        return Ok(true);
     }
     store(&mut write, workspace, kinds, &found, &done).await?;
     let beside = Beside {
@@ -171,5 +192,5 @@ async fn take_back(
         ..Beside::default()
     };
     record(write, actor, &(&undo.to_string(), request), &done, beside).await?;
-    Ok(())
+    Ok(true)
 }

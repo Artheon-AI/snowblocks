@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH kept AS (DELETE FROM record_undo_kept\n                WHERE workspace_id = $1 AND record_id = ANY($2))\n            UPDATE changed_records SET fields = CASE what WHEN 'edited' THEN '[]'::jsonb END\n            WHERE workspace_id = $1 AND record_id = ANY($2) AND fields IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8c92e86ff36f6d5f14229579fe98c256d30ac854fa68adc35fbd81869f5e00b3"
+}

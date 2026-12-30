@@ -208,3 +208,30 @@ pub(super) async fn let_go(
     });
     Ok(companies.chain(contacts).collect())
 }
+
+/// A link that somebody took away is only in the history. An undo that did so says it there as well.
+pub(super) async fn once_about(
+    db: &mut PgConnection,
+    workspace: Uuid,
+    people: &[Uuid],
+) -> Result<Vec<(Uuid, Uuid)>, Failure> {
+    let people_as_text: Vec<_> = people.iter().map(Uuid::to_string).collect();
+    let rows = sqlx::query!(
+        r#"SELECT l.deal_id AS "deal!", l.contact_id AS "contact!" FROM deal_contacts l
+            WHERE l.workspace_id = $1 AND l.contact_id = ANY($2)
+        UNION SELECT r.record_id, (f.said->'before'->>'id')::uuid
+            FROM changed_records r CROSS JOIN LATERAL jsonb_array_elements(r.fields) f (said)
+            WHERE r.workspace_id = $1 AND r.kind = 'deal' AND f.said->>'field' = $4
+                AND f.said->'before'->>'id' = ANY($3)"#,
+        workspace,
+        people,
+        &people_as_text,
+        CONTACTS,
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| (row.deal, row.contact))
+        .collect())
+}

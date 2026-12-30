@@ -8,10 +8,12 @@ mod board;
 mod cursor;
 mod domains;
 mod field;
+mod gone;
 mod history;
 mod http;
 mod kind;
 mod list;
+mod mentions;
 mod news;
 mod options;
 mod query;
@@ -20,6 +22,7 @@ mod runs;
 mod save;
 mod shape;
 mod similar;
+mod traces;
 
 pub(crate) use self::{
     answer::{Record, Somebody},
@@ -32,7 +35,7 @@ pub(crate) use self::{
     http::{person_routes, routes},
     kind::{
         Around, Arranged, Arranging, Beside, Board, Change, Field, Fields, Follows, Kind, Kinds,
-        Loaded, Pending, Row, Table, Undoing, Wish, named, names, said,
+        Loaded, Note, Pending, Person, Row, Table, Undoing, Wish, named, names, said,
     },
     news::{Known, News, subject},
     options::List,

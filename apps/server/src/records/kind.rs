@@ -400,6 +400,22 @@ pub(crate) struct Follows {
     pub(crate) says: Value,
 }
 
+/// What says who somebody is, for a kind of people.
+pub(crate) struct Person {
+    pub(crate) first: Field,
+    pub(crate) last: Field,
+    /// What a text says in the place of somebody who was erased.
+    pub(crate) instead: &'static str,
+}
+
+/// A text that a kind keeps beside the fields of a record, and that nobody can change there.
+pub(crate) struct Note {
+    pub(crate) record: Uuid,
+    /// Which one of that record.
+    pub(crate) number: i32,
+    pub(crate) text: String,
+}
+
 /// What an undo is about to take back.
 pub(crate) struct Undoing<'a> {
     /// The change.
@@ -646,6 +662,42 @@ pub(crate) trait Kind: Sync {
         _gone: &'a [Uuid],
     ) -> Pending<'a, Vec<(Uuid, Field, Value)>> {
         Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Its name as that of a person. Once somebody is erased, no text about them may name them.
+    fn person(&self) -> Option<Person> {
+        None
+    }
+
+    /// Those of this kind that are or ever were about one of these people, each with that one, also
+    /// in the trash. Somebody typed texts there that can name them.
+    fn once_about<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _people: &'a [Uuid],
+    ) -> Pending<'a, Vec<(Uuid, Uuid)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// What `these` keep of texts beside their fields.
+    fn notes<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _these: &'a [Uuid],
+    ) -> Pending<'a, Vec<Note>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Write such texts in the place of what was there.
+    fn rewrite<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _texts: &'a [Note],
+    ) -> Pending<'a, ()> {
+        Box::pin(async { Ok(()) })
     }
 
     /// What a new record of this kind says of which somebody typed only `text`, such as its name, in

@@ -291,8 +291,26 @@ export async function converging(database: Postgres, browser: Browser) {
     const crashes: string[] = [];
 
     const overlooked = new Map<string, string>();
-    /** Whether an edit has said yet that it saw what its author did not, where that is the fault. */
-    let isBroken = !breaks?.startsWith("an edit of");
+    /**
+     * Who asked for this name, if they never saw the one it replaces. What was there when they made
+     * an earlier edit is no news to them either, which only a restored history brings back. What they
+     * saw later is no excuse.
+     */
+    function blind(id: string, before: string, name: string) {
+      const at = wanted.findIndex((w) => w.name === name);
+      const by = wanted[at];
+      const own = wanted.slice(0, at + 1).filter((w) => w.who === by?.who && w.block_id === id);
+      const isSeen = own.some((w) => w.saw === before || (w !== by && w.name === before));
+      return isSeen ? undefined : by;
+    }
+    /** The edits that said they saw a name which their author did not. */
+    const claimed: string[] = [];
+    /** Whether one of them was saved. The network can lose it, and the instance refuse it. */
+    const isBroken = () =>
+      database.sql(`SELECT count(*) FROM (SELECT workspace_id, operation_id FROM changes
+          UNION ALL SELECT workspace_id, operation_id FROM record_changes) c
+        WHERE workspace_id='${workspace_id}'
+          AND operation_id = ANY ('{${claimed.join(",")}}')`) !== "0";
     /** The edit as if it had been made from the block that is saved now. */
     function overlook(body: string) {
       const edit = JSON.parse(body) as {
@@ -300,18 +318,19 @@ export async function converging(database: Postgres, browser: Browser) {
         block_id: string;
         version: number;
         seen: unknown;
+        set: { name?: string };
       };
-      const { operation_id, block_id, version, seen } = edit;
+      const { operation_id, block_id, version, seen, set } = edit;
       // A repeated operation has to say the same again.
       const before = overlooked.get(operation_id);
       if (before) return before;
-      const newest = database.sql(`SELECT json_build_object('position', version,
-          'mark', mark_at(workspace_id, version)) FROM blocks WHERE id='${block_id}'
+      const newest = database.sql(`SELECT json_build_object('name', name, 'point',
+          json_build_object('position', version, 'mark', mark_at(workspace_id, version))) FROM blocks WHERE id='${block_id}'
         AND holds(workspace_id, '${JSON.stringify(seen)}', ${String(version)})`);
       if (!newest) return body;
-      const now = JSON.parse(newest) as { position: number };
-      isBroken ||= now.position !== version;
-      const text = JSON.stringify({ ...edit, version: now.position, seen: [now] });
+      const { name, point } = JSON.parse(newest) as { name: string; point: { position: number } };
+      if (set.name && blind(block_id, name, set.name)) claimed.push(operation_id);
+      const text = JSON.stringify({ ...edit, version: point.position, seen: [point] });
       overlooked.set(operation_id, text);
       return text;
     }
@@ -320,7 +339,7 @@ export async function converging(database: Postgres, browser: Browser) {
     function overlookContact(body: string) {
       const save = JSON.parse(body) as {
         operation_id: string;
-        records: { id: string; edit?: { field: string; saw: unknown }[] }[];
+        records: { id: string; edit?: { field: string; saw: unknown; want: unknown }[] }[];
       };
       const before = overlooked.get(save.operation_id);
       if (before) return before;
@@ -333,7 +352,7 @@ export async function converging(database: Postgres, browser: Browser) {
         for (const field of edit)
           if (field.field in now) {
             const saved = now[field.field] ?? null;
-            isBroken ||= field.saw !== saved;
+            if (blind(id, String(saved), String(field.want))) claimed.push(save.operation_id);
             field.saw = saved;
           }
       }
@@ -1030,9 +1049,18 @@ export async function converging(database: Postgres, browser: Browser) {
     await contest(desk, dev, contacts[0]!.id);
     await contest(desk, dev, emailOf(contacts[0]!.id));
     // A lost request can leave each of them with what is saved, and then nothing was broken.
-    const theirs =
-      breaks === "an edit of a block that says it saw the latest" ? first : open[0]!.id;
-    for (let i = 0; i < 10 && !isBroken; i++) await contest(desk, dev, theirs);
+    if (breaks?.startsWith("an edit of")) {
+      const isBlock = breaks === "an edit of a block that says it saw the latest";
+      for (let i = 0; i < 10 && !isBroken(); i++) {
+        // Whoever has no answer cannot type there again until they ask for one.
+        for (const { page } of [desk, dev])
+          for (let left = 20; left; left--) {
+            if (/^(no table)?$/.test(await page.evaluate(isBlock ? tidy : tidyContacts))) break;
+            await delay(100);
+          }
+        await contest(desk, dev, isBlock ? first : open[0]!.id);
+      }
+    }
     const busy: Record<Event, Who[]> = {
       restart: [],
       "restored history": justBefore ? ["dev", "cam"] : ["cam"],
@@ -1375,16 +1403,11 @@ export async function converging(database: Postgres, browser: Browser) {
         if (before === name) continue;
         if (all.includes(name)) problems.push(`${name} was saved twice`);
         all.push(name);
-        const at = wanted.findIndex((w) => w.name === name);
-        const by = wanted[at];
+        const by = wanted.find((w) => w.name === name);
         if (by && position > last && ended.wanted.includes(by))
           problems.push(`${name} was saved after its author's access ended`);
-        if (!by || before === undefined) continue;
-        // What was there when they made an earlier edit is no news either, which only a
-        // restored history brings back. What they saw later is no excuse.
-        const own = wanted.slice(0, at + 1).filter((w) => w.who === by.who && w.block_id === id);
-        if (!own.some((w) => w.saw === before || (w !== by && w.name === before)))
-          problems.push(`${by.who} replaced ${before} by ${name}, and never saw it`);
+        if (before !== undefined && blind(id, before, name))
+          problems.push(`${by!.who} replaced ${before} by ${name}, and never saw it`);
       }
       return names;
     }

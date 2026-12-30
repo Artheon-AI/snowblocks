@@ -482,12 +482,189 @@ LANGUAGE sql STABLE AS $$
     FROM (SELECT (SELECT r.account_id FROM memberships r WHERE r.id = reader)) own (account_id)
 $$;
 
--- The runs of agents of which their person kept what changed.
-CREATE TABLE kept_runs (
+-- The run of an agent that each person has the lines about, over the pages and on the records. It is
+-- the one that began last, so an older one never comes back, also when this one was taken back.
+CREATE TABLE newest_runs (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    account_id uuid NOT NULL REFERENCES accounts,
     run uuid NOT NULL,
-    PRIMARY KEY (workspace_id, run)
+    -- Its first revision.
+    began bigint NOT NULL,
+    -- Whether its person kept what changed. Then no line says it any more, on any device.
+    kept boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (workspace_id, account_id)
 );
+-- Keeping a run is no change of a record, and open pages still have to hear of it.
+CREATE TRIGGER announce AFTER UPDATE ON newest_runs
+    FOR EACH ROW WHEN (NEW.kept AND NOT OLD.kept) EXECUTE FUNCTION announce_records();
+
+-- The runs that a line can still be about. The one over the pages stays until its person is done
+-- with it, and those on the records only while the run is `recent`.
+CREATE FUNCTION live_runs(workspace uuid) RETURNS TABLE (run uuid, account_id uuid, began bigint,
+    agent text, at timestamptz, recent boolean) LANGUAGE sql STABLE AS $$
+    SELECT n.run, n.account_id, n.began, last.agent, last.at,
+        last.at > statement_timestamp() - interval '7 days'
+    FROM newest_runs n CROSS JOIN LATERAL (SELECT c.agent, c.at FROM record_changes c
+        WHERE c.workspace_id = workspace AND c.run = n.run ORDER BY c.revision DESC LIMIT 1) last
+    WHERE n.workspace_id = workspace AND NOT n.kept
+$$;
+
+-- What finds a value among several of one field: the record that it links to, or its text.
+CREATE FUNCTION value_key(entry jsonb) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    RETURN lower(coalesce(entry->'after'->>'id', entry->'before'->>'id',
+        entry->>'after', entry->>'before'));
+
+-- What these runs did that somebody can still see: each field that they changed, with what was there
+-- before the run and after it, and each record that they added, moved to the trash or brought back.
+-- What says again what it said before the run is not in it, whoever saw to that. `stands` is whether
+-- it still says what the run made of it, and not something newer.
+--
+-- `these` names the records, or is empty for all of them, and then `since` is ignored. No run in it
+-- began before `since`. `rules` has the fields that are not alone, as `Rule` in `src/records/runs.rs`
+-- says. `hidden` is a field that only came along with another one. `came` sorts by what the run did first:
+-- the revision, the place in it and the one of the field.
+CREATE FUNCTION run_values(workspace uuid, runs uuid[], these uuid[], since bigint, rules jsonb)
+RETURNS TABLE (run uuid, kind text, record_id uuid, what text, field text, parts jsonb,
+    came bigint[], at timestamptz, stands boolean, hidden boolean) LANGUAGE sql STABLE AS $$
+    WITH rule AS MATERIALIZED (SELECT * FROM jsonb_to_recordset(rules)
+            AS r (kind text, field text, many boolean, beside text, always boolean)),
+        touched AS MATERIALIZED (
+            SELECT c.run, c.revision, c.at, r.place, r.kind, r.record_id, r.what, r.fields
+            FROM record_changes c JOIN changed_records r
+                ON r.workspace_id = workspace AND r.revision = c.revision
+            WHERE these IS NULL AND c.workspace_id = workspace AND c.run = ANY(runs)
+                AND c.undoes IS NULL AND (NOT EXISTS (SELECT FROM record_changes u
+                    WHERE u.workspace_id = workspace AND u.undoes = c.revision)
+                    OR in_force(workspace, c.revision))
+            UNION ALL
+            SELECT c.run, c.revision, c.at, r.place, r.kind, r.record_id, r.what, r.fields
+            FROM unnest(these) AS o (id) JOIN changed_records r
+                ON r.workspace_id = workspace AND r.record_id = o.id AND r.revision >= since
+            JOIN record_changes c ON c.workspace_id = workspace AND c.revision = r.revision
+            WHERE c.run = ANY(runs) AND c.undoes IS NULL AND in_force(workspace, c.revision)),
+        said AS (SELECT t.run, t.kind, t.record_id, e.entry->>'field' AS field,
+                CASE WHEN r.many THEN value_key(e.entry) ELSE '' END AS key,
+                (array_agg(nullif(e.entry->'before', 'null') ORDER BY t.revision))[1] AS before,
+                (array_agg(nullif(e.entry->'after', 'null') ORDER BY t.revision DESC))[1] AS after,
+                max(t.revision) AS revision, max(t.at) AS at,
+                min(ARRAY[t.revision, t.place, e.place]) AS came
+            FROM touched t CROSS JOIN LATERAL jsonb_array_elements(t.fields)
+                WITH ORDINALITY AS e (entry, place)
+            LEFT JOIN rule r ON r.kind = t.kind AND r.field = e.entry->>'field'
+            WHERE t.what = 'edited' GROUP BY 1, 2, 3, 4, 5),
+        moved AS (SELECT DISTINCT ON (t.run, t.record_id) t.* FROM touched t
+            WHERE t.what <> 'edited' ORDER BY t.run, t.record_id, t.revision DESC),
+        -- Everything about these records since, read once for each of them.
+        later AS MATERIALIZED (SELECT r.record_id, r.kind, r.revision, r.what, r.fields
+            FROM (SELECT t.record_id, min(t.revision) AS revision FROM touched t
+                GROUP BY t.record_id) first
+            JOIN changed_records r ON r.workspace_id = workspace AND r.record_id = first.record_id
+                AND r.revision > first.revision),
+        newer AS (SELECT l.record_id, l.revision, e.entry->>'field' AS field,
+                CASE WHEN r.many THEN value_key(e.entry) ELSE '' END AS key,
+                nullif(e.entry->'after', 'null') AS after
+            FROM later l CROSS JOIN LATERAL jsonb_array_elements(l.fields) AS e (entry)
+            LEFT JOIN rule r ON r.kind = l.kind AND r.field = e.entry->>'field'),
+        compared AS (SELECT DISTINCT ON (s.run, s.record_id, s.field, s.key) s.*,
+                n.revision IS NULL OR n.after IS NOT DISTINCT FROM s.after AS stands,
+                CASE WHEN n.revision IS NULL THEN s.after ELSE n.after END AS now
+            FROM said s LEFT JOIN newer n ON n.record_id = s.record_id AND n.field = s.field
+                AND n.key = s.key AND n.revision > s.revision
+            ORDER BY s.run, s.record_id, s.field, s.key, n.revision DESC),
+        fields AS (SELECT c.run, c.kind, c.record_id, c.field, jsonb_agg(jsonb_build_object(
+                    'field', c.field, 'before', c.before, 'after', c.after)
+                    ORDER BY c.before IS NULL, c.key) AS parts,
+                min(c.came) AS came, max(c.at) AS at, bool_or(c.stands) AS stands,
+                bool_and(c.after IS NULL) AS emptied
+            FROM compared c WHERE c.now IS DISTINCT FROM c.before
+            GROUP BY c.run, c.kind, c.record_id, c.field)
+    SELECT f.run, f.kind, f.record_id, 'edited', f.field, f.parts, f.came, f.at, f.stands,
+        EXISTS (SELECT FROM rule r JOIN fields o ON o.run = f.run AND o.record_id = f.record_id
+            AND o.field = r.beside
+            WHERE r.kind = f.kind AND r.field = f.field AND (r.always OR f.emptied))
+    FROM fields f
+    UNION ALL SELECT m.run, m.kind, m.record_id, m.what, NULL, NULL, ARRAY[m.revision, m.place, 0], m.at, true, false
+    FROM moved m WHERE NOT EXISTS (SELECT FROM later l WHERE l.record_id = m.record_id
+        AND l.revision > m.revision AND l.what <> 'edited')
+$$;
+
+-- For how many milliseconds an agent did nothing. Two servers can have different clocks.
+CREATE FUNCTION quiet_for(at timestamptz) RETURNS bigint LANGUAGE sql STABLE
+    RETURN greatest(0, extract(epoch FROM statement_timestamp() - at) * 1000)::bigint;
+
+-- What is left of a run, record by record, in the order in which it changed them, up to `most` of them
+-- after the one that `came` there. Each row has the same `did`: how much is left for each kind of
+-- record, or nothing if none of it is. All of the run is worked out only once for both.
+CREATE FUNCTION run_page(workspace uuid, wanted uuid, rules jsonb, after bigint[], most int)
+RETURNS TABLE (did jsonb, kind text, record_id uuid, what text, said jsonb, came bigint[])
+LANGUAGE sql STABLE AS $$
+    WITH v AS MATERIALIZED (SELECT * FROM run_values(workspace, ARRAY[wanted], NULL, 0, rules) v
+            WHERE NOT v.hidden),
+        kinds AS (SELECT v.kind, count(*) FILTER (WHERE v.what = 'edited') AS said,
+                count(DISTINCT v.record_id) FILTER (WHERE v.what = 'edited') AS records,
+                count(*) FILTER (WHERE v.what = 'added') AS added,
+                count(*) FILTER (WHERE v.what = 'deleted') AS deleted,
+                count(*) FILTER (WHERE v.what = 'restored') AS restored
+            FROM v GROUP BY v.kind),
+        page AS (SELECT v.kind, v.record_id, min(v.came) AS came FROM v WHERE most > 0
+            GROUP BY v.kind, v.record_id HAVING min(v.came) > after ORDER BY 3 LIMIT most)
+    SELECT (SELECT jsonb_agg(jsonb_build_object('kind', k.kind, 'values', k.said,
+            'records', k.records, 'added', k.added, 'deleted', k.deleted, 'restored', k.restored)
+            ORDER BY k.kind) FROM kinds k),
+        p.kind, p.record_id, one.what, one.said, p.came
+    FROM (SELECT) always LEFT JOIN page p ON true
+    LEFT JOIN LATERAL (SELECT max(v.what) FILTER (WHERE v.field IS NULL) AS what,
+            coalesce(jsonb_agg(jsonb_build_object('field', v.field, 'at', moment(v.at),
+                    'stands', v.stands, 'parts', v.parts) ORDER BY v.came)
+                FILTER (WHERE v.field IS NOT NULL), '[]') AS said
+        FROM v WHERE v.kind = p.kind AND v.record_id = p.record_id) one ON true
+    ORDER BY p.came
+$$;
+
+-- What a page hears about runs beside the records that changed: which of them a line on a record can
+-- be about, and what the newest one of the reader did, for the line over their pages. `known` is the
+-- mark that the page has, and `since` the revision, or nothing if it has to read everything again.
+--
+-- Nothing if all is as the page knows it. To count a large run takes long, and colleagues change
+-- something all the time. So `did` is missing if nothing since was about the run.
+CREATE FUNCTION run_news(workspace uuid, reader uuid, known text, since bigint, rules jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE AS $$
+DECLARE
+    now text;
+    own record;
+    all_of_it jsonb;
+    is_new boolean;
+    is_touched boolean;
+BEGIN
+    SELECT coalesce(md5(string_agg(concat(l.run, l.recent), ',' ORDER BY l.run)), '') INTO now
+    FROM live_runs(workspace) l WHERE l.recent OR l.account_id = reader;
+    is_new := since IS NULL OR now IS DISTINCT FROM known;
+    SELECT * INTO own FROM live_runs(workspace) l WHERE l.account_id = reader;
+    -- An undo can also be one of an undo, and what was erased has no history that names the run.
+    is_touched := own.run IS NOT NULL AND (is_new
+        OR EXISTS (SELECT FROM record_changes c WHERE c.workspace_id = workspace
+            AND c.revision > since AND (c.undoes IS NOT NULL OR c.run = own.run))
+        OR EXISTS (SELECT FROM changed_records r WHERE r.workspace_id = workspace
+            AND r.revision > since AND (r.what = 'erased' OR EXISTS (SELECT FROM changed_records o
+                JOIN record_changes c ON c.workspace_id = workspace AND c.revision = o.revision
+                WHERE o.workspace_id = workspace AND o.record_id = r.record_id
+                    AND o.revision BETWEEN own.began AND r.revision AND c.run = own.run))));
+    IF NOT is_new AND NOT is_touched AND NOT EXISTS (SELECT FROM record_changes c
+            JOIN live_runs(workspace) l ON l.run = c.run
+            WHERE c.workspace_id = workspace AND c.revision > since) THEN
+        RETURN NULL;
+    END IF;
+    IF is_touched THEN
+        SELECT p.did INTO all_of_it FROM run_page(workspace, own.run, rules, '{}', 0) p;
+    END IF;
+    RETURN jsonb_build_object('mark', now,
+        'live', (SELECT coalesce(jsonb_agg(jsonb_build_object('run', l.run,
+                'quiet', quiet_for(l.at))), '[]') FROM live_runs(workspace) l WHERE l.recent),
+        'own', CASE WHEN own.run IS NOT NULL AND (all_of_it IS NOT NULL OR NOT is_touched)
+            THEN jsonb_build_object('run', own.run, 'agent', own.agent, 'at', moment(own.at),
+                'quiet', quiet_for(own.at), 'did', all_of_it) END);
+END
+$$;
 
 -- A day as a field has it.
 CREATE FUNCTION day(date) RETURNS text LANGUAGE sql STABLE PARALLEL SAFE

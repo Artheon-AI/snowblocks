@@ -61,6 +61,17 @@ pub(super) async fn follow(
         .execute(&mut *db)
         .await?;
     }
+    if !change.part_of.is_empty() {
+        sqlx::query!(
+            "UPDATE deal_stays SET counts = false
+            WHERE workspace_id = $1 AND deal_id = ANY($2) AND revision = ANY($3)",
+            workspace,
+            &deals,
+            change.part_of,
+        )
+        .execute(&mut *db)
+        .await?;
+    }
     // Two servers can have different clocks, and still no stay begins before the one that it ends.
     sqlx::query!(
         "INSERT INTO deal_stays (workspace_id, deal_id, number, stage, entered_at, revision)

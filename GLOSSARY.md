@@ -210,7 +210,7 @@ All **changes** to a **record**, each with who made it and the values before and
 _Avoid_: Audit log, versions
 
 **Run**:
-The **changes** that an **agent**, an import or an **automation** made in one go. A person can look through them and undo them together.
+The **changes** that an **agent**, an import or an **automation** made in one go. A person can look through them, undo them together or one by one, or keep them.
 _Avoid_: Session, batch
 
 **Duplicate**:

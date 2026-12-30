@@ -270,6 +270,8 @@ export function page(count = 3) {
       return answer({ undo, changes: 1, ...count, revision, mark: mark(), people: [], linked });
     },
     put: () => Promise.resolve(undefined),
+    run: () => answer(undefined),
+    keepRun: () => answer(undefined),
     erase: (_, id) => {
       gone(id);
       return answer({ revision, mark: mark() });

@@ -8,11 +8,11 @@ use super::actions::joins;
 use super::records::{Office, saving};
 use super::{Business, Person};
 
-fn contact(fields: impl Into<Value>) -> Value {
+pub(super) fn contact(fields: impl Into<Value>) -> Value {
     json!({ "kind": "contact", "add": fields.into() })
 }
 
-fn edit(id: &Value, edits: impl Into<Value>) -> Value {
+pub(super) fn edit(id: &Value, edits: impl Into<Value>) -> Value {
     json!({ "kind": "contact", "id": id, "edit": edits.into() })
 }
 
@@ -21,7 +21,7 @@ fn undoing(id: &Value) -> Value {
 }
 
 /// Undo all of it, and give the last answer.
-async fn undo(office: &Office, who: &Person, id: &Value) -> Value {
+pub(super) async fn undo(office: &Office, who: &Person, id: &Value) -> Value {
     let asked = undoing(id);
     loop {
         let undone = office.ok(who, "records/undo", asked.clone()).await;
@@ -39,7 +39,7 @@ fn stayed(undone: &Value) -> Vec<[Value; 4]> {
 }
 
 /// Let this person work in a terminal, where an agent says who it is.
-async fn at_a_terminal(office: &Office, who: &Person) {
+pub(super) async fn at_a_terminal(office: &Office, who: &Person) {
     sqlx::query!(
         "UPDATE sessions SET kind = 'terminal' WHERE account_id = $1",
         who.account,
@@ -50,7 +50,7 @@ async fn at_a_terminal(office: &Office, who: &Person) {
 }
 
 /// What an agent does for this person.
-async fn agent(office: &Office, who: &Person, records: Value) -> Value {
+pub(super) async fn agent(office: &Office, who: &Person, records: Value) -> Value {
     let mut asked = saving(records);
     asked["agent"] = "Helper".into();
     office.ok(who, "records/save", asked).await

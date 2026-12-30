@@ -1,4 +1,5 @@
 import { addDays, daysSince, today, todayIn, type Days } from "@/lib/days";
+import { saidBy } from "./said-by";
 import { createActs } from "./acts";
 import type { Move } from "./moves";
 import { createBoard, plainBoard, type Board } from "./board";
@@ -8,6 +9,7 @@ import { createHits, type Hits } from "./hits";
 import { createLines } from "./lines";
 import { createList, plainQuery, type List } from "./list";
 import { newName } from "./newcomers";
+import { createRuns } from "./runs";
 import { createStore } from "./store";
 import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
@@ -19,6 +21,7 @@ import type {
   Field,
   Kind,
   News,
+  OwnRun,
   Query,
   RecordData,
   Relied,
@@ -130,7 +133,17 @@ export function createRecords(
     told.tell("needing");
   }
   const linksOf = new Map(kinds.map(({ name, links = [] }) => [name, links]));
+  /** Runs that this person is done with, as long as the server did not say that it knows. */
+  const keeping = new Set<string>();
+  async function keepRun(run: string) {
+    keeping.add(run);
+    const answer = await requests.keepRun(run);
+    if (answer) keeping.delete(run);
+    if (answer === "refused") runs.keep(run, false);
+  }
+  const runs = createRuns(told.tell, () => told.tell("runs"));
   const store = createStore({
+    runs,
     read: requests.read,
     links: (record) =>
       (linksOf.get(record.kind) ?? []).flatMap((field) => {
@@ -191,23 +204,17 @@ export function createRecords(
     columnOf: (at) => column(at)!,
   });
   store.show(edits.needed);
-  /** What a move changes in a record beside its column, as far as the page can say. */
-  function broughtBy({ kind, column, to, also, today: day }: Omit<Move, "ids">, id: string) {
+  /** What a move changes in a record, as far as the page can say. */
+  function broughtBy(move: Omit<Move, "ids">, id: string) {
     const record = edits.seen(id);
-    if (!record) return undefined;
-    const says = record as Record<string, unknown>;
-    const isThere = says[column] === to;
-    if (isThere && !also) return { at: { kind, id, column }, fields: [] };
-    const about = {
-      ...{ was: optionOf(record, column), is: optionIn(kind, column, to) },
-      today: day ?? today(),
-    };
-    const brought = !isThere && kindOf(kind)?.board?.brings(record, about);
-    const all = { [column]: to, ...brought, ...also };
-    const fields = Object.entries(all).map(([field, want]) => ({
-      ...{ field, saw: says[field], want },
-    }));
-    return { at: { kind, id, column }, fields };
+    const { kind, column, to, today: day = today() } = move;
+    return (
+      record &&
+      saidBy(move, record, () => {
+        const about = { was: optionOf(record, column), is: optionIn(kind, column, to), today: day };
+        return kindOf(kind)?.board?.brings(record, about);
+      })
+    );
   }
   const acts = createActs({
     ...{ store, requests, undos, wake: () => ask() },
@@ -488,8 +495,49 @@ export function createRecords(
     ...{ lastStep: acts.lastStep, undoLast: acts.undoLast, stop: acts.stop, goOn: acts.goOn },
     nameOf: edits.nameOf,
 
+    /** What an agent changed on a record, as long as somebody has a line about it. */
+    run: runs.line,
+    /** What an agent made of one of the fields that a cell shows, as long as that stands. */
+    marked(at: At) {
+      const { of, main, fields } = column(at)!;
+      return runs.marked(at.id, of ? [of, ...(main ? [main] : [])] : fields);
+    },
+    marks: runs.marks,
+    /** What the newest agent of this person changed, until they are done with it. */
+    ownRun: () => runs.own(),
+    watchRun: (changed: () => void) => told.watch("runs", changed),
+    /** What is left of a run, with each value before and after. */
+    async readRun(run: string, cursor?: string) {
+      const began = store.history();
+      const answer = await requests.run(run, cursor);
+      if (!answer || began !== store.history()) return undefined;
+      const { revision, mark, linked, people } = answer;
+      store.take({ revision, mark, records: [], linked, people });
+      return answer;
+    },
+    /** Be done with what an agent changed. The lines about it go at once, and elsewhere soon. */
+    keepRun(run: string) {
+      runs.keep(run);
+      void keepRun(run);
+    },
+    /** Whether nobody has a line about it any more, wherever something of it is left. */
+    isRunOver: runs.isOver,
+    /** Take back everything that an agent did in one go. */
+    undoRun({ run, agent, did }: Pick<OwnRun, "run" | "agent" | "did">) {
+      const changes = did.reduce(
+        (all, { values, added, deleted, restored }) => all + values + added + deleted + restored,
+        0,
+      );
+      return acts.undo(run, { did: "run", changes, agent });
+    },
+    /** Of that only what is on one record, or in one field of it. */
+    undoPart: acts.undoPart,
+
     /** What the page says that it knows when it asks for news. */
-    point: store.point,
+    point: () => {
+      const point = store.point();
+      return point && { ...point, runs: runs.mark() };
+    },
     /** The days of the workspace begin at another hour now, so a list by days can have others. */
     otherDays: () => followed.forEach((all) => all.forEach((one) => one.hear([...fields.keys()]))),
     /** Another rate or another currency counts, so amounts are worth and can be something else. */
@@ -504,7 +552,10 @@ export function createRecords(
     },
     /** The server answered this membership, with what changed since `asked` if that was said. */
     hear(asked: Relied | undefined, news: News | undefined) {
+      const isOther = !!asked && !!news && news.revision !== asked.revision;
       if (asked && news && store.hear(asked, news)) {
+        if (!news.known) runs.restored();
+        if (news.runs) runs.hear(news.runs, news.revision);
         const heard = [...news.changed.map((r) => r.kind), ...news.many];
         if (news.known) {
           if (news.arranged) boards.forEach((board) => board.arranged(news.arranged!));
@@ -518,7 +569,8 @@ export function createRecords(
             if (follows.some((kind) => heard.includes(kind))) store.outdate(name);
           // An undo that put nothing back changed no record, and so no list.
           if (heard.length) followed.forEach((all) => all.forEach((one) => one.hear(heard)));
-          timelines.forEach((timeline) => timeline.hear(news));
+          // Whoever is done with a run changed nothing that a history has.
+          if (isOther) timelines.forEach((timeline) => timeline.hear(news));
         } else {
           edits.restored();
           acts.restored();
@@ -531,6 +583,7 @@ export function createRecords(
       followed.forEach((all) => all.forEach((one) => one.retry()));
       timelines.forEach((timeline) => timeline.retry());
       for (const [kind, state] of learning) if (state === "failed") void learn(kind);
+      keeping.forEach((run) => void keepRun(run));
       store.load();
       edits.askAgain();
       acts.askAgain();

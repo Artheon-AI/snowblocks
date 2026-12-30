@@ -81,7 +81,14 @@ export function requestsOf(
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/list", {
           ...options(10_000),
-          body: { workspace, ...query, ...seenHere(query), ...from(cursor), worth: true },
+          body: {
+            workspace,
+            ...query,
+            ...seenHere(query),
+            ...from(cursor),
+            worth: true,
+            runs: true,
+          },
         }),
       ),
     ids: (query, cursor) =>
@@ -116,7 +123,7 @@ export function requestsOf(
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/read", {
           ...options(10_000),
-          body: { workspace, ids, worth: true },
+          body: { workspace, ids, worth: true, runs: true },
         }),
       ),
     history: ({ id, fields }, cursor) =>
@@ -223,17 +230,39 @@ export function requestsOf(
         return undefined;
       }
     },
-    async undo(operation_id, id) {
+    async undo(operation_id, id, part) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/undo", {
           // As for `erase`: it can bring a stage back with all of its deals.
           ...options(65_000),
-          body: { workspace, operation_id, id },
+          body: { workspace, operation_id, id, ...part },
         });
         if (answer.data) return answer.data;
         const problem = knownRefusal(answer);
         if (problem) refused();
         return problem && { problem };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
+    run: (run, cursor) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/run", {
+          ...options(10_000),
+          body: { workspace, run, ...from(cursor) },
+        }),
+      ),
+    async keepRun(run) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/run/keep", {
+          ...options(10_000),
+          body: { workspace, run },
+        });
+        if (answer.response.ok) return "kept";
+        if (!knownRefusal(answer)) return undefined;
+        refused();
+        return "refused";
       } catch {
         // Nobody answered.
         return undefined;

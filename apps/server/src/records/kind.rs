@@ -341,6 +341,8 @@ pub(crate) struct Change<'a> {
     pub(crate) revision: i64,
     /// The change that it takes back.
     pub(crate) undoes: Option<i64>,
+    /// The changes of which it takes back what they did to these records, and nothing else.
+    pub(crate) part_of: &'a [i64],
     /// Those of the kind that it changed, with what it replaced.
     pub(super) records: Vec<(&'a Loaded, &'a [Replaced])>,
 }

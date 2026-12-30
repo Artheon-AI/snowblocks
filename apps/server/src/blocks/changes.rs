@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use super::records::{
     Block, BlockChange, Effect, Layout, LayoutEntry, Point, WorkspaceName, few, points,
@@ -155,6 +156,25 @@ pub(crate) struct BlockChanges {
     pub(crate) records: Option<News>,
 }
 
+/// What a change did, other than to a layout.
+fn effect(
+    position: i64,
+    removed: Option<Uuid>,
+    named: Option<String>,
+    block: Option<Json<Block>>,
+) -> Result<Effect, Failure> {
+    Ok(if let Some(id) = removed {
+        Effect::Removed(id.to_string())
+    } else if let Some(name) = named {
+        Effect::Workspace(WorkspaceName {
+            name,
+            version: position,
+        })
+    } else {
+        Effect::Block(block.ok_or(Failure::Unavailable)?.0)
+    })
+}
+
 /// Read the changes a client has not covered, if it may still have them.
 pub(crate) async fn changes(
     db: &Database,
@@ -179,7 +199,7 @@ pub(crate) async fn changes(
             l.changed AS "changed?: Json<BTreeMap<String, String>>", c.mark AS "mark?",
             history.latest_mark AS "latest_mark?", history.continues AS "continues!",
             history.recorded AS "recorded!", history.people AS "people?",
-            to_jsonb(news) AS "news?: Json<News>"
+            to_jsonb(news) || jsonb_build_object('runs', runs.told) AS "news?: Json<News>"
         FROM active_membership($1,$2,$3,$4,$5) actor
         LEFT JOIN workspaces w ON w.id = actor.workspace_id
         -- Once, and not for every change.
@@ -192,6 +212,11 @@ pub(crate) async fn changes(
         -- Whoever has no access has no workspace here either.
         LEFT JOIN LATERAL record_news(w.id, $10, $11, $12) news
             ON w.id IS NOT NULL AND $10::bigint IS NOT NULL
+        -- What stands beside ON is asked too late: it was all worked out by then.
+        LEFT JOIN LATERAL (SELECT CASE WHEN news.revision IS NOT NULL AND $13::text IS NOT NULL
+                THEN run_news(w.id, m.account_id, $13, CASE WHEN news.known THEN $10::bigint END, $14)
+                END AS told
+            FROM memberships m WHERE m.id = actor.membership_id OFFSET 0) runs ON true
         -- Someone else's layout and personal blocks are only counted, and nothing about them is told.
         LEFT JOIN LATERAL (
             (SELECT * FROM changes b WHERE b.workspace_id = w.id AND b.arranged IS NULL
@@ -219,6 +244,8 @@ pub(crate) async fn changes(
         records.map(|seen| seen.revision),
         records.map(records::Known::points),
         &records::names(kinds),
+        records.and_then(|seen| seen.runs.as_deref()),
+        records::rules(kinds),
     )
     .fetch_all(db.pool()?)
     .await?;
@@ -252,15 +279,8 @@ pub(crate) async fn changes(
                     operation_id: row.operation_id.ok_or(Failure::Unavailable)?,
                     effect: if row.arranged {
                         Effect::Layout(layout(row.version, row.entries, row.off, row.changed))
-                    } else if let Some(id) = row.removed {
-                        Effect::Removed(id.to_string())
-                    } else if let Some(name) = row.named {
-                        Effect::Workspace(WorkspaceName {
-                            name,
-                            version: position,
-                        })
                     } else {
-                        Effect::Block(row.block.ok_or(Failure::Unavailable)?.0)
+                        effect(position, row.removed, row.named, row.block)?
                     },
                 })
             })

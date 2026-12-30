@@ -3,6 +3,7 @@
 //!
 //! Nothing marks what was taken back. A change is in force until one that is in force undoes it,
 //! see `in_force` in the migration. So an undo is undone like everything else.
+mod part;
 mod stayed;
 
 use std::collections::{BTreeSet, HashMap};
@@ -13,6 +14,7 @@ use serde_json::Value;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use self::part::Of;
 use self::stayed::{Stayed, answer, keep};
 use super::ahead::Ahead;
 use super::decide::fit;
@@ -45,6 +47,11 @@ pub(crate) struct UndoRecords {
     agent: Option<String>,
     /// Which change, as the history says it, or which run.
     id: String,
+    /// Take back only what this run of an agent changed on this record. That is one change of its
+    /// own in the history, and `left` is 0.
+    record: Option<String>,
+    /// Only this field of it, with what goes with it.
+    field: Option<String>,
 }
 
 /// What an undo did until now, over all requests with its ID.
@@ -58,6 +65,10 @@ pub(crate) struct Undone {
     changes: i64,
     /// How many times it changed a record for that.
     records: i64,
+    /// The change that took back a part of a run, as the history names it. None if nothing changed, or
+    /// if the undo was about more than that.
+    #[schema(value_type = Option<String>)]
+    change: Option<Uuid>,
     /// How many changes are left. Repeat the request until there are none.
     left: i64,
     /// What it did to options of the team.
@@ -113,6 +124,15 @@ pub(crate) async fn undo(
     let (Some(run), Some(wanted)) = (run, id(&input.id)) else {
         return Err(Failure::InvalidRequest);
     };
+    if input.record.is_some() || input.field.is_some() {
+        let of = Of {
+            run: wanted,
+            record: input.record.as_deref().and_then(id),
+            field: input.field.as_deref(),
+        };
+        let by = (&workspace, token, input.agent.as_deref());
+        return part::undo(db, kinds, &of, by, run).await;
+    }
     let left = {
         let mut reading = Reading::open(db, &workspace, token).await?;
         known(&mut reading, &workspace, wanted, run).await?;
@@ -148,7 +168,8 @@ pub(crate) async fn undo(
         take_back(db, kinds, &by, &workspace.workspace_id, &undoes).await?;
     }
     let mut reading = Reading::open(db, &workspace, token).await?;
-    answer(&mut reading, kinds, wanted, run).await
+    let left = self::left(&mut reading, wanted, run).await?;
+    answer(&mut reading, kinds, left.len(), run).await
 }
 
 /// Whether there is such a change or run, and this undo is about nothing else.

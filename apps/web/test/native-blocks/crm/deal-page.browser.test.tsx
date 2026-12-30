@@ -107,6 +107,8 @@ async function open(
         ids: nothing,
         hits: nothing,
         erase: nothing,
+        run: nothing,
+        keepRun: nothing,
         move: nothing,
         undo: nothing,
       },
@@ -152,7 +154,14 @@ async function open(
     <InCrm {...{ records, canEdit, members }} place="crm-deals">
       <div className="flex h-180" style={{ width }}>
         <RecordPage
-          {...{ kind: "deal", id: "one", part, setPart: () => {}, isCovered: false }}
+          {...{
+            kind: "deal",
+            id: "one",
+            part,
+            setPart: () => {},
+            isCovered: false,
+            showRun: () => {},
+          }}
           {...{ under: "page", leave: () => {}, toAll: () => {} }}
         />
       </div>

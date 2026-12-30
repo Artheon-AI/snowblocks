@@ -17,7 +17,7 @@ export const isLong = ({ is, before, after, along = [] }: Part) =>
   (is.type === "text" && [before, after].some(isCut));
 
 /** An amount that is paid once is only that. */
-function amountIn(is: Part["is"], text: string) {
+export function amountIn(is: Part["is"], text: string) {
   const read = is.type === "money" ? readMoney(text) : "";
   return typeof read === "string" || read.monthly !== undefined
     ? undefined

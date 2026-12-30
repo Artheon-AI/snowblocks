@@ -1,3 +1,4 @@
+import type { Runs } from "./runs";
 import type { News, Person, RecordData, RecordPerson, RecordPoint, Records, Relied } from "./types";
 
 type Held = {
@@ -27,6 +28,7 @@ export function createStore({
   first,
   changed,
   met,
+  runs,
 }: {
   read: (ids: string[]) => Promise<Records | undefined>;
   /** The records that this one links to. */
@@ -39,6 +41,8 @@ export function createStore({
   changed: (id: string) => void;
   /** Somebody else is among `named`, or is called something else. */
   met: () => void;
+  /** What agents changed on the records. */
+  runs: Pick<Runs, "take">;
 }) {
   let held = new Map<string, Held>();
   /** What each is worth in the currency of the workspace, as far as it is worth something. */
@@ -101,7 +105,7 @@ export function createStore({
    * a record links to can be erased without another one, so then the later revision counts.
    */
   function take(
-    { revision, mark, records, linked, people: somebody, worth = {} }: Records,
+    { revision, mark, records, linked, people: somebody, worth = {}, runs: ran = {} }: Records,
     asked: string[] = [],
   ) {
     rely({ revision, mark });
@@ -124,12 +128,13 @@ export function createStore({
       const isWorth = !own.has(id) || worths.get(id) === worth[id];
       if (own.has(id) && worth[id] !== undefined) worths.set(id, worth[id]);
       else if (own.has(id) || !now) worths.delete(id);
+      const isRun = (own.has(id) || !now) && runs.take(id, ran[id]);
       const isSame = !!before && JSON.stringify(before.record) === JSON.stringify(now);
       held.set(id, {
         record: isSame ? before.record : now,
         at: Math.max(before?.at ?? 0, revision),
       });
-      if (!isSame || !isWorth || asked.includes(id)) changed(id);
+      if (!isSame || !isWorth || isRun || asked.includes(id)) changed(id);
       // Another version can be worth something else, and this answer did not say it.
       if (now && isNewer && !own.has(id) && workedOut(now.kind).some((key) => key in now))
         old.push(id);

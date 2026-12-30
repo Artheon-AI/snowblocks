@@ -210,6 +210,7 @@ async fn note(
         arranged,
         options,
         undoes,
+        part_of,
     }: Beside<'_>,
 ) -> Result<(i64, Uuid), Failure> {
     // Every other save of this workspace waits from here on. So only the history comes behind it,
@@ -233,17 +234,13 @@ async fn note(
         let says = one.happens == Happens::Edited || !one.replaced.is_empty();
         fields.push(says.then_some(replaced));
     }
-    let mut more: BTreeMap<_, i64> = BTreeMap::new();
-    for one in done {
-        *more.entry(one.kind.name().to_owned()).or_default() += one.more();
-    }
     // An undo that put nothing back is in the history all the same.
     let only_arranged = arranged.is_some() && ids.is_empty() && options.is_none();
-    more.retain(|_, more| *more != 0);
-    let (counted, more): (Vec<_>, Vec<_>) = more.into_iter().unzip();
+    let (counted, more) = more_of_each(done);
     // A statement after the one that waited, so it sees the last change of the same agent. Two of
     // its calls at once are then in one run. After an undo it starts another one, or what it does
-    // from then on would belong to what was taken back.
+    // from then on would belong to what was taken back. Nor does it add to what its person kept, or
+    // nobody would be told of it.
     let mark = sqlx::query_scalar!(
         r#"WITH change AS (INSERT INTO record_changes
                 (workspace_id, revision, operation_id, request, account_id, source, agent, undoes,
@@ -255,12 +252,21 @@ async fn note(
                         AND last.undoes IS NULL AND NOT EXISTS (SELECT FROM record_changes c
                             JOIN record_changes u ON u.workspace_id = $1 AND u.undoes = c.revision
                             WHERE c.workspace_id = $1 AND c.run = last.run)
+                        AND NOT EXISTS (SELECT FROM newest_runs n WHERE n.workspace_id = $1
+                            AND n.account_id = $5 AND n.run = last.run AND n.kept)
                         THEN last.run END
                     FROM (SELECT c.at, c.run, c.undoes FROM record_changes c
                         WHERE c.workspace_id = $1 AND c.account_id = $5 AND c.source = $6
                             AND c.agent = $7 AND NOT c.only_arranged ORDER BY c.revision DESC LIMIT 1) last),
                 gen_random_uuid()) END
-            RETURNING mark),
+            RETURNING mark, run),
+        -- An older run that goes on after another one began does not become the newest again.
+        newest AS (INSERT INTO newest_runs AS n (workspace_id, account_id, run, began)
+            SELECT $1, $5, c.run, $2 FROM change c
+            WHERE $7::text IS NOT NULL AND $14::bigint IS NULL AND NOT $19 AND NOT EXISTS
+                (SELECT FROM record_changes o WHERE o.workspace_id = $1 AND o.run = c.run)
+            ON CONFLICT (workspace_id, account_id) DO UPDATE
+                SET run = excluded.run, began = excluded.began, kept = false),
         records AS (INSERT INTO changed_records
                 (workspace_id, revision, place, kind, record_id, version, what, fields)
             SELECT $1, $2, r.* FROM unnest($8::int[], $9::text[], $10::uuid[], $11::bigint[],
@@ -304,11 +310,22 @@ async fn note(
         let change = Change {
             revision,
             undoes: undoes.map(|one| one.revision),
+            part_of: &part_of,
             records: changed.map(|one| (&one.record, &*one.replaced)).collect(),
         };
         kind.follow(write.db(), actor.workspace, &change).await?;
     }
     Ok((revision, mark))
+}
+
+/// How many records there are more of each kind, or fewer.
+fn more_of_each(done: &[Done]) -> (Vec<String>, Vec<i64>) {
+    let mut more: BTreeMap<_, i64> = BTreeMap::new();
+    for one in done {
+        *more.entry(one.kind.name().to_owned()).or_default() += one.more();
+    }
+    more.retain(|_, more| *more != 0);
+    more.into_iter().unzip()
 }
 
 /// What a change has beside its records.
@@ -319,6 +336,9 @@ struct Beside<'a> {
     /// The options that it changed, see `options.rs`.
     options: Option<Value>,
     undoes: Option<&'a Undoes>,
+    /// The changes of a run of which it takes back only a part. To the history that is a change like
+    /// any other.
+    part_of: Vec<i64>,
 }
 
 /// What the history says about them.

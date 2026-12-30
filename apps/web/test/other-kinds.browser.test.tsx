@@ -74,7 +74,14 @@ async function open(own: object) {
         add: nothing,
         move: nothing,
       },
-      ...{ undo: nothing, change: nothing, erase: nothing, put: nothing },
+      ...{
+        undo: nothing,
+        change: nothing,
+        erase: nothing,
+        run: nothing,
+        keepRun: nothing,
+        put: nothing,
+      },
       list: ({ kind }) => {
         const all = others.filter((one) => one.kind === kind);
         return Promise.resolve({ ...point, count: all.length, records: all, next: null });

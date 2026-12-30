@@ -16,6 +16,7 @@ use super::list::MOST_IDS;
 use super::query::{
     Asked, Condition, Cut, Each, OnBoard, Operator, Placed, Query, Share, Sort, each,
 };
+use super::runs::{RunsOfRecords, said};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext};
 
@@ -69,6 +70,7 @@ pub(crate) struct Told {
     pub(crate) linked: Vec<Record>,
     pub(crate) people: Vec<Somebody>,
     pub(crate) worth: Each,
+    pub(crate) runs: RunsOfRecords,
 }
 
 /// A board at one moment, for whoever may read it.
@@ -190,16 +192,20 @@ impl ReadBoard {
         cards.sort_by_key(|card| place.get(&card.id).copied().unwrap_or(ids.len()));
         let cards: Vec<_> = cards.into_iter().map(|one| (self.kind, one)).collect();
         let known = ids.iter().copied().collect();
-        let (reading, said) = (&mut self.reading, values(&cards));
+        let reading = &mut self.reading;
+        let runs = reading.runs(self.kinds, &ids).await?;
+        let mut all = values(&cards);
+        all.extend(said(&runs, |_| Some(self.kind)));
         let worth = each(reading.write.db(), workspace, self.kind, ids).await?;
         Ok(Told {
-            people: reading.people(&self.shape, &said).await?,
-            linked: reading.linked(self.kinds, &said, &known).await?,
+            people: reading.people(&self.shape, &all).await?,
+            linked: reading.linked(self.kinds, &all, &known).await?,
             records: cards
                 .iter()
                 .map(|(kind, one)| worth.on(Record::new(*kind, one)))
                 .collect(),
             worth: worth.each,
+            runs,
         })
     }
 

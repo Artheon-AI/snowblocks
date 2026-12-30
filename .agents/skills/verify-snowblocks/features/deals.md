@@ -410,7 +410,11 @@ Nothing here yet.
 
 ### What an agent changed
 
-Nothing here yet.
+Connect an agent as Nora, as [Agents](agents.md) says, and let it move a deal and change its close date. Open the deal as Nora, as Félix and as Mia.
+
+- Under the head stands `Claude Code changed 2 values here`, for Félix and Mia with `for Nora Berg`. Mia has no **Undo**.
+- **Show** has the stage and the date, before and after. Undo the stage alone: the deal is back in its stage with the days that it had there, and the date stays. A reason that came with a stage goes back with it.
+- Only Nora has a line over the pages, which the page of a record leaves out. Put it away with ×, and the lines on the deals are gone for all three.
 
 ### Erasing somebody who is in a deal
 

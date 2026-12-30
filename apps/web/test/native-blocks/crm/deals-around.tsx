@@ -202,6 +202,8 @@ export async function open({
         hits: nothing,
         change: nothing,
         erase: nothing,
+        run: nothing,
+        keepRun: nothing,
       },
       move: nothing,
       save(_, __, id, edit) {

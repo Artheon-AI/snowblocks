@@ -11,7 +11,7 @@ use super::field::{Description, Type, find as described, id_in};
 use super::kind::{Kind, Kinds, Loaded, find};
 use super::shape::Shape;
 use crate::accounts::Named;
-use crate::platform::{Database, Failure, WorkspaceContext, Write, digest};
+use crate::platform::{Database, Failure, WorkspaceContext, Write, digest, id};
 
 /// A record as it is saved. Beside these it has the fields of its kind that say something. One that
 /// it can have several of is a list.
@@ -95,6 +95,8 @@ pub(crate) struct Somebody {
 pub(super) struct Reading {
     pub(super) write: Write,
     pub(super) workspace: Uuid,
+    /// Who reads.
+    pub(super) account: Option<Uuid>,
     pub(super) revision: i64,
     pub(super) mark: String,
 }
@@ -121,6 +123,7 @@ impl Reading {
         .ok_or(Failure::Unauthorized)?;
         Ok(Self {
             workspace: reader.id.ok_or(Failure::Forbidden)?,
+            account: id(&workspace.actor.account_id),
             revision: reader.revision,
             mark: reader.mark.ok_or(Failure::Unavailable)?,
             write,

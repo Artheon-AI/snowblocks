@@ -1,6 +1,6 @@
 //! The board of deals in one answer: each stage with its number, its sums and its first cards. What
 //! has ended has two columns of its own, which show the last three months.
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -9,8 +9,8 @@ use uuid::Uuid;
 use super::order::BOARD;
 use crate::platform::{Database, Failure, WorkspaceContext};
 use crate::records::{
-    Cards, Choice, Condition, Cut, Each, Kinds, Operator, ReadBoard, Record, Share, Somebody, Sort,
-    Sums,
+    Cards, Choice, Condition, Cut, Each, Kinds, Operator, ReadBoard, Record, RunOnRecord, Share,
+    Somebody, Sort, Sums,
 };
 
 /// The first cards of a column fill a tall screen.
@@ -89,6 +89,10 @@ pub(crate) struct Pipeline {
     /// What each of these records is worth in the currency of the workspace, by its ID. One is left
     /// out if it has no value, or if nobody knows the rate for its currency.
     worth: Each,
+    /// What agents changed on these records, for the line on each. Only what one is still about.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[schema(required = false)]
+    runs: BTreeMap<String, Vec<RunOnRecord>>,
     /// The kinds whose records decide what is on the board and in which order.
     depends_on: Vec<&'static str>,
 }
@@ -295,6 +299,7 @@ pub(super) async fn read(
         linked: told.linked,
         people: told.people,
         worth: told.worth,
+        runs: told.runs,
         depends_on: board.depends_on(),
     })
 }

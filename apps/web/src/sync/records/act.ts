@@ -5,6 +5,7 @@ import type {
   CardPlace,
   Follows,
   Named,
+  PartOfRun,
   Problem,
   PutProblem,
   Sums,
@@ -41,6 +42,8 @@ export type Act = {
   unsaved?: At;
   /** The change or the run that an undo is about. Missing until that is saved. */
   target?: string;
+  /** Of the run only this. */
+  part?: PartOfRun;
   undone?: Undone;
   /** What the history calls it, if it changed anything. */
   change?: string;

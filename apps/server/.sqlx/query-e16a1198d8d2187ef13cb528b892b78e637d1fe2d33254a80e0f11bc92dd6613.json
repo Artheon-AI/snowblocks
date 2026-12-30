@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE record_changes SET at = at - make_interval(mins => $2) WHERE workspace_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e16a1198d8d2187ef13cb528b892b78e637d1fe2d33254a80e0f11bc92dd6613"
+}

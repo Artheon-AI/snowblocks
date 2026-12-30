@@ -17,7 +17,7 @@ use super::super::records::{Office, saving};
 use super::super::{Business, Person};
 
 /// The options that a new workspace has in a list, by their name.
-pub(super) struct Options(Value);
+pub(in super::super) struct Options(Value);
 
 impl Options {
     fn new(options: &Value) -> Self {
@@ -25,7 +25,7 @@ impl Options {
     }
 
     /// Those of a field, or of a part of one, such as `contacts.role`.
-    pub(super) async fn of(office: &Office, field: &str) -> Self {
+    pub(in super::super) async fn of(office: &Office, field: &str) -> Self {
         let asked = json!({ "kind": "deal" });
         let fields = office.ok(&office.business.owner, "records/fields", asked);
         let fields = fields.await["fields"].take();
@@ -36,7 +36,7 @@ impl Options {
         Self(fields.find(|one| one["field"] == field).unwrap()["options"].clone())
     }
 
-    pub(super) fn id(&self, name: &str) -> &Value {
+    pub(in super::super) fn id(&self, name: &str) -> &Value {
         let mut all = self.0.as_array().unwrap().iter();
         &all.find(|one| one["name"] == name).unwrap()["id"]
     }
@@ -56,7 +56,7 @@ pub(super) fn edit(kind: &str, id: &str, edits: impl Into<Value>) -> Value {
     json!([{ "kind": kind, "id": id, "edit": edits.into() }])
 }
 
-pub(super) async fn add(office: &Office, fields: impl Into<Value>) -> String {
+pub(in super::super) async fn add(office: &Office, fields: impl Into<Value>) -> String {
     let saved = office.save(&office.business.owner, json!([deal(fields)]));
     saved.await["records"][0]["id"].as_str().unwrap().to_owned()
 }

@@ -1341,6 +1341,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/records/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads what an agent changed in one go: each value before and after, without what was taken back. */
+        post: operations["readRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/run/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keeps what an agent of this person changed, so that no line says it any more. */
+        post: operations["keepRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/records/save": {
         parameters: {
             query?: never;
@@ -1624,7 +1658,18 @@ export interface components {
             off: string[];
         };
         BTreeMap: {
-            [key: string]: string;
+            [key: string]: {
+                agent: string;
+                /**
+                 * Format: int64
+                 * @description The revision at which it began. A page that heard of the runs before that does not know it.
+                 */
+                began: number;
+                /** @description Whose agent it was. */
+                person: components["schemas"]["Person"];
+                run: string;
+                values: components["schemas"]["RunValue"][];
+            }[];
         };
         Block: {
             /**
@@ -2590,6 +2635,10 @@ export interface components {
             joined: boolean;
             workspace: components["schemas"]["Workspace"];
         };
+        KeepRun: {
+            run: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         /** @description How an update went that is over. */
         LastUpdate: {
             /**
@@ -2655,6 +2704,8 @@ export interface components {
             cursor?: string | null;
             /** @description Such as `contact`. */
             kind: string;
+            /** @description Whether to say what agents changed on them, for the line on each. */
+            runs?: boolean;
             /**
              * @description Words that all have to be in what a record is found by: its name, addresses, numbers and web
              *     addresses, or in those of a record that it belongs to. Accents and capital letters make no
@@ -2684,6 +2735,15 @@ export interface components {
             workspace: components["schemas"]["WorkspaceContext"];
             /** @description Whether to say what the records are worth, for a kind that has a value in money. */
             worth?: boolean;
+        };
+        LiveRun: {
+            /**
+             * Format: int64
+             * @description For how many milliseconds it changed nothing. Shortly after a change the agent is still at
+             *     work.
+             */
+            quiet: number;
+            run: string;
         };
         LoadedPicture: {
             /** @description The image in Base64. */
@@ -2810,6 +2870,15 @@ export interface components {
             id: string;
             name: string;
         };
+        OwnRun: {
+            agent: string;
+            /** @description When it last changed something. */
+            at: string;
+            did: components["schemas"]["RunCount"][];
+            /** Format: int64 */
+            quiet: number;
+            run: string;
+        };
         /**
          * @description The colour of a block's tile.
          * @enum {string}
@@ -2843,6 +2912,8 @@ export interface components {
              * @description All of it is as it was at this revision.
              */
             revision: number;
+            /** @description What agents changed on these records, for the line on each. Only what one is still about. */
+            runs?: components["schemas"]["BTreeMap"];
             /** @description In their order. */
             stages: components["schemas"]["PipelineStage"][];
             /**
@@ -2957,6 +3028,8 @@ export interface components {
         ReadRecords: {
             /** @description Of any kinds. */
             ids: string[];
+            /** @description Whether to say what agents changed on them, for the line on each. */
+            runs?: boolean;
             /**
              * Format: int64
              * @description How each of them was at this version. None for how it is now.
@@ -2965,6 +3038,12 @@ export interface components {
             workspace: components["schemas"]["WorkspaceContext"];
             /** @description Whether to say what they are worth now, for a kind that has a value in money. */
             worth?: boolean;
+        };
+        ReadRun: {
+            /** @description What `next` was in the answer before. */
+            cursor?: string | null;
+            run: string;
+            workspace: components["schemas"]["WorkspaceContext"];
         };
         Readiness: {
             instance_id: string;
@@ -3121,6 +3200,8 @@ export interface components {
              * @description All of it is as it was at this revision.
              */
             revision: number;
+            /** @description What agents changed on these records, if somebody asked for it. Only what a line is still about. */
+            runs?: components["schemas"]["BTreeMap"];
             sums?: components["schemas"]["RecordSums"] | null;
             /**
              * @description What each of these records is worth in the currency of the workspace, by its ID. One is left
@@ -3159,6 +3240,7 @@ export interface components {
             options?: boolean;
             /** Format: int64 */
             revision: number;
+            runs?: components["schemas"]["RunNews"] | null;
         };
         /** @description Somebody whom a record names by the ID of their account. */
         RecordPerson: components["schemas"]["Person"] & {
@@ -3215,6 +3297,8 @@ export interface components {
             records: components["schemas"]["Record"][];
             /** Format: int64 */
             revision: number;
+            /** @description What agents changed on these records, if somebody asked for it. Only what a line is still about. */
+            runs?: components["schemas"]["BTreeMap"];
             /**
              * @description What each is worth in the currency of the workspace, by its ID, if somebody asked for it. One
              *     is left out if it has no value, or if nobody knows the rate for its currency.
@@ -3320,6 +3404,65 @@ export interface components {
         };
         /** @enum {string} */
         Role: "owner" | "admin" | "editor" | "viewer";
+        /** @description What is left of a run, record by record. The one that it changed last comes first. */
+        RunChanges: {
+            did: components["schemas"]["RunCount"][];
+            /** @description The records that these are about and that their values name, as they are now. */
+            linked: components["schemas"]["Record"][];
+            next?: string | null;
+            people: components["schemas"]["RecordPerson"][];
+            records: components["schemas"]["RunRecord"][];
+        };
+        /** @description How much of a run is left in the records of one kind. */
+        RunCount: {
+            /** Format: int64 */
+            added: number;
+            /**
+             * Format: int64
+             * @description Those that it moved to the trash.
+             */
+            deleted: number;
+            kind: string;
+            /** Format: int64 */
+            records: number;
+            /** Format: int64 */
+            restored: number;
+            /**
+             * Format: int64
+             * @description The values that it changed, and on how many records.
+             */
+            values: number;
+        };
+        /** @description What agents did that a page has not heard yet. */
+        RunNews: {
+            /**
+             * @description The runs that a line on a record can be about. One that is missing is over for everybody,
+             *     also where an older answer still has it.
+             */
+            live: components["schemas"]["LiveRun"][];
+            /** @description Another one means that something else is so about these runs. Send it with the next request. */
+            mark: string;
+            own?: components["schemas"]["OwnRun"] | null;
+        };
+        RunRecord: {
+            id: string;
+            kind: string;
+            values: components["schemas"]["RunValue"][];
+            /** @description `added`, `deleted` or `restored`, if it did that. */
+            what?: string | null;
+        };
+        /** @description A field that a run changed. */
+        RunValue: {
+            at: string;
+            field: string;
+            /**
+             * @description What was there before the run and after it. A field that a record can have several of has each
+             *     that came, went or changed.
+             */
+            parts: components["schemas"]["ReplacedField"][];
+            /** @description Whether it still says what the run made of it. If not, somebody changed it since. */
+            stands: boolean;
+        };
         /** @description One record, with one of `add`, `edit`, `trash` and `place`. Beside an `edit` there can be a `place`. */
         SaveRecord: {
             /**
@@ -3395,6 +3538,11 @@ export interface components {
             mark: string;
             /** Format: int64 */
             revision: number;
+            /**
+             * @description The `mark` of the last `runs` that the client was told, and empty before the first. Without
+             *     it the answer says nothing of them.
+             */
+            runs?: string | null;
             /**
              * @description The later revisions of which it has an answer to a read or a save. A copy of the database
              *     can be from in between.
@@ -3580,6 +3728,8 @@ export interface components {
         UndoRecords: {
             /** @description As in a save. */
             agent?: string | null;
+            /** @description Only this field of it, with what goes with it. */
+            field?: string | null;
             /** @description Which change, as the history says it, or which run. */
             id: string;
             /**
@@ -3587,6 +3737,11 @@ export interface components {
              *     and give it as `id` to take back the undo.
              */
             operation_id: string;
+            /**
+             * @description Take back only what this run of an agent changed on this record. That is one change of its
+             *     own in the history, and `left` is 0.
+             */
+            record?: string | null;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         /** @description What an undo did until now, over all requests with its ID. */
@@ -8720,6 +8875,139 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    readRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadRun"];
+            };
+        };
+        responses: {
+            /** @description Its records, or none if nothing of it is left. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunChanges"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    keepRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepRun"];
+            };
+        };
+        responses: {
+            /** @description The lines about it are gone, on every device and for everybody. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description No agent of this person has such a run. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the request. */
             503: {
                 headers: {
                     [name: string]: unknown;

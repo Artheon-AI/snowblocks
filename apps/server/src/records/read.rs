@@ -10,6 +10,7 @@ use super::answer::{Reading, Record, Somebody, values};
 use super::field::{Made, find as described};
 use super::kind::{Field, Fields, Kind, Kinds, Loaded};
 use super::query::{Each, Valued, each};
+use super::runs::{RunsOfRecords, said};
 use super::save::Replaced;
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext, Write, id};
@@ -29,6 +30,9 @@ pub(crate) struct ReadRecords {
     /// Whether to say what they are worth now, for a kind that has a value in money.
     #[serde(default)]
     worth: bool,
+    /// Whether to say what agents changed on them, for the line on each.
+    #[serde(default)]
+    runs: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -44,6 +48,10 @@ pub(crate) struct Found {
     #[serde(skip_serializing_if = "Each::is_empty")]
     #[schema(required = false)]
     worth: Each,
+    /// What agents changed on these records, if somebody asked for it. Only what a line is still about.
+    #[serde(skip_serializing_if = "RunsOfRecords::is_empty")]
+    #[schema(required = false)]
+    runs: RunsOfRecords,
     /// The records that those link to, as they are now.
     linked: Vec<Record>,
     /// Everybody whom the fields of the records name.
@@ -79,9 +87,20 @@ pub(crate) async fn read(
             worth.extend(each(reading.write.db(), at, *kind, ids).await?);
         }
     }
+    let mut runs = RunsOfRecords::new();
+    if input.runs && input.version.is_none() {
+        let ids: Vec<_> = records.iter().map(|(_, record)| record.id).collect();
+        runs = reading.runs(kinds, &ids).await?;
+    }
+    let mut all = values(&records);
+    all.extend(said(&runs, |id| {
+        let mut of = records.iter().filter(|(_, one)| one.id.to_string() == id);
+        of.next().map(|(kind, _)| *kind)
+    }));
     Ok(Found {
-        people: reading.people(&shape, &values(&records)).await?,
-        linked: reading.linked(kinds, &values(&records), &known).await?,
+        people: reading.people(&shape, &all).await?,
+        linked: reading.linked(kinds, &all, &known).await?,
+        runs,
         records: records
             .iter()
             .map(|(kind, one)| worth.on(Record::new(*kind, one)))

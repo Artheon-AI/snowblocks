@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.run AS \"run!\", v.record_id AS \"record!\", v.field AS \"field!\",\n                v.parts AS \"parts!: Json<Vec<Replaced>>\", moment(v.at) AS \"at!\", v.stands AS \"stands!\"\n            FROM run_values($1, $2, $3, $4, $5) v\n            WHERE v.what = 'edited' AND NOT v.hidden ORDER BY v.revision DESC, v.field",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "record!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "field!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "parts!: Json<Vec<Replaced>>",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "stands!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray",
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "a84db1cde00e77b19719dbfebc1eb3d83ce916c38ec8a246bcf4119b35eb1c2e"
+}

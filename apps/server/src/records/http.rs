@@ -2,7 +2,7 @@
 use axum::extract::{DefaultBodyLimit, State};
 use axum::response::IntoResponse;
 use axum::{Extension, Json};
-use http::{HeaderMap, header};
+use http::{HeaderMap, StatusCode, header};
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
 
@@ -11,6 +11,7 @@ use super::kind::Kinds;
 use super::list::{self, Hits, List, ListRecords, OnlyIds};
 use super::options::{ChangeOption, OptionChanged};
 use super::read::{self, Found, ReadRecords};
+use super::runs::{self, KeepRun, ReadRun, Run};
 use super::save::{self, EraseRecords, Erased, SaveRecords, Saved, UndoRecords, Undone, Unsaved};
 use super::shape::{self, DescribeFields, Described};
 use super::similar::{self, FindSimilar, Found as Similar};
@@ -31,6 +32,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(find_in_records).layer(DefaultBodyLimit::max(64 * 1024)))
         .routes(routes!(read_records))
         .routes(routes!(record_history))
+        .routes(routes!(read_run))
         .routes(routes!(describe_fields))
         // A draft can have a long description.
         .routes(routes!(find_similar).layer(DefaultBodyLimit::max(64 * 1024)))
@@ -39,7 +41,9 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
 /// What only a person may do.
 pub(crate) fn person_routes() -> OpenApiRouter<Database> {
     // Room for the IDs of 500 records.
-    OpenApiRouter::new().routes(routes!(erase_records).layer(DefaultBodyLimit::max(64 * 1024)))
+    OpenApiRouter::new()
+        .routes(routes!(erase_records).layer(DefaultBodyLimit::max(64 * 1024)))
+        .routes(routes!(keep_run))
 }
 
 /// Adds and changes up to 500 records at once. All of them are saved, or none.
@@ -437,6 +441,75 @@ async fn find_similar(
         let found = similar::similar(&database, kinds, input, token).await?;
         readable(&headers)?;
         Ok::<_, Failure>(Json(found))
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Reads what an agent changed in one go: each value before and after, without what was taken back.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/records/run",
+    params(("workspace_id" = String, Path)),
+    operation_id = "readRun",
+    tag = "records",
+    request_body = ReadRun,
+    responses(
+        (status = 200, description = "Its records, or none if nothing of it is left.", body = Run),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The page is from an earlier version of the server. Load it again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn read_run(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, mut input) = request::<ReadRun>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        input.workspace = input.workspace.at(&workspace_id)?;
+        let run = runs::read(&database, kinds, &input, token).await?;
+        readable(&headers)?;
+        Ok::<_, Failure>(Json(run))
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Keeps what an agent of this person changed, so that no line says it any more.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/records/run/keep",
+    params(("workspace_id" = String, Path)),
+    operation_id = "keepRun",
+    tag = "records",
+    request_body = KeepRun,
+    responses(
+        (status = 204, description = "The lines about it are gone, on every device and for everybody."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 404, description = "No agent of this person has such a run.", body = Failure),
+        (status = 503, description = "The outcome is unknown. Repeat the request.", body = Failure)
+    )
+)]
+async fn keep_run(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request::<KeepRun>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        runs::keep(&database, input, token, &workspace_id).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)

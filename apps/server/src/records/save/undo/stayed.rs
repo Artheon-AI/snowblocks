@@ -10,7 +10,7 @@ use super::super::read::identity_of;
 use super::super::request::Holder;
 use super::super::whose::who_has;
 use super::super::{Kept, Read, Stays, Undoes, What};
-use super::{Undone, left};
+use super::Undone;
 use crate::platform::{Failure, Write};
 use crate::records::answer::{Reading, Record, Said};
 use crate::records::kind::{Kinds, find};
@@ -116,15 +116,15 @@ pub(super) async fn keep(
 pub(super) async fn answer(
     reading: &mut Reading,
     kinds: Kinds,
-    wanted: Uuid,
+    left: usize,
     run: Uuid,
 ) -> Result<Undone, Failure> {
     let counts = sqlx::query!(
         r#"SELECT (SELECT count(*) FROM record_changes
-                WHERE workspace_id = $1 AND run = $2) AS "changes!",
+                WHERE workspace_id = $1 AND (run = $2 OR operation_id = $2::text)) AS "changes!",
             (SELECT count(*) FROM record_changes c JOIN changed_records r
                 ON r.workspace_id = $1 AND r.revision = c.revision
-                WHERE c.workspace_id = $1 AND c.run = $2) AS "records!",
+                WHERE c.workspace_id = $1 AND (c.run = $2 OR c.operation_id = $2::text)) AS "records!",
             (SELECT count(*) FROM record_undo_kept
                 WHERE workspace_id = $1 AND run = $2) AS "stayed!""#,
         reading.workspace,
@@ -206,7 +206,7 @@ pub(super) async fn answer(
         options: did.into_iter().flat_map(|Json(all)| all).collect(),
         changes: counts.changes,
         records: counts.records,
-        left: i64::try_from(left(reading, wanted, run).await?.len()).unwrap_or(i64::MAX),
+        left: i64::try_from(left).unwrap_or(i64::MAX),
         people,
         linked,
         stayed_count: counts.stayed,

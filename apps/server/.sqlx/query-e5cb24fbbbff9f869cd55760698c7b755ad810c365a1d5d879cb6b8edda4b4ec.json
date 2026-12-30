@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.kind AS \"kind!\", v.record_id AS \"record!\", max(v.revision) AS \"revision!\",\n            max(v.what) FILTER (WHERE v.field IS NULL) AS what,\n            coalesce(jsonb_agg(jsonb_build_object('field', v.field, 'at', moment(v.at),\n                    'stands', v.stands, 'parts', v.parts) ORDER BY v.revision DESC, v.field)\n                FILTER (WHERE v.field IS NOT NULL), '[]') AS \"values!: Json<Vec<RunValue>>\"\n        FROM run_values($1, ARRAY[$2::uuid], NULL, 0, $3) v WHERE NOT v.hidden\n        GROUP BY v.kind, v.record_id\n        HAVING (max(v.revision), v.record_id) < ($4, $5)\n        ORDER BY 3 DESC, 2 DESC LIMIT $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "record!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "revision!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "what",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "values!: Json<Vec<RunValue>>",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Int8",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "e5cb24fbbbff9f869cd55760698c7b755ad810c365a1d5d879cb6b8edda4b4ec"
+}

@@ -379,7 +379,8 @@ pub(super) async fn follow(
     if left.is_empty() && ends.is_empty() {
         return Ok(());
     }
-    if change.undoes.is_none() {
+    let is_undo = change.undoes.is_some() || !change.part_of.is_empty();
+    if !is_undo {
         // In a currency that it had before in this ending it has the rate of then. So an amount that
         // somebody empties and types again is worth the same.
         sqlx::query!(
@@ -398,8 +399,11 @@ pub(super) async fn follow(
         .execute(&mut *db)
         .await?;
     }
-    let mut undone = Vec::new();
+    // The changes in whose place the deal ended, and all that this takes back.
+    let (mut ended_by, mut undone) = (change.part_of.to_vec(), change.part_of.to_vec());
+    let mut puts_back = false;
     if let Some(revision) = change.undoes {
+        ended_by = vec![revision];
         // An undo of an undo puts the first change back in force, and so on.
         undone = sqlx::query_scalar!(
             r#"WITH RECURSIVE undone AS (SELECT $2::bigint AS revision UNION ALL
@@ -412,6 +416,9 @@ pub(super) async fn follow(
         )
         .fetch_all(&mut *db)
         .await?;
+        puts_back = undone.len() % 2 == 0;
+    }
+    if is_undo {
         sqlx::query!(
             "UPDATE deal_endings SET counts = false
             WHERE workspace_id = $1 AND revision = ANY($2) AND deal_id = ANY($3) AND counts",
@@ -425,11 +432,13 @@ pub(super) async fn follow(
         sqlx::query!(
             "UPDATE deals d SET rate = e.rate, rate_to = e.rate_to, rate_of = e.rate_of,
                 rate_by = e.rate_by
-            FROM deal_endings e WHERE e.workspace_id = $1 AND e.revision = $2
-                AND e.deal_id = ANY($3) AND e.rate IS NOT NULL
+            FROM (SELECT DISTINCT ON (o.deal_id) o.* FROM deal_endings o
+                WHERE o.workspace_id = $1 AND o.revision = ANY($2) AND o.deal_id = ANY($3)
+                ORDER BY o.deal_id, o.revision, o.number) e
+            WHERE e.rate IS NOT NULL
                 AND d.workspace_id = $1 AND d.id = e.deal_id AND d.currency = e.currency",
             workspace,
-            revision,
+            &ended_by,
             &ends,
         )
         .execute(&mut *db)
@@ -445,7 +454,7 @@ pub(super) async fn follow(
             (SELECT max(o.number) FROM deal_endings o WHERE o.workspace_id = $1 AND o.deal_id = l.deal)",
         workspace,
         change.revision,
-        undone.len() % 2 == 0,
+        !is_undo || puts_back,
         &left,
         &moved,
     )

@@ -6062,6 +6062,174 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/run": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Reads what an agent changed in one go: each value before and after, without what was taken back.",
+        "operationId": "readRun",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Its records, or none if nothing of it is left.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunChanges"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/run/keep": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Keeps what an agent of this person changed, so that no line says it any more.",
+        "operationId": "keepRun",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeepRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The lines about it are gone, on every device and for everybody."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No agent of this person has such a run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/records/save": {
       "post": {
         "tags": [
@@ -7078,7 +7246,40 @@
       "BTreeMap": {
         "type": "object",
         "additionalProperties": {
-          "type": "string"
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "run",
+              "began",
+              "person",
+              "agent",
+              "values"
+            ],
+            "properties": {
+              "agent": {
+                "type": "string"
+              },
+              "began": {
+                "type": "integer",
+                "format": "int64",
+                "description": "The revision at which it began. A page that heard of the runs before that does not know it."
+              },
+              "person": {
+                "$ref": "#/components/schemas/Person",
+                "description": "Whose agent it was."
+              },
+              "run": {
+                "type": "string"
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RunValue"
+                }
+              }
+            }
+          }
         },
         "propertyNames": {
           "type": "string"
@@ -10577,6 +10778,22 @@
           }
         }
       },
+      "KeepRun": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "run"
+        ],
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "LastUpdate": {
         "type": "object",
         "description": "How an update went that is over.",
@@ -10791,6 +11008,10 @@
             "type": "string",
             "description": "Such as `contact`."
           },
+          "runs": {
+            "type": "boolean",
+            "description": "Whether to say what agents changed on them, for the line on each."
+          },
           "search": {
             "type": [
               "string",
@@ -10844,6 +11065,23 @@
           }
         },
         "additionalProperties": false
+      },
+      "LiveRun": {
+        "type": "object",
+        "required": [
+          "run",
+          "quiet"
+        ],
+        "properties": {
+          "quiet": {
+            "type": "integer",
+            "format": "int64",
+            "description": "For how many milliseconds it changed nothing. Shortly after a change the agent is still at\nwork."
+          },
+          "run": {
+            "type": "string"
+          }
+        }
       },
       "LoadedPicture": {
         "type": "object",
@@ -11223,6 +11461,38 @@
           }
         }
       },
+      "OwnRun": {
+        "type": "object",
+        "required": [
+          "run",
+          "agent",
+          "at",
+          "quiet",
+          "did"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "description": "When it last changed something."
+          },
+          "did": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunCount"
+            }
+          },
+          "quiet": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "run": {
+            "type": "string"
+          }
+        }
+      },
       "Paint": {
         "type": "string",
         "description": "The colour of a block's tile.",
@@ -11313,6 +11583,10 @@
             "type": "integer",
             "format": "int64",
             "description": "All of it is as it was at this revision."
+          },
+          "runs": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "What agents changed on these records, for the line on each. Only what one is still about."
           },
           "stages": {
             "type": "array",
@@ -11638,6 +11912,10 @@
             "maxItems": 100,
             "minItems": 1
           },
+          "runs": {
+            "type": "boolean",
+            "description": "Whether to say what agents changed on them, for the line on each."
+          },
           "version": {
             "type": [
               "integer",
@@ -11653,6 +11931,29 @@
           "worth": {
             "type": "boolean",
             "description": "Whether to say what they are worth now, for a kind that has a value in money."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReadRun": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "run"
+        ],
+        "properties": {
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What `next` was in the answer before."
+          },
+          "run": {
+            "type": "string"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
           }
         },
         "additionalProperties": false
@@ -12118,6 +12419,10 @@
             "format": "int64",
             "description": "All of it is as it was at this revision."
           },
+          "runs": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "What agents changed on these records, if somebody asked for it. Only what a line is still about."
+          },
           "sums": {
             "oneOf": [
               {
@@ -12202,6 +12507,17 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "runs": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RunNews",
+                "description": "What agents did, if a record changed or something else is so about them since."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -12387,6 +12703,10 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "runs": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "What agents changed on these records, if somebody asked for it. Only what a line is still about."
           },
           "worth": {
             "$ref": "#/components/schemas/BTreeMap",
@@ -12718,6 +13038,178 @@
           "viewer"
         ]
       },
+      "RunChanges": {
+        "type": "object",
+        "description": "What is left of a run, record by record. The one that it changed last comes first.",
+        "required": [
+          "did",
+          "records",
+          "linked",
+          "people"
+        ],
+        "properties": {
+          "did": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunCount"
+            }
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "The records that these are about and that their values name, as they are now."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPerson"
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunRecord"
+            }
+          }
+        }
+      },
+      "RunCount": {
+        "type": "object",
+        "description": "How much of a run is left in the records of one kind.",
+        "required": [
+          "kind",
+          "values",
+          "records",
+          "added",
+          "deleted",
+          "restored"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "deleted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those that it moved to the trash."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "restored": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "values": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The values that it changed, and on how many records."
+          }
+        }
+      },
+      "RunNews": {
+        "type": "object",
+        "description": "What agents did that a page has not heard yet.",
+        "required": [
+          "mark",
+          "live"
+        ],
+        "properties": {
+          "live": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveRun"
+            },
+            "description": "The runs that a line on a record can be about. One that is missing is over for everybody,\nalso where an older answer still has it."
+          },
+          "mark": {
+            "type": "string",
+            "description": "Another one means that something else is so about these runs. Send it with the next request."
+          },
+          "own": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OwnRun",
+                "description": "The newest run of whoever asks, for the line over their pages. None if that is over."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RunRecord": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "values"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunValue"
+            }
+          },
+          "what": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`added`, `deleted` or `restored`, if it did that."
+          }
+        }
+      },
+      "RunValue": {
+        "type": "object",
+        "description": "A field that a run changed.",
+        "required": [
+          "field",
+          "at",
+          "stands",
+          "parts"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacedField"
+            },
+            "description": "What was there before the run and after it. A field that a record can have several of has each\nthat came, went or changed."
+          },
+          "stands": {
+            "type": "boolean",
+            "description": "Whether it still says what the run made of it. If not, somebody changed it since."
+          }
+        }
+      },
       "SaveRecord": {
         "type": "object",
         "description": "One record, with one of `add`, `edit`, `trash` and `place`. Beside an `edit` there can be a `place`.",
@@ -12911,6 +13403,13 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "runs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `mark` of the last `runs` that the client was told, and empty before the first. Without\nit the answer says nothing of them."
           },
           "seen": {
             "type": "array",
@@ -13471,6 +13970,13 @@
             ],
             "description": "As in a save."
           },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only this field of it, with what goes with it."
+          },
           "id": {
             "type": "string",
             "description": "Which change, as the history says it, or which run."
@@ -13478,6 +13984,13 @@
           "operation_id": {
             "type": "string",
             "description": "A random UUID, which names this undo. Send the same one again to go on with what is left,\nand give it as `id` to take back the undo."
+          },
+          "record": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Take back only what this run of an agent changed on this record. That is one change of its\nown in the history, and `left` is 0."
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"

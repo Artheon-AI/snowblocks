@@ -179,7 +179,7 @@ pub(crate) async fn changes(
             l.changed AS "changed?: Json<BTreeMap<String, String>>", c.mark AS "mark?",
             history.latest_mark AS "latest_mark?", history.continues AS "continues!",
             history.recorded AS "recorded!", history.people AS "people?",
-            to_jsonb(news) AS "news?: Json<News>"
+            to_jsonb(news) || jsonb_build_object('runs', runs.told) AS "news?: Json<News>"
         FROM active_membership($1,$2,$3,$4,$5) actor
         LEFT JOIN workspaces w ON w.id = actor.workspace_id
         -- Once, and not for every change.
@@ -192,6 +192,10 @@ pub(crate) async fn changes(
         -- Whoever has no access has no workspace here either.
         LEFT JOIN LATERAL record_news(w.id, $10, $11, $12) news
             ON w.id IS NOT NULL AND $10::bigint IS NOT NULL
+        LEFT JOIN LATERAL (SELECT run_news(w.id, own_account.id, $13,
+                news.revision > $10 OR NOT news.known, $14) AS told
+            FROM (SELECT m.account_id AS id FROM memberships m WHERE m.id = actor.membership_id)
+                own_account) runs ON news.revision IS NOT NULL AND $13::text IS NOT NULL
         -- Someone else's layout and personal blocks are only counted, and nothing about them is told.
         LEFT JOIN LATERAL (
             (SELECT * FROM changes b WHERE b.workspace_id = w.id AND b.arranged IS NULL
@@ -219,6 +223,8 @@ pub(crate) async fn changes(
         records.map(|seen| seen.revision),
         records.map(records::Known::points),
         &records::names(kinds),
+        records.and_then(|seen| seen.runs.as_deref()),
+        records::rules(kinds),
     )
     .fetch_all(db.pool()?)
     .await?;

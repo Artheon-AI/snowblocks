@@ -1,4 +1,4 @@
 //! What belongs to one native block.
 mod crm;
-mod deals;
+pub(super) mod deals;
 mod worth;

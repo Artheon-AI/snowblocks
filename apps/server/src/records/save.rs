@@ -175,6 +175,7 @@ async fn record(
         arranged,
         options,
         undoes,
+        part_of,
     }: Beside<'_>,
 ) -> Result<(i64, Uuid), Failure> {
     // Every other save of this workspace waits from here on. So only the history comes behind it,
@@ -225,7 +226,14 @@ async fn record(
                         WHERE c.workspace_id = $1 AND c.account_id = $5 AND c.source = $6
                             AND c.agent = $7 AND NOT c.only_arranged ORDER BY c.revision DESC LIMIT 1) last),
                 gen_random_uuid()) END
-            RETURNING mark),
+            RETURNING mark, run),
+        -- An older run that goes on after another one began does not become the newest again.
+        newest AS (INSERT INTO newest_runs AS n (workspace_id, account_id, run, began)
+            SELECT $1, $5, c.run, $2 FROM change c
+            WHERE $7::text IS NOT NULL AND $14::bigint IS NULL AND NOT $19 AND NOT EXISTS
+                (SELECT FROM record_changes o WHERE o.workspace_id = $1 AND o.run = c.run)
+            ON CONFLICT (workspace_id, account_id) DO UPDATE
+                SET run = excluded.run, began = excluded.began, kept = false),
         records AS (INSERT INTO changed_records
                 (workspace_id, revision, place, kind, record_id, version, what, fields)
             SELECT $1, $2, r.* FROM unnest($8::int[], $9::text[], $10::uuid[], $11::bigint[],
@@ -269,6 +277,7 @@ async fn record(
         let change = Change {
             revision,
             undoes: undoes.map(|one| one.revision),
+            part_of: &part_of,
             records: changed.map(|one| (&one.record, &*one.replaced)).collect(),
         };
         kind.follow(write.db(), actor.workspace, &change).await?;
@@ -286,6 +295,9 @@ struct Beside<'a> {
     /// The options that it changed, see `options.rs`.
     options: Option<Value>,
     undoes: Option<&'a Undoes>,
+    /// The changes of a run of which it takes back only a part. To the history that is a change like
+    /// any other.
+    part_of: Vec<i64>,
 }
 
 /// What the history says about them.

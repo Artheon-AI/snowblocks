@@ -5,7 +5,8 @@ import { Dot } from "@/features/records/value";
 
 /** Those that somebody chooses from. A terminal and an agent can give two more. */
 export const colours = ["slate", "blue", "violet", "amber", "teal", "green", "red"];
-const names: Record<string, string> = {
+/** What people read for each. */
+export const colourNames: Record<string, string> = {
   ...{ slate: "Grey", blue: "Blue", violet: "Violet", amber: "Amber", teal: "Teal" },
   ...{ green: "Green", red: "Red", orange: "Orange", pink: "Pink" },
 };
@@ -23,7 +24,7 @@ export function PickColour({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        aria-label={`Colour of ${label}: ${names[value] ?? value}`}
+        aria-label={`Colour of ${label}: ${colourNames[value] ?? value}`}
         title="Colour"
         className="grid size-(--ctl-xs) shrink-0 cursor-pointer place-items-center rounded-md hover:bg-(--wash-on) aria-expanded:bg-(--wash-on) max-sm:h-11 max-sm:w-8"
       >
@@ -34,8 +35,8 @@ export function PickColour({
           <button
             key={colour}
             type="button"
-            aria-label={names[colour]}
-            title={names[colour]}
+            aria-label={colourNames[colour]}
+            title={colourNames[colour]}
             aria-pressed={colour === value}
             onClick={() => {
               setOpen(false);

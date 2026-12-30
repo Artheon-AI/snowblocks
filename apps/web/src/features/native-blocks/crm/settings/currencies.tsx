@@ -65,7 +65,14 @@ export function Currencies({ people, locked }: { people: TeamProps; locked: bool
   const [wrong, setWrong] = useState<Problem>();
   /** The currency that waits for its first rate. */
   const [waits, setWaits] = useState<string>();
-  const [asking, setAsking] = useState<{ to: string; finish: (rate: string) => Finished }>();
+  /** What was asked stays until its window has closed. */
+  const [asked, setAsked] = useState<{
+    at: number;
+    isOpen: boolean;
+    to: string;
+    finish: (rate: string) => Finished;
+  }>();
+  const close = () => setAsked((last) => last && { ...last, isOpen: false });
   const [isFinishing, setFinishing] = useState(false);
   const others = (data?.currencies ?? []).filter(({ currency }) => sent[currency] !== NONE);
   const own = workspace.currency;
@@ -120,7 +127,8 @@ export function Currencies({ people, locked }: { people: TeamProps; locked: bool
     const why = await save();
     if (!why) done();
     if (why !== "no_rate") return why;
-    setAsking({
+    setAsked((last) => ({
+      ...{ at: (last?.at ?? 0) + 1, isOpen: true },
       to,
       async finish(rate) {
         const from = saysOf(before?.find(({ currency }) => currency === to));
@@ -130,7 +138,7 @@ export function Currencies({ people, locked }: { people: TeamProps; locked: bool
         if (!why) done();
         return why;
       },
-    });
+    }));
     return undefined;
   }
 
@@ -189,18 +197,19 @@ export function Currencies({ people, locked }: { people: TeamProps; locked: bool
       </div>
       {wrong && <Alert>{whyNot(wrong)}</Alert>}
       <Dialog.Root
-        open={!!asking}
+        open={!!asked?.isOpen}
         disablePointerDismissal
-        onOpenChange={(open) => !open && !isFinishing && setAsking(undefined)}
+        onOpenChange={(open) => !open && !isFinishing && close()}
       >
         <Dialog.Portal>
           <Scrim />
-          {asking && (
+          {asked && (
             <FirstRate
-              {...asking}
-              own={own}
+              key={asked.at}
+              {...{ own, close }}
+              to={asked.to}
+              finish={asked.finish}
               isBusy={isFinishing}
-              close={() => setAsking(undefined)}
             />
           )}
         </Dialog.Portal>

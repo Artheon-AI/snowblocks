@@ -127,16 +127,22 @@ it("keeps a currency that open deals need, and says of which day an old rate is"
 
 it("asks for a rate before it changes the currency of the workspace, and all of it goes back", async () => {
   const p = await open([pound]);
-  await page.getByRole("combobox", { name: "Workspace currency" }).click();
+  const own = page.getByRole("combobox", { name: "Workspace currency" });
+  await own.click();
   await userEvent.keyboard("GEL{Enter}");
   const asks = page.getByRole("dialog", { name: "What is one Georgian Lari worth?" });
+  await expect.element(asks).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  // Nothing of the question lies over the settings after that.
+  await own.click();
+  await userEvent.keyboard("GEL{Enter}");
   await expect.element(asks.getByLabelText("1 GEL in EUR")).toHaveFocus();
   await userEvent.keyboard("{Enter}");
   await expect.element(asks.getByRole("alert")).toBeVisible();
-  expect(p.asked).toEqual(["GEL"]);
+  expect(p.asked).toEqual(["GEL", "GEL"]);
   await userEvent.keyboard("0,33{Enter}");
   await expect
-    .poll(() => p.asked.slice(1))
+    .poll(() => p.asked.slice(2))
     .toEqual([{ currency: "GEL", from: "none", to: "0.33" }, "GEL"]);
   await expect.element(asks).not.toBeInTheDocument();
   await expect.poll(p.now).toEqual(["EUR daily", "GBP daily"]);

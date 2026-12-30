@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { ChangedOption } from "@/sync/records/types";
+import { colourNames } from "./colour";
 import { deals, wordsOf } from "./why";
 
 const called: Record<string, string> = {
@@ -9,14 +10,17 @@ const called: Record<string, string> = {
 const Said = ({ children }: { children: ReactNode }) => (
   <span className="wrap-anywhere text-foreground">{children}</span>
 );
-const valueOf = (field: string, value: unknown) =>
-  value === null || value === undefined
-    ? "none"
-    : `${typeof value === "string" ? value : JSON.stringify(value)}${field === "chance" ? "%" : ""}`;
+function valueOf(field: string, value: unknown) {
+  if (value === null || value === undefined) return "none";
+  const text = typeof value === "string" ? value : JSON.stringify(value);
+  if (field === "chance") return `${text}%`;
+  return field === "colour" ? (colourNames[text] ?? text).toLowerCase() : text;
+}
 
 /**
  * What a change did to a stage or a reason, such as "renamed the stage Meeting to Demo". The
- * command line says it in the same words. `records` are the deals that went with it.
+ * command line says it in the same words, but calls a colour what it takes for one. `records` are
+ * the deals that went with it.
  */
 export function sayOption({ list, name, what, fields, to }: ChangedOption, records: number) {
   const { one } = wordsOf(list);

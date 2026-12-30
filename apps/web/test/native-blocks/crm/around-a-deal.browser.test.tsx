@@ -112,7 +112,14 @@ async function open(
     kinds,
     {
       ...{ ids: nothing, hits: nothing, erase: nothing, move: nothing, undo: nothing },
-      ...{ board: nothing, column: nothing, add: nothing, similar: nothing, change: nothing },
+      ...{
+        board: nothing,
+        put: nothing,
+        column: nothing,
+        add: nothing,
+        similar: nothing,
+        change: nothing,
+      },
       list(query) {
         const all = [...deals, ...others].filter((one) => one.kind === query.kind);
         const found = all.filter((one) => (query.where ?? []).every((asked) => fits(one, asked)));

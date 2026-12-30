@@ -83,7 +83,7 @@ test("what a company says about its deals is read again after one of them change
         history: unused,
       },
       ...{ list: unused, fields: unused, similar: unused, add: unused, move: unused, undo: unused },
-      ...{ change: unused, erase: unused },
+      ...{ change: unused, erase: unused, put: unused },
       read: () => {
         const all = { records: [{ ...company }], linked: [], people: [] };
         return Promise.resolve({ revision, mark: "one", ...all });

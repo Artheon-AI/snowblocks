@@ -36,6 +36,7 @@ test("a company that changes is read again while one of its contacts is in sight
         change: () => Promise.resolve(undefined),
         erase: () => Promise.resolve(undefined),
         run: () => Promise.resolve(undefined),
+        option: () => Promise.resolve(undefined),
         keepRun: () => Promise.resolve(undefined),
         put: () => Promise.resolve(undefined),
       },
@@ -85,7 +86,14 @@ test("what a company says about its deals is read again after one of them change
         history: unused,
       },
       ...{ list: unused, fields: unused, similar: unused, add: unused, move: unused, undo: unused },
-      ...{ change: unused, erase: unused, run: unused, keepRun: unused, put: unused },
+      ...{
+        change: unused,
+        erase: unused,
+        run: unused,
+        keepRun: unused,
+        option: unused,
+        put: unused,
+      },
       read: ([id]) => {
         // A record to which another one leads comes without what is worked out for it.
         const { open_deals: _, ...linked } = company;

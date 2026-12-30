@@ -78,6 +78,7 @@ async function page(undos = new Map<string, string>(), changes = 1200) {
       erase: nothing,
       run: nothing,
       keepRun: nothing,
+      option: nothing,
       put: nothing,
     },
     fields: () => Promise.resolve([place]),

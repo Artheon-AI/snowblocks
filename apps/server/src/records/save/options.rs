@@ -29,7 +29,7 @@ use crate::records::field::{Choice, Description, Start, Type, find as described}
 use crate::records::kind::{Kind, Kinds, Loaded, find};
 use crate::records::options::{
     ChangeOption, ChangedOption, List, OptionChanged, OptionDid, OptionSays, OtherOption, Placed,
-    difference, granted, others, stands,
+    changed as changed_since, difference, granted, others, stands,
 };
 use crate::records::shape::Shape;
 
@@ -211,7 +211,7 @@ pub(crate) async fn change(
 ) -> Result<OptionChanged, Failure> {
     let list = list_of(kinds, &input.list);
     let wish = Wish::of(&input).filter(|_| valid_operation(&input.operation_id));
-    let request = json!([input.list, input.id, input.add, input.edit, input.remove]);
+    let request = json!([input.list, input.id, input.add, input.edit, input.remove, input.saw]);
     let operation = (&*input.operation_id, digest(&request.to_string()));
     let (Some(list), Some(wish)) = (list, wish) else {
         let workspace = input.workspace.at(destination)?;
@@ -252,6 +252,10 @@ pub(crate) async fn change(
         }
         Wish::Edit(id, says) => {
             let before = offered(&all, id)?;
+            let saw = input.saw.as_ref();
+            if let Some(field) = saw.and_then(|saw| changed_since(before, saw, says)) {
+                return Err(by_whom(&mut write, actor.workspace, before, &field).await?);
+            }
             let after = wanted(&mut write, list, &all, Some(before), id, says).await?;
             let told = told(list, OptionDid::Edited, before, &after, None);
             if told.fields.is_empty() {
@@ -328,6 +332,28 @@ async fn answered(
         option: row.options.and_then(|Json(all)| all.into_iter().next()),
         records: row.records,
     })
+}
+
+/// Who made this field of an option say what it says, for whoever saw something else there.
+async fn by_whom(
+    write: &mut Write,
+    workspace: Uuid,
+    option: &Placed,
+    field: &str,
+) -> Result<Failure, Failure> {
+    let said = json!([{ "id": option.option.id, "fields": [{ "field": field }] }]);
+    let last = sqlx::query!(
+        r#"SELECT a.name AS "name?", c.agent FROM record_changes c
+        LEFT JOIN accounts a ON a.id = c.account_id
+        WHERE c.workspace_id = $1 AND c.options IS NOT NULL AND c.options @> $2
+        ORDER BY c.revision DESC LIMIT 1"#,
+        workspace,
+        said,
+    )
+    .fetch_optional(write.db())
+    .await?;
+    let (by, agent) = last.map_or((None, None), |last| (last.name, last.agent));
+    Ok(Failure::OptionChanged { by, agent })
 }
 
 fn offered(all: &[Placed], id: Uuid) -> Result<&Placed, Failure> {

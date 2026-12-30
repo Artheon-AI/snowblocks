@@ -1,0 +1,63 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.currency AS \"currency!\", trim_scale(round(r.rate, 12))::text AS rate,\n            c.rate IS NOT NULL AS \"typed!\", day(r.day) AS day,\n            coalesce(r.day < (now() AT TIME ZONE 'Europe/Berlin')::date - 4, false) AS \"old!\",\n            CASE WHEN NOT EXISTS (SELECT FROM bank_rate(c.currency, w.currency)) THEN\n                (SELECT nullif(count(*), 0) FROM deals d WHERE d.workspace_id = $1\n                    AND d.currency = c.currency AND d.closed IS NULL AND d.trashed_at IS NULL)\n            END AS used\n        FROM workspace_currencies c JOIN workspaces w ON w.id = c.workspace_id\n        LEFT JOIN rates_of($1) r ON r.currency = c.currency\n        WHERE c.workspace_id = $1 ORDER BY c.currency",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspace_currencies",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "rate",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "typed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "day",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "old!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "used",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "c63e4d42b860c6104fa7902d8cb812b247570cb3c2ba07032c9cb1d68bf16ae8"
+}

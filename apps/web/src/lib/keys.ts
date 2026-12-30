@@ -16,8 +16,13 @@ const windowsOver = (isInPeek: boolean) =>
   `${left}, [role="menu"], [role="dialog"]:not([aria-modal="false"])${isInPeek ? ":not([data-peek])" : ""}`;
 /** Whether a window is open that a key could be for. */
 export const hasWindow = (isInPeek = false) => !!document.querySelector(windowsOver(isInPeek));
+/** Whether a key belongs to what somebody types in. */
+export const isTyping = ({ target }: Event) =>
+  target instanceof HTMLElement &&
+  !!target.closest("input:not([type=checkbox]), textarea, [contenteditable], [role=listbox]");
 /** Whether a key belongs to what somebody types in, or to a window that is open. */
-export const isElsewhere = ({ target }: Event, isInPeek = false) =>
-  hasWindow(isInPeek) ||
-  (target instanceof HTMLElement &&
-    !!target.closest("input:not([type=checkbox]), textarea, [contenteditable], [role=listbox]"));
+export const isElsewhere = (event: Event, isInPeek = false) =>
+  hasWindow(isInPeek) || isTyping(event);
+/** ⌘Z, or Ctrl and Z. */
+export const isUndoKey = ({ key, metaKey, ctrlKey, altKey, shiftKey }: KeyboardEvent) =>
+  key.toLowerCase() === "z" && metaKey !== ctrlKey && !altKey && !shiftKey;

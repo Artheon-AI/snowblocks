@@ -50,6 +50,7 @@ async function open() {
         erase: nothing,
         run: nothing,
         keepRun: nothing,
+        option: nothing,
         put: nothing,
       },
       ...{

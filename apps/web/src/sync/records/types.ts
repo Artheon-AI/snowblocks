@@ -11,8 +11,7 @@ export type Known = Map<string, string>;
 export type EditField = Schemas["EditField"];
 export type News = Schemas["RecordNews"];
 export type Change = Schemas["HistoryEntry"];
-/** One that records are in. The others say what somebody did to the options of the team. */
-export type OfRecords = Exclude<Change, { entry: "options" }>;
+export type ChangedOption = Schemas["ChangedOption"];
 /** Whoever did something. An agent did it for a person, and the server by itself has nobody. */
 export type By = Pick<Change, "person" | "agent">;
 export type History = Schemas["RecordHistory"];
@@ -238,6 +237,27 @@ export type Records = RecordPoint & {
   /** What agents changed on them, by their ID. */
   runs?: Record<string, RunOnRecord[]>;
 };
+/** What an option says or is to say. Null empties a number. */
+export type OptionSays = {
+  name?: string;
+  colour?: string;
+  numbers?: Record<string, number | null>;
+  place?: CardPlace;
+};
+/** One change of a list of options. A new one has an ID of its own from the start. */
+export type OptionChange = { list: string; id: string } & (
+  | { add: OptionSays & { name: string } }
+  /** `saw` is what they saw of what they change. */
+  | { edit: OptionSays; saw: OptionSays }
+  /** `to` is the one that its records get. */
+  | { remove: { to?: string } }
+);
+/** Why a list stays as it is, with what the server says about it. */
+export type OptionRefused = { problem: Problem } & Partial<
+  Pick<Extract<Schemas["Failure"], { error: "option_used" }>, "records" | "trashed" | "to"> &
+    Pick<Extract<Schemas["Failure"], { error: "option_limit" }>, "most"> &
+    Pick<Extract<Schemas["Failure"], { error: "option_changed" }>, "by" | "agent">
+>;
 /** What the engine asks the server for. Nothing comes back when it did not answer. */
 export type Requests = {
   list: (query: Query, cursor?: string) => Promise<Schemas["RecordList"] | undefined>;
@@ -275,6 +295,11 @@ export type Requests = {
    * the addresses that they lost there.
    */
   move: (operation: string, records: Named[], to: "trash" | "back") => Promise<Moved | undefined>;
+  /** Change the options of a list. `records` counts those that got another one. */
+  option: (
+    operation: string,
+    change: OptionChange,
+  ) => Promise<({ records: number } & Partial<RecordPoint>) | OptionRefused | undefined>;
   /** Erase a record from the trash for good. */
   erase: (operation: string, id: string) => Promise<Erased | undefined>;
   /** Take back a change or a run. The same operation goes on with it, until nothing is left. */

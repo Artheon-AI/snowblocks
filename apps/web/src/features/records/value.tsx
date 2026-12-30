@@ -12,12 +12,21 @@ import { NameOf, RecordLink } from "./record-link";
 import { RecordMark } from "./record-mark";
 import { personIn, useSource, wordsOf } from "./source";
 
-export const Dot = ({ option }: { option: Option }) => (
+export const Dot = ({
+  option,
+  className,
+}: {
+  option: Pick<Option, "colour">;
+  className?: string;
+}) => (
   <span
     aria-hidden
     data-c={option.colour}
     // Without a colour of its own it is as quiet as a grey word.
-    className="size-1.5 shrink-0 rounded-full bg-[oklch(from_var(--c)_clamp(var(--mark-lo),l,var(--mark-hi))_c_h)] data-[c=slate]:bg-text-3/60"
+    className={cn(
+      "size-1.5 shrink-0 rounded-full bg-[oklch(from_var(--c)_clamp(var(--mark-lo),l,var(--mark-hi))_c_h)] data-[c=slate]:bg-text-3/60",
+      className,
+    )}
   />
 );
 

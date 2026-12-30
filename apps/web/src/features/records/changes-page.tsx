@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { whenOf } from "@/lib/dates";
 import { isOver } from "@/sync/records/acts";
-import type { Undone } from "@/sync/records/types";
+import type { Change, Undone } from "@/sync/records/types";
 import { useActs, useTimeline } from "@/sync/records/use-records";
 import { Activity } from "./activity";
 import { whatOf } from "./changes";
@@ -28,12 +28,15 @@ export function ChangesPage({ id }: { id: string | undefined }) {
   );
 }
 
+const hasOptions = ({ options = [] }: Change) => options.length > 0;
 const said = (count: number) => count.toLocaleString("en");
 /** Who did it, how much of it counts, and the way back. */
 function Head({ id }: { id: string }) {
-  const { records, canEdit } = useSource();
+  const { records, canEdit: edits, block } = useSource();
   const { entries } = useTimeline(records, { id });
   const newest = entries?.[0];
+  // Whoever cannot change an option cannot take that back either.
+  const canEdit = edits && (!!block.options?.canChange || !entries?.some(hasOptions));
   const act = useActs(records).findLast(({ does, target }) => does === "undo" && target === id);
   const [isStopping, setStopping] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
@@ -106,7 +109,9 @@ function Head({ id }: { id: string }) {
   })();
   const many = isRun
     ? `${said(all)} ${all === 1 ? "change" : "changes"}, the last one`
-    : `A change of ${said(newest.count)} ${newest.count === 1 ? "record" : "records"},`;
+    : newest.entry === "options"
+      ? "A change of what the whole team chooses from,"
+      : `A change of ${said(newest.count)} ${newest.count === 1 ? "record" : "records"},`;
   return (
     <>
       <header className="sticky top-0 z-10 flex flex-col gap-(--space-2) border-b border-hair bg-panel pb-(--space-4)">

@@ -1853,6 +1853,7 @@ export interface components {
             /** @description A random UUID. The same request with the same one is done once. */
             operation_id: string;
             remove?: components["schemas"]["RemoveOption"] | null;
+            saw?: components["schemas"]["OptionSays"] | null;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         ChangePassword: {
@@ -2200,6 +2201,13 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "option_unknown";
+        } | {
+            /** @description What the agent called itself that did it for this person. */
+            agent?: string | null;
+            /** @description What the person is called. None if the history does not tell. */
+            by?: string | null;
+            /** @enum {string} */
+            error: "option_changed";
         } | {
             /** @enum {string} */
             error: "option_name_taken";
@@ -2854,6 +2862,12 @@ export interface components {
             rate?: string | null;
             /** @description Whether somebody typed it. Otherwise it is the rate of the day. */
             typed: boolean;
+            /**
+             * Format: int64
+             * @description How many open deals keep it from being removed: without a rate of the bank nobody would know
+             *     what they are worth. Missing if nothing does.
+             */
+            used?: number | null;
         };
         OtherOption: {
             id: string;
@@ -3524,6 +3538,11 @@ export interface components {
             worth?: boolean;
         };
         SavedRecord: {
+            /**
+             * @description The fields that a new record says something in because of another one in the save, such as the
+             *     status of a company whose deal is won. An answer that is given again leaves it out.
+             */
+            follows?: string[];
             id: string;
             kind: string;
             /**

@@ -7813,6 +7813,17 @@
               }
             ]
           },
+          "saw": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OptionSays",
+                "description": "What the person saw of that. If somebody made it say something else, nothing changes. A place\nis always taken as it is wished."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
           }
@@ -9070,6 +9081,35 @@
                 "type": "string",
                 "enum": [
                   "option_unknown"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Somebody made the option say something else than whoever wants to change it saw.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "agent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What the agent called itself that did it for this person."
+              },
+              "by": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What the person is called. None if the history does not tell."
+              },
+              "error": {
+                "type": "string",
+                "enum": [
+                  "option_changed"
                 ]
               }
             }
@@ -11410,6 +11450,14 @@
           "typed": {
             "type": "boolean",
             "description": "Whether somebody typed it. Otherwise it is the rate of the day."
+          },
+          "used": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many open deals keep it from being removed: without a rate of the bank nobody would know\nwhat they are worth. Missing if nothing does."
           }
         }
       },
@@ -13369,6 +13417,13 @@
           "replaced"
         ],
         "properties": {
+          "follows": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The fields that a new record says something in because of another one in the save, such as the\nstatus of a company whose deal is won. An answer that is given again leaves it out."
+          },
           "id": {
             "type": "string"
           },

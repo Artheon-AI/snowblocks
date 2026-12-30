@@ -2,7 +2,7 @@ import type { Act } from "./act";
 import type { At } from "./edits";
 import { createMoves, type Move } from "./moves";
 import * as steps from "./steps";
-import type { Did, Step } from "./steps";
+import type { Back, Did, Step } from "./steps";
 import type { Store } from "./store";
 import type { Undos } from "./undos";
 import type {
@@ -10,6 +10,8 @@ import type {
   EditField,
   Follows,
   Named,
+  OptionChange,
+  OptionRefused,
   PartOfRun,
   Problem,
   RecordData,
@@ -17,6 +19,16 @@ import type {
   TakenValue,
   Undone,
 } from "./types";
+
+/** What somebody does to an option, and who hears why not. */
+export type OptionAct = {
+  /** What it is called in a message. */
+  name: string;
+  what: "added" | "edited" | "moved" | "removed";
+  /** What the option is called that its records get. */
+  to?: string | undefined;
+  refused: (why: OptionRefused) => boolean;
+};
 
 /** The server takes so many records as one change. */
 export const MOST_AT_ONCE = 500;
@@ -40,7 +52,7 @@ function withoutValuesOf(undone: Undone, id: string): Undone {
 }
 
 /** After taking these back the records are where they were. */
-const stays: Did["did"][] = ["moved", "noted", "changed", "set", "part"];
+const stays: Did["did"][] = ["moved", "noted", "changed", "set", "part", "option"];
 
 /** Whether the records are there after it, and not in the trash. */
 export function isThere({ what: { did }, does, isAgain }: Act) {
@@ -60,6 +72,7 @@ export function createActs({
   boards,
   columnOf,
   isOfBoard,
+  options,
   undos,
   changed,
   wake,
@@ -67,7 +80,7 @@ export function createActs({
   moved,
 }: {
   store: Pick<Store, "isCurrent" | "take" | "rely" | "reread">;
-  requests: Pick<Requests, "read" | "change" | "move" | "put" | "undo" | "erase">;
+  requests: Pick<Requests, "read" | "change" | "move" | "put" | "undo" | "erase" | "option">;
   /** The columns of the boards. */
   boards: Parameters<typeof createMoves>[0]["boards"] & {
     /** This person changed something that decides what is where. */
@@ -88,6 +101,12 @@ export function createActs({
   columnOf: (at: Pick<At, "kind" | "column">) => Column;
   /** Whether records of this kind stand on a board by this column. */
   isOfBoard: (at: Pick<At, "kind" | "column">) => boolean;
+  /** What this person changes about the options of the team, for every place that shows them. */
+  options: {
+    show: (id: string, change: OptionChange) => void;
+    saved: (id: string) => void;
+    drop: (id: string) => void;
+  };
   /** Those of runs that are not finished, also after a reload. */
   undos: Undos;
   /** One of them says something else. */
@@ -265,7 +284,7 @@ export function createActs({
       const change = records && by ? { change: by } : {};
       // Whatever it did not change is nothing that can be taken back.
       if (!left) undos.delete(target);
-      if (!left && !records) done = steps.dropped(done, act.id);
+      if (!left && !records && !answer.options?.length) done = steps.dropped(done, act.id);
       // The history knows a part by the change that took it back.
       else if (part && by) done = steps.saved(done, act.id, by);
       const state = !left ? "done" : stopping.has(act.id) ? "stopped" : "doing";
@@ -307,6 +326,59 @@ export function createActs({
     const act = begin({ id, does: "undo", what, state: inLine ? "waiting" : "doing" });
     made();
     queue(() => moves.putBack(act, what, id));
+  }
+
+  /**
+   * Change the options of a list, one change after the other. Every place shows it at once.
+   * `refused` hears why it was not saved, and says whether somebody reads that where they are.
+   */
+  function changeOption(
+    change: OptionChange,
+    { name, what, to, refused }: OptionAct,
+  ): { id: string; done: Promise<void> } {
+    const id = crypto.randomUUID();
+    const said: Did = { did: "option", list: change.list, name, what, gave: to };
+    const state = inLine ? "waiting" : "doing";
+    const act = begin({ id, does: "edit", what: said, state });
+    done = steps.add(done, { id, what: said });
+    made();
+    options.show(id, change);
+    const answered = new Promise<void>((over) =>
+      queue(async () => {
+        const answer = await ask(act, () => requests.option(id, change));
+        if (!answer || "problem" in answer) {
+          options.drop(id);
+          if (answer) {
+            ended(id);
+            if (refused(answer)) all = all.filter((one) => one.id !== id);
+            else set(id, { state: "refused", problem: answer.problem });
+            changed();
+            // What is there is something else than they saw.
+            wake();
+          }
+          return over();
+        }
+        const { revision, mark, records } = answer;
+        if (revision && mark) store.rely({ revision, mark });
+        options.saved(id);
+        set(id, { state: "done", what: { ...said, records }, ...(mark && { change: mark }) });
+        ended(id, mark);
+        if (records) boards.refresh();
+        wake();
+        over();
+      }),
+    );
+    return { id, done: answered };
+  }
+  /** Take back something that is in no history. */
+  function takeBack({ what }: Step, back: Back) {
+    const act = begin({ id: crypto.randomUUID(), does: "undo", what, state: "waiting" });
+    queue(async () => {
+      const answer = await ask(act, back);
+      if (!answer) return;
+      const { problem } = answer;
+      set(act.id, problem ? { state: "refused", problem } : { state: "done" });
+    });
   }
 
   function goOn(id: string) {
@@ -412,6 +484,13 @@ export function createActs({
       const { kind, column, to, also } = what;
       moves.move({ kind, column, to, place, from, also, ids: [...from.keys()] });
     },
+    changeOption,
+    /** They changed something else that holds for everybody, which `back` takes back. */
+    changedSetting(called: string, back: Back) {
+      const id = crypto.randomUUID();
+      done = steps.add(done, { id, change: id, what: { did: "setting", called }, back });
+      made();
+    },
     restore: (record: Named) => void move("restore", [record], { did: "restored", ...record }),
     erase: (record: Named, called?: string) => void erase(record, called),
     forget,
@@ -423,6 +502,11 @@ export function createActs({
     undoLast: (): boolean => {
       const step = steps.last(done);
       if (!step) return false;
+      if (step.back) {
+        done = steps.dropped(done, step.id);
+        takeBack(step, step.back);
+        return true;
+      }
       if (step.change && step.what.did === "placed") {
         done = steps.dropped(done, step.id);
         putBack(step);

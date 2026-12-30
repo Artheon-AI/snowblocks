@@ -80,6 +80,7 @@ async function open(role: { canEdit: boolean; canErase: boolean }, refuses?: "no
       change: () => Promise.resolve(undefined),
       put: () => Promise.resolve(undefined),
       run: () => Promise.resolve(undefined),
+      option: () => Promise.resolve(undefined),
       keepRun: () => Promise.resolve(undefined),
       erase: (_, id) => {
         asked.push(["erase", id]);

@@ -39,6 +39,7 @@ function page(about: About, count: number) {
       erase: unused,
       run: unused,
       keepRun: unused,
+      option: unused,
       put: unused,
     },
     read: (ids) => {

@@ -127,6 +127,8 @@ export function Combobox({
   choose,
   search,
   readOnly,
+  disabled = false,
+  placeholder,
   className,
   ...trigger
 }: {
@@ -136,17 +138,25 @@ export function Combobox({
   /** What the search in the list is for. */
   search: string;
   readOnly: boolean;
+  /** For whoever only sees what is chosen. */
+  disabled?: boolean;
+  /** Stands there while nothing is chosen. */
+  placeholder?: string;
   className?: string;
+  "data-add"?: string;
   "aria-labelledby": string;
   "aria-busy": boolean;
 }) {
-  const chosen = items.find((item) => item.value === value) ?? { value, label: value };
+  const chosen = items.find((item) => item.value === value) ?? {
+    value,
+    label: placeholder ?? value,
+  };
   return (
     <ComboboxRoot
       items={items}
       value={chosen}
       isItemEqualToValue={(a, b) => a.value === b.value}
-      readOnly={readOnly}
+      {...{ readOnly, disabled }}
       autoHighlight
       onValueChange={(next) => {
         if (next && next.value !== value) choose(next.value);
@@ -155,7 +165,7 @@ export function Combobox({
       <ComboboxTrigger
         data-slot="combobox-trigger"
         className={cn(
-          "flex h-(--ctl-sm) min-w-28 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-hair-2 bg-card pr-2 pl-2.5 text-left whitespace-nowrap shadow-(--sh-card) select-none hover:bg-(--card-hover) aria-busy:cursor-wait max-sm:h-11",
+          "flex h-(--ctl-sm) min-w-28 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-hair-2 bg-card pr-2 pl-2.5 text-left whitespace-nowrap shadow-(--sh-card) select-none hover:bg-(--card-hover) aria-busy:cursor-wait data-disabled:pointer-events-none data-disabled:opacity-50 max-sm:h-11",
           className,
         )}
         {...trigger}

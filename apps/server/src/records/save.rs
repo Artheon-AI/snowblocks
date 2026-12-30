@@ -50,6 +50,7 @@ use self::store::store;
 use self::whose::{lost, refused, whose};
 use super::field::{Description, Type, find as described};
 use super::kind::{Change, Field, Fields, Follows, Kind, Kinds, Loaded, Place};
+use super::query::{Sums, together};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, Role, Write, valid_operation};
 
@@ -89,9 +90,10 @@ pub(crate) async fn save(
     let mut write = Write::in_line(db, &format!("records/{}", workspace.workspace_id)).await?;
     let actor = by.enter(&mut write, &input.operation_id).await?;
     let operation = input.operation_id.as_str();
-    if let Some(earlier) =
+    if let Some(mut earlier) =
         earlier(&mut write, kinds, &actor, operation, &input.records, &asked).await?
     {
+        earlier.sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
         return Ok(earlier);
     }
     let sets = options::Sets::of(kinds, &asked);
@@ -134,6 +136,7 @@ pub(crate) async fn save(
         return Ok(Saved {
             revision: None,
             mark: None,
+            sums: worth(&mut write, actor.workspace, &asked, input.worth).await?,
             records,
             also,
         });
@@ -156,8 +159,12 @@ pub(crate) async fn save(
         ..Beside::default()
     };
     let request = (operation, request);
-    let (revision, mark) = record(write, &actor, &request, &done, beside).await?;
+    let (revision, mark) = note(&mut write, &actor, &request, &done, beside).await?;
+    // Only now one that closed has the rate that it keeps.
+    let sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
+    write.finish().await?;
     Ok(Saved {
+        sums,
         revision: Some(revision),
         mark: Some(mark.to_string()),
         records,
@@ -165,9 +172,37 @@ pub(crate) async fn save(
     })
 }
 
+/// What the records of a save are worth together as they are now. They are of one kind.
+async fn worth(
+    write: &mut Write,
+    workspace: Uuid,
+    asked: &[Asked<'_>],
+    wanted: bool,
+) -> Result<Option<Sums>, Failure> {
+    let Some(first) = asked.first().filter(|_| wanted) else {
+        return Ok(None);
+    };
+    let ids = asked.iter().filter_map(|one| one.id).collect();
+    together(write.db(), workspace, first.kind, ids).await
+}
+
 /// Take the next revision, write the change to the history and commit all of it.
 async fn record(
     mut write: Write,
+    actor: &Actor,
+    request: &(&str, Vec<u8>),
+    done: &[Done],
+    beside: Beside<'_>,
+) -> Result<(i64, Uuid), Failure> {
+    let noted = note(&mut write, actor, request, done, beside).await?;
+    // Every statement succeeded, so the transaction still works.
+    write.finish().await?;
+    Ok(noted)
+}
+
+/// The same without the commit.
+async fn note(
+    write: &mut Write,
     actor: &Actor,
     (operation, request): &(&str, Vec<u8>),
     done: &[Done],
@@ -280,8 +315,6 @@ async fn record(
         };
         kind.follow(write.db(), actor.workspace, &change).await?;
     }
-    // Every statement succeeded, so the transaction still works.
-    write.finish().await?;
     Ok((revision, mark))
 }
 

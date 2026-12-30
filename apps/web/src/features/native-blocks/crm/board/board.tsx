@@ -22,8 +22,9 @@ import { cn } from "@/lib/utils";
 import type { Query } from "@/sync/records/types";
 import { Card, Copy, type Acts } from "./card";
 import { ColumnMenu } from "./column-menu";
-import { Column, EndedBox, EndedFoot, Strip, type Handle } from "./column";
+import { Column, EndedFoot, Strip, type Handle } from "./column";
 import { useDrag, useGlide, type Held } from "./drag";
+import { EndedBox, LowEnds } from "./ends";
 import { Changes, type Changing } from "./move-menu";
 import { sortedAt } from "./sorted";
 import { useMoves } from "./use-moves";
@@ -95,6 +96,9 @@ export function Board(props: Props) {
   const source = useSource();
   const { records } = source;
   const box = useRef<HTMLDivElement>(null);
+  const around = useRef<HTMLDivElement>(null);
+  /** There is more of it than fits, so somebody who drags may not see where the ends are. */
+  const [isWider, setWider] = useState(false);
   const columns = useRef(new Map<string, Handle>());
   const tops = useRef<Record<string, Top>>({ ...start?.tops });
   /** The card that had the keyboard last. */
@@ -115,7 +119,7 @@ export function Board(props: Props) {
     if (id !== opened) follow?.(id);
   }
   const isSorted = !!query.sort?.length;
-  const moves = useMoves({ kind, lanes, isSorted });
+  const moves = useMoves({ lanes, isSorted });
   const glide = useGlide(box);
   /** This card, or with it all that are ticked if it is one of them. */
   const withTicked = (id: string) =>
@@ -130,7 +134,11 @@ export function Board(props: Props) {
   const arrive = useEffectEvent(({ id, isByPointer }: Arrival) => {
     const at = lanes.find(({ ids }) => ids.includes(id));
     if (at && !at.isOpen)
-      box.current!.querySelector<HTMLElement>(`[data-stage="${CSS.escape(at.stage)}"]`)?.focus();
+      box.current!.querySelector<HTMLElement>(`[data-stage="${CSS.escape(at.stage)}"]`)?.focus({
+        // Whoever dropped it at the lower edge goes on with the columns that they look at.
+        preventScroll: isByPointer,
+        ...quietly(isByPointer),
+      });
     else reveal(id)?.focus({ preventScroll: true, ...quietly(isByPointer) });
   });
   const [arriving, setArriving] = useState<Arrival>();
@@ -163,7 +171,7 @@ export function Board(props: Props) {
   });
   useLayoutEffect(() => queueMicrotask(() => goOn()), [lanes]);
   const drag = useDrag({
-    box,
+    ...{ box, around },
     cardsOf: (id) => (toggle ? withTicked(id) : []),
     placeAt(held, stage, top) {
       const lane = lanes.find((one) => one.stage === stage);
@@ -173,7 +181,7 @@ export function Board(props: Props) {
       const [lead] = held.ids as [string];
       // What has ended has no order by hand, so a card has only its own place there.
       if (isEnd(lane)) {
-        if (stage !== held.from) return undefined;
+        if (stage !== held.from) return { stage };
         const before = lane.ids.slice(0, lane.ids.indexOf(lead));
         return { stage, index: before.filter((id) => !own.has(id)).length };
       }
@@ -184,6 +192,8 @@ export function Board(props: Props) {
     lifted: {
       before: glide,
       changed(isHeld) {
+        const { scrollWidth, clientWidth } = box.current ?? { scrollWidth: 0, clientWidth: 0 };
+        setWider(isHeld && scrollWidth > clientWidth + 8);
         props.holds(isHeld);
       },
     },
@@ -361,7 +371,7 @@ export function Board(props: Props) {
     <Column
       key={lane.stage}
       {...{ lane, hasSums, register, note }}
-      isAimed={isAimed(lane) && !isEnd(lane)}
+      isAimed={isAimed(lane)}
       dragged={held && { held, gap: isAimed(lane) ? over!.index : undefined }}
       start={start?.tops?.[lane.stage]}
       reach={props.reach}
@@ -422,7 +432,13 @@ export function Board(props: Props) {
       {folded.length > 0 && (
         <div className="flex w-34 shrink-0 flex-col gap-(--space-2) p-(--space-2) max-sm:w-[60vw] max-sm:snap-center">
           {folded.map((lane) => (
-            <EndedBox key={lane.stage} {...{ lane, month }} open={() => turn(lane.stage)} />
+            <EndedBox
+              key={lane.stage}
+              {...{ lane, month }}
+              isHeld={!!held}
+              isAimed={isAimed(lane)}
+              open={() => turn(lane.stage)}
+            />
           ))}
         </div>
       )}
@@ -461,7 +477,12 @@ export function Board(props: Props) {
       <p role="status" className="sr-only">
         {moves.said}
       </p>
-      <Changes value={toggle ? changes : undefined}>{board}</Changes>
+      <Changes value={toggle ? changes : undefined}>
+        <div ref={around} className="relative flex min-h-0 flex-1 flex-col">
+          {board}
+          {held && isWider && folded.length > 0 && <LowEnds lanes={folded} {...{ isAimed }} />}
+        </div>
+      </Changes>
     </>
   );
 }

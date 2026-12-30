@@ -129,5 +129,6 @@ pub(super) async fn earlier(
         records,
         // What they brought along has its place after them.
         also: answers.into_values().collect(),
+        sums: None,
     }))
 }

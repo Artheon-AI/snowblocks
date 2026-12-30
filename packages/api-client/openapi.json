@@ -13352,6 +13352,10 @@
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
+          },
+          "worth": {
+            "type": "boolean",
+            "description": "Whether to say what they are worth together after it, for a kind that has a value in money."
           }
         },
         "additionalProperties": false
@@ -13416,7 +13420,7 @@
             "items": {
               "$ref": "#/components/schemas/SavedRecord"
             },
-            "description": "New records that those brought along, such as the company of a new contact. One that somebody\nnamed as `new` is missing here if it was there by then."
+            "description": "New records that those brought along, such as the company of a new contact, and others that\nchanged because of them, such as a company that is a customer now. One that somebody named as\n`new` is missing here if it was there by then."
           },
           "mark": {
             "type": [
@@ -13439,6 +13443,17 @@
             ],
             "format": "int64",
             "description": "None if every field already said what it should, so nothing changed."
+          },
+          "sums": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordSums",
+                "description": "What the records are worth together now, if somebody asked for it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

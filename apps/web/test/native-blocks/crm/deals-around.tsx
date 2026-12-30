@@ -155,7 +155,7 @@ export async function open({
   const back = new Map<string, Told[]>();
   /** Who put a deal where it is, if it was somebody else. */
   const authors = new Map<string, string>();
-  function put(all: Putting[]) {
+  function put(all: Putting[], worth = false) {
     puts.push(all);
     const problems = all.flatMap(({ id, edit }, at): PutProblem[] => {
       const { stage = "" } = deals.find((one) => one.id === id) ?? {};
@@ -174,8 +174,12 @@ export async function open({
       const [above, below] = [-1, 1].map((by) => column[column.indexOf(now) + by]?.id);
       const stage = edit[0]!.want as string;
       const isOther = stage !== now.stage;
-      const moved = { stage, closed: null, days_in_stage: { since: ago(0) } };
-      const next = isOther ? { ...now, ...moved, version: now.version + 1 } : now;
+      const isEnd = stage === "won" || stage === "lost";
+      const closed = isEnd ? ago(0).slice(0, 10) : null;
+      const moved = isOther && { closed, days_in_stage: { since: ago(0) }, paused_until: null };
+      const said = Object.fromEntries(edit.map(({ field, want }) => [field, want]));
+      const isSame = !isOther && edit.length < 2;
+      const next = isSame ? now : { ...now, ...moved, ...said, stage, version: now.version + 1 };
       const rest = deals.filter((one) => one !== now);
       const beside = place && ("below" in place ? place.below : place.above);
       const at = rest.findIndex((one) => one.id === beside);
@@ -185,7 +189,8 @@ export async function open({
     });
     revision++;
     back.set(now().mark, before);
-    return { ...now(), records };
+    const sums = sumsOf(deals.filter(({ id }) => all.some((one) => one.id === id)));
+    return { ...now(), records, ...(worth && { sums }) };
   }
   /** The last list with an order of its own, which is that of the table. */
   let query: Query | undefined;
@@ -200,7 +205,14 @@ export async function open({
         run: nothing,
         keepRun: nothing,
       },
-      ...{ save: nothing, move: nothing },
+      move: nothing,
+      save(_, __, id, edit) {
+        const said = Object.fromEntries(edit.map(({ field, want }) => [field, want]));
+        const version = deals.find((one) => one.id === id)!.version + 1;
+        back.set(`at ${String(++revision)}`, deals);
+        deals = deals.map((one) => (one.id === id ? { ...one, ...said, version } : one));
+        return Promise.resolve({ ...now(), version });
+      },
       similar: () => Promise.resolve({ similar: [], links_to: null }),
       add(operation, all) {
         adds.push({ operation, all });
@@ -211,7 +223,7 @@ export async function open({
         revision++;
         return Promise.resolve({ also: [], ...now() });
       },
-      put: (_, all) => (isOffline ? nothing() : Promise.resolve(put(all))),
+      put: (_, all, worth) => (isOffline ? nothing() : Promise.resolve(put(all, worth))),
       undo(undo, id) {
         const before = back.get(id)!;
         deals = before.map((one) => ({ ...one, version: one.version + 5 }));

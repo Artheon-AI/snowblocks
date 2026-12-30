@@ -17,6 +17,8 @@ import { useSource } from "./source";
 type About = { act?: string; said?: string; why?: string | undefined; step?: string | undefined };
 /** So long a message stays. Pointing at it, or having the keyboard in it, holds it. */
 const LONG_ENOUGH = 10_000;
+/** One that says more than a line. */
+const LONGER = 12_000;
 const NOTHING = "nothing-to-undo";
 /** What was done with a button, of which there is one message at a time. */
 const SAID = "said";
@@ -41,6 +43,8 @@ const needsReading = ({ state, undone, kept }: Act) =>
   state !== "done" || !!undone?.stayed_count || !!kept;
 
 const isMove = ({ did }: Act["what"]) => did === "moved" || did === "placed";
+/** It is about which option a record has, or what goes with that. */
+const isStanding = ({ did }: Act["what"]) => did === "moved" || did === "noted";
 /**
  * Whether something after it made its message wrong: it was taken back, wherever somebody pressed
  * that, or a record that it names went to the trash or came back since.
@@ -58,7 +62,7 @@ function isOutdated(act: Act, acts: Act[]) {
         : does !== "add" &&
           // What a record says can be taken back wherever it is, and says nothing about where that is.
           ![what.did, act.what.did].some((did) => did === "set" || did === "placed") &&
-          (what.did === "moved") === (act.what.did === "moved") &&
+          isStanding(what) === isStanding(act.what) &&
           idsOf(what).some((id) => ids.includes(id))),
   );
 }
@@ -99,15 +103,18 @@ export function useCopied() {
 
 /** Says what became of everything that this person did, wherever they went meanwhile. */
 export function Messages() {
-  const { records, open } = useSource();
+  const { records, open, block } = useSource();
   const acts = useActs(records);
   const { toasts, add, close } = Toast.useToastManager<About>();
   useEffect(() => {
     for (const act of acts)
       if (isOutdated(act, acts)) close(act.id);
       else if (isNews(records, act))
-        add({ id: act.id, data: { act: act.id }, timeout: needsReading(act) ? 0 : LONG_ENOUGH });
-  }, [records, acts, add, close]);
+        add({
+          ...{ id: act.id, data: { act: act.id } },
+          timeout: needsReading(act) ? 0 : block.card?.(act) ? LONGER : LONG_ENOUGH,
+        });
+  }, [records, acts, add, close, block]);
   const shown = useRef(toasts);
   useEffect(() => void (shown.current = toasts), [toasts]);
   // Its Undo is about what they did last, so it goes with the next thing that they do.
@@ -144,7 +151,7 @@ export function Messages() {
               className="w-full data-limited:hidden"
             >
               {act ? (
-                <Message act={act} />
+                (block.card?.(act) ?? <Message act={act} />)
               ) : toast.data?.said ? (
                 <Bar
                   actions={
@@ -218,7 +225,7 @@ function Action({ children, act }: { children: string; act: () => void }) {
 }
 
 function Message({ act }: { act: Act }) {
-  const { records, canEdit, open } = useSource();
+  const { records, canEdit, open, block } = useSource();
   const { close } = Toast.useToastManager();
   const { what, does, target, state, unsaved, change, undone, taken, kept = [] } = act;
   const [one, ...more] = idsOf(what);
@@ -234,13 +241,19 @@ function Message({ act }: { act: Act }) {
     close(act.id);
     does();
   };
+  const isElsewhere = "to" in what && kept.some(({ now }) => now && now !== what.to);
+  const again =
+    canEdit && does !== "undo" && !isElsewhere && (state === "refused" || kept.length > 0)
+      ? block.again?.(act)
+      : undefined;
   /** The page of a run or of a large change names what stayed, one by one. */
   const isLarge = does === "undo" && (what.did === "run" || what.did === "save");
   return (
     <Bar
       actions={
         <>
-          {canEdit && "to" in what && kept.some(({ now }) => now) && (
+          {again && <Action act={go(again)}>Edit</Action>}
+          {canEdit && isElsewhere && (
             <Action act={go(() => records.moveAgain(act.id))}>
               {`Move to ${records.optionName(what, what.to)}`}
             </Action>

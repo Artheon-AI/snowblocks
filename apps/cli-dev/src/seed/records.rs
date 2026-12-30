@@ -169,6 +169,7 @@ pub(super) async fn save(
         operation_id: once().map_err(Outcome::NotRun)?,
         agent: None,
         records,
+        worth: false,
     };
     let saved: Saved = seed.call("saveRecords", Some(person), &save).await?;
     Ok(saved.mark)

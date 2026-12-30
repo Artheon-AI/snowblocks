@@ -228,3 +228,91 @@ test("a card goes back when its new stage is gone, also before the board is read
   expect(p.act()).toMatchObject({ state: "refused", kept: [{ id: "a", reason: "removed" }] });
   expect([p.shown().new, p.cell("a").text]).toEqual(["abc", "new"]);
 });
+
+const why = { lost_because: "price", lost_note: "A smaller plan." };
+const lose = (p: Awaited<ReturnType<typeof open>>, ids: string[], also = why) =>
+  p.records.move({ kind: "deal", column: "stage", ids, to: "lost", also });
+const ended = () => ({ ...some(), lost: [] });
+
+test("what somebody says with a move is saved with it, and shown at once", async () => {
+  const p = await open(ended());
+  lose(p, ["a"]);
+  expect(p.shown()).toMatchObject({ new: "bc", lost: "a" });
+  expect(p.records.seen("a")).toMatchObject({ stage: "lost", ...why });
+  await settled();
+  expect(p.server.asked).toMatchObject([
+    [
+      {
+        edit: [
+          { field: "stage", saw: "new", want: "lost" },
+          { field: "lost_because", saw: null, want: "price" },
+          { field: "lost_note", saw: null, want: "A smaller plan." },
+        ],
+      },
+    ],
+  ]);
+  expect(p.act()).toMatchObject({ state: "done", what: { did: "moved", also: why } });
+});
+
+test("saying it again of one that is there already changes only that", async () => {
+  const p = await open(ended());
+  lose(p, ["a"]);
+  await settled();
+  lose(p, ["a"], { ...why, lost_because: "timing" });
+  await settled();
+  expect(p.server.asked[1]).toMatchObject([
+    {
+      edit: [
+        { field: "stage", saw: "lost", want: "lost" },
+        { field: "lost_because", saw: "price", want: "timing" },
+      ],
+    },
+  ]);
+  expect(p.act()).toMatchObject({ state: "done", what: { did: "noted", ids: ["a"] } });
+  // Nothing new is no save and no message.
+  lose(p, ["a"], { ...why, lost_because: "timing" });
+  await settled();
+  expect(p.server.asked.length).toBe(2);
+});
+
+test("a reason that somebody else changed meanwhile stays, and the message knows which", async () => {
+  const p = await open(ended());
+  lose(p, ["a"]);
+  await settled();
+  p.server.says("a", "lost_because", "went_quiet");
+  lose(p, ["a"], { ...why, lost_because: "timing" });
+  await settled();
+  expect(p.server.deal("a")).toMatchObject({ lost_because: "went_quiet" });
+  expect(p.act()).toMatchObject({
+    state: "refused",
+    kept: [{ id: "a", reason: "changed", field: "lost_because" }],
+  });
+});
+
+test("only several that end are added up, by the server", async () => {
+  const p = await open(ended());
+  p.move("a", "won");
+  p.move("de", "offer");
+  await settled();
+  expect(p.server.summed).toEqual([]);
+  p.move("de", "won");
+  await settled();
+  expect(p.server.summed.length).toBe(1);
+  expect(p.act()).toMatchObject({ state: "done", sums: { currency: "EUR" } });
+});
+
+test("without a connection a lost card keeps its reason, and is sent with it later", async () => {
+  const p = await open(ended());
+  p.server.is("off");
+  lose(p, ["a", "d"]);
+  await vi.advanceTimersByTimeAsync(400);
+  expect(p.records.seen("d")).toMatchObject({ stage: "lost", ...why });
+  expect(p.unsaved()).toBe(1);
+  p.server.is("on");
+  await p.hear();
+  expect([p.server.deal("a"), p.server.deal("d")]).toMatchObject([
+    { stage: "lost", ...why },
+    { stage: "lost", ...why },
+  ]);
+  expect(p.unsaved()).toBe(0);
+});

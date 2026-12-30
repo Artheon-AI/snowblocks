@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { calledAmong, PersonPicture } from "@/components/person";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Mark } from "@/features/records/mark";
 import { BesideButton } from "@/features/records/beside-button";
@@ -24,6 +25,8 @@ import type { RecordsOfPage } from "@/sync/records/records";
 import type { Column, Option, Query } from "@/sync/records/types";
 import { useAside, useCell, useColumn, useOf, useSeen } from "@/sync/records/use-records";
 import type { Deal } from "@/features/native-blocks/crm/deals";
+import { isPaused as isPausedOn } from "@/features/native-blocks/crm/deals/days";
+import { useRest } from "@/features/native-blocks/crm/deals/use-ending";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import { CardContextMenu, CardMenu } from "./card-menu";
 import { namesOf } from "./card-names";
@@ -136,8 +139,9 @@ const quiet = {
 
 /** What a deal says on the board. */
 function Content(props: Props & { isCopy?: boolean }) {
-  const { kind, id, stage, shows } = props;
-  const { records, zone } = useSource();
+  const { kind, id, stage, shows, isCopy } = props;
+  const { records, zone, canEdit } = useSource();
+  const rest = useRest();
   const deal = useSeen(records, id) as Deal | undefined;
   if (!deal)
     return (
@@ -149,8 +153,7 @@ function Content(props: Props & { isCopy?: boolean }) {
   const { paused_until: until, lost_before: before } = deal;
   const hasEnded = stage.means === "won" || stage.means === "lost";
   const today = todayIn(zone);
-  // A pause ends by itself on its day.
-  const isPaused = !hasEnded && !!until && until > today;
+  const isPaused = !hasEnded && isPausedOn(deal, today);
   const lines = linesOf(records, kind, shows);
   return (
     <div className={cn("flex flex-col gap-(--space-2)", isPaused && "text-text-2")}>
@@ -165,9 +168,25 @@ function Content(props: Props & { isCopy?: boolean }) {
       )}
       {!hasEnded && before && <LostBefore {...{ deal }} />}
       {isPaused && (
-        <p className="flex min-h-6 items-center gap-2 text-text-2">
+        <p className="relative flex min-h-6 items-center gap-2 text-text-2">
           <Pause aria-hidden className="mx-[3px] size-3.5 shrink-0 text-icon" />
-          <span className="truncate">Paused until {dayInside(until, today)}</span>
+          <span className="truncate">Paused until {dayInside(until!, today)}</span>
+          {canEdit && !isCopy && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className={cn(
+                "absolute -right-1.5 bg-card group-data-on/card:bg-(--card-hover) group-data-ticked/card:bg-(--card-hover) max-sm:static max-sm:-mr-1.5 max-sm:ml-auto max-sm:bg-transparent max-sm:opacity-100 pointer-coarse:static pointer-coarse:-mr-1.5 pointer-coarse:ml-auto pointer-coarse:bg-transparent pointer-coarse:opacity-100",
+                isOnlyHere,
+              )}
+              onClick={(event) => {
+                event.stopPropagation();
+                void rest(id, "");
+              }}
+            >
+              Resume
+            </Button>
+          )}
         </p>
       )}
       {hasEnded ? <Ended {...{ deal, stage }} /> : <Foot {...{ kind, id, deal, stage, shows }} />}

@@ -35,7 +35,7 @@ import { oneOf } from "./changes";
 import { partOfEditor, type EditorProps } from "./leaving";
 import { useSay } from "./messages";
 import { NewMark, RecordMark } from "./record-mark";
-import { isTrashed, useShown, useSource, wordsOf } from "./source";
+import { isTrashed, useShown, useSource, wordsOf, type Source } from "./source";
 import { Dot, isStatus, Value } from "./value";
 
 /** So long nobody types before records are looked for. */
@@ -77,8 +77,6 @@ export function useOffer(
   isOpen: boolean,
   /** What is chosen now, where somebody can also add one. */
   now?: string,
-  /** Also an option that ends a record. */
-  hasEnds = false,
 ): Offer {
   const source = useSource();
   const { records, members, people } = source;
@@ -103,16 +101,14 @@ export function useOffer(
     if (is.type === "choice")
       return {
         // Somebody who only asks can name every option.
-        items: (now === undefined ? is.options : offered(is.options, now, hasEnds)).map(
-          (option) => ({
-            ...{ value: option.id, label: option.name },
-            mark: isStatus(is) && (
-              <span className="mx-1 flex">
-                <Dot option={option} />
-              </span>
-            ),
-          }),
-        ),
+        items: (now === undefined ? is.options : offered(is.options, now)).map((option) => ({
+          ...{ value: option.id, label: option.name },
+          mark: isStatus(is) && (
+            <span className="mx-1 flex">
+              <Dot option={option} />
+            </span>
+          ),
+        })),
       };
     if (is.type === "person") {
       if (!members) return { items: [], status: "Loading the members…" };
@@ -142,7 +138,7 @@ export function useOffer(
     if (!isLast && now !== undefined && is.type === "link" && is.adds)
       items.push(...newOne(kind!, text, [...found.found.map(({ name }) => name), chosen ?? ""]));
     return { items, status: found.isAll ? undefined : "Type to find another one." };
-  }, [source, is, kind, members, people, answer, taken, text, now, hasEnds]);
+  }, [source, is, kind, members, people, answer, taken, text, now]);
 }
 /** What tells one record from another one with the same name, such as where a contact works. */
 function noteOf(source: Parameters<typeof wordsOf>[0], kind: string, id: string) {
@@ -175,7 +171,6 @@ export function Choice({
   isLeft,
   isInCell = false,
   search,
-  hasEnds = false,
   ...trigger
 }: {
   is: FieldType;
@@ -184,8 +179,6 @@ export function Choice({
   now: string;
   /** What the field for typing says, if there is more to say than that. */
   search?: string | undefined;
-  /** Whoever offers this asks as well for what a record says that has ended. */
-  hasEnds?: boolean | undefined;
   /** What choosing nothing is called. Without it something has to be chosen. */
   nothing?: string | undefined;
   /** These are chosen elsewhere already. */
@@ -209,7 +202,7 @@ export function Choice({
   const source = useSource();
   const [text, setText] = useState(typed);
   const [isOpen, setOpen] = useState(startsOpen);
-  const { items, status } = useOffer(is, text, taken, isOpen, now, hasEnds);
+  const { items, status } = useOffer(is, text, taken, isOpen, now);
   const empty: Item[] = nothing && !text ? [{ value: "", label: nothing }] : [];
   const isLink = is.type === "link";
   const isShort = !isLink && !text && !status && items.length <= FEW;
@@ -456,8 +449,12 @@ const markOfNone = (is: FieldType) =>
     isStatus(is) && <span aria-hidden className="mx-1 size-1.5 shrink-0" />
   );
 
-/** Say something else in a cell at once: an option, a person, a record or any text. */
-export function chooseIn(records: RecordsOfPage, at: At, next: string) {
+/**
+ * Say something else in a cell at once: an option, a person, a record or any text. Gives false
+ * where the block does more with that value, and says itself what became of it.
+ */
+export function chooseIn({ records, block }: Source, at: At, next: string) {
+  if (block.choose?.([at.id], at, next)) return false;
   const { is, main, of, isOne } = records.column(at)!;
   const { text } = records.cell(at);
   if (of && !isOne && text && isTrashed(records, is, text)) {
@@ -465,6 +462,7 @@ export function chooseIn(records: RecordsOfPage, at: At, next: string) {
     records.set({ ...at, column: cellOf.added(of) }, next);
     if (main) records.set({ ...at, column: cellOf.chosen(main) }, next);
   } else records.set(at, next);
+  return true;
 }
 
 /** Those in a cell with all values who are in the trash. They keep the link, and nobody sees them. */
@@ -529,7 +527,7 @@ export function Picker({ at, label, place, typed = "", leave: left, controlRef }
       nothing={needed || !now ? undefined : is.type === "person" ? "Nobody" : "Leave empty"}
       choose={(next, isByKey) => {
         if (next !== now) {
-          chooseIn(records, at, next);
+          chooseIn(source, at, next);
           if (next && place !== "cell" && at.column === main)
             say(`${wordsOf(source, is, next)} is the main ${oneOf(is)}`, { isChange: true });
         }

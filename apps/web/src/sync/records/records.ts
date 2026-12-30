@@ -1,4 +1,5 @@
 import { addDays, daysSince, today, todayIn, type Days } from "@/lib/days";
+import { saidBy } from "./said-by";
 import { createActs } from "./acts";
 import type { Move } from "./moves";
 import { createBoard, plainBoard, type Board } from "./board";
@@ -198,23 +199,22 @@ export function createRecords(
       acts.edited(id, at);
       told.tell("made");
     },
-    ended: (id, change) => acts.ended(id, change),
+    ended: (id, change, follows) => acts.ended(id, change, follows),
     fields: (kind) => fields.get(kind) ?? [],
     columnOf: (at) => column(at)!,
   });
   store.show(edits.needed);
-  /** What a move changes in a record beside its column, as far as the page can say. */
-  function broughtBy({ kind, column, to }: Pick<Move, "kind" | "column" | "to">, id: string) {
+  /** What a move changes in a record, as far as the page can say. */
+  function broughtBy(move: Omit<Move, "ids">, id: string) {
     const record = edits.seen(id);
-    if (!record) return undefined;
-    const says = record as Record<string, unknown>;
-    if (says[column] === to) return { at: { kind, id, column }, fields: [] };
-    const about = { was: optionOf(record, column), is: optionIn(kind, column, to), today: today() };
-    const all = { [column]: to, ...kindOf(kind)?.board?.brings(record, about) };
-    const fields = Object.entries(all).map(([field, want]) => ({
-      ...{ field, saw: says[field], want },
-    }));
-    return { at: { kind, id, column }, fields };
+    const { kind, column, to, today: day = today() } = move;
+    return (
+      record &&
+      saidBy(move, record, () => {
+        const about = { was: optionOf(record, column), is: optionIn(kind, column, to), today: day };
+        return kindOf(kind)?.board?.brings(record, about);
+      })
+    );
   }
   const acts = createActs({
     ...{ store, requests, undos, wake: () => ask() },
@@ -227,6 +227,7 @@ export function createRecords(
         ),
       opens: ({ kind, column, to }, was = "") =>
         !!optionIn(kind, column, was)?.means && !optionIn(kind, column, to)?.means,
+      ends: ({ kind, column, to }) => !!optionIn(kind, column, to)?.means,
     },
     boards: {
       show: (move) => boards.forEach((board) => board.showMoved(move)),

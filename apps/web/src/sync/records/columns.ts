@@ -81,15 +81,9 @@ function keyOf({ type }: FieldType, text: string) {
 }
 const isSame = (is: FieldType, one: string, other: string) => keyOf(is, one) === keyOf(is, other);
 
-/**
- * The options that somebody can choose: none that the team removed, and neither Won nor Lost, which
- * need a form that asks for the rest, and says so with `hasEnds`.
- */
-export const offered = (options: Option[], now?: string, hasEnds = false) =>
-  options.filter(
-    ({ id, removed, means }) =>
-      id === now || (!removed && (hasEnds || (means !== "won" && means !== "lost"))),
-  );
+/** The options that somebody can choose: none that the team removed, but the one that is there. */
+export const offered = (options: Option[], now?: string) =>
+  options.filter(({ id, removed }) => id === now || !removed);
 
 /** What a link says in this part, or nothing. */
 export const saidIn = ({ called }: FieldPart, value: unknown) =>

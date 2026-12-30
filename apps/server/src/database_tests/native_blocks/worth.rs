@@ -178,3 +178,44 @@ async fn two_people_choose_between_two_whole_values() {
     assert_eq!(total(&refused[0]["want"]), "15900");
     assert_eq!(office.read(owner, id).await["value"], refused[0]["saved"]);
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_save_says_what_its_deals_are_worth_together_also_when_it_is_repeated() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let stages = stages(&office).await;
+    let new = |value: Value| deal(&stages, "New", &value);
+    let saved = office.save(
+        owner,
+        json!([
+            new(json!({ "once": "18000" })),
+            new(json!({ "once": "7200.40" })),
+            new(json!({ "once": "1" })),
+        ]),
+    );
+    let saved = saved.await["records"].take();
+    let stage = |name: &str| {
+        let mut all = stages.as_array().unwrap().iter();
+        all.find(|one| one["name"] == name).unwrap()["id"].clone()
+    };
+    let won = |at: usize| {
+        let edit = json!([{ "field": "stage", "saw": stage("New"), "want": stage("Won") }]);
+        json!({ "kind": "deal", "id": saved[at]["id"], "edit": edit })
+    };
+    let asked = json!({
+        "operation_id": uuid::Uuid::new_v4().to_string(),
+        "records": [won(0), won(1)],
+        "worth": true,
+    });
+    let first = office.ok(owner, "records/save", asked.clone()).await;
+    let sums = json!({ "currency": "EUR", "total": "25200.40", "expected": "25200.40", "without_rate": 0 });
+    assert_eq!(first["sums"], sums);
+    // They are all with one company, which became a customer.
+    let also = first["also"].as_array().unwrap();
+    assert_eq!(
+        (also.len(), &also[0]["replaced"][0]["field"]),
+        (1, &json!("status"))
+    );
+    assert_eq!(office.ok(owner, "records/save", asked).await, first);
+}

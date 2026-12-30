@@ -83,13 +83,13 @@ function NewValue({
   ids: string[];
   close: () => void;
 }) {
-  const { records, zone } = useSource();
+  const { records, zone, block } = useSource();
   const at = { kind, column };
   // Somebody can change the options while they are open.
   const { is, label, needed } = useColumn(records, at)!;
   const choose = (want: string) => {
     close();
-    records.editAll(ids, at, want);
+    if (!block.choose?.(ids, at, want)) records.editAll(ids, at, want);
   };
   const empty = is.type === "person" ? "Nobody" : "Leave empty";
   if (is.type !== "date")

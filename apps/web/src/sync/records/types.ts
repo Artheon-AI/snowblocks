@@ -44,6 +44,10 @@ export type RecordPerson = Schemas["RecordPerson"];
 
 /** Which record something is about. */
 export type Named = { kind: string; id: string };
+/** Another record that a save added or changed because of what it saved, and what changed there. */
+export type Follows = Named & { fields: string[] };
+/** What records are worth together, in the currency of the workspace. */
+export type Sums = Schemas["RecordSums"];
 /** What an undo did until now, over all requests with its ID. */
 export type Undone = Schemas["UndoneRecords"];
 /** A value that an undo left as it was, with what it wanted there and why. */
@@ -200,11 +204,16 @@ type Saved =
   | ({
       version: number;
       /** Whom it added or found by a new name. */ known?: Known;
+      follows?: Follows[];
     } & Partial<RecordPoint>)
   | { problem: Problem; has?: RecordName | undefined };
-/** `stood` says beside which card each stood before. */
+/** `stood` says beside which card each stood before, and `sums` what they are worth together. */
 type Put =
-  | ({ records: { id: string; version: number; stood?: CardPlace }[] } & Partial<RecordPoint>)
+  | ({
+      records: { id: string; version: number; stood?: CardPlace }[];
+      follows?: Follows[];
+      sums?: Sums;
+    } & Partial<RecordPoint>)
   | { problem: Problem; problems: PutProblem[] };
 type Moved = ({ taken: TakenValue[] } & Partial<RecordPoint>) | { problem: Problem };
 type Erased = RecordPoint | { problem: Problem };
@@ -256,8 +265,11 @@ export type Requests = {
     operation: string,
     records: (Named & { edit: EditField[] })[],
   ) => Promise<Partial<RecordPoint> | { problem: Problem } | undefined>;
-  /** Move up to 500 cards of a board as one change, all or none. Each problem names its card. */
-  put: (operation: string, cards: Putting[]) => Promise<Put | undefined>;
+  /**
+   * Move up to 500 cards of a board as one change, all or none. Each problem names its card. `worth`
+   * asks what they are worth together after it.
+   */
+  put: (operation: string, cards: Putting[], worth?: boolean) => Promise<Put | undefined>;
   /**
    * Put up to 500 records in the trash as one change, or bring them back, all or none. `taken` are
    * the addresses that they lost there.

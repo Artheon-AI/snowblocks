@@ -3,10 +3,12 @@ import type { Did } from "./steps";
 import type {
   By,
   CardPlace,
+  Follows,
   Named,
   PartOfRun,
   Problem,
   PutProblem,
+  Sums,
   TakenValue,
   Undone,
 } from "./types";
@@ -18,6 +20,8 @@ export type Kept = {
   /** Who was first, and where it is now. */
   by?: By | undefined;
   now?: string | undefined;
+  /** What was refused, if it is not the column but something that was said with it. */
+  field?: string | undefined;
 };
 /** Something that this person did to whole records, or took back. */
 export type Act = {
@@ -47,6 +51,10 @@ export type Act = {
   taken?: TakenValue[];
   /** Another record that was added with it, such as the company of a new contact. */
   brought?: Named;
+  /** Others that changed because of it, such as a company that is a customer now. */
+  follows?: Follows[];
+  /** What the cards that now have an end are worth together. */
+  sums?: Sums;
   /** What the page says of a new one, if that is more than that it is added. */
   says?: string;
   /** Where the first card of a move was dropped. */

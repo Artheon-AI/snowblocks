@@ -24,7 +24,8 @@ use super::{ADDED_BY, ADDED_WITH, CREATED, OWNER, SOURCE, order, place, rates, s
 use crate::platform::Failure;
 use crate::records::{
     Around, Arranged, Arranging, Beside, Board, Change, Description, Elsewhere, Field, Fields,
-    Follows, Kind, Link, List, Loaded, Note, Pending, Row, Start, Table, Type, Wish, Worth, said,
+    Follows, KeptText, Kind, Link, List, Loaded, Pending, Row, Start, Table, Type, Wish, Worth,
+    said,
 };
 
 const NAME: Field = Field::once("name");
@@ -441,20 +442,20 @@ impl Kind for Deals {
         Box::pin(people::once_about(db, workspace, people))
     }
 
-    fn notes<'a>(
+    fn texts<'a>(
         &'a self,
         db: &'a mut PgConnection,
         workspace: Uuid,
         these: &'a [Uuid],
-    ) -> Pending<'a, Vec<Note>> {
-        Box::pin(endings::notes(db, workspace, these))
+    ) -> Pending<'a, Vec<KeptText>> {
+        Box::pin(endings::texts(db, workspace, these))
     }
 
     fn rewrite<'a>(
         &'a self,
         db: &'a mut PgConnection,
         workspace: Uuid,
-        texts: &'a [Note],
+        texts: &'a [KeptText],
     ) -> Pending<'a, ()> {
         Box::pin(endings::rewrite(db, workspace, texts))
     }

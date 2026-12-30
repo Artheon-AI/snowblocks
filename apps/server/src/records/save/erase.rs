@@ -337,7 +337,7 @@ async fn others(
         kind.write(write.db(), workspace, &records).await?;
     }
     if !about.is_empty() {
-        people.leave_notes(write, workspace, *kind, about).await?;
+        people.leave_texts(write, workspace, *kind, about).await?;
     }
     Ok(done)
 }

@@ -26,13 +26,12 @@ impl Sales {
         self.office.ok(owner, "records/undo", asked).await
     }
 
-    /// Everything that happened to this deal was so many days sooner.
+    /// Everything that happened here was so many days sooner.
     async fn ages(&self, id: &str, days: i32) {
+        self.office.wait(days * 24 * 60).await;
         sqlx::query!(
-            "WITH stays AS (UPDATE deal_stays SET entered_at = entered_at - make_interval(days => $2)
-                WHERE deal_id = $1)
-            UPDATE record_changes c SET at = c.at - make_interval(days => $2) FROM changed_records r
-            WHERE r.workspace_id = c.workspace_id AND r.revision = c.revision AND r.record_id = $1",
+            "UPDATE deal_stays SET entered_at = entered_at - make_interval(days => $2)
+                WHERE deal_id = $1",
             id.parse::<Uuid>().unwrap(),
             days,
         )

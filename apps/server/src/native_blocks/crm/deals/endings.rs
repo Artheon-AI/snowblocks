@@ -215,7 +215,9 @@ fn loses(around: &Around<'_>, before: &Fields, after: &mut Fields, anew: bool) -
     const WHY: Field = Field::once(BECAUSE);
     // One that was won before, or that nobody saw while it was open, was lost in no open stage.
     let open = before.get(&STAGE).filter(|_| end(around, before).is_none());
+    // An undo says it by itself, or a deal that went from won to lost would get one that is made up.
     if anew
+        && !around.undoes()
         && !after.contains_key(&WHERE)
         && let Some(stage) = open
     {

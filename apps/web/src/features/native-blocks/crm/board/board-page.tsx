@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useSource } from "@/features/records/source";
@@ -48,14 +48,17 @@ export function BoardPage({
     });
   }, [stages, fields, by, turned]);
   // Whatever others do meanwhile, nothing moves under a card that somebody drags.
-  const [release, setRelease] = useState<() => void>();
-  const lanes = useStill(nowLanes, !!release);
-  const failed = useStill(hasFailed, !!release);
+  const [isHeld, setHeld] = useState(false);
+  const lanes = useStill(nowLanes, isHeld);
+  const failed = useStill(hasFailed, isHeld);
+  const release = useRef<() => void>(undefined);
   const holds = (isHeld: boolean) => {
-    if (isHeld) return setRelease(() => records.hush());
-    release?.();
-    setRelease(undefined);
+    release.current?.();
+    release.current = isHeld ? records.hush() : undefined;
+    setHeld(isHeld);
   };
+  // Whoever leaves the page in the middle of a drag lets go too.
+  useEffect(() => () => release.current?.(), []);
   const ids = useMemo(() => stages?.flatMap((stage) => stage.ids) ?? [], [stages]);
   const all = stages?.reduce((sum, { count }) => sum + count, 0);
   const going = stages?.reduce((sum, { count, ended }) => (ended ? sum : sum + count), 0);

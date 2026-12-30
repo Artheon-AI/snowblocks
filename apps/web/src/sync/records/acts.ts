@@ -267,8 +267,8 @@ export function createActs({
       const ids = steps.idsOf(what);
       ids.forEach(store.reread);
       const stayed = answer.stayed.filter(({ field }) => !field).map(({ id }) => id);
-      if (what.did === "moved") boards.refresh();
-      else if (records && what.did !== "changed" && what.did !== "set")
+      if (what.did === "moved" || records) boards.refresh();
+      if (records && what.did !== "moved" && what.did !== "changed" && what.did !== "set")
         moved(
           ids.filter((id) => !stayed.includes(id)),
           isThere(act),

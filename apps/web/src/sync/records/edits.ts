@@ -319,8 +319,11 @@ export function createEdits({
     // A space at the end changes nothing, and they may go on after it.
     if (draft && seen && !column.edit(seen, draft.text).length)
       return { text: draft.text, saved: text };
-    const move = of(held, at.id).findLast(({ fields }) =>
-      fields.some(({ field }) => column.fields.includes(field)),
+    // Another place in the same column changes no field, and is not saved yet either.
+    const move = of(held, at.id).findLast(
+      (one) =>
+        one.fields.some(({ field }) => column.fields.includes(field)) ||
+        (!one.fields.length && one.at.column === at.column),
     );
     if (move && (!own || own.state === "refused") && move.at.column === at.column)
       return { text, saved: saved ? column.read(saved) : "", state: move.state };

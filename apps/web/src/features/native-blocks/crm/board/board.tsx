@@ -140,12 +140,19 @@ export function Board(props: Props) {
     });
     setArriving({ id: ids[0]!, isByPointer });
   }
-  /** The card with the keyboard, which can be another element after an undo or a change. */
+  /**
+   * The card with the keyboard. After an undo or a change it can be another element, or gone from
+   * the board, and then the one that took its place goes on.
+   */
   const focused = useRef<Element>(null);
   const goOn = useEffectEvent(() => {
     if (!focused.current || focused.current.isConnected) return;
     focused.current = null;
-    if (last.current) goOnHere(reveal(last.current.id));
+    if (!last.current) return;
+    const { id, column, row } = last.current;
+    const { ids = [] } = shown.find(({ stage }) => stage === column) ?? {};
+    const next = ids[Math.min(row, ids.length - 1)] ?? shown.find((one) => one.ids.length)?.ids[0];
+    goOnHere(reveal(id) ?? (next ? reveal(next) : null));
   });
   useLayoutEffect(() => queueMicrotask(() => goOn()), [lanes]);
   const drag = useDrag({
@@ -181,21 +188,11 @@ export function Board(props: Props) {
     stageOf: (id) => moves.laneOf(id)?.stage,
     move: (ids, stage) => change(ids, () => moves.move(ids, stage)),
     remove(ids) {
-      const [id] = ids as [string];
-      const at = moves.laneOf(id);
-      const own = new Set(ids);
-      const [above, below] = [
-        at?.ids.slice(0, at.ids.indexOf(id)).findLast((one) => !own.has(one)),
-        at?.ids.slice(at.ids.indexOf(id)).find((one) => !own.has(one)),
-      ];
       records.deleteAll(
         ids.map((one) => ({ kind, id: one })),
         recordKinds[kind].many.toLowerCase(),
       );
-      if (ids.length > 1 || ticked.has(id)) props.untick();
-      const next = below ?? above;
-      // The menu gives the keyboard back first, to a card that is not there any more.
-      if (next) setTimeout(() => goOnHere(reveal(next)));
+      if (ids.length > 1 || ids.some((id) => ticked.has(id))) props.untick();
     },
   };
   useImperativeHandle(ref, () => ({

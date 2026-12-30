@@ -36,8 +36,6 @@ async function moveOne(page: Page, id: string, chance: Random) {
     await page.keyboard.press(`Shift+${key}`);
   } else {
     const goal = page.locator(`section[data-stage="${chance.pick(Object.keys(before))}"]`);
-    await goal.scrollIntoViewIfNeeded();
-    await card.scrollIntoViewIfNeeded();
     const [from, to] = [(await card.boundingBox())!, (await goal.boundingBox())!];
     await page.mouse.move(from.x + 90, from.y + from.height - 8);
     await page.mouse.down();

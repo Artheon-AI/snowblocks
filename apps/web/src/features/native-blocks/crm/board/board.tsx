@@ -423,9 +423,15 @@ export function Board(props: Props) {
             {held.ids.length > 1 && (
               <span className="absolute inset-x-1.5 -bottom-1.5 h-4 rounded-lg border border-hair-2 bg-card shadow-(--sh-card)" />
             )}
-            <Copy {...{ kind, shows }} id={held.ids[0]!} from={query} stage={first.option} />
+            <Copy
+              {...{ kind, shows }}
+              id={held.ids[0]!}
+              from={query}
+              stage={first.option}
+              isTicked={ticked.has(held.ids[0]!)}
+            />
             {held.ids.length > 1 && (
-              <span className="absolute -top-2 -right-2 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground tabular-nums">
+              <span className="absolute -top-2 -right-2 grid h-5 min-w-5 place-items-center rounded-full bg-acc-fill px-1.5 text-xs font-semibold text-on-acc tabular-nums">
                 {counted(held.ids.length)}
               </span>
             )}

@@ -133,7 +133,10 @@ test("a move whose answer got lost is saved once", async () => {
   const p = await open(some());
   p.server.is("deaf");
   p.move("a", "talks", { below: "d" });
+  p.move("b", "talks", { below: "a" });
   await settled();
+  // The next one is only right after this one, so it waits for the answer.
+  expect(p.server.asked.length).toBe(1);
   p.server.is("on");
   p.server.other("nora", "a", "offer");
   await p.hear();
@@ -206,4 +209,14 @@ test("the stage of many records in a table is a move of their cards", async () =
   p.records.editAll(["a"], { kind: "deal", column: "stage" }, "talks");
   expect(p.act()).toMatchObject({ state: "done", does: "move" });
   expect(p.act().change).toBeUndefined();
+});
+
+test("a card goes back when its new stage is gone, also before the board is read again", async () => {
+  const p = await open(some());
+  p.server.remove("offer", "new");
+  p.move("a", "offer");
+  p.server.requests.board = nothing;
+  await settled();
+  expect(p.act()).toMatchObject({ state: "refused", kept: [{ id: "a", reason: "removed" }] });
+  expect([p.shown().new, p.cell("a").text]).toEqual(["abc", "new"]);
 });

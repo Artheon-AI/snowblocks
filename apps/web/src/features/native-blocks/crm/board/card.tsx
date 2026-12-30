@@ -41,10 +41,10 @@ const calledIn = (records: RecordsOfPage, ids: string[]) =>
 const twoLines = "line-clamp-2 text-pretty wrap-break-word";
 /** What only the pointer or the keyboard brings. */
 const isOnlyHere =
-  "opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 has-aria-expanded:opacity-100";
+  "opacity-0 group-focus-visible/card:opacity-100 group-has-focus-visible/card:opacity-100 group-hover/card:opacity-100 has-aria-expanded:opacity-100";
 /** What makes room for it. */
 const isElsewhere =
-  "pointer-fine:sm:group-focus-within/card:opacity-0 pointer-fine:sm:group-hover/card:opacity-0 pointer-fine:sm:group-has-aria-expanded/card:opacity-0";
+  "pointer-fine:sm:group-focus-visible/card:opacity-0 pointer-fine:sm:group-has-focus-visible/card:opacity-0 pointer-fine:sm:group-hover/card:opacity-0 pointer-fine:sm:group-has-aria-expanded/card:opacity-0";
 
 /** What somebody does with a card. These functions stay the same, so only what changed is drawn. */
 export type Acts = {
@@ -114,15 +114,18 @@ export const Card = memo(function Card(props: Props) {
 });
 
 /** The copy of a card that follows the pointer. */
-export const Copy = (props: Pick<Props, "kind" | "id" | "from" | "stage" | "shows">) => (
+export const Copy = ({
+  isTicked,
+  ...props
+}: Pick<Props, "kind" | "id" | "from" | "stage" | "shows" | "isTicked">) => (
   <div className="relative flex rotate-[1deg] cursor-grabbing flex-col rounded-lg border border-hair bg-card p-(--space-2-5) text-sm shadow-(--sh-lift) select-none motion-reduce:rotate-0">
-    <Content {...props} {...quiet} />
+    <Content {...props} {...quiet} {...{ isTicked }} canTick={isTicked} />
   </div>
 );
 const nothing = () => {};
 /** Nobody does anything with a copy. */
 const quiet = {
-  ...{ isOpened: false, hasSide: false, canTick: false, isTicked: false, isTicking: false },
+  ...{ isOpened: false, hasSide: false, isTicking: false },
   ...{ isLanded: false, isCopy: true },
   acts: {
     ...{ press: nothing, key: nothing, focus: nothing, tick: nothing },
@@ -205,7 +208,7 @@ function Head({
             canTick &&
               (isTicked || isTicking
                 ? "opacity-0"
-                : "pointer-fine:group-focus-within/card:opacity-0 pointer-fine:group-hover/card:opacity-0"),
+                : "pointer-fine:group-focus-visible/card:opacity-0 pointer-fine:group-has-focus-visible/card:opacity-0 pointer-fine:group-hover/card:opacity-0"),
           )}
         >
           {companyName ? (

@@ -278,3 +278,11 @@ it("keeps a move that is not saved where it was dropped, and marks it", async ()
   await said("Ada moved to Talks");
   await expect.element(card("Ada").getByText("Not saved")).not.toBeInTheDocument();
 });
+
+it("goes on with the next card when the one with the keyboard is gone", async () => {
+  const p = await open({ deals: five });
+  at("Ada").focus();
+  await p.other(five.filter(({ name }) => name !== "Ada"));
+  await expect.poll(cards).toEqual({ new: "Bea Cy", talks: "Dan Eve" });
+  await expect.element(card("Bea")).toHaveFocus();
+});

@@ -186,6 +186,12 @@ const List = ({ children }: { children: ReactNode }) => (
   </ul>
 );
 
+/** What it changed first comes first, and what it changed at once as the details have it. */
+function inOrder(values: RunValue[], fields: { field: string }[]) {
+  const place = ({ field }: RunValue) => fields.findIndex((is) => is.field === field);
+  return values.toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at) || place(a) - place(b));
+}
+
 const standing = ({ stands }: RunValue) => stands;
 const whole: Record<string, string> = {
   ...{ added: "Added", deleted: "Moved to the trash", restored: "Brought back" },
@@ -242,7 +248,7 @@ function Changed({
         )}
         {fields && values.length > 0 && (
           <dl className="flex flex-col gap-1 max-sm:gap-0">
-            {values.map((value) => {
+            {inOrder(values, fields).map((value) => {
               const field = fields.find((is) => is.field === value.field);
               const label = field?.name ?? "Another field";
               const parts = partsOf(changeOf(value), fields, records.words(kind));

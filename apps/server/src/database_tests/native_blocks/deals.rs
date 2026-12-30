@@ -183,6 +183,35 @@ async fn a_deal_brings_whom_it_is_about_and_is_found_by_them() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+async fn a_list_by_contacts_goes_by_the_first_one_who_is_not_in_the_trash() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let person = async |name: &str| office.add(owner, json!({ "first_name": name })).await;
+    let (ada, bo, cy) = (person("Ada").await, person("Bo").await, person("Cy").await);
+    let berg = company(&office, "Berg").await;
+    for (name, all) in [
+        ("One", vec![&cy, &ada]),
+        ("Two", vec![&bo]),
+        ("Three", vec![]),
+    ] {
+        let all: Vec<_> = all.into_iter().map(|id| json!({ "id": id })).collect();
+        let deal = json!({ "name": name, "company": { "id": berg }, "contacts": all });
+        add(&office, deal).await;
+    }
+    let names = async || {
+        let by = json!([{ "field": "contacts", "descending": false }]);
+        let asked = json!({ "kind": "deal", "sort": by });
+        let list = office.ok(owner, "records/list", asked).await;
+        let all = list["records"].as_array().unwrap().iter();
+        all.map(|one| one["name"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(names().await, ["Two", "One", "Three"]);
+    trash(&office, "contact", &cy, true).await;
+    assert_eq!(names().await, ["One", "Two", "Three"]);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
 async fn a_deal_without_a_name_is_called_like_whom_it_is_about() {
     let office = Office::open().await;
     let owner = &office.business.owner;

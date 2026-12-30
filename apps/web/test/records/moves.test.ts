@@ -97,6 +97,34 @@ test("several go as one save, one below the other, and come back with one undo",
   expect(p.shown()).toMatchObject({ new: "abc", talks: "de" });
 });
 
+test("an undo puts each card back beside the one it stood beside, before the server answers", async () => {
+  const p = await open(some());
+  p.records.move({ kind: "deal", column: "stage", to: "offer", ids: ["b", "c", "e"] });
+  await settled();
+  p.server.is("off");
+  p.records.undoLast();
+  await settled();
+  expect(p.shown()).toEqual({ new: "abc", talks: "de", offer: "", won: "w" });
+  // The page hears of something else meanwhile, and still shows what this person wants.
+  await p.hear();
+  expect(p.shown()).toMatchObject({ new: "abc", offer: "" });
+  p.server.is("on");
+  await p.hear();
+  expect([p.shown(), p.saved().new]).toEqual([p.saved(), "abc"]);
+  expect(p.act()).toMatchObject({ does: "undo", state: "done" });
+});
+
+test("a card that somebody else moved on stays there after an undo", async () => {
+  const p = await open(some());
+  p.move("ab", "offer");
+  await settled();
+  p.server.other("nora", "a", "talks");
+  p.records.undoLast();
+  await settled();
+  expect(p.shown()).toEqual({ new: "bc", talks: "ade", offer: "", won: "w" });
+  expect(p.shown()).toEqual(p.saved());
+});
+
 test("a drop within a column says nothing, and is taken back by another drop", async () => {
   const p = await open({ ...some(), new: ["a", "b", "c", "f"] });
   p.records.move({

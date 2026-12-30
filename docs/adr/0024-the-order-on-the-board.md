@@ -18,7 +18,7 @@ People put the cards of a column in order by hand, and the whole workspace sees 
 
 **The order is not in the history.** It says nothing about a deal, and would fill the activity of each. Still a drop takes a revision, so that open pages hear which column has another order, and nothing else about it. It belongs to no run of an agent, and `undo` does not know it.
 
-**A drop is taken back by another drop.** The answer to each says beside which card it stood before, and a page sends that as the new place. What others did in the column meanwhile stays. Several cards go back from the top one down.
+**A drop is taken back by another drop.** The answer to each says beside which card it stood before, and a page sends that as the new place. What others did in the column meanwhile stays. Several cards go back from the top one down. The page remembers where its last 50 moves took their cards from, and shows them there as soon as somebody takes the move back. The answer of the server then counts.
 
 **On a filtered board a card lands directly below the one that its person sees above it,** or directly above the first one that they see. Deals that the filter hides come after it.
 
@@ -42,6 +42,7 @@ We measured it with 5,000 open and 20,000 closed deals, 2,000 of them in one col
 
 ## Consequences
 
+- Over HTTP a move takes 10 to 22 ms for 19 of 20 answers on a quiet server. Under [the load of `just speed`](0019-lists-of-any-size.md#consequences) half of them took 51 and 75 ms on four slower processors, and 19 of 20 took 627 and 503 ms, with a limit of 50 ms. A place among 2,000 cards took half of the moves 72 ms, and one without a place 27 ms.
 - The board sorts a column by a list and not by an index. With 2,000 cards in it this is part of what [the whole board](0019-lists-of-any-size.md#what-counts-as-fast-enough) takes.
 - The list keeps the IDs of deals that left for up to 30 days, and longer until the next drop writes it anew. Erasing a deal takes it out at once. A stage that is removed keeps its list, so its cards stand where they stood once somebody takes that back. An ID says nothing about its deal.
 - Won and Lost have no order by hand. They stand by the day on which they closed.

@@ -10,7 +10,10 @@ import type {
   PutProblem,
   RecordData,
   Requests,
+  Undone,
 } from "./types";
+
+type StayedField = Undone["stayed"][number];
 
 /** What somebody does with cards of a board. */
 export type Move = {
@@ -78,8 +81,10 @@ export function createMoves({
   };
   boards: {
     show: (move: Moved) => void;
+    /** Show the cards of the move `of` where they stood, until it is known what became of that. */
+    showBack: (act: string, move: { of: string; to: string }) => void;
     /** Those that were not moved are where they are now, or where they were. */
-    keep: (act: string, kept: Kept[]) => void;
+    keep: (act: string, kept: Pick<Kept, "id" | "now">[]) => void;
     /** It was answered, so whatever is read from now on says it. */
     answered: (act: string) => void;
     /** Which of these the board leaves out that somebody looks at. */
@@ -298,6 +303,24 @@ export function createMoves({
       if (!isNoted) boards.show({ act: id, kind, to, cards, from });
       const slow = setTimeout(() => edits.holdIs(id, "slow"), SLOW);
       queue(() => carry(act, one, move, free).finally(() => clearTimeout(slow)));
+    },
+    /**
+     * Show cards where they stood before the move `of`, which an undo takes back. What it gives is
+     * called with those that stayed where somebody else put them, or without any if all of them did.
+     */
+    takeBack({ id: act, what, isAgain }: Act, of: string | undefined) {
+      if (what.did !== "moved" || isAgain || !of) return undefined;
+      const { column, to, ids } = what;
+      boards.showBack(act, { of, to });
+      return (stayed: Pick<StayedField, "id" | "field" | "now">[] = ids.map((id) => ({ id }))) => {
+        const those = stayed.filter(({ field }) => !field || field === column);
+        const now = (is: unknown) => (typeof is === "string" ? is : undefined);
+        boards.keep(
+          act,
+          those.map((one) => ({ id: one.id, now: now(one.now) })),
+        );
+        boards.answered(act);
+      };
     },
     /** Put cards back beside those that they stood beside, the top one first. */
     async putBack(

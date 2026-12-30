@@ -215,6 +215,7 @@ export function createRecords(
     },
     boards: {
       show: (move) => boards.forEach((board) => board.showMoved(move)),
+      showBack: (act, move) => boards.forEach((board) => board.showBack(act, move)),
       keep: (act, kept) => boards.forEach((board) => board.keep(act, kept)),
       answered: (act) => boards.forEach((board) => board.answered(act)),
       refresh: () => boards.forEach((board) => board.refresh()),

@@ -159,6 +159,9 @@ CREATE INDEX deals_by_name ON deals (workspace_id, name, id) INCLUDE (stage)
 CREATE INDEX deals_by_stage ON deals (workspace_id, stage, closed) INCLUDE (id, name, paused_until,
         created_at, expected_close, total, currency, rate, rate_to, lost_because)
     WHERE trashed_at IS NULL;
+-- How many each column ever had. The index above has so much of each deal that to count there takes
+-- as long as to read the deals.
+CREATE INDEX deals_in_stage ON deals (workspace_id, stage) WHERE trashed_at IS NULL;
 CREATE INDEX deals_searched ON deals USING gin (search gin_trgm_ops);
 CREATE INDEX deals_in_trash ON deals (workspace_id, trashed_at, id) WHERE trashed_at IS NOT NULL;
 CREATE INDEX deals_alike ON deals (workspace_id, alike, id);
@@ -257,6 +260,10 @@ CREATE TABLE deal_orders (
     PRIMARY KEY (workspace_id, stage),
     FOREIGN KEY (workspace_id, stage) REFERENCES record_options ON DELETE CASCADE
 );
+
+-- Whoever offers an undo asks which records were erased, and most of a long history is about others.
+CREATE INDEX changed_records_erased ON changed_records (workspace_id, record_id) INCLUDE (revision)
+    WHERE what = 'erased';
 
 ALTER TABLE record_changes
     -- The records that it put in order on a board: `at`, the place of each in the request, its

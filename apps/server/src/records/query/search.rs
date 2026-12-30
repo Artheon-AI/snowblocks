@@ -409,10 +409,18 @@ impl Query<'_> {
 }
 
 impl Word {
-    pub(super) fn write(&self, all: &mut Statement, kind: &dyn Kind) {
+    /// Whoever looks for one word leaves it to PostgreSQL how. Of several, each finds its records once,
+    /// or PostgreSQL looks for the second word again for each record that has the first.
+    pub(super) fn write(&self, all: &mut Statement, kind: &dyn Kind, is_only: bool) {
         let table = kind.table();
         if self.indexed {
-            all.sql(" AND r.id IN (SELECT x.id FROM ").sql(table.name);
+            all.sql(" AND r.id IN (");
+            all.sql(if is_only {
+                ""
+            } else {
+                "WITH has AS MATERIALIZED ("
+            });
+            all.sql("SELECT x.id FROM ").sql(table.name);
             all.sql(" x WHERE x.workspace_id = $1 AND ")
                 .like("x.search", &self.ways);
             for beside in table.beside {
@@ -420,6 +428,7 @@ impl Word {
                     .sql(beside.ids)
                     .like(beside.search, &self.ways);
             }
+            all.sql(if is_only { "" } else { ") SELECT id FROM has" });
         } else {
             all.sql(" AND (").like("r.search", &self.ways);
             for beside in table.beside {

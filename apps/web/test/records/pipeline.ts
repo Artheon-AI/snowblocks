@@ -32,7 +32,8 @@ export function pipeline(columns: Record<string, string[]>) {
   let revision = 1;
   const deals = new Map<string, Deal>();
   const answers = new Map<string, unknown>();
-  const back = new Map<string, () => void>();
+  /** Take back a change, but for what somebody else did with a card since. Gives those. */
+  const back = new Map<string, () => string[]>();
   /** Who put a card where it is. */
   const authors = new Map<string, By>();
   /** The bodies of all saves that arrived. */
@@ -126,11 +127,12 @@ export function pipeline(columns: Record<string, string[]>) {
             for (const { field, want } of edit.slice(1))
               deals.set(id, { ...deals.get(id)!, [field]: want });
           revision++;
-          back.set(point().mark, () =>
-            before.forEach(
-              ({ id, was, at }) => was !== edit(all, id) && to(id, was, at, person("me")),
-            ),
-          );
+          back.set(point().mark, () => {
+            const moved = before.filter(({ id, was }) => was !== edit(all, id));
+            const isThere = ({ id }: { id: string }) => deals.get(id)?.stage === edit(all, id);
+            moved.filter(isThere).forEach(({ id, was, at }) => to(id, was, at, person("me")));
+            return moved.filter((one) => !isThere(one)).map(({ id }) => id);
+          });
           const records = before.map(({ id, at }) => ({
             ...{ id, version: deals.get(id)!.version },
             ...(at && { stood: at }),
@@ -142,9 +144,10 @@ export function pipeline(columns: Record<string, string[]>) {
     },
     undo(operation: string, id: string) {
       if (mode === "off") return Promise.resolve(undefined);
-      back.get(id)!();
+      const others = back.get(id)!();
       revision++;
-      const count = { changes: 1, records: 1, left: 0, stayed: [], stayed_count: 0 };
+      const stayed = others.map((one) => ({ kind: "deal", id: one, field: "stage" }));
+      const count = { changes: 1, records: 1, left: 0, stayed, stayed_count: stayed.length };
       return answer({ undo: operation, ...count, ...point(), linked: [], people: [] });
     },
   };

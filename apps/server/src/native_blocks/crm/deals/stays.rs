@@ -7,14 +7,19 @@ use super::STAGE;
 use crate::platform::Failure;
 use crate::records::{Change, Description, Elsewhere, Type};
 
-/// For how many days a deal is in its stage. All of them are read at once, and not for each deal.
+/// For how many days a deal is in its stage, as `days_since` counts them. All of them are read at once,
+/// and not for each deal. What day it is now, and when a stay began, takes a while to say in another
+/// time zone. So the first is worked out once, and the second only for the last stay of each deal.
 pub(super) const DAYS: Description = Description::new("days_in_stage", "Days in stage", Type::Days)
     .follows()
     .elsewhere(Elsewhere {
-        joins: &["LEFT JOIN (SELECT DISTINCT ON (s.deal_id) s.deal_id,
-                    days_since(s.entered_at, w.time_zone) AS days
-                FROM deal_stays s JOIN workspaces w ON w.id = s.workspace_id
-                WHERE s.workspace_id = $1 AND s.counts ORDER BY s.deal_id, s.number DESC) stay
+        joins: &["LEFT JOIN (SELECT l.deal_id,
+                    w.today - (l.entered_at AT TIME ZONE w.time_zone)::date AS days
+                FROM (SELECT time_zone, (statement_timestamp() AT TIME ZONE time_zone)::date AS today
+                        FROM workspaces WHERE id = $1 OFFSET 0) w,
+                    (SELECT DISTINCT ON (s.deal_id) s.deal_id, s.entered_at FROM deal_stays s
+                        WHERE s.workspace_id = $1 AND s.counts
+                        ORDER BY s.deal_id, s.number DESC) l) stay
                 ON stay.deal_id = r.id"],
         ..Elsewhere::value("stay.days")
     });

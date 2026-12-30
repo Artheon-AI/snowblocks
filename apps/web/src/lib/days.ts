@@ -39,8 +39,14 @@ export const today = () => dayFor(new Date());
 /** The day that it is there. */
 export const todayIn = (timeZone: string): Day => dayIn(new Date(), timeZone);
 /** The day that it was there at this moment. */
-export const dayIn = (at: Date, timeZone: string): Day =>
-  new Intl.DateTimeFormat("en-CA", { timeZone, dateStyle: "short" }).format(at);
+export function dayIn(at: Date, timeZone: string): Day {
+  const known = clocks.get(timeZone);
+  const clock = known ?? new Intl.DateTimeFormat("en-CA", { timeZone, dateStyle: "short" });
+  if (!known) clocks.set(timeZone, clock);
+  return clock.format(at);
+}
+/** To make one takes longer than all that it says for a board, where each card asks for the day. */
+const clocks = new Map<string, Intl.DateTimeFormat>();
 /** How many days lie between two days. */
 export const daysBetween = (first: Day, last: Day) => (timeOf(last) - timeOf(first)) / LONG;
 /** How many days ago this moment was there. They change at midnight. */

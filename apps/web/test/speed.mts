@@ -3,14 +3,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium, type Browser, type Page } from "playwright";
 
 import { openContacts } from "./contacts.mts";
+import { type Seen, workOnBoard } from "./speed-board.mts";
 
 // What a person sees of the lists in docs/adr/0019-lists-of-any-size.md: Adam works in the table
 // of 100,000 contacts in a browser on this computer, while scripts/speed.ts makes the load. It
 // presses what a person presses, and the page itself says when the rows are painted.
 
 const limits = { rows: 300, frame: 50 };
-/** What took how long. The report of the script takes it as it is. */
-type Seen = { what: string; ms: number[]; limit?: number };
 
 /** Runs in the page. It says how long something took from the last key or press. */
 function watching() {
@@ -95,6 +94,18 @@ function watching() {
             return { ms: (await painted()) - from, frames };
         }
       },
+      /** From the last key or press until this card is in this column, or until it is not. */
+      async card(id: string, stage: string, isThere: boolean) {
+        from = NaN;
+        const isLost = waiting(20_000);
+        for (;;) {
+          await frame();
+          if (isLost()) return Infinity;
+          if (Number.isNaN(from)) continue;
+          const card = document.querySelector(`[data-stage="${stage}"] [data-id="${id}"]`);
+          if (!!card === isThere) return (await painted()) - from;
+        }
+      },
       /** From the key until the last row is there with its name. */
       async end() {
         from = NaN;
@@ -130,6 +141,7 @@ type InPage = {
   list: () => Promise<number>;
   found: (search: string) => Promise<number>;
   cell: (id: string, text: string) => Promise<{ ms: number; frames: number }>;
+  card: (id: string, stage: string, isThere: boolean) => Promise<number>;
   end: () => Promise<number>;
   frames: () => () => number[];
 };
@@ -279,6 +291,7 @@ async function work(
   const last = await page.evaluateHandle(() => ({ ms: globalThis.speed.end() }));
   await page.keyboard.press("ControlOrMeta+ArrowDown");
   const end = await last.evaluate(({ ms }) => ms);
+  const board = await workOnBoard(page, times);
   const lists = ["By name", "Last created first", "Status is Customer", "By company", "Search"];
   return {
     asked,
@@ -290,6 +303,7 @@ async function work(
       { what: "An edit is in its cell", ms: seen["An edit is in its cell"]! },
       { what: "In which frame that was", ms: frames, limit: 1 },
       { what: "To the last row", ms: [end] },
+      ...board,
     ],
   };
 }

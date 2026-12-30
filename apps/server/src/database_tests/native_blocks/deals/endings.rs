@@ -50,7 +50,7 @@ impl Sales {
         self.office.save(owner, edit(kind, id, edits)).await
     }
 
-    async fn edits(&self, id: &str, fields: &Value) -> Value {
+    pub(super) async fn edits(&self, id: &str, fields: &Value) -> Value {
         let now = self.read(id).await;
         let fields = fields.as_object().unwrap().iter();
         fields

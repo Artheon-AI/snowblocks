@@ -169,7 +169,7 @@ async fn a_deleted_company_is_found_by_nobody() {
 async fn many_records_are_deleted_as_one_change() {
     let office = Office::open().await;
     let owner = &office.business.owner;
-    let new = (0..500).map(|at| {
+    let new = (0..250).map(|at| {
         json!({ "kind": "contact", "add": { "first_name": format!("Mo {at:03}"),
             "emails": [format!("mo{at}@many.example"), format!("mo{at}@home.example")],
             "companies": [] } })
@@ -573,8 +573,8 @@ async fn the_server_erases_what_was_in_the_trash_for_30_days() {
     let new = |name: &str| json!({ "kind": "contact", "add": { "first_name": name } });
     // More than one save can hold, and of both kinds.
     let mut all = Vec::new();
-    for _ in 0..3 {
-        let mut batch = vec![new("Mo"); 499];
+    for _ in 0..6 {
+        let mut batch = vec![new("Mo"); 249];
         batch.push(json!({ "kind": "company", "add": { "name": "Old" } }));
         let saved = office.save(owner, json!(batch)).await;
         let ids = saved["records"].as_array().unwrap().iter();

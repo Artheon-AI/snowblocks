@@ -321,9 +321,12 @@ function changed() {
 const seconds = Math.round((performance.now() - started) / 1000);
 if (!stopping && (checking || !named.length)) {
   const files = [...changed()];
-  for (const [what, where, names] of more)
-    if (files.some((file) => where.test(file)))
-      console.log(`${what} changed. Run this as well: just test-all ${names}`);
+  const needed = more.filter(([, where]) => files.some((file) => where.test(file)));
+  if (needed.length)
+    console.log(
+      "This changed since main. Run its suites once before the pull request, and for a ticket only if its own files changed there:",
+    );
+  for (const [what, , names] of needed) console.log(`  ${what}: just test-all ${names}`);
 }
 if (!checking && !named.length) {
   const slowest = [...passed].toSorted(([, a], [, b]) => b - a).slice(0, 3);

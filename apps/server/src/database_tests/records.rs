@@ -58,6 +58,7 @@ impl Office {
 
     /// `more` is what a request says beside who asks for which workspace.
     pub(super) async fn post(&self, who: &Person, path: &str, more: Value) -> (StatusCode, Value) {
+        few_enough(&more["records"]);
         let body: Value = who.asks(more);
         let path = format!("/api/workspaces/{}/{path}", who.context.workspace_id);
         let request = Request::post(path)
@@ -124,6 +125,15 @@ impl Office {
         self.ok(who, "records/list", json!({ "kind": "contact" }))
             .await
     }
+}
+
+/// A save may take two seconds. Here, where every test runs at once, 500 records often need longer.
+pub(super) fn few_enough(records: &Value) {
+    let many = records.as_array().map_or(0, Vec::len);
+    assert!(
+        many <= 250,
+        "{many} records in one save can take longer than a write may. Save up to 250 at a time."
+    );
 }
 
 pub(super) fn saving(records: impl Into<Value>) -> Value {

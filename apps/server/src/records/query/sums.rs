@@ -204,6 +204,18 @@ impl Query<'_> {
         Ok(found)
     }
 
+    /// The IDs of all of them, in no order.
+    pub(in crate::records) async fn every(
+        &self,
+        db: &mut PgConnection,
+        workspace: Uuid,
+    ) -> Result<Vec<Uuid>, Failure> {
+        let mut all = self.found_with(workspace, With::Parts)?;
+        all.sql("SELECT ARRAY(SELECT id FROM found)");
+        let (ids,) = all.build_query_as().persistent(false).fetch_one(db).await?;
+        Ok(ids)
+    }
+
     /// How many records each part of a list has that is split once. A part without any is left out.
     pub(in crate::records) async fn counts(
         &self,
@@ -224,7 +236,9 @@ fn add_up(all: &mut Statement, rest: &'static str) {
         "(SELECT w.currency FROM workspaces w WHERE w.id = $1) AS currency,
             amount(coalesce(sum(s.one), 0)) AS total, ",
     );
-    all.sql(rest).sql(" FROM found s");
+    // What one is worth is added up in several ways, and PostgreSQL works it out for each of them unless
+    // it has to finish these first.
+    all.sql(rest).sql(" FROM (SELECT * FROM found OFFSET 0) s");
 }
 
 /// What these are worth together, whatever list they are in. None for a kind that has no value.

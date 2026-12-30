@@ -92,6 +92,8 @@ pub(super) struct Query<'a> {
     /// One of these is enough. Without any they say nothing.
     any: Vec<Fits<'a>>,
     words: Vec<Word>,
+    /// Only these, which somebody else looked for.
+    among: Option<Vec<Uuid>>,
     seen: Option<Seen<'a>>,
     trash: bool,
     /// Whether its person asks for nothing but an order.
@@ -165,6 +167,8 @@ pub(crate) struct Cut {
 pub(super) struct OnBoard<'a> {
     /// More conditions, which do not count among those of the person.
     pub(super) also: &'a [Condition],
+    /// Those that a search found before, if there is one.
+    pub(super) among: Option<&'a [Uuid]>,
     /// What it is sorted by if nobody says anything, in place of the name.
     pub(super) order: &'static [Description],
     pub(super) cuts: &'a [Cut],
@@ -271,7 +275,12 @@ impl<'a> Query<'a> {
             *text = folded;
         }
         let words: BTreeSet<_> = search.split_whitespace().collect();
-        let plain = words.is_empty() && asked.conditions.is_empty() && asked.any.is_empty();
+        let is_elsewhere = |by: &By<'_>| matches!(by.field.stored, Stored::Elsewhere(_));
+        let plain = words.is_empty()
+            && asked.conditions.is_empty()
+            && asked.any.is_empty()
+            && asked.board.among.is_none()
+            && (asked.sort.is_empty() || !order.iter().any(is_elsewhere));
         let seen = Seen::read(db, workspace, shown, search.trim(), asked.time_zone).await?;
         Ok(Self {
             kind,
@@ -279,6 +288,7 @@ impl<'a> Query<'a> {
             conditions,
             any,
             words: words.into_iter().map(Word::new).collect(),
+            among: asked.board.among.map(<[_]>::to_vec),
             seen,
             trash: asked.trash,
             plain,
@@ -292,8 +302,11 @@ impl<'a> Query<'a> {
     }
 
     /// Whether it has every record of the kind that is not in the trash, or all that are.
-    fn takes_all(&self) -> bool {
-        self.conditions.is_empty() && self.any.is_empty() && self.words.is_empty()
+    pub(super) fn takes_all(&self) -> bool {
+        self.conditions.is_empty()
+            && self.any.is_empty()
+            && self.words.is_empty()
+            && self.among.is_none()
     }
 
     /// The cells that the search looks at because a table shows them.
@@ -412,10 +425,16 @@ impl<'a> Query<'a> {
             one.write(all)?;
         }
         all.sql(if self.any.is_empty() { "" } else { ")" });
+        if let Some(among) = &self.among {
+            // To plan a list of thousands of IDs would take as long as to read them.
+            all.sql(" AND r.id IN (SELECT unnest(")
+                .bind(among.clone())
+                .sql("))");
+        }
         self.narrow(all)?;
         let Some(seen) = &self.seen else {
             for word in &self.words {
-                word.write(all, self.kind);
+                word.write(all, self.kind, self.words.len() == 1);
             }
             return Ok(());
         };

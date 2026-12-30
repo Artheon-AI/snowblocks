@@ -21,9 +21,11 @@ use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext};
 
 /// Which cards. Without a sort they are in the order of the board.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(crate) struct Cards<'a> {
     pub(crate) search: Option<&'a str>,
+    /// Those that a search found before, in place of the search.
+    pub(crate) among: Option<&'a [Uuid]>,
     pub(crate) sort: &'a [Sort],
     /// What the person asks for, and what the board adds to it.
     pub(crate) conditions: &'a [Condition],
@@ -44,6 +46,7 @@ impl<'a> Cards<'a> {
             trash: false,
             board: OnBoard {
                 also: self.also,
+                among: self.among,
                 order: board.order,
                 cuts,
             },
@@ -109,6 +112,27 @@ impl ReadBoard {
             Some(Type::Choice { options, .. }) => options.clone(),
             _ => Vec::new(),
         }
+    }
+
+    /// Those that a search finds, in whatever column. To look for them takes longer than all the rest,
+    /// so a board does it once for all of its parts. None without a word to look for.
+    pub(crate) async fn found(
+        &mut self,
+        search: Option<&str>,
+    ) -> Result<Option<Vec<Uuid>>, Failure> {
+        let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
+        let asked = Cards {
+            search,
+            ..Cards::default()
+        };
+        let asked = asked.asked(&self.board, &[]);
+        let fields = self.shape.of(self.kind);
+        let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
+        if query.takes_all() {
+            return Ok(None);
+        }
+        self.depends_on.extend(query.depends_on());
+        Ok(Some(query.every(db, workspace).await?))
     }
 
     /// How many cards each of these parts has, and what they are worth together, for each way to
@@ -235,11 +259,8 @@ pub(crate) async fn column(
         options.push(Choice::only(of));
     }
     let cards = Cards {
-        search: None,
-        sort: &[],
-        conditions: &[],
-        any: &[],
         also: &[Condition::new(board.field, Operator::Is, of.to_string())],
+        ..Cards::default()
     };
     let asked = cards.asked(&board, &[]);
     let query = Query::read(db, workspace, (kind, &fields), asked).await?;

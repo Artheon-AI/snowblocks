@@ -164,9 +164,10 @@ struct Of<'a> {
 }
 
 impl Of<'_> {
-    fn cards<'a>(&'a self, search: Option<&'a str>) -> Cards<'a> {
+    fn cards<'a>(&'a self, search: Option<&'a str>, among: Option<&'a [Uuid]>) -> Cards<'a> {
         Cards {
             search,
+            among,
             sort: &self.sort,
             conditions: &self.conditions,
             any: self.any,
@@ -228,7 +229,9 @@ pub(super) async fn read(
     token: &str,
 ) -> Result<Pipeline, Failure> {
     let mut board = ReadBoard::open(db, kinds, "deal", &input.workspace, token).await?;
-    let (search, sort) = (input.search.as_deref(), &input.sort[..]);
+    let sort = &input.sort[..];
+    let found = board.found(input.search.as_deref()).await?;
+    let found = found.as_deref();
     let wanted = (&input.conditions[..], &input.any[..]);
     let stages = offered(board.options(BOARD.field));
     let (over, going): (Vec<_>, Vec<_>) = stages.iter().partition(|one| one.means.is_some());
@@ -242,7 +245,7 @@ pub(super) async fn read(
 
     let of = open(wanted, sort, &going);
     let by = vec![(cut(BOARD.field, None), going)];
-    let (by, mut heads) = board.parts(of.cards(search), by, FIRST).await?;
+    let (by, mut heads) = board.parts(of.cards(None, found), by, FIRST).await?;
     let mut parts: HashMap<_, _> = by.into_iter().flatten().collect();
     let of = ended(wanted, sort, &over);
     // This month always lies within the last 91 days.
@@ -253,11 +256,11 @@ pub(super) async fn read(
         (cut(BOARD.field, Some(month)), over.clone()),
         (cut(LOST_BECAUSE, Some(is_lost)), ids(&reasons)),
     ];
-    let (by, ends) = board.parts(of.cards(search), by, FIRST).await?;
+    let (by, ends) = board.parts(of.cards(None, found), by, FIRST).await?;
     heads.extend(ends);
     let ever = Cards {
         also: &[is(BOARD.field, &over)],
-        ..of.cards(search)
+        ..of.cards(None, found)
     };
     let ever = board.counts(ever).await?;
     let [closed, mut months, why] = by.try_into().map_err(|_| Failure::Unavailable)?;
@@ -343,7 +346,10 @@ pub(super) async fn stage(
         open(wanted, sort, &[stage.id])
     };
     let rest = board
-        .rest(of.cards(input.search.as_deref()), input.cursor.as_deref())
+        .rest(
+            of.cards(input.search.as_deref(), None),
+            input.cursor.as_deref(),
+        )
         .await?;
     let (revision, mark) = board.moment();
     Ok(PipelineIds {

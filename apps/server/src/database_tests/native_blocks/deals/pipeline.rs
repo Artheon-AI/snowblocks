@@ -489,6 +489,12 @@ async fn the_numbers_of_a_column_are_those_of_a_list() {
     for asked in [
         json!({}),
         json!({ "search": "pilot" }),
+        // The second one is in another place than the first one, and nothing has the last one.
+        json!({ "search": "ber t" }),
+        json!({ "search": "berg pilot three" }),
+        json!({ "search": "pilot nobody" }),
+        json!({ "sort": [{ "field": "days_in_stage", "descending": true }] }),
+        json!({ "sort": [{ "field": "contacts", "descending": false }], "search": "pilot" }),
         json!({ "where": [large] }),
         json!({ "where": [mine, large], "search": "pilot" }),
         json!({ "where": [{ "field": "value", "is": "empty" }] }),
@@ -510,6 +516,11 @@ async fn the_numbers_of_a_column_are_those_of_a_list() {
                 [&list["count"], &list["sums"]],
                 "{name} {asked}"
             );
+            if asked["sort"].is_array() {
+                let records = list["records"].as_array().unwrap().iter();
+                let ids: Vec<_> = records.map(|one| one["id"].clone()).collect();
+                assert_eq!(stage["ids"], json!(ids), "{name} {asked}");
+            }
         }
     }
 }

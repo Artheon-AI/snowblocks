@@ -14,6 +14,7 @@ use crate::text;
 use crate::work::{MEMBERS, Place, Work};
 
 const DEAL: &str = "deal";
+const MOVERS: &str = "Only the Owner, Admins and Editors of a workspace can move its deals.";
 const STAGE: &str = "stage";
 const LOST_BECAUSE: &str = "lost_because";
 /// So many deals of each stage are named. `record list` has all of them.
@@ -58,7 +59,7 @@ pub const MOVE: Action = Action {
     in_workspace: true,
     operations: &["saveRecords"],
     effect: Effect::Changes,
-    who: "Only the Owner, Admins and Editors of a workspace can move its deals.",
+    who: MOVERS,
     look: None,
     run: Run::Everywhere(|work| Box::pin(moved(work))),
 };
@@ -153,6 +154,7 @@ async fn moved(work: &mut Work<'_>) -> Result<Value, Outcome> {
         return Err(Problem::new("usage", message, next).into());
     }
     let place = work.workspace().await?;
+    work.changes(&place, MOVERS)?;
     let (id, _) = found(work, &place, &[DEAL], work.text(DEAL).unwrap_or_default()).await?;
     let other = match beside {
         Some((side, other)) => {

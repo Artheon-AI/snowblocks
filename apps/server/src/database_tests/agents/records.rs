@@ -173,7 +173,13 @@ async fn a_viewer_changes_no_record_from_a_terminal_or_with_an_agent() {
     let server = Server::start(&door.db).await;
     in_a_terminal(&door.db, &viewer).await;
 
-    let lines: [(&[&str], &str, Value); 3] = [
+    let lines: [(&[&str], &str, Value); 4] = [
+        // They hear that they may not, and not how to write it so that they still may not.
+        (
+            &["record", "add", "deal", "company=Nowhere"],
+            "record_add",
+            json!({ "kind": "deal", "records": [{ "company": "Nowhere" }] }),
+        ),
         (
             &["record", "add", "contact", "name=Omar"],
             "record_add",

@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::names::{Names, all, is_nothing, split};
 use super::save::save;
-use super::{KINDS, find, nowhere, read};
+use super::{EDITORS, KINDS, find, nowhere, read};
 use crate::outcome::{Outcome, Problem};
 use crate::text;
 use crate::work::{Place, Work};
@@ -38,6 +38,7 @@ pub(super) async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let given = records(work)?;
     let kind = work.text("kind").unwrap_or_default();
     let place = work.workspace().await?;
+    work.changes(&place, EDITORS)?;
     let mut names = Names::new(&place);
     names.describe(work, kind).await?;
     let mut new = Vec::new();
@@ -257,6 +258,7 @@ pub(super) async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
         }
     }
     let place = work.workspace().await?;
+    work.changes(&place, EDITORS)?;
     let given = &meant(work, &place, given).await?[..];
     changed(work, &place, given, None).await
 }
@@ -330,8 +332,19 @@ pub(crate) async fn changed(
 async fn meant(work: &mut Work<'_>, place: &Place, given: &[Value]) -> Result<Vec<Value>, Outcome> {
     let mut seen = HashSet::new();
     let mut meant = Vec::new();
+    let mut names = Names::new(place);
     for (at, one) in given.iter().enumerate() {
-        let id = find::found(work, place, KINDS, text(&one["id"])).await;
+        let wanted = text(&one["id"]);
+        let mut id = find::found(work, place, KINDS, wanted).await;
+        // A deal without a name is called like its company, and only one of them has a stage.
+        if let Err(Outcome::NotRun(problem)) = &id
+            && problem.error == "ambiguous_name"
+        {
+            let kinds = saying(work, &mut names, one).await?;
+            if !kinds.is_empty() && kinds.len() < KINDS.len() {
+                id = find::found(work, place, &kinds, wanted).await;
+            }
+        }
         let (id, _) = id.map_err(|outcome| about(outcome, at, given))?;
         if !seen.insert(id.clone()) {
             return Err(about(twice().into(), at, given));
@@ -341,6 +354,28 @@ async fn meant(work: &mut Work<'_>, place: &Place, given: &[Value]) -> Result<Ve
         meant.push(one);
     }
     Ok(meant)
+}
+
+/// The kinds that have all fields of this edit.
+async fn saying(
+    work: &mut Work<'_>,
+    names: &mut Names<'_>,
+    edit: &Value,
+) -> Result<Vec<&'static str>, Outcome> {
+    let parts = ["set", "add", "remove"].into_iter();
+    let parts = parts.filter_map(|part| edit[part].as_object());
+    let fields: Vec<_> = parts.flat_map(Map::keys).collect();
+    let mut kinds = Vec::new();
+    for kind in KINDS {
+        names.describe(work, kind).await?;
+        let has = |key: &&String| {
+            *key == "name" || names.adds(kind, key).is_some() || names.known(kind, key).is_ok()
+        };
+        if fields.iter().all(has) {
+            kinds.push(*kind);
+        }
+    }
+    Ok(kinds)
 }
 
 fn twice() -> Problem {

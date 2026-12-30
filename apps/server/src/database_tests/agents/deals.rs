@@ -384,3 +384,64 @@ async fn a_value_is_read_as_it_can_be_written() {
     assert_eq!(sorted["records"][0]["name"], "Berg", "{sorted}");
     assert_eq!(sorted["sums"]["total"], "25900");
 }
+
+/// Whoever types only a number means the currency that the deal has. That goes for a terminal and for
+/// an agent as in the app.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_number_alone_keeps_the_currency_of_the_deal() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let theirs = agent(&door, &business.owner).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, &business.owner).await;
+    let typed = async |line: &[&str]| server.typed(&business.owner.token, line).await;
+    let tool = async |tool: &str, given: Value| call(&door, &theirs, tool, given).await.0;
+    typed(&["crm", "edit", "--currency", "GBP", "--rate", "1.25"]).await;
+    let deal = ["record", "add", "deal", "name=Pilot", "new_company=Berg"];
+    let added = typed(&[&deal[..], &["value=£450 a month"]].concat()).await;
+    let id = added["records"][0]["id"].as_str().unwrap();
+    let value = async || {
+        let shown = typed(&["record", "show", id]).await;
+        let value = &shown["record"]["value"];
+        json!([value["total"], value["currency"]])
+    };
+    typed(&["record", "edit", id, "value=700"]).await;
+    assert_eq!(value().await, json!(["700", "GBP"]));
+    let edit = |value: &str| json!({ "records": [{ "id": id, "set": { "value": value } }] });
+    tool("record_edit", edit("600 a month")).await;
+    assert_eq!(value().await, json!(["7200", "GBP"]));
+    tool("record_edit", edit("€800")).await;
+    assert_eq!(value().await, json!(["800", "EUR"]));
+    // One without a value has nothing to keep.
+    typed(&["record", "edit", id, "value="]).await;
+    typed(&["record", "edit", id, "value=900"]).await;
+    assert_eq!(value().await, json!(["900", "EUR"]));
+}
+
+/// A deal without a name is called like its company, and only one of the two has a stage.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_name_that_two_kinds_have_means_the_one_with_these_fields() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let theirs = agent(&door, &business.owner).await;
+    let tool = async |tool: &str, given: Value| call(&door, &theirs, tool, given).await;
+    let deal = json!({ "kind": "deal", "records": [{ "new_company": "Nordlys" }] });
+    let (added, failed) = tool("record_add", deal).await;
+    assert!(!failed, "{added}");
+    let edit = |set: Value| json!({ "records": [{ "id": "Nordlys", "set": set }] });
+    for (set, kind) in [
+        (json!({ "stage": "Meeting" }), "deal"),
+        (json!({ "employees": 12 }), "company"),
+    ] {
+        let (edited, failed) = tool("record_edit", edit(set)).await;
+        assert!(!failed, "{edited}");
+        assert_eq!(edited["records"][0]["kind"], kind, "{edited}");
+    }
+    // Both have a name and an owner, so nobody guesses.
+    for set in [json!({ "name": "Nord" }), json!({ "owner": null })] {
+        let (asked, _) = tool("record_edit", edit(set)).await;
+        assert_eq!(asked["error"], "ambiguous_name", "{asked}");
+    }
+}

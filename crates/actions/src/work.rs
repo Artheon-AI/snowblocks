@@ -205,6 +205,17 @@ impl<'a> Work<'a> {
         Err(Problem::new("forbidden", self.said(who), next).into())
     }
 
+    /// Stop someone who only reads, before anything else tells them how to go on.
+    ///
+    /// # Errors
+    /// Fails if this person is a Viewer.
+    pub fn changes(&self, place: &Place, who: &str) -> Result<(), Outcome> {
+        match text(&place.shown["role"]) {
+            "viewer" => self.only(&[], place, who),
+            _ => Ok(()),
+        }
+    }
+
     /// Stop an agent that would make someone an Admin. Such a person can let in others and take
     /// away what everyone works with, and a program does not always ask before it calls a tool.
     /// `command` is how the person does it.

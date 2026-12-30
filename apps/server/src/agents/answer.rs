@@ -14,6 +14,15 @@ const WORDS: &[(&str, &str)] = &[
 /// Pictures that an agent cannot open. It only learns that there is one.
 const PICTURES: &[&str] = &["photo", "picture"];
 
+/// The page with all records of a kind, as an address of the app names it.
+const PAGES: &[(&str, &str)] = &[
+    ("contact", "crm-contacts"),
+    ("company", "crm-companies"),
+    ("deal", BOARD),
+];
+const BOARD: &str = "crm-deals";
+const CHANGES: &str = "crm-changes";
+
 /// So many ready-made apps can be read whole. Of more there are only the names.
 const WHOLE: usize = 12;
 
@@ -131,18 +140,46 @@ fn lead(said: &mut Map<String, Value>, app: &str) {
     let Some(mut link) = said.get("workspace").and_then(page) else {
         return;
     };
-    if let Some(block) = said.get("block").and_then(|it| it["block_id"].as_str()) {
-        link = link + "?page=block-" + block;
-    }
-    if let Some((kind, id)) = the_record(said) {
-        link = format!("{link}?page=record-{kind}-{id}");
+    if let Some(page) = the_page(said) {
+        link = format!("{link}?page={page}");
     }
     // An invitation has a link of its own, which nobody can see again.
     said.entry("link").or_insert(link.into());
 }
 
+/// The page of what an answer is about, as an address of the app names it. The settings have none.
+fn the_page(said: &Map<String, Value>) -> Option<String> {
+    if let Some(block) = said.get("block").and_then(|it| it["block_id"].as_str()) {
+        return Some(format!("block-{block}"));
+    }
+    if let Some((kind, id)) = the_record(said) {
+        return Some(format!("record-{kind}-{id}"));
+    }
+    // The board, or the stages and reasons that it has.
+    if said.contains_key("stages") || said.contains_key("options") && said.contains_key("deals") {
+        return Some(BOARD.to_owned());
+    }
+    if said.contains_key("entries") {
+        // Of one change or one run only its ID is known.
+        let about = said.get("record").and_then(|one| one["id"].as_str());
+        return Some(about.map_or_else(|| CHANGES.to_owned(), |id| format!("{CHANGES}-{id}")));
+    }
+    // Several records of one kind stand on its page.
+    let all = said.get("records")?.as_array()?;
+    let own = |one: &Value| one["kind"].as_str().map(str::to_owned);
+    let kind = said.get("kind").and_then(Value::as_str).map(str::to_owned);
+    let kind = kind.or_else(|| own(all.first()?))?;
+    let one_kind = all.iter().filter_map(own).all(|other| other == kind);
+    let page = PAGES.iter().find(|(of, _)| *of == kind)?.1;
+    one_kind.then(|| page.to_owned())
+}
+
 /// The one record that an answer is about. A list is about all that it could have.
 fn the_record(said: &Map<String, Value>) -> Option<(&str, &str)> {
+    // What was moved on the board.
+    if let Some(deal) = said.get("deal") {
+        return Some((deal["kind"].as_str()?, deal["id"].as_str()?));
+    }
     let record = match said.get("records").and_then(Value::as_array) {
         Some(all) if !said.contains_key("count") => all.first().filter(|_| all.len() == 1)?,
         Some(_) => return None,
@@ -215,13 +252,57 @@ mod tests {
         let added = json!({ "kind": "contact", "records": [{ "id": "c1" }] });
         assert_eq!(link(added), page);
 
+        let moved = json!({ "deal": { "kind": "deal", "id": "d1" }, "stage": "Won" });
+        assert_eq!(
+            link(moved),
+            format!("{APP}/workspaces/w1?page=record-deal-d1")
+        );
+    }
+
+    #[test]
+    fn any_other_answer_leads_to_the_page_that_shows_it() {
+        let link = |mut said: Value| {
+            said["workspace"] = json!({ "workspace_id": "w1" });
+            answer(said, Some(APP))["link"].take()
+        };
+        let page = |page: &str| format!("{APP}/workspaces/w1?page={page}");
+        let one = json!({ "id": "c1", "kind": "contact" });
+        let deal = json!({ "id": "d1", "kind": "deal" });
+        for (said, at) in [
+            // A list has one only by chance.
+            (
+                json!({ "kind": "contact", "count": 1, "records": [one] }),
+                "crm-contacts",
+            ),
+            (
+                json!({ "kind": "company", "count": 0, "records": [] }),
+                "crm-companies",
+            ),
+            (
+                json!({ "kind": "deal", "records": [{ "id": "d1" }, { "id": "d2" }] }),
+                "crm-deals",
+            ),
+            (json!({ "records": [one, one] }), "crm-contacts"),
+            (json!({ "stages": [] }), "crm-deals"),
+            (
+                json!({ "kind": "stage", "deals": 0, "options": [] }),
+                "crm-deals",
+            ),
+            (
+                json!({ "record": { "id": null }, "entries": [] }),
+                "crm-changes",
+            ),
+            // Only the ID of a run is known.
+            (
+                json!({ "record": { "id": "r1" }, "entries": [] }),
+                "crm-changes-r1",
+            ),
+        ] {
+            assert_eq!(link(said), page(at));
+        }
         let workspace = format!("{APP}/workspaces/w1");
-        // A list has one only by chance.
-        let list = json!({ "kind": "contact", "count": 1, "records": [one] });
-        assert_eq!(link(list), workspace);
-        assert_eq!(link(json!({ "records": [one, one] })), workspace);
-        // Only the ID of a run is known.
-        assert_eq!(link(json!({ "record": { "id": "r1" } })), workspace);
+        assert_eq!(link(json!({ "records": [one, deal] })), workspace);
+        assert_eq!(link(json!({ "crm": { "currency": "EUR" } })), workspace);
     }
 
     #[test]

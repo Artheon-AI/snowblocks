@@ -161,8 +161,12 @@ export function requestsOf(
           body: { workspace, operation_id, records },
         });
         // Something new always has a revision.
-        if (answer.data)
-          return { ...answer.data, revision: answer.data.revision!, mark: answer.data.mark! };
+        if (answer.data) {
+          const { records, also, revision, mark } = answer.data;
+          // A company that was added with its deal can follow from it as well.
+          const follows = following([...records, ...also]);
+          return { ...answer.data, ...follows, revision: revision!, mark: mark! };
+        }
         const problem = knownRefusal(answer);
         if (!problem) return undefined;
         const problems = answer.error && "problems" in answer.error ? answer.error.problems : [];

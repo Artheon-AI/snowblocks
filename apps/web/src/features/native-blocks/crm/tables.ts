@@ -21,7 +21,12 @@ const widths: Record<RecordKind, Record<string, number>> = {
     runs_until: 112,
   },
 };
-const common: Record<string, number> = { added_by: 140, created_at: 112, source: 112 };
+const common: Record<string, number> = {
+  added_by: 140,
+  created_at: 112,
+  source: 112,
+  open_deals: 116,
+};
 export const widthOf = (kind: RecordKind, name: string) =>
   widths[kind][name] ?? common[name] ?? 160;
 

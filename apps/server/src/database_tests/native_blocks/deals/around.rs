@@ -11,7 +11,7 @@ impl Sales {
     /// Every entry in the timeline of a record: what it did, to which one and in which version.
     async fn timeline(&self, id: &str) -> Vec<(String, String, i64)> {
         let owner = &self.office.business.owner;
-        let (mut all, mut cursor) = (Vec::new(), Value::Null);
+        let (mut all, mut left, mut cursor) = (Vec::new(), Vec::new(), Value::Null);
         loop {
             let asked = json!({ "id": id, "cursor": cursor });
             let mut told = self.office.ok(owner, "records/history", asked).await;
@@ -21,7 +21,11 @@ impl Sales {
                 all.push((text("what"), text("record_id"), version));
             }
             cursor = told["next"].take();
+            left.push(told["older"].as_i64().unwrap() + i64::try_from(all.len()).unwrap());
             if cursor.is_null() {
+                // Each answer knew how many there are altogether.
+                let read = i64::try_from(all.len()).unwrap();
+                assert!(left.iter().all(|known| *known == read));
                 return all;
             }
         }

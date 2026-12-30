@@ -25,7 +25,7 @@ export type AboutKind = KindLook & {
   large?: string;
   /** Fields that stand in the details while they are empty too, so somebody sees what is missing. */
   shows: string[];
-  /** Fields that the top of its page says already, so its details leave them out. */
+  /** Fields that the top of its page or its overview says, so its details leave them out. */
   above?: string[];
   /** Fields that nobody is asked for in the details. They stand there once they say something. */
   told?: string[];
@@ -73,7 +73,7 @@ export const recordKinds: Record<AddedKind, AboutAdded> & Record<RecordKind, Abo
     nothing: "Add one by its name or its website.",
     ...{ first: "Name or website", example: "Fjellpost" },
     shows: ["status", "owner", "domains", "industry", "employees"],
-    above: ["description"],
+    above: ["description", "open_deals"],
     goes: "It goes from everywhere, with its history.",
     stays: "Its contacts stay.",
     holds: "Another deal of theirs is won.",
@@ -87,7 +87,7 @@ export const recordKinds: Record<AddedKind, AboutAdded> & Record<RecordKind, Abo
     ...{ first: "Name or email address", example: "Jana Holm" },
     finds: { by: "By name, address, phone or company", icon: ContactRound },
     shows: ["companies", "emails", "phones", "owner"],
-    above: ["first_name", "last_name"],
+    above: ["first_name", "last_name", "open_deals"],
     leads: ["companies.job_title"],
     goes: "They go from everywhere, with their history.",
   },

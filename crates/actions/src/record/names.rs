@@ -440,7 +440,9 @@ impl<'p> Names<'p> {
         }
         // One without a rate is worth nothing that anybody can say.
         let worth = self.worth.as_ref().map(|all| all.get(text(&record["id"])));
-        let money = self.fields(kind).iter().find(|one| one["type"] == "money");
+        // What Snowblocks worked out is in that currency already.
+        let mut own = self.fields(kind).iter().filter(|one| one["made"] != true);
+        let money = own.find(|one| one["type"] == "money");
         if let (Some(worth), Some(field)) = (worth, money)
             && let Some(value @ Value::Object(_)) = said.get_mut(text(&field["field"]))
         {

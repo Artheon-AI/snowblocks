@@ -192,7 +192,9 @@ function useOwnChanges(at: At) {
     (entry): entry is Edited =>
       entry.entry === "change" &&
       !entry.undoes &&
-      (!fields || entry.what !== "edited" || partsOf(entry, fields, about.fields).some(isAbout)),
+      (!fields ||
+        entry.what !== "edited" ||
+        partsOf(entry, fields, {}, about.fields).some(isAbout)),
   );
   useShown(records, [...new Set(known.flatMap(namedIn))]);
   return { known, fields, isRead: !!entries, failed };

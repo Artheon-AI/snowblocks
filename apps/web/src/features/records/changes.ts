@@ -1,6 +1,6 @@
 import { cellOf, saidIn, textOf } from "@/sync/records/columns";
 import type { Did } from "@/sync/records/steps";
-import type { Change, Field, FieldPart, FieldType } from "@/sync/records/types";
+import type { Change, Field, FieldPart, FieldType, Words } from "@/sync/records/types";
 
 const ones: Partial<Record<FieldType["type"], string>> = {
   ...{ email: "email address", phone: "phone number", domain: "domain" },
@@ -26,6 +26,10 @@ export type Part = {
   at?: { kind: string; id: string };
   /** What a new link says, such as what somebody became at a company with the same change. */
   says?: Said[];
+  /** The sentence that it has of its own, see `Words`. */
+  own?: string | undefined;
+  /** What else the same change said of it, with what stands before it. */
+  along?: { before: string; is: Field; text: string }[];
 };
 type Said = { is: FieldPart; text: string };
 /** Everything that a link says. */
@@ -44,9 +48,33 @@ export const small = (name: string) =>
   /[A-Z]/.test(name.slice(1)) ? name : name.charAt(0).toLowerCase() + name.slice(1);
 
 /** What a change did, in the order of the fields. An undo did the opposite of what it took back. */
-export function partsOf({ fields: all, undoes }: Edited, fields: Field[], only?: string[]) {
+export function partsOf(
+  { fields: all, undoes }: Edited,
+  fields: Field[],
+  words: Record<string, Words> = {},
+  only?: string[],
+): Part[] {
   const changed = undoes ? all.map(({ field, ...values }) => turned(field, values)) : all;
   const wanted = changed.filter(({ field }) => !only || only.includes(field));
+  const parts = piecesOf(wanted, fields).map((part): Part => {
+    const own = words[part.column];
+    if (!own || part.at) return part;
+    const { did, what } = part;
+    const said = did === "set" || did === "changed" || did === "cleared" ? own[did] : undefined;
+    return { ...part, what: own.what ?? what, own: said, along: [] };
+  });
+  // Why a deal was lost is said with the move that lost it, and is no change of its own.
+  for (const main of parts)
+    for (const [field, before] of Object.entries(words[main.column]?.along ?? {})) {
+      const at = parts.findIndex(({ column }) => column === field);
+      const { after = "", is } = parts[at] ?? {};
+      if (!is || !("field" in is) || (after && !before && after !== main.before)) continue;
+      parts.splice(at, 1);
+      if (after && before) main.along!.push({ before, is: is as Field, text: after });
+    }
+  return parts;
+}
+function piecesOf(wanted: Replaced[], fields: Field[]) {
   return fields.flatMap((is): Part[] => {
     const own = wanted.filter(({ field }) => field === is.field);
     if (is.most) return several(is, own);
@@ -131,12 +159,16 @@ export function namedIn(entry: Change) {
 }
 
 /** What an entry did, for the message once it is taken back. */
-export function whatOf(entry: Change, fields: Field[] | undefined): Did {
+export function whatOf(
+  entry: Change,
+  fields: Field[] | undefined,
+  words?: Record<string, Words>,
+): Did {
   if (entry.entry !== "change" || entry.count > 1) return { did: "save", records: entry.count };
   const { kind, record_id: id, what, undoes } = entry;
   if (undoes) return { did: "changed", kind, id };
   if (what === "added" || what === "deleted" || what === "restored") return { did: what, kind, id };
-  const [first, ...others] = fields ? partsOf(entry, fields) : [];
+  const [first, ...others] = fields ? partsOf(entry, fields, words) : [];
   if (!first || others.length) return { did: "changed", kind, id };
   return { did: "edited", at: { kind, id, column: first.column } };
 }

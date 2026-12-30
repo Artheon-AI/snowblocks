@@ -3051,6 +3051,11 @@ export interface components {
             linked: components["schemas"]["Record"][];
             /** @description Where to go on. None after the first change. */
             next?: string | null;
+            /**
+             * Format: int64
+             * @description How many entries of a record come after these. None for the history of anything else.
+             */
+            older?: number | null;
             /** @description Everybody whom those values name. */
             people: components["schemas"]["RecordPerson"][];
         };

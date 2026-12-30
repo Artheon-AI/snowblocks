@@ -79,7 +79,12 @@ export function useList(
   return { list, ...useSyncExternalStore(list.watch, list.get) };
 }
 /** Several lists at once, such as one for each kind. It gives the same until one of them changes. */
-export function useLists(records: RecordsOfPage, queries: Query[]) {
+export function useLists(
+  records: RecordsOfPage,
+  queries: Query[],
+  /** They are about a record that can be passed by. */
+  isOfOne = false,
+) {
   const wanted = JSON.stringify(queries);
   const all = useMemo(() => {
     const lists = (JSON.parse(wanted) as Query[]).map((query) => records.list(query));
@@ -105,7 +110,7 @@ export function useLists(records: RecordsOfPage, queries: Query[]) {
       },
     };
   }, [records, wanted]);
-  useEffect(() => all.show(), [all]);
+  useEffect(() => (isOfOne ? showCalmly(() => all.show()) : all.show()), [all, isOfOne]);
   return useSyncExternalStore(all.watch, all.get);
 }
 /**

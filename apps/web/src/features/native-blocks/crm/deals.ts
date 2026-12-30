@@ -63,5 +63,26 @@ export const deals: Kind = {
   needed: ["name", "closed", "lost_because"],
   ahead: ["paused_until"],
   together: { fields: ["company", "contacts"], says: "Choose a company or a contact." },
+  words: {
+    stage: {
+      set: "moved {it} to {to}",
+      changed: "moved {it} from {from} to {to}",
+      along: {
+        ...{ closed: "closed", lost_because: "reason", lost_note: "noted" },
+        ...{ try_again_on: "try again on", lost_in: "", paused_until: "" },
+      },
+    },
+    paused_until: {
+      what: "pause",
+      set: "paused {it} until {to}",
+      changed: "moved the end of the pause of {it} from {from} to {to}",
+      cleared: "ended the pause of {it}, which was until {from}",
+    },
+    closed: { what: "closing day" },
+    lost_in: { what: "stage in which it was lost" },
+    lost_because: { what: "reason for the loss" },
+    lost_note: { what: "note about the loss" },
+    try_again_on: { what: "day to try again" },
+  },
   aside: (column, record, about) => asides[column]?.(record, about),
 };

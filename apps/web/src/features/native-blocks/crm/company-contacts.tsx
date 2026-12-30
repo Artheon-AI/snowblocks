@@ -69,7 +69,7 @@ export function CompanyContacts({
   };
   return (
     <div className="@container flex flex-col">
-      <div className="flex min-h-(--ctl-sm) items-center justify-between gap-2 pb-(--space-2)">
+      <div className="flex min-h-[calc(var(--ctl-sm)+var(--space-2))] items-center justify-between gap-2 pb-(--space-2)">
         {(count === undefined && failed) || (!fields && hasNoFields) ? (
           <>
             <p role="alert">Could not load the contacts</p>
@@ -104,14 +104,14 @@ export function CompanyContacts({
           {...{ list, length }}
           ids={ids}
           height="h-(--item-h)"
-          line={(id) => <Line {...{ company, id }} />}
+          line={(id) => <ContactLine {...{ company, id }} />}
         />
       )}
     </div>
   );
 }
 
-function Line({ company, id }: { company: string; id: string }) {
+export function ContactLine({ company, id }: { company: string; id: string }) {
   const { records } = useSource();
   const at = { kind: "contact", id };
   const name = useOf(records, id, () => records.called(id));

@@ -11935,6 +11935,14 @@
             ],
             "description": "Where to go on. None after the first change."
           },
+          "older": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many entries of a record come after these. None for the history of anything else."
+          },
           "people": {
             "type": "array",
             "items": {

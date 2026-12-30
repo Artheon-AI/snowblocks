@@ -44,8 +44,7 @@ export function createRuns(
   /** An answer from after the last news can have a run that those did not know. */
   const isLive = ({ run, recent, began }: Said) =>
     recent && !kept.has(run) && (!live || live.until.has(run) || began > live.at);
-  const isMarked = (one: Said) =>
-    isLive(one) || (own?.did.run === one.run && !kept.has(one.run));
+  const isMarked = (one: Said) => isLive(one) || (own?.did.run === one.run && !kept.has(one.run));
 
   function tell(id: string) {
     seen.delete(id);

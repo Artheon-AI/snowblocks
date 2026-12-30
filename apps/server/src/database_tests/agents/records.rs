@@ -609,13 +609,14 @@ async fn an_agent_takes_back_a_long_run_in_short_answers() {
     let door = Door::open().await;
     let business = Business::start(&door.db).await;
     let theirs = agent(&door, &business.owner).await;
-    // Two of these changes are more than one call takes back.
+    // Five of these changes are more than one call takes back. Each is small, because a save may take
+    // two seconds, also here where every test runs at once.
     let far = "A long way from here. ".repeat(10);
     let new = |at: usize| json!({ "name": format!("Person {at}"), "location": far });
     let mut ids = Vec::new();
     let mut run = Value::Null;
-    for _ in 0..3 {
-        let many: Vec<_> = (0..260).map(new).collect();
+    for _ in 0..5 {
+        let many: Vec<_> = (0..101).map(new).collect();
         let given = json!({ "kind": "contact", "records": many });
         let (added, _) = call(&door, &theirs, "record_add", given).await;
         let first = added["records"][0]["id"].clone();
@@ -659,10 +660,10 @@ async fn an_agent_takes_back_a_long_run_in_short_answers() {
         assert!(undone["next"].is_string());
         given["undo"] = undone["undo"].clone();
     };
-    assert_eq!(calls, 3);
+    assert_eq!(calls, 2);
     assert_eq!(
         [&last["changes"], &last["records"], &last["stayed_count"]],
-        [3, 740, 40]
+        [5, 465, 40]
     );
     assert_eq!(last["stayed"].as_array().unwrap().len(), 20);
 }

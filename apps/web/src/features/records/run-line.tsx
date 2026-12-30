@@ -141,7 +141,7 @@ export function OwnRunLine({ show }: { show: Show }) {
           <Button
             variant="ghost"
             size="sm"
-            className="max-sm:h-11"
+            className="text-foreground max-sm:h-11"
             onClick={() => show({ run, who: agent })}
           >
             Show
@@ -196,7 +196,7 @@ export function RecordRunLine({ kind, id, show }: { kind: RecordKind; id: string
           <Button
             variant="ghost"
             size="sm"
-            className="max-sm:h-11"
+            className="text-foreground max-sm:h-11"
             onClick={() => show({ run, who, about: { kind, id } })}
           >
             Show
@@ -205,7 +205,7 @@ export function RecordRunLine({ kind, id, show }: { kind: RecordKind; id: string
             <Button
               variant="ghost"
               size="sm"
-              className="max-sm:h-11"
+              className="text-foreground max-sm:h-11"
               disabled={isUndoing}
               focusableWhenDisabled
               onClick={() => records.undoPart(run, { kind, record: id })}

@@ -171,10 +171,12 @@ function Changes({
     <FormWindow
       title={`What ${who} changed`}
       {...{ description, finalFocus }}
-      className="centred-window window-middle surface-pop flex max-h-[min(44rem,calc(100dvh-1rem))] w-[calc(100vw-1rem)] max-w-2xl flex-col gap-(--space-4) rounded-2xl p-(--space-4) outline-none"
+      isSheet
+      closes
+      className="overflow-y-visible sm:max-h-[min(44rem,calc(100dvh-1rem))] sm:max-w-2xl"
     >
       {children}
-      <div className="flex justify-end gap-2 max-sm:flex-col-reverse">{actions}</div>
+      <div className="flex justify-end gap-2 max-sm:*:flex-1">{actions}</div>
     </FormWindow>
   );
 }

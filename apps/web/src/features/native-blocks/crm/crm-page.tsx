@@ -104,7 +104,8 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
         data-holds=""
         className="flex min-h-0 flex-1 flex-col outline-none"
       >
-        <OwnRunLine show={showRun} />
+        {/* A record has a line of its own. */}
+        {!record && <OwnRunLine show={showRun} />}
         {record ? (
           <RecordPage
             {...{ ...record, showRun }}

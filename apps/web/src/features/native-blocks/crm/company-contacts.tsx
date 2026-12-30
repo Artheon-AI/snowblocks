@@ -14,12 +14,8 @@ import type { Query } from "@/sync/records/types";
 import { useCell, useFields, useList, useOf } from "@/sync/records/use-records";
 import { useCrm } from "./around";
 import { useKeys } from "./use-keys";
+import { contactsOf } from "./what-stays";
 
-/** Everybody who works at a company, also those who have another main one. */
-export const contactsOf = (company: string): Query => ({
-  kind: "contact",
-  where: [{ field: "companies", is: "is", value: company }],
-});
 /** The company whose contacts a list has, all of them and nobody else. */
 export function companyIn(query: Query | undefined) {
   const [one, ...others] = query?.where ?? [];

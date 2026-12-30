@@ -84,6 +84,8 @@ export function reasonFor(
       return `A ${label.toLowerCase()} needs a ${needs}.`;
     case "trashed":
       return "This is in the trash.";
+    case "erased":
+      return "Somebody in this was just erased. Take their name out of your text and save it again.";
     default:
       return "This was not accepted. Check your access and try again.";
   }

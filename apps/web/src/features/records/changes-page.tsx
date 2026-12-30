@@ -7,6 +7,7 @@ import type { Undone } from "@/sync/records/types";
 import { useActs, useTimeline } from "@/sync/records/use-records";
 import { Activity } from "./activity";
 import { whatOf } from "./changes";
+import { isLeft } from "./entry";
 import { useSource } from "./source";
 import { StayedValue } from "./stayed";
 import { Face, Who } from "./who";
@@ -40,7 +41,12 @@ function Head({ id }: { id: string }) {
   const isRun = newest?.run === id && !!newest.of_run;
   const isKnown = isRun || newest?.id === id;
   const all = isRun ? newest.of_run!.changes : 1;
-  const counting = isRun ? newest.of_run!.in_force : newest?.in_force ? 1 : 0;
+  // Nobody can take back that something was erased, nor what somebody did with it before.
+  const run = isRun ? newest.of_run! : undefined;
+  const inForce = run ? run.in_force : newest?.in_force ? 1 : 0;
+  const erased = run ? (run.erased ?? 0) : newest?.in_force && !isLeft(newest) ? 1 : 0;
+  const counting = inForce - erased;
+  const isPartly = !!(run ? run.partly_erased : counting && newest?.erased);
   const isUnderWay = !!act && !isOver(act);
   // It can be from before a reload.
   const isBegun = isRun && !!records.undoing(id);
@@ -49,14 +55,13 @@ function Head({ id }: { id: string }) {
   const [before, setBefore] = useState(entries);
   if (isUnderWay && before !== entries) setBefore(entries);
   const left = act?.undone && before === entries ? act.undone.left : counting;
-  const hasStayed =
-    !!act?.undone?.stayed_count || (isRun ? newest.of_run!.stayed > 0 : !!newest?.stayed);
-  // Nobody can take back that something was erased.
-  const isErased =
+  const back = all - erased - left;
+  const hasStayed = !!act?.undone?.stayed_count || (run ? run.stayed > 0 : !!newest?.stayed);
+  const isErasing =
     !isRun &&
     newest?.entry !== "options" &&
     (newest?.entry === "change" ? newest : newest?.records[0])?.what === "erased";
-  const canUndo = canEdit && isKnown && !isErased && (isUnderWay || left > 0);
+  const canUndo = canEdit && isKnown && !isErasing && (isUnderWay || left > 0);
   // The button that had the keyboard is gone.
   useEffect(() => {
     if (isKnown && !canUndo && document.activeElement === document.body)
@@ -90,19 +95,23 @@ function Head({ id }: { id: string }) {
     }
     if (isStopped) return ["Go on", undo];
     if (left < all) return [`Undo the other ${said(left)}`, undo];
+    if (isPartly) return ["Undo the rest", undo];
     return [isRun || newest.count > 1 ? "Undo all" : "Undo", undo];
   })();
-  const back = `${said(all - left)} of ${said(all)}`;
+  const backOf = `${said(back)} of ${said(all)}`;
+  const isGone = isPartly || erased > 0;
   const status = ((): string => {
     if (act?.state === "unknown") return "No answer yet. It goes on once there is one.";
-    if (isUnderWay) return all > left ? `${back} changes taken back` : "";
-    if (isStopped) return `Stopped at ${back}`;
+    if (isUnderWay) return back ? `${backOf} changes taken back` : "";
+    if (isStopped) return `Stopped at ${backOf}`;
+    if (!isErasing && !left && !back && isGone) return "What it changed was erased since.";
     if (!left) {
       if (newest.stayed === "all" && !isRun)
         return "It was taken back, but everything stayed as it was";
-      return `${isRun ? "All of it" : "It"} was taken back${hasStayed ? ", except what stayed" : ""}`;
+      return `${isRun ? "All of it" : "It"} was taken back${hasStayed ? ", except what stayed" : isGone ? ", except what was erased since" : ""}`;
     }
-    return left < all ? `${back} changes taken back` : "";
+    if (back) return `${backOf} changes taken back${isGone ? ", and some was erased since" : ""}`;
+    return isGone ? "Some of it was erased since." : "";
   })();
   const many = isRun
     ? `${said(all)} ${all === 1 ? "change" : "changes"}, the last one`
@@ -135,7 +144,7 @@ function Head({ id }: { id: string }) {
             </Button>
           )}
         </div>
-        {(isUnderWay || isStopped) && all > left && <Bar {...{ all }} back={all - left} />}
+        {(isUnderWay || isStopped) && back > 0 && <Bar {...{ all, back }} />}
         <p role="status" className="tabular-nums empty:hidden">
           {status}
         </p>
@@ -144,9 +153,9 @@ function Head({ id }: { id: string }) {
         <WhatStayed undone={act.undone} />
       ) : (
         isRun &&
-        newest.of_run!.stayed > 0 && (
+        run!.stayed > 0 && (
           <p className="text-pretty text-text-2">
-            In {said(newest.of_run!.stayed)} of them something stayed as it was.
+            In {said(run!.stayed)} of them something stayed as it was.
           </p>
         )
       )}

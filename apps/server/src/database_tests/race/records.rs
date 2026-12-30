@@ -5,6 +5,8 @@
 //! statement that looks again after the wait, the comparison with what was seen, the order of the
 //! addresses, that companies are locked before contacts, that whoever looks for a new name is alone,
 //! that a deal gets its stay in the save that moves it, and that whoever puts a column in order holds it.
+//! Erasing somebody beside those who sell to them is in `native_blocks/deals/erased.rs`, because here
+//! nobody may lose what they saved.
 use uuid::Uuid;
 
 use super::*;

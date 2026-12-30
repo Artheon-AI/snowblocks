@@ -257,9 +257,10 @@ async fn an_undo_leaves_what_the_trash_and_erasing_took() {
     office.save(owner, moved(true)).await;
     let erase = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
     let erased = office.ok(owner, "records/erase", erase).await;
-    let undone = undo(&office, owner, &undone["undo"]).await;
-    assert_eq!(because(&undone), "erased");
-    assert_eq!(undone["linked"], json!([]));
+    // Of that undo nothing is left, so there is nothing to take back.
+    let asked = undoing(&undone["undo"]);
+    let (_, answer) = office.post(owner, "records/undo", asked).await;
+    assert_eq!(answer["error"], "change_unknown");
     // Erasing itself is nothing that can be taken back, and nobody is told that it was.
     let entries = office.ok(owner, "records/history", json!({})).await["entries"].clone();
     let of = entries.as_array().unwrap().iter();
@@ -268,6 +269,73 @@ async fn an_undo_leaves_what_the_trash_and_erasing_took() {
     let asked = undoing(&erasing[0]["id"]);
     let (_, answer) = office.post(owner, "records/undo", asked).await;
     assert_eq!(answer["error"], "change_unknown");
+}
+
+/// Of a run and of each change it says how much was erased, so that nobody offers to take that back.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn what_was_erased_since_is_no_part_of_an_undo() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    at_a_terminal(&office, owner).await;
+    let new = |name: &str| contact(json!({ "first_name": name, "companies": [] }));
+    let both = json!([new("Nora"), new("Omar")]);
+    let added = agent(&office, owner, both).await;
+    let [nora, omar] = [0, 1].map(|at| added["records"][at]["id"].clone());
+    for (id, name) in [(&nora, "Nora"), (&omar, "Omar")] {
+        let next = json!([{ "field": "first_name", "saw": name, "want": "Another" }]);
+        agent(&office, owner, json!([edit(id, next)])).await;
+    }
+    let run = run_of(&office, owner, &omar).await;
+    let erases = async |id: &Value| {
+        let gone = json!([{ "kind": "contact", "id": id, "trash": true }]);
+        office.save(owner, gone).await;
+        let gone = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
+        office.ok(owner, "records/erase", gone).await;
+    };
+    // Of the run, and of the change that added both.
+    let left = async || {
+        let told = office
+            .ok(owner, "records/history", json!({ "id": run }))
+            .await;
+        let entries = told["entries"].as_array().unwrap();
+        let first = entries
+            .iter()
+            .find(|one| one["id"] == added["mark"])
+            .unwrap();
+        let of = &entries[0]["of_run"];
+        (
+            ["changes", "in_force", "erased", "partly_erased"].map(|key| of[key].as_i64()),
+            ["count", "erased"].map(|key| first[key].as_i64()),
+        )
+    };
+    let nothing = None;
+    assert_eq!(
+        left().await,
+        ([Some(3), Some(3), nothing, nothing], [Some(2), nothing])
+    );
+    erases(&nora).await;
+    assert_eq!(
+        left().await,
+        ([Some(3), Some(3), Some(1), Some(1)], [Some(2), Some(1)])
+    );
+    let undone = undo(&office, owner, &run).await;
+    let counts = ["changes", "records", "erased", "stayed_count"].map(|key| undone[key].as_i64());
+    // The first one was to go away again, so nothing of that stayed.
+    assert_eq!(counts, [Some(2), Some(2), Some(1), Some(0)], "{undone}");
+    // Undoing that is one more run, of which nothing is left either once the other one is gone.
+    let again = undo(&office, owner, &undone["undo"]).await;
+    assert_eq!(again["changes"], 2, "{again}");
+    erases(&omar).await;
+    assert_eq!(
+        left().await,
+        ([Some(3), Some(3), Some(3), nothing], [Some(2), Some(2)])
+    );
+    for id in [&run, &added["mark"], &again["undo"]] {
+        let (status, answer) = office.post(owner, "records/undo", undoing(id)).await;
+        let expected = (StatusCode::NOT_FOUND, &"change_unknown".into());
+        assert_eq!((status, &answer["error"]), expected);
+    }
 }
 
 #[tokio::test]

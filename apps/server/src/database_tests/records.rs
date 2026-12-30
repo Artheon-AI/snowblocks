@@ -36,7 +36,7 @@ impl Office {
         Self::at(operator(&place).await.unwrap()).await
     }
 
-    async fn at(db: Database) -> Self {
+    pub(super) async fn at(db: Database) -> Self {
         let config = ServerConfig::from_vars(|_| None).unwrap();
         let origins = Origins::new(None, None);
         Self {

@@ -1303,6 +1303,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/records/mentions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finds the texts that a person looks at before these are erased, for the Owner and Admins.
+         * @description Whoever is erased goes out of every text that has their whole name, an address or a number. A
+         *     first or a last name alone stays there.
+         */
+        post: operations["findMentions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/records/options/change": {
         parameters: {
             query?: never;
@@ -1812,6 +1833,11 @@ export interface components {
              * @description How many records it changed. None for an undo that put nothing back.
              */
             count: number;
+            /**
+             * Format: int64
+             * @description How many of those an undo cannot take back any more, because they were erased since.
+             */
+            erased?: number;
             /** @description Names the change, such as for taking it back. */
             id: string;
             /** @description Whether it still counts. One that was taken back does not. */
@@ -1909,9 +1935,19 @@ export interface components {
             changes: number;
             /**
              * Format: int64
+             * @description Those that still count, and of which nothing is left to take back, because it was erased.
+             */
+            erased?: number;
+            /**
+             * Format: int64
              * @description Those that still count.
              */
             in_force: number;
+            /**
+             * Format: int64
+             * @description Those of which only a part is left.
+             */
+            partly_erased?: number;
             /**
              * Format: int64
              * @description Those that were taken back, and of which something stayed as it was.
@@ -2483,6 +2519,11 @@ export interface components {
         };
         /** @enum {string} */
         FilterOperator: "contains" | "is" | "is_not" | "more_than" | "less_than" | "before" | "after" | "in_last" | "more_than_ago" | "in_next" | "more_than_away" | "during" | "empty" | "filled";
+        FindMentions: {
+            /** @description Of any kinds. What is not in the trash is passed over. */
+            ids: string[];
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         FindSimilar: {
             called?: components["schemas"]["CalledRecord"] | null;
             draft?: components["schemas"]["Draft"] | null;
@@ -2783,6 +2824,25 @@ export interface components {
             at: string;
             by?: components["schemas"]["Person"] | null;
         };
+        /** @description A text of a record that stays. */
+        Mention: {
+            /** @description The key of the field that says it. */
+            field: string;
+            id: string;
+            kind: string;
+            /** @description What the record is called. */
+            name: string;
+            text: string;
+            trashed: boolean;
+            /** @description The words in it that may name somebody who is erased, as they stand there. */
+            words: string[];
+        };
+        /** @description The texts that would still have a part of a name. */
+        Mentions: {
+            count: number;
+            /** @description The first 50. */
+            mentions: components["schemas"]["Mention"][];
+        };
         /** @description A version that somebody could update to. All of it is from a list that we signed. */
         NewerVersion: {
             /** @description What is new, a sentence of plain text for each thing. */
@@ -3022,6 +3082,8 @@ export interface components {
             ids: string[];
             /** @description Whether to say what agents changed on them, for the line on each. */
             runs?: boolean;
+            /** @description Whether to say what goes on without those that are in the trash. */
+            stays?: boolean;
             /**
              * Format: int64
              * @description How each of them was at this version. None for how it is now.
@@ -3264,7 +3326,7 @@ export interface components {
             want?: unknown;
         };
         /** @enum {string} */
-        RecordProblemReason: "invalid" | "removed" | "too_many" | "changed" | "taken" | "missing" | "used" | "trashed" | "not_trashed";
+        RecordProblemReason: "invalid" | "removed" | "too_many" | "changed" | "taken" | "missing" | "used" | "trashed" | "erased" | "not_trashed";
         /** @description What all records of a list are worth together, in the currency of the workspace. */
         RecordSums: {
             currency: string;
@@ -3295,6 +3357,15 @@ export interface components {
             runs?: {
                 [key: string]: components["schemas"]["RunOnRecord"][];
             };
+            /**
+             * @description How many of each kind go on without a record in the trash that they link to, by its ID, if
+             *     somebody asked for it. A deal that is over is not in it.
+             */
+            stays?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            } | null;
             /**
              * @description What each is worth in the currency of the workspace, by its ID, if somebody asked for it. One
              *     is left out if it has no value, or if nobody knows the rate for its currency.
@@ -3782,6 +3853,11 @@ export interface components {
              * @description How many changes it took back.
              */
             changes: number;
+            /**
+             * Format: int64
+             * @description How many it left alone, because everything that they changed was erased since.
+             */
+            erased?: number;
             /**
              * Format: int64
              * @description How many changes are left. Repeat the request until there are none.
@@ -8745,6 +8821,64 @@ export interface operations {
             };
             /** @description The page is from an earlier version of the server. Load it again. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    findMentions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindMentions"];
+            };
+        };
+        responses: {
+            /** @description The first 50, and how many there are. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mentions"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

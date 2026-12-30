@@ -239,7 +239,7 @@ pub const ERASE: Action = Action {
            after 30 days.",
     arguments: &[Argument::new("records", "ID", Kind::Texts, "Their IDs").needed(Need::Required)],
     in_workspace: true,
-    operations: &["eraseRecords"],
+    operations: &["findMentions", "eraseRecords"],
     effect: Effect::CannotBeUndone,
     who: ERASERS,
     look: None,

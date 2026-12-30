@@ -87,6 +87,7 @@ pub(crate) async fn save(
         agent: input.agent.as_deref(),
         may: Role::edits,
     };
+    let since = erase::revision(db, &workspace).await?;
     let mut write = Write::in_line(db, &format!("records/{}", workspace.workspace_id)).await?;
     let actor = by.enter(&mut write, &input.operation_id).await?;
     let operation = input.operation_id.as_str();
@@ -105,9 +106,10 @@ pub(crate) async fn save(
         None => None,
     };
     let all = named.as_deref().unwrap_or(&asked);
-    let (mut read, problems) = read(all, kinds, &shape, &actor)?;
+    let (mut read, mut problems) = read(all, kinds, &shape, &actor)?;
     let (mut found, follows) =
         follows::hold(&mut write, actor.workspace, kinds, &shape, &read).await?;
+    problems.extend(erase::erased_since(&mut write, kinds, &actor, since, &read).await?);
     let beside = follows::beside(kinds, &found, all, &follows);
     read.extend(self::read::read(&beside, kinds, &shape, &actor)?.0);
     found.follows = follows;

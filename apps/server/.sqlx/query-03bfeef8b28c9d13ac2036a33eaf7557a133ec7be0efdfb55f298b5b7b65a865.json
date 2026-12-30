@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.run AS \"run!\", count(*) AS \"changes!\",\n            count(*) FILTER (WHERE u.undoes IS NULL OR in_force($1, c.revision)) AS \"in_force!\",\n            count(*) FILTER (WHERE u.undoes IS NOT NULL\n                AND stayed_of($1, c.revision) IS NOT NULL) AS \"stayed!\"\n        FROM record_changes c\n        LEFT JOIN (SELECT DISTINCT undoes FROM record_changes\n            WHERE workspace_id = $1 AND undoes IS NOT NULL) u ON u.undoes = c.revision\n        WHERE c.workspace_id = $1 AND c.run = ANY($2) GROUP BY c.run",
+  "query": "SELECT c.run AS \"run!\", count(*) AS \"changes!\",\n            coalesce(array_agg(c.revision)\n                FILTER (WHERE u.undoes IS NULL OR in_force($1, c.revision)), '{}') AS \"in_force!\",\n            count(*) FILTER (WHERE u.undoes IS NOT NULL\n                AND stayed_of($1, c.revision) IS NOT NULL) AS \"stayed!\"\n        FROM record_changes c\n        LEFT JOIN (SELECT DISTINCT undoes FROM record_changes\n            WHERE workspace_id = $1 AND undoes IS NOT NULL) u ON u.undoes = c.revision\n        WHERE c.workspace_id = $1 AND c.run = ANY($2) GROUP BY c.run",
   "describe": {
     "columns": [
       {
@@ -23,7 +23,7 @@
       {
         "ordinal": 2,
         "name": "in_force!",
-        "type_info": "Int8",
+        "type_info": "Int8Array",
         "origin": "Expression"
       },
       {
@@ -46,5 +46,5 @@
       null
     ]
   },
-  "hash": "6ebd354c46bb04352221413a496e81a5a6f3a80e410956b068df3449ccb36fda"
+  "hash": "03bfeef8b28c9d13ac2036a33eaf7557a133ec7be0efdfb55f298b5b7b65a865"
 }

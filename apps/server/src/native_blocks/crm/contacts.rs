@@ -9,7 +9,7 @@ use super::deals::OPEN_OF_CONTACT;
 use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
     All, Around, Beside, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Link, Loaded,
-    Part, Pending, Row, Says, Table, Type, named, said,
+    Part, Pending, Person, Row, Says, Table, Type, named, said,
 };
 
 const FIRST_NAME: Field = Field::once("first_name");
@@ -225,6 +225,14 @@ impl Kind for Contacts {
         names.join(" ").trim().to_owned()
     }
 
+    fn person(&self) -> Option<Person> {
+        Some(Person {
+            first: FIRST_NAME,
+            last: LAST_NAME,
+            instead: "Removed contact",
+        })
+    }
+
     /// An address is who they are, and of a name the first word is the first name.
     fn called(&self, text: &str, _by: &Fields) -> Option<Map<String, Value>> {
         let says = if text.contains('@') {
@@ -423,6 +431,24 @@ impl Kind for Contacts {
             .await?;
             let rows = rows.into_iter();
             Ok(rows.map(|row| (row.contact_id, row.company_id)).collect())
+        })
+    }
+
+    fn goes_on_without<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        this: Uuid,
+    ) -> Pending<'a, i64> {
+        Box::pin(async move {
+            let all = sqlx::query_scalar!(
+                r#"SELECT count(*) AS "count!" FROM contact_companies l
+                JOIN contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id
+                WHERE l.workspace_id = $1 AND l.company_id = $2 AND c.trashed_at IS NULL"#,
+                workspace,
+                this,
+            );
+            Ok(all.fetch_one(db).await?)
         })
     }
 

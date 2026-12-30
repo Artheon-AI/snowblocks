@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 import { expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { cleanup, render } from "vitest-browser-react";
 
 import { kinds, recordKinds } from "@/features/native-blocks/crm/kinds";
 import { ChangesPage } from "@/features/records/changes-page";
@@ -61,6 +61,8 @@ async function open(
         erase: nothing,
         run: nothing,
         keepRun: nothing,
+        mentions: nothing,
+        stays: nothing,
         put: nothing,
       },
       save: nothing,
@@ -210,6 +212,50 @@ it("shows a Viewer the same without a control", async () => {
 it("offers no way back once a record was erased", async () => {
   await open("gone", [edited(0, { id: "gone", run: null, what: "erased", fields: [] })]);
   await expect.element(page.getByText(/^A change of 1 record, today at /)).toBeVisible();
+  expect(page.getByRole("button", { name: /^Undo/ }).elements()).toHaveLength(0);
+});
+
+it("offers no way back for what was erased since, and says how much that is", async () => {
+  const erased = { ...ofRun(1), erased: 1, fields: [], record_id: "erased" };
+  const records = people.slice(0, 2).map(({ kind, id }) => ({ kind, id, what: "added" }));
+  const save = { ...made, revision: 900, entry: "save", records, count: 3, ...ofRun(1) };
+  const run = (is: object) => ({ of_run: { changes: 3, in_force: 3, stayed: 0, ...is } });
+  await open(undefined, [
+    edited(0, { ...erased, record_id: "c0" }),
+    { ...save, id: "part", erased: 1 },
+    { ...save, id: "whole", erased: 3 },
+    edited(1, { run: "a", ...run({ erased: 3 }) }),
+    edited(2, { run: "b", ...run({ erased: 1, partly_erased: 1 }) }),
+    edited(3, { run: "c", ...run({ in_force: 2, erased: 2 }) }),
+    // Whoever erased somebody took them out of this one.
+    edited(4, { ...ofRun(1), erased: 1 }),
+  ]);
+  await expect
+    .poll(lines)
+    .toEqual([
+      "Helper for Nora Berg changed Name 0 Erased since",
+      "Helper for Nora Berg changed Name 0, Name 1 and 1 more, 1 erased since",
+      "Helper for Nora Berg changed Name 0, Name 1 and 1 more Erased since",
+      "Helper for Nora Berg made 3 changes Erased since",
+      "Helper for Nora Berg made 3 changes, 1 erased since",
+      "Helper for Nora Berg made 3 changes 1 of 3 undone, the rest erased since",
+      "Helper for Nora Berg set the location of Name 4 to Oslo",
+    ]);
+  const undo = page.getByRole("button", { name: /^Undo/ });
+  expect(undo.elements().map((one) => one.textContent)).toEqual(["Undo the other 2"]);
+});
+
+it("takes back what is left of a run of which a part was erased", async () => {
+  const run = (is: object) => ({ of_run: { changes: 3, in_force: 3, stayed: 0, ...is } });
+  await open("run", [edited(0, run({ partly_erased: 1 }))]);
+  await expect.element(button("Undo the rest")).toBeVisible();
+  await expect.poll(status).toBe("Some of it was erased since.");
+  await cleanup();
+  await open("run", [edited(0, run({ erased: 1 }))]);
+  await expect.element(button("Undo the other 2")).toBeVisible();
+  await cleanup();
+  await open("run", [edited(0, { ...run({ erased: 3 }), erased: 1, fields: [] })]);
+  await expect.poll(status).toBe("What it changed was erased since.");
   expect(page.getByRole("button", { name: /^Undo/ }).elements()).toHaveLength(0);
 });
 

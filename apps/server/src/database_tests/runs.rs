@@ -667,3 +667,43 @@ async fn the_records_of_a_run_come_in_the_order_in_which_it_changed_them() {
     }
     assert_eq!(read, all);
 }
+
+/// The history has nothing about them, so a line that counts them would lead to nothing.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_line_leaves_out_who_was_erased_since() {
+    let lines = Lines::open().await;
+    let (office, owner) = (&lines.office, lines.owner());
+    let ina = json!([
+        contact(json!({ "first_name": "Ina", "location": "Oslo" })),
+        edit(&lines.nora, json!([says("location", "Oslo", "Rome")])),
+    ]);
+    let saved = agent(office, owner, ina).await;
+    let (run, ina) = (lines.run(&saved).await, &saved["records"][0]["id"]);
+    assert_eq!(lines.own(owner).await["did"], counted("contact", 1, 1, 1));
+    let erases = async |id: &Value| {
+        let gone = json!([{ "kind": "contact", "id": id, "trash": true }]);
+        office.save(owner, gone).await;
+        let known = lines.news(owner, json!({})).await["mark"].clone();
+        let list = json!({ "kind": "contact" });
+        let list = office.ok(owner, "records/list", list).await;
+        let gone = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
+        office.ok(owner, "records/erase", gone).await;
+        // An open page hears of it.
+        let since = json!({ "revision": list["revision"], "mark": list["mark"], "runs": known });
+        lines.news(owner, since).await["own"].clone()
+    };
+    let window = async || office.ok(owner, "records/run", json!({ "run": run })).await;
+
+    assert_eq!(erases(ina).await["did"], counted("contact", 1, 1, 0));
+    let left = window().await;
+    assert_eq!(left["did"], counted("contact", 1, 1, 0));
+    assert_eq!(left["records"].as_array().unwrap().len(), 1, "{left}");
+    assert_eq!(left["records"][0]["id"], lines.nora);
+    assert_eq!(lines.on(owner, &lines.nora).await.len(), 1);
+
+    assert_eq!(erases(&lines.nora).await, Value::Null);
+    let left = window().await;
+    assert_eq!([&left["did"], &left["records"]], [&json!([]), &json!([])]);
+    lines.nothing().await;
+}

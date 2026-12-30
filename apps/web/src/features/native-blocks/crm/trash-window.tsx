@@ -98,7 +98,7 @@ export function TrashWindow({
             className="flex max-h-[60dvh] flex-col divide-y divide-hair overflow-y-auto"
           >
             {items.map(({ kind, id, trashedAt }) => (
-              <Line key={id} {...{ kind, id, trashedAt }} />
+              <Line key={id} {...{ kind, id, trashedAt }} leave={close} />
             ))}
             {count > items.length && (
               <li className="py-3 text-text-2">
@@ -144,7 +144,7 @@ function useNewest(ids: string[]) {
   return items;
 }
 
-function Line({ kind, id, trashedAt }: Item) {
+function Line({ kind, id, trashedAt, leave }: Item & { leave: () => void }) {
   const { records, canEdit, canErase } = useSource();
   const name = useOf(records, id, () => records.called(id));
   const [isAsking, ask] = useState(false);
@@ -176,7 +176,7 @@ function Line({ kind, id, trashedAt }: Item) {
               Erase now
             </Button>
             <EraseQuestion
-              {...{ kind, id, goes, stays }}
+              {...{ kind, id, goes, stays, leave }}
               isOpen={isAsking}
               close={() => ask(false)}
               opener={button}

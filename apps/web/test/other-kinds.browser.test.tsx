@@ -80,6 +80,8 @@ async function open(own: object) {
         erase: nothing,
         run: nothing,
         keepRun: nothing,
+        mentions: nothing,
+        stays: nothing,
         put: nothing,
       },
       list: ({ kind }) => {

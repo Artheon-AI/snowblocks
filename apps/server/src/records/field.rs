@@ -370,6 +370,11 @@ impl Description {
         Some(self.is.read(all, value).ok()??.key)
     }
 
+    /// Whether somebody typed what it says, in their own words.
+    pub(super) const fn is_typed(&self) -> bool {
+        matches!(self.is, Type::Text { .. }) && self.made.is_none()
+    }
+
     /// What this value identifies its record by: the type in `identities` and the key there.
     pub(super) fn identity(&self, field: &Field, value: &Value) -> Option<(String, String)> {
         let of = match self.is {

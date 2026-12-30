@@ -114,6 +114,8 @@ export function whyNoneOf(problem: Act["problem"], label: string) {
       return "One of them is not there any more.";
     case "trashed":
       return "One of them is in the trash.";
+    case "erased":
+      return "Somebody in it was just erased. Take their name out of your text and try again.";
     case "removed":
       return removed(label);
     default:

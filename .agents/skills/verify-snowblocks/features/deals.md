@@ -418,9 +418,25 @@ Connect an agent as Nora, as [Agents](agents.md) says, and let it move a deal an
 
 ### Erasing somebody who is in a deal
 
-Nothing here yet.
+Erasing takes a contact out of every deal that they are or were in, also those in the trash. Their whole name, also an earlier one, their addresses and their numbers become `Removed contact` in the name and the note of the deal, in its history and in what an undo could bring back. A first or a last name alone can be anybody's, so **Erase now** lists these texts first, each with a link to its deal.
+
+```sh
+ID=$(just snowblocks record add contact name="Ludmila Varnas" emails=ludmila@varnas.example phones="+420 731 666 028" -w Tidewell --as nora | jq -r '.records[0].id')
+just snowblocks record add deal name="Ludmila Varnas, rollout" contacts=$ID -w Tidewell --as nora
+just snowblocks record add deal name="Pilot with Ludmila" contacts=$ID stage=Lost lost_because=Price lost_note="ludmila varnas said no, call 731666028" -w Tidewell --as nora
+just snowblocks record remove "$ID" -w Tidewell --as nora
+```
+
+- The message in the app says `Their 1 open deal stays.` Both deals show nobody and keep their names. **Restore** brings Ludmila back into both.
+- Above the page of the deleted contact, and in **Trash**, **Erase now** lists `Pilot with Ludmila`. A press on it leads to the deal. Once the name there is another one, the list is gone. `record erase` in a terminal says the same before it asks for the name.
+- After it the first deal is `Removed contact, rollout`, and the note says `Removed contact said no, call Removed contact`. **Recent changes** has `erased a contact for good and changed 2 other records`. What was erased since has no **Undo**, and of a change with something left **Undo the other 1** takes back that.
+- Félix has **Restore** alone, and Mia neither. No agent erases.
+- To see that nothing is left, search every table: `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`, and in each one `t::text ILIKE '%varnas%'`. Only the company Varnas is left, which came with the address. It is a record of its own, and somebody erases it too if it says who that was.
+- **In the trash** a deal has its own line, `Deal, 30 days left`, and comes back into its stage. A company or a contact in the trash has no tab **Deals** or **Contacts**, because no list finds anybody by it.
 
 ## Gotchas
 
 - A deal that is called like its company makes that name fit two records. `record show Fjellpost` then answers with both IDs. A company in a field, such as `company=Fjellpost`, is not in doubt.
-- A deal keeps its name after the company or the contact with that name was erased.
+- A deal keeps its name after a company with that name was erased. After a contact was, it says `Removed contact`.
+- **Known gap:** whoever is erased by the server after 30 days can still stand in a deal by their first or last name alone, because nobody sees the list then. Other cases of a name, as in Czech, stay too.
+- A deal in which somebody was only once gets a new text without a new version, so a page that was open shows the old note of an earlier loss until a reload.

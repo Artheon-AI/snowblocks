@@ -84,7 +84,7 @@ export function LostWindow({
     event.preventDefault();
     if (!draft.lost_because) return refuse("lost_because", "Choose a reason.");
     const text = draft.lost_note.trim();
-    if (note?.is.type === "text" && [...text].length > note.is.longest)
+    if (note?.is.type === "text" && Array.from(text).length > note.is.longest)
       return refuse("lost_note", invalid(note.is));
     const said = { ...draft, lost_note: text };
     close();

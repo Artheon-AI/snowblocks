@@ -42,8 +42,8 @@ export function ofDeals(
     block: {
       words,
       ...(ending && {
-        choose: ending.choose,
-        again: ending.again,
+        choose: (ids, at, next) => ending.choose(ids, at, next),
+        again: (act) => ending.again(act),
         card: (act) => (isWin(records, act) ? <WonCard act={act} /> : undefined),
       }),
     },

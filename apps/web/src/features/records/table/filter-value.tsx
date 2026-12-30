@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 
 import { PickMany } from "@/features/records/picker";
+import { offered } from "@/sync/records/columns";
 import type { Column } from "@/sync/records/types";
 import {
   amountFrom,
@@ -50,11 +51,17 @@ export function FilterValue(asked: Asked) {
   const about = asksAbout(operators);
   if (about === "days") return <Days {...{ column, operators, filter, empty, done }} />;
   if (about !== "chosen") return <Typed {...asked} {...{ start, empty }} />;
+  const chosen = Array.isArray(value) ? value : no;
   return (
     <PickMany
       label={column.label}
-      is={column.is}
-      value={Array.isArray(value) ? value : no}
+      // A condition that was chosen stays, also once the team removed what it asks for.
+      is={
+        column.is.type === "choice"
+          ? { ...column.is, options: offered(column.is.options, ...chosen) }
+          : column.is
+      }
+      value={chosen}
       most={MOST_VALUES}
       empty={empty?.isOn}
       pick={(chosen, withEmpty) =>

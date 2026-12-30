@@ -81,9 +81,9 @@ function keyOf({ type }: FieldType, text: string) {
 }
 const isSame = (is: FieldType, one: string, other: string) => keyOf(is, one) === keyOf(is, other);
 
-/** The options that somebody can choose: none that the team removed, but the one that is there. */
-export const offered = (options: Option[], now?: string) =>
-  options.filter(({ id, removed }) => id === now || !removed);
+/** The options that somebody can choose: none that the team removed, but those that are there. */
+export const offered = (options: Option[], ...now: string[]) =>
+  options.filter(({ id, removed }) => !removed || now.includes(id));
 
 /** What a link says in this part, or nothing. */
 export const saidIn = ({ called }: FieldPart, value: unknown) =>

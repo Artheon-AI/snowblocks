@@ -20,7 +20,11 @@ const fields: Field[] = [
   },
   {
     ...{ ...about("status", "Status"), type: "choice", needed: true },
-    options: [option("p", "Prospect"), option("c", "Customer")],
+    options: [
+      option("p", "Prospect"),
+      option("c", "Customer"),
+      { ...option("f", "Former"), removed: true },
+    ],
     operators: ["is", "is_not"],
   },
   {
@@ -193,6 +197,13 @@ it("keeps no filter that asks for nothing", async () => {
   await userEvent.keyboard("{Escape}");
   await chips();
   await expect.element(button).toHaveFocus();
+});
+
+it("offers nothing that the team removed", async () => {
+  await open();
+  await filterBy("status");
+  await expect.element(page.getByRole("option", { name: "Customer" })).toBeVisible();
+  expect(page.getByRole("option", { name: "Former" }).query()).toBeNull();
 });
 
 it("only closes a list with a press outside of it", async () => {

@@ -15,7 +15,8 @@ export function daysOf(
   seen: Standing,
   daysSince: (moment: string) => number,
 ): Spent {
-  const { since, before } = seen.days_in_stage ?? {};
+  // A move of its card says since when it is in the new stage, and nothing of those before.
+  const { since, before } = saved.days_in_stage ?? {};
   const now = since === undefined ? undefined : daysSince(since);
   const earlier = before ?? {};
   if (saved.stage === seen.stage) return { now, before: earlier };

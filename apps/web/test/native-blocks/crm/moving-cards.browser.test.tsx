@@ -87,6 +87,21 @@ it("drags a card between two others, says so once, and undoes it", async () => {
   await said("Undone: moved Ada");
 });
 
+it("says only the last of several undos", async () => {
+  await open({ deals: five });
+  (card("Ada").element() as HTMLElement).focus();
+  await userEvent.keyboard("{Shift>}{ArrowRight}{/Shift}");
+  await said("Ada moved to Talks");
+  (card("Bea").element() as HTMLElement).focus();
+  await userEvent.keyboard("{Shift>}{ArrowRight}{/Shift}");
+  await said("Bea moved to Talks");
+  await userEvent.keyboard("{Control>}z{/Control}");
+  await said("Undone: moved Bea");
+  await userEvent.keyboard("{Control>}z{/Control}");
+  await said("Undone: moved Ada");
+  await expect.element(page.getByText("Undone: moved Bea")).not.toBeInTheDocument();
+});
+
 it("moves nothing under a card that somebody holds, and then says who was first", async () => {
   const p = await open({ deals: five });
   await expect.element(card("Ada")).toBeVisible();

@@ -33,6 +33,7 @@ function broughtBy(
     ...(was?.means === "lost" && {
       lost_before: closed,
       lost_before_because: (deal as Record<string, unknown>)["lost_because"],
+      lost_before_note: deal.lost_note,
     }),
     // It said when a deal would close that has closed since.
     ...(expected && expected < today && { expected_close: null }),

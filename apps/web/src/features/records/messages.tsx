@@ -46,6 +46,7 @@ function isNews(records: RecordsOfPage, { id, does, state, what }: Act) {
 const needsReading = ({ state, undone, kept }: Act) =>
   state !== "done" || !!undone?.stayed_count || !!kept;
 
+const isMove = ({ did }: Act["what"]) => did === "moved" || did === "placed";
 /**
  * Whether something after it made its message wrong: it was taken back, wherever somebody pressed
  * that, or a record that it names went to the trash or came back since.
@@ -56,7 +57,10 @@ function isOutdated(act: Act, acts: Act[]) {
     ({ state, does, target, what }) =>
       state === "done" &&
       (does === "undo"
-        ? !!act.change && target === act.change
+        ? (!!act.change && target === act.change) ||
+          // One of these is enough, and a card that moved again is not where the older one says.
+          (act.does === "undo" && !needsReading(act)) ||
+          (isMove(act.what) && isMove(what) && idsOf(what).some((id) => ids.includes(id)))
         : does !== "add" &&
           // What a record says can be taken back wherever it is, and says nothing about where that is.
           ![what.did, act.what.did].some((did) => did === "set" || did === "placed") &&

@@ -318,7 +318,7 @@ It opens from a card, a table or `?page=record-deal-<ID>`, and beside a table as
 - **The bar** has every open stage with the days that the deal was there, or its chance. The present one counts from the last entry and is amber once it is over its target. The ones before it add up all their stays. The first day is **Today**. Under 416 px the parts have no names, and the stage stands below them.
 - **A press on a stage** moves the deal, also back, and opens a closed one again. The bar is one stop of Tab, the arrows go from stage to stage, and Enter moves the deal. A move that somebody else was faster with is asked about in the details, or below the bar where those are not on screen.
 - **Below the bar** stands `50% chance, €9,000 expected` in the currency of the deal, and `3 days over the target`. A paused deal says until when. A closed one says `Won 12 Oct after 72 days` or `Lost 22 Nov: price` with the note. One that was lost before says that too.
-- **The details** always have stage, value, expected close, owner, company and contacts. Others without a value are behind **2 empty fields**, where one goes that was just emptied. What only a lost or closed deal says is there for no other one. Contacts stand on one line, as `Ines Castell +1`, and what they do in the deal is not said here.
+- **The details** always have stage, value, expected close, owner, company and contacts. Others without a value are behind **2 empty fields**, where one goes that was just emptied. What only a lost or closed deal says is there for no other one. Contacts stand on one line, as `Ines Castell +1`. What each one does in the deal is in [the tab Contacts](#contacts-with-roles-and-the-deals-of-a-company-or-a-contact).
 - **The arrows** go through the list or the board that it was opened from. Otherwise an open deal is among **Open deals**, and a closed one among all.
 
 To see it, open these from the table above: Larkspur is over its target, Solvang is paused, Corran is won, Marivela is lost, Tarn was lost before and Stonewold is in pounds. As Mia, a Viewer, nothing on the page opens, and an empty field says **None**.
@@ -333,7 +333,25 @@ just snowblocks option edit stage Meeting --name "First call" -w Tidewell --as n
 
 ### Contacts with roles, and the deals of a company or a contact
 
-Nothing here yet.
+A deal, a company and a contact open on **Overview**. It has figures first, then the contacts, the deals and what happened last. A part without anything is not there.
+
+- **The figures of a deal** are its value and its expected close. Below the value stands `One-off`, `€240 a month, 12 months`, or for a deal in another currency what it is worth here, as `€7,590 for us`. Below the day stands `Proposal for 6 days`, and a day that has passed is red. A closed deal has **Won** or **Lost** there, with the day and the reason.
+- **Open deals** of a company or a contact is their sum in the currency of the workspace, and how many they are. Without one it says **None**, and what was won before. A press opens the tab **Deals**.
+- **Up to three** contacts and three open deals stand there, and closed deals only where none is open. **All 5** leads to the tab, and **All** at the last six changes to **Activity**.
+- **The tab Contacts of a deal** has everybody in it with their job title, address and role. **Add a contact** is a list to tick, and somebody it does not find can be added as **New contact “…”**. The list saves once it closes.
+- **A role** is chosen at the right of the line, and **Add a role** shows there under the pointer. It saves without a message, and the change is in Activity with its **Undo**. A role that the team removed stays readable where it was, and is not offered any more.
+- **Taking somebody out** is the × of the line, or **Remove from the deal** in its menu. The message has **Undo**. The last one of a deal without a company stays, with `Choose a company or a contact.`
+- **The tab Deals** of a company or a contact has the open ones by their expected close, then the closed ones, the last first. Above them stands `1 open, €14,400`. A deal without a rate is not in the sum, and the line says so.
+- **Activity** of a company has the changes of its contacts and of its deals, each with a link to the one that it is about, and that of a contact those of the deals that they are in. A move that closes a deal is one sentence with the day and the reason. A deal that goes to another company takes what happened to it along.
+
+The tables of companies and contacts have the column **Open deals** too, see [contacts.md](contacts.md). Compare the figure with the same question in a terminal:
+
+```sh
+just snowblocks record list deal --where "company is Halden Robotics" --where "closed is empty" -w Tidewell --as mia
+just snowblocks pipeline move "Halden Robotics, pilot" --to Negotiation -w Tidewell --as felix
+```
+
+With the page of Halden Robotics open as Nora, the second command has to show in its figures, its deals and its activity by itself.
 
 ### Adding a deal in the app
 

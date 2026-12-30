@@ -34,13 +34,16 @@ macro_rules! chance {
     };
 }
 const ONE: &str = one!("r");
-/// Nothing is expected of a deal that is lost, so it says nothing there.
+/// Nothing is expected of a deal that is lost, so it says nothing there. Of any other one nothing is an
+/// answer as well.
 const LIKELY: &str = concat!(
-    "nullif(round(",
+    "CASE WHEN r.closed IS NULL OR ",
+    chance!(),
+    " > 0 THEN round(",
     one!("r"),
     " * ",
     chance!(),
-    " / 100, 2), 0)"
+    " / 100, 2) END"
 );
 
 pub(super) const WORTH: Worth = Worth {

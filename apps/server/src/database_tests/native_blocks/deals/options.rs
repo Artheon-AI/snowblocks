@@ -9,6 +9,7 @@ use super::super::super::accounts::until_waiting;
 use super::super::super::actions::joins;
 use super::super::super::records::saving;
 use super::endings::Sales;
+use super::rates::adds;
 use super::{Options, add, company, deal, edit, erase, stays, trash, undo};
 use crate::platform::secret;
 
@@ -163,6 +164,38 @@ async fn a_stage_changes_field_by_field() {
     let id = sales.sells(&berg, "New").await;
     sales.wins(&id).await;
     assert_eq!(sales.status(&berg).await, "Customer");
+}
+
+/// A chance of nothing is an answer, and so is a cent of which too little is expected. Of a lost deal
+/// nobody expects anything, so it says nothing there.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_deal_of_which_nothing_is_expected_says_so() {
+    let sales = Sales::open().await;
+    let office = &sales.office;
+    let mut ids = Vec::new();
+    for once in ["100", "0.01", "50"] {
+        ids.push(adds(office, once, "EUR").await);
+    }
+    let never = json!({ "numbers": { "chance": 0 } });
+    sales.stage_is("Meeting", never).await;
+    sales.moves(&ids[0], "Meeting").await;
+    sales.loses(&ids[2], "Price").await;
+    let with = async |is: &str| {
+        let asked = json!({ "kind": "deal", "where": [{ "field": "expected_value", "is": is }] });
+        let found = office.ok(&office.business.owner, "records/list", asked);
+        let found = found.await["records"].take();
+        let found = found.as_array().unwrap().iter();
+        let mut found: Vec<_> = found
+            .map(|one| one["id"].as_str().unwrap().to_owned())
+            .collect();
+        found.sort_unstable();
+        found
+    };
+    let mut open = ids[..2].to_vec();
+    open.sort_unstable();
+    assert_eq!(with("filled").await, open);
+    assert_eq!(with("empty").await, ids[2..]);
 }
 
 #[tokio::test]

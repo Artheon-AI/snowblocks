@@ -49,9 +49,14 @@ export function Stepper({ trail, ...about }: About & { trail: Trail | undefined 
     const where = conditionsOf(filtersOf(some.where, fields), (field) =>
       askedOf(records, kind, field),
     );
-    const query = { kind, where, ...(some.sort && { sort: [some.sort] }) };
     return (
-      <In key={among} {...{ ...about, query }} view={among} most={MOST} otherwise={everyone} />
+      <In
+        key={among}
+        {...{ ...about, query: { kind, where } }}
+        view={among}
+        most={MOST}
+        otherwise={everyone}
+      />
     );
   }
   const all = around();

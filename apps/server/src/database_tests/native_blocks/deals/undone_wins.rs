@@ -4,9 +4,11 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::super::super::records::saving;
+use super::super::super::connect;
+use super::super::super::records::{Office, saving};
 use super::endings::Sales;
 use super::{company, edit, erase, stays, trash, undo};
+use crate::platform::Database;
 
 /// A deal in Meeting at a prospect, paused and with a value, and the win that changed all of that.
 struct Won {
@@ -20,7 +22,11 @@ struct Won {
 
 impl Won {
     async fn open() -> Self {
-        let sales = Sales::open().await;
+        Self::at(connect().await).await
+    }
+
+    async fn at(db: Database) -> Self {
+        let sales = Sales::at(Office::at(db).await).await;
         let berg = company(&sales.office, "Berg").await;
         // The one beside it shows whether the place comes back.
         let (id, _) = tokio::join!(sales.sells(&berg, "Meeting"), sales.sells(&berg, "Meeting"));
@@ -305,8 +311,10 @@ async fn the_company_is_in_the_trash_or_erased_since() {
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn an_undo_of_a_win_waits_for_whoever_has_the_company() {
+    // One server for all rounds, because PostgreSQL has only so many connections for all tests.
+    let db = connect().await;
     for round in 0..9 {
-        let won = &Won::open().await;
+        let won = &Won::at(db.clone()).await;
         let sales = &won.sales;
         let owner = &sales.office.business.owner;
         let others = async {

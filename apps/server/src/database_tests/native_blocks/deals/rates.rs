@@ -15,7 +15,7 @@ use super::super::super::actions::joins;
 use super::super::super::names::mark;
 use super::super::super::records::{Office, saving};
 use super::super::super::settings::context;
-use super::super::super::{Business, Person};
+use super::super::super::{Business, Person, connect};
 use super::endings::Sales;
 use super::{company, undo};
 use crate::bank::Bank;
@@ -633,8 +633,10 @@ async fn an_earlier_ending_alone_needs_a_rate_to_another_currency() {
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn the_first_deal_that_closes_and_another_currency_wait_for_each_other() {
+    // One server for all rounds, because PostgreSQL has only so many connections for all tests.
+    let db = connect().await;
     for _ in 0..12 {
-        let sales = Sales::open().await;
+        let sales = Sales::at(Office::at(db.clone()).await).await;
         let office = &sales.office;
         let berg = company(office, "Berg").await;
         let won = json!({ "company": { "id": berg }, "stage": sales.stages.id("Won"),
@@ -665,8 +667,9 @@ async fn the_first_deal_that_closes_and_another_currency_wait_for_each_other() {
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn a_currency_that_goes_and_a_deal_in_it_wait_for_each_other() {
+    let db = connect().await;
     for _ in 0..12 {
-        let office = &Office::open().await;
+        let office = &Office::at(db.clone()).await;
         let owner = &office.business.owner;
         sets(office, "ISK", "none", "0.007").await;
         let berg = company(office, "Berg").await;

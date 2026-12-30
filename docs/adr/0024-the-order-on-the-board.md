@@ -14,7 +14,7 @@ People put the cards of a column in order by hand, and the whole workspace sees 
 
 **Without an order by hand a column has one by rule:** paused deals last, then the new ones of today first, then the expected close, then the name. A deal that nobody placed stands above those that somebody did. So a new deal is seen, and nobody has to sort anything.
 
-**A deal that leaves a column keeps its place in the old list for 30 days,** and one in the trash as long as it is there. Undoing the move then brings it back to where it was. If somebody moves it back without choosing a place, it goes on top like a new one.
+**A deal that leaves a column keeps its place in the old list for 30 days,** and one in the trash as long as it is there. Undoing the move then brings it back to where it was. If somebody moves it back without choosing a place, it goes on top like a new one. That is its place from then on, also for whoever undoes both moves after that.
 
 **The order is not in the history.** It says nothing about a deal, and would fill the activity of each. Still a drop takes a revision, so that open pages hear which column has another order, and nothing else about it. It belongs to no run of an agent, and `undo` does not know it.
 

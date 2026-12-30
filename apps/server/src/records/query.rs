@@ -29,7 +29,7 @@ use crate::platform::Failure;
 pub(super) use self::condition::operators;
 pub(crate) use self::condition::{Condition, Operator};
 pub(crate) use self::order::Sort;
-pub(crate) use self::sums::{Each, Share, Sums, Worth};
+pub(crate) use self::sums::{Adds, Each, Share, Sums, Worth};
 pub(super) use self::sums::{Placed, Valued, each};
 
 const MOST_CONDITIONS: usize = 20;
@@ -178,7 +178,9 @@ enum With<'a> {
     /// What it is worth, as `one`, `chance` and `valued`, for whoever adds up. That needs no order,
     /// which can take longer than all the rest.
     Worth(&'a Worth),
-    /// The same and the keys, for a board with its first cards.
+    /// The amount of a field, which is what a list of this kind adds up.
+    Adds(&'a Adds),
+    /// What it is worth and the keys, for a board with its first cards.
     Board(&'a Worth),
     /// The keys that order the list.
     Keys,
@@ -345,7 +347,7 @@ impl<'a> Query<'a> {
         let table = self.kind.table();
         let hits = matches!(with, With::Hits);
         let order = match with {
-            With::Parts | With::Worth(_) => &[],
+            With::Parts | With::Worth(_) | With::Adds(_) => &[],
             With::Board(_) | With::Keys | With::Hits => &self.order[..],
         };
         if hits {
@@ -380,8 +382,20 @@ impl<'a> Query<'a> {
                 all.sql(" AS w").at(word);
             }
         }
+        let added = if let With::Adds(Adds {
+            field,
+            without_rate,
+        }) = with
+        {
+            all.sql(", ").value(field)?;
+            all.sql(" AS one, ").sql(without_rate);
+            all.sql(" AS without_rate");
+            Some(*field)
+        } else {
+            None
+        };
         all.sql(" FROM ").sql(table.name).sql(" r");
-        self.join(all, order)?;
+        self.join(all, order, added)?;
         all.sql(" WHERE r.workspace_id = $1");
         // Which rows count.
         all.sql(if self.trash {
@@ -422,14 +436,19 @@ impl<'a> Query<'a> {
         Ok(())
     }
 
-    /// What the fields of `found` need beside its table.
-    fn join(&self, all: &mut Statement, order: &[By<'_>]) -> Result<(), Failure> {
+    /// What the fields of `found` need beside its table, and the one that is added up.
+    fn join(
+        &self,
+        all: &mut Statement,
+        order: &[By<'_>],
+        added: Option<&Description>,
+    ) -> Result<(), Failure> {
         let mut joined: Vec<&str> = Vec::new();
         let cuts = self.cuts.iter();
         let cuts =
             cuts.flat_map(|(field, when)| [Some(*field), when.as_ref().map(|one| one.field)]);
         let fields = self.asked().chain(cuts.flatten());
-        let fields = fields.chain(order.iter().map(|by| by.field));
+        let fields = fields.chain(order.iter().map(|by| by.field)).chain(added);
         let joins = fields.flat_map(|field| match field.stored {
             Stored::Elsewhere(at) => at.joins,
             _ => &[],

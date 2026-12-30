@@ -1,7 +1,7 @@
 //! What a deal is worth in the currency of its workspace. This is the only place that says it, and
 //! every sum asks here: `records` adds up the deals that fit a list, whichever that is, such as those
 //! of a stage, of a company or of a filter. `docs/adr/0022-money-and-rates.md` has the rules.
-use crate::records::{Description, Elsewhere, Type, Worth};
+use crate::records::{Adds, Description, Elsewhere, Type, Worth};
 
 /// A deal that closed keeps its rate, and the factor leads on to the currency that the workspace has
 /// now. An open one follows the rate that counts today. Nobody can say what one without a rate is
@@ -95,7 +95,10 @@ pub(in crate::native_blocks::crm) const OPEN_OF_COMPANY: Description =
             joins: &[concat!(
                 "LEFT JOIN (SELECT d.company AS id, ",
                 open!(),
-                " AS worth FROM deals d WHERE d.workspace_id = $1 AND d.company IS NOT NULL
+                " AS worth, count(*) FILTER (WHERE d.currency IS NOT NULL AND ",
+                one!("d"),
+                " IS NULL) AS without_rate
+                FROM deals d WHERE d.workspace_id = $1 AND d.company IS NOT NULL
                     AND d.closed IS NULL AND d.trashed_at IS NULL
                 GROUP BY d.company) of_open ON of_open.id = r.id"
             )],
@@ -108,6 +111,12 @@ pub(in crate::native_blocks::crm) const OPEN_OF_COMPANY: Description =
             reads: Some("deal"),
             ..Elsewhere::value("of_open.worth")
         });
+/// Under a list of companies stands what all of their open deals are worth. A deal can have several
+/// contacts, so a list of those would count it more than once and says nothing.
+pub(in crate::native_blocks::crm) const OF_COMPANIES: Adds = Adds {
+    field: &OPEN_OF_COMPANY,
+    without_rate: "of_open.without_rate",
+};
 /// The same of the deals that a contact is in, and not of all that their company has.
 pub(in crate::native_blocks::crm) const OPEN_OF_CONTACT: Description =
     Description::new("open_deals", "Open deals", AMOUNT)

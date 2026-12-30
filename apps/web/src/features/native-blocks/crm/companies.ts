@@ -7,6 +7,8 @@ export const companies: Kind = {
   beside: "location",
   joins: ["contact", "deal"],
   follows: ["deal"],
+  workedOut: ["open_deals"],
+  sum: "open_deals",
   // It is worked out, so there is nothing to say of its parts.
   aside: (column) => (column === "open_deals" ? { hint: "The sum of its open deals" } : undefined),
 };

@@ -3192,8 +3192,8 @@ export interface components {
         /** @description What all records of a list are worth together, in the currency of the workspace. */
         RecordSums: {
             currency: string;
-            /** @description What each is worth times the chance that it comes. */
-            expected: string;
+            /** @description What each is worth times the chance that it comes. Only of records that have a chance. */
+            expected?: string | null;
             /** @description An exact text, such as `15900.50`. */
             total: string;
             /**

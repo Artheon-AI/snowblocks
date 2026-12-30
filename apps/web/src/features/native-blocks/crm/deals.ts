@@ -72,6 +72,8 @@ export const deals: Kind = {
   beside: "company",
   links: ["company", "contacts"],
   board: { column: "stage", brings: broughtBy },
+  workedOut: ["expected_value"],
+  sum: "value",
   only: {
     lost_because: onlyLost,
     lost_note: onlyLost,

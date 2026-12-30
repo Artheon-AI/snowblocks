@@ -241,7 +241,7 @@ function SumsLine({ lane: { option, sums, ended } }: { lane: Lane }) {
               : `By the ${String(option.numbers["chance"])}% chance of ${option.name}`
           }
         >
-          {shortSum({ ...sums, total: sums.expected })} expected
+          {shortSum({ ...sums, total: sums.expected! })} expected
         </span>
       )}
       {ended && <span className="truncate text-text-3">last 3 months</span>}

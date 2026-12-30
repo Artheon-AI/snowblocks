@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use super::field::{Choice, Description, Says, Type, find as described, id_in};
 use super::options::List;
-use super::query::Worth;
+use super::query::{Adds, Worth};
 use super::save::Replaced;
 use crate::platform::Failure;
 
@@ -446,6 +446,11 @@ pub(crate) trait Kind: Sync {
 
     /// How to say what its records are worth. None for a kind that is worth nothing.
     fn worth(&self) -> Option<Worth> {
+        None
+    }
+
+    /// What a list of it adds up, if it is worth nothing itself.
+    fn adds(&self) -> Option<Adds> {
         None
     }
 

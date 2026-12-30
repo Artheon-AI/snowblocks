@@ -408,11 +408,7 @@ export function RecordTable({
           <Foot
             ref={foot}
             {...{ count, sums, failed }}
-            // What somebody typed as the worth, and not what is worked out from it.
-            sumAt={columns.findIndex(({ name }) => {
-              const { is, made } = records.column({ kind, column: name })!;
-              return is.type === "money" && !made;
-            })}
+            sumAt={columns.findIndex(({ name }) => name === records.sumOf(kind))}
             known={ids.length}
             isTicked={!!ticks}
             retry={list.retry}

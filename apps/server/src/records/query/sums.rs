@@ -28,6 +28,31 @@ pub(crate) struct Worth {
     pub(crate) valued: &'static str,
 }
 
+/// What a list adds up of a kind that is worth nothing itself, such as the open deals of companies.
+pub(crate) struct Adds {
+    /// An amount that is worked out on reading, in the currency of the workspace.
+    pub(crate) field: &'static Description,
+    /// How many are left out of it for a record, because nobody knows a rate for their currency.
+    /// The joins of the field have it.
+    pub(crate) without_rate: &'static str,
+}
+
+impl Adds {
+    /// The kind whose records it adds up.
+    pub(in crate::records) fn reads(&self) -> Option<&'static str> {
+        match self.field.stored {
+            Stored::Elsewhere(at) => at.reads,
+            _ => None,
+        }
+    }
+}
+
+/// The rest of `Sums`, by what each record in `found` as `s` is worth or by what it adds.
+const BY_WORTH: &str = "amount(coalesce(sum(round(s.one * s.chance / 100, 2)), 0)) AS expected,
+    count(*) FILTER (WHERE s.valued AND s.one IS NULL) AS without_rate";
+const BY_AMOUNT: &str =
+    "NULL AS expected, coalesce(sum(s.without_rate), 0)::bigint AS without_rate";
+
 /// What all records of a list are worth together, in the currency of the workspace.
 #[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]
 #[schema(as = RecordSums)]
@@ -35,8 +60,9 @@ pub(crate) struct Sums {
     currency: String,
     /// An exact text, such as `15900.50`.
     total: String,
-    /// What each is worth times the chance that it comes.
-    expected: String,
+    /// What each is worth times the chance that it comes. Only of records that have a chance.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expected: Option<String>,
     /// How many are left out, because nobody knows a rate for their currency.
     without_rate: i64,
 }
@@ -91,18 +117,21 @@ impl Valued {
 }
 
 impl Query<'_> {
-    /// None for a kind that is worth nothing.
+    /// None for a kind of which a list adds up nothing.
     pub(in crate::records) async fn sums(
         &self,
         db: &mut PgConnection,
         workspace: Uuid,
     ) -> Result<Option<Sums>, Failure> {
-        let Some(worth) = self.kind.worth() else {
-            return Ok(None);
+        let (worth, adds) = (self.kind.worth(), self.kind.adds());
+        let (with, rest) = match (&worth, &adds) {
+            (Some(worth), _) => (With::Worth(worth), BY_WORTH),
+            (None, Some(adds)) => (With::Adds(adds), BY_AMOUNT),
+            (None, None) => return Ok(None),
         };
-        let mut all = self.found_with(workspace, With::Worth(&worth))?;
+        let mut all = self.found_with(workspace, with)?;
         all.sql("SELECT ");
-        add_up(&mut all);
+        add_up(&mut all, rest);
         Ok(Some(
             all.build_query_as().persistent(false).fetch_one(db).await?,
         ))
@@ -153,7 +182,7 @@ impl Query<'_> {
                 all.sql("ARRAY[]::json[]");
             }
             all.sql(" AS cards, ");
-            add_up(&mut all);
+            add_up(&mut all, BY_WORTH);
             all.sql(" RIGHT JOIN unnest(").bind(of);
             all.sql(") g (id) ON g.id = s.part").at(at);
             all.sql(" GROUP BY g.id");
@@ -189,14 +218,13 @@ impl Query<'_> {
 }
 
 /// Everything of `Sums`, of the records in `found` as `s`.
-fn add_up(all: &mut Statement) {
+fn add_up(all: &mut Statement, rest: &'static str) {
     // Each is rounded before it is added, so the parts always make up the whole.
     all.sql(
         "(SELECT w.currency FROM workspaces w WHERE w.id = $1) AS currency,
-            amount(coalesce(sum(s.one), 0)) AS total,
-            amount(coalesce(sum(round(s.one * s.chance / 100, 2)), 0)) AS expected,
-            count(*) FILTER (WHERE s.valued AND s.one IS NULL) AS without_rate FROM found s",
+            amount(coalesce(sum(s.one), 0)) AS total, ",
     );
+    all.sql(rest).sql(" FROM found s");
 }
 
 /// The ID of a record, what it is worth, the currency of the workspace, and what is worked out in

@@ -132,3 +132,21 @@ test("a very long column goes on once somebody gets there, and stays that long",
   expect(ids()![0]).toEqual(many(2400));
   expect(board.get().stages![0]!.isWhole).toBe(true);
 });
+
+test("whoever wants a whole column waits for the board that is on its way, and hears of a failure", async () => {
+  const { board, ids, change } = boardOf({ new: many(2500) });
+  board.show();
+  await wait(5000);
+  change({ new: many(2400) });
+  board.hear(["deal"]);
+  vi.advanceTimersByTime(0);
+  // It is being read again at this moment.
+  await expect(board.readAll("new")).resolves.toBe(true);
+  expect(ids()![0]).toEqual(many(2400));
+  const other = boardOf({ new: many(2500) });
+  other.board.show();
+  await wait(0);
+  other.offline(true);
+  await expect(other.board.readAll("new")).resolves.toBe(false);
+  expect(other.ids()![0]!.length).toBe(1002);
+});

@@ -21,11 +21,12 @@ import { refusedMoney } from "@/features/records/notice";
 import { useOffer } from "@/features/records/picker";
 import { NewMark, RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
+import { pastedValue } from "@/features/records/table/clipboard";
 import { sayAmount, sayMoney, totalOf, typeMoney } from "@/lib/amounts";
 import { cn } from "@/lib/utils";
 import { newName, newText } from "@/sync/records/newcomers";
 import type { Field, FieldType, Option } from "@/sync/records/types";
-import { useOpenForm, useTypedForm } from "@/sync/unsaved";
+import { useOpenForm } from "@/sync/unsaved";
 import { amountOf } from "./deal-draft";
 import { Twins } from "./twins";
 import { useDealDraft } from "./use-deal-draft";
@@ -34,22 +35,29 @@ const field =
   "h-(--ctl-sm) w-full min-w-0 rounded-md bg-(--wash) px-2 outline-none placeholder:text-text-3 focus:bg-popover focus:outline-2 focus:-outline-offset-1 focus:outline-ring focus:outline-solid aria-invalid:outline-2 aria-invalid:-outline-offset-1 aria-invalid:outline-destructive aria-invalid:outline-solid max-sm:h-11 max-sm:text-base";
 
 /** What somebody typed in the form, to change it and send it again. */
-type Typed = { draft: Draft; value: string; currency: string | undefined };
+export type Typed = { draft: Draft; value: string; currency: string | undefined };
 
 /**
  * A new deal at the top of its column: with whom, what about and how much, each in one line. After
  * Enter it is ready for the next one, while the last one is on its way. More opens the window with
- * what is typed so far.
+ * what is typed so far. The board holds what is typed, because somebody can go on in another column,
+ * or a colleague removes the one they are in.
  */
 export function QuickDeal({
   stage,
   start,
+  typed,
+  keep,
   close,
   added,
 }: {
   stage: Option;
   /** What a new one starts with here, such as what the filters ask for. */
   start: Partial<Draft>;
+  /** What they typed before in another column. */
+  typed: (Typed & { text: string }) | undefined;
+  /** Nothing if there is nothing to lose. */
+  keep: (typed: (Typed & { text: string }) | undefined) => void;
   close: () => void;
   added: (id: string) => void;
 }) {
@@ -57,21 +65,30 @@ export function QuickDeal({
   const { add: openWindow } = useCrm();
   const { sent, save } = useLine("deal");
   const its = { ...start, stage: stage.id };
-  const { draft, change, setDraft, typeOf, called, withContacts } = useDealDraft(its);
-  const [text, setText] = useState("");
-  const [value, setValue] = useState("");
-  const [currency, setCurrency] = useState<string>();
+  const { draft, change, setDraft, typeOf, called, withContacts } = useDealDraft({
+    ...(typed?.draft ?? its),
+    stage: stage.id,
+  });
+  const [text, setText] = useState(typed?.text ?? "");
+  const [value, setValue] = useState(typed?.value ?? "");
+  const [currency, setCurrency] = useState(typed?.currency);
   /** They pressed Add with an amount that is none. */
   const [isRefused, setRefused] = useState(false);
   const id = useId();
   const box = useRef<HTMLFormElement>(null);
   useOpenForm(true);
-  useTypedForm(!!(text || called || draft.about || value));
+  const hasTyped = !!(text || called || draft.about || value);
+  useEffect(
+    () => keep(hasTyped ? { draft, text, value, currency } : undefined),
+    [keep, hasTyped, draft, text, value, currency],
+  );
   useEffect(() => {
     box.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, []);
   // Before the next key can be pressed, or that key would be a shortcut of the page.
-  const next = useRef<"who" | "about" | "value" | undefined>("who");
+  const next = useRef<"who" | "about" | "value" | undefined>(
+    typed?.draft.company || typed?.draft.contacts.length ? "about" : "who",
+  );
   useLayoutEffect(() => {
     if (!next.current) return;
     box.current
@@ -182,6 +199,12 @@ export function QuickDeal({
               value={value}
               onChange={(event) => {
                 setValue(event.target.value);
+                setRefused(false);
+              }}
+              onPaste={(event) => {
+                const copied = pastedValue(event);
+                if (copied === undefined) return;
+                setValue(copied);
                 setRefused(false);
               }}
               className={cn(field, "flex-1 tabular-nums")}

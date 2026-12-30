@@ -66,7 +66,7 @@ function isOutdated(act: Act, acts: Act[]) {
         : does !== "add" &&
           // What a record says can be taken back wherever it is, and says nothing about where that is.
           ![what.did, act.what.did].some((did) => did === "set" || did === "placed") &&
-          isStanding(what) === isStanding(act.what) &&
+          (isStanding(what) === isStanding(act.what) || (isStanding(what) && !!act.stands)) &&
           idsOf(what).some((id) => ids.includes(id))),
   );
 }

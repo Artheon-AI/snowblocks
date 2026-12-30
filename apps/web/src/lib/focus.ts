@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, type FocusEvent, type RefObject } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  type FocusEvent,
+  type RefObject,
+} from "react";
 
 /** Escape, and Back of the browser, do not count for `userActivation`. */
 let isUsed = false;
@@ -46,6 +53,22 @@ export function focusClicked({ target, detail }: { target: EventTarget; detail: 
 export function letGo({ currentTarget, detail }: { currentTarget: HTMLElement; detail: number }) {
   if (detail) currentTarget.blur();
 }
+
+const heirs = new Set<() => void>();
+/**
+ * What had the keyboard can be gone once a window closes that lay over it. Whoever showed it gives
+ * the keyboard then to what comes after it.
+ */
+export function useHeir(goOn: () => void) {
+  const latest = useEffectEvent(goOn);
+  useEffect(() => {
+    const own = () => latest();
+    heirs.add(own);
+    return () => void heirs.delete(own);
+  }, []);
+}
+/** The window is closed, and what had the keyboard before it is gone. */
+export const handOn = () => void setTimeout(() => heirs.forEach((goOn) => goOn()));
 
 /** Hand on the keyboard before the part of the page that has it goes away. */
 export function useHandOn(part: RefObject<HTMLElement | null>, leave: () => void) {

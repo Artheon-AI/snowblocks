@@ -228,7 +228,12 @@ type OnlyName = string;
 export type SimilarRecord = Schemas["SimilarRecord"];
 /** What became of new records. Without an answer nobody knows. */
 export type Added =
-  | { also: { kind: string; id: string }[]; revision: number; mark: string }
+  | {
+      also: { kind: string; id: string }[];
+      follows?: Follows[];
+      revision: number;
+      mark: string;
+    }
   | { problem: Problem; problems: Schemas["RecordProblem"][] };
 /** `linked` are the records that those link to, and `people` whoever they name. */
 export type Records = RecordPoint & {

@@ -1,10 +1,11 @@
 import { CircleCheck, CircleX, RotateCcw } from "lucide-react";
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { needsYou, Notice } from "@/features/records/notice";
 import { useSource } from "@/features/records/source";
 import { daysSince } from "@/lib/days";
+import { goOnHere, useHeir } from "@/lib/focus";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import type { Option } from "@/sync/records/types";
@@ -37,6 +38,20 @@ export function DealHead({
   const isBarred = useOf(records, id, () => !!records.barred(at));
   const today = useToday(zone);
   const box = useRef<HTMLDivElement>(null);
+  /** What had the keyboard in here. A deal that ends or goes on has other buttons. */
+  const last = useRef<Element>(null);
+  function toFirst() {
+    const all = box.current?.querySelectorAll<HTMLElement>(
+      "[data-goes-on], [role=radio][tabindex='0']",
+    );
+    const shown = [...(all ?? [])].filter((one) => one.offsetParent);
+    goOnHere(shown.find((one) => one.matches("[data-goes-on]")) ?? shown[0] ?? null);
+  }
+  const goOn = () => {
+    if (last.current?.isConnected === false) toFirst();
+  };
+  useLayoutEffect(goOn);
+  useHeir(goOn);
   const saved = records.get(id) as Standing | undefined;
   if (!saved || !seen || column?.is.type !== "choice") return null;
   const { options } = column.is;
@@ -50,13 +65,23 @@ export function DealHead({
   const go = (to: Option) => void can?.move([id], to.id);
   const ends = can && isOpen ? options.filter((one) => hasEnded(one) && !one.removed) : [];
   const reopen = can && (
-    <Button variant="outline" size="sm" className={strong} onClick={() => can.reopen(id)}>
+    <Button
+      variant="outline"
+      size="sm"
+      className={strong}
+      data-goes-on=""
+      onClick={() => can.reopen(id)}
+    >
       <RotateCcw aria-hidden /> Reopen
     </Button>
   );
   const of = { deal: seen, stage, today, zone };
   return (
-    <div ref={box} className="flex min-w-0 flex-col gap-(--space-2)">
+    <div
+      ref={box}
+      className="flex min-w-0 flex-col gap-(--space-2)"
+      onFocus={({ target }) => void (last.current = target)}
+    >
       <div className="flex items-start gap-(--space-2)">
         <div className="min-w-0 flex-1">
           <StageBar
@@ -73,13 +98,7 @@ export function DealHead({
       </div>
       {!isBeside && needsYou(cell) && (
         <div className="rounded-lg border border-hair-2 bg-(--wash) p-(--space-2-5)">
-          <Notice
-            {...{ at, cell, column }}
-            done={() => {
-              const bars = box.current!.querySelectorAll<HTMLElement>("[role=radio][tabindex='0']");
-              [...bars].find((bar) => bar.offsetParent)?.focus({ preventScroll: true });
-            }}
-          />
+          <Notice {...{ at, cell, column }} done={toFirst} />
         </div>
       )}
       {stage.means === "won" ? (

@@ -282,7 +282,7 @@ it("brings a name back that somebody emptied, and tells two people with one name
 it("says that a stage was removed, and leaves the deal where it was", async () => {
   const p = await open({}, { isRefused: true, width: 380, part: "Activity" });
   await part(/^Talks/).click();
-  await line("This stage was removed");
+  await line("The stage of Holm, pilot was removed");
   expect(p.deal()["stage"]).toBe("new");
 });
 
@@ -302,10 +302,13 @@ it("wins a deal from its page, says who said yes, and opens it again", async () 
   await line("After 9 days. Holm is a customer now.");
   expect(p.sent).toEqual([{ field: "stage", saw: "new", want: "won" }]);
   await expect.element(button("Signed")).not.toBeInTheDocument();
-  await button("Reopen").click();
+  // The button that they pressed is gone, and the keyboard goes on with what comes after it.
+  await expect.element(button("Reopen")).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
   await line("Holm, pilot is open again");
   // A won one goes to the last stage that is open.
   expect(p.deal()["stage"]).toBe("talks");
+  await expect.element(part("Talks, Today")).toHaveFocus();
 });
 
 it("loses a deal only with a reason, and changes later why that was", async () => {
@@ -327,6 +330,7 @@ it("loses a deal only with a reason, and changes later why that was", async () =
   await chip("Price").click();
   await userEvent.keyboard("{Enter}");
   await line("Holm, pilot moved to Lost");
+  await expect.element(button("Reopen")).toHaveFocus();
   expect(p.sent).toEqual([
     { field: "stage", saw: "new", want: "lost" },
     { field: "lost_because", saw: null, want: "price" },
@@ -376,7 +380,7 @@ it("keeps what was typed when the server refuses it", async () => {
   // Somebody else lost it for another reason, which nothing here writes over.
   no = { field: "lost_because", reason: "changed", saved: "price", changed: nora };
   await button("Move to Lost").click();
-  await line("Nora Berg moved it to Lost");
+  await line("Nora Berg moved Holm, pilot to Lost");
 });
 
 it("lets a deal rest until a day, and go on before that", async () => {

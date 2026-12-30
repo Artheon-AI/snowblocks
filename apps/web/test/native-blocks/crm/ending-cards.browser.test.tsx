@@ -160,3 +160,14 @@ it("keeps a loss and its reason without a connection, and sends both later", asy
   await said("Ada moved to Lost");
   expect(puts(p)).toEqual([[[id(10), "lost", "price"]]]);
 });
+
+it("goes on with the next card once a loss by the keys has its reason", async () => {
+  await open({ deals });
+  await button("More for Bea").click();
+  await item("Lost").click();
+  await said("Why was Bea lost?");
+  await chip("Price").click();
+  await userEvent.keyboard("{Enter}");
+  await said("Bea moved to Lost");
+  await expect.element(card("Cy")).toHaveFocus();
+});

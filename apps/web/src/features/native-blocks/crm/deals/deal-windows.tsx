@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useCallback, useRef, useState } from "react";
 
 import { Scrim } from "@/components/window";
+import { handOn } from "@/lib/focus";
 import type { Asking } from "./ending";
 import { LostWindow } from "./lost";
 import { PauseWindow } from "./pause";
@@ -26,7 +27,9 @@ export function useAsking() {
 export function DealWindows({ asked, close, opener }: Omit<ReturnType<typeof useAsking>, "ask">) {
   const finalFocus = () => {
     const from = opener.current;
-    return from instanceof HTMLElement && from.isConnected ? from : true;
+    if (from instanceof HTMLElement && from.isConnected && from !== document.body) return from;
+    handOn();
+    return false;
   };
   return (
     <Dialog.Root

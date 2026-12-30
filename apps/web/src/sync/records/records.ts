@@ -356,9 +356,13 @@ export function createRecords(
       if (began !== store.history()) return undefined;
       if (answer && "also" in answer) {
         store.rely(answer);
-        const { kind, id } = records.at(-1)!;
+        const { kind, id, add } = records.at(-1)!;
+        const stands = add[kindOf(kind)?.board?.column ?? ""];
         const others = [...records.slice(0, -1), ...answer.also].filter((one) => one.id !== id);
-        acts.added({ kind, id }, answer, { brought: others[0], isSeen, says });
+        acts.added({ kind, id }, answer, {
+          ...{ brought: others[0], isSeen, says },
+          stands: typeof stands === "string" ? stands : undefined,
+        });
         const ids = [id, ...others.map((one) => one.id)];
         lists.forEach((list) => list.admit(ids));
         boards.forEach((board) => board.refresh());
@@ -525,7 +529,7 @@ export function createRecords(
       const point = store.point();
       return point && { ...point, runs: runs.mark() };
     },
-    /** The days of the workspace begin at another hour now, so a list by days can have others. */
+    /** Another day began, or the days begin at another hour now, so what goes by days can have others. */
     otherDays: () => followed.forEach((all) => all.forEach((one) => one.hear([...fields.keys()]))),
     /** Another rate or another currency counts, so amounts are worth and can be something else. */
     otherRates() {

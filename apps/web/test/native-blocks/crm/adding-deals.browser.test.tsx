@@ -147,3 +147,75 @@ it("begins with what the filters ask for, and opens with N", async () => {
   await userEvent.keyboard("{Escape}");
   await expect.element(dialog).not.toBeInTheDocument();
 });
+
+it("keeps what is typed in another column, in a folded one and in one that is gone", async () => {
+  await open({ linked });
+  await page.getByRole("button", { name: "Add to Talks" }).click();
+  await userEvent.keyboard("bo vik");
+  await expect.poll(options).toEqual(["BBo Vik"]);
+  await userEvent.keyboard("{Enter}Pilot{Tab}900 GBP");
+  await page.getByRole("button", { name: "Add to New" }).click();
+  const other = page.getByRole("form", { name: "New deal in New" });
+  await expect.element(form).not.toBeInTheDocument();
+  await expect.element(other.getByRole("button", { name: "Not Bo Vik" })).toBeVisible();
+  await expect.element(other.getByRole("textbox", { name: "Value" })).toHaveValue("900 GBP");
+  await page.getByRole("button", { name: "More for New" }).click();
+  await page.getByRole("menuitem", { name: "Collapse" }).click();
+  await expect.element(other).not.toBeInTheDocument();
+  await page.getByRole("button", { name: /^Expand New/ }).click();
+  await expect.element(other.getByLabelText("What it is about")).toHaveValue("Pilot");
+  // Whoever gives it up begins with an empty one.
+  await other.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Add to New" }).click();
+  await expect.element(other.getByRole("combobox")).toHaveValue("");
+});
+
+it("brings a new card into sight in a column that somebody scrolled", async () => {
+  const many = Array.from({ length: 15 }, (_, at) => ({
+    ...{ ...all[1]!, id: id(at + 30), name: `Deal ${String(at)}`, stage: "talks" },
+  }));
+  await open({ deals: many, linked });
+  const last = () => document.querySelector<HTMLElement>("[data-card][aria-label^='Deal 14,']");
+  await userEvent.click(page.getByRole("article", { name: /^Deal 0,/ }), {
+    modifiers: ["Control"],
+  });
+  const box = document.querySelector("[data-card][aria-label^='Deal 0,']")!.closest("[data-id]")!;
+  const column = (function scrolls(part: Element): Element {
+    return part.scrollHeight > part.clientHeight + 9 && getComputedStyle(part).overflowY === "auto"
+      ? part
+      : scrolls(part.parentElement!);
+  })(box);
+  await expect.poll(() => (column.scrollTo({ top: 99_999 }), last())).toBeTruthy();
+  await page.getByRole("button", { name: "Add to Talks" }).click();
+  await userEvent.keyboard("bo vik");
+  await expect.poll(options).toEqual(["BBo Vik"]);
+  await userEvent.keyboard("{Enter}Pilot{Enter}");
+  await expect.element(page.getByText("Bo Vik is on the board")).toBeVisible();
+  const { top, bottom } = column.getBoundingClientRect();
+  await expect
+    .poll(() => {
+      const card = document.querySelector("[data-card][aria-label^='Bo Vik, Pilot,']");
+      const at = card?.getBoundingClientRect();
+      return !!at && at.top >= top && at.bottom <= bottom;
+    })
+    .toBe(true);
+  await expect.element(who).toHaveFocus();
+});
+
+it("says what a win says of a deal that is added as won, and goes on beside the page", async () => {
+  await open({ linked });
+  await page.getByText("Pipeline").first().click();
+  await userEvent.keyboard("n");
+  const dialog = page.getByRole("dialog", { name: "New deal" });
+  await dialog.getByRole("combobox", { name: "Company" }).click();
+  await userEvent.keyboard("berg");
+  await page.getByRole("option", { name: /^Berg$/ }).click();
+  await dialog.getByLabelText("One-off").fill("900");
+  await dialog.getByLabelText("Stage").click();
+  await page.getByRole("option", { name: "Signed" }).click();
+  await dialog.getByRole("button", { name: "Add deal" }).click();
+  await expect.element(page.getByText("Berg said yes")).toBeVisible();
+  await expect.element(page.getByText("Berg is a customer now.")).toBeVisible();
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.poll(() => document.activeElement?.matches("[data-peek]")).toBe(true);
+});

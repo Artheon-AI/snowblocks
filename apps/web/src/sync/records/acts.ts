@@ -561,20 +561,26 @@ export function createActs({
      */
     added(
       record: Named,
-      { mark }: { mark: string },
+      { mark, follows }: { mark: string; follows?: Follows[] | undefined },
       {
         brought,
         isSeen,
         says,
+        stands,
       }: {
         says?: string | undefined;
+        stands?: string | undefined;
         brought?: Named | undefined;
         isSeen?: (() => Promise<boolean>) | undefined;
       } = {},
     ) {
       const what: Did = { did: "added", ...record };
       done = steps.add(done, { id: mark, change: mark, what });
-      const act: Act = { id: mark, does: "add", what, state: "done", change: mark };
+      const act: Act = {
+        ...{ id: mark, does: "add", what, state: "done", change: mark },
+        ...(follows && { follows }),
+        ...(stands && { stands }),
+      };
       const say = () => void begin({ ...act, ...(says ? { says } : brought && { brought }) });
       if (!isSeen) return say();
       changed();

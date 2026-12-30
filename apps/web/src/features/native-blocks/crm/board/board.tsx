@@ -17,7 +17,7 @@ import { useSource } from "@/features/records/source";
 import type { Spot, Top } from "@/features/records/way-back";
 import { useCrm } from "@/features/native-blocks/crm/around";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
-import { goOnHere } from "@/lib/focus";
+import { goOnHere, useHeir } from "@/lib/focus";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { Query } from "@/sync/records/types";
@@ -164,6 +164,8 @@ export function Board(props: Props) {
   const focused = useRef<Element>(null);
   const goOn = useEffectEvent(() => {
     if (!focused.current || focused.current.isConnected) return;
+    // A window is over it, and hands the keyboard on once it closes.
+    if (document.activeElement?.closest("[role=dialog]:not([data-peek])")) return;
     focused.current = null;
     if (!last.current) return;
     const { id, column, row } = last.current;
@@ -172,6 +174,16 @@ export function Board(props: Props) {
     goOnHere(reveal(id) ?? (next ? reveal(next) : null));
   });
   useLayoutEffect(() => queueMicrotask(() => goOn()), [lanes]);
+  useHeir(goOn);
+  /** Somebody added it here, maybe further up than they see. The keyboard stays in the form. */
+  const { added } = props;
+  const isThere = added !== undefined && !!placeOf(added);
+  const comeUp = useEffectEvent((id: string) => void reveal(id));
+  useEffect(() => {
+    if (!added || !isThere) return;
+    const timer = setTimeout(() => comeUp(added));
+    return () => clearTimeout(timer);
+  }, [added, isThere]);
   const drag = useDrag({
     ...{ box, around },
     cardsOf: (id) => (toggle ? withTicked(id) : []),
@@ -400,7 +412,7 @@ export function Board(props: Props) {
           canTick={!!toggle}
           isTicked={ticked.has(id)}
           isTicking={ticked.size > 0}
-          isLanded={landed.has(id) || id === props.added}
+          isLanded={landed.has(id) || id === added}
         />
       )}
     />

@@ -28,6 +28,13 @@ export function createRunner<Found>({
   /** Somebody asked for it anew since it began to run, and waits for no pause. */
   let isUrgent = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Those who wait until nothing is asked for. */
+  let waiting: (() => void)[] = [];
+  function free() {
+    const all = waiting;
+    waiting = [];
+    all.forEach((go) => go());
+  }
 
   /** Run when it is time, if anybody looks at it. */
   function plan() {
@@ -63,6 +70,7 @@ export function createRunner<Found>({
       done(undefined);
     }
     plan();
+    free();
   }
 
   return {
@@ -89,7 +97,10 @@ export function createRunner<Found>({
       const found = await ask(what);
       if (found) take(found.answer);
       plan();
+      free();
     },
+    /** Done once nothing else is asked for, so that somebody can ask for more. */
+    idle: () => (isRunning ? new Promise<void>((go) => waiting.push(go)) : Promise.resolve()),
     /** Run again without a pause, because it failed, or somebody waits for what there is now. */
     restart() {
       [isOld, earliest, isUrgent] = [true, 0, true];

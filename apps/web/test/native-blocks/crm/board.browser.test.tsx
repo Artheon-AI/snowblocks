@@ -1,7 +1,9 @@
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { ago, all, id, open, type Told } from "./deals-around";
+
+afterEach(() => void vi.useRealTimers());
 
 const board = page.getByRole("group", { name: "Pipeline", exact: true });
 const column = (name: string) => board.getByRole("region", { name });
@@ -328,3 +330,26 @@ it("holds still in the middle of a column while others add and take away cards",
   await expect.poll(() => first().row, { timeout: 5000 }).toBe(before.row + 25);
   expect(first().at).toBe(before.at);
 });
+
+it("ticks no card of a column of which it could not read the rest, and says so", async () => {
+  const many = Array.from({ length: 1700 }, (_, at) => deal(at + 100));
+  const p = await open({ deals: many });
+  await expect.element(card("Deal 100")).toBeVisible();
+  p.offline(true);
+  await menuOf("New").click();
+  await page.getByRole("menuitem", { name: /^Select all/ }).click();
+  await expect.element(page.getByText("Could not select all cards")).toBeVisible();
+  expect(page.getByText(/ selected$/).query()).toBeNull();
+  p.offline(false);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect.element(page.getByText("1,700 selected"), { timeout: 10_000 }).toBeVisible();
+  await expect.element(page.getByText("Could not select all cards")).not.toBeInTheDocument();
+});
+
+it("asks for the board again once the day is over", async () => {
+  const p = await open();
+  await expect.poll(cards).toEqual({ New: ["Holm", "Lind"], Talks: [] });
+  const asked = p.boards.length;
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 24 * 3600_000 });
+  await expect.poll(() => p.boards.length, { timeout: 20_000 }).toBeGreaterThan(asked);
+}, 30_000);

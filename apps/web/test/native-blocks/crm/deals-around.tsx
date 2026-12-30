@@ -222,9 +222,14 @@ export async function open({
         const no = refuses(all);
         if (no) return Promise.resolve(no === "silent" ? undefined : no);
         const made = all.map(({ kind, id, add }) => ({ version: 1, name: "", ...add, kind, id }));
+        const wins = all.filter(({ add }) => add["stage"] === "won");
+        const follows = wins.flatMap(({ add }) => {
+          const { id } = (add["company"] ?? {}) as { id?: string };
+          return id ? [{ kind: "company", id, fields: ["status"] }] : [];
+        });
         deals = [...made.map((one) => ({ stage: "new", ...one }) as Told), ...deals];
         revision++;
-        return Promise.resolve({ also: [], ...now() });
+        return Promise.resolve({ also: [], follows, ...now() });
       },
       put: (_, all, worth) => (isOffline ? nothing() : Promise.resolve(put(all, worth))),
       undo(undo, id) {
@@ -258,13 +263,15 @@ export async function open({
           ...{ stages, records: found, lost_because: [] },
         });
       },
-      column: (asked, stage) =>
-        Promise.resolve({
-          ...{ ...now(), depends_on: ["deal"], next: null },
-          ids: cardsOf(asked, stage)
-            .slice(20)
-            .map((deal) => deal.id),
-        }),
+      column(asked, stage, cursor) {
+        if (isOffline) return nothing();
+        const [cards, from] = [cardsOf(asked, stage), Number(cursor)];
+        return Promise.resolve({
+          ...{ ...now(), depends_on: ["deal"] },
+          next: cards.length > from + 1000 ? String(from + 1000) : null,
+          ids: cards.slice(from, from + 1000).map((deal) => deal.id),
+        });
+      },
       list(asked) {
         if (asked.sort) query = asked;
         const search = (asked.search ?? "").toLowerCase();

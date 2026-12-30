@@ -8,12 +8,14 @@ import { Ticked } from "@/features/records/table/ticked";
 import { useTicks } from "@/features/records/table/ticks";
 import type { Spot } from "@/features/records/way-back";
 import { goOnHere } from "@/lib/focus";
-import { monthName, todayIn } from "@/lib/days";
+import { monthName } from "@/lib/days";
 import type { RecordKind } from "@/lib/place";
+import { useToday } from "@/lib/today";
 import { useBoard } from "@/sync/records/use-board";
 import { useFields, useNeeding } from "@/sync/records/use-records";
+import { useTypedForm } from "@/sync/unsaved";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
-import { QuickDeal } from "@/features/native-blocks/crm/deals/quick-deal";
+import { QuickDeal, type Typed } from "@/features/native-blocks/crm/deals/quick-deal";
 import { Failed, Loading, Nothing } from "@/features/native-blocks/crm/list-states";
 import { NotSaved } from "@/features/native-blocks/crm/not-saved";
 import { PageBars } from "@/features/native-blocks/crm/page-bars";
@@ -86,6 +88,15 @@ export function BoardPage({
   const [adding, setAdding] = useState<string>();
   const [added, setAdded] = useState<string>();
   const addsIn = canEdit ? lanes?.find((lane) => lane.stage === adding && lane.isOpen) : undefined;
+  /** What stands in the form. It waits here while its column is folded, or after it was removed. */
+  const typed = useRef<Typed & { text: string }>(undefined);
+  const [hasTyped, setHasTyped] = useState(false);
+  useTypedForm(hasTyped);
+  const keep = useCallback((now: typeof typed.current) => {
+    typed.current = now;
+    setHasTyped(!!now);
+  }, []);
+  const today = useToday(zone);
   const hands = useRef<Hands>(null);
   const toBoard = () => hands.current?.toFirst();
   // The keys of the side view are for the record in it.
@@ -96,9 +107,12 @@ export function BoardPage({
   const reach = useCallback((stage: string, at: number) => void board.reach(stage, at), [board]);
   const leaveIt = (spot: Spot) =>
     leave({ ...spot, ...(ticks.ids.size && { ticked: [...ticks.ids] }) });
+  /** The columns of which not every card could be read, so that none is ticked. */
+  const [missed, setMissed] = useState<string[]>();
   async function selectAll(of: string[]) {
+    setMissed(undefined);
     // One after another, because a board asks for one thing at a time.
-    for (const stage of of) await board.readAll(stage);
+    for (const stage of of) if (!(await board.readAll(stage))) return setMissed(of);
     ticks.add(board.get().stages?.flatMap((one) => (of.includes(one.stage) ? one.ids : [])) ?? []);
   }
   if (isEmpty && !needing.length && !asked.search)
@@ -155,6 +169,14 @@ export function BoardPage({
           {failed && (
             <Line role="alert" says="Could not update this board" act="Retry" press={board.retry} />
           )}
+          {missed && (
+            <Line
+              role="alert"
+              says="Could not select all cards"
+              act="Try again"
+              press={() => void selectAll(missed)}
+            />
+          )}
           {isNothing && (
             <Line
               says={search ? `No open deal matches “${search}”.` : "No open deals fit this view."}
@@ -181,7 +203,10 @@ export function BoardPage({
                     stage={addsIn.option}
                     start={looking.begins}
                     added={setAdded}
+                    typed={typed.current}
+                    {...{ keep }}
                     close={() => {
+                      keep(undefined);
                       setAdding(undefined);
                       toAdd(addsIn.stage);
                     }}
@@ -191,7 +216,7 @@ export function BoardPage({
             }
             shows={card ?? usual}
             label={view?.name ?? many}
-            month={monthName(todayIn(zone)).split(" ")[0]!}
+            month={monthName(today).split(" ")[0]!}
             leave={leaveIt}
             hasSide={!isNarrow}
             ticked={ticked}

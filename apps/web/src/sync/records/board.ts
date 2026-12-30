@@ -206,14 +206,20 @@ export function createBoard(
     }
     return column;
   }
+  const columnOfStage = (stage: string) => columns?.find((one) => one.stage === stage);
+  /** Gives false if nobody answered, or if something else is asked for at this moment. */
   async function more(stage: string, most: number) {
-    const column = columns?.find((one) => one.stage === stage);
-    if (!column?.next) return;
+    const column = columnOfStage(stage);
+    if (!column?.next) return !!column;
+    let isRead = false;
     await runner.more(
       (isLate) => rest(column, most, isLate),
-      (found) =>
-        set(found ? columns!.map((one) => (one === column ? found : one)) : columns, !found),
+      (found) => {
+        isRead = !!found;
+        set(found ? columns!.map((one) => (one === column ? found : one)) : columns, !found);
+      },
     );
+    return isRead;
   }
 
   return {
@@ -236,8 +242,15 @@ export function createBoard(
       const known = columns?.find((one) => one.stage === stage)?.ids.length;
       if (known !== undefined && at >= known - NEAR) await more(stage, 0);
     },
-    /** Read whatever is missing of a column. Done once it is here, or once nobody answered. */
-    readAll: (stage: string) => more(stage, Infinity),
+    /** Read whatever is missing of a column. Gives false if nobody answered. */
+    async readAll(stage: string) {
+      do {
+        // The board can be on its way, and then it brings another column.
+        await runner.idle();
+        if (!(await more(stage, Infinity))) return false;
+      } while (!columnOfStage(stage)?.isWhole);
+      return true;
+    },
     /** This person deleted these. */
     takeOut(gone: string[]) {
       const those = new Set(gone);

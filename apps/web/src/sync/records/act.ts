@@ -57,6 +57,8 @@ export type Act = {
   sums?: Sums;
   /** What the page says of a new one, if that is more than that it is added. */
   says?: string;
+  /** The option that a new one begins with on its board. */
+  stands?: string;
   /** Where the first card of a move was dropped. */
   place?: CardPlace;
   /** Cards that did not move, because somebody else was first or their stage is gone. */

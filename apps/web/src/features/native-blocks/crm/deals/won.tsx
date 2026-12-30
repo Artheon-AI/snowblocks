@@ -12,6 +12,7 @@ import type { Act } from "@/sync/records/act";
 import type { Follows } from "@/sync/records/types";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { textsOf } from "@/sync/records/columns";
+import { idsOf } from "@/sync/records/steps";
 import { useSeen, useShown } from "@/sync/records/use-records";
 import { inDays, type Standing } from "./days";
 
@@ -19,11 +20,15 @@ import { inDays, type Standing } from "./days";
 export const customerIn = (follows: Follows[] = []) =>
   follows.find(({ fields }) => fields.includes("status"))?.id;
 
-/** Whether an act is a win of all that it is about, which has a message of its own. */
-export function isWin(records: RecordsOfPage, { does, what, state, change, kept }: Act) {
-  if (does !== "move" || state !== "done" || !change || kept || what.did !== "moved") return false;
-  const is = records.column(what)?.is;
-  return is?.type === "choice" && is.options.find(({ id }) => id === what.to)?.means === "won";
+/**
+ * Whether an act is a win of all that it is about, which has a message of its own. A deal can be won
+ * from the start, when somebody enters it afterwards.
+ */
+export function isWin(records: RecordsOfPage, { does, what, state, change, kept, stands }: Act) {
+  if (state !== "done" || !change || kept) return false;
+  const to = does === "move" && what.did === "moved" ? what.to : does === "add" && stands;
+  const is = records.column({ kind: "deal", column: "stage" })?.is;
+  return !!to && is?.type === "choice" && is.options.find(({ id }) => id === to)?.means === "won";
 }
 
 /** Who said yes, to how much and after how long. */
@@ -31,7 +36,7 @@ export function WonCard({ act }: { act: Act }) {
   const { records, canEdit, zone } = useSource();
   const { close } = Toast.useToastManager();
   const { what, change, follows, sums } = act;
-  const ids = "ids" in what ? what.ids : [];
+  const ids = idsOf(what);
   const [id = "", ...others] = ids;
   const deal = useSeen(records, id) as Standing | undefined;
   const isOne = !others.length;

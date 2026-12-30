@@ -21,8 +21,10 @@ import { keptOf, type Trails, type Way } from "@/features/records/way-back";
 import { goneFrom } from "@/features/records/way";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
+import { goOnHere } from "@/lib/focus";
 import { changesPlace, isUnderRecords, recordPlace, type RecordKind } from "@/lib/place";
 import { editsRecords, managesTeam } from "@/lib/roles";
+import { useToday } from "@/lib/today";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
 import { DealWindows, useAsking } from "./deals/deal-windows";
@@ -125,12 +127,14 @@ export function CrmAround({
   useLayoutEffect(() => void (latest.current = nav));
   const { rates, askRates } = useRates(people);
   const zone = people.workspace.time_zone;
-  const knownZone = useRef(zone);
+  // What is late and what this month brought are other records once a day is over, or begins elsewhere.
+  const days = `${zone} ${useToday(zone)}`;
+  const knownDays = useRef(days);
   useEffect(() => {
-    if (knownZone.current === zone) return;
-    knownZone.current = zone;
+    if (knownDays.current === days) return;
+    knownDays.current = days;
     records?.otherDays();
-  }, [records, zone]);
+  }, [records, days]);
   /** They go on through this list from the record that they opened just now. */
   const goOn = useCallback((step: string, change: Trails, from?: string) => {
     setTrails((all) => ({
@@ -242,10 +246,13 @@ export function CrmAround({
                       key={opened}
                       known={about.known}
                       close={() => setAdding(false)}
-                      // The table selects the one that opens beside it, and the keys go on from there.
+                      // They go on in the one that opens beside the page.
                       finalFocus={() => {
                         const from = opener.current;
-                        if (isShowing.current) return false;
+                        if (isShowing.current) {
+                          setTimeout(() => goOnHere(document.querySelector("[data-peek]")));
+                          return false;
+                        }
                         return from instanceof HTMLElement && from.isConnected ? from : true;
                       }}
                       show={(kind, id) => {

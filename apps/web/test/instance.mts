@@ -24,6 +24,7 @@ import { browserAgents } from "./agents.mts";
 import { browserArrange } from "./arrange.mts";
 import { browserContacts } from "./contacts.mts";
 import { browserConverge } from "./converge.mts";
+import { browserMoves } from "./converge/board.mts";
 import { checkBrowserApproval, checkClientAuthorization } from "./approval.mts";
 import { recovery } from "./changed-database.mts";
 import { claimThroughApi, claimThroughBrowser } from "./claiming.mts";
@@ -93,6 +94,7 @@ const inBrowser: Record<string, Journey | WithTwo> = {
     await browserConverge([a, b], await open());
   }),
   "apart-browser": withTwo(async (a, b, open) => checkApart(a, b, await open())),
+  "converge-board": async (a, open) => browserMoves(a, await open()),
   "restarts-browser": async (a, open) => browserRestarts(a, await open()),
   recovery: withTwo(async (a, b, open) => recovery(a, b, await open())),
   "pending-browser": async (a, open) => browserPending(a, await open()),

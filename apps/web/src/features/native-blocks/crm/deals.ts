@@ -1,6 +1,6 @@
 import { sayAmount, sayMoney, totalOf, type Money } from "@/lib/amounts";
 import { shortDay } from "@/lib/days";
-import type { AboutRecord, Aside, Kind, RecordData } from "@/sync/records/types";
+import type { AboutRecord, Aside, Kind, Option, RecordData } from "@/sync/records/types";
 
 export type Deal = RecordData & {
   value?: Money | null;
@@ -18,6 +18,26 @@ export type Deal = RecordData & {
   created_at?: string | null;
 };
 const isEnd = (means: string | null | undefined) => means === "won" || means === "lost";
+
+/** What a deal says in another stage, beside what only the server knows of. */
+function broughtBy(
+  deal: Deal,
+  { was, is, today }: { was: Option | undefined; is: Option | undefined; today: string },
+): Record<string, unknown> {
+  const moved = { days_in_stage: { since: new Date().toISOString() }, paused_until: null };
+  if (!isEnd(was?.means) || isEnd(is?.means)) return moved;
+  const { closed, expected_close: expected } = deal;
+  return {
+    ...moved,
+    ...{ closed: null, lost_in: null, lost_because: null, lost_note: null, try_again_on: null },
+    ...(was?.means === "lost" && {
+      lost_before: closed,
+      lost_before_because: (deal as Record<string, unknown>)["lost_because"],
+    }),
+    // It said when a deal would close that has closed since.
+    ...(expected && expected < today && { expected_close: null }),
+  };
+}
 
 /** "£450 a month for 12 months, €7,590 for us". An amount that is paid once here says it all. */
 function worthOf(value: Money, { worth, currency }: AboutRecord) {
@@ -50,6 +70,7 @@ export const deals: Kind = {
   labels: { name: "Deal" },
   beside: "company",
   links: ["company", "contacts"],
+  board: { column: "stage", brings: broughtBy },
   only: {
     lost_because: onlyLost,
     lost_note: onlyLost,

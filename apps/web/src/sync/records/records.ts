@@ -1,5 +1,6 @@
-import { addDays, daysSince, todayIn, type Days } from "@/lib/days";
+import { addDays, daysSince, today, todayIn, type Days } from "@/lib/days";
 import { createActs } from "./acts";
+import type { Move } from "./moves";
 import { createBoard, plainBoard, type Board } from "./board";
 import { calledBy, cellsOf, columnOf, textsOf } from "./columns";
 import { createEdits, type At } from "./edits";
@@ -118,8 +119,10 @@ export function createRecords(
       timelines.forEach((timeline) => timeline.forget(id));
       lists.forEach((list) => list.query.trash && list.takeOut([id]));
     }
+    // Somebody looks at it and has seen nothing of it yet.
+    const isMissing = seen.has(id) && !seen.get(id);
     seen.delete(id);
-    told.tell(id);
+    told.tell(id, isMissing);
     if (JSON.stringify(next) === JSON.stringify(needing)) return;
     needing = next;
     told.tell("needing");
@@ -185,8 +188,42 @@ export function createRecords(
     columnOf: (at) => column(at)!,
   });
   store.show(edits.needed);
+  /** What a move changes in a record beside its column, as far as the page can say. */
+  function broughtBy({ kind, column, to }: Pick<Move, "kind" | "column" | "to">, id: string) {
+    const record = edits.seen(id);
+    if (!record) return undefined;
+    const says = record as Record<string, unknown>;
+    if (says[column] === to) return { at: { kind, id, column }, fields: [] };
+    const about = { was: optionOf(record, column), is: optionIn(kind, column, to), today: today() };
+    const all = { [column]: to, ...kindOf(kind)?.board?.brings(record, about) };
+    const fields = Object.entries(all).map(([field, want]) => ({
+      ...{ field, saw: says[field], want },
+    }));
+    return { at: { kind, id, column }, fields };
+  }
   const acts = createActs({
-    ...{ store, requests, edits, undos, wake: () => ask() },
+    ...{ store, requests, undos, wake: () => ask() },
+    edits: {
+      ...edits,
+      hold: (by, move, ids) =>
+        edits.hold(
+          by,
+          ids.flatMap((id) => broughtBy(move, id) ?? []),
+        ),
+      opens: ({ kind, column, to }, was = "") =>
+        !!optionIn(kind, column, was)?.means && !optionIn(kind, column, to)?.means,
+    },
+    boards: {
+      show: (move) => boards.forEach((board) => board.showMoved(move)),
+      keep: (act, kept) => boards.forEach((board) => board.keep(act, kept)),
+      answered: (act) => boards.forEach((board) => board.answered(act)),
+      refresh: () => boards.forEach((board) => board.refresh()),
+      async hidden({ kind, to }, ids) {
+        const all = [...boards.values()].filter((one) => one.query.kind === kind && one.isShown());
+        return all[0]?.hidden(to, ids);
+      },
+    },
+    isOfBoard: ({ kind, column }) => kindOf(kind)?.board?.column === column,
     columnOf: (at) => column(at)!,
     made: () => told.tell("made"),
     moved(ids, isThere) {
@@ -197,7 +234,7 @@ export function createRecords(
       if (!isThere) boards.forEach((board) => board.takeOut(ids));
     },
     changed() {
-      told.tell("acts");
+      told.tell("acts", true);
       count();
     },
   });
@@ -231,9 +268,10 @@ export function createRecords(
   const wake = () => ask();
   const kindOf = (kind: string) => kinds.find(({ name }) => name === kind);
   /** The option that a record has in this field. */
-  function optionOf(record: RecordData, field: string) {
-    const is = fields.get(record.kind)?.find((one) => one.field === field);
-    const chosen = (record as Record<string, unknown>)[field];
+  const optionOf = (record: RecordData, field: string) =>
+    optionIn(record.kind, field, (record as Record<string, unknown>)[field]);
+  function optionIn(kind: string, field: string, chosen: unknown) {
+    const is = fields.get(kind)?.find((one) => one.field === field);
     return is?.type === "choice" ? is.options.find((one) => one.id === chosen) : undefined;
   }
   function seenOf(id: string) {
@@ -327,6 +365,9 @@ export function createRecords(
     hasNoFields: (kind: string) => learning.get(kind) === "failed",
     learn,
     column,
+    /** What the option of a choice is called, also one that the team removed meanwhile. */
+    optionName: ({ kind, column }: Pick<At, "kind" | "column">, id = "") =>
+      optionIn(kind, column, id)?.name ?? "another stage",
     /** The cell that says more about one of this kind where people choose one by its name. */
     besideName: (kind: string) => kinds.find(({ name }) => name === kind)?.beside,
     /** The cells that a table of this kind can have a column of. */
@@ -389,6 +430,8 @@ export function createRecords(
       return now;
     },
     watch: told.watch,
+    /** While somebody drags a card, nobody hears that a record changed. */
+    hush: told.hush,
     /** Hear of everything that this person changes. */
     watchMade: (made: () => void) => told.watch("made", made),
     watchNeeding: (changed: () => void) => told.watch("needing", changed),
@@ -416,6 +459,8 @@ export function createRecords(
       delete: acts.delete,
       deleteAll: acts.deleteAll,
       editAll: acts.editAll,
+      move: acts.move,
+      moveAgain: acts.moveAgain,
       restore: acts.restore,
     },
     ...{ erase: acts.erase, undo: acts.undo },

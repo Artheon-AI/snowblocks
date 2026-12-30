@@ -1,17 +1,27 @@
 import { ChevronsLeftRight } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useSource } from "@/features/records/source";
 import { Dot } from "@/features/records/value";
 import type { Top } from "@/features/records/way-back";
+import { cn } from "@/lib/utils";
 import { useOf, useShown } from "@/sync/records/use-records";
+import type { Held } from "./drag";
 import { useCards } from "./use-cards";
 import { counted, inShort, isWorth, shortSum, wholeSum, withoutRate, type Lane } from "./words";
 
 export type Handle = {
   /** Bring this card into sight. */
   reveal: (id: string) => HTMLElement | undefined;
+  /** Before which of its cards something lands whose upper edge is at this height of the window. */
+  rowAt: (top: number) => number;
+};
+/** What somebody drags over the board. */
+export type Dragged = {
+  held: Held;
+  /** The empty place in this column. */
+  gap: number | undefined;
 };
 
 /** One stage with its cards, which scroll by themselves. */
@@ -25,6 +35,8 @@ export function Column({
   menu,
   foot,
   card,
+  dragged,
+  isAimed,
 }: {
   register: (stage: string, handle: Handle) => () => void;
   lane: Lane;
@@ -37,21 +49,57 @@ export function Column({
   menu: ReactNode;
   foot?: ReactNode;
   card: (id: string) => ReactNode;
+  dragged: Dragged | undefined;
+  /** What is dragged would come here. */
+  isAimed: boolean;
 }) {
   const { records } = useSource();
-  const { stage, option, count, ids } = lane;
+  const { stage, option, count } = lane;
+  const { held, gap } = dragged ?? {};
+  const ids = useMemo(() => {
+    const own = new Set(held?.ids);
+    return own.size ? lane.ids.filter((id) => !own.has(id)) : lane.ids;
+  }, [lane.ids, held]);
+  const lead = held?.from === stage ? held.ids[0]! : undefined;
+  /** The one under the pointer, if it was here. */
+  const ghost = useMemo(() => {
+    if (!lead) return undefined;
+    const own = new Set(held!.ids);
+    const before = lane.ids.slice(0, lane.ids.indexOf(lead));
+    return { id: lead, row: before.filter((id) => !own.has(id)).length };
+  }, [lane.ids, held, lead]);
   const box = useRef<HTMLUListElement>(null);
   const noteHere = useCallback((top: Top | undefined) => note(stage, top), [note, stage]);
-  const cards = useCards(box, { ids, count, start, note: noteHere });
+  const cards = useCards(box, { ids, count, start, note: noteHere, held: ghost });
   useLayoutEffect(() => register(stage, cards));
   useShown(records, cards.near);
   const { last } = cards;
   useEffect(() => reach(stage, last), [reach, stage, last, ids.length]);
+  const empty = (
+    <li
+      key="gap"
+      data-gap=""
+      aria-hidden
+      style={{ height: held?.height }}
+      className="shrink-0 rounded-lg border border-dashed border-hair-3 bg-(--wash-hover)"
+    />
+  );
+  const all: { id: string; row: number; top?: number; isHeld?: boolean }[] = [...cards.drawn];
+  // It keeps its place among the others on the page, or a finger on it would lose it.
+  if (ghost) {
+    const at = all.findIndex(({ row }) => row >= ghost.row);
+    const away = { ...ghost, isHeld: true, ...(cards.heldTop && { top: cards.heldTop }) };
+    all.splice(at < 0 ? all.length : at, 0, away);
+  }
+  const isLast = gap !== undefined && gap >= ids.length && cards.below <= 0;
   return (
     <section
       aria-label={option.name}
       data-stage={stage}
-      className="group/lane flex min-h-0 w-64 min-w-56 flex-1 flex-col border-r border-hair px-(--space-2) max-sm:w-[82vw] max-sm:flex-none max-sm:snap-center"
+      className={cn(
+        "group/lane flex min-h-0 w-64 min-w-56 flex-1 flex-col border-r border-hair px-(--space-2) max-sm:w-[82vw] max-sm:flex-none max-sm:snap-center",
+        isAimed && "bg-(--wash-hover)",
+      )}
     >
       <header className="flex shrink-0 flex-col justify-center gap-0.5 px-1 pt-(--space-2-5) pb-(--space-2)">
         <div className="flex h-6 items-center gap-1.5">
@@ -72,16 +120,18 @@ export function Column({
         className="hover-scrollbar relative -mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1 pt-px pb-(--space-6) [overflow-anchor:none]"
       >
         {cards.above > 0 && <li aria-hidden className="shrink-0" style={{ height: cards.above }} />}
-        {cards.drawn.map(({ id, row, top }) => (
+        {all.flatMap(({ id, row, top, isHeld }) => [
+          ...(row === gap && top === undefined && !isHeld ? [empty] : []),
           <Place
             key={id}
-            {...{ id, row, top, count }}
+            {...{ id, row, top, count, isHeld }}
             observe={cards.observe}
             onFocus={() => cards.hold(id)}
           >
             {card(id)}
-          </Place>
-        ))}
+          </Place>,
+        ])}
+        {isLast && empty}
         {cards.below > 0 && <li aria-hidden className="shrink-0" style={{ height: cards.below }} />}
         {foot && <li className="shrink-0">{foot}</li>}
       </ul>
@@ -95,6 +145,7 @@ function Place({
   row,
   top,
   count,
+  isHeld = false,
   observe,
   onFocus,
   children,
@@ -104,6 +155,8 @@ function Place({
   /** It stands far from the others, only to keep the keyboard. */
   top?: number | undefined;
   count: number;
+  /** Its copy follows the pointer, and here nobody sees it. */
+  isHeld?: boolean | undefined;
   observe: (card: HTMLElement) => () => void;
   onFocus: () => void;
   children: ReactNode;
@@ -115,14 +168,18 @@ function Place({
   return (
     <li
       ref={place}
-      data-id={id}
-      data-row={row}
+      {...(isHeld
+        ? { "data-held": "", "aria-hidden": true }
+        : { "data-id": id, "data-row": row, ...(top !== undefined && { "data-apart": "" }) })}
       data-read={isRead ? "" : undefined}
       aria-setsize={count}
       aria-posinset={row + 1}
       onFocus={onFocus}
       style={top === undefined ? undefined : { top }}
-      className={top === undefined ? "shrink-0 scroll-my-2" : "absolute inset-x-1"}
+      className={cn(
+        top === undefined ? "shrink-0 scroll-my-2" : "absolute inset-x-1",
+        isHeld && "pointer-events-none opacity-0",
+      )}
     >
       {children}
     </li>
@@ -162,7 +219,7 @@ function SumsLine({ lane: { option, sums, ended } }: { lane: Lane }) {
 }
 
 /** A column that somebody folded. */
-export function Strip({ lane, open }: { lane: Lane; open: () => void }) {
+export function Strip({ lane, isAimed, open }: { lane: Lane; isAimed: boolean; open: () => void }) {
   const { stage, option, count } = lane;
   return (
     <button
@@ -172,7 +229,10 @@ export function Strip({ lane, open }: { lane: Lane; open: () => void }) {
       aria-label={`Expand ${option.name}, ${counted(count)}`}
       title={inShort(lane)}
       onClick={open}
-      className="group/strip flex w-10 shrink-0 cursor-pointer flex-col items-center gap-2 border-r border-hair pt-[calc(var(--space-2-5)+9px)] -outline-offset-2 hover:bg-(--wash-hover) max-sm:snap-center"
+      className={cn(
+        "group/strip flex w-10 shrink-0 cursor-pointer flex-col items-center gap-2 border-r border-hair pt-[calc(var(--space-2-5)+9px)] -outline-offset-2 hover:bg-(--wash-hover) max-sm:snap-center",
+        isAimed && "bg-(--wash-press) hover:bg-(--wash-press)",
+      )}
     >
       <Dot option={option} />
       <span className="max-h-[70%] truncate [writing-mode:vertical-rl]">

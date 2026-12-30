@@ -40,7 +40,7 @@ it("opens with the pipeline, and says over each column what it is worth", async 
     .toHaveTextContent(`Signed1 in ${month} €100`);
   // The places for Won and Lost say it already.
   expect(page.getByRole("list", { name: "Filters" }).query()).toBeNull();
-  // Nobody adds or moves a deal here yet.
+  // Nobody adds a deal here yet.
   expect(page.getByRole("button", { name: /^(New deal|Add to)/ }).query()).toBeNull();
 });
 

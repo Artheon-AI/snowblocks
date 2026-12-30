@@ -79,7 +79,7 @@ export function Submenu({
         <ChevronRight aria-hidden />
       </ContextMenu.SubmenuTrigger>
       <ContextMenu.Portal>
-        <ContextMenu.Positioner sideOffset={4} collisionPadding={8}>
+        <ContextMenu.Positioner sideOffset={4} collisionPadding={8} className="z-50">
           <MenuSurface {...(className && { className })}>{children}</MenuSurface>
         </ContextMenu.Positioner>
       </ContextMenu.Portal>

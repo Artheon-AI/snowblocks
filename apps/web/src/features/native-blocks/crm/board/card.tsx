@@ -1,8 +1,15 @@
 import { Clock, Pause, RotateCcw, UserRound } from "lucide-react";
-import { memo, useSyncExternalStore, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  memo,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 
 import { calledAmong, PersonPicture } from "@/components/person";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Mark } from "@/features/records/mark";
 import { BesideButton } from "@/features/records/beside-button";
 import { RecordMark } from "@/features/records/record-mark";
 import { personIn, useShown, useSource } from "@/features/records/source";
@@ -17,6 +24,7 @@ import type { RecordsOfPage } from "@/sync/records/records";
 import type { Column, Option, Query } from "@/sync/records/types";
 import { useAside, useCell, useColumn, useOf, useSeen } from "@/sync/records/use-records";
 import type { Deal } from "@/features/native-blocks/crm/deals";
+import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import { CardContextMenu, CardMenu } from "./card-menu";
 import { namesOf } from "./card-names";
 import { linesOf } from "./card-shows";
@@ -33,10 +41,10 @@ const calledIn = (records: RecordsOfPage, ids: string[]) =>
 const twoLines = "line-clamp-2 text-pretty wrap-break-word";
 /** What only the pointer or the keyboard brings. */
 const isOnlyHere =
-  "opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 has-aria-expanded:opacity-100";
+  "opacity-0 group-focus-visible/card:opacity-100 group-has-focus-visible/card:opacity-100 group-hover/card:opacity-100 has-aria-expanded:opacity-100";
 /** What makes room for it. */
 const isElsewhere =
-  "pointer-fine:sm:group-focus-within/card:opacity-0 pointer-fine:sm:group-hover/card:opacity-0 pointer-fine:sm:group-has-aria-expanded/card:opacity-0";
+  "pointer-fine:sm:group-focus-visible/card:opacity-0 pointer-fine:sm:group-has-focus-visible/card:opacity-0 pointer-fine:sm:group-hover/card:opacity-0 pointer-fine:sm:group-has-aria-expanded/card:opacity-0";
 
 /** What somebody does with a card. These functions stay the same, so only what changed is drawn. */
 export type Acts = {
@@ -45,6 +53,8 @@ export type Acts = {
   focus: (id: string) => void;
   tick: (id: string) => void;
   beside: (id: string) => void;
+  /** It can be the start of a drag. */
+  hold: (event: PointerEvent<HTMLElement>, id: string) => void;
 };
 type Props = {
   kind: RecordKind;
@@ -63,12 +73,14 @@ type Props = {
   isTicked: boolean;
   /** Some card is ticked, so each shows its box. */
   isTicking: boolean;
+  /** It was moved just now, and lights up. */
+  isLanded: boolean;
   acts: Acts;
 };
 
 /** One card of the board. */
 export const Card = memo(function Card(props: Props) {
-  const { kind, id, from, stage, isOpened, isTicked, acts } = props;
+  const { kind, id, from, stage, isOpened, canTick, isTicked, isLanded, acts } = props;
   const { records } = useSource();
   const name = useOf(records, id, () => records.called(id));
   const card = (
@@ -81,19 +93,49 @@ export const Card = memo(function Card(props: Props) {
       aria-label={`${name ?? "Loading"}, ${stage.name}`}
       onFocus={() => acts.focus(id)}
       onClick={(event) => acts.press(event, id)}
+      onPointerDown={(event) => acts.hold(event, id)}
+      // A picture or a link in it would go along with the pointer by itself.
+      onDragStart={(event) => event.preventDefault()}
       onKeyDown={(event) => event.target === event.currentTarget && acts.key(event, id)}
-      className="group/card relative flex cursor-pointer flex-col rounded-lg border border-hair bg-card -outline-offset-1 p-(--space-2-5) text-sm shadow-(--sh-card) select-none hover:border-hair-3 has-aria-expanded:border-hair-3 data-on:border-hair-3 data-on:bg-(--card-hover) data-popup-open:border-hair-3 data-ticked:border-hair-3 data-ticked:bg-(--card-hover)"
+      className={cn(
+        "group/card relative flex flex-col rounded-lg border border-hair bg-card -outline-offset-1 p-(--space-2-5) text-sm shadow-(--sh-card) select-none hover:border-hair-3 has-aria-expanded:border-hair-3 data-on:border-hair-3 data-on:bg-(--card-hover) data-popup-open:border-hair-3 data-ticked:border-hair-3 data-ticked:bg-(--card-hover)",
+        canTick ? "cursor-grab" : "cursor-pointer",
+      )}
     />
   );
   return (
     <CardContextMenu {...{ kind, id, from, card }}>
       <Content {...props} />
+      {isLanded && (
+        <span aria-hidden className="pointer-events-none absolute inset-0 flash rounded-lg" />
+      )}
     </CardContextMenu>
   );
 });
 
+/** The copy of a card that follows the pointer. */
+export const Copy = ({
+  isTicked,
+  ...props
+}: Pick<Props, "kind" | "id" | "from" | "stage" | "shows" | "isTicked">) => (
+  <div className="relative flex rotate-[1deg] cursor-grabbing flex-col rounded-lg border border-hair bg-card p-(--space-2-5) text-sm shadow-(--sh-lift) select-none motion-reduce:rotate-0">
+    <Content {...props} {...quiet} {...{ isTicked }} canTick={isTicked} />
+  </div>
+);
+const nothing = () => {};
+/** Nobody does anything with a copy. */
+const quiet = {
+  ...{ isOpened: false, hasSide: false, isTicking: false },
+  ...{ isLanded: false, isCopy: true },
+  acts: {
+    ...{ press: nothing, key: nothing, focus: nothing, tick: nothing },
+    beside: nothing,
+    hold: nothing,
+  },
+};
+
 /** What a deal says on the board. */
-function Content(props: Props) {
+function Content(props: Props & { isCopy?: boolean }) {
   const { kind, id, stage, shows } = props;
   const { records, zone } = useSource();
   const deal = useSeen(records, id) as Deal | undefined;
@@ -148,6 +190,7 @@ function Head({
   deal,
   isPaused,
 }: Props & { deal: Deal; isPaused: boolean }) {
+  const { board: by = "" } = recordKinds[kind];
   const { records } = useSource();
   const [company] = textsOf(deal, "company");
   const companyName = useOf(records, company ?? "", () =>
@@ -158,14 +201,14 @@ function Head({
   const value = isWorth ? deal.value : undefined;
   return (
     <div className="flex items-start gap-2">
-      <span className="relative grid size-5 shrink-0 place-items-center">
+      <span data-pressed-alone="" className="relative grid size-5 shrink-0 place-items-center">
         <span
           className={cn(
             isPaused && "opacity-60",
             canTick &&
               (isTicked || isTicking
                 ? "opacity-0"
-                : "group-focus-within/card:opacity-0 group-hover/card:opacity-0 pointer-coarse:opacity-100"),
+                : "pointer-fine:group-focus-visible/card:opacity-0 pointer-fine:group-has-focus-visible/card:opacity-0 pointer-fine:group-hover/card:opacity-0"),
           )}
         >
           {companyName ? (
@@ -193,6 +236,7 @@ function Head({
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-start gap-2">
+          <Mark cell={useCell(records, { kind, id, column: by })} className="mt-[7px]" />
           <span className={cn("min-w-0 flex-1 leading-5 font-medium", twoLines)} title={title}>
             {title}
           </span>

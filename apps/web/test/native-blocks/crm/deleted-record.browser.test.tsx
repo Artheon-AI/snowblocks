@@ -62,6 +62,7 @@ async function open({ canEdit = true } = {}) {
         undo: nothing,
         change: nothing,
         erase: nothing,
+        put: nothing,
       },
       read: (ids) =>
         Promise.resolve({ ...point(), records: ids.flatMap((id) => now.get(id) ?? []) }),

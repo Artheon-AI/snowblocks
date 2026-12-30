@@ -1,6 +1,8 @@
+import type { Act } from "./act";
 import type { At } from "./edits";
+import { createMoves, type Move } from "./moves";
 import * as steps from "./steps";
-import type { Did } from "./steps";
+import type { Did, Step } from "./steps";
 import type { Store } from "./store";
 import type { Undos } from "./undos";
 import type {
@@ -14,33 +16,6 @@ import type {
   Undone,
 } from "./types";
 
-/** Something that this person did to whole records, or took back. */
-export type Act = {
-  /** Names the operation, and an undo in the history as well. A repeat has the same. */
-  id: string;
-  does: "add" | "edit" | "delete" | "restore" | "erase" | "undo";
-  what: Did;
-  /** An undo after which `what` counts again. */
-  isAgain?: boolean;
-  /** Without an answer it is `unknown`, and asked again as soon as the server says anything. */
-  state: "waiting" | "doing" | "unknown" | "stopped" | "refused" | "done";
-  problem?: Problem;
-  /** An answer was lost, so a refusal says nothing about the first time. */
-  isUnsure?: boolean;
-  /** The name that they typed to erase it. It is nowhere else, and goes with this page. */
-  called?: string;
-  /** The edit that it was about was not saved, and waits for its person. */
-  unsaved?: At;
-  /** The change or the run that an undo is about. Missing until that is saved. */
-  target?: string;
-  undone?: Undone;
-  /** What the history calls it, if it changed anything. */
-  change?: string;
-  /** The addresses that a record came back without. */
-  taken?: TakenValue[];
-  /** Another record that was added with it, such as the company of a new contact. */
-  brought?: Named;
-};
 /** The server takes so many records as one change. */
 export const MOST_AT_ONCE = 500;
 /** So many can be read at once. */
@@ -77,7 +52,9 @@ export function createActs({
   store,
   requests,
   edits,
+  boards,
   columnOf,
+  isOfBoard,
   undos,
   changed,
   wake,
@@ -85,8 +62,13 @@ export function createActs({
   moved,
 }: {
   store: Pick<Store, "isCurrent" | "take" | "rely" | "reread">;
-  requests: Pick<Requests, "read" | "change" | "move" | "undo" | "erase">;
-  edits: {
+  requests: Pick<Requests, "read" | "change" | "move" | "put" | "undo" | "erase">;
+  /** The columns of the boards. */
+  boards: Parameters<typeof createMoves>[0]["boards"] & {
+    /** This person changed something that decides what is where. */
+    refresh: () => void;
+  };
+  edits: Parameters<typeof createMoves>[0]["edits"] & {
     /** Leave every cell of a record. */
     finish: (id: string) => void;
     /** No edit of this record is on its way any more. */
@@ -99,6 +81,8 @@ export function createActs({
     seen: (id: string) => RecordData | undefined;
   };
   columnOf: (at: Pick<At, "kind" | "column">) => Column;
+  /** Whether records of this kind stand on a board by this column. */
+  isOfBoard: (at: Pick<At, "kind" | "column">) => boolean;
   /** Those of runs that are not finished, also after a reload. */
   undos: Undos;
   /** One of them says something else. */
@@ -112,7 +96,10 @@ export function createActs({
 }) {
   let all: Act[] = [];
   let done = steps.none;
-  /** Undos go one after another, or the one before would stand in the way of the next. */
+  /**
+   * Undos and moves of cards go one after another, or the one before would stand in the way of the
+   * next.
+   */
   let line = Promise.resolve();
   let inLine = 0;
   /** Those that got no answer, until it is time to ask again. */
@@ -146,6 +133,7 @@ export function createActs({
       if (!isHere(act)) return undefined;
       if (answer) return answer;
       set(act.id, { state: "unknown", isUnsure: true });
+      edits.holdIs(act.id, "unknown");
       // The server said something in the meantime, and may say nothing more for long.
       if (times !== before) continue;
       await new Promise<void>((again) => asking.push(again));
@@ -279,18 +267,38 @@ export function createActs({
       const ids = steps.idsOf(what);
       ids.forEach(store.reread);
       const stayed = answer.stayed.filter(({ field }) => !field).map(({ id }) => id);
-      if (records && what.did !== "changed" && what.did !== "set")
+      if (what.did === "moved" || records) boards.refresh();
+      if (records && what.did !== "moved" && what.did !== "changed" && what.did !== "set")
         moved(
           ids.filter((id) => !stayed.includes(id)),
           isThere(act),
         );
       wake();
+      // The history does not know the order of a column, so what else was dropped there goes back too.
+      if (state === "done" && what.did === "moved" && what.stood?.length)
+        await moves.putBack(act, what, crypto.randomUUID());
       if (state !== "doing") return;
     }
   }
-  function queue(undo: () => Promise<void>) {
+  function queue(go: () => Promise<void>) {
     inLine++;
-    line = line.then(undo).finally(() => inLine--);
+    line = line.then(go).finally(() => inLine--);
+  }
+  const moves = createMoves({
+    ...{ requests, store, edits, boards, begin, set, ask, queue, made, wake },
+    steps: {
+      add: (id, what) => void (done = steps.add(done, { id, what })),
+      about: (id, what) => void (done = steps.about(done, id, what)),
+      ended,
+    },
+  });
+  /** Take back a drop within a column, which the history does not know. */
+  function putBack({ what }: Step) {
+    if (what.did !== "placed") return;
+    const id = crypto.randomUUID();
+    const act = begin({ id, does: "undo", what, state: inLine ? "waiting" : "doing" });
+    made();
+    queue(() => moves.putBack(act, what, id));
   }
 
   function goOn(id: string) {
@@ -351,7 +359,19 @@ export function createActs({
     },
     /** Say this in one cell of up to `MOST_AT_ONCE` records, as one change. */
     editAll: (records: string[], { kind, column }: Pick<At, "kind" | "column">, want: string) => {
-      if (records.length) void editAll({ did: "set", ...{ kind, column, want, ids: records } });
+      if (!records.length) return;
+      if (isOfBoard({ kind, column })) moves.move({ kind, column, ids: records, to: want });
+      else void editAll({ did: "set", ...{ kind, column, want, ids: records } });
+    },
+    /** Move up to `MOST_AT_ONCE` cards of a board, as one change. */
+    move: (move: Move) => moves.move(move),
+    /** Move those all the same that somebody else moved first. */
+    moveAgain: (id: string) => {
+      const { what, kept = [], place } = now(id) ?? {};
+      if (what?.did !== "moved" && what?.did !== "placed") return;
+      const from = new Map(kept.flatMap(({ id, now }) => (now ? [[id, now] as const] : [])));
+      const { kind, column, to } = what;
+      moves.move({ kind, column, to, place, from, ids: [...from.keys()] });
     },
     restore: (record: Named) => void move("restore", [record], { did: "restored", ...record }),
     erase: (record: Named, called?: string) => void erase(record, called),
@@ -363,6 +383,11 @@ export function createActs({
     undoLast: (): boolean => {
       const step = steps.last(done);
       if (!step) return false;
+      if (step.change && step.what.did === "placed") {
+        done = steps.dropped(done, step.id);
+        putBack(step);
+        return true;
+      }
       if (step.change) {
         undo(step.change, step.what);
         return true;
@@ -379,6 +404,12 @@ export function createActs({
       queue(async () => {
         const change = await isSaved;
         if (!isHere(act)) return;
+        if (change && step.what.did === "placed") {
+          // Only now it is known beside which cards they stood.
+          const what = now(step.id)?.what;
+          if (what?.did === "placed") await moves.putBack(act, what, id);
+          return;
+        }
         if (change) {
           const again = steps.add(done, { ...step, change });
           done = steps.undone(again, { change, what: step.what }, id).steps;
@@ -433,6 +464,7 @@ export function createActs({
       [all, done] = [[], steps.none];
       waiting.forEach((go) => go(undefined));
       waiting.clear();
+      moves.restored();
       undos.clear();
       askAgain();
       changed();

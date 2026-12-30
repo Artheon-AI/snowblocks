@@ -15,7 +15,15 @@ async function open(columns: Record<string, string[]>, where?: Query["where"]) {
   const server = pipeline(columns);
   const none = {
     ...{ list: nothing, ids: nothing, hits: nothing, column: nothing, history: nothing },
-    ...{ similar: nothing, add: nothing, change: nothing, erase: nothing, move: nothing },
+    ...{
+      similar: nothing,
+      add: nothing,
+      change: nothing,
+      erase: nothing,
+      run: nothing,
+      keepRun: nothing,
+      move: nothing,
+    },
     save: nothing,
   };
   let unsaved = 0;

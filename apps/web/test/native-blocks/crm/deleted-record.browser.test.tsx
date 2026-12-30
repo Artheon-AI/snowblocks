@@ -62,6 +62,8 @@ async function open({ canEdit = true } = {}) {
         undo: nothing,
         change: nothing,
         erase: nothing,
+        run: nothing,
+        keepRun: nothing,
         put: nothing,
       },
       read: (ids) =>
@@ -83,7 +85,14 @@ async function open({ canEdit = true } = {}) {
     <InCrm {...{ records, canEdit }}>
       <div className="flex h-150 w-250 flex-col">
         <RecordPage
-          {...{ kind: "contact", id: "ada", part: undefined, under: "page", isCovered: false }}
+          {...{
+            kind: "contact",
+            id: "ada",
+            part: undefined,
+            under: "page",
+            isCovered: false,
+            showRun: () => {},
+          }}
           {...{ setPart: () => {}, leave: () => {}, toAll: () => {} }}
         />
       </div>

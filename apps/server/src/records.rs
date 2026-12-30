@@ -16,6 +16,7 @@ mod news;
 mod options;
 mod query;
 mod read;
+mod runs;
 mod save;
 mod shape;
 mod similar;
@@ -36,6 +37,7 @@ pub(crate) use self::{
     news::{Known, News, subject},
     options::List,
     query::{Adds, Condition, Cut, Each, Operator, Share, Sort, Sums, Worth},
+    runs::{RunOnRecord, rules},
 };
 
 pub use self::kind::Place;

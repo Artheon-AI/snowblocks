@@ -20,6 +20,17 @@ export type History = Schemas["RecordHistory"];
 export type RecordPoint = { revision: number; mark: string };
 /** Up to where the page heard of every change, and the later points that answers were from. */
 export type Relied = RecordPoint & { seen: RecordPoint[] };
+/** What agents changed, as far as somebody still has a line about it. */
+export type RunNews = Schemas["RunNews"];
+/** How much is left of a run in one kind. */
+export type RunCount = Schemas["RunCount"];
+export type OwnRun = Schemas["OwnRun"] & { did: RunCount[] };
+export type RunOnRecord = Schemas["RunOnRecord"];
+export type RunValue = Schemas["RunValue"];
+export type RunRecord = Schemas["RunRecord"];
+export type RunChanges = Schemas["RunChanges"];
+/** Of a run only what it changed on one record, or in one field of it. */
+export type PartOfRun = { record: string; field?: string };
 
 /** What the server says about one field of a kind: its name, its type and what it can hold. */
 export type Field = Schemas["FieldDescription"];
@@ -215,6 +226,8 @@ export type Records = RecordPoint & {
   people: RecordPerson[];
   /** What those that are worth money are worth in the currency of the workspace, by their ID. */
   worth?: Record<string, string>;
+  /** What agents changed on them, by their ID. */
+  runs?: Record<string, RunOnRecord[]>;
 };
 /** What the engine asks the server for. Nothing comes back when it did not answer. */
 export type Requests = {
@@ -253,7 +266,15 @@ export type Requests = {
   /** Erase a record from the trash for good. */
   erase: (operation: string, id: string) => Promise<Erased | undefined>;
   /** Take back a change or a run. The same operation goes on with it, until nothing is left. */
-  undo: (operation: string, id: string) => Promise<Undone | { problem: Problem } | undefined>;
+  undo: (
+    operation: string,
+    id: string,
+    part?: PartOfRun,
+  ) => Promise<Undone | { problem: Problem } | undefined>;
+  /** What is left of a run, a page at a time. */
+  run: (run: string, cursor?: string) => Promise<RunChanges | undefined>;
+  /** Be done with a run of this person. */
+  keepRun: (run: string) => Promise<"kept" | "refused" | undefined>;
   /** The newest first, a page at a time. */
   history: (about: About, cursor?: string) => Promise<History | undefined>;
   /** What the records of a kind can say. */

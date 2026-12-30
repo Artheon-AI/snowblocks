@@ -83,6 +83,8 @@ async function open({
         undo: nothing,
         change: nothing,
         erase: nothing,
+        run: nothing,
+        keepRun: nothing,
         put: nothing,
       },
       ...{ similar: nothing, add: nothing },

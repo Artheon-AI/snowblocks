@@ -4,6 +4,8 @@ import { createPortal } from "react-dom";
 import { ChangesPage } from "@/features/records/changes-page";
 import { useUndoLast } from "@/features/records/messages";
 import { PeekFrame } from "@/features/records/peek";
+import { OwnRunLine, type RunShown } from "@/features/records/run-line";
+import { RunWindows } from "@/features/records/run-window";
 import { useSource } from "@/features/records/source";
 import { useAsked, type Views } from "@/features/records/table/views";
 import { useScene } from "@/features/records/use-scene";
@@ -71,7 +73,14 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   }
   const page = useRef<HTMLDivElement>(null);
   useScene(page, way, { step, place, part: partOfPage });
-  const isAway = covered || isAdding;
+  /** What an agent changed, in a window over all of it. */
+  const [run, setRun] = useState<RunShown>();
+  const opener = useRef<Element>(null);
+  function showRun(what: RunShown) {
+    opener.current = document.activeElement;
+    setRun(what);
+  }
+  const isAway = covered || isAdding || !!run;
   const changes = changesIn(place);
   const tabsOf = listed && recordKinds[listed].views;
   // The page alone is the first of its tabs.
@@ -95,9 +104,11 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
         data-holds=""
         className="flex min-h-0 flex-1 flex-col outline-none"
       >
+        {/* A record has a line of its own. */}
+        {!record && <OwnRunLine show={showRun} />}
         {record ? (
           <RecordPage
-            {...record}
+            {...{ ...record, showRun }}
             part={partOfPage}
             setPart={setPartOfPage}
             under="page"
@@ -150,7 +161,7 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
             }
           >
             <RecordPage
-              {...open}
+              {...{ ...open, showRun }}
               part={partOfPeek}
               setPart={setPartOfPeek}
               under="peek"
@@ -161,6 +172,15 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
           </Over>,
           side,
         )}
+      <RunWindows
+        shown={run}
+        close={() => setRun(undefined)}
+        finalFocus={() => {
+          const from = opener.current;
+          // The line can be gone together with what was undone or kept.
+          return from instanceof HTMLElement && from.isConnected ? from : page.current;
+        }}
+      />
     </>
   );
 }

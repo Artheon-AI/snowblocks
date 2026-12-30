@@ -197,6 +197,8 @@ export async function open({
         hits: nothing,
         change: nothing,
         erase: nothing,
+        run: nothing,
+        keepRun: nothing,
       },
       ...{ save: nothing, move: nothing },
       similar: () => Promise.resolve({ similar: [], links_to: null }),

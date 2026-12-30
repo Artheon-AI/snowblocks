@@ -9,6 +9,7 @@ import type {
   Column,
   EditField,
   Named,
+  PartOfRun,
   Problem,
   RecordData,
   Requests,
@@ -36,6 +37,9 @@ function withoutValuesOf(undone: Undone, id: string): Undone {
   const stayed = left.map((one) => unheldBy(one, id));
   return { ...undone, stayed, stayed_count: undone.stayed_count - gone };
 }
+
+/** After taking these back the records are where they were. */
+const stays: Did["did"][] = ["moved", "changed", "set", "part"];
 
 /** Whether the records are there after it, and not in the trash. */
 export function isThere({ what: { did }, does, isAgain }: Act) {
@@ -244,10 +248,10 @@ export function createActs({
 
   /** Go on with an undo until nothing is left, or until somebody stops it. */
   async function undoing(act: Act) {
-    const { target } = now(act.id) ?? {};
+    const { target, part } = now(act.id) ?? {};
     if (!target) return;
     for (;;) {
-      const answer = await ask(act, () => requests.undo(act.id, target));
+      const answer = await ask(act, () => requests.undo(act.id, target, part));
       if (!answer) return;
       if ("problem" in answer) {
         done = steps.dropped(done, act.id);
@@ -256,10 +260,13 @@ export function createActs({
       }
       const { revision, mark, linked, people, left, records } = answer;
       store.take({ revision, mark, records: [], linked, people });
-      const change = records ? { change: act.id } : {};
+      const by = part ? answer.change : act.id;
+      const change = records && by ? { change: by } : {};
       // Whatever it did not change is nothing that can be taken back.
       if (!left) undos.delete(target);
       if (!left && !records) done = steps.dropped(done, act.id);
+      // The history knows a part by the change that took it back.
+      else if (part && by) done = steps.saved(done, act.id, by);
       const state = !left ? "done" : stopping.has(act.id) ? "stopped" : "doing";
       // Whoever has the records says what they are called, for as long as they are there.
       set(act.id, { state, undone: { ...answer, linked: [], people: [] }, ...change });
@@ -268,7 +275,7 @@ export function createActs({
       ids.forEach(store.reread);
       const stayed = answer.stayed.filter(({ field }) => !field).map(({ id }) => id);
       if (what.did === "moved" || records) boards.refresh();
-      if (records && what.did !== "moved" && what.did !== "changed" && what.did !== "set")
+      if (records && !stays.includes(what.did))
         moved(
           ids.filter((id) => !stayed.includes(id)),
           isThere(act),
@@ -327,6 +334,33 @@ export function createActs({
     return id;
   }
 
+  /** Take back what a run changed on one record, or in one field of it, and nothing else. */
+  function undoPart(
+    target: string,
+    {
+      kind,
+      record: id,
+      field,
+      what: whole,
+    }: PartOfRun & {
+      kind: string;
+      /** What it did to the whole record, if it did that: `added`, `deleted` or `restored`. */
+      what?: string;
+    },
+  ) {
+    const did = whole === "added" || whole === "deleted" || whole === "restored" ? whole : "part";
+    const what: Did =
+      did === "part" ? { did, kind, id, ...(field && { field }) } : { did, kind, id };
+    const act = begin({
+      ...{ id: crypto.randomUUID(), does: "undo", what, target },
+      state: inLine ? "waiting" : "doing",
+      part: { record: id, ...(field && { field }) },
+    });
+    done = steps.add(done, { id: act.id, what, isUndo: true });
+    made();
+    queue(() => undoing(act));
+  }
+
   /** That step was saved as this change, or changed nothing, or was refused. */
   function ended(id: string, change?: string) {
     if (change) done = steps.saved(done, id, change);
@@ -377,6 +411,7 @@ export function createActs({
     erase: (record: Named, called?: string) => void erase(record, called),
     forget,
     undo,
+    undoPart,
     /** What this person did last here, as long as it can be taken back. */
     lastStep: () => steps.last(done)?.id,
     /** Take back what this person did last on this page. Says whether there was anything. */

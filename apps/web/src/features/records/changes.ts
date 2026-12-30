@@ -1,6 +1,6 @@
 import { cellOf, saidIn, textOf } from "@/sync/records/columns";
 import type { Did } from "@/sync/records/steps";
-import type { Change, Field, FieldPart, FieldType, Words } from "@/sync/records/types";
+import type { Change, Field, FieldPart, FieldType, RunValue, Words } from "@/sync/records/types";
 
 const ones: Partial<Record<FieldType["type"], string>> = {
   ...{ email: "email address", phone: "phone number", domain: "domain" },
@@ -47,9 +47,14 @@ export const betweenOf = ({ reads }: FieldPart) =>
 export const small = (name: string) =>
   /[A-Z]/.test(name.slice(1)) ? name : name.charAt(0).toLowerCase() + name.slice(1);
 
+/** One value that an agent changed, as `partsOf` reads it. */
+export const changeOf = ({ parts }: RunValue): Pick<Edited, "fields" | "undoes"> => ({
+  fields: parts,
+});
+
 /** What a change did, in the order of the fields. An undo did the opposite of what it took back. */
 export function partsOf(
-  { fields: all, undoes }: Edited,
+  { fields: all, undoes }: Pick<Edited, "fields" | "undoes">,
   fields: Field[],
   words: Record<string, Words> = {},
   only?: string[],
@@ -210,3 +215,6 @@ export function earlierIn({ fields: all }: Edited, fields: Field[], only: string
 /** "340 changes" */
 export const numbered = (count: number, one: string) =>
   `${count.toLocaleString("en")} ${one}${count === 1 ? "" : "s"}`;
+/** "a, b and c" */
+export const inWords = (all: string[]) =>
+  all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)!}`;

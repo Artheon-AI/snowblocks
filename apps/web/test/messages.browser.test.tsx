@@ -82,6 +82,8 @@ async function open(undone: Partial<Undone> = {}, taken: object[] = []) {
         history: nothing,
         change: nothing,
         erase: nothing,
+        run: nothing,
+        keepRun: nothing,
         put: nothing,
       },
       save: () => Promise.resolve({ version: 2, revision: 2, mark: "two" }),

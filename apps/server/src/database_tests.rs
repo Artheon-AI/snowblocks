@@ -19,6 +19,7 @@ mod people;
 mod pictures;
 mod race;
 mod records;
+mod runs;
 mod settings;
 mod startup;
 mod trash;

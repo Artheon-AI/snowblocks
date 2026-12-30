@@ -1,4 +1,6 @@
 //! Reads records: the first rows of a list, only its IDs, or where it says something.
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -7,6 +9,7 @@ use super::answer::{Reading, Record, Somebody, values};
 use super::cursor::Cursor;
 use super::kind::{Kind, Kinds, find};
 use super::query::{Asked, Condition, Each, OnBoard, Query, Sort, Sums, Valued, each};
+use super::runs::{RunOnRecord, RunsOfRecords, said};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext};
 
@@ -60,6 +63,9 @@ pub(crate) struct ListRecords {
     /// Whether to say what the records are worth, for a kind that has a value in money.
     #[serde(default)]
     worth: bool,
+    /// Whether to say what agents changed on them, for the line on each.
+    #[serde(default)]
+    runs: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -79,6 +85,10 @@ pub(crate) struct List {
     #[serde(skip_serializing_if = "Each::is_empty")]
     #[schema(required = false)]
     worth: Each,
+    /// What agents changed on these records, if somebody asked for it. Only what a line is still about.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[schema(required = false)]
+    runs: BTreeMap<String, Vec<RunOnRecord>>,
     /// The next ones, in their order.
     records: Vec<Record>,
     /// The records that those link to.
@@ -210,11 +220,19 @@ pub(super) async fn list(
         depends_on.extend(reads.filter(|kind| !depends_on.contains(kind)));
         worth = each(reading.write.db(), workspace, kind, ids).await?;
     }
+    let mut runs = RunsOfRecords::new();
+    if input.runs {
+        let ids: Vec<_> = records.iter().map(|(_, record)| record.id).collect();
+        runs = reading.runs(kinds, &ids).await?;
+    }
+    let mut all = values(&records);
+    all.extend(said(&runs, |_| Some(kind)));
     Ok(List {
         count,
         sums,
-        people: reading.people(shape, &values(&records)).await?,
-        linked: reading.linked(kinds, &values(&records), &known).await?,
+        people: reading.people(shape, &all).await?,
+        linked: reading.linked(kinds, &all, &known).await?,
+        runs,
         records: records
             .iter()
             .map(|(kind, one)| worth.on(Record::new(*kind, one)))

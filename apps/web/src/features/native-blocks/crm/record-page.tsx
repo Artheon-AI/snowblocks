@@ -4,6 +4,7 @@ import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
 import { Activity } from "@/features/records/activity";
 import { PartRow, type Part } from "@/features/records/part-row";
+import { RecordRunLine, type RunShown } from "@/features/records/run-line";
 import { Fixed, useSource } from "@/features/records/source";
 import { isFree } from "@/lib/focus";
 import { useWidth } from "@/lib/narrow";
@@ -59,6 +60,8 @@ type About = {
   under: "page" | "peek";
   /** Another record is open over it, and has the keys. */
   isCovered: boolean;
+  /** Opens the window with what an agent changed. */
+  showRun: (what: RunShown) => void;
   /** Closes the peek, or leads back to where they opened the page. */
   leave: () => void;
   /** Leads to where all of its kind are. */
@@ -132,10 +135,11 @@ function Scroller({
   );
 }
 
-function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
+function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: About) {
   const { records } = useSource();
   const { fields, failed } = useFields(records, kind);
   const isRead = useOf(records, id, () => !!records.get(id));
+  const isTrashed = useOf(records, id, () => !!records.get(id)?.trashed_at);
   const box = useRef<HTMLDivElement>(null);
   const width = useWidth(box, 1000);
   const place = useId();
@@ -175,9 +179,11 @@ function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
     ];
     const open = parts.find(({ name }) => name === part) ?? parts[0]!;
     const Below = below[kind];
+    const run = !isTrashed && <RecordRunLine {...{ kind, id }} show={showRun} />;
     const head = (
       <>
         <Head {...{ kind, id, under, leave }} wide={!isNarrow} />
+        {isNarrow && run}
         {Below && <Below id={id} isBeside={!isNarrow || open.name === "Details"} />}
       </>
     );
@@ -206,8 +212,9 @@ function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
           <div className="@container flex min-w-0 flex-1 flex-col">
             <PartRow {...row} className="px-(--space-6)" />
             <Scroller {...{ under }} className="px-(--space-6) pt-(--space-5) pb-(--space-10)">
-              <div {...shown} className="mx-auto max-w-3xl">
-                {open.shows}
+              <div className="mx-auto flex max-w-3xl flex-col gap-(--space-5)">
+                {run}
+                <div {...shown}>{open.shows}</div>
               </div>
             </Scroller>
           </div>

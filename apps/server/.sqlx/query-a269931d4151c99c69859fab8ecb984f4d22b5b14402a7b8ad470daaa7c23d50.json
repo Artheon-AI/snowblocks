@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE deal_stays SET entered_at = entered_at - interval '3 days'\n        WHERE workspace_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a269931d4151c99c69859fab8ecb984f4d22b5b14402a7b8ad470daaa7c23d50"
+}

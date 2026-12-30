@@ -4,10 +4,11 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
-import { useCell, useOpen, useSeen, useTimeline } from "@/sync/records/use-records";
+import { useCell, useMarked, useOpen, useSeen } from "@/sync/records/use-records";
 import { oneOf } from "./changes";
 import { FieldMenu } from "./field-menu";
 import { Place } from "./place";
+import { hintOf, useAgentName } from "./run-line";
 import { Others, othersOf } from "./several";
 import { useShown, useSource } from "./source";
 
@@ -31,7 +32,11 @@ export function Line({
   below?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const agent = useFresh(about);
+  const shown = useSource();
+  const marked = useMarked(shown.records, about);
+  const nameOf = useAgentName();
+  const isNew = useJustNow(marked?.value.at);
+  const who = marked && nameOf(marked);
   return (
     <div
       className="group/line grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-x-1"
@@ -50,13 +55,16 @@ export function Line({
         <span className="truncate">{label}</span>
       </dt>
       <dd className="relative min-w-0">
-        <div className={cn("rounded-md", agent && "flash")}>{children}</div>
-        {agent && (
+        <div className={cn("rounded-md", isNew && "flash")}>{children}</div>
+        {marked && (
           <span
-            title={`${agent}, just now`}
+            title={isNew ? `${who!}, just now` : hintOf(shown, about.kind, marked, who!)}
             className="pointer-events-none absolute top-[calc(var(--row-h)/2)] right-1.5 -translate-y-1/2 text-icon group-hover/line:opacity-0 max-sm:top-5.5"
           >
-            <Bot aria-label={`Changed by ${agent}, just now`} className="size-3.5" />
+            <Bot
+              aria-label={`Changed by ${who!}${isNew ? ", just now" : ""}`}
+              className="size-3.5"
+            />
           </span>
         )}
         <FieldMenu at={about} {...{ label, another, source, open, setOpen }} />
@@ -67,19 +75,9 @@ export function Line({
 }
 
 const JUST_NOW = 60_000;
-/** The agent that changed this while somebody looks at it, for as long as that is news. */
-function useFresh({ kind, id, column }: At) {
-  const { records } = useSource();
-  const { entries } = useTimeline(records, { kind, id });
-  const { of, main, fields } = records.column({ kind, column })!;
-  const own = of ? [of, ...(main ? [main] : [])] : fields;
-  const last = entries?.find(
-    (entry) =>
-      entry.entry === "change" &&
-      entry.record_id === id &&
-      entry.fields.some(({ field }) => own.includes(field)),
-  );
-  const until = last?.agent && last.in_force ? Date.parse(last.at) + JUST_NOW : 0;
+/** Whether a moment was within the last minute. Says so again once it was not. */
+function useJustNow(at: string | undefined) {
+  const until = at ? Date.parse(at) + JUST_NOW : 0;
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!until) return;
@@ -87,7 +85,7 @@ function useFresh({ kind, id, column }: At) {
     const timer = setTimeout(() => setNow(Date.now()), left);
     return () => clearTimeout(timer);
   }, [until]);
-  return until > now ? last!.agent! : undefined;
+  return until > now;
 }
 
 /**

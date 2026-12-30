@@ -108,6 +108,18 @@ impl Office {
         told["entries"].as_array().unwrap().clone()
     }
 
+    /// Everything that happened until now is so many minutes older.
+    pub(super) async fn wait(&self, minutes: i32) {
+        sqlx::query!(
+            "UPDATE record_changes SET at = at - make_interval(mins => $2) WHERE workspace_id = $1",
+            self.business.workspace,
+            minutes,
+        )
+        .execute(self.db.pool().unwrap())
+        .await
+        .unwrap();
+    }
+
     async fn list(&self, who: &Person) -> Value {
         self.ok(who, "records/list", json!({ "kind": "contact" }))
             .await
@@ -688,15 +700,7 @@ async fn an_agent_in_a_terminal_is_named_with_its_run() {
         ("Codex", 9),
         ("Codex", 11),
     ] {
-        sqlx::query!(
-            "UPDATE record_changes SET at = at - make_interval(mins => $2)
-            WHERE workspace_id = $1",
-            office.business.workspace,
-            later,
-        )
-        .execute(pool)
-        .await
-        .unwrap();
+        office.wait(later).await;
         let (status, saved) = add(agent).await;
         assert_eq!(status, StatusCode::OK, "{saved}");
         let id = saved["records"][0]["id"].as_str().unwrap();

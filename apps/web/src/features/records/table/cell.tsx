@@ -2,12 +2,14 @@ import { memo, useEffect, useRef } from "react";
 
 import { BesideButton } from "@/features/records/beside-button";
 
+import { inWords, small } from "@/features/records/changes";
 import { Editor } from "@/features/records/editor";
 import { isLeft, type Leaving } from "@/features/records/leaving";
 import { Mark } from "@/features/records/mark";
 import { needsYou, Notice } from "@/features/records/notice";
 import { RecordLink } from "@/features/records/record-link";
 import { RecordMark } from "@/features/records/record-mark";
+import { hintOf, useAgentName } from "@/features/records/run-line";
 import { Others, othersOf } from "@/features/records/several";
 import { personIn, useShown, useSource, wordsOf } from "@/features/records/source";
 import { Value } from "@/features/records/value";
@@ -16,7 +18,14 @@ import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
-import { useAside, useCell, useColumn, useOf } from "@/sync/records/use-records";
+import {
+  useAside,
+  useCell,
+  useColumn,
+  useMarked,
+  useMarks,
+  useOf,
+} from "@/sync/records/use-records";
 import { isCounted } from "./layout";
 import { saysSo } from "./look";
 
@@ -204,6 +213,7 @@ export const TableCell = memo(function TableCell({
       {(asksBeside || asks || (!isBorrowed && own.state === "slow")) && (
         <Mark cell={asksBeside && !asks ? { ...own, state: "refused" } : own} className="mr-2" />
       )}
+      {!isBorrowed && !isOpen && (isFirst ? <RowMark {...{ kind, id }} /> : <CellMark at={at} />)}
       {isBelow && (
         <div
           ref={below}
@@ -248,6 +258,37 @@ export const TableCell = memo(function TableCell({
     </div>
   );
 });
+
+/** On a value that an agent changed, for as long as somebody has a line about it. */
+function CellMark({ at }: { at: At }) {
+  const source = useSource();
+  const marked = useMarked(source.records, at);
+  const nameOf = useAgentName();
+  if (!marked) return null;
+  const who = nameOf(marked);
+  return <Corner who={who} title={hintOf(source, at.kind, marked, who)} />;
+}
+/** The name says it for the whole row, as what changed can be in a column that is hidden. */
+function RowMark({ kind, id }: { kind: string; id: string }) {
+  const { records } = useSource();
+  const all = useMarks(records, id);
+  const nameOf = useAgentName();
+  const [first] = all.values();
+  if (!first) return null;
+  const who = nameOf(first);
+  const names = (records.fields(kind) ?? []).flatMap(({ field, name }) =>
+    all.has(field) ? [small(name)] : [],
+  );
+  return <Corner who={who} title={`${who} changed ${inWords(names)}`} />;
+}
+const Corner = ({ who, title }: { who: string; title: string }) => (
+  <span
+    title={title}
+    className="absolute top-0 right-0 size-0 border-t-6 border-l-6 border-t-icon border-l-transparent"
+  >
+    <span className="sr-only">, changed by {who}</span>
+  </span>
+);
 
 /** What people call the record, which opens it. Some have only an address. */
 function Name({

@@ -339,7 +339,7 @@ export async function converging(database: Postgres, browser: Browser) {
     function overlookContact(body: string) {
       const save = JSON.parse(body) as {
         operation_id: string;
-        records: { id: string; edit?: { field: string; saw: unknown; want: unknown }[] }[];
+        records: { id: string; edit?: { field: string; saw: unknown; want: string | null }[] }[];
       };
       const before = overlooked.get(save.operation_id);
       if (before) return before;
@@ -348,11 +348,11 @@ export async function converging(database: Postgres, browser: Browser) {
           database.sql(`SELECT json_build_object('first_name', nullif(first_name, ''),
             'last_name', nullif(last_name, '')) FROM contacts
             WHERE workspace_id='${workspace_id}' AND id='${id}'`),
-        ) as Record<string, unknown>;
+        ) as Record<string, string | null>;
         for (const field of edit)
           if (field.field in now) {
             const saved = now[field.field] ?? null;
-            if (blind(id, String(saved), String(field.want))) claimed.push(save.operation_id);
+            if (blind(id, saved ?? "", field.want ?? "")) claimed.push(save.operation_id);
             field.saw = saved;
           }
       }

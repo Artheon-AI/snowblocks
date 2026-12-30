@@ -275,6 +275,9 @@ ALTER TABLE record_changes
     -- The options that it changed, each with its fields before and after. An undo needs both, and
     -- the history names an option by what it was called then.
     ADD COLUMN options jsonb,
+    -- The changes of a run of which it took back a part, what they did to one record or to one field
+    -- of it. The rest of each stays in force, so to the history it is a change like any other.
+    ADD COLUMN part_of bigint[],
     DROP CONSTRAINT record_changes_check1,
     ADD CONSTRAINT record_changes_run_check
         CHECK ((agent IS NULL AND undoes IS NULL OR only_arranged) = (run IS NULL)),
@@ -284,6 +287,18 @@ CREATE INDEX record_changes_arranged ON record_changes (workspace_id, revision)
     WHERE arranged IS NOT NULL;
 CREATE INDEX record_changes_of_options ON record_changes (workspace_id, revision)
     WHERE options IS NOT NULL;
+
+-- What a change took back, also only a part of it, at depth 1. An undo of an undo puts the first change
+-- back in force, and so on, so what is at an even depth holds again.
+CREATE FUNCTION undone_by(workspace uuid, change bigint) RETURNS TABLE (revision bigint, depth integer)
+LANGUAGE sql STABLE AS $$
+    WITH RECURSIVE undone AS (SELECT change AS revision, 0 AS depth UNION ALL
+        SELECT o.revision, u.depth + 1 FROM undone u
+        JOIN record_changes c ON c.workspace_id = workspace AND c.revision = u.revision
+        CROSS JOIN LATERAL unnest(CASE WHEN c.undoes IS NOT NULL THEN ARRAY[c.undoes]
+            ELSE c.part_of END) AS o (revision))
+    SELECT u.revision, u.depth FROM undone u WHERE u.depth > 0
+$$;
 
 -- As in `023_records.sql`, also for the options that a change was about.
 CREATE OR REPLACE FUNCTION stayed_of(workspace uuid, wanted bigint) RETURNS text
@@ -788,5 +803,5 @@ CREATE FUNCTION deal_row(d deals) RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 
     FROM (SELECT) one LEFT JOIN LATERAL (SELECT e.closed, e.lost_because, e.lost_note
         FROM deal_endings e
         WHERE e.workspace_id = d.workspace_id AND e.deal_id = d.id AND e.counts AND e.ended = 'lost'
-        ORDER BY e.number DESC LIMIT 1) before ON true
+        ORDER BY e.revision DESC NULLS LAST, e.number DESC LIMIT 1) before ON true
 $$;

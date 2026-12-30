@@ -120,7 +120,7 @@ impl Sales {
     }
 
     /// The earlier endings of a deal that count: how it ended, when, and why it was lost.
-    async fn endings(&self, id: &str) -> Vec<(String, String, Option<String>)> {
+    pub(super) async fn endings(&self, id: &str) -> Vec<(String, String, Option<String>)> {
         let rows = sqlx::query!(
             r#"SELECT day(e.closed) AS "closed!", e.ended AS "ended!", o.name AS "why?" FROM deal_endings e
             LEFT JOIN record_options o ON o.workspace_id = e.workspace_id AND o.id = e.lost_because
@@ -134,7 +134,7 @@ impl Sales {
     }
 
     /// When a deal was lost before its present ending, and why, as every answer has it.
-    async fn lost_before(&self, id: &str) -> (Value, Value) {
+    pub(super) async fn lost_before(&self, id: &str) -> (Value, Value) {
         let now = self.read(id).await;
         let why = now["lost_before_because"].as_str();
         let why = why.map(|why| self.reasons.name(why));

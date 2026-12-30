@@ -246,8 +246,9 @@ async fn note(
     let mark = sqlx::query_scalar!(
         r#"WITH change AS (INSERT INTO record_changes
                 (workspace_id, revision, operation_id, request, account_id, source, agent, undoes,
-                    arranged, only_arranged, options, run)
-            SELECT $1, $2, $3, $4, $5, $6, $7, $14, $18, $19, $20, CASE WHEN $19 THEN NULL
+                    arranged, only_arranged, options, part_of, run)
+            SELECT $1, $2, $3, $4, $5, $6, $7, $14, $18, $19, $20, nullif($21::bigint[], '{}'),
+                CASE WHEN $19 THEN NULL
                 WHEN $15::uuid IS NOT NULL THEN $15
                 WHEN $7::text IS NOT NULL THEN coalesce(
                 (SELECT CASE WHEN last.at > clock_timestamp() - interval '10 minutes'
@@ -300,6 +301,7 @@ async fn note(
         arranged,
         only_arranged,
         options,
+        &part_of,
     )
     .fetch_one(write.db())
     .await?;
@@ -311,8 +313,7 @@ async fn note(
             changed.filter(|one| one.kind.name() == name && one.happens != Happens::Erased);
         let change = Change {
             revision,
-            undoes: undoes.map(|one| one.revision),
-            part_of: &part_of,
+            takes_back: undoes.is_some() || !part_of.is_empty(),
             records: changed.map(|one| (&one.record, &*one.replaced)).collect(),
         };
         kind.follow(write.db(), actor.workspace, &change).await?;
@@ -533,6 +534,13 @@ impl Read<'_> {
                 .map(|(_, want)| want),
             What::Change(edits, _) => edits.iter().find(|one| is_it(&one.field))?.want.as_ref(),
         }
+    }
+
+    /// What it no longer wants to say here, because somebody changed that since.
+    fn gave_up(&self, field: &Field) -> Option<&Value> {
+        let changed =
+            |one: &&Kept| one.because == Stays::Changed && one.field.as_ref() == Some(field);
+        self.kept.iter().find(changed)?.want.as_ref()
     }
 
     /// Everything that it adds or takes away and that identifies somebody. A record that goes to

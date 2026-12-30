@@ -40,17 +40,11 @@ pub(super) async fn follow(
     if deals.is_empty() {
         return Ok(());
     }
-    if let Some(undone) = change.undoes {
-        // An undo of an undo puts the first change back in force, and so on.
+    if change.takes_back {
         sqlx::query!(
-            "WITH RECURSIVE undone AS (SELECT $3::bigint AS revision UNION ALL
-                SELECT c.undoes FROM undone JOIN record_changes c
-                    ON c.workspace_id = $1 AND c.revision = undone.revision
-                    WHERE c.undoes IS NOT NULL),
-                now AS MATERIALIZED (SELECT revision, in_force($1, revision) AS holds FROM undone),
-                known AS (SELECT s.deal_id, s.number, s.counts, n.revision IS NOT NULL AS undone,
-                        coalesce(n.holds, s.counts) AS holds
-                    FROM deal_stays s LEFT JOIN now n ON n.revision = s.revision
+            "WITH known AS (SELECT s.deal_id, s.number, s.counts, u.depth IS NOT NULL AS undone,
+                        coalesce(u.depth % 2 = 0, s.counts) AS holds
+                    FROM deal_stays s LEFT JOIN undone_by($1, $3) u ON u.revision = s.revision
                     WHERE s.workspace_id = $1 AND s.deal_id = ANY($2)),
                 later AS (SELECT *, coalesce(bool_or(holds) OVER (PARTITION BY deal_id
                         ORDER BY number DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),
@@ -61,18 +55,7 @@ pub(super) async fn follow(
                 AND t.undone",
             workspace,
             &deals,
-            undone,
-        )
-        .execute(&mut *db)
-        .await?;
-    }
-    if !change.part_of.is_empty() {
-        sqlx::query!(
-            "UPDATE deal_stays SET counts = false
-            WHERE workspace_id = $1 AND deal_id = ANY($2) AND revision = ANY($3)",
-            workspace,
-            &deals,
-            change.part_of,
+            change.revision,
         )
         .execute(&mut *db)
         .await?;

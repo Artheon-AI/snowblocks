@@ -6,6 +6,7 @@ mod kept_rates;
 mod options;
 mod pipeline;
 mod rates;
+mod undone_parts;
 mod undone_wins;
 
 use axum::http::StatusCode;

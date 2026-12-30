@@ -234,6 +234,8 @@ pub(crate) struct Around<'a> {
     pub(super) replaces: bool,
     /// Whether the save says itself what stands in this field, also if that is what it said before.
     pub(super) names_field: &'a (dyn Fn(&Field) -> bool + Sync),
+    /// What an undo would have put back here, had somebody not changed it since.
+    pub(super) gave_up: &'a (dyn Fn(&Field) -> Option<&'a Value> + Sync),
 }
 
 impl<'a> Around<'a> {
@@ -246,6 +248,7 @@ impl<'a> Around<'a> {
             undoes: false,
             replaces: false,
             names_field: &|_| false,
+            gave_up: &|_| None,
         }
     }
 
@@ -263,6 +266,10 @@ impl<'a> Around<'a> {
 
     pub(crate) fn names_field(&self, field: &Field) -> bool {
         (self.names_field)(field)
+    }
+
+    pub(crate) fn gave_up(&self, field: &Field) -> Option<&'a Value> {
+        (self.gave_up)(field)
     }
 
     /// The options of this field, in their order, also those that the team removed.
@@ -339,10 +346,8 @@ pub(crate) struct Arranged {
 /// A change that the history has, as a kind follows it.
 pub(crate) struct Change<'a> {
     pub(crate) revision: i64,
-    /// The change that it takes back.
-    pub(crate) undoes: Option<i64>,
-    /// The changes of which it takes back what they did to these records, and nothing else.
-    pub(crate) part_of: &'a [i64],
+    /// Whether it takes back another change or a part of one. `undone_by` in the migration has which.
+    pub(crate) takes_back: bool,
     /// Those of the kind that it changed, with what it replaced.
     pub(super) records: Vec<(&'a Loaded, &'a [Replaced])>,
 }

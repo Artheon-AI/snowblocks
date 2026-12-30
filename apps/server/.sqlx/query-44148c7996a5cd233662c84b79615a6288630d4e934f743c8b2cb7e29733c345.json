@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH stays AS (UPDATE deal_stays SET entered_at = entered_at - make_interval(days => $2)\n                WHERE deal_id = $1)\n            UPDATE record_changes c SET at = c.at - make_interval(days => $2) FROM changed_records r\n            WHERE r.workspace_id = c.workspace_id AND r.revision = c.revision AND r.record_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "44148c7996a5cd233662c84b79615a6288630d4e934f743c8b2cb7e29733c345"
+}

@@ -59,7 +59,8 @@ const LAST_LOSS: &[&str] = &[
     "LEFT JOIN (SELECT DISTINCT ON (e.deal_id) e.deal_id, e.closed,
             e.lost_because, e.lost_note
         FROM deal_endings e WHERE e.workspace_id = $1 AND e.counts AND e.ended = 'lost'
-        ORDER BY e.deal_id, e.number DESC) loss ON loss.deal_id = r.id",
+        ORDER BY e.deal_id, e.revision DESC NULLS LAST, e.number DESC) loss
+        ON loss.deal_id = r.id",
 ];
 /// The day of that loss. One that an import brought can be without a reason, and it still counts.
 pub(super) const LOST_BEFORE: Description =
@@ -192,7 +193,10 @@ fn closes(around: &Around<'_>, before: &Fields, after: &mut Fields, anew: bool) 
     const DAY: Field = Field::once(CLOSED);
     let (saw, says) = (before.get(&DAY), after.get(&DAY));
     if around.undoes() {
-        if says.is_none() {
+        // Somebody can have corrected the day of the ending that goes. This one has its own.
+        if let Some(day) = around.gave_up(&DAY).filter(|_| anew) {
+            after.insert(DAY, day.clone());
+        } else if says.is_none() {
             let day = saw.cloned().unwrap_or_else(|| around.today().into());
             after.insert(DAY, day);
         }
@@ -346,27 +350,6 @@ pub(super) async fn keep_rates(
     Ok(Kept(kept.rows_affected()))
 }
 
-/// All that an undo is about, itself not included. An undo of an undo puts the first change back in
-/// force, and so on.
-async fn undone_by(
-    db: &mut PgConnection,
-    workspace: Uuid,
-    revision: i64,
-) -> Result<Vec<i64>, Failure> {
-    let all = sqlx::query_scalar!(
-        r#"WITH RECURSIVE undone AS (SELECT $2::bigint AS revision UNION ALL
-            SELECT c.undoes FROM undone JOIN record_changes c
-                ON c.workspace_id = $1 AND c.revision = undone.revision
-                WHERE c.undoes IS NOT NULL)
-        SELECT revision AS "revision!" FROM undone"#,
-        workspace,
-        revision,
-    )
-    .fetch_all(db)
-    .await?;
-    Ok(all)
-}
-
 /// Say which change ended an ending that `write` kept, and whether it counts: not if that change was
 /// an undo, because then it is as if it had never been. Whoever undoes that finds the rate there.
 pub(super) async fn follow(
@@ -400,8 +383,7 @@ pub(super) async fn follow(
     if left.is_empty() && ends.is_empty() {
         return Ok(());
     }
-    let is_undo = change.undoes.is_some() || !change.part_of.is_empty();
-    if !is_undo {
+    if !change.takes_back {
         // In a currency that it had before in this ending it has the rate of then. So an amount that
         // somebody empties and types again is worth the same.
         sqlx::query!(
@@ -420,15 +402,26 @@ pub(super) async fn follow(
         .execute(&mut *db)
         .await?;
     }
-    // The changes in whose place the deal ended, and all that this takes back.
-    let (mut ended_by, mut undone) = (change.part_of.to_vec(), change.part_of.to_vec());
-    let mut puts_back = false;
-    if let Some(revision) = change.undoes {
-        ended_by = vec![revision];
-        undone = undone_by(&mut *db, workspace, revision).await?;
-        puts_back = undone.len() % 2 == 0;
-    }
-    if is_undo {
+    // The changes that this puts back in force. Whoever takes one of them back once more finds the
+    // ending by it.
+    let mut holds_again = Vec::new();
+    if change.takes_back {
+        let taken_back = sqlx::query!(
+            r#"SELECT revision AS "revision!", depth AS "depth!" FROM undone_by($1, $2)"#,
+            workspace,
+            change.revision,
+        )
+        .fetch_all(&mut *db)
+        .await?;
+        let deepest = taken_back.iter().map(|one| one.depth).max();
+        if let Some(deepest) = deepest.filter(|depth| depth % 2 == 0) {
+            let first = taken_back.iter().filter(|one| one.depth == deepest);
+            holds_again = first.map(|one| one.revision).collect();
+        }
+        let undone: Vec<_> = taken_back.iter().map(|one| one.revision).collect();
+        // Those that hold no longer. The deal ends now in their place.
+        let ended_by = taken_back.iter().filter(|one| one.depth % 2 == 1);
+        let ended_by: Vec<_> = ended_by.map(|one| one.revision).collect();
         sqlx::query!(
             "UPDATE deal_endings SET counts = false
             WHERE workspace_id = $1 AND revision = ANY($2) AND deal_id = ANY($3) AND counts",
@@ -458,15 +451,36 @@ pub(super) async fn follow(
         return Ok(());
     }
     sqlx::query!(
-        "UPDATE deal_endings e SET revision = $2, counts = l.moved AND $3
+        "UPDATE deal_endings e SET counts = l.moved AND $3, revision = coalesce(
+            (SELECT min(o.revision) FROM deal_endings o WHERE o.workspace_id = $1
+                AND o.deal_id = l.deal AND o.revision = ANY($6)), $2)
         FROM unnest($4::uuid[], $5::boolean[]) AS l (deal, moved)
         WHERE e.workspace_id = $1 AND e.deal_id = l.deal AND e.number =
             (SELECT max(o.number) FROM deal_endings o WHERE o.workspace_id = $1 AND o.deal_id = l.deal)",
         workspace,
         change.revision,
-        !is_undo || puts_back,
+        !change.takes_back,
         &left,
         &moved,
+        &holds_again,
+    )
+    .execute(&mut *db)
+    .await?;
+    if holds_again.is_empty() {
+        return Ok(());
+    }
+    // Each of them that moved the deal ended something, also if there were several in one run. The
+    // newest of each says what the deal said last.
+    sqlx::query!(
+        "UPDATE deal_endings e SET counts = true
+        WHERE e.workspace_id = $1 AND e.deal_id = ANY($2) AND e.revision = ANY($3)
+            AND EXISTS (SELECT FROM deal_stays s WHERE s.workspace_id = $1
+                AND s.deal_id = e.deal_id AND s.revision = e.revision)
+            AND NOT EXISTS (SELECT FROM deal_endings o WHERE o.workspace_id = $1
+                AND o.deal_id = e.deal_id AND o.revision = e.revision AND o.number > e.number)",
+        workspace,
+        &left,
+        &holds_again,
     )
     .execute(db)
     .await?;

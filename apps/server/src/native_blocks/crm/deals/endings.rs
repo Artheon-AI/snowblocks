@@ -223,8 +223,14 @@ fn loses(around: &Around<'_>, before: &Fields, after: &mut Fields, anew: bool) -
     {
         after.insert(WHERE, stage.clone());
     }
-    // An undo puts back what was there, also what an import brought without a reason.
-    after.contains_key(&WHY) || around.undoes() || !anew && !before.contains_key(&WHY)
+    // An undo that ends it again puts back what was there, also what an import brought without a reason.
+    // It takes none away from a deal that stays lost.
+    after.contains_key(&WHY)
+        || if anew {
+            around.undoes()
+        } else {
+            !before.contains_key(&WHY)
+        }
 }
 
 /// Whether this wish can win a deal or give a won one another company, and so make a customer.
@@ -370,12 +376,15 @@ pub(super) async fn follow(
     let stages = change.turned(&stage);
     let values = change.turned(&value);
     let (mut left, mut moved, mut ends) = (Vec::new(), Vec::new(), Vec::new());
+    // Also those that were open before and are now. They can have ended in between, in one run.
+    let mut about = Vec::new();
     for (((id, was, now), (_, from, to)), (_, saw, says)) in closed.zip(stages).zip(values) {
         let currency = |value: Option<&serde_json::Value>| Some(value?["currency"].clone());
         let goes_on = from == to;
         if goes_on && (was.is_none() || currency(saw) == currency(says)) {
             continue;
         }
+        about.push(id);
         if was.is_some() {
             left.push(id);
             moved.push(!goes_on);
@@ -388,14 +397,14 @@ pub(super) async fn follow(
     if !all.is_empty() {
         keep_rates(&mut *db, workspace, Some(&all)).await?;
     }
-    if left.is_empty() && ends.is_empty() {
+    if about.is_empty() {
         return Ok(());
     }
     // The changes that this puts back in force. Whoever takes one of them back once more finds the
     // ending by it.
     let mut holds_again = Vec::new();
     if change.takes_back {
-        holds_again = end_again(&mut *db, workspace, change.revision, &ends).await?;
+        holds_again = end_again(&mut *db, workspace, change.revision, &about, &ends).await?;
     } else {
         // In a currency that it had before in this ending it has the rate of then. So an amount that
         // somebody empties and types again is worth the same.
@@ -414,9 +423,6 @@ pub(super) async fn follow(
         )
         .execute(&mut *db)
         .await?;
-    }
-    if left.is_empty() {
-        return Ok(());
     }
     sqlx::query!(
         "UPDATE deal_endings e SET counts = l.moved AND $3, revision = coalesce(
@@ -447,7 +453,7 @@ pub(super) async fn follow(
             AND NOT EXISTS (SELECT FROM deal_endings o WHERE o.workspace_id = $1
                 AND o.deal_id = e.deal_id AND o.revision = e.revision AND o.number > e.number)",
         workspace,
-        &left,
+        &about,
         &holds_again,
     )
     .execute(db)
@@ -455,12 +461,13 @@ pub(super) async fn follow(
     Ok(())
 }
 
-/// An undo ends these deals as they were before, with the rate that counted then. Returns the changes
-/// that it puts back in force.
+/// An undo takes back how the deals that it is `about` ended meanwhile. Those that it `ends` have the
+/// rate that counted when they ended before. Returns the changes that it puts back in force.
 async fn end_again(
     db: &mut PgConnection,
     workspace: Uuid,
     revision: i64,
+    about: &[Uuid],
     ends: &[Uuid],
 ) -> Result<Vec<i64>, Failure> {
     let taken_back = sqlx::query!(
@@ -485,7 +492,7 @@ async fn end_again(
         WHERE workspace_id = $1 AND revision = ANY($2) AND deal_id = ANY($3) AND counts",
         workspace,
         &undone,
-        ends,
+        about,
     )
     .execute(&mut *db)
     .await?;

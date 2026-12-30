@@ -100,3 +100,32 @@ async fn a_record_goes_back_to_where_it_was_with_what_it_said() {
     assert!(lines.is_trashed(&lines.omar).await);
     assert_eq!(lines.says(&lines.nora, "last_name").await, "Lind");
 }
+
+/// What a record came back without is found again by whoever brings it back later.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_record_that_goes_back_to_the_trash_has_all_its_addresses_there() {
+    let lines = Lines::open().await;
+    let (office, owner) = (&lines.office, lines.owner());
+    let new = |name: &str| {
+        let emails = ["ida@berg.example"];
+        json!([contact(
+            json!({ "first_name": name, "emails": emails, "companies": [] })
+        )])
+    };
+    let ida = office.save(owner, new("Ida")).await["records"][0]["id"].clone();
+    office.save(owner, json!([trash(&ida, true)])).await;
+    let ole = office.save(owner, new("Ole")).await["records"][0]["id"].clone();
+    let back = agent(office, owner, json!([trash(&ida, false)])).await;
+    let run = lines.run(&back).await;
+    assert_eq!(lines.says(&ida, "emails").await, Value::Null);
+
+    let [change, _] = lines.gives_back(&run, &ida).await;
+    assert!(change.is_string() && lines.is_trashed(&ida).await);
+    office.save(owner, json!([trash(&ole, true)])).await;
+    office.save(owner, json!([trash(&ida, false)])).await;
+    assert_eq!(
+        lines.says(&ida, "emails").await,
+        json!(["ida@berg.example"])
+    );
+}

@@ -582,13 +582,14 @@ RETURNS TABLE (run uuid, kind text, record_id uuid, what text, field text, parts
             LEFT JOIN rule r ON r.kind = t.kind AND r.field = e.entry->>'field'
             WHERE t.what = 'edited' GROUP BY 1, 2, 3, 4, 5),
         -- Only what the moves of a run come to. One that it added and moved to the trash is nothing.
-        moved AS (SELECT m.run, m.kind, m.record_id, m.revision, m.came, m.at,
+        moved AS (SELECT m.run, m.kind, m.record_id, m.revision, m.came, m.at, m.fields,
                 CASE WHEN m.first = 'added' THEN 'added' WHEN m.last = 'deleted' THEN 'deleted'
                     ELSE 'restored' END AS what
             FROM (SELECT t.run, t.kind, t.record_id, max(t.revision) AS revision, max(t.at) AS at,
                     min(ARRAY[t.revision, t.place, 0]) AS came,
                     (array_agg(t.what ORDER BY t.revision))[1] AS first,
-                    (array_agg(t.what ORDER BY t.revision DESC))[1] AS last
+                    (array_agg(t.what ORDER BY t.revision DESC))[1] AS last,
+                    (array_agg(t.fields ORDER BY t.revision DESC))[1] AS fields
                 FROM touched t WHERE t.what <> 'edited' GROUP BY 1, 2, 3) m
             WHERE (m.first = 'deleted') = (m.last = 'deleted')),
         -- Everything about these records since, read once for each of them.
@@ -633,7 +634,9 @@ RETURNS TABLE (run uuid, kind text, record_id uuid, what text, field text, parts
             AND o.field = r.beside
             WHERE r.kind = f.kind AND r.field = f.field AND (r.always OR f.emptied))
     FROM fields f
-    UNION ALL SELECT m.run, m.kind, m.record_id, m.what, NULL, NULL, m.came, m.at, true, false
+    UNION ALL SELECT m.run, m.kind, m.record_id, m.what, NULL,
+        -- What it came back without. Whoever takes that back finds it again.
+        CASE WHEN m.what = 'restored' THEN m.fields END, m.came, m.at, true, false
     -- An undo that was undone leaves it where the run put it.
     FROM moved m WHERE NOT EXISTS (SELECT FROM went w WHERE w.record_id = m.record_id
             AND w.revision > m.revision AND (w.what = 'deleted') <> (m.what = 'deleted'))

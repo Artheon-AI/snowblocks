@@ -137,3 +137,67 @@ async fn a_run_that_comes_back_has_all_its_losses() {
         assert_eq!(now, endings);
     }
 }
+
+/// In one run an agent loses an open deal, opens it again and wins it. The loss counts as long as the
+/// run does, whatever the deal is before and after.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_loss_within_a_run_goes_and_comes_with_it() {
+    let sales = Sales::open().await;
+    let berg = company(&sales.office, "Berg").await;
+    let id = &sales.sells(&berg, "Proposal").await;
+    let [proposal, lost, meeting, won] =
+        ["Proposal", "Lost", "Meeting", "Won"].map(|name| sales.stages.id(name));
+    let loses = json!([{ "field": "stage", "saw": proposal, "want": lost },
+        { "field": "lost_because", "want": sales.reasons.id("Price") }]);
+    let run = sales.works(edit("deal", id, loses)).await;
+    let opens = json!([{ "field": "stage", "saw": lost, "want": meeting }]);
+    assert_eq!(sales.works(edit("deal", id, opens)).await, run);
+    let price = (sales.day(0).await.into(), json!("Price"));
+    // Open at the end of the run, and then won in it as well.
+    for wins in [false, true] {
+        if wins {
+            let wins = json!([{ "field": "stage", "saw": meeting, "want": won }]);
+            assert_eq!(sales.works(edit("deal", id, wins)).await, run);
+        }
+        for _ in 0..2 {
+            assert_eq!(sales.lost_before(id).await, price);
+            let part = sales.takes_back(&run, id, None).await;
+            assert_eq!(sales.stage(id).await, "Proposal");
+            assert_eq!(sales.endings(id).await, []);
+            undo(&sales.office, &part["change"]).await;
+            assert_eq!(sales.endings(id).await.len(), 1);
+        }
+    }
+}
+
+/// Whoever finds only the reason of an agent wrong gives another one, or takes the whole loss back.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_lost_deal_keeps_its_reason_when_only_that_goes_back() {
+    let sales = Sales::open().await;
+    let berg = company(&sales.office, "Berg").await;
+    let id = &sales.sells(&berg, "Proposal").await;
+    let [price, timing] = ["Price", "Timing"].map(|name| sales.reasons.id(name));
+    let loses = json!([{ "field": "stage", "saw": sales.stages.id("Proposal"),
+            "want": sales.stages.id("Lost") }, { "field": "lost_because", "want": price }]);
+    let run = sales.works(edit("deal", id, loses)).await;
+    let part = sales.takes_back(&run, id, Some("lost_because")).await;
+    assert_eq!(part["stayed"][0]["because"], "invalid", "{part}");
+    assert_eq!(&sales.read(id).await["lost_because"], price);
+    sales.takes_back(&run, id, Some("stage")).await;
+    assert_eq!(sales.stage(id).await, "Proposal");
+    assert_eq!(sales.read(id).await["lost_because"], Value::Null);
+
+    // One that was there before comes back alone. What the agent does next is a run of its own.
+    let owner = &sales.office.business.owner;
+    sales
+        .office
+        .post(owner, "records/run/keep", json!({ "run": run }))
+        .await;
+    sales.loses(id, "Price").await;
+    let corrects = json!([{ "field": "lost_because", "saw": price, "want": timing }]);
+    let run = sales.works(edit("deal", id, corrects)).await;
+    sales.takes_back(&run, id, Some("lost_because")).await;
+    assert_eq!(&sales.read(id).await["lost_because"], price);
+}

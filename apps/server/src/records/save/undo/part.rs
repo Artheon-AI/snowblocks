@@ -120,6 +120,7 @@ async fn part(
     .fetch_all(write.db())
     .await?;
     let (mut back, mut is_new) = (None::<Back>, false);
+    let mut came_without = Vec::new();
     for row in rows {
         let kind = find(kinds, &row.kind).ok_or(Failure::Unavailable)?;
         let is_asked = |own: &str| field.is_none_or(|field| goes_back_with(kind, own, field));
@@ -134,21 +135,29 @@ async fn part(
         });
         match &*row.what {
             "added" => is_new = true,
-            "edited" => {
+            what => {
                 let parts = row.parts.map_or_else(Vec::new, |parts| parts.0);
-                back.edits.extend(parts.into_iter().map(|one| EditField {
+                let edits = parts.into_iter().map(|one| EditField {
                     field: one.field,
                     saw: one.after,
                     want: one.before,
-                }));
+                });
+                match what {
+                    "edited" => back.edits.extend(edits),
+                    _ => came_without.extend(edits),
+                }
             }
-            _ => {}
         }
         back.moves = back.moves.or_else(|| Move::back(&row.what));
     }
-    // One that the run added goes to the trash as it is, so whoever brings it back finds all of it.
-    if let Some(back) = back.as_mut().filter(|_| is_new) {
-        back.edits.clear();
+    if let Some(back) = &mut back {
+        // The run can have said something else there since.
+        came_without.retain(|one| back.edits.iter().all(|edit| edit.field != one.field));
+        back.edits.append(&mut came_without);
+        // One that it added goes to the trash as it is, so whoever brings it back finds all of it.
+        if is_new {
+            back.edits.clear();
+        }
     }
     Ok((back, revisions))
 }

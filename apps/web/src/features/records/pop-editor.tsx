@@ -130,8 +130,12 @@ export function EditMoney({
 }: EditorProps & { is: Extract<FieldType, { type: "money" }> }) {
   const { records } = useSource();
   const { text, saved } = useCell(records, at);
-  const [parts, setParts] = useState(() => partsIn(text, is.currencies));
   const before = readParts(partsIn(saved, is.currencies));
+  const [parts, setParts] = useState(() => {
+    // What they typed without a currency stays in the one of the value.
+    const own = "value" in before && before.value?.currency;
+    return partsIn(text, own ? [own, ...is.currencies] : is.currencies);
+  });
   const worth = records.worth(at.id);
   const leave = (to: Leaving) => {
     records.leave(at);

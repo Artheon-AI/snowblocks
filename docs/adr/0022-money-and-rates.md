@@ -10,7 +10,7 @@ Date: 2026-12-29. Status: accepted.
 
 ### What a deal is worth
 
-**The value of a deal is one value with four parts:** an amount once, an amount each month, the number of months, and the currency. Two people who change parts of it at once get both values to choose from, and never a mix.
+**The value of a deal is one value with four parts:** an amount once, an amount each month, the number of months, and the currency. Two people who change parts of it at once get both values to choose from, and never a mix. An amount that somebody gives without a currency is in that of the amount it replaces, in the app as in a command. Without one before, it is in the currency of the workspace.
 
 **Amounts have six decimals, and a deal is rounded to cents once, in its total.** "10,000 a year" is saved as 833.333333 a month, so that twelve months are 10,000.00 again.
 

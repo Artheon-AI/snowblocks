@@ -1,3 +1,5 @@
+import type { ClipboardEvent } from "react";
+
 import { invalid } from "@/features/records/notice";
 import { readMoney, totalOf } from "@/lib/amounts";
 import { addDays, isWithin, readDay, wholeDay, type Day, type Days } from "@/lib/days";
@@ -86,6 +88,19 @@ export function pasted(
     };
   }
   return { text };
+}
+
+/**
+ * The whole value that was copied here and is pasted over everything in this field. Another program
+ * gets only what it comes to. Nothing if it is no value, or goes in between other text.
+ */
+export function pastedValue(event: ClipboardEvent<HTMLInputElement>): string | undefined {
+  const { value, selectionStart, selectionEnd } = event.currentTarget;
+  const own = readOwn(event.clipboardData.getData(OWN));
+  if (own?.type !== "money" || (selectionEnd ?? 0) - (selectionStart ?? 0) < value.length)
+    return undefined;
+  event.preventDefault();
+  return own.text;
 }
 
 /** Another program can have written anything there. */

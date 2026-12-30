@@ -1,5 +1,6 @@
 import { addDays, periodDays, wholeDay, type Day } from "@/lib/days";
-import { readAmount } from "@/lib/amounts";
+import { invalid } from "@/features/records/notice";
+import { readAmount, readMoney } from "@/lib/amounts";
 import { valueFrom } from "@/sync/records/columns";
 import type { Column, Field, FieldType, Query } from "@/sync/records/types";
 
@@ -89,9 +90,23 @@ export function daysAsked({ is, value }: Filter, today: Day): string {
   return days ? [...new Set(days)].map(wholeDay).join(" to ") : "";
 }
 
+/** Every list compares amounts in the currency of the workspace, so one in another says nothing. */
+const isElsewhere = (is: Extract<FieldType, { type: "money" }>, typed: string) => {
+  const read = readMoney(typed);
+  return typeof read !== "string" && !!read.currency && read.currency !== is.currencies[0];
+};
+/** Why nothing can be compared with what somebody typed. */
+export function whyNot(is: FieldType, typed: string): string | undefined {
+  if (!typed.trim() || amountFrom(is, typed) !== undefined) return undefined;
+  if (is.type !== "money") return invalid({ type: "number", whole: false });
+  if (isElsewhere(is, typed)) return `Values are compared in ${is.currencies[0]!}.`;
+  return typeof readMoney(typed) === "string"
+    ? invalid(is, typed)
+    : "Write one amount, such as 7,200.";
+}
 /** What an amount is compared with. Nothing if what somebody typed is none. */
 export function amountFrom(is: FieldType, typed: string) {
-  if (is.type === "money") return readAmount(typed);
+  if (is.type === "money") return isElsewhere(is, typed) ? undefined : readAmount(typed);
   const number = valueFrom({ type: "number", whole: false }, typed);
   return typeof number === "number" ? number : undefined;
 }

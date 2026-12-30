@@ -53,6 +53,16 @@ it("saves a value in money as exact texts, and opens it as somebody can type it"
   const want = (text: string) => value.edit(ada, text)[0]?.want;
   expect(want("10,000 a year")).toEqual(year);
   expect(want("$18k")).toEqual({ once: "18000", currency: "USD" });
+  // A plain number keeps the currency that the deal has, and only one that somebody types is another.
+  const abroad = {
+    ...ada,
+    value: { once: "18000", currency: "USD", total: "18000" },
+  } as RecordData;
+  const next = (text: string) => value.edit(abroad, text)[0]?.want;
+  expect(next("12000")).toEqual({ once: "12000", currency: "USD" });
+  expect(next("600 a month")).toEqual({ monthly: "600", months: 12, currency: "USD" });
+  expect(next("€12000")).toEqual({ once: "12000", currency: "EUR" });
+  expect(value.edit(abroad, "18,000")).toEqual([]);
   // One that is not understood goes as it is, and the server refuses it.
   expect(want("0,125")).toBe("0,125");
   expect(want("")).toBeUndefined();

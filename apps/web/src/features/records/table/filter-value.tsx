@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { PickMany } from "@/features/records/picker";
 import type { Column } from "@/sync/records/types";
@@ -10,6 +10,7 @@ import {
   LONGEST,
   MOST_VALUES,
   newFilter,
+  whyNot,
   type Filter,
   type Operator,
 } from "./condition";
@@ -79,15 +80,17 @@ function Typed({
 }: Asked & { start: Filter; empty: Empty | undefined }) {
   const isNumber = asksAbout(operators) === "amount";
   const [text, setText] = useState(String(filter.value));
+  const id = useId();
   const isRead = (typed: string) => !isNumber || amountFrom(type, typed) !== undefined;
-  const isWrong = !!text.trim() && !isRead(text);
+  const why = isNumber ? whyNot(type, text) : undefined;
   return (
     <>
       <div className="p-1">
         <input
           autoFocus
           aria-label={label}
-          aria-invalid={isWrong}
+          aria-invalid={!!why}
+          aria-describedby={why && id}
           inputMode={isNumber ? "decimal" : "text"}
           autoComplete="off"
           spellCheck={false}
@@ -101,12 +104,17 @@ function Typed({
             change({ ...filter, is, value: isRead(target.value) ? target.value : "" });
           }}
           onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing || isWrong) return;
+            if (event.key !== "Enter" || event.nativeEvent.isComposing || why) return;
             event.preventDefault();
             done();
           }}
           className="surface-field h-(--ctl) w-full min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive max-sm:h-11 max-sm:text-base"
         />
+        {why && (
+          <p {...{ id }} role="alert" className="px-1 pt-1.5 text-xs text-destructive">
+            {why}
+          </p>
+        )}
       </div>
       {empty && <EmptyFoot {...empty} />}
     </>

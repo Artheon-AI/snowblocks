@@ -45,6 +45,15 @@ it("says which field cannot be read, and keeps what stands there", () => {
   expect(read({ monthly: "many" })).toEqual({ wrong: "monthly", why: "not_an_amount" });
   expect(read({ monthly: "5", months: "241" })).toEqual({ wrong: "months", why: "months" });
   expect(read({ monthly: "5", months: "0" })).toEqual({ wrong: "months", why: "months" });
+  // An amount each month in any of the fields needs to know for how many.
+  for (const months of ["many", "0", "241"]) {
+    for (const part of ["once", "monthly"])
+      for (const typed of ["600 a month", "7,200 a year", "1,500 + 600/month"])
+        expect(read({ [part]: typed, months })).toEqual({ wrong: "months", why: "months" });
+    expect(read({ once: "600 a month for 6 months", months })).toEqual({
+      value: { monthly: "600", months: 6, currency: "EUR" },
+    });
+  }
   expect(read({ once: "600 a month", monthly: "5" })).toEqual({
     ...{ wrong: "monthly", why: "not_an_amount" },
   });

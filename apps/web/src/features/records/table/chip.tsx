@@ -6,7 +6,7 @@ import { MenuChoice, MenuRule, menuSurface } from "@/components/menu";
 import { calledAmong } from "@/components/person";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { personIn, useSource, wordsOf } from "@/features/records/source";
-import { readAmount, sayAmount } from "@/lib/amounts";
+import { sayAmount } from "@/lib/amounts";
 import { shortDay, todayIn } from "@/lib/days";
 import { asList } from "@/lib/press-outside";
 import { cn } from "@/lib/utils";
@@ -78,10 +78,11 @@ function useSaid(column: Column | undefined, filter: Filter): [way: string, valu
       return `${daysOf(Number(value))}${end}`;
     }
     if (is === "before" || is === "after") return shortDay(String(value), todayIn(source.zone));
-    if (column.is.type === "days") return daysOf(Number(amountFrom(column.is, String(value)) ?? 0));
-    // Every list compares amounts in the currency of the workspace.
+    const amount = amountFrom(column.is, String(value));
+    if (column.is.type === "days") return daysOf(Number(amount ?? 0));
+    // It can come from an address, and asks nothing if it cannot be compared.
     if (column.is.type === "money")
-      return sayAmount(readAmount(String(value)) ?? "0", column.is.currencies[0]);
+      return amount === undefined ? "…" : sayAmount(String(amount), column.is.currencies[0]);
     return is === "during" ? String(value) : wordsOf(source, column.is, String(value));
   }
   return [words[is], said()];

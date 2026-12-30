@@ -414,7 +414,7 @@ async fn edited(
             let problem = Problem::new("status_of_company", message, next);
             return Err(problem.with("company", names.name_of(company)).into());
         }
-        let want = names.value(work, &field, given).await?;
+        let want = in_its_currency(&before[key], names.value(work, &field, given).await?);
         edits.push(change(key, &before[key], &want));
     }
     for part in ["add", "remove"] {
@@ -454,6 +454,16 @@ async fn edited(
         }
     }
     Ok(edits)
+}
+
+/// An amount without a currency is in that of the amount that it replaces, and not in that of the
+/// workspace.
+fn in_its_currency(saw: &Value, mut want: Value) -> Value {
+    let is_money = want.get("once").or(want.get("monthly")).is_some();
+    if is_money && want["currency"].is_null() && saw["currency"].is_string() {
+        want["currency"] = saw["currency"].clone();
+    }
+    want
 }
 
 /// One more value of a field that has several.

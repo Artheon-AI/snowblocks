@@ -8,6 +8,7 @@ import { needsYou } from "./notice";
 import { Picker } from "./picker";
 import { EditDay, EditLinks, EditMoney } from "./pop-editor";
 import { useSource } from "./source";
+import { pastedValue } from "./table/clipboard";
 import { isChosen } from "./way";
 
 const keyboards: Partial<Record<FieldType["type"], "email" | "tel" | "url" | "decimal">> = {
@@ -109,6 +110,10 @@ function Typed({ at, label, place, hint, leave, controlRef, is }: EditorProps & 
       autoCapitalize={is.type === "text" ? undefined : "none"}
       value={cell.text}
       onChange={(event) => records.type(at, event.target.value, true)}
+      onPaste={(event) => {
+        const value = is.type === "money" ? pastedValue(event) : undefined;
+        if (value !== undefined) records.type(at, value, true);
+      }}
       className={cn(
         looks[place],
         height,

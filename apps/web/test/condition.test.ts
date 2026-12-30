@@ -9,6 +9,7 @@ import {
   operatorsOf,
   valuesOf,
   waysOf,
+  whyNot,
   type Filter,
 } from "../src/features/records/table/condition";
 import { readDays } from "../src/features/records/table/typed-days";
@@ -41,6 +42,7 @@ it("asks the instance only for what is finished", () => {
     { field: "one", is: "less_than", value: "1250.50" },
   ]);
   expect(asked("money", filter("more_than", "600 a month"))).toEqual([]);
+  expect(asked("money", filter("more_than", "$5,000"))).toEqual([]);
   // What was typed before is not asked for, and nobody can want nothing or something else.
   expect(asked("text", filter("empty", "left over", { orEmpty: true }))).toEqual([
     { field: "one", is: "empty" },
@@ -50,6 +52,18 @@ it("asks the instance only for what is finished", () => {
   ]);
   // The field is gone since.
   expect(conditionsOf([filter("contains", "Oslo")], () => undefined)).toEqual([]);
+});
+
+it("says why an amount cannot be compared", () => {
+  const money = { type: "money", currencies: ["EUR", "USD"] } as const;
+  const why = (typed: string) => whyNot({ ...money, currencies: [...money.currencies] }, typed);
+  expect(why("5,000")).toBeUndefined();
+  expect(why("€5k")).toBeUndefined();
+  expect(why("$5,000")).toBe("Values are compared in EUR.");
+  expect(why("5,000 CHF")).toBe("Values are compared in EUR.");
+  expect(why("600 a month")).toBe("Write one amount, such as 7,200.");
+  expect(why("many")).toBe("Not an amount.");
+  expect(whyNot({ type: "days" }, "many")).toBe("This is not a number.");
 });
 
 it("knows how a field can be asked about, also one inside another", () => {

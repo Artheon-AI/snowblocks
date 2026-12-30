@@ -29,18 +29,20 @@ export type ReadParts = { value: Money | undefined } | { wrong: TypedPart; why: 
  * "600 a month" is monthly also in the one for what is paid once.
  */
 export function readParts({ once, monthly, months, currency }: ValueParts): ReadParts {
-  const long = `for ${months.trim() || "12"}`;
+  const each = readMoney(`1 a month for ${months.trim() || "12"}`);
+  let isAsked = false;
   /** An amount for some months that says no number of them has that of its field. */
   const read = (text: string) => {
     const own = text.trim() ? readMoney(text) : {};
     if (typeof own === "string" || own.monthly === undefined) return own;
-    const whole = readMoney(`${text} ${long}`);
-    return typeof whole === "string" ? own : whole;
+    // It would have two of them.
+    if (typeof readMoney(`${text} for 12`) === "string") return own;
+    isAsked = true;
+    return typeof each === "string" ? own : { ...own, months: each.months! };
   };
   const [first, second] = [read(once), read(monthly)];
   if (typeof first === "string") return { wrong: "once", why: first };
   if (typeof second === "string") return { wrong: "monthly", why: second };
-  const each = readMoney(`1 a month ${long}`);
   const isPlain = second.once !== undefined && second.monthly === undefined;
   const { once: amount, ...others } = second;
   const beside: Money = isPlain ? { ...others, monthly: amount! } : second;
@@ -54,7 +56,7 @@ export function readParts({ once, monthly, months, currency }: ValueParts): Read
     delete value.monthly;
     delete value.months;
   }
-  if (value.monthly !== undefined && value.months === undefined) {
+  if (value.monthly !== undefined && (isAsked || value.months === undefined)) {
     if (typeof each === "string") return { wrong: "months", why: "months" };
     value.months = each.months!;
   }

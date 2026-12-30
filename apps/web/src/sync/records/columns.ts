@@ -102,8 +102,11 @@ function isEqual(one: unknown, other: unknown) {
   );
 }
 
-/** What is saved for this text. One that does not fit goes as it is, and the server refuses it. */
-export function valueFrom(is: FieldType, text: string): unknown {
+/**
+ * What is saved for this text. One that does not fit goes as it is, and the server refuses it. An
+ * amount without a currency stays in that of the one before it.
+ */
+export function valueFrom(is: FieldType, text: string, before?: unknown): unknown {
   const { type } = is;
   const typed = text.trim();
   if (!typed) return null;
@@ -111,8 +114,7 @@ export function valueFrom(is: FieldType, text: string): unknown {
   if (type === "money") {
     const read = readMoney(typed);
     if (typeof read === "string") return typed;
-    const [currency = ""] = is.currencies;
-    return { currency, ...read };
+    return { currency: currencyOf(is, before), ...read };
   }
   if (type !== "number") return typed;
   // 12,000 and 12 000 are clear. 1,5 could be either, so somebody has to write it again.
@@ -120,6 +122,10 @@ export function valueFrom(is: FieldType, text: string): unknown {
   const number = Number(isGrouped ? typed.replace(/[, \u00a0]/g, "") : typed);
   return Number.isFinite(number) ? number : typed;
 }
+
+/** The currency of an amount that says none. */
+export const currencyOf = (is: Extract<FieldType, { type: "money" }>, before: unknown) =>
+  (before as Money | null | undefined)?.currency ?? is.currencies[0] ?? "";
 
 const changed = (all: EditField[]) => all.filter(({ saw, want }) => !isEqual(saw, want));
 
@@ -206,8 +212,10 @@ const single = (is: Field, label = is.name): Column => ({
   ...{ label, is, needed: is.needed, made: is.made, fields: [is.field] },
   ...{ by: is.field, asks: is.field },
   read: (record) => textOf(valueOf(record, is.field)),
-  edit: (saw, want) =>
-    changed([{ field: is.field, saw: valueOf(saw, is.field), want: valueFrom(is, want) }]),
+  edit(saw, want) {
+    const before = valueOf(saw, is.field);
+    return changed([{ field: is.field, saw: before, want: valueFrom(is, want, before) }]);
+  },
 });
 
 /** What a link says in one of its parts, about the record with this ID, the main one or the first. */

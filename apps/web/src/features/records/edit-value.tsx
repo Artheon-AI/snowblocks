@@ -1,4 +1,4 @@
-import { useEffect, useId, type ReactNode } from "react";
+import { useEffect, useId, type ClipboardEvent, type ReactNode } from "react";
 
 import {
   Select,
@@ -9,10 +9,18 @@ import {
 } from "@/components/ui/select";
 import { sayAmount, totalOf, type Money } from "@/lib/amounts";
 import { cn } from "@/lib/utils";
-import { partsOf, readParts, worthAt, type TypedPart, type ValueParts } from "@/lib/value-parts";
+import {
+  partsIn,
+  partsOf,
+  readParts,
+  worthAt,
+  type TypedPart,
+  type ValueParts,
+} from "@/lib/value-parts";
 import { partOfEditor } from "./leaving";
 import { refusedMoney } from "./notice";
 import { useSource } from "./source";
+import { pastedValue } from "./table/clipboard";
 
 type Props = {
   parts: ValueParts;
@@ -80,6 +88,10 @@ function useParts({ parts, change, currencies }: Props) {
       onFocus: ({ currentTarget }: { currentTarget: HTMLInputElement }) => currentTarget.select(),
       onChange: ({ target }: { target: HTMLInputElement }) =>
         change({ ...parts, [part]: target.value }),
+      onPaste: (event: ClipboardEvent<HTMLInputElement>) => {
+        const text = pastedValue(event);
+        if (text !== undefined) change(partsIn(text, currencies));
+      },
       // "600 a month" goes to its own field, and so does a currency that somebody typed.
       onBlur: () => {
         if (!value || isUnknown) return;

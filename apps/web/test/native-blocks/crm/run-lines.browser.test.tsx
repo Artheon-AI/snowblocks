@@ -41,7 +41,7 @@ async function open({ canEdit = true, me = "nora", quiet = 60_000, keeps = true 
     lind: [value("location", "Bergen", "Rome")],
   };
   const all = [company("holm", "Holm Tiles"), company("lind", "Lind Marine")];
-  const run = { run: "one", began: 4, recent: true, agent: "Claude Code", person: nora };
+  const run = { run: "one", began: 4, recent: true, quiet: 60_000, agent: "Claude Code", person: nora };
   const now = { keeps };
   const records = createRecords(
     kinds,

@@ -13167,6 +13167,7 @@
           "run",
           "began",
           "recent",
+          "quiet",
           "person",
           "agent",
           "values"
@@ -13183,6 +13184,11 @@
           "person": {
             "$ref": "#/components/schemas/Person",
             "description": "Whose agent it was."
+          },
+          "quiet": {
+            "type": "integer",
+            "format": "int64",
+            "description": "For how many milliseconds it changed nothing, as with the news."
           },
           "recent": {
             "type": "boolean",

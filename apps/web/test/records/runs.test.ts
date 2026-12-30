@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createRuns } from "../../src/sync/records/runs";
 import type { RunNews, RunOnRecord } from "../../src/sync/records/types";
 
+const LATER = 60_000;
 const nora = { name: "Nora Berg", username: "nora" };
 const felix = { name: "Félix Moreau", username: "felix" };
 const value = (field: string, stands = true) => ({
@@ -10,7 +11,7 @@ const value = (field: string, stands = true) => ({
   parts: [{ field, before: "a", after: "b" }],
 });
 const run = (id: string, began: number, more: Partial<RunOnRecord> = {}): RunOnRecord => ({
-  ...{ run: id, began, recent: true, person: nora, agent: "Claude Code" },
+  ...{ run: id, began, recent: true, quiet: LATER, person: nora, agent: "Claude Code" },
   values: [value("status")],
   ...more,
 });
@@ -25,7 +26,6 @@ const news = (live: [string, number][], own?: string): RunNews => ({
       }
     : null,
 });
-const LATER = 60_000;
 
 let told: string[];
 let runs: ReturnType<typeof createRuns>;
@@ -67,6 +67,15 @@ it("shows a run that began after the last news", () => {
   runs.hear(news([]), 7);
   runs.take("one", [run("a", 8)]);
   expect(runs.line("one")?.run).toBe("a");
+});
+
+it("says that an agent is at work before there are news about its run", () => {
+  runs.take("one", [run("a", 5, { quiet: 20_000 })]);
+  expect(runs.line("one")?.isWorking).toBe(true);
+  told = [];
+  vi.advanceTimersByTime(10_002);
+  expect(told).toContain("one");
+  expect(runs.line("one")?.isWorking).toBe(false);
 });
 
 it("says that an agent is at work until it was quiet for a while", () => {

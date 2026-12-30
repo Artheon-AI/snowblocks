@@ -84,6 +84,8 @@ pub(crate) struct RunOnRecord {
     /// Whether the line on the record can be about it. The marks on the values stay for its person as
     /// long as the line over their pages does.
     recent: bool,
+    /// For how many milliseconds it changed nothing, as with the news.
+    quiet: i64,
     /// Whose agent it was.
     person: Named,
     agent: String,
@@ -196,7 +198,7 @@ impl Reading {
         // Most of the time there is none, and then nothing else is read.
         let live = sqlx::query!(
             r#"SELECT l.run AS "run!", l.began AS "began!", l.agent AS "agent!", a.username AS "username!",
-                a.name AS "name!", l.recent AS "recent!"
+                a.name AS "name!", l.recent AS "recent!", quiet_for(l.at) AS "quiet!"
             FROM live_runs($1) l JOIN accounts a ON a.id = l.account_id
             WHERE l.recent OR l.account_id = $2 ORDER BY l.began DESC"#,
             self.workspace,
@@ -243,6 +245,7 @@ impl Reading {
                     run: run.run,
                     began: run.began,
                     recent: run.recent,
+                    quiet: run.quiet,
                     person: Named {
                         username: run.username.clone(),
                         name: run.name.clone(),

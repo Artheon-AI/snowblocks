@@ -33,6 +33,7 @@ pub(crate) const GROUP: Group = Group {
              NAME record list contact --where \"owner is not felix\"\n  \
              NAME record list company --where \"employees more than 50\"\n  \
              NAME record list deal --where \"value more than 18k\" --sort \"value desc\"\n  \
+             NAME record list deal --where \"expected_close before today\"\n  \
              NAME record list contact --trash",
             &["kind"],
             listed,
@@ -309,6 +310,65 @@ pub(crate) fn asked(answer: &Value) -> String {
     written.collect()
 }
 
+/// A field that somebody asked a list about, and which a row does not have anyway.
+struct AskedAbout<'a> {
+    field: &'a str,
+    label: String,
+    reads: &'a Value,
+}
+
+impl AskedAbout<'_> {
+    /// Such as `expected close 2030-05-31`. Empty where the record says nothing.
+    fn said(&self, record: &Value) -> String {
+        let value = match text(&record[self.field]) {
+            at if self.field == "created_at" => time(at),
+            _ => said_as(&record[self.field], self.reads),
+        };
+        if value.is_empty() {
+            return value;
+        }
+        format!("{} {value}", self.label)
+    }
+}
+
+/// The fields of the conditions and of the order, as somebody wrote them: by their key or by what
+/// people call them.
+fn asked_about(answer: &Value) -> Vec<AskedAbout<'_>> {
+    const IN_ROW: &[&str] = &["name", "stage", "value", "company"];
+    let conditions = ["conditions", "any"].into_iter();
+    let conditions = conditions.flat_map(|all| answer[all].as_array().into_iter().flatten());
+    let sort = text(&answer["sort"]).split(',');
+    let written = conditions.map(text).chain(sort).map(str::trim);
+    let labels: Vec<_> = answer["labels"].as_array().into_iter().flatten().collect();
+    let mut all: Vec<AskedAbout<'_>> = Vec::new();
+    for written in written {
+        let written = written.to_lowercase();
+        let begins = |name: &str| {
+            let rest = written.strip_prefix(&name.to_lowercase());
+            rest.is_some_and(|rest| !name.is_empty() && (rest.is_empty() || rest.starts_with(' ')))
+        };
+        let fits = labels.iter().filter_map(|one| {
+            let named = [text(&one[0]), text(&one[1])].into_iter();
+            let longest = named.filter(|name| begins(name)).map(str::len).max()?;
+            Some((longest, one))
+        });
+        let Some((_, one)) = fits.max_by_key(|(longest, _)| *longest) else {
+            continue;
+        };
+        let field = text(&one[0]);
+        if IN_ROW.contains(&field) || all.iter().any(|known| known.field == field) {
+            continue;
+        }
+        let label = text(&one[1]).to_lowercase();
+        all.push(AskedAbout {
+            field,
+            label,
+            reads: &one[2],
+        });
+    }
+    all
+}
+
 fn listed(answer: &Value, here: &Here) -> Text {
     let kind = text(&answer["kind"]);
     let records = records(answer);
@@ -323,6 +383,7 @@ fn listed(answer: &Value, here: &Here) -> Text {
         ),
         &count.to_string(),
     );
+    let more = asked_about(answer);
     let rows: Vec<_> = records
         .iter()
         .map(|record| {
@@ -339,6 +400,8 @@ fn listed(answer: &Value, here: &Here) -> Text {
             let about = [id, since.as_deref().unwrap_or_default()]
                 .into_iter()
                 .chain(about);
+            let more: Vec<_> = more.iter().map(|one| one.said(record)).collect();
+            let about = about.chain(more.iter().map(String::as_str));
             let about: Vec<_> = about.filter(|one| !one.is_empty()).collect();
             Row::new(name(record), &about.join(", "))
         })
@@ -725,6 +788,31 @@ mod tests {
             text.contains("  Pilot  d1, New, €10,000, Berg\n  Pilot  d2, Proposal\n\n  2 deals, €10,000, €1,000.50 expected\n"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn a_list_says_the_fields_that_somebody_asked_about() {
+        let mut answer = json!({
+            "workspace": { "name": "North" }, "kind": "deal", "trash": false, "count": 1,
+            "conditions": ["expected_close before today", "stage is New"],
+            "sort": "Owner desc, expected close",
+            "labels": [["stage", "Stage"], ["expected", "Expected"], ["owner", "Owner"],
+                ["expected_close", "Expected close"], ["created_at", "Created"]],
+            "records": [{ "id": "d1", "name": "Pilot", "stage": "New", "expected": "no",
+                "expected_close": "2030-05-31", "owner": { "username": "nora", "name": "Nora" } }],
+        });
+        let row = |answer: &Value| {
+            let text = rendered(listed, answer);
+            let mut lines = text.lines();
+            let row = lines.find(|line| line.contains("Pilot"));
+            row.unwrap().trim().to_owned()
+        };
+        let owner = called(&answer["records"][0]["owner"]);
+        let whole = format!("Pilot  d1, New, expected close 2030-05-31, owner {owner}");
+        assert_eq!(row(&answer), whole);
+        answer["records"][0]["expected_close"] = Value::Null;
+        answer["sort"] = Value::Null;
+        assert_eq!(row(&answer), "Pilot  d1, New");
     }
 
     #[test]

@@ -88,8 +88,8 @@ pub const LIST: Action = Action {
             "CONDITION",
             Kind::Texts,
             "All have to fit. FIELD OPERATOR VALUE, such as owner is not nora (also those with \
-             none), status is Customer or Partner, phones is empty, value more than 18k, created_at in \
-             the last 30 days",
+             none), status is Customer or Partner, phones is empty, value more than 18k, expected_close \
+             before today, created_at in the last 30 days",
         ),
         ANY,
         Argument::text("sort", "FIELD", "Such as status, created_at desc"),
@@ -312,6 +312,7 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "count": list["count"],
         "records": records,
         "cursor": list["next"].take(),
+        "labels": names.labels(kind),
     });
     // Not every kind is worth something.
     if list["sums"].is_object() {

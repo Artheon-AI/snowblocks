@@ -187,12 +187,7 @@ function More({ kind, id, under, leave }: About) {
             >
               <Bot aria-hidden /> Copy for your agent
             </MenuItem>
-            {canEdit && Changes && (
-              <>
-                <MenuRule />
-                <Changes id={id} />
-              </>
-            )}
+            {canEdit && Changes && <Changes id={id} />}
             {canEdit && (
               <>
                 <MenuRule />

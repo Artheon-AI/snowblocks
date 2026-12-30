@@ -322,8 +322,7 @@ function Outcome({ act }: { act: Act }) {
     case "edited": {
       const name = <NameOf id={what.at.id} missing={`an erased ${what.at.kind}`} />;
       // The column of the name is called after the whole record.
-      const label =
-        what.at.column === "name" ? "name" : small(records.column(what.at)?.label ?? "value");
+      const label = what.at.column === "name" ? "name" : fieldIn(records, what.at);
       return isAgain || does === "edit" ? (
         <>
           Changed the {label} of {name}
@@ -353,11 +352,15 @@ function Outcome({ act }: { act: Act }) {
   }
 }
 
+/** What a field is called within a sentence, such as "closing day". */
+const fieldIn = (records: RecordsOfPage, at: { kind: string; column: string }) =>
+  records.words(at.kind)[at.column]?.what ?? small(records.column(at)?.label ?? "value");
+
 function Words({ act }: { act: Act }) {
   const { records } = useSource();
   const { state, does, target, unsaved, problem, isUnsure, isAgain, undone, taken = [] } = act;
   if (unsaved) {
-    const label = small(records.column(unsaved)?.label ?? "value");
+    const label = fieldIn(records, unsaved);
     return (
       <>
         The {label} of <NameOf id={unsaved.id} missing={`an erased ${unsaved.kind}`} /> is not saved

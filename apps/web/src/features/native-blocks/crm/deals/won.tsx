@@ -90,7 +90,7 @@ export function WonCard({ act }: { act: Act }) {
             <Button
               variant="ghost"
               size="sm"
-              className="max-sm:h-11"
+              className="text-foreground max-sm:h-11"
               onClick={() => {
                 close(act.id);
                 records.undo(change, what);

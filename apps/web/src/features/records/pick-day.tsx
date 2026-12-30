@@ -58,6 +58,8 @@ export function PickDay({
   const [text, setText] = useState(typed);
   const read = readIn(text);
   const [month, setMonth] = useState(monthFrom((read ?? value) || now, 0));
+  // It is a day, only none that fits here.
+  const other = !read && readDay(text, now);
   const chosen = read ?? value;
   const start = addDays(month, -placeInWeek(month));
   const usual = isPast
@@ -102,6 +104,11 @@ export function PickDay({
         }}
         className="surface-field h-(--ctl) w-full min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive max-sm:h-11 max-sm:text-base"
       />
+      {other && (
+        <p role="alert" className="px-1 text-xs text-pretty text-destructive">
+          {other > now ? "This day lies ahead." : "This day is too soon."}
+        </p>
+      )}
       <div className="flex gap-1">
         {usual.map(([name, day]) => (
           <Button

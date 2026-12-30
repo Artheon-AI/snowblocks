@@ -50,7 +50,7 @@ export function DealHead({
   const go = (to: Option) => void can?.move([id], to.id);
   const ends = can && isOpen ? options.filter((one) => hasEnded(one) && !one.removed) : [];
   const reopen = can && (
-    <Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => can.reopen(id)}>
+    <Button variant="outline" size="sm" className={strong} onClick={() => can.reopen(id)}>
       <RotateCcw aria-hidden /> Reopen
     </Button>
   );
@@ -91,7 +91,7 @@ export function DealHead({
               <Button
                 variant="ghost"
                 size="sm"
-                className="font-normal max-sm:h-11"
+                className="font-normal text-foreground max-sm:h-11"
                 onClick={() => can.askWhy(id)}
               >
                 Change
@@ -111,7 +111,7 @@ export function DealHead({
               <Button
                 variant="outline"
                 size="sm"
-                className="max-sm:h-11"
+                className={strong}
                 onClick={() => void rest(id, "")}
               >
                 Resume
@@ -126,6 +126,8 @@ export function DealHead({
   );
 }
 const atEnd = "ml-auto flex gap-1.5";
+/** The words beside it are lighter. */
+const strong = "text-foreground max-sm:h-11";
 
 /** Won and Lost, while it is open. */
 function Ends({
@@ -143,7 +145,13 @@ function Ends({
   return (
     <span className={cn("flex", className)}>
       {ends.map((end) => (
-        <Button key={end.id} variant="outline" size="sm" className={each} onClick={() => go(end)}>
+        <Button
+          key={end.id}
+          variant="outline"
+          size="sm"
+          className={cn("text-foreground", each)}
+          onClick={() => go(end)}
+        >
           {end.means === "won" ? (
             <CircleCheck aria-hidden className="text-mark-green" />
           ) : (

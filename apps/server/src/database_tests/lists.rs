@@ -799,14 +799,15 @@ async fn a_day_begins_in_the_time_zone_of_the_workspace() {
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn postgresql_counts_again_soon_after_much_was_saved() {
     let office = Office::open().await;
-    for batch in 0..4 {
+    // On a busy machine a larger save can take longer than a write may.
+    for batch in 0..20 {
         let new = |at| {
             json!({ "kind": "contact", "add": {
                 "first_name": "Ann", "emails": [format!("{batch}-{at}@many.example")],
                 "phones": [format!("+420 777 {batch:03} {at:03}")],
             } })
         };
-        let many: Vec<_> = (0..500).map(new).collect();
+        let many: Vec<_> = (0..100).map(new).collect();
         office.save(&office.business.owner, json!(many)).await;
     }
     let counting = tokio::spawn(count_again(office.db.clone()));

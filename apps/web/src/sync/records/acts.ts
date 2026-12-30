@@ -294,7 +294,7 @@ export function createActs({
       const ids = steps.idsOf(what);
       ids.forEach(store.reread);
       const stayed = answer.stayed.filter(({ field }) => !field).map(({ id }) => id);
-      if (what.did === "moved" || records) boards.refresh();
+      if (what.did === "moved" || what.did === "option" || records) boards.refresh();
       if (records && !stays.includes(what.did))
         moved(
           ids.filter((id) => !stayed.includes(id)),
@@ -363,7 +363,8 @@ export function createActs({
         options.saved(id);
         set(id, { state: "done", what: { ...said, records }, ...(mark && { change: mark }) });
         ended(id, mark);
-        if (records) boards.refresh();
+        // A column can be new, gone or elsewhere.
+        boards.refresh();
         wake();
         over();
       }),

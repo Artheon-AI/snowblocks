@@ -255,7 +255,7 @@ export function Options({
               aria-disabled={leaving !== undefined}
               onClick={() => leaving === undefined && void remove(option)}
             >
-              <X />
+              <X className="text-icon" />
             </Button>
             {wrong?.id === option.id && (
               <div className="order-2 w-full pb-1">

@@ -549,6 +549,8 @@ export function createRecords(
           if (news.options) {
             learning.allAgain();
             heard.push(...fields.keys());
+            // Its columns are options, which change seldom, so nobody waits for the next pause.
+            boards.forEach((board) => board.refresh());
           }
           // What they say is worked out from others, so they have no change of their own.
           for (const { name, follows = [] } of kinds)

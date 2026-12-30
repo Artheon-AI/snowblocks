@@ -14,7 +14,7 @@ function ofOption(
 ) {
   const { one, changed, arranged } = wordsOf(list);
   if (does === "undo") {
-    const said = what === "removed" ? `removed a ${one}` : what === "edited" ? changed : arranged;
+    const said = what === "removed" ? `removed a ${one}` : what === "moved" ? arranged : changed;
     const did = what === "removed" ? said : `changed ${said}`;
     return isAgain ? `${name} is ${what} again` : `Undone: ${did}`;
   }

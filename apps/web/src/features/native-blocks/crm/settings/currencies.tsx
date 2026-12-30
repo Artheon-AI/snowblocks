@@ -299,7 +299,7 @@ function Line({
           disabled={!!used}
           onClick={() => press(NONE)}
         >
-          <X />
+          <X className="text-icon" />
         </Button>
       )}
     </li>

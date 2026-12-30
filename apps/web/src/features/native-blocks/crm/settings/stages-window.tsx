@@ -15,7 +15,8 @@ export function StagesWindow({
   close: () => void;
   finalFocus: () => HTMLElement | boolean;
 }) {
-  const done = useRef<HTMLButtonElement>(null);
+  /** Its top. With the keyboard on "Done" a phone would begin at the end. */
+  const top = useRef<HTMLDivElement>(null);
   return (
     <FormWindow
       title="Stages and reasons"
@@ -23,12 +24,14 @@ export function StagesWindow({
       finalFocus={finalFocus}
       initialFocus={() =>
         (start && document.querySelector<HTMLElement>(`[data-line="${CSS.escape(start)}"]`)) ||
-        done.current
+        top.current
       }
     >
-      <PipelineSettings bare locked={false} start={start} />
+      <div ref={top} tabIndex={-1} className="outline-none">
+        <PipelineSettings bare locked={false} start={start} />
+      </div>
       <div className="flex justify-end">
-        <Button ref={done} className="max-sm:h-11 max-sm:flex-1" onClick={close}>
+        <Button className="max-sm:h-11 max-sm:flex-1" onClick={close}>
           Done
         </Button>
       </div>

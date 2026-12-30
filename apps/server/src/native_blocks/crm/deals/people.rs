@@ -240,12 +240,13 @@ pub(super) async fn once_about(
             WHERE l.workspace_id = $1 AND l.contact_id = ANY($2)
         UNION SELECT r.record_id, (f.said->'before'->>'id')::uuid
             FROM changed_records r CROSS JOIN LATERAL jsonb_array_elements(r.fields) f (said)
-            WHERE r.workspace_id = $1 AND r.kind = 'deal' AND f.said->>'field' = $4
+            WHERE r.workspace_id = $1 AND r.kind = 'deal'
+                -- An index has only these.
+                AND r.fields @> '[{"field": "contacts"}]' AND f.said->>'field' = 'contacts'
                 AND f.said->'before'->>'id' = ANY($3)"#,
         workspace,
         people,
         &people_as_text,
-        CONTACTS,
     )
     .fetch_all(db)
     .await?;

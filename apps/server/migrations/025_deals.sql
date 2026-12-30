@@ -264,6 +264,9 @@ CREATE TABLE deal_orders (
 -- Whoever offers an undo asks which records were erased, and most of a long history is about others.
 CREATE INDEX changed_records_erased ON changed_records (workspace_id, record_id) INCLUDE (revision)
     WHERE what = 'erased';
+-- Whoever erases somebody asks in which deals they once were.
+CREATE INDEX changed_records_contacts ON changed_records (workspace_id)
+    WHERE kind = 'deal' AND fields @> '[{"field": "contacts"}]';
 
 ALTER TABLE record_changes
     -- The records that it put in order on a board: `at`, the place of each in the request, its

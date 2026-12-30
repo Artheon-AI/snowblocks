@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.deal_id AS \"deal!\", l.contact_id AS \"contact!\" FROM deal_contacts l\n            WHERE l.workspace_id = $1 AND l.contact_id = ANY($2)\n        UNION SELECT r.record_id, (f.said->'before'->>'id')::uuid\n            FROM changed_records r CROSS JOIN LATERAL jsonb_array_elements(r.fields) f (said)\n            WHERE r.workspace_id = $1 AND r.kind = 'deal'\n                -- An index has only these.\n                AND r.fields @> '[{\"field\": \"contacts\"}]' AND f.said->>'field' = 'contacts'\n                AND f.said->'before'->>'id' = ANY($3)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "deal!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "contact!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "d15b71daaae554f17e1c18c56c9881fdacebd36472b758d548005533b6b557c9"
+}

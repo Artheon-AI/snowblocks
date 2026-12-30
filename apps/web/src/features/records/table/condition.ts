@@ -1,5 +1,5 @@
 import { addDays, periodDays, wholeDay, type Day } from "@/lib/days";
-import { invalid } from "@/features/records/notice";
+import { invalid } from "@/features/records/refused";
 import { readAmount, readMoney } from "@/lib/amounts";
 import { valueFrom } from "@/sync/records/columns";
 import type { Column, Field, FieldType, Query } from "@/sync/records/types";

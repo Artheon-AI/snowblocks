@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-import { invalid } from "@/features/records/notice";
+import { invalid } from "@/features/records/refused";
 import { useSource } from "@/features/records/source";
 import { textOf } from "@/sync/records/columns";
 import type { Added, Adding, Field } from "@/sync/records/types";

@@ -1,49 +1,15 @@
 import type { People } from "@/components/person";
 import { Button } from "@/components/ui/button";
-import { readMoney, sayAmount, type Money, type Refused } from "@/lib/amounts";
 import { linesOf } from "@/sync/records/columns";
 import type { At, Cell } from "@/sync/records/edits";
-import type { Column, FieldType } from "@/sync/records/types";
+import type { Column } from "@/sync/records/types";
+import { invalid } from "./refused";
 import { useSource, wordsOf } from "./source";
 import { whoIs } from "./who";
 
 /** Whether a cell waits for its person. */
 export const needsYou = ({ state }: Cell) =>
   state === "conflict" || state === "refused" || state === "unknown";
-
-/** What is wrong with an amount that somebody typed, by what was read of it. */
-export function refusedMoney(currencies: string[], read: Money | Refused) {
-  if (read === "too_much") return `${sayAmount("999999999999.99", currencies[0])} is the most.`;
-  if (read === "months") return "It can be for 1 to 240 months.";
-  if (typeof read !== "string" && read.currency && !currencies.includes(read.currency))
-    return `This workspace has amounts in ${new Intl.ListFormat("en-GB").format(currencies)}.`;
-  return "Not an amount.";
-}
-/** What is wrong with a value that the server refused. */
-export function invalid(is: FieldType, text = "") {
-  switch (is.type) {
-    case "text":
-      return `This does not fit. ${is.longest.toLocaleString("en")} characters are the most.`;
-    case "number":
-      return is.whole ? "This is not a whole number." : "This is not a number.";
-    case "money":
-      return refusedMoney(is.currencies, readMoney(text));
-    case "date":
-      return "This is not a day.";
-    case "email":
-      return "This is not an email address.";
-    case "phone":
-      return "This is not a phone number.";
-    case "domain":
-      return "This is not the domain of one company.";
-    case "website":
-      return "This is not a web address.";
-    case "profile":
-      return "This is not the address of a LinkedIn profile.";
-    default:
-      return "This cannot be saved. Choose another one.";
-  }
-}
 
 /** The team took the option away that somebody chose. */
 export const removed = (label: string) =>

@@ -17,7 +17,7 @@ import { useLine } from "@/features/native-blocks/crm/lines";
 import { empty, type Draft } from "@/features/native-blocks/crm/making";
 import { NotAdded } from "@/features/native-blocks/crm/not-added";
 import { Currency } from "@/features/records/edit-value";
-import { refusedMoney } from "@/features/records/notice";
+import { refusedMoney } from "@/features/records/refused";
 import { useOffer } from "@/features/records/picker";
 import { NewMark, RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
@@ -46,7 +46,7 @@ export type Typed = { draft: Draft; value: string; currency: string | undefined 
 export function QuickDeal({
   stage,
   start,
-  typed,
+  typed: before,
   keep,
   close,
   added,
@@ -54,8 +54,8 @@ export function QuickDeal({
   stage: Option;
   /** What a new one starts with here, such as what the filters ask for. */
   start: Partial<Draft>;
-  /** What they typed before in another column. */
-  typed: (Typed & { text: string }) | undefined;
+  /** What they typed before in another column. It is asked for once, when the form opens. */
+  typed: () => (Typed & { text: string }) | undefined;
   /** Nothing if there is nothing to lose. */
   keep: (typed: (Typed & { text: string }) | undefined) => void;
   close: () => void;
@@ -65,6 +65,7 @@ export function QuickDeal({
   const { add: openWindow } = useCrm();
   const { sent, save } = useLine("deal");
   const its = { ...start, stage: stage.id };
+  const [typed] = useState(before);
   const { draft, change, setDraft, typeOf, called, withContacts } = useDealDraft({
     ...(typed?.draft ?? its),
     stage: stage.id,

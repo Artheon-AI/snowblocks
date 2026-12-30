@@ -66,3 +66,20 @@ export type Act = {
   /** So many of the cards are not on the board any more, because this leaves them out. */
   hidden?: { by: "filter" | "search"; count: number };
 };
+
+/** An address that somebody did not get back, without naming this one as its holder. */
+const unheldBy = <T extends Pick<TakenValue, "has">>(one: T, id: string): T =>
+  one.has?.id === id ? { ...one, has: null } : one;
+/** What an undo said, without what stayed of a field of this record. */
+function leftOf(undone: Undone, id: string): Undone {
+  const left = undone.stayed.filter((one) => !one.field || one.id !== id);
+  const gone = undone.stayed.length - left.length;
+  const stayed = left.map((one) => unheldBy(one, id));
+  return { ...undone, stayed, stayed_count: undone.stayed_count - gone };
+}
+/** The same without what it says of the values of this record, which is erased. */
+export const withoutValuesOf = ({ undone, taken, ...act }: Act, id: string): Act => ({
+  ...act,
+  ...(undone && { undone: leftOf(undone, id) }),
+  ...(taken && { taken: taken.map((one) => unheldBy(one, id)) }),
+});

@@ -203,7 +203,7 @@ export function BoardPage({
                     stage={addsIn.option}
                     start={looking.begins}
                     added={setAdded}
-                    typed={typed.current}
+                    typed={() => typed.current}
                     {...{ keep }}
                     close={() => {
                       keep(undefined);

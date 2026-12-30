@@ -18,7 +18,7 @@ import {
   type ValueParts,
 } from "@/lib/value-parts";
 import { partOfEditor } from "./leaving";
-import { refusedMoney } from "./notice";
+import { refusedMoney } from "./refused";
 import { useSource } from "./source";
 import { pastedValue } from "./table/clipboard";
 

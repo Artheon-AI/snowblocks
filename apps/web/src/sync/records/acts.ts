@@ -1,4 +1,4 @@
-import type { Act } from "./act";
+import { withoutValuesOf, type Act } from "./act";
 import type { At } from "./edits";
 import { createMoves, type Move } from "./moves";
 import * as steps from "./steps";
@@ -16,8 +16,6 @@ import type {
   Problem,
   RecordData,
   Requests,
-  TakenValue,
-  Undone,
 } from "./types";
 
 /** What somebody does to an option, and who hears why not. */
@@ -39,17 +37,6 @@ const MOST = 50;
 /** Whether nothing of it is under way any more. */
 export const isOver = ({ state }: Act) =>
   state === "done" || state === "refused" || state === "stopped";
-
-/** An address that somebody did not get back, without naming this one as its holder. */
-const unheldBy = <T extends Pick<TakenValue, "has">>(one: T, id: string): T =>
-  one.has?.id === id ? { ...one, has: null } : one;
-/** What an undo said, without what stayed of a field of this record. */
-function withoutValuesOf(undone: Undone, id: string): Undone {
-  const left = undone.stayed.filter((one) => !one.field || one.id !== id);
-  const gone = undone.stayed.length - left.length;
-  const stayed = left.map((one) => unheldBy(one, id));
-  return { ...undone, stayed, stayed_count: undone.stayed_count - gone };
-}
 
 /** After taking these back the records are where they were. */
 const stays: Did["did"][] = ["moved", "noted", "changed", "set", "part", "option"];
@@ -258,11 +245,7 @@ export function createActs({
     done = steps.forgotten(done, id);
     const isLeft = (act: Act) =>
       !isOver(act) || act.does === "erase" || !steps.isAbout(act.what, id);
-    all = all.filter(isLeft).map(({ undone, taken, ...act }) => ({
-      ...act,
-      ...(undone && { undone: withoutValuesOf(undone, id) }),
-      ...(taken && { taken: taken.map((one) => unheldBy(one, id)) }),
-    }));
+    all = all.filter(isLeft).map((act) => withoutValuesOf(act, id));
     changed();
   }
 

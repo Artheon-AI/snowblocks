@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { invalid } from "../src/features/records/notice";
+import { invalid } from "../src/features/records/refused";
 
 it("says in words why an amount is not taken", () => {
   const why = (text: string) => invalid({ type: "money", currencies: ["EUR"] }, text);

@@ -10,7 +10,7 @@ import {
 } from "react";
 
 import { useTell } from "@/features/records/messages";
-import { invalid } from "@/features/records/notice";
+import { invalid } from "@/features/records/refused";
 import type { RecordKind } from "@/lib/place";
 import { textOf } from "@/sync/records/columns";
 import { emptyLine, type Line, type Sent } from "@/sync/records/lines";

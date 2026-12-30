@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
 
 import { Alert, FormWindow } from "@/components/form-window";
-import { invalid } from "@/features/records/notice";
+import { invalid } from "@/features/records/refused";
 import { useCount } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import { todayIn } from "@/lib/days";

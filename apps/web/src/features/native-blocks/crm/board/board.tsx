@@ -162,7 +162,7 @@ export function Board(props: Props) {
    * the board, and then the one that took its place goes on.
    */
   const focused = useRef<Element>(null);
-  const goOn = useEffectEvent(() => {
+  const goOn = () => {
     if (!focused.current || focused.current.isConnected) return;
     // A window is over it, and hands the keyboard on once it closes.
     if (document.activeElement?.closest("[role=dialog]:not([data-peek])")) return;
@@ -172,8 +172,9 @@ export function Board(props: Props) {
     const { ids = [] } = shown.find(({ stage }) => stage === column) ?? {};
     const next = ids[Math.min(row, ids.length - 1)] ?? shown.find((one) => one.ids.length)?.ids[0];
     goOnHere(reveal(id) ?? (next ? reveal(next) : null));
-  });
-  useLayoutEffect(() => queueMicrotask(() => goOn()), [lanes]);
+  };
+  const goesOn = useEffectEvent(goOn);
+  useLayoutEffect(() => queueMicrotask(() => goesOn()), [lanes]);
   useHeir(goOn);
   /** Somebody added it here, maybe further up than they see. The keyboard stays in the form. */
   const { added } = props;

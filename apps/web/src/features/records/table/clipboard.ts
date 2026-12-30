@@ -1,6 +1,6 @@
 import type { ClipboardEvent } from "react";
 
-import { invalid } from "@/features/records/notice";
+import { invalid } from "@/features/records/refused";
 import { readMoney, totalOf } from "@/lib/amounts";
 import { addDays, isWithin, readDay, wholeDay, type Day, type Days } from "@/lib/days";
 import { linesOf, offered } from "@/sync/records/columns";

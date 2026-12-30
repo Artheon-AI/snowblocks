@@ -1319,7 +1319,8 @@ export async function converging(database: Postgres, browser: Browser) {
             if (await c.page.locator("#sheet .skeleton").count()) return "it still loads";
             await other.goto(to);
             const fresh = await read(other, isTrash);
-            const shown = await read(c.page, isTrash);
+            // It can begin to load again after the first look.
+            const shown = (await read(c.page, isTrash).catch(gaveUp)) ?? "it still loads";
             return shown === fresh ? "" : `${shown}\nand not\n${fresh}`;
           },
         );

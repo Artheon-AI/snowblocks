@@ -96,7 +96,7 @@ test("what was copied here keeps its ID, and anything else goes by its name", ()
   });
   expect(paste(text, "Berg", own(company, "one"))).toEqual({ text: "Berg" });
   expect(paste(status, "Prospect", "{broken")).toEqual({ text: "p" });
-  // Nobody wins or loses a deal here, and what the team removed is not chosen again.
+  // What the team removed is not chosen again.
   const stage: FieldType = {
     type: "choice",
     options: [
@@ -104,7 +104,7 @@ test("what was copied here keeps its ID, and anything else goes by its name", ()
       { ...option("o", "Offer"), removed: true },
     ],
   };
-  expect(paste(stage, "Won")).toEqual({ problem: "Status has no option “Won”." });
+  expect(paste(stage, "Won")).toEqual({ text: "w" });
   expect(paste(stage, "Offer")).toEqual({ problem: "Status has no option “Offer”." });
   expect(theOne([], "Berg", "No company is called “Berg”.")).toEqual({
     problem: "No company is called “Berg”.",

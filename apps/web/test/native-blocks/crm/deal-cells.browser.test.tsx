@@ -99,7 +99,13 @@ async function open({
         erase: nothing,
         run: nothing,
         keepRun: nothing,
-        put: nothing,
+        put: (_, all) => {
+          const point = save(all);
+          return Promise.resolve({
+            ...point,
+            records: all.map(({ id }) => ({ id, version: deals.get(id)!.version })),
+          });
+        },
         move: nothing,
       },
       ...{ board: nothing, column: nothing },
@@ -273,11 +279,19 @@ it("pastes what a spreadsheet has, or says why nothing was pasted", async () => 
   await said("Nothing was pasted");
   await said("“100 CHF”: This workspace has amounts in EUR and GBP.");
   await userEvent.keyboard("{ArrowLeft}");
-  p.paste("Won");
-  await said("Stage has no option “Won”.");
   p.paste("Meeting");
-  await said("1 cell pasted");
+  await said("Lind, drivers moved to Meeting");
   await expect.poll(() => p.deal("lind")["stage"]).toBe("talk");
+  // Why it was lost is asked wherever that is said, and a win says who said yes.
+  p.paste("Lost");
+  await said("Why was Lind, drivers lost?");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("dialog", { name: /^Why/ })).not.toBeInTheDocument();
+  expect(p.deal("lind")["stage"]).toBe("talk");
+  await expect.element(page.getByRole("grid")).toHaveFocus();
+  p.paste("Won");
+  await said("Lind, drivers said yes");
+  await expect.poll(() => p.deal("lind")["stage"]).toBe("won");
   expect(p.deal("lind")["value"]).toBeUndefined();
 });
 
@@ -321,16 +335,16 @@ it("shows another name of a stage in a list that is open, and offers a removed o
       .map((one) => one.textContent.replace(/\W+$/, ""));
   await select("Holm", 1);
   await userEvent.keyboard("{Enter}");
-  await expect.poll(offered).toEqual(["New", "Meeting"]);
+  await expect.poll(offered).toEqual(["New", "Meeting", "Won", "Lost"]);
   await p.offers(option("talk", "First talk"), option("new", "New"));
-  await expect.poll(offered).toEqual(["First talk", "New"]);
+  await expect.poll(offered).toEqual(["First talk", "New", "Won", "Lost"]);
   await userEvent.keyboard("{Escape}");
   await userEvent.click(page.getByRole("checkbox", { name: "Select Holm, pilot" }));
   await userEvent.click(page.getByRole("button", { name: "Edit a field" }));
   await userEvent.keyboard("sta{Enter}");
-  await expect.poll(offered).toEqual(["First talk", "New"]);
+  await expect.poll(offered).toEqual(["First talk", "New", "Won", "Lost"]);
   await p.offers(option("new", "New"));
-  await expect.poll(offered).toEqual(["New"]);
+  await expect.poll(offered).toEqual(["New", "Won", "Lost"]);
 });
 
 it("gives a Viewer the values to look at and to copy, and nothing to change", async () => {

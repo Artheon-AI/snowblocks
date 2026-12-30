@@ -171,6 +171,8 @@ export async function browserShare(database: Postgres, browser: Browser) {
   database.sql(`UPDATE memberships SET role = 'editor' WHERE id = '${dev!.context.membership_id}'`);
   await press(desk, "Diary", "Share");
   await desk.says("Only the Owner and Admins can share a block with everyone in North.");
+  // The lost role can be known before the answer is, and until then nothing closes the question.
+  await question(desk, "Diary").locator("button:enabled", { hasText: "Close" }).waitFor();
   await press(desk, "Diary", "Close");
   assert.deepEqual(await offers(desk, "Diary"), ["Edit…", "Remove…"]);
   await both("Wiki Docs Mail Notes Diary");

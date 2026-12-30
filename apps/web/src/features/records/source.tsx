@@ -13,7 +13,9 @@ import type { Member, TeamProps } from "@/features/team/types";
 import { readMoney, sayMoney } from "@/lib/amounts";
 import { daysSince } from "@/lib/days";
 import type { RecordKind } from "@/lib/place";
+import type { Act } from "@/sync/records/act";
 import { linesOf } from "@/sync/records/columns";
+import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType, Query } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
@@ -35,6 +37,20 @@ export type OpeningBeside = Opened & {
   /** Once more on the same record closes it. */
   isToggle?: boolean | undefined;
 };
+/** What a block does in a way of its own with its records, wherever they are shown. */
+export type OfBlock = {
+  /**
+   * Say this in a cell of these, if that takes more than the value, such as why a deal was lost.
+   * Gives false for every other cell.
+   */
+  choose?: (ids: string[], at: Pick<At, "kind" | "column">, next: string) => boolean;
+  /** What it says of something that somebody did, if the common words say too little. */
+  words?: (act: Act) => ReactNode;
+  /** The message of an act that looks different, and stays longer. */
+  card?: (act: Act) => ReactNode;
+  /** Asks again for what the server refused, with what they typed. */
+  again?: (act: Act) => (() => void) | undefined;
+};
 export type Source = {
   records: RecordsOfPage;
   /** Without it nothing on the screen offers to change something. */
@@ -55,6 +71,7 @@ export type Source = {
    */
   rates: Record<string, string>;
   askRates: () => void;
+  block: OfBlock;
   /** Open the page of a record, of a change or of a run. The page with all changes has no ID. */
   open: (kind: RecordKind | "changes", id: string, how?: Opening) => void;
   /** Show a record beside the page, or on a phone in a sheet over it. */
@@ -62,6 +79,7 @@ export type Source = {
 };
 const nobody: People = new Map();
 const noRates: Record<string, string> = {};
+const noBlock: OfBlock = {};
 const never = () => {};
 const notYet = () => () => {};
 const RecordsSource = createContext<Source | null>(null);
@@ -77,9 +95,10 @@ export function RecordsProvider({
   beside,
   rates = noRates,
   askRates = never,
+  block = noBlock,
   children,
 }: Pick<Source, "canEdit" | "open" | "beside"> &
-  Partial<Pick<Source, "canErase" | "rates" | "askRates">> & {
+  Partial<Pick<Source, "canErase" | "rates" | "askRates" | "block">> & {
     /** Missing until this membership has its records. Then nothing in here may show any. */
     records: RecordsOfPage | undefined;
     /** How each kind looks. A mark is drawn also before there are records. */
@@ -105,9 +124,12 @@ export function RecordsProvider({
   const source = useMemo(
     () =>
       records
-        ? { records, canEdit, canErase, me, zone, members, people, rates, askRates, open, beside }
+        ? {
+            ...{ records, canEdit, canErase, me, zone, members, people },
+            ...{ rates, askRates, block, open, beside },
+          }
         : null,
-    [records, canEdit, canErase, me, zone, members, people, rates, askRates, open, beside],
+    [records, canEdit, canErase, me, zone, members, people, rates, askRates, block, open, beside],
   );
   return (
     <KindLooks value={kinds}>

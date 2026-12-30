@@ -1,19 +1,18 @@
-import { calledAmong } from "@/components/person";
-import type { Act, Kept } from "@/sync/records/act";
+import type { Act } from "@/sync/records/act";
 import { isThere } from "@/sync/records/acts";
-import { idsOf } from "@/sync/records/steps";
+import type { RecordsOfPage } from "@/sync/records/records";
 import { numbered, small } from "./changes";
-import { removed } from "./notice";
 import { NameOf } from "./record-link";
-import { useCount } from "./record-mark";
-import { personIn, useSource } from "./source";
+import { useSource } from "./source";
 import { howMany, StayedValue } from "./stayed";
-import { whoIs } from "./who";
+import { KeptWhere, MovedTo, NamesOf, SetTo, whyNoneOf } from "./where";
 
 /** What an act comes down to once it is done. */
 function Outcome({ act }: { act: Act }) {
-  const { records } = useSource();
+  const { records, block } = useSource();
   const { what, does, isAgain, undone } = act;
+  const own = block.words?.(act);
+  if (own) return own;
   switch (what.did) {
     case "added":
     case "deleted":
@@ -33,14 +32,24 @@ function Outcome({ act }: { act: Act }) {
       return <MovedTo act={act} what={what} />;
     case "erased":
       return `${act.called ?? `The ${what.kind}`} is erased`;
+    case "noted": {
+      const all = <NamesOf what={what} />;
+      if (does === "undo" && !isAgain) return <>Undone: changed {all}</>;
+      return (
+        <>
+          Changed {all}
+          {isAgain && " again"}
+        </>
+      );
+    }
     case "edited": {
       const name = <NameOf id={what.at.id} missing={`an erased ${what.at.kind}`} />;
       // The column of the name is called after the whole record.
-      const label =
-        what.at.column === "name" ? "name" : small(records.column(what.at)?.label ?? "value");
-      return isAgain ? (
+      const label = what.at.column === "name" ? "name" : fieldIn(records, what.at);
+      return isAgain || does === "edit" ? (
         <>
-          Changed the {label} of {name} again
+          Changed the {label} of {name}
+          {isAgain && " again"}
         </>
       ) : (
         <>
@@ -81,113 +90,16 @@ function Outcome({ act }: { act: Act }) {
   }
 }
 
-/** What several records say now. Of the owner it says that they have one. */
-function SetTo({
-  what,
-  isInside = false,
-}: {
-  what: Extract<Act["what"], { did: "set" }>;
-  /** Something stands before it in the sentence. */
-  isInside?: boolean;
-}) {
-  const source = useSource();
-  const { records, people } = source;
-  const all = useCount(what.kind)(what.ids.length);
-  const { is, label } = records.column(what)!;
-  if (is.type !== "person") return `${isInside ? small(label) : label} changed for ${all}`;
-  const [id, ...others] = what.ids;
-  const owner = personIn(source, what.want);
-  if (id && !others.length && !isInside && (owner || !what.want)) {
-    const name = <NameOf id={id} missing={`an erased ${what.kind}`} />;
-    if (!owner) return <>{name} has no owner now</>;
-    return (
-      <>
-        {calledAmong(people, owner.person, true)} owns {name} now
-      </>
-    );
-  }
-  return what.want ? `${all} assigned` : `${all} without an owner`;
-}
-/** Where cards of a board are now, or that they went back. */
-function MovedTo({
-  act: { does, isAgain, hidden },
-  what,
-}: {
-  act: Act;
-  what: Extract<Act["what"], { did: "moved" | "placed" }>;
-}) {
-  const { records } = useSource();
-  const { ids, kind, to } = what;
-  const all = useCount(kind)(ids.length);
-  const isOne = ids.length === 1;
-  const some = isOne ? <NameOf id={ids[0]!} missing={`an erased ${kind}`} /> : all;
-  if (does === "undo" && !isAgain) return <>Undone: moved {some}</>;
-  return (
-    <>
-      {some}
-      {what.did === "moved" && what.open
-        ? ` ${isOne ? "is" : "are"} open again`
-        : ` moved to ${records.optionName(what, to)}`}
-      {isAgain && " again"}
-      {hidden &&
-        `, ${hidden.count < ids.length ? `${String(hidden.count)} of them ` : ""}hidden by the ${hidden.by}`}
-    </>
-  );
-}
-/** Which cards did not move, and why. */
-function KeptWhere({ act: { what, isUnsure }, kept }: { act: Act; kept: Kept[] }) {
-  const { records, people } = useSource();
-  const [first] = kept;
-  if (!first || !("to" in what)) return null;
-  const all = kept.length + (idsOf(what).some((id) => id === first.id) ? 0 : idsOf(what).length);
-  if (first.reason === "removed") return "This stage was removed";
-  const count = kept.length.toLocaleString("en");
-  const some =
-    all > 1 ? (
-      `${count} of them` // Whoever dropped it long ago does not know any more which one it was.
-    ) : isUnsure ? (
-      <NameOf id={first.id} missing={`an erased ${what.kind}`} />
-    ) : (
-      "it"
-    );
-  if (first.reason !== "changed") {
-    const says = `${count} of them ${kept.length === 1 ? "is" : "are"}`;
-    const where = first.reason === "trashed" ? "in the trash" : "not there any more";
-    return all > 1 ? `${says} ${where}` : `This is ${where}`;
-  }
-  const isSame = kept.every(
-    ({ by, now }) => now === first.now && by?.person?.username === first.by?.person?.username,
-  );
-  if (!isSame) return <>Others moved {some}</>;
-  return (
-    <>
-      {first.by ? whoIs(people, first.by) : "Somebody"} moved {some} to{" "}
-      {records.optionName(what, first.now)}
-    </>
-  );
-}
-/** Why nothing was changed in any of several records. */
-function whyNoneOf(problem: Act["problem"], label: string) {
-  switch (problem) {
-    case "changed":
-      return "One of them was changed meanwhile. Try again.";
-    case "missing":
-      return "One of them is not there any more.";
-    case "trashed":
-      return "One of them is in the trash.";
-    case "removed":
-      return removed(label);
-    default:
-      return "Check your access and try again.";
-  }
-}
+/** What a field is called within a sentence, such as "closing day". */
+const fieldIn = (records: RecordsOfPage, at: { kind: string; column: string }) =>
+  records.words(at.kind)[at.column]?.what ?? small(records.column(at)?.label ?? "value");
 
 /** What a message says about an act. */
 export function Words({ act }: { act: Act }) {
   const { records } = useSource();
   const { state, does, target, unsaved, problem, isUnsure, isAgain, undone, taken = [] } = act;
   if (unsaved) {
-    const label = small(records.column(unsaved)?.label ?? "value");
+    const label = fieldIn(records, unsaved);
     return (
       <>
         The {label} of <NameOf id={unsaved.id} missing={`an erased ${unsaved.kind}`} /> is not saved

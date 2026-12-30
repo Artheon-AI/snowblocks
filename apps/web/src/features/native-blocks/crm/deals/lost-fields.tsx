@@ -1,9 +1,6 @@
-import { useId } from "react";
-
-import { DayField } from "@/features/native-blocks/crm/fields";
+import { Chips, DayField } from "@/features/native-blocks/crm/fields";
 import { useSource } from "@/features/records/source";
 import { todayIn } from "@/lib/days";
-import { cn } from "@/lib/utils";
 import type { Draft } from "@/features/native-blocks/crm/making";
 import type { FieldType } from "@/sync/records/types";
 
@@ -25,44 +22,19 @@ export function LostFields({
   wrong: Partial<Record<keyof Lost, string | undefined>>;
   readOnly: boolean;
 }) {
-  const id = useId();
   const today = todayIn(useSource().zone);
   const reasons = is?.type === "choice" ? is.options.filter(({ removed }) => !removed) : [];
-  const why = wrong.lost_because;
   return (
     <>
-      <fieldset
-        className="flex min-w-0 flex-col"
-        aria-describedby={why ? `${id}-why` : undefined}
-        disabled={readOnly}
-      >
-        <legend className="mb-(--space-1-5) font-medium">Reason</legend>
-        <div className="flex flex-wrap gap-1.5">
-          {reasons.map((reason) => (
-            <label
-              key={reason.id}
-              className={cn(
-                "flex h-(--ctl-sm) cursor-pointer items-center rounded-lg border border-hair-2 px-2.5 text-text-2 hover:bg-(--wash-hover) hover:text-foreground has-checked:border-foreground has-checked:bg-(--wash-on) has-checked:font-medium has-checked:text-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 max-sm:h-11",
-                why && "border-destructive",
-              )}
-            >
-              <input
-                type="radio"
-                name="lost_because"
-                className="sr-only"
-                checked={draft.lost_because === reason.id}
-                onChange={() => change({ lost_because: reason.id })}
-              />
-              {reason.name}
-            </label>
-          ))}
-        </div>
-        {why && (
-          <p id={`${id}-why`} role="alert" className="pt-(--space-1-5) text-destructive">
-            {why}
-          </p>
-        )}
-      </fieldset>
+      <Chips
+        name="lost_because"
+        label="Reason"
+        choices={reasons}
+        value={draft.lost_because}
+        change={(reason) => change({ lost_because: reason })}
+        wrong={wrong.lost_because}
+        {...{ readOnly }}
+      />
       <div className="flex min-w-0 flex-col gap-(--space-1-5)">
         <textarea
           name="lost_note"

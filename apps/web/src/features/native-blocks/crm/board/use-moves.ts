@@ -3,8 +3,7 @@ import { useState } from "react";
 import { useSay, useTell } from "@/features/records/messages";
 import { useCount } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
-import { recordKinds } from "@/features/native-blocks/crm/kinds";
-import type { RecordKind } from "@/lib/place";
+import { useEnding } from "@/features/native-blocks/crm/deals/use-ending";
 import { MOST_AT_ONCE } from "@/sync/records/acts";
 import type { CardPlace } from "@/sync/records/types";
 import { counted, isEnd, type Lane } from "./words";
@@ -18,19 +17,17 @@ const placeIn = (rest: string[], at: number): CardPlace | undefined =>
  * their own. Whoever cannot see it hears where they are.
  */
 export function useMoves({
-  kind,
   lanes,
   isSorted,
 }: {
-  kind: RecordKind;
   lanes: (Lane & { isOpen: boolean })[];
   isSorted: boolean;
 }) {
   const { records } = useSource();
+  const ending = useEnding();
   const [tell, say] = [useTell(), useSay()];
   const count = useCount("card");
   const [said, setSaid] = useState("");
-  const { board: column = "" } = recordKinds[kind];
   const laneOf = (id: string) => lanes.find(({ ids }) => ids.includes(id));
   const lane = (stage: string) => lanes.find((one) => one.stage === stage);
   const onBoard = (ids: string[]) => {
@@ -40,7 +37,7 @@ export function useMoves({
   const nameOf = (ids: string[]) =>
     ids.length === 1 ? (records.called(ids[0]!) ?? "") : count(ids.length);
 
-  /** Gives false where nothing changed. */
+  /** Gives false where nothing changed, or not yet. */
   function move(ids: string[], to: string, place?: CardPlace) {
     const from = new Map(
       ids.flatMap((id) => {
@@ -52,7 +49,7 @@ export function useMoves({
       say(`Up to ${String(MOST_AT_ONCE)} can be moved at once`);
       return false;
     }
-    records.move({ kind, column, ids, to, place, from, stood: onBoard(ids) });
+    if (!ending?.move(ids, to, { place, from, stood: onBoard(ids) })) return false;
     const goal = lane(to);
     const moved = ids.filter((id) => from.get(id) !== to);
     setSaid(`${nameOf(moved)} moved to ${goal?.option.name ?? ""}`);
@@ -65,7 +62,8 @@ export function useMoves({
     const own = new Set(ids);
     const rest = goal.ids.filter((id) => !own.has(id));
     const isOwn = ids.every((id) => goal.ids.includes(id));
-    if (!isOwn) return move(ids, stage, isSorted ? undefined : placeIn(rest, at));
+    // What has ended has no order by hand.
+    if (!isOwn) return move(ids, stage, isSorted || isEnd(goal) ? undefined : placeIn(rest, at));
     // On a sorted board, and among what has ended, they go back to where they belong.
     if (isSorted || isEnd(goal)) return false;
     const next = rest.toSpliced(at, 0, ...ids);
@@ -83,12 +81,10 @@ export function useMoves({
     onBoard,
     move,
     put,
-    /** The next open column on this side. What has ended comes after the last one. */
+    /** The next column on this side. What has ended comes after the last open one. */
     beside(id: string, by: 1 | -1) {
-      const open = lanes.filter((one) => !isEnd(one));
-      const from = laneOf(id);
-      const at = open.findIndex((one) => one === from);
-      return open[at < 0 ? (by < 0 ? open.length - 1 : open.length) : at + by];
+      const all = [...lanes.filter((one) => !isEnd(one)), ...lanes.filter(isEnd)];
+      return all[all.findIndex((one) => one === laneOf(id)) + by];
     },
     /** One place up or down, with those of the same column that are ticked too. */
     shift(id: string, all: string[], by: 1 | -1) {

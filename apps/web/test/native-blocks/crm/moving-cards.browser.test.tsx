@@ -9,7 +9,7 @@ const at = (name: string) => card(name).element() as HTMLElement;
 const lane = (stage: string) => document.querySelector(`[data-stage="${stage}"]`)!;
 /** A message comes after whatever else says the same. */
 const said = (text: string) => expect.element(page.getByText(text).last()).toBeVisible();
-const heard = () => board.element().previousElementSibling;
+const heard = () => board.element().parentElement!.previousElementSibling;
 /** The cards of each open column, by the names of their deals. */
 const cards = () =>
   Object.fromEntries(
@@ -223,8 +223,6 @@ it("moves cards with the keys alone, and says where they are", async () => {
   await expect.poll(cards).toEqual({ new: "Bea Cy", talks: "Ada Dan Eve" });
   expect(heard()?.textContent).toBe("Ada moved to Talks");
   await expect.element(card("Ada")).toHaveFocus();
-  // It is the last one that is open.
-  await userEvent.keyboard("{Shift>}{ArrowRight}{/Shift}");
   expect(p.puts.length).toBe(3);
   await userEvent.keyboard("{Control>}z{/Control}");
   await expect.poll(cards).toEqual({ new: "Bea Cy Ada", talks: "Dan Eve" });
@@ -237,9 +235,9 @@ it("moves a card, gives it to somebody and deletes it from its menu", async () =
   const p = await open({ deals: five, members: [member] });
   await page.getByRole("button", { name: "More for Ada" }).click();
   await page.getByRole("menuitem", { name: "Move to" }).click();
-  // Neither the stage in which it is, nor what needs a reason.
-  await expect.element(page.getByRole("menuitem", { name: "Talks" })).toBeVisible();
-  expect(page.getByRole("menuitem", { name: /^(New|Signed|Lost)$/ }).query()).toBeNull();
+  // Neither the stage in which it is, nor the ends, which stand in the menu itself.
+  const goals = page.getByRole("menu", { name: "Move to" }).getByRole("menuitem");
+  await expect.element(goals).toHaveTextContent("Talks");
   await page.getByRole("menuitem", { name: "Talks" }).click();
   await expect.poll(cards).toEqual({ new: "Bea Cy", talks: "Ada Dan Eve" });
   await expect.element(card("Ada")).toHaveFocus();
@@ -262,16 +260,17 @@ it("tells whoever only looks, and leaves what ended in its order", async () => {
   expect(document.querySelector("[data-ghost]")).toBeNull();
 });
 
-it("opens a deal again that ended, and lets none end here", async () => {
+it("wins a deal in an open column of what is won, and opens one again that ended", async () => {
   const p = await open({ deals: [...all, ...five] });
   await page.getByRole("button", { name: "Open Signed" }).click();
   await expect.element(card("Berg")).toBeVisible();
   await lift("Ada");
   await dragTo(above("Berg"));
+  // What has ended has no order by hand.
   expect(gap()).toBeNull();
   drop();
-  await expect.poll(() => document.querySelector("[data-ghost]")).toBeNull();
-  expect(p.puts).toEqual([]);
+  await said("Ada said yes");
+  expect(p.puts[0]![0]).not.toHaveProperty("place");
   await lift("Berg");
   await dragTo(above("Dan"));
   drop();

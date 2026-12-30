@@ -22,6 +22,7 @@ export const stageField = {
     option("talks", "Talks"),
     option("offer", "Offer"),
     option("won", "Won", "won"),
+    option("lost", "Lost", "lost"),
   ],
 } as Field;
 const sums = { currency: "EUR", total: "0", expected: "0", without_rate: 0 };
@@ -36,6 +37,8 @@ export function pipeline(columns: Record<string, string[]>) {
   const authors = new Map<string, By>();
   /** The bodies of all saves that arrived. */
   const asked: Putting[][] = [];
+  /** The saves that asked what all of it is worth together. */
+  const summed: Putting[][] = [];
   let mode: "on" | "off" | "deaf" = "on";
   const gone = new Set<string>();
   for (const [stage, ids] of Object.entries(columns))
@@ -84,16 +87,20 @@ export function pipeline(columns: Record<string, string[]>) {
         ...{ ...point(), linked: [], people: [] },
         records: ids.flatMap((id) => deals.get(id) ?? []),
       }),
-    put(operation: string, all: Putting[]) {
+    put(operation: string, all: Putting[], worth?: boolean) {
       if (mode === "off") return Promise.resolve(undefined);
       asked.push(all);
+      if (worth) summed.push(all);
       if (!answers.has(operation)) {
         const problems = all.flatMap(({ id, edit }, at): PutProblem[] => {
           const about = { at, id, kind: "deal", field: "stage" };
           const deal = deals.get(id);
           if (!deal) return [{ ...about, reason: "missing" }];
-          const [{ saw, want }] = edit as [EditField];
+          const [{ saw, want }, ...more] = edit as [EditField, ...EditField[]];
           if (gone.has(want as string)) return [{ ...about, reason: "removed" }];
+          const other = more.find((one) => (deal[one.field] ?? null) !== one.saw);
+          if (other)
+            return [{ ...about, field: other.field, reason: "changed", saved: deal[other.field] }];
           return deal.stage === saw || deal.stage === want
             ? []
             : [
@@ -115,6 +122,9 @@ export function pipeline(columns: Record<string, string[]>) {
           inTurn.forEach(({ id, edit, place }) =>
             to(id, edit[0]!.want as string, place, person("me")),
           );
+          for (const { id, edit } of all)
+            for (const { field, want } of edit.slice(1))
+              deals.set(id, { ...deals.get(id)!, [field]: want });
           revision++;
           back.set(point().mark, () =>
             before.forEach(
@@ -125,7 +135,7 @@ export function pipeline(columns: Record<string, string[]>) {
             ...{ id, version: deals.get(id)!.version },
             ...(at && { stood: at }),
           }));
-          answers.set(operation, { ...point(), records });
+          answers.set(operation, { ...point(), records, ...(worth && { sums }) });
         }
       }
       return Promise.resolve(mode === "deaf" ? undefined : (answers.get(operation) as never));
@@ -139,13 +149,19 @@ export function pipeline(columns: Record<string, string[]>) {
     },
   };
   return {
-    ...{ requests, asked, columns, point },
+    ...{ requests, asked, summed, columns, point },
     deal: (id: string) => deals.get(id),
     /** Without it nobody answers. A deaf one saves, and its answers get lost. */
     is: (now: typeof mode) => void (mode = now),
     /** Somebody else moves a card. */
     other(name: string, id: string, stage: string, place?: CardPlace) {
       to(id, stage, place, person(name));
+      revision++;
+    },
+    /** Somebody else says something else of it. */
+    says(id: string, field: string, value: unknown) {
+      const deal = deals.get(id)!;
+      deals.set(id, { ...deal, [field]: value, version: deal.version + 1 });
       revision++;
     },
     /** The team removes a stage, and its cards go to another one. */

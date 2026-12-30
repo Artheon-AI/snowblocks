@@ -61,4 +61,8 @@ export function partsOf(options: Option[], { stage, lost_in }: Standing, spent: 
   });
 }
 
+/** Whether a deal rests on this day. A pause ends by itself on its day. */
+export const isPaused = (deal: Pick<Deal, "paused_until"> | undefined, today: string) =>
+  !!deal?.paused_until && deal.paused_until > today;
+
 export const inDays = (count: number) => `${String(count)} ${count === 1 ? "day" : "days"}`;

@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::accounts::Named;
 use crate::platform::{Failure, WorkspaceContext};
 use crate::records::kind::Place;
+use crate::records::query::Sums;
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -22,6 +23,9 @@ pub struct SaveRecords {
     /// Each record once. All of them are saved, or none.
     #[schema(min_items = 1, max_items = 500)]
     pub records: Vec<SaveRecord>,
+    /// Whether to say what they are worth together after it, for a kind that has a value in money.
+    #[serde(default)]
+    pub worth: bool,
 }
 
 /// One record, with one of `add`, `edit`, `trash` and `place`. Beside an `edit` there can be a `place`.
@@ -73,9 +77,13 @@ pub(crate) struct Saved {
     pub(crate) mark: Option<String>,
     /// In the order in which they were sent.
     pub(crate) records: Vec<SavedRecord>,
-    /// New records that those brought along, such as the company of a new contact. One that somebody
-    /// named as `new` is missing here if it was there by then.
+    /// New records that those brought along, such as the company of a new contact, and others that
+    /// changed because of them, such as a company that is a customer now. One that somebody named as
+    /// `new` is missing here if it was there by then.
     pub(crate) also: Vec<SavedRecord>,
+    /// What the records are worth together now, if somebody asked for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sums: Option<Sums>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]

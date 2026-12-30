@@ -54,7 +54,7 @@ const BY_AMOUNT: &str =
     "NULL AS expected, coalesce(sum(s.without_rate), 0)::bigint AS without_rate";
 
 /// What all records of a list are worth together, in the currency of the workspace.
-#[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]
+#[derive(Debug, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
 #[schema(as = RecordSums)]
 pub(crate) struct Sums {
     currency: String,
@@ -225,6 +225,28 @@ fn add_up(all: &mut Statement, rest: &'static str) {
             amount(coalesce(sum(s.one), 0)) AS total, ",
     );
     all.sql(rest).sql(" FROM found s");
+}
+
+/// What these are worth together, whatever list they are in. None for a kind that has no value.
+pub(in crate::records) async fn together(
+    db: &mut PgConnection,
+    workspace: Uuid,
+    kind: &dyn Kind,
+    ids: Vec<Uuid>,
+) -> Result<Option<Sums>, Failure> {
+    let Some(worth) = kind.worth() else {
+        return Ok(None);
+    };
+    let mut all = Statement::new(workspace);
+    all.sql(", found AS (SELECT ").sql(worth.one);
+    all.sql(" AS one, ").sql(worth.chance);
+    all.sql(" AS chance, ").sql(worth.valued);
+    all.sql(" AS valued FROM ").sql(kind.table().name).sql(" r");
+    all.sql(" WHERE r.workspace_id = $1 AND r.id = ANY(")
+        .bind(ids)
+        .sql(")) SELECT ");
+    add_up(&mut all, BY_WORTH);
+    Ok(Some(all.build_query_as().fetch_one(db).await?))
 }
 
 /// The ID of a record, what it is worth, the currency of the workspace, and what is worked out in

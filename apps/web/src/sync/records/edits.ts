@@ -8,6 +8,7 @@ import type {
   Column,
   EditField,
   Field,
+  Follows,
   Known,
   Problem,
   RecordData,
@@ -91,12 +92,14 @@ export function createEdits({
   /** This person left something else in a cell. The ID is that of the edit. */
   made: (id: string, at: At) => void;
   /** An edit is over: saved as this change, or it changed nothing, or it was refused. */
-  ended: (id: string, change?: string) => void;
+  ended: (id: string, change?: string, follows?: Follows[]) => void;
 }) {
   let drafts = new Map<string, Draft>();
   let edits: Edit[] = [];
   let answered: Answered[] = [];
   let held: Held[] = [];
+  /** What else a save changed, while its edit goes. */
+  const follows = new Map<string, Follows[]>();
   /** Who made a record another one in a cell, by the version that they made. */
   const authors = new Map<string, By | undefined>();
   /** The last answer for each cell of a record, so that one that says the same is the same. */
@@ -174,7 +177,7 @@ export function createEdits({
       const isOver = isUnderWay(e)
         ? !left.some(({ id }) => id === e.id)
         : !edits.some(({ id }) => id === e.id);
-      if (isOver) ended(e.id, saved);
+      if (isOver) ended(e.id, saved, follows.get(e.id));
     }
     free();
     for (const id of new Set([...before, ...edits].map((e) => e.at.id))) changed(id);
@@ -224,7 +227,9 @@ export function createEdits({
         if (!isRead) answered = [...answered, { at, fields: fields!, version: answer.version }];
         // Before the next one goes, which can be about somebody whom this one added.
         if (answer.known?.size) settle(at.id, answer.known);
+        if (answer.follows) follows.set(id, answer.follows);
         update((all) => all.filter((e) => e.id !== id), mark);
+        follows.delete(id);
         if (!isRead) store.reread(at.id);
         return undefined;
       }

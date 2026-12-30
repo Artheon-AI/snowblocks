@@ -1,15 +1,16 @@
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { Button } from "@/components/ui/button";
 import { RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { Adding, SimilarRecord } from "@/sync/records/types";
-import { asked, empty, readDraft, type Draft } from "./draft";
-import { recordKinds, type AddedKind } from "./kinds";
+import { asked, readDraft } from "./draft";
+import { empty, type Draft } from "./making";
+import { recordKinds } from "./kinds";
 import { useLine } from "./lines";
+import { NotAdded } from "./not-added";
 import { isHereAs, isSame } from "./twin";
 
 /** So long nobody types before the instance is asked who is there already. */
@@ -28,19 +29,19 @@ export function AddLine({
   start,
   end,
 }: {
-  kind: AddedKind;
+  kind: RecordKind;
   /** What each one starts with. */
   start: Partial<Draft>;
   /** They leave the line with Esc, and the keyboard goes on elsewhere. */
   end: () => void;
 }) {
   const { records, beside } = useSource();
-  const { text, sent, setText, save, drop } = useLine(kind);
+  const { text, setText, save } = useLine(kind);
   // What they typed before they went elsewhere is there again, and the keyboard is where it was.
   const [state, setState] = useState<"closed" | "kept" | "open">(text ? "kept" : "closed");
   const [answer, setAnswer] = useState<{ text: string; twin: SimilarRecord | undefined }>();
   const input = useRef<HTMLInputElement>(null);
-  const { one, first } = recordKinds[kind];
+  const { one, line } = recordKinds[kind];
   const label = `New ${one.toLowerCase()}`;
   const draft: Draft = { ...empty, ...start, who: text };
   const read = readDraft(kind, draft);
@@ -77,7 +78,6 @@ export function AddLine({
     setText("");
     setState("closed");
   };
-  const failed = sent.filter(({ problem }) => problem);
   return (
     <>
       {state !== "closed" ? (
@@ -92,7 +92,7 @@ export function AddLine({
             autoCapitalize="none"
             spellCheck={false}
             enterKeyHint="done"
-            placeholder={first}
+            placeholder={line?.takes}
             onChange={(event) => setText(event.target.value)}
             onBlur={() => !text.trim() && setState("closed")}
             onKeyDown={(event) => {
@@ -140,59 +140,16 @@ export function AddLine({
           <Plus aria-hidden className="size-4 text-icon" /> {label}
         </button>
       )}
-      {failed.map((it) => (
-        <div
-          key={it.operation}
-          role="alert"
-          className="sticky left-0 flex min-h-(--line-h) w-full max-w-xl items-center gap-2 px-3 max-sm:px-5"
-        >
-          <span aria-hidden className="mx-[5px] size-1.5 shrink-0 rounded-full bg-mark-amber" />
-          <span className="min-w-0 flex-1 truncate">
-            <span className="font-medium">{it.called}</span>{" "}
-            <span className="text-text-2">{it.problem}</span>
-          </span>
-          {it.isUnknown && (
-            <Button variant="outline" size="sm" onClick={() => void save(it)}>
-              Try again
-            </Button>
-          )}
-          {it.has && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                drop(it);
-                beside(it.has!.kind as RecordKind, it.has!.id);
-              }}
-            >
-              Open
-            </Button>
-          )}
-          {!it.isUnknown && !text.trim() && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                drop(it);
-                setText(it.text);
-                setState("open");
-                input.current?.focus();
-              }}
-            >
-              Edit
-            </Button>
-          )}
-          <Button
-            variant="tool"
-            size="icon-sm"
-            aria-label={`Leave out ${it.called}`}
-            title="Leave it out"
-            onClick={() => drop(it)}
-          >
-            <X aria-hidden />
-          </Button>
-        </div>
-      ))}
+      <NotAdded
+        {...{ kind }}
+        isFree={!text.trim()}
+        className="sticky left-0 w-full max-w-xl px-3 max-sm:px-5"
+        change={(it) => {
+          setText(it.text);
+          setState("open");
+          input.current?.focus();
+        }}
+      />
     </>
   );
 }

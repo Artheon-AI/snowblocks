@@ -40,8 +40,6 @@ it("opens with the pipeline, and says over each column what it is worth", async 
     .toHaveTextContent(`Signed1 in ${month} €100`);
   // The places for Won and Lost say it already.
   expect(page.getByRole("list", { name: "Filters" }).query()).toBeNull();
-  // Nobody adds a deal here yet.
-  expect(page.getByRole("button", { name: /^(New deal|Add to)/ }).query()).toBeNull();
 });
 
 it("folds a column, opens what ended, and keeps that for the tab", async () => {
@@ -137,7 +135,10 @@ it("offers nothing to tick to whoever only looks", async () => {
   expect(board.getByRole("checkbox").query()).toBeNull();
   await menuOf("New").click();
   await expect.element(page.getByRole("menuitem", { name: "Collapse" })).toBeVisible();
-  expect(page.getByRole("menuitem", { name: /^Select all/ }).query()).toBeNull();
+  expect(page.getByRole("menuitem", { name: /^Select all|^New deal/ }).query()).toBeNull();
+  // The column without a card says nothing about adding one either.
+  await expect.poll(cards).toEqual({ New: ["Holm", "Lind"], Talks: [] });
+  expect(page.getByRole("button", { name: /^(New deal|Add to)/ }).query()).toBeNull();
 });
 
 it("shows what somebody else does, and says when it could not", async () => {

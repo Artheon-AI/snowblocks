@@ -40,6 +40,8 @@ export type AboutKind = KindLook & {
   description: string;
   /** What that page says while there are none. */
   nothing: string;
+  /** What it says to whoever only reads, where that is not the same. */
+  awaits?: string;
   /** Which of them count in the list of pages. Without it all do. */
   counts?: View["where"];
   /** The tabs of that page, if it has any. */
@@ -50,28 +52,26 @@ export type AboutKind = KindLook & {
   board?: string;
   /** By what a search that found nothing else finds one. Without it that search leads nowhere here. */
   finds?: { by: string; icon: LucideIcon };
+  /**
+   * What one line takes that is enough for a new one, and an example of it. Without it the table
+   * has no such line, because a new one needs somebody who is there.
+   */
+  line?: { takes: string; example: string };
 };
-/** What is more to say about a kind that somebody adds in one line or in a window. */
-type AboutAdded = AboutKind & {
-  /** What the first line of a new one takes, and an example of it. */
-  first: string;
-  example: string;
-};
-/** The kinds that people add on their pages. A deal is added in a terminal or by an agent. */
-export type AddedKind = Exclude<RecordKind, "deal">;
 
 /**
  * Every kind of record that the CRM has, in the order in which people see them. A new kind begins
  * here and in `RecordKind`. The types then name each place that has something to say about it.
  */
-export const recordKinds: Record<AddedKind, AboutAdded> & Record<RecordKind, AboutKind> = {
+export const recordKinds: Record<RecordKind, AboutKind> = {
   company: {
     ...{ cells: companies, one: "Company", many: "Companies", page: recordPages.company },
     ...{ icon: Building2, shape: "rounded-[22%] font-semibold", large: "rounded-xl" },
     pageIcon: Building2,
     description: "The companies your contacts work at.",
     nothing: "Add one by its name or its website.",
-    ...{ first: "Name or website", example: "Fjellpost" },
+    awaits: "Companies and contacts appear here once your team adds them.",
+    line: { takes: "Name or website", example: "Fjellpost" },
     shows: ["status", "owner", "domains", "industry", "employees"],
     above: ["description", "open_deals"],
     goes: "It goes from everywhere, with its history.",
@@ -84,7 +84,8 @@ export const recordKinds: Record<AddedKind, AboutAdded> & Record<RecordKind, Abo
     pageIcon: Users,
     description: "Everyone your team knows.",
     nothing: "Contacts are the people you talk to, with or without a company.",
-    ...{ first: "Name or email address", example: "Jana Holm" },
+    awaits: "Companies and contacts appear here once your team adds them.",
+    line: { takes: "Name or email address", example: "Jana Holm" },
     finds: { by: "By name, address, phone or company", icon: ContactRound },
     shows: ["companies", "emails", "phones", "owner"],
     above: ["first_name", "last_name", "open_deals"],
@@ -112,8 +113,6 @@ export const recordKinds: Record<AddedKind, AboutAdded> & Record<RecordKind, Abo
   },
 };
 export const kindNames = Object.keys(recordKinds) as RecordKind[];
-export const isAdded = (kind: RecordKind): kind is AddedKind => "first" in recordKinds[kind];
-export const addedKinds = kindNames.filter(isAdded);
 /** Where all records of a kind are. */
 export const allOf = (kind: RecordKind) => ({
   page: recordPages[kind],
@@ -122,7 +121,7 @@ export const allOf = (kind: RecordKind) => ({
 /** What the records on this page can say. */
 export const kinds: Kind[] = Object.values(recordKinds).map(({ cells }) => cells);
 
-/** Those that somebody adds here in a sentence, such as "company or contact". */
+/** All of them in a sentence, such as "company or contact". */
 export const anyKind = new Intl.ListFormat("en-GB", { type: "disjunction" }).format(
-  addedKinds.map((kind) => recordKinds[kind].one.toLowerCase()),
+  kindNames.map((kind) => recordKinds[kind].one.toLowerCase()),
 );

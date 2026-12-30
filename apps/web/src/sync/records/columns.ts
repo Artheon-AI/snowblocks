@@ -83,11 +83,12 @@ const isSame = (is: FieldType, one: string, other: string) => keyOf(is, one) ===
 
 /**
  * The options that somebody can choose: none that the team removed, and neither Won nor Lost, which
- * people choose in a terminal and through an agent until this page can ask for the reason.
+ * need a form that asks for the rest, and says so with `hasEnds`.
  */
-export const offered = (options: Option[], now?: string) =>
+export const offered = (options: Option[], now?: string, hasEnds = false) =>
   options.filter(
-    ({ id, removed, means }) => id === now || (!removed && means !== "won" && means !== "lost"),
+    ({ id, removed, means }) =>
+      id === now || (!removed && (hasEnds || (means !== "won" && means !== "lost"))),
   );
 
 /** What a link says in this part, or nothing. */

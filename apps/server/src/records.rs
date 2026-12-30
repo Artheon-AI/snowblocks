@@ -36,7 +36,7 @@ pub(crate) use self::{
     },
     news::{Known, News, subject},
     options::List,
-    query::{Condition, Cut, Each, Operator, Share, Sort, Sums, Worth},
+    query::{Adds, Condition, Cut, Each, Operator, Share, Sort, Sums, Worth},
     runs::{RunOnRecord, rules},
 };
 

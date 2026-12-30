@@ -8,6 +8,10 @@ export type Sent = {
   one: Adding;
   /** The line as they typed it, to change it and send it again. */
   text: string;
+  /** The same for a form with several fields, whose block knows what is in here. */
+  form?: unknown;
+  /** What the page says once it is there. Without it the table shows it. */
+  says?: string;
   /** Why it is not there. Missing while it is on its way. */
   problem?: string | undefined;
   /** Who has the address already. */
@@ -19,7 +23,7 @@ export type Line = { text: string; sent: Sent[] };
 export const emptyLine: Line = { text: "", sent: [] };
 
 /**
- * What somebody typed under the table of each kind, and what was not added from there. It is with
+ * What somebody typed in the line or the form for a new one of each kind, and what was not added from there. It is with
  * the records, so it is there again after another page or another workspace.
  */
 export function createLines(

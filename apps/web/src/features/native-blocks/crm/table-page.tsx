@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import { useNeeding } from "@/sync/records/use-records";
 import { AddLine } from "./add-line";
-import { isAdded, recordKinds } from "./kinds";
+import { recordKinds } from "./kinds";
 import { Failed, Loading, Nothing } from "./list-states";
 import { NotSaved } from "./not-saved";
 import { PageBars } from "./page-bars";
@@ -73,7 +73,7 @@ export function TablePage({
     leave: (spot: Spot) => leave({ ...spot, ...(ticks.ids.size && { ticked: [...ticks.ids] }) }),
   };
   /** For the line under the last row, which adds one more. */
-  const line = canEdit && isAdded(kind) && begins ? { kind, start: begins } : undefined;
+  const line = canEdit && recordKinds[kind].line ? { kind, start: begins } : undefined;
   const remove = (some: string[]) => {
     records.deleteAll(
       some.map((id) => ({ kind, id })),

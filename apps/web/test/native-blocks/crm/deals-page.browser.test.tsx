@@ -47,8 +47,7 @@ it("shows the deals of each tab with its own columns, order and sum", async () =
     "Vik, drivers | Price | New | 3 Jan 2026",
   );
   expect(p.now.place).toBe("crm-deals-lost");
-  // Nobody adds a deal here yet.
-  expect(page.getByRole("button", { name: "New deal" }).query()).toBeNull();
+  await expect.element(page.getByRole("button", { name: "New deal" })).toBeVisible();
 });
 
 it("marks what is late and what takes too long, only while a deal is open", async () => {
@@ -139,11 +138,13 @@ it("says which view the deal beside it is in, and keeps it open in the next tab"
   await expect.element(page.getByText("4 of 4 in Deals")).toBeVisible();
 });
 
-it("says what a deal is while there are none, and offers nothing that does not work", async () => {
+it("says what a deal is while there are none, in place of the whole page", async () => {
   await open({ deals: [], place: "crm-deals-open" });
   await expect.element(page.getByRole("heading", { name: "No deals yet" })).toBeVisible();
-  await expect.element(tab("Won")).toBeVisible();
-  expect(page.getByRole("button", { name: /^New|Remove the filters/ }).query()).toBeNull();
+  // There is nothing to look at in another way.
+  await expect.element(tab("Won")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "New deal" }).click();
+  await expect.element(page.getByRole("dialog", { name: "New deal" })).toBeVisible();
 });
 it("only says that nothing fits where the other tabs have some", async () => {
   await open({ deals: all.slice(0, 1), place: "crm-deals-won" });

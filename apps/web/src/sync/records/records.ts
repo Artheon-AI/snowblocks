@@ -148,6 +148,7 @@ export function createRecords(
       (linksOf.get(record.kind) ?? []).flatMap((field) => {
         return textsOf(record, field);
       }),
+    workedOut: (kind) => kindOf(kind)?.workedOut ?? [],
     first: () => ask(),
     met: () => told.tell("named"),
     changed(id) {
@@ -355,9 +356,14 @@ export function createRecords(
     similar: requests.similar,
     /**
      * Add new records, of which the last one is what somebody is after. Whoever got no answer asks
-     * again with the same operation. `isSeen` finds out whether they see it by itself.
+     * again with the same operation. `isSeen` finds out whether they see it by itself, and `says`
+     * is what the page tells them, if that is more than that it is added.
      */
-    async add(operation: string, records: Adding[], isSeen?: () => Promise<boolean>) {
+    async add(
+      operation: string,
+      records: Adding[],
+      { isSeen, says }: { isSeen?: () => Promise<boolean>; says?: string | undefined } = {},
+    ) {
       const began = store.history();
       const answer = await requests.add(operation, records);
       // It was added before the database went back to a copy, and may not be in that.
@@ -366,9 +372,10 @@ export function createRecords(
         store.rely(answer);
         const { kind, id } = records.at(-1)!;
         const others = [...records.slice(0, -1), ...answer.also].filter((one) => one.id !== id);
-        acts.added({ kind, id }, answer, { brought: others[0], isSeen });
+        acts.added({ kind, id }, answer, { brought: others[0], isSeen, says });
         const ids = [id, ...others.map((one) => one.id)];
         lists.forEach((list) => list.admit(ids));
+        boards.forEach((board) => board.refresh());
         // The lists learn of it by the news.
         wake();
       }
@@ -406,6 +413,8 @@ export function createRecords(
     changedIn: (at: At): At => ({ ...at, column: column(at)!.all ?? at.column }),
     /** How a sentence says what a change did to the fields of a kind, see `Words`. */
     words: (kind: string) => kindOf(kind)?.words ?? noWords,
+    /** The column whose amounts a table of this kind adds up. */
+    sumOf: (kind: string) => kindOf(kind)?.sum,
     /** Whether a cell depends on how its record is. */
     depends: ({ kind, column }: Pick<At, "kind" | "column">) => !!kindOf(kind)?.only?.[column],
     /** The first and the last day that a cell can say, from the day that it is. */

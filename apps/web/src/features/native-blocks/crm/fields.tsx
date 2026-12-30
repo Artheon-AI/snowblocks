@@ -1,16 +1,25 @@
 import { Input } from "@base-ui/react/input";
-import { useId, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
 
 import { field as fieldLook } from "@/components/form-window";
+import { PickDay } from "@/features/records/pick-day";
 import { Choice } from "@/features/records/picker";
-import { NewMark } from "@/features/records/record-mark";
+import { NewMark, RecordMark } from "@/features/records/record-mark";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useSource } from "@/features/records/source";
+import { dayLabel, todayIn } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import { newName } from "@/sync/records/newcomers";
 import type { FieldType } from "@/sync/records/types";
-import type { Draft } from "./draft";
+import { useOf } from "@/sync/records/use-records";
+import type { Draft } from "./making";
+
+const look =
+  "h-(--ctl) rounded-lg border border-hair-2 bg-card pr-2 pl-2.5 shadow-(--sh-card) hover:bg-(--card-hover) max-sm:h-11";
 
 /** What a field of the window for a new record is about. */
-export type Name = Exclude<keyof Draft, "also">;
+export type Name = Exclude<keyof Draft, "also" | "contacts">;
 export type LineProps = {
   name: Name;
   label: string;
@@ -19,7 +28,7 @@ export type LineProps = {
   wrong: string | undefined;
   readOnly: boolean;
 };
-function Labelled({
+export function Labelled({
   id,
   label,
   wrong,
@@ -75,12 +84,20 @@ export function Chosen({
   readOnly,
   is,
   nothing,
+  search,
+  hasEnds,
+  autoFocus,
   empty: placeholder = "None",
   children,
 }: LineProps & {
   /** Nothing until the instance said what there is to choose. */
   is: FieldType | undefined;
-  nothing?: string;
+  nothing?: string | undefined;
+  /** What the field for typing in the list says. */
+  search?: string;
+  /** The window asks as well for what goes with an end, such as Lost. */
+  hasEnds?: boolean;
+  autoFocus?: boolean;
   /** Stands there until they choose. */
   empty?: string;
   /** What it will be without a choice. */
@@ -88,24 +105,29 @@ export function Chosen({
 }) {
   const id = useId();
   const isNew = is?.type === "link" && newName(value) !== undefined;
-  const look =
-    "h-(--ctl) rounded-lg border border-hair-2 bg-card pr-2 pl-2.5 shadow-(--sh-card) hover:bg-(--card-hover) max-sm:h-11";
+  const { records } = useSource();
+  const called = useOf(records, value, () => records.called(value)) || "No name";
   return (
     <Labelled {...{ id, label, wrong }}>
       {is ? (
         <Choice
-          {...{ id, name, is, label, nothing }}
+          {...{ id, name, is, label, nothing, search, hasEnds, autoFocus }}
           now={value}
           choose={change}
           disabled={readOnly}
           aria-invalid={!!wrong}
-          className={look}
+          className={cn(look, "aria-invalid:border-destructive")}
         >
           {isNew ? (
             <span className="flex min-w-0 items-center gap-1.5">
               <NewMark kind={is.kind} />
               <span className="truncate">{newName(value)}</span>
               <span className="shrink-0 text-text-3">New</span>
+            </span>
+          ) : value && is.type === "link" ? (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <RecordMark kind={is.kind} name={called} />
+              <span className="truncate">{called}</span>
             </span>
           ) : value ? undefined : (
             children || <span className="truncate text-text-3">{placeholder}</span>
@@ -114,6 +136,66 @@ export function Chosen({
       ) : (
         <div className={look} />
       )}
+    </Labelled>
+  );
+}
+
+/** The button of a field whose choices open at it. */
+export function Opener({ children, ...button }: ComponentProps<typeof PopoverTrigger>) {
+  return (
+    <PopoverTrigger
+      className={cn(
+        look,
+        "flex w-full min-w-0 cursor-pointer items-center gap-2 text-left aria-invalid:border-destructive",
+      )}
+      {...button}
+    >
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">{children}</span>
+      <ChevronDown aria-hidden className="size-3.5 shrink-0 text-icon" />
+    </PopoverTrigger>
+  );
+}
+/** A day, which opens as in a cell. */
+export function DayField({
+  name,
+  label,
+  value,
+  change,
+  wrong,
+  readOnly,
+  empty: placeholder,
+  nothing,
+  ...days
+}: LineProps & {
+  /** Stands there while there is none. */
+  empty?: string;
+  /** What taking it away is called, where that can be done. */
+  nothing?: string;
+} & Pick<ComponentProps<typeof PickDay>, "isPast" | "days">) {
+  const id = useId();
+  const [isOpen, setOpen] = useState(false);
+  const today = todayIn(useSource().zone);
+  return (
+    <Labelled {...{ id, label, wrong }}>
+      <Popover open={isOpen} onOpenChange={(open) => setOpen(open && !readOnly)}>
+        <Opener {...{ id, name }} aria-invalid={!!wrong}>
+          {value ? (
+            <span className="truncate">{dayLabel(value, today)}</span>
+          ) : (
+            <span className="truncate text-text-3">{placeholder}</span>
+          )}
+        </Opener>
+        <PopoverContent aria-label={label} className="w-60">
+          <PickDay
+            {...{ label, value, ...days }}
+            nothing={value ? nothing : undefined}
+            pick={(day) => {
+              change(day);
+              setOpen(false);
+            }}
+          />
+        </PopoverContent>
+      </Popover>
     </Labelled>
   );
 }

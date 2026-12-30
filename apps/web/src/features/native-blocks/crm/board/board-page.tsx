@@ -7,11 +7,13 @@ import { SortedBy } from "@/features/records/table/sort";
 import { Ticked } from "@/features/records/table/ticked";
 import { useTicks } from "@/features/records/table/ticks";
 import type { Spot } from "@/features/records/way-back";
+import { goOnHere } from "@/lib/focus";
 import { monthName, todayIn } from "@/lib/days";
 import type { RecordKind } from "@/lib/place";
 import { useBoard } from "@/sync/records/use-board";
 import { useFields, useNeeding } from "@/sync/records/use-records";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
+import { QuickDeal } from "@/features/native-blocks/crm/deals/quick-deal";
 import { Failed, Loading, Nothing } from "@/features/native-blocks/crm/list-states";
 import { NotSaved } from "@/features/native-blocks/crm/not-saved";
 import { PageBars } from "@/features/native-blocks/crm/page-bars";
@@ -80,6 +82,10 @@ export function BoardPage({
   const isAll = open.every((one) => one.isWhole && one.ids.every((id) => ticked.has(id)));
   const needing = useNeeding(records);
   const isEmpty = useIsEmpty(looking, ever);
+  /** The column in which they add one, and the one that they added last. */
+  const [adding, setAdding] = useState<string>();
+  const [added, setAdded] = useState<string>();
+  const addsIn = canEdit ? lanes?.find((lane) => lane.stage === adding && lane.isOpen) : undefined;
   const hands = useRef<Hands>(null);
   const toBoard = () => hands.current?.toFirst();
   // The keys of the side view are for the record in it.
@@ -164,6 +170,25 @@ export function BoardPage({
           <Board
             ref={hands}
             {...{ kind, lanes, start, reach, opened, query }}
+            add={canEdit ? setAdding : undefined}
+            added={added}
+            form={
+              addsIn && {
+                stage: addsIn.stage,
+                is: (
+                  <QuickDeal
+                    key={addsIn.stage}
+                    stage={addsIn.option}
+                    start={looking.begins}
+                    added={setAdded}
+                    close={() => {
+                      setAdding(undefined);
+                      toAdd(addsIn.stage);
+                    }}
+                  />
+                ),
+              }
+            }
             shows={card ?? usual}
             label={view?.name ?? many}
             month={monthName(todayIn(zone)).split(" ")[0]!}
@@ -215,6 +240,12 @@ export function BoardPage({
     </div>
   );
 }
+
+/** The keyboard goes on at the button that opened the form of this column. */
+const toAdd = (stage: string) =>
+  setTimeout(() =>
+    goOnHere(document.querySelector(`[data-stage="${CSS.escape(stage)}"] header button[data-add]`)),
+  );
 
 /** The same as before for as long as it has to hold still. */
 function useStill<T>(value: T, isStill: boolean) {

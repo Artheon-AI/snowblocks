@@ -212,9 +212,12 @@ pub(super) async fn list(
     let records: Vec<_> = records.collect();
     let known = records.iter().map(|(_, record)| record.id).collect();
     let (mut sums, mut worth) = (None, Valued::default());
+    let mut depends_on = query.depends_on();
     if input.worth {
         let ids = records.iter().map(|(_, record)| record.id).collect();
         sums = query.sums(reading.write.db(), workspace).await?;
+        let reads = kind.adds().and_then(|adds| adds.reads());
+        depends_on.extend(reads.filter(|kind| !depends_on.contains(kind)));
         worth = each(reading.write.db(), workspace, kind, ids).await?;
     }
     let mut runs = RunsOfRecords::new();
@@ -236,7 +239,7 @@ pub(super) async fn list(
             .collect(),
         worth: worth.each,
         next: next(listed.next.as_ref())?,
-        depends_on: query.depends_on(),
+        depends_on,
         revision: reading.revision,
         mark: std::mem::take(&mut reading.mark),
     })

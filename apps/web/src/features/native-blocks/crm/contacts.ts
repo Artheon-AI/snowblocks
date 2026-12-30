@@ -37,6 +37,7 @@ export const contacts: Kind = {
   links: ["companies"],
   joins: ["deal"],
   follows: ["deal"],
+  workedOut: ["open_deals"],
   aside: (column) =>
     column === "open_deals" ? { hint: "The sum of the open deals they are in" } : undefined,
   borrows: { status: { through: "main_company", kind: "company" } },

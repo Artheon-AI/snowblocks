@@ -3,6 +3,7 @@ import { askedOf } from "@/features/records/table/chip";
 import { conditionsOf } from "@/features/records/table/condition";
 import { filtersOf, isOpen, type View } from "@/features/native-blocks/crm/deal-views";
 import type { RecordKind } from "@/lib/place";
+import { newName } from "@/sync/records/newcomers";
 import { useFields, useLists } from "@/sync/records/use-records";
 
 /** The field of a deal that leads to a record of this kind, for the kinds that have deals. */
@@ -12,6 +13,38 @@ const parts: Record<"open" | "closed" | "won", View["where"][number]> = {
   closed: { ...isOpen, is: "is" },
   won: { field: "stage", is: "is", means: ["won"] },
 };
+/** The server takes so many conditions, and nobody looks for more people than that at once. */
+const MOST = 15;
+
+/** What is open already with this company or with any of these contacts, the next one first. */
+export function useOpenWith({
+  company,
+  contacts,
+}: {
+  company?: string | undefined;
+  contacts: string[];
+}) {
+  const { records } = useSource();
+  const { fields } = useFields(records, "deal");
+  const is = (field: string) => (value: string) => ({ field, is: "is" as const, value });
+  // Nobody has a deal with somebody who is not there yet.
+  const there = (ids: string[]) => ids.filter((id) => id && newName(id) === undefined);
+  const any = [
+    ...there([company ?? ""]).map(is("company")),
+    ...there(contacts).slice(0, MOST).map(is("contacts")),
+  ];
+  const where = conditionsOf(filtersOf([parts.open], fields ?? []), (field) =>
+    askedOf(records, "deal", field),
+  );
+  const isAsked = !!fields && any.length > 0;
+  const [open] = useLists(
+    records,
+    isAsked ? [{ kind: "deal", where, any, sort: orders.open }] : [],
+    true,
+  );
+  return open?.ids ?? [];
+}
+
 const orders = {
   open: [{ field: "expected_close" }],
   closed: [{ field: "closed", descending: true }],

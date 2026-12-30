@@ -283,7 +283,7 @@ function Outcome({ act }: { act: Act }) {
     case "deleted":
     case "restored": {
       const name = <NameOf id={what.id} missing={`An erased ${what.kind}`} />;
-      if (does === "add") return <>{name} is added</>;
+      if (does === "add") return act.says ?? <>{name} is added</>;
       return isThere(act) ? <>{name} is back</> : <>{name} is in the trash</>;
     }
     case "trashed": {

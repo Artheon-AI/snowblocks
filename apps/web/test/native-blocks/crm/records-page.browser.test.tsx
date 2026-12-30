@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { AddRecord } from "@/features/native-blocks/crm/add-record";
+import { windows } from "@/features/native-blocks/crm/forms";
 import { kinds } from "@/features/native-blocks/crm/kinds";
 import { RecordsPage } from "@/features/native-blocks/crm/records-page";
 import type { TableLayout } from "@/features/records/table/layout";
@@ -142,8 +142,9 @@ async function open({
         </div>
         <Dialog.Root open={isAdding}>
           <Dialog.Portal>
-            <AddRecord
-              {...{ kind: "contact", finalFocus: () => false }}
+            <windows.contact
+              known={undefined}
+              finalFocus={() => false}
               show={() => {}}
               close={() => {}}
             />

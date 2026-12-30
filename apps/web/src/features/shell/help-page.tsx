@@ -88,6 +88,7 @@ const groups: {
       ["Search the page", { keys: ["mod", "F"] }],
       ["Filter the page", { keys: ["/"] }],
       [`Add a ${anyKind}`, { keys: ["N"] }],
+      ["Move a deal to the next stage", { keys: ["Shift", "→"] }],
       ["Select a row", { keys: ["X"] }],
       ["Select every row", { keys: ["mod", "A"] }],
       ["Change the selected cell", { keys: ["↵"] }],

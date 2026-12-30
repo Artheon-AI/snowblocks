@@ -17,14 +17,12 @@ macro_rules! one {
             $deal,
             ".rate IS NOT NULL THEN ",
             $deal,
-            ".rate * ((SELECT jsonb_object_agg(f.currency, f.factor)
-        FROM factors_of($1) f)->>",
+            ".rate * ((SELECT all_factors($1))->>",
             $deal,
             ".rate_to)::numeric
     WHEN ",
             $deal,
-            ".closed IS NULL THEN ((SELECT jsonb_object_agg(q.currency, q.rate)
-        FROM rates_of($1) q)->>",
+            ".closed IS NULL THEN ((SELECT all_rates($1))->>",
             $deal,
             ".currency)::numeric END, 2)"
         )
@@ -32,8 +30,7 @@ macro_rules! one {
 }
 macro_rules! chance {
     () => {
-        "((SELECT jsonb_object_agg(o.id, o.chance) FROM record_options o
-        WHERE o.workspace_id = $1 AND o.list = 'stage')->>r.stage::text)::numeric"
+        "((SELECT all_chances($1))->>r.stage::text)::numeric"
     };
 }
 const ONE: &str = one!("r");

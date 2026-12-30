@@ -2,6 +2,7 @@
 //! tables. `src/native_blocks/crm/contacts.rs` is the example to copy.
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
+use std::mem;
 use std::pin::Pin;
 
 use serde::{Deserialize, Serialize};
@@ -85,13 +86,28 @@ pub(crate) struct Loaded {
 }
 
 /// A record as the function of its kind in the migration gives it. Several values of one field are
-/// a list of keys with their values, and a main one is the key of its value.
+/// a list of keys with their values, and a main one is the key of its value. What is empty is null.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Row {
     id: Uuid,
     version: i64,
     trashed_at: Option<String>,
     fields: Map<String, Value>,
+    /// What the fields of a team say, by their key without `OWN`.
+    own: Map<String, Value>,
+}
+
+/// A value without all that is empty in it.
+fn bare(mut value: Value) -> Value {
+    match &mut value {
+        Value::Object(all) => {
+            let full = mem::take(all).into_iter().filter(|(_, one)| !one.is_null());
+            *all = full.map(|(key, one)| (key, bare(one))).collect();
+        }
+        Value::Array(all) => all.iter_mut().for_each(|one| *one = bare(one.take())),
+        _ => {}
+    }
+    value
 }
 
 impl Row {
@@ -102,7 +118,11 @@ impl Row {
     /// `fields` are those of its kind.
     pub(crate) fn loaded(self, fields: &[Description]) -> Loaded {
         let (mut all, mut mains) = (Fields::new(), Vec::new());
-        for (name, value) in self.fields {
+        let own = self.own.into_iter();
+        let own = own.map(|(key, value)| (format!("{OWN}{key}"), value));
+        let said = self.fields.into_iter().chain(own);
+        for (name, value) in said.filter(|(_, value)| !value.is_null()) {
+            let value = bare(value);
             let of = described(fields, &name).map(|one| &one.is);
             match (of, value) {
                 (Some(Type::MainOf(of)), key) => mains.push((name, *of, key)),
@@ -178,7 +198,7 @@ impl Loaded {
 /// The table of a kind. It has the columns `workspace_id`, `id`, `name`, `trashed_at` and `search`.
 pub(crate) struct Table {
     pub(crate) name: &'static str,
-    /// The function in the migration that makes a `Row` of one of them.
+    /// The function in the migration that makes a `Row` of one of them, as a set of one.
     pub(crate) row: &'static str,
     /// Which other records a search looks in.
     pub(crate) beside: &'static [Beside],

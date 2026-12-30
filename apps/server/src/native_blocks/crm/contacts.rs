@@ -263,7 +263,7 @@ impl Kind for Contacts {
     ) -> Pending<'a, Vec<Loaded>> {
         Box::pin(async move {
             let rows = sqlx::query_scalar!(
-                r#"SELECT contact_row(c) AS "row!: Json<Row>" FROM contacts c
+                r#"SELECT row AS "row!: Json<Row>" FROM contacts c CROSS JOIN LATERAL contact_row(c) row
                 WHERE c.workspace_id = $1 AND c.id = ANY($2)"#,
                 workspace,
                 ids,

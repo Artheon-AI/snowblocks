@@ -1,12 +1,12 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT contact_row(c) AS \"row!: Json<Row>\" FROM contacts c\n                WHERE c.workspace_id = $1 AND c.id = ANY($2)",
+  "query": "SELECT row AS \"row!: Json<Row>\" FROM companies c CROSS JOIN LATERAL company_row(c) row\n                WHERE c.workspace_id = $1 AND c.id = ANY($2)",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
         "name": "row!: Json<Row>",
-        "type_info": "Jsonb",
+        "type_info": "Json",
         "origin": "Expression"
       }
     ],
@@ -20,5 +20,5 @@
       null
     ]
   },
-  "hash": "10f8084d0deb7147e8d73cbcc6349a7dedd65ebe5b4d3852bf459fbfd576d66a"
+  "hash": "621f894879c035c427159c8202a321c995c87d441ed9d07b05b79eb01067a55e"
 }

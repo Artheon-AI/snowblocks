@@ -154,8 +154,11 @@ CREATE TABLE deals (
     autovacuum_analyze_scale_factor = 0.02);
 CREATE INDEX deals_by_name ON deals (workspace_id, name, id) INCLUDE (stage)
     WHERE trashed_at IS NULL;
--- The columns of the board. Won and Lost show only what closed lately.
-CREATE INDEX deals_by_stage ON deals (workspace_id, stage, closed) WHERE trashed_at IS NULL;
+-- The columns of the board. Won and Lost show only what closed lately. It has all that orders the
+-- cards and says what they are worth, so the board reads no deal beside those that it shows.
+CREATE INDEX deals_by_stage ON deals (workspace_id, stage, closed) INCLUDE (id, name, paused_until,
+        created_at, expected_close, total, currency, rate, rate_to, lost_because)
+    WHERE trashed_at IS NULL;
 CREATE INDEX deals_searched ON deals USING gin (search gin_trgm_ops);
 CREATE INDEX deals_in_trash ON deals (workspace_id, trashed_at, id) WHERE trashed_at IS NOT NULL;
 CREATE INDEX deals_alike ON deals (workspace_id, alike, id);
@@ -421,6 +424,19 @@ LANGUAGE sql STABLE AS $$
         WHERE w.id = workspace
 $$;
 
+-- The same as one object, and the chances of the stages, for a sum over many deals. A function that
+-- gives one value is planned once for a connection, and its query need not know what is in it.
+CREATE FUNCTION all_rates(workspace uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
+    SELECT jsonb_object_agg(r.currency, r.rate) FROM rates_of(workspace) r
+$$;
+CREATE FUNCTION all_factors(workspace uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
+    SELECT jsonb_object_agg(f.currency, f.factor) FROM factors_of(workspace) f
+$$;
+CREATE FUNCTION all_chances(workspace uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
+    SELECT jsonb_object_agg(o.id, o.chance) FROM record_options o
+    WHERE o.workspace_id = workspace AND o.list = 'stage'
+$$;
+
 -- What the open pages of a member follow, as in `023_records.sql`, with the settings above.
 CREATE OR REPLACE FUNCTION people_mark(workspace uuid, reader uuid, reader_role text) RETURNS text
 LANGUAGE sql STABLE AS $$
@@ -486,8 +502,9 @@ CREATE FUNCTION days_since(since timestamptz, zone text) RETURNS integer LANGUAG
 
 -- For how many days a deal was in each stage before this stay, by the stage. One that it was in more
 -- often has them added up, and one where nobody knows a part of them is not there.
-CREATE FUNCTION days_before(now deal_stays, zone text) RETURNS jsonb LANGUAGE sql STABLE AS $$
-    SELECT jsonb_object_agg(b.stage, b.days) FROM (
+CREATE FUNCTION days_before(now deal_stays, zone text) RETURNS SETOF json
+LANGUAGE sql STABLE ROWS 1 AS $$
+    SELECT json_object_agg(b.stage, b.days) FROM (
         SELECT t.stage, sum(t.days) AS days FROM (
             SELECT s.number, s.stage,
                 (lead(s.entered_at) OVER (ORDER BY s.number) AT TIME ZONE zone)::date
@@ -498,40 +515,87 @@ CREATE FUNCTION days_before(now deal_stays, zone text) RETURNS jsonb LANGUAGE sq
         WHERE t.number < now.number GROUP BY t.stage HAVING count(*) = count(t.days)) b
 $$;
 
-CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
-    SELECT jsonb_strip_nulls(jsonb_build_object('id', d.id, 'version', d.version,
-        'trashed_at', moment(d.trashed_at),
-        'fields', own_row(d.own) || jsonb_build_object('name', d.name,
+-- What makes the row of a record gives a set, and stands behind FROM, so that PostgreSQL plans it as a
+-- part of the query. A function that gives one value is started anew for each row, which took longer
+-- than all it does. `Row` in `src/records/kind.rs` reads it and leaves out what is empty.
+DROP FUNCTION contact_row;
+DROP FUNCTION company_row;
+DROP FUNCTION identities_row;
+DROP FUNCTION phones_row;
+DROP FUNCTION own_row;
+
+CREATE FUNCTION phones_row(workspace uuid, record uuid) RETURNS SETOF json
+LANGUAGE sql STABLE ROWS 1 AS $$
+    SELECT json_agg(json_build_array(p.key, p.written)) FROM phones p
+    WHERE p.workspace_id = workspace AND p.record_id = record
+$$;
+
+CREATE FUNCTION contact_row(c contacts) RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 AS $$
+    SELECT json_build_object('id', c.id, 'version', c.version,
+        'trashed_at', moment(c.trashed_at), 'own', c.own, 'fields', json_build_object(
+            'first_name', nullif(c.first_name, ''), 'last_name', nullif(c.last_name, ''),
+            'emails', (SELECT json_agg(json_build_array(i.key, i.written)) FROM identities i
+                WHERE i.workspace_id = c.workspace_id AND i.contact_id = c.id AND i.type = 'email'),
+            'main_email', c.main_email,
+            'phones', (SELECT * FROM phones_row(c.workspace_id, c.id)), 'main_phone', c.main_phone,
+            'linkedin', c.linkedin, 'status', c.status, 'source', c.source, 'owner', c.owner,
+            'location', c.location, 'created_at', moment(c.created_at), 'added_by', c.added_by,
+            'added_with', c.added_with,
+            'companies', (SELECT json_agg(json_build_array(l.company_id,
+                    json_build_object('id', l.company_id, 'job_title', l.job_title)))
+                FROM contact_companies l
+                WHERE l.workspace_id = c.workspace_id AND l.contact_id = c.id),
+            'main_company', c.main_company))
+$$;
+
+CREATE FUNCTION company_row(c companies) RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 AS $$
+    SELECT json_build_object('id', c.id, 'version', c.version,
+        'trashed_at', moment(c.trashed_at), 'own', c.own, 'fields', json_build_object(
+            'name', c.name, 'website', c.website,
+            'domains', known.domains, 'emails', known.emails,
+            'phones', (SELECT * FROM phones_row(c.workspace_id, c.id)), 'linkedin', c.linkedin,
+            'status', c.status, 'industry', c.industry, 'source', c.source, 'owner', c.owner,
+            'description', c.description, 'location', c.location, 'employees', c.employees,
+            'created_at', moment(c.created_at), 'added_by', c.added_by, 'added_with', c.added_with))
+    FROM (SELECT
+            json_agg(json_build_array(i.key, i.written)) FILTER (WHERE i.type = 'domain') AS domains,
+            json_agg(json_build_array(i.key, i.written)) FILTER (WHERE i.type = 'email') AS emails
+        FROM identities i WHERE i.workspace_id = c.workspace_id AND i.company_id = c.id) known
+$$;
+
+CREATE FUNCTION deal_row(d deals) RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 AS $$
+    SELECT json_build_object('id', d.id, 'version', d.version,
+        'trashed_at', moment(d.trashed_at), 'own', d.own, 'fields', json_build_object(
+            'name', d.name,
             'company', CASE WHEN d.company IS NOT NULL
-                THEN jsonb_build_object('id', d.company) END,
-            'contacts', (SELECT jsonb_agg(jsonb_build_array(l.contact_id, jsonb_build_object(
+                THEN json_build_object('id', d.company) END,
+            'contacts', (SELECT json_agg(json_build_array(l.contact_id, json_build_object(
                     'id', l.contact_id, 'role', l.role, 'place', l.place)))
                 FROM deal_contacts l
                 WHERE l.workspace_id = d.workspace_id AND l.deal_id = d.id),
-            'value', CASE WHEN d.currency IS NOT NULL THEN jsonb_build_object(
+            'value', CASE WHEN d.currency IS NOT NULL THEN json_build_object(
                 'once', amount(d.once), 'monthly', amount(d.monthly), 'months', d.months,
                 'currency', d.currency, 'total', amount(d.total)) END,
             'stage', d.stage, 'expected_close', day(d.expected_close), 'owner', d.owner,
             'type', d.type, 'source', d.source,
             'days_in_stage', (SELECT CASE WHEN s.entered_at IS NOT NULL THEN
-                    jsonb_build_object('since', moment(s.entered_at),
+                    json_build_object('since', moment(s.entered_at),
                         'days', days_since(s.entered_at, w.time_zone),
-                        'before', days_before(s, w.time_zone)) END
+                        'before', (SELECT * FROM days_before(s, w.time_zone))) END
                 FROM deal_stays s JOIN workspaces w ON w.id = s.workspace_id
                 WHERE s.workspace_id = d.workspace_id AND s.deal_id = d.id AND s.counts
                 ORDER BY s.number DESC LIMIT 1),
             'paused_until', day(d.paused_until),
             'lost_because', d.lost_because, 'lost_note', d.lost_note, 'lost_in', d.lost_in,
             'try_again_on', day(d.try_again_on), 'closed', day(d.closed),
-            'runs_until', (SELECT day(runs_until(d.closed, d.monthly, d.months))
-                FROM record_options o
-                WHERE o.workspace_id = d.workspace_id AND o.id = d.stage AND o.means = 'won'),
-            'created_at', moment(d.created_at), 'added_by', d.added_by,
-            'added_with', d.added_with)
-            || coalesce((SELECT jsonb_build_object('lost_before', day(e.closed),
-                    'lost_before_because', e.lost_because, 'lost_before_note', e.lost_note)
-                FROM deal_endings e
-                WHERE e.workspace_id = d.workspace_id AND e.deal_id = d.id
-                    AND e.counts AND e.ended = 'lost'
-                ORDER BY e.number DESC LIMIT 1), '{}')))
+            'runs_until', CASE WHEN d.closed IS NOT NULL AND d.monthly > 0 THEN
+                (SELECT day(runs_until(d.closed, d.monthly, d.months)) FROM record_options o
+                    WHERE o.workspace_id = d.workspace_id AND o.id = d.stage AND o.means = 'won') END,
+            'created_at', moment(d.created_at), 'added_by', d.added_by, 'added_with', d.added_with,
+            'lost_before', day(before.closed), 'lost_before_because', before.lost_because,
+            'lost_before_note', before.lost_note))
+    FROM (SELECT) one LEFT JOIN LATERAL (SELECT e.closed, e.lost_because, e.lost_note
+        FROM deal_endings e
+        WHERE e.workspace_id = d.workspace_id AND e.deal_id = d.id AND e.counts AND e.ended = 'lost'
+        ORDER BY e.number DESC LIMIT 1) before ON true
 $$;

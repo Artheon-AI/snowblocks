@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::PgConnection;
+use sqlx::types::Json;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -45,6 +46,9 @@ pub(crate) struct Sums {
 pub(crate) struct Share {
     pub(crate) count: i64,
     pub(crate) sums: Sums,
+    /// The first ones in their order, as many as somebody asked for. Only the first way to split a
+    /// list has them.
+    pub(in crate::records) cards: Vec<Placed>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -55,7 +59,11 @@ struct Counted {
     count: i64,
     #[sqlx(flatten)]
     sums: Sums,
+    cards: Vec<Json<Placed>>,
 }
+
+/// The ID of a record with what orders it in the list.
+pub(in crate::records) type Placed = (Uuid, Vec<Option<String>>);
 
 /// What each record is worth in the currency of the workspace, by its ID.
 pub(crate) type Each = BTreeMap<String, String>;
@@ -107,10 +115,22 @@ impl Query<'_> {
         db: &mut PgConnection,
         workspace: Uuid,
         parts: Vec<Vec<Uuid>>,
+        first: i64,
     ) -> Result<Vec<HashMap<Uuid, Share>>, Failure> {
         let worth = self.kind.worth().ok_or(Failure::InvalidRequest)?;
-        // The records are found once, and PostgreSQL plans it once.
-        let mut all = self.found_with(workspace, With::Worth(&worth))?;
+        let mut all = Statement::new(workspace);
+        let ordered = if self.plain {
+            // Looking for them twice takes less than keeping them, and a sum needs no order.
+            all.sql(", found AS NOT MATERIALIZED (");
+            self.rows_with(&mut all, With::Worth(&worth))?;
+            all.sql("), ordered AS NOT MATERIALIZED (");
+            self.rows_with(&mut all, With::Keys)?;
+            all.sql(") ");
+            "ordered"
+        } else {
+            all = self.found_with(workspace, With::Board(&worth))?;
+            "found"
+        };
         let mut found: Vec<_> = parts.iter().map(|_| HashMap::new()).collect();
         for (at, of) in parts.into_iter().enumerate() {
             all.sql(if at == 0 {
@@ -120,6 +140,19 @@ impl Query<'_> {
             });
             all.at(at).sql(" AS cut, g.id, count(s.part").at(at);
             all.sql(") AS count, ");
+            if at == 0 {
+                // Finding the first ones of a part takes less than sorting all of it.
+                all.sql("ARRAY(SELECT json_build_array(f.id, ");
+                self.keys(&mut all, "f");
+                all.sql(") FROM ")
+                    .sql(ordered)
+                    .sql(" f WHERE f.part0 = g.id");
+                self.in_order(&mut all, "f");
+                all.sql(" LIMIT ").bind(first).sql(")");
+            } else {
+                all.sql("ARRAY[]::json[]");
+            }
+            all.sql(" AS cards, ");
             add_up(&mut all);
             all.sql(" RIGHT JOIN unnest(").bind(of);
             all.sql(") g (id) ON g.id = s.part").at(at);
@@ -131,11 +164,13 @@ impl Query<'_> {
             id,
             count,
             sums,
+            cards,
         } in rows
         {
             let found = usize::try_from(cut).ok().and_then(|at| found.get_mut(at));
             let found = found.ok_or(Failure::Unavailable)?;
-            found.insert(id, Share { count, sums });
+            let cards = cards.into_iter().map(|Json(card)| card).collect();
+            found.insert(id, Share { count, sums, cards });
         }
         Ok(found)
     }

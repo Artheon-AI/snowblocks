@@ -113,7 +113,7 @@ it("moves nothing under a card that somebody holds, and then says who was first"
   await new Promise((go) => setTimeout(go, 2500));
   expect(document.querySelector("[aria-label=Pipeline]")!.innerHTML).toBe(before);
   drop();
-  await said("Nora Berg moved it to Signed");
+  await said("Nora Berg moved Ada to Signed");
   await expect.poll(cards).toEqual({ new: "Cy", talks: "Bea Dan Eve" });
   await page.getByRole("button", { name: "Move to Talks" }).click();
   await said("Ada is open again");

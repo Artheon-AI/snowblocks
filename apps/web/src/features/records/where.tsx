@@ -66,7 +66,7 @@ export function MovedTo({
   );
 }
 /** Which cards did not move, and why. */
-export function KeptWhere({ act: { what, isUnsure }, kept }: { act: Act; kept: Kept[] }) {
+export function KeptWhere({ act: { what }, kept }: { act: Act; kept: Kept[] }) {
   const { records, people } = useSource();
   const [first] = kept;
   if (!first || !("to" in what)) return null;
@@ -78,27 +78,32 @@ export function KeptWhere({ act: { what, isUnsure }, kept }: { act: Act; kept: K
       ? removed(label ?? "value")
       : `${label ?? "This"} was not accepted. Try again.`;
   }
-  if (first.reason === "removed") return "This stage was removed";
+  // The message stays while they go on to another record, so it always says which one it is about.
+  const name = <NameOf id={first.id} missing={`an erased ${what.kind}`} />;
+  if (first.reason === "removed")
+    return all > 1 ? "This stage was removed" : <>The stage of {name} was removed</>;
   const count = kept.length.toLocaleString("en");
-  const some =
-    all > 1 ? (
-      `${count} of them` // Whoever dropped it long ago does not know any more which one it was.
-    ) : isUnsure ? (
-      <NameOf id={first.id} missing={`an erased ${what.kind}`} />
-    ) : (
-      "it"
-    );
+  const some = all > 1 ? `${count} of them` : name;
   if (first.reason !== "changed") {
-    const says = `${count} of them ${kept.length === 1 ? "is" : "are"}`;
+    const says = kept.length === 1 ? "is" : "are";
     const where = first.reason === "trashed" ? "in the trash" : "not there any more";
-    return all > 1 ? `${says} ${where}` : `This is ${where}`;
+    return (
+      <>
+        {some} {says} {where}
+      </>
+    );
   }
   const isSame = kept.every(
     ({ by, now }) => now === first.now && by?.person?.username === first.by?.person?.username,
   );
   if (!isSame) return <>Others moved {some}</>;
   const who = first.by ? whoIs(people, first.by) : "Somebody";
-  if (what.did === "noted" && first.now === what.to) return <>{who} changed this meanwhile</>;
+  if (what.did === "noted" && first.now === what.to)
+    return (
+      <>
+        {who} changed {some} meanwhile
+      </>
+    );
   return (
     <>
       {who} moved {some} to {records.optionName(what, first.now)}

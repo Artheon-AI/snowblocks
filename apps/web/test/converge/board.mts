@@ -7,12 +7,13 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { visit, type Place } from "../blocks.mts";
 import { webOrigin } from "../support.mts";
 import { expect, seedTeam, signIn } from "../team.mts";
-import { network, type Tally } from "./network.mts";
+import { count, network, type Tally } from "./network.mts";
 import { random, type Random } from "./random.mts";
 import type { Postgres } from "../../../../scripts/postgres.ts";
 
 /** The cards of each column of a board, by the ID of its stage. */
 type Columns = Record<string, string[]>;
+type Saving = { records: { id: string; edit?: { saw: string; want: string }[] }[] };
 type Pipeline = { stages: { stage: string; count: number; ids: string[]; ended?: object }[] };
 
 /** What a page shows. Runs there. */
@@ -122,6 +123,18 @@ async function run(seed: number, address: string, owner: Place, contexts: Browse
       const net = await network(page, random(seed * 131 + at), tally, {});
       await page.goto(`${address}?page=crm-deals`);
       await page.locator(`[id="card-${both}"]`).waitFor();
+      // Whoever took a card out of the stage that goes away can be too late, and is told so.
+      const late = new Set<string>();
+      const answers: string[] = [];
+      page.on("response", (response) => {
+        if (!response.url().endsWith("/records/save")) return;
+        const { records } = response.request().postDataJSON() as Saving;
+        for (const { id, edit = [] } of records) {
+          answers.push(`${String(response.status())} ${id} ${JSON.stringify(edit)}`);
+          if (response.status() === 409 && edit[0]?.saw === trial)
+            late.add(`${id} ${edit[0].want}`);
+        }
+      });
       const own = ids.slice(at * 4, at * 4 + 4);
       const chance = random(seed * 31 + at);
       const last = new Map<string, string>();
@@ -129,7 +142,7 @@ async function run(seed: number, address: string, owner: Place, contexts: Browse
         const stage = await moveOne(page, id, chance);
         if (id !== both && stage) last.set(id, stage);
       };
-      return { page, net, own, chance, last, move };
+      return { page, net, own, chance, last, late, answers, move };
     }),
   );
   const [stays, leaves] = people as [(typeof people)[0], (typeof people)[0]];
@@ -179,10 +192,12 @@ async function run(seed: number, address: string, owner: Place, contexts: Browse
         ? []
         : [`${String(at)} shows ${JSON.stringify(columns)}, but it is ${JSON.stringify(now)}`],
     );
-    for (const [at, { last, page }] of people.entries()) {
+    for (const [at, { last, late, answers, page }] of people.entries()) {
       for (const [id, stage] of last)
-        if (stage !== trial && columnOf(now, id) !== stage)
-          problems.push(`${String(at)} moved ${id} to ${stage}, but it is not there`);
+        if (stage !== trial && columnOf(now, id) !== stage && !late.has(`${id} ${stage}`))
+          problems.push(
+            `${String(at)} moved ${id} to ${stage}, but it is in ${String(columnOf(now, id))}: ${answers.filter((one) => one.includes(id)).join(", ")}`,
+          );
       if (await page.getByText("Not saved").count()) problems.push(`${String(at)} still saves`);
     }
     const left = Object.values(now).flat().toSorted();
@@ -191,6 +206,11 @@ async function run(seed: number, address: string, owner: Place, contexts: Browse
   const names = stages.map((stage, at) => `${String(at)} is ${stage}`).join(", ");
   problems.push(...crashes);
   assert(!problems.length, `${label} (${names}):\n${problems.join("\n")}`);
+  const now = await saved();
+  for (const { last, late } of people)
+    for (const [id, stage] of last)
+      if (late.has(`${id} ${stage}`) && !now.find((one) => one.stage === stage)?.ids.includes(id))
+        count(tally, "too late out of the stage that went away");
   for (const { page } of people) await page.close();
   return { board: seed, tally, ms: Math.round(performance.now() - started) };
 }

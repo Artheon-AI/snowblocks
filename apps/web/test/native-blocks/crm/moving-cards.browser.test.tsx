@@ -286,3 +286,14 @@ it("goes on with the next card when the one with the keyboard is gone", async ()
   await expect.poll(cards).toEqual({ new: "Bea Cy", talks: "Dan Eve" });
   await expect.element(card("Bea")).toHaveFocus();
 });
+
+it("shows the stages over the menu on a phone, where there is no room beside it", async () => {
+  await open({ deals: five });
+  await page.viewport(390, 844);
+  await page.getByRole("button", { name: "More for Ada" }).click();
+  await page.getByRole("menuitem", { name: "Move to" }).click();
+  const talks = page.getByRole("menuitem", { name: "Talks" });
+  await expect.element(talks).toBeVisible();
+  const [x, y] = middle(talks.element()) as [number, number];
+  await expect.poll(() => talks.element().contains(document.elementFromPoint(x, y))).toBe(true);
+});

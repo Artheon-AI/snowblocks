@@ -315,7 +315,10 @@ it("links another company and says what the contact does there", async () => {
   await expect.element(page.getByRole("option", { name: "Lind Studio" })).toBeVisible();
   expect(page.getByRole("option", { name: "Berg" }).query()).toBeNull();
   await userEvent.keyboard("lind");
-  await expect.element(page.getByRole("option")).toHaveAttribute("data-highlighted");
+  // Once the answer is there, a new one with this name is offered as well.
+  await expect
+    .element(page.getByRole("option", { name: "Lind Studio" }))
+    .toHaveAttribute("data-highlighted");
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => last(p)).toEqual([["companies", { id: "lind" }]]);
   await change("job title at Lind Studio").click();

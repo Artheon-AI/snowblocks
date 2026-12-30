@@ -128,7 +128,9 @@ const button = (name: string) => page.getByRole("button", { name, exact: true })
 
 it("lists each value before and after, and takes back only the one that somebody chose", async () => {
   const { asked } = await open();
-  await expect.element(said(pages)).toHaveTextContent("Claude Code changed 3 values on 2 companies");
+  await expect
+    .element(said(pages))
+    .toHaveTextContent("Claude Code changed 3 values on 2 companies");
   await pages.getByRole("button", { name: "Show" }).click();
   const window = page.getByRole("dialog", { name: "What Claude Code changed" });
   await expect.element(window.getByText("Bergen")).toBeVisible();
@@ -164,7 +166,9 @@ it("takes nothing back while the agent is still at work", async () => {
 
 it("tells others whose agent it was, asks for nothing, and lets a Viewer only look", async () => {
   const { asked } = await open({ me: "other", canEdit: false });
-  await expect.element(said(record)).toHaveTextContent("Claude Code for Nora Berg changed 2 values here");
+  await expect
+    .element(said(record))
+    .toHaveTextContent("Claude Code for Nora Berg changed 2 values here");
   await expect.element(record.getByRole("button", { name: "Undo" })).not.toBeInTheDocument();
   await record.getByRole("button", { name: "Show" }).click();
   await expect.element(page.getByRole("dialog").getByText("Oslo")).toBeVisible();

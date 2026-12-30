@@ -53,9 +53,7 @@ export function FormWindow({
         )}
       </div>
       {children}
-      {closes && (
-        <Close label="Close" className="absolute top-1 right-1 sm:top-2.5 sm:right-2.5" />
-      )}
+      {closes && <Close label="Close" className="absolute top-1 right-1 sm:top-2.5 sm:right-2.5" />}
     </Dialog.Popup>
   );
 }

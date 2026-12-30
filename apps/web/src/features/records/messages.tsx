@@ -143,7 +143,7 @@ export function Messages() {
   );
   return (
     <Toast.Portal>
-      <Toast.Viewport className="fixed inset-x-2 bottom-12 z-60 flex flex-col items-center gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96">
+      <Toast.Viewport className="fixed inset-x-2 bottom-12 z-60 flex flex-col items-center gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 sm:max-xl:in-[body:has([data-ticked-bar])]:bottom-22">
         {toasts.map((toast) => {
           const act = acts.find(({ id }) => id === toast.data?.act);
           return (

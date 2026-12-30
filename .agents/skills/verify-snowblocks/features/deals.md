@@ -421,11 +421,10 @@ Connect an agent as Nora, as [Agents](agents.md) says, and let it move a deal an
 Erasing takes a contact out of every deal that they are or were in, also those in the trash. Their whole name, also an earlier one, their addresses and their numbers become `Removed contact` in the name and the note of the deal, in its history and in what an undo could bring back. A first or a last name alone can be anybody's, so **Erase now** lists these texts first, each with a link to its deal.
 
 ```sh
-J="-w Tidewell --as nora"
-ID=$(just snowblocks record add contact name="Ludmila Varnas" emails=ludmila@varnas.example phones="+420 731 666 028" $J | jq -r '.records[0].id')
-just snowblocks record add deal name="Ludmila Varnas, rollout" contacts=$ID $J
-just snowblocks record add deal name="Pilot with Ludmila" contacts=$ID stage=Lost lost_because=Price lost_note="ludmila varnas said no, call 731666028" $J
-just snowblocks record remove "$ID" $J
+ID=$(just snowblocks record add contact name="Ludmila Varnas" emails=ludmila@varnas.example phones="+420 731 666 028" -w Tidewell --as nora | jq -r '.records[0].id')
+just snowblocks record add deal name="Ludmila Varnas, rollout" contacts=$ID -w Tidewell --as nora
+just snowblocks record add deal name="Pilot with Ludmila" contacts=$ID stage=Lost lost_because=Price lost_note="ludmila varnas said no, call 731666028" -w Tidewell --as nora
+just snowblocks record remove "$ID" -w Tidewell --as nora
 ```
 
 - The message in the app says `Their 1 open deal stays.` Both deals show nobody and keep their names. **Restore** brings Ludmila back into both.

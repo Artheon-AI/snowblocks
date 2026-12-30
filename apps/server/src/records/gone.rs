@@ -10,8 +10,8 @@ use crate::platform::Failure;
 /// How much of one change is gone.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Gone {
-    /// The records of it that were erased since, of which it only
-    /// changed a text that was, or that it took somebody out of for good.
+    /// Those of its records that were erased since, of which it only changed a text that is gone, or
+    /// that it took somebody out of for good.
     pub(super) records: i64,
     /// Whether nothing else is left that it did.
     pub(super) all: bool,
@@ -25,7 +25,7 @@ pub(super) async fn gone(
 ) -> Result<HashMap<i64, Gone>, Failure> {
     // Those that were erased are read once for all changes, because a run can have thousands.
     let rows = sqlx::query!(
-        r#"SELECT r.revision, count(*) AS "records!",
+        r#"SELECT r.revision AS "revision!", count(*) AS "records!",
             count(*) = (SELECT count(*) FROM changed_records a
                 WHERE a.workspace_id = $1 AND a.revision = r.revision)
                 AND (SELECT c.options IS NULL FROM record_changes c

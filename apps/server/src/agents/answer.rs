@@ -164,7 +164,10 @@ fn the_page(said: &Map<String, Value>) -> Option<String> {
         let about = said.get("record").and_then(|one| one["id"].as_str());
         return Some(about.map_or_else(|| CHANGES.to_owned(), |id| format!("{CHANGES}-{id}")));
     }
-    // Several records of one kind stand on its page.
+    // Several records of one kind stand on its page. The trash has none.
+    if said.get("trash") == Some(&true.into()) {
+        return None;
+    }
     let all = said.get("records")?.as_array()?;
     let own = |one: &Value| one["kind"].as_str().map(str::to_owned);
     let kind = said.get("kind").and_then(Value::as_str).map(str::to_owned);
@@ -302,6 +305,8 @@ mod tests {
         }
         let workspace = format!("{APP}/workspaces/w1");
         assert_eq!(link(json!({ "records": [one, deal] })), workspace);
+        let trash = json!({ "kind": "deal", "trash": true, "count": 1, "records": [deal] });
+        assert_eq!(link(trash), workspace);
         assert_eq!(link(json!({ "crm": { "currency": "EUR" } })), workspace);
     }
 

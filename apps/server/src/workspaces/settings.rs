@@ -58,9 +58,11 @@ pub(crate) async fn change(
     .fetch_one(turn.db())
     .await?;
     let time_zone = after(saved.time_zone, &from.time_zone, to.time_zone);
+    let before = saved.currency.clone();
     let currency = after(saved.currency, &from.currency, to.currency);
     let (time_zone, currency) = time_zone.zip(currency).ok_or(Failure::SettingsChanged)?;
-    for kind in kinds {
+    // Whoever follows it waits for every save that has begun, and only another currency is worth that.
+    for kind in kinds.iter().filter(|_| currency != before) {
         kind.follow_currency(turn.db(), id, &currency).await?;
     }
     sqlx::query!(

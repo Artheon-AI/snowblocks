@@ -3355,6 +3355,8 @@ export interface components {
             /** @description Each record once. All of them are saved, or none. */
             records: components["schemas"]["SaveRecord"][];
             workspace: components["schemas"]["WorkspaceContext"];
+            /** @description Whether to say what they are worth together after it, for a kind that has a value in money. */
+            worth?: boolean;
         };
         SavedRecord: {
             id: string;
@@ -3376,8 +3378,9 @@ export interface components {
         /** @description What a save did, also when it is repeated. */
         SavedRecords: {
             /**
-             * @description New records that those brought along, such as the company of a new contact. One that somebody
-             *     named as `new` is missing here if it was there by then.
+             * @description New records that those brought along, such as the company of a new contact, and others that
+             *     changed because of them, such as a company that is a customer now. One that somebody named as
+             *     `new` is missing here if it was there by then.
              */
             also: components["schemas"]["SavedRecord"][];
             /** @description Names this revision in this history. */
@@ -3389,6 +3392,7 @@ export interface components {
              * @description None if every field already said what it should, so nothing changed.
              */
             revision?: number | null;
+            sums?: components["schemas"]["RecordSums"] | null;
         };
         /** @description Up to which revision a client heard of every change. */
         SeenRecords: {

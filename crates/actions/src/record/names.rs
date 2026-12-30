@@ -42,6 +42,9 @@ struct Called {
     closest: Vec<Value>,
 }
 
+/// The name that days in earlier stages have in an answer, beside those in the present one.
+const BEFORE: &str = "days_before";
+
 /// Whether nothing was given. A terminal says that with nothing behind the `=`.
 pub(super) fn is_nothing(value: &Value) -> bool {
     value.is_null() || value.as_str().is_some_and(|text| text.trim().is_empty())
@@ -116,14 +119,23 @@ impl<'p> Names<'p> {
     pub(super) fn labels(&self, kind: &str) -> Value {
         let label = |one: &Value| {
             let parts = all(&one["parts"]);
+            if one["type"] == "days" {
+                let before =
+                    json!([BEFORE, "Days in earlier stages", { "days": "{record} {part}" }]);
+                return vec![json!([one["field"], one["name"]]), before];
+            }
             if parts.is_empty() {
-                return json!([one["field"], one["name"]]);
+                return vec![json!([one["field"], one["name"]])];
             }
             let reads = parts.iter();
             let reads = reads.map(|part| (text(&part["called"]).to_owned(), part["reads"].clone()));
-            json!([one["field"], one["name"], reads.collect::<Map<_, _>>()])
+            vec![json!([
+                one["field"],
+                one["name"],
+                reads.collect::<Map<_, _>>()
+            ])]
         };
-        self.fields(kind).iter().map(label).collect()
+        self.fields(kind).iter().flat_map(label).collect()
     }
 
     /// The field that somebody named, or a refusal with those that there are.
@@ -389,6 +401,19 @@ impl<'p> Names<'p> {
         json!({ "id": id, "name": self.record_of(id).map(called) })
     }
 
+    /// For how many days a record was in each stage before the present one, in their order.
+    fn before(&self, kind: &str, days: &Map<String, Value>) -> Value {
+        let options = self.fields(kind).iter().map(|one| all(&one["options"]));
+        let options = options.map(|all| {
+            let known = all.iter().filter_map(|one| {
+                let days = days.get(text(&one["id"]))?;
+                Some(json!({ "name": one["name"], "days": days }))
+            });
+            known.collect::<Vec<_>>()
+        });
+        options.max_by_key(Vec::len).unwrap_or_default().into()
+    }
+
     /// A whole record as people say it.
     pub(crate) fn record(&self, record: &Value) -> Value {
         let kind = text(&record["kind"]);
@@ -409,6 +434,9 @@ impl<'p> Names<'p> {
                 value => self.said(kind, key, value),
             };
             said.insert(key.clone(), value);
+            if let Some(before) = record[key]["before"].as_object() {
+                said.insert(BEFORE.to_owned(), self.before(kind, before));
+            }
         }
         // One without a rate is worth nothing that anybody can say.
         let worth = self.worth.as_ref().map(|all| all.get(text(&record["id"])));
@@ -639,6 +667,30 @@ mod tests {
             names.labels("visit"),
             json!([["guests", "Guests", { "role": "{record}, {part}" }], ["host", "Host"]])
         );
+    }
+
+    #[test]
+    fn earlier_stages_say_their_days_by_name() {
+        let place = Place {
+            context: Value::Null,
+            shown: Value::Null,
+        };
+        let mut names = Names::new(&place);
+        let step = json!({ "field": "step", "name": "Step", "type": "choice", "options": [
+            { "id": "s1", "name": "New" }, { "id": "s2", "name": "Talks" },
+            { "id": "s3", "name": "Offer" },
+        ] });
+        let days = json!({ "field": "days", "name": "Days", "type": "days" });
+        names.fields.insert("visit".to_owned(), vec![step, days]);
+        let visit = json!({ "kind": "visit", "step": "s3",
+            "days": { "since": "2030-01-31T09:00:00Z", "days": 4, "before": { "s2": 0, "s1": 15 } } });
+        let said = names.record(&visit);
+        assert_eq!(said["days"], 4);
+        let before = json!([{ "name": "New", "days": 15 }, { "name": "Talks", "days": 0 }]);
+        assert_eq!(said["days_before"], before);
+        let reads = json!({ "days": "{record} {part}" });
+        let label = json!(["days_before", "Days in earlier stages", reads]);
+        assert_eq!(names.labels("visit")[2], label);
     }
 
     #[test]

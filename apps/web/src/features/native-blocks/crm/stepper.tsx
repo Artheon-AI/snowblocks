@@ -7,10 +7,13 @@ import { useSource } from "@/features/records/source";
 import { goneFrom } from "@/features/records/way";
 import type { RecordKind } from "@/lib/place";
 import type { Query } from "@/sync/records/types";
+import { conditionsOf } from "@/features/records/table/condition";
+import { askedOf } from "@/features/records/table/chip";
 import { useOrder } from "@/sync/records/use-board";
-import { useShown } from "@/sync/records/use-records";
+import { useFields, useShown } from "@/sync/records/use-records";
 import type { Trail } from "./around";
 import { companyIn } from "./company-contacts";
+import { filtersOf } from "./deal-views";
 import { recordKinds } from "./kinds";
 import { useKeys } from "./use-keys";
 
@@ -30,11 +33,33 @@ type About = {
 
 /**
  * "3 of 24 in Companies", with the record before and after. It is about the list from which somebody
- * opened the record, or else about the table under it, or about all of its kind.
+ * opened the record, or else about the table under it, or about all of its kind. Of deals those that
+ * are open stand together, and one that is closed is among all.
  */
 export function Stepper({ trail, ...about }: About & { trail: Trail | undefined }) {
   const { kind, id } = about;
-  const all = <In key={`all ${kind}`} {...about} query={{ kind }} most={MOST} />;
+  const { records } = useSource();
+  const { fields } = useFields(records, kind);
+  const { among = "", views } = recordKinds[kind];
+  const some = views?.[among];
+  const everyone = <In key={`all ${kind}`} {...about} query={{ kind }} most={MOST} />;
+  function around() {
+    if (!some) return everyone;
+    if (!fields) return null;
+    const where = conditionsOf(filtersOf(some.where, fields), (field) =>
+      askedOf(records, kind, field),
+    );
+    return (
+      <In
+        key={among}
+        {...{ ...about, query: { kind, where } }}
+        view={among}
+        most={MOST}
+        otherwise={everyone}
+      />
+    );
+  }
+  const all = around();
   if (trail?.query.kind !== kind) return all;
   const { query, view, fixed, isOpener } = trail;
   if (fixed) return fixed.ids.includes(id) ? <Steps {...{ ...about, ...fixed, view }} /> : all;

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type FC, type ReactNode } from "react";
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { useFields, useOf } from "@/sync/records/use-records";
 import { CompanyContacts, ContactCount } from "./company-contacts";
+import { DealHead } from "./deals/deal-head";
 import { Details } from "./details";
 import { Head } from "./head";
 import { InTheTrash } from "./in-the-trash";
@@ -27,6 +28,10 @@ const others: Record<RecordKind, (id: string, hasKeys: boolean) => Part[]> = {
   ],
   contact: () => [],
   deal: () => [],
+};
+/** What stands below the head, for a kind that has more to say there. */
+const below: Partial<Record<RecordKind, FC<{ id: string; isBeside: boolean }>>> = {
+  deal: DealHead,
 };
 
 type About = {
@@ -142,7 +147,6 @@ function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
           Loading…
         </p>
       );
-    const head = <Head {...{ kind, id, under, leave }} wide={!isNarrow} />;
     const details = <Details {...{ kind, id, fields }} />;
     const parts: Part[] = [
       ...(isNarrow ? [{ name: "Details", shows: details }] : []),
@@ -151,6 +155,13 @@ function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
       ...others[kind](id, under === "page" && !isCovered),
     ];
     const open = parts.find(({ name }) => name === part) ?? parts[0]!;
+    const Below = below[kind];
+    const head = (
+      <>
+        <Head {...{ kind, id, under, leave }} wide={!isNarrow} />
+        {Below && <Below id={id} isBeside={!isNarrow || open.name === "Details"} />}
+      </>
+    );
     const row = {
       ...{ id: place, label: `Parts of this ${what}`, parts, open: open.name, choose: setPart },
     };
@@ -169,7 +180,9 @@ function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
       );
     return (
       <>
-        <div className="shrink-0 border-b border-hair px-(--space-6) py-(--space-5)">{head}</div>
+        <div className="@container flex shrink-0 flex-col gap-(--space-4) border-b border-hair px-(--space-6) py-(--space-5)">
+          {head}
+        </div>
         <div className="flex min-h-0 flex-1">
           <div className="@container flex min-w-0 flex-1 flex-col">
             <PartRow {...row} className="px-(--space-6)" />

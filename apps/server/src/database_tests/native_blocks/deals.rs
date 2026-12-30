@@ -433,6 +433,45 @@ async fn an_old_stay_comes_back_only_as_the_last_one() {
     assert_eq!(stays(&office, stages, id).await.len(), 5);
 }
 
+/// The page of a deal says them, and the sum is that of the days as people count them.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_days_in_earlier_stages_add_up() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let stages = &Options::of(&office, "stage").await;
+    let id = &add(&office, json!({ "company": { "new": "Berg" } })).await;
+    for stage in ["Meeting", "New", "Meeting", "Proposal"] {
+        moves(&office, owner, stages, id, stage).await;
+    }
+    let undone = moves(&office, owner, stages, id, "Negotiation").await["mark"].clone();
+    undo(&office, &undone).await;
+    let deal: Uuid = id.parse().unwrap();
+    let begins = async |days: &[Option<i32>]| {
+        sqlx::query!(
+            "UPDATE deal_stays s SET revision = NULL, entered_at =
+                ((now() AT TIME ZONE w.time_zone)::date - ($2::integer[])[s.number] + time '23:30')
+                    AT TIME ZONE w.time_zone
+            FROM workspaces w WHERE w.id = s.workspace_id AND s.deal_id = $1",
+            deal,
+            days as &[Option<i32>],
+        )
+        .execute(office.db.pool().unwrap())
+        .await
+        .unwrap();
+        office.read(owner, id).await["days_in_stage"].take()
+    };
+    let [new, meeting] = ["New", "Meeting"].map(|stage| stages.id(stage).as_str().unwrap());
+    // In New for 10 and 5 days, in Meeting for 20 and none, and in Proposal since 4 days.
+    let days = [39, 29, 9, 4, 4, 1].map(Some);
+    let now = begins(&days).await;
+    assert_eq!(now["days"], 4);
+    assert_eq!(now["before"], json!({ new: 15, meeting: 20 }));
+    // Nobody knows when it came to Meeting first, so nobody knows either how long New was.
+    let now = begins(&[Some(39), None, Some(9), Some(4), Some(4), Some(1)]).await;
+    assert_eq!(now["before"], Value::Null);
+}
+
 /// Two servers can have different clocks.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]

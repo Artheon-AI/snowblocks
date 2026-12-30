@@ -2,6 +2,7 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { useToday } from "@/lib/today";
 import { workKey, type Work } from "@/sync/work";
 import type { At } from "./edits";
 import type { Found } from "./hits";
@@ -181,6 +182,8 @@ export const useOf = <T extends string | number | boolean | undefined>(
 ) => useSyncExternalStore((changed) => records.watch(id, changed), part);
 /** What a cell says beside its value, in the time zone of the workspace. */
 export function useAside(records: RecordsOfPage, at: At, zone: string) {
+  // What is long or late today was not yesterday.
+  useToday(zone);
   // A text stays the same, so the cell is drawn again only when it says something else.
   const said = useOf(records, at.id, () => {
     const aside = records.aside(at, zone);

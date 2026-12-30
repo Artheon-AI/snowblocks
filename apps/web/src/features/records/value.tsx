@@ -42,6 +42,18 @@ function targetOf({ type }: FieldType, text: string) {
 const link =
   "rounded-sm underline decoration-foreground/25 underline-offset-[3px] hover:decoration-foreground";
 
+/** The rest of what a value says in short, for whoever points at it. */
+export function hintOf(is: FieldType, text: string, { hint }: Aside = {}): string | undefined {
+  if (!text) return undefined;
+  if (is.type === "money") {
+    const read = readMoney(text);
+    return typeof read === "string" ? undefined : (hint ?? sayMoney(read)) || undefined;
+  }
+  if (is.type === "moment") return wholeDay(dayFor(new Date(text)));
+  if (is.type === "date") return isDay(text) ? wholeDay(text) : undefined;
+  return hint;
+}
+
 type ValueProps = {
   is: FieldType;
   text: string;
@@ -55,6 +67,10 @@ type ValueProps = {
   isBare?: boolean;
   /** What the record says beside it, such as that the day has passed. */
   aside?: Aside | undefined;
+  /** On a line of its own a person has their username in brackets, as in a sentence. */
+  isLine?: boolean;
+  /** Nobody chooses it here, such as who added the record. A person is then only a name. */
+  isTold?: boolean;
 };
 /** What a cell says, in one line. */
 export function Value({
@@ -65,12 +81,15 @@ export function Value({
   whole = false,
   isBare = false,
   aside,
+  isLine = false,
+  isTold = false,
 }: ValueProps) {
   const source = useSource();
   const { records } = source;
   const line = whole ? "min-w-0 wrap-anywhere whitespace-pre-line" : "truncate";
   if (!text) return null;
-  const { says, hint, is: look } = aside ?? {};
+  const { says, is: look } = aside ?? {};
+  const hint = hintOf(is, text, aside);
   const counted = cn(line, "tabular-nums", look && looks[look]);
   if (is.type === "choice") {
     const option = is.options.find(({ id }) => id === text);
@@ -88,8 +107,13 @@ export function Value({
     return (
       found && (
         <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
-          <PersonPicture person={found.person} className="size-5 text-[0.625rem]" />
-          <PersonName isShort person={found.person} people={source.people} />
+          {!isTold && <PersonPicture person={found.person} className="size-5 text-[0.625rem]" />}
+          <PersonName
+            isShort={!isTold}
+            inBrackets={isLine}
+            person={found.person}
+            people={source.people}
+          />
           {found.left && <span className="shrink-0 text-text-2">left</span>}
         </span>
       )
@@ -115,7 +139,7 @@ export function Value({
     const read = readMoney(text);
     if (typeof read !== "string")
       return (
-        <span title={(hint ?? sayMoney(read)) || undefined} className={counted}>
+        <span title={hint} className={counted}>
           {sayAmount(totalOf(read), read.currency)}
         </span>
       );
@@ -123,7 +147,7 @@ export function Value({
   if (is.type === "moment" || (is.type === "date" && isDay(text))) {
     const day = is.type === "date" ? text : dayFor(new Date(text));
     return (
-      <span title={wholeDay(day)} className={counted}>
+      <span title={hint} className={counted}>
         {says ?? dayLabel(day)}
       </span>
     );

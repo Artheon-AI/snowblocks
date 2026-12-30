@@ -129,8 +129,14 @@ it("says which view the deal beside it is in, and keeps it open in the next tab"
   await tab("Lost").click();
   await expect.element(page.getByRole("complementary", { name: "Holm, pilot" })).toBeVisible();
   expect(p.now.place).toBe("crm-deals-lost");
-  // It is not in this one, so it stands among all of them.
-  await expect.element(page.getByText("1 of 4 in Deals")).toBeVisible();
+  // It is not in this one, so it stands among those that are open.
+  await expect.element(page.getByText("1 of 2 in Open deals")).toBeVisible();
+  await grid.getByRole("button", { name: "Vik, drivers", exact: true }).hover();
+  await grid.getByRole("button", { name: "Open Vik, drivers beside" }).click();
+  await expect.element(page.getByRole("complementary", { name: "Vik, drivers" })).toBeVisible();
+  await tab("Open deals").click();
+  // And one that is over is among all.
+  await expect.element(page.getByText("4 of 4 in Deals")).toBeVisible();
 });
 
 it("says what a deal is while there are none, and offers nothing that does not work", async () => {

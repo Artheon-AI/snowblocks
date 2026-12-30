@@ -10,7 +10,7 @@ export function createTold() {
       else tell(name);
     },
     /** Say nothing that can wait until the returned function is called, and then all of it. */
-    hush() {
+    hush: () => {
       const all = (later = new Set<string>());
       return () => {
         if (later === all) later = undefined;

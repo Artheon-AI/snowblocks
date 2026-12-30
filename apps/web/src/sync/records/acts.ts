@@ -366,7 +366,7 @@ export function createActs({
     /** Move up to `MOST_AT_ONCE` cards of a board, as one change. */
     move: (move: Move) => moves.move(move),
     /** Move those all the same that somebody else moved first. */
-    moveAgain(id: string) {
+    moveAgain: (id: string) => {
       const { what, kept = [], place } = now(id) ?? {};
       if (what?.did !== "moved" && what?.did !== "placed") return;
       const from = new Map(kept.flatMap(({ id, now }) => (now ? [[id, now] as const] : [])));

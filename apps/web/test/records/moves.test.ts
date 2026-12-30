@@ -36,7 +36,7 @@ async function open(columns: Record<string, string[]>, where?: Query["where"]) {
     saved: () =>
       Object.fromEntries(Object.entries(server.columns).map(([name, ids]) => [name, ids.join("")])),
     move: (ids: string, to: string, place?: CardPlace) =>
-      records.move({ kind: "deal", column: "stage", ids: [...ids], to, place }),
+      records.move({ kind: "deal", column: "stage", ids: ids.split(""), to, place }),
     cell: (id: string) => records.cell({ kind: "deal", id, column: "stage" }),
     act: (at = -1) => records.acts().at(at)!,
     /** The server says something, so whatever got no answer is asked again. */

@@ -8,6 +8,7 @@ import type { Undos } from "./undos";
 import type {
   Column,
   EditField,
+  Follows,
   Named,
   Problem,
   RecordData,
@@ -268,7 +269,7 @@ export function createActs({
       ids.forEach(store.reread);
       const stayed = answer.stayed.filter(({ field }) => !field).map(({ id }) => id);
       if (what.did === "moved" || records) boards.refresh();
-      if (records && what.did !== "moved" && what.did !== "changed" && what.did !== "set")
+      if (records && !["moved", "noted", "changed", "set"].includes(what.did))
         moved(
           ids.filter((id) => !stayed.includes(id)),
           isThere(act),
@@ -328,7 +329,11 @@ export function createActs({
   }
 
   /** That step was saved as this change, or changed nothing, or was refused. */
-  function ended(id: string, change?: string) {
+  function ended(id: string, change?: string, follows?: Follows[]) {
+    const what = done.all.find((step) => step.id === id)?.what;
+    // What a cell says is seen there, but not what else is different because of it.
+    if (change && what && follows?.some(({ fields }) => fields.length))
+      begin({ id: change, does: "edit", what, state: "done", change, follows });
     if (change) done = steps.saved(done, id, change);
     else if (!edits.refused(id)) done = steps.dropped(done, id);
     waiting.get(id)?.(change);
@@ -368,10 +373,10 @@ export function createActs({
     /** Move those all the same that somebody else moved first. */
     moveAgain: (id: string) => {
       const { what, kept = [], place } = now(id) ?? {};
-      if (what?.did !== "moved" && what?.did !== "placed") return;
+      if (what?.did !== "moved" && what?.did !== "placed" && what?.did !== "noted") return;
       const from = new Map(kept.flatMap(({ id, now }) => (now ? [[id, now] as const] : [])));
-      const { kind, column, to } = what;
-      moves.move({ kind, column, to, place, from, ids: [...from.keys()] });
+      const { kind, column, to, also } = what;
+      moves.move({ kind, column, to, place, from, also, ids: [...from.keys()] });
     },
     restore: (record: Named) => void move("restore", [record], { did: "restored", ...record }),
     erase: (record: Named, called?: string) => void erase(record, called),

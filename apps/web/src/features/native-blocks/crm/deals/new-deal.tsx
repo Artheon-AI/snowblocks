@@ -129,7 +129,6 @@ export function NewDeal({ known, show, close, finalFocus }: Adds) {
             value={draft.stage || stage?.id || ""}
             label="Stage"
             is={typeOf("stage")}
-            hasEnds
           />
           {stage?.means ? (
             <DayField

@@ -25,6 +25,9 @@ import { changesPlace, isUnderRecords, recordPlace, type RecordKind } from "@/li
 import { editsRecords, managesTeam } from "@/lib/roles";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
+import { DealWindows, useAsking } from "./deals/deal-windows";
+import { EndingOfDeals } from "./deals/use-ending";
+import { ofDeals } from "./deals/of-deals";
 import type { Draft } from "./making";
 import { windows } from "./forms";
 import { allOf, recordKinds } from "./kinds";
@@ -201,19 +204,27 @@ export function CrmAround({
     }),
     [canEdit, add, trails, tables, follow, active, step, isAdding],
   );
+  const { ask, ...asking } = useAsking();
+  const { ending, block } = useMemo(
+    () => ofDeals(canEdit ? records : undefined, zone, ask),
+    [canEdit, records, zone, ask],
+  );
   const Window = about && windows[about.kind];
   return (
     <RecordsProvider
-      {...{ people, records, open, beside, canEdit, rates, askRates }}
+      {...{ people, records, open, beside, canEdit, rates, askRates, block }}
       kinds={recordKinds}
       canErase={managesTeam(people.workspace.role)}
     >
       <Toast.Provider>
         <InCrm value={crm}>
-          <KeepsLines records={records}>{children}</KeepsLines>
+          <EndingOfDeals value={ending}>
+            <KeepsLines records={records}>{children}</KeepsLines>
+          </EndingOfDeals>
           {records && (
             <>
               <Messages />
+              <DealWindows {...asking} />
               <Dialog.Root
                 open={crm.isAdding}
                 // A stray click must not throw away what someone typed.

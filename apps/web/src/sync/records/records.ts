@@ -186,19 +186,24 @@ export function createRecords(
       acts.edited(id, at);
       told.tell("made");
     },
-    ended: (id, change) => acts.ended(id, change),
+    ended: (id, change, follows) => acts.ended(id, change, follows),
     fields: (kind) => fields.get(kind) ?? [],
     columnOf: (at) => column(at)!,
   });
   store.show(edits.needed);
   /** What a move changes in a record beside its column, as far as the page can say. */
-  function broughtBy({ kind, column, to }: Pick<Move, "kind" | "column" | "to">, id: string) {
+  function broughtBy({ kind, column, to, also, today: day }: Omit<Move, "ids">, id: string) {
     const record = edits.seen(id);
     if (!record) return undefined;
     const says = record as Record<string, unknown>;
-    if (says[column] === to) return { at: { kind, id, column }, fields: [] };
-    const about = { was: optionOf(record, column), is: optionIn(kind, column, to), today: today() };
-    const all = { [column]: to, ...kindOf(kind)?.board?.brings(record, about) };
+    const isThere = says[column] === to;
+    if (isThere && !also) return { at: { kind, id, column }, fields: [] };
+    const about = {
+      ...{ was: optionOf(record, column), is: optionIn(kind, column, to) },
+      today: day ?? today(),
+    };
+    const brought = !isThere && kindOf(kind)?.board?.brings(record, about);
+    const all = { [column]: to, ...brought, ...also };
     const fields = Object.entries(all).map(([field, want]) => ({
       ...{ field, saw: says[field], want },
     }));
@@ -215,6 +220,7 @@ export function createRecords(
         ),
       opens: ({ kind, column, to }, was = "") =>
         !!optionIn(kind, column, was)?.means && !optionIn(kind, column, to)?.means,
+      ends: ({ kind, column, to }) => !!optionIn(kind, column, to)?.means,
     },
     boards: {
       show: (move) => boards.forEach((board) => board.showMoved(move)),

@@ -79,7 +79,7 @@ export function useClipboard(
     const seen = records.seen(at.id);
     const text = isAll ? [...hiddenIn(records, at), what.text].join("\n") : what.text;
     const isOther = !seen || change(seen, text).length > 0;
-    chooseIn(records, at, text);
+    if (!chooseIn(source, at, text)) return;
     // What is there already is nothing to take back.
     say("1 cell pasted", { isChange: isOther });
   }

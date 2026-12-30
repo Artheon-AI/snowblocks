@@ -1,16 +1,19 @@
+import { CircleCheck, CircleX, RotateCcw } from "lucide-react";
 import { useRef } from "react";
 
-import { useSay } from "@/features/records/messages";
+import { Button } from "@/components/ui/button";
 import { needsYou, Notice } from "@/features/records/notice";
 import { useSource } from "@/features/records/source";
 import { daysSince } from "@/lib/days";
 import { useToday } from "@/lib/today";
+import { cn } from "@/lib/utils";
 import type { Option } from "@/sync/records/types";
 import { useAside, useCell, useColumn, useOf, useSeen } from "@/sync/records/use-records";
 import { nameIn } from "@/features/native-blocks/crm/board/words";
 import { daysOf, hasEnded, partsOf, type Standing } from "./days";
 import { Lost, Open, Won } from "./ending-line";
 import { StageBar } from "./stage-bar";
+import { useEnding, useRest } from "./use-ending";
 
 /** Where a deal stands: its stages in a row, and below them what matters now. */
 export function DealHead({
@@ -22,7 +25,8 @@ export function DealHead({
   isBeside: boolean;
 }) {
   const { records, canEdit, zone } = useSource();
-  const say = useSay();
+  const ending = useEnding();
+  const rest = useRest();
   const at = { kind: "deal", id, column: "stage" };
   const column = useColumn(records, at);
   const lostBecause = useColumn(records, { ...at, column: "lost_because" });
@@ -42,22 +46,31 @@ export function DealHead({
   const isOpen = !hasEnded(stage);
   // They just moved it, so what is late is about the stage before.
   const isLong = isOpen && saved.stage === seen.stage && late?.is === "long";
-  const name = records.called(id) ?? "";
-  async function go(to: Option) {
-    records.set(at, to.id);
-    await records.settled(id);
-    // Somebody else can have moved it first, and then it is not there.
-    if (records.cell(at).state) return;
-    say(isOpen ? `${name} moved to ${to.name}` : `${name} is open again`, { isChange: true });
-  }
+  const can = canEdit && !isBarred ? ending : undefined;
+  const go = (to: Option) => void can?.move([id], to.id);
+  const ends = can && isOpen ? options.filter((one) => hasEnded(one) && !one.removed) : [];
+  const reopen = can && (
+    <Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => can.reopen(id)}>
+      <RotateCcw aria-hidden /> Reopen
+    </Button>
+  );
   const of = { deal: seen, stage, today, zone };
   return (
     <div ref={box} className="flex min-w-0 flex-col gap-(--space-2)">
-      <StageBar
-        {...{ isOpen, isLong, isWon: stage.means === "won" }}
-        parts={partsOf(options, seen, spent)}
-        go={canEdit && !isBarred ? (to) => void go(to) : undefined}
-      />
+      <div className="flex items-start gap-(--space-2)">
+        <div className="min-w-0 flex-1">
+          <StageBar
+            {...{ isOpen, isLong, isWon: stage.means === "won" }}
+            parts={partsOf(options, seen, spent)}
+            go={can && go}
+          />
+        </div>
+        <Ends
+          {...{ ends, go }}
+          className="shrink-0 gap-(--space-1-5) @max-2xl:hidden"
+          each="h-12.5 px-(--space-3)"
+        />
+      </div>
       {!isBeside && needsYou(cell) && (
         <div className="rounded-lg border border-hair-2 bg-(--wash) p-(--space-2-5)">
           <Notice
@@ -70,12 +83,75 @@ export function DealHead({
         </div>
       )}
       {stage.means === "won" ? (
-        <Won {...of} />
+        <Won {...of}>{reopen && <span className={atEnd}>{reopen}</span>}</Won>
       ) : stage.means === "lost" ? (
-        <Lost {...of} why={nameIn(lostBecause, seen)} />
+        <Lost {...of} why={nameIn(lostBecause, seen)}>
+          {reopen && (
+            <span className={atEnd}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="font-normal max-sm:h-11"
+                onClick={() => can.askWhy(id)}
+              >
+                Change
+              </Button>
+              {reopen}
+            </span>
+          )}
+        </Lost>
       ) : (
-        <Open {...of} {...{ isLong }} days={spent.now} why={nameIn(before, seen)} />
+        <Open
+          {...of}
+          {...{ isLong }}
+          days={spent.now}
+          why={nameIn(before, seen)}
+          resume={
+            can && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="max-sm:h-11"
+                onClick={() => void rest(id, "")}
+              >
+                Resume
+              </Button>
+            )
+          }
+        >
+          <Ends {...{ ends, go }} className="ml-auto gap-1.5 @2xl:hidden" each="max-sm:h-11" />
+        </Open>
       )}
     </div>
+  );
+}
+const atEnd = "ml-auto flex gap-1.5";
+
+/** Won and Lost, while it is open. */
+function Ends({
+  ends,
+  go,
+  className,
+  each,
+}: {
+  ends: Option[];
+  go: (to: Option) => void;
+  className: string;
+  each: string;
+}) {
+  if (!ends.length) return null;
+  return (
+    <span className={cn("flex", className)}>
+      {ends.map((end) => (
+        <Button key={end.id} variant="outline" size="sm" className={each} onClick={() => go(end)}>
+          {end.means === "won" ? (
+            <CircleCheck aria-hidden className="text-mark-green" />
+          ) : (
+            <CircleX aria-hidden className="text-mark-red" />
+          )}
+          {end.name}
+        </Button>
+      ))}
+    </span>
   );
 }

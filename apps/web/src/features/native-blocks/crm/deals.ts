@@ -25,7 +25,13 @@ function broughtBy(
   { was, is, today }: { was: Option | undefined; is: Option | undefined; today: string },
 ): Record<string, unknown> {
   const moved = { days_in_stage: { since: new Date().toISOString() }, paused_until: null };
-  if (!isEnd(was?.means) || isEnd(is?.means)) return moved;
+  if (isEnd(is?.means)) {
+    // One that was won before was lost in no open stage.
+    const lostIn = is?.means === "lost" && !isEnd(was?.means) ? (was?.id ?? null) : null;
+    const lost = { lost_because: null, lost_note: null, try_again_on: null };
+    return { ...moved, closed: today, lost_in: lostIn, ...lost };
+  }
+  if (!isEnd(was?.means)) return moved;
   const { closed, expected_close: expected } = deal;
   return {
     ...moved,

@@ -6,7 +6,7 @@ import { sayAmount, shareOf, totalOf } from "@/lib/amounts";
 import { dayIn, dayInside, daysBetween, wholeDay } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import type { Option } from "@/sync/records/types";
-import { inDays, type Standing } from "./days";
+import { inDays, isPaused, type Standing } from "./days";
 
 type Of = {
   deal: Standing;
@@ -15,18 +15,20 @@ type Of = {
   /** Which day it is in the workspace, and its time zone. */
   today: string;
   zone: string;
+  /** What can be done about it, at the end of the line. Missing for whoever only looks. */
+  children?: ReactNode;
 };
 const line = "flex min-h-7 flex-wrap items-center gap-x-(--space-3) gap-y-1 text-text-2";
 /** Why it was lost, within a sentence. */
 const because = (why: string | undefined) => why?.toLowerCase() ?? "no reason";
 
 /** "Won 11 Dec after 55 days" */
-export function Won({ deal, stage, today, zone }: Of) {
+export function Won({ deal, stage, today, zone, children }: Of) {
   const { closed, created_at: added } = deal;
   // Somebody can say that it closed before they added it here.
   const long = closed && added ? daysBetween(dayIn(new Date(added), zone), closed) : 0;
   return (
-    <p className={line}>
+    <div className={line}>
       <span className="flex min-w-0 items-center gap-1.5">
         <CircleCheck aria-hidden className="size-4 shrink-0 text-mark-green" />
         <span title={closed ? wholeDay(closed) : undefined}>
@@ -35,16 +37,17 @@ export function Won({ deal, stage, today, zone }: Of) {
           {long > 0 && ` after ${inDays(long)}`}
         </span>
       </span>
-    </p>
+      {children}
+    </div>
   );
 }
 
 /** "Lost 9 Nov: price", when to try again, and what somebody noted. */
-export function Lost({ deal, stage, today, why }: Of & { why: string | undefined }) {
+export function Lost({ deal, stage, today, why, children }: Of & { why: string | undefined }) {
   const { closed, try_again_on: again, lost_note: note } = deal;
   return (
     <div className="flex flex-col gap-1">
-      <p className={line}>
+      <div className={line}>
         <span className="flex min-w-0 items-center gap-1.5">
           <CircleX aria-hidden className="size-4 shrink-0 text-mark-red" />
           <span title={closed ? wholeDay(closed) : undefined}>
@@ -53,7 +56,8 @@ export function Lost({ deal, stage, today, why }: Of & { why: string | undefined
           </span>
         </span>
         {again && <span title={wholeDay(again)}>Try again {dayInside(again, today)}</span>}
-      </p>
+        {children}
+      </div>
       {note && <Note>{note}</Note>}
     </div>
   );
@@ -75,11 +79,15 @@ export function Open({
   days,
   isLong,
   why,
+  children,
+  resume,
 }: Of & {
   days: number | undefined;
   isLong: boolean;
   /** Why it was lost before somebody opened it again. */
   why: string | undefined;
+  /** What stands in place of the rest while it is paused. */
+  resume: ReactNode;
 }) {
   const { paused_until: until, value, lost_before: before, lost_before_note: note } = deal;
   const { chance, most_days: most = 0 } = stage.numbers ?? {};
@@ -87,42 +95,46 @@ export function Open({
   const amber = "text-(--yellow) tabular-nums";
   return (
     <div className="flex flex-col">
-      {/* A pause ends by itself on its day. */}
-      {until && until > today ? (
-        <p className={line}>
+      {until && isPaused(deal, today) ? (
+        <div className={line}>
           <span className="flex items-center gap-1.5" title={wholeDay(until)}>
             <Pause aria-hidden className="size-3.5 text-icon" />
             Paused until {dayInside(until, today)}
           </span>
-        </p>
+          {resume}
+          {children}
+        </div>
       ) : (
-        <>
-          <p className={cn(line, "@[26rem]:hidden")}>
-            <span className="flex min-w-0 items-center gap-1.5">
-              <Dot option={stage} />
-              <span className="min-w-0 truncate font-medium text-foreground">{stage.name}</span>
-              {days !== undefined && (
-                <span className={cn("shrink-0", isLong ? amber : "tabular-nums")}>
-                  {days ? inDays(days) : "since today"}
-                </span>
-              )}
-            </span>
-          </p>
-          {(chance !== undefined || isLong) && (
-            <p className={cn(line, "@max-[26rem]:hidden")}>
-              {chance !== undefined && (
-                <span className="tabular-nums">
-                  {String(chance)}% chance
-                  {Number(total) > 0 &&
-                    `, ${sayAmount(shareOf(total, chance), value?.currency)} expected`}
-                </span>
-              )}
-              {isLong && (
-                <span className={amber}>{inDays((days ?? 0) - most)} over the target</span>
-              )}
-            </p>
+        <div
+          className={cn(
+            line,
+            // In a wide place the bar has the name and the days, and the buttons stand beside it.
+            chance === undefined && !isLong && (children ? "@2xl:hidden" : "@[26rem]:hidden"),
           )}
-        </>
+        >
+          <span className="flex min-w-0 items-center gap-1.5 @[26rem]:hidden">
+            <Dot option={stage} />
+            <span className="min-w-0 truncate font-medium text-foreground">{stage.name}</span>
+            {days !== undefined && (
+              <span className={cn("shrink-0", isLong ? amber : "tabular-nums")}>
+                {days ? inDays(days) : "since today"}
+              </span>
+            )}
+          </span>
+          {chance !== undefined && (
+            <span className="tabular-nums @max-[26rem]:hidden">
+              {String(chance)}% chance
+              {Number(total) > 0 &&
+                `, ${sayAmount(shareOf(total, chance), value?.currency)} expected`}
+            </span>
+          )}
+          {isLong && (
+            <span className={cn(amber, "@max-[26rem]:hidden")}>
+              {inDays((days ?? 0) - most)} over the target
+            </span>
+          )}
+          {children}
+        </div>
       )}
       {before && (
         <p className="flex items-start gap-1.5 text-text-2">

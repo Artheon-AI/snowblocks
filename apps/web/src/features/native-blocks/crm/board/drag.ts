@@ -74,12 +74,15 @@ type State = {
  */
 export function useDrag({
   box,
+  around,
   cardsOf,
   placeAt,
   lifted,
   drop,
 }: {
   box: RefObject<HTMLElement | null>;
+  /** The board with what lies over it while a card is held. */
+  around: RefObject<HTMLElement | null>;
   /** The cards that move when this one is dragged. None if somebody only looks. */
   cardsOf: (id: string) => string[];
   /** Where these would land in this column, with the upper edge of the first one there. */
@@ -112,13 +115,13 @@ export function useDrag({
     const stage = document
       .elementsFromPoint(x, y)
       .map((element) => element.closest<HTMLElement>("[data-stage]"))
-      .find((element) => element && box.current?.contains(element))?.dataset["stage"];
+      .find((element) => element && around.current?.contains(element))?.dataset["stage"];
     const next = stage && latest.current.placeAt(holding, stage, y - dy);
     if (next ? next.stage === last?.stage && next.index === last.index : !last) return;
     latest.current.lifted.before();
     now.current.over = next || undefined;
     setOver(next || undefined);
-  }, [box]);
+  }, [around]);
 
   const clear = useCallback(() => {
     const state = now.current;
@@ -152,9 +155,10 @@ export function useDrag({
         if (to) latest.current.drop(holding, to);
       };
       const card = ghost.current;
-      const find = (what: string) => box.current?.querySelector<HTMLElement>(what);
+      const find = (what: string) => around.current?.querySelector<HTMLElement>(what);
+      const goal = to && `[data-stage="${CSS.escape(to.stage)}"]`;
       const spot = to
-        ? (find("[data-gap]") ?? find(`[data-stage="${CSS.escape(to.stage)}"]`))
+        ? (find("[data-gap]") ?? find(`[data-low] ${goal!}`) ?? find(goal!))
         : find("[data-held]");
       if (!card || !spot || isCalm()) return done();
       const place = spot.getBoundingClientRect();
@@ -168,7 +172,7 @@ export function useDrag({
       move.onfinish = done;
       move.oncancel = done;
     },
-    [box, clear],
+    [around, clear],
   );
 
   /** One step of the board and of the column near their edges, for as long as a card is held there. */

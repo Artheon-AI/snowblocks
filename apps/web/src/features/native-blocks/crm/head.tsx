@@ -10,11 +10,15 @@ import { Place } from "@/features/records/place";
 import { RecordLink } from "@/features/records/record-link";
 import { RecordMark } from "@/features/records/record-mark";
 import { useShown, useSource } from "@/features/records/source";
+import { todayIn } from "@/lib/days";
 import { useInstanceOrigin } from "@/lib/desktop";
 import { recordPlace, type RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { cellOf } from "@/sync/records/columns";
-import { useCell, useOf } from "@/sync/records/use-records";
+import { useCell, useOf, useSeen } from "@/sync/records/use-records";
+import { RestItem } from "./board/move-menu";
+import { isPaused, type Standing } from "./deals/days";
+import { useEnding, useRest } from "./deals/use-ending";
 import { recordKinds } from "./kinds";
 
 type About = {
@@ -120,18 +124,40 @@ function WithWhom({ id }: { id: string }) {
   );
 }
 
+/** Only an open deal can rest. */
+function RestOfDeal({ id }: { id: string }) {
+  const { records, zone } = useSource();
+  const ending = useEnding();
+  const rest = useRest();
+  const seen = useSeen(records, id) as Standing | undefined;
+  if (!ending || records.barred({ kind: "deal", id, column: "paused_until" })) return null;
+  return (
+    <RestItem
+      isPaused={isPaused(seen, todayIn(zone))}
+      pause={() => ending.pause(id)}
+      resume={() => void rest(id, "")}
+    />
+  );
+}
+
 /** What stands under the name of a record, and below all of the head. */
 const heads: Record<
   RecordKind,
-  { Under: FC<{ id: string }>; Text?: FC<{ id: string; canEdit: boolean }> }
+  {
+    Under: FC<{ id: string }>;
+    Text?: FC<{ id: string; canEdit: boolean }>;
+    /** What its menu changes. */
+    Changes?: FC<{ id: string }>;
+  }
 > = {
   company: { Under: Domain, Text: Description },
   contact: { Under: WhatTheyDo },
-  deal: { Under: WithWhom },
+  deal: { Under: WithWhom, Changes: RestOfDeal },
 };
 
 function More({ kind, id, under, leave }: About) {
   const { records, canEdit } = useSource();
+  const { Changes } = heads[kind];
   const copied = useCopied();
   const page = `${useInstanceOrigin()}${window.location.pathname}?page=${recordPlace(kind, id)}`;
   return (
@@ -161,6 +187,12 @@ function More({ kind, id, under, leave }: About) {
             >
               <Bot aria-hidden /> Copy for your agent
             </MenuItem>
+            {canEdit && Changes && (
+              <>
+                <MenuRule />
+                <Changes id={id} />
+              </>
+            )}
             {canEdit && (
               <>
                 <MenuRule />

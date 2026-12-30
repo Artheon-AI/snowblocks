@@ -85,7 +85,6 @@ export function Chosen({
   is,
   nothing,
   search,
-  hasEnds,
   autoFocus,
   empty: placeholder = "None",
   children,
@@ -95,8 +94,6 @@ export function Chosen({
   nothing?: string | undefined;
   /** What the field for typing in the list says. */
   search?: string;
-  /** The window asks as well for what goes with an end, such as Lost. */
-  hasEnds?: boolean;
   autoFocus?: boolean;
   /** Stands there until they choose. */
   empty?: string;
@@ -111,7 +108,7 @@ export function Chosen({
     <Labelled {...{ id, label, wrong }}>
       {is ? (
         <Choice
-          {...{ id, name, is, label, nothing, search, hasEnds, autoFocus }}
+          {...{ id, name, is, label, nothing, search, autoFocus }}
           now={value}
           choose={change}
           disabled={readOnly}
@@ -137,6 +134,58 @@ export function Chosen({
         <div className={look} />
       )}
     </Labelled>
+  );
+}
+
+/** One of a few, all of them in sight. */
+export function Chips({
+  name,
+  label,
+  choices,
+  value,
+  change,
+  wrong,
+  readOnly = false,
+}: Pick<LineProps, "label" | "value" | "change"> & {
+  name: string;
+  choices: { id: string; name: string }[];
+  wrong?: string | undefined;
+  readOnly?: boolean;
+}) {
+  const id = useId();
+  return (
+    <fieldset
+      className="flex min-w-0 flex-col"
+      aria-describedby={wrong ? `${id}-why` : undefined}
+      disabled={readOnly}
+    >
+      <legend className="mb-(--space-1-5) font-medium">{label}</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {choices.map((choice) => (
+          <label
+            key={choice.id}
+            className={cn(
+              "flex h-(--ctl-sm) cursor-pointer items-center rounded-lg border border-hair-2 px-2.5 text-text-2 hover:bg-(--wash-hover) hover:text-foreground has-checked:border-foreground has-checked:bg-(--wash-on) has-checked:font-medium has-checked:text-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 max-sm:h-11",
+              wrong && "border-destructive",
+            )}
+          >
+            <input
+              type="radio"
+              {...{ name }}
+              className="sr-only"
+              checked={value === choice.id}
+              onChange={() => change(choice.id)}
+            />
+            {choice.name}
+          </label>
+        ))}
+      </div>
+      {wrong && (
+        <p id={`${id}-why`} role="alert" className="pt-(--space-1-5) text-destructive">
+          {wrong}
+        </p>
+      )}
+    </fieldset>
   );
 }
 
@@ -166,7 +215,8 @@ export function DayField({
   empty: placeholder,
   nothing,
   ...days
-}: LineProps & {
+}: Omit<LineProps, "name"> & {
+  name: string;
   /** Stands there while there is none. */
   empty?: string;
   /** What taking it away is called, where that can be done. */

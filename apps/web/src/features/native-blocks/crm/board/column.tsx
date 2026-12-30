@@ -283,39 +283,6 @@ export function Strip({ lane, isAimed, open }: { lane: Lane; isAimed: boolean; o
   );
 }
 
-/** What ended this month, until somebody opens its column. */
-export function EndedBox({ lane, month, open }: { lane: Lane; month: string; open: () => void }) {
-  const { stage, option } = lane;
-  const { count, sums } = lane.ended!.month;
-  const without = withoutRate(sums);
-  return (
-    <button
-      type="button"
-      data-stage={stage}
-      data-fold=""
-      aria-label={`Open ${option.name}`}
-      onClick={open}
-      className="flex flex-1 cursor-pointer flex-col items-start gap-0.5 rounded-lg border border-transparent px-(--space-3) pt-[3px] pb-(--space-2) text-left hover:bg-(--wash-on)"
-    >
-      <span className="flex max-w-full items-center gap-1.5 font-medium">
-        <Dot option={option} />
-        <span className="truncate" title={option.name}>
-          {option.name}
-        </span>
-      </span>
-      <span className="text-xs whitespace-pre-line text-text-2 tabular-nums">
-        {count
-          ? [
-              `${counted(count)} in ${month}`,
-              ...(isWorth(sums) || without ? [shortSum(sums)] : []),
-              ...(without ? [without] : []),
-            ].join("\n")
-          : `None in ${month}`}
-      </span>
-    </button>
-  );
-}
-
 /** Below the last card of what ended, because the column has only the last three months. */
 export function EndedFoot({ lane, open }: { lane: Lane; open: () => void }) {
   const { all } = lane.ended!;

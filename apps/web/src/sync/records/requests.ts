@@ -3,9 +3,19 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { privateRequest } from "@/lib/api";
 import { knownRefusal } from "@/lib/refusal";
 import { asSent, knownFrom } from "./newcomers";
-import type { Query, Requests } from "./types";
+import type { Follows, Query, Requests } from "./types";
 
 type Schemas = components["schemas"];
+
+/** Those that changed because of a save, for whoever wants to say so. */
+const following = (also: Schemas["SavedRecord"][]): { follows?: Follows[] } =>
+  also.length
+    ? {
+        follows: also.map(({ kind, id, replaced }) => ({
+          ...{ kind, id, fields: replaced.map(({ field }) => field) },
+        })),
+      }
+    : {};
 
 /** What the engine asks one server for, as one membership. */
 export function requestsOf(
@@ -161,19 +171,23 @@ export function requestsOf(
         operation,
         all.map(({ edit, ...record }) => ({ ...record, edit: edit.map(asSent) })),
       ),
-    async put(operation_id, records) {
+    async put(operation_id, records, worth = false) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
           ...options(15_000),
-          body: { workspace, operation_id, records },
+          body: { workspace, operation_id, records, worth },
         });
         if (answer.data) {
-          const { records, revision, mark } = answer.data;
+          const { records, revision, mark, also, sums } = answer.data;
           const cards = records.map(({ id, version, stood }) => ({
             ...{ id, version },
             ...(stood && { stood }),
           }));
-          return { records: cards, ...(revision && mark && { revision, mark }) };
+          return {
+            ...{ records: cards, ...following(also) },
+            ...(sums && { sums }),
+            ...(revision && mark && { revision, mark }),
+          };
         }
         const problem = knownRefusal(answer);
         if (!problem) return undefined;
@@ -232,10 +246,11 @@ export function requestsOf(
           body: { workspace, operation_id, records: [{ kind, id, edit: edit.map(asSent) }] },
         });
         if (answer.data) {
-          const { records, revision, mark } = answer.data;
+          const { records, revision, mark, also } = answer.data;
           const [{ version, replaced }] = records as [(typeof records)[number]];
           const known = knownFrom(edit, replaced ?? []);
-          return { version, known, ...(revision && mark && { revision, mark }) };
+          const point = revision && mark && { revision, mark };
+          return { version, known, ...following(also), ...point };
         }
         const problem = knownRefusal(answer);
         if (!problem) return undefined;

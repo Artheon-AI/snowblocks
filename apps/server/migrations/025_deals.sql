@@ -249,6 +249,9 @@ CREATE TABLE deal_endings (
     CHECK ((rate_by IS NULL) = (rate IS NULL OR rate_to = currency))
 );
 CREATE INDEX deal_endings_of_change ON deal_endings (workspace_id, revision, deal_id);
+-- Those that wait for the first rate.
+CREATE INDEX deal_endings_without_rate ON deal_endings (workspace_id, deal_id)
+    WHERE rate IS NULL AND currency IS NOT NULL;
 
 -- The deals of a column that somebody put in order. It is no part of a deal, so nobody meets a new
 -- version of one that they did not touch. The ID of a deal that left stays for a while, so that an

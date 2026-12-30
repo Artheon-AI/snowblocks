@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH known AS (SELECT r.currency FROM rates_of($1) r)\n        SELECT id FROM deals WHERE workspace_id = $1 AND id IN (\n            SELECT d.id FROM deals d WHERE d.workspace_id = $1\n                AND ($2::uuid[] IS NULL OR d.id = ANY($2)) AND d.closed IS NOT NULL\n                AND d.rate IS NULL AND d.currency IS NOT NULL\n                AND d.currency IN (SELECT k.currency FROM known k)\n            UNION ALL SELECT e.deal_id FROM deal_endings e WHERE e.workspace_id = $1\n                AND ($2::uuid[] IS NULL OR e.deal_id = ANY($2))\n                AND e.rate IS NULL AND e.currency IS NOT NULL\n                AND e.currency IN (SELECT k.currency FROM known k))\n        ORDER BY id LIMIT $3 FOR NO KEY UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b86dc495891d2afec87d71f4a42e82d72ac38168cbfca1e1d29c0cc17f5dfa7f"
+}

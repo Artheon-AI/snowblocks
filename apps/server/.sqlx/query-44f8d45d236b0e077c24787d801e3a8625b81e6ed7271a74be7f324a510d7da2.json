@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH held AS MATERIALIZED\n                        (SELECT w.id FROM workspaces w WHERE w.id = $1 FOR KEY SHARE)\n                    SELECT set_config($2, $3, true) AS longest, pg_advisory_xact_lock_shared(\n                        hashtextextended(held.id || '/currency', 0))::text AS currencies\n                    FROM held",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "longest",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "currencies",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "44f8d45d236b0e077c24787d801e3a8625b81e6ed7271a74be7f324a510d7da2"
+}

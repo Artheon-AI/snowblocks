@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT count(*) AS \"count!\" FROM deals d WHERE d.workspace_id = $1\n                AND d.rate_to NOT IN (SELECT f.currency FROM factors_of($1) f)",
+  "query": "SELECT count(*) AS \"count!\" FROM deals d WHERE d.workspace_id = $1\n                AND (d.rate IS NULL OR d.rate_to NOT IN (SELECT f.currency FROM factors_of($1) f))",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "6bc8047f9e9b69c286a1be37e0617a2b5f717fe9a4abfba5a14ba520c451ba71"
+  "hash": "c430c68bc3522cb595d1903ff2707a7091ae6d589d33f013e4be5eb5d179ad74"
 }

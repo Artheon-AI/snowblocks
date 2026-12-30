@@ -147,12 +147,27 @@ async fn keep(db: &Database, published: &Published) -> Result<bool, Failure> {
     Ok(true)
 }
 
+/// Hold the currencies of the workspace alone. Every save of records holds them too, together with the
+/// others, before it reads or locks anything else, see `records/save/enter.rs`. So no deal gets an
+/// amount in a currency that goes at this moment, or a rate to one that the workspace no longer has.
+/// The statement after this one sees every save that came first.
+async fn alone(db: &mut PgConnection, workspace: Uuid) -> Result<(), Failure> {
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1::uuid || '/currency', 0))",
+        workspace,
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 /// Give every closed deal without a rate the first one that is there. Each workspace gets them apart
 /// from the others, and many of them in parts, so that nobody waits long.
 async fn keep_first(db: &Database) -> Result<(), Failure> {
     let workspaces = sqlx::query_scalar!(
-        "SELECT DISTINCT workspace_id FROM deals
-        WHERE closed IS NOT NULL AND rate IS NULL AND currency IS NOT NULL",
+        r#"SELECT workspace_id AS "workspace!" FROM deals
+        WHERE closed IS NOT NULL AND rate IS NULL AND currency IS NOT NULL
+        UNION SELECT workspace_id FROM deal_endings WHERE rate IS NULL AND currency IS NOT NULL"#,
     )
     .fetch_all(db.pool()?)
     .await?;
@@ -167,6 +182,13 @@ async fn keep_first(db: &Database) -> Result<(), Failure> {
 async fn keep_first_in(db: &Database, workspace: Uuid) -> Result<(), Failure> {
     loop {
         let mut write = Write::begin(db).await?;
+        // Whoever changes the currencies at this moment waits, or this waits for them.
+        sqlx::query!(
+            "SELECT pg_advisory_xact_lock_shared(hashtextextended($1::uuid || '/currency', 0))",
+            workspace,
+        )
+        .execute(write.db())
+        .await?;
         let kept = deals::keep_rates(write.db(), workspace).await?;
         if !kept.any() {
             return Ok(());
@@ -219,6 +241,7 @@ pub(super) async fn change(
         rate => exact(rate).ok_or(Failure::InvalidRate),
     };
     let (from, to) = (read(from)?, read(to)?);
+    alone(db, workspace).await?;
     let now = sqlx::query!(
         r#"SELECT w.currency AS "own!", c.workspace_id IS NOT NULL AS "there!",
             trim_scale(round(c.rate, 12))::text AS typed,
@@ -285,14 +308,7 @@ pub(super) async fn follow(
     workspace: Uuid,
     to: &str,
 ) -> Result<(), Failure> {
-    // Saving a record does not wait for whoever changes the workspace. A deal that closes at this
-    // moment keeps a rate to the old currency, so wait for it and count it.
-    sqlx::query!(
-        "SELECT pg_advisory_xact_lock(hashtextextended($1::uuid || '/currency', 0))",
-        workspace,
-    )
-    .execute(&mut *db)
-    .await?;
+    alone(db, workspace).await?;
     let now = sqlx::query!(
         r#"SELECT w.currency AS own,
             coalesce(

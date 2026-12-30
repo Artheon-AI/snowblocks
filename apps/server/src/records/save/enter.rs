@@ -21,7 +21,9 @@ pub(super) enum By<'a> {
 
 impl By<'_> {
     /// Check that they may change records, and hold on to that until the save ends. It also holds
-    /// the operation, so that a request that is repeated meanwhile waits for the first one.
+    /// the operation, so that a request that is repeated meanwhile waits for the first one, and the
+    /// currencies: an amount is checked against those that the workspace has, and a deal that closes
+    /// keeps a rate to its own. Whoever changes them holds them alone, see `crm/rates.rs`.
     pub(super) async fn enter(&self, write: &mut Write, operation: &str) -> Result<Actor, Failure> {
         let limit = write.limit();
         let (workspace, token, agent, may) = match self {
@@ -32,9 +34,12 @@ impl By<'_> {
                 may,
             } => (workspace, token, agent, may),
             Self::Server { workspace } => {
-                let held = sqlx::query_scalar!(
-                    "SELECT set_config($2, $3, true) AS longest FROM workspaces
-                    WHERE id = $1 FOR KEY SHARE",
+                let held = sqlx::query!(
+                    r#"WITH held AS MATERIALIZED
+                        (SELECT w.id FROM workspaces w WHERE w.id = $1 FOR KEY SHARE)
+                    SELECT set_config($2, $3, true) AS longest, pg_advisory_xact_lock_shared(
+                        hashtextextended(held.id || '/currency', 0))::text AS currencies
+                    FROM held"#,
                     workspace,
                     limit,
                     LONGEST,
@@ -58,7 +63,9 @@ impl By<'_> {
                     WHERE w.id = (SELECT workspace_id FROM actor) FOR KEY SHARE)
             SELECT actor.session_id AS "session!", actor.membership_id AS "membership?",
                 held.id AS "workspace?", set_config($6, $7, true) AS longest,
-                pg_advisory_xact_lock(hashtextextended(held.id || $8, 0))::text AS operation
+                pg_advisory_xact_lock(hashtextextended(held.id || $8, 0))::text AS operation,
+                pg_advisory_xact_lock_shared(hashtextextended(held.id || '/currency', 0))::text
+                    AS currencies
             FROM actor LEFT JOIN held ON true"#,
             digest(token),
             workspace.actor.instance_id,

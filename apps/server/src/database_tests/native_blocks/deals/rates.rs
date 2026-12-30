@@ -653,11 +653,32 @@ async fn the_first_deal_that_closes_and_another_currency_wait_for_each_other() {
         }
         let nowhere = sqlx::query_scalar!(
             r#"SELECT count(*) AS "count!" FROM deals d WHERE d.workspace_id = $1
-                AND d.rate_to NOT IN (SELECT f.currency FROM factors_of($1) f)"#,
+                AND (d.rate IS NULL OR d.rate_to NOT IN (SELECT f.currency FROM factors_of($1) f))"#,
             office.business.workspace,
         );
         let nowhere = nowhere.fetch_one(office.db.pool().unwrap()).await.unwrap();
         assert_eq!(nowhere, 0);
+    }
+}
+
+/// An amount is right for the currencies that the workspace has. One of them goes at this moment.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_currency_that_goes_and_a_deal_in_it_wait_for_each_other() {
+    for _ in 0..12 {
+        let office = &Office::open().await;
+        let owner = &office.business.owner;
+        sets(office, "ISK", "none", "0.007").await;
+        let berg = company(office, "Berg").await;
+        let deal = json!({ "company": { "id": berg },
+            "value": { "once": "100", "currency": "ISK" } });
+        let deal = saving(json!([{ "kind": "deal", "add": deal }]));
+        let adds = office.post(owner, "records/save", deal);
+        let ((added, _), (gone, _)) =
+            tokio::join!(adds, set(office, owner, "ISK", "0.007", "none"));
+        // Only one of them can come first, and the other one hears of it.
+        assert_ne!(added.is_success(), gone.is_success(), "{added} {gone}");
+        assert_eq!(sums(office).await.1, 0);
     }
 }
 

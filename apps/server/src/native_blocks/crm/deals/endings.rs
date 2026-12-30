@@ -294,8 +294,8 @@ pub(super) async fn customers(
 /// How many deals get their rate in one save. A workspace waits meanwhile.
 const AT_ONCE: u16 = 1000;
 
-/// How many closed deals got a rate.
-pub(in crate::native_blocks::crm) struct Kept(u64);
+/// How many deals closed without a rate, now or before, and have one since.
+pub(in crate::native_blocks::crm) struct Kept(usize);
 
 impl Kept {
     pub(in crate::native_blocks::crm) const fn any(&self) -> bool {
@@ -304,30 +304,30 @@ impl Kept {
 
     /// Whether there can be more of them than one save writes.
     pub(in crate::native_blocks::crm) const fn is_part(&self) -> bool {
-        self.0 >= AT_ONCE as u64
+        self.0 >= AT_ONCE as usize
     }
 }
 
-/// Give closed deals that have no rate the one that counts now. Without `these` that is any of the
-/// workspace, up to as many as one save should write. A rate that somebody typed has no day, so it is
-/// that of today.
+/// Give closed deals that have no rate the one that counts now, and so for each earlier ending: an undo
+/// can bring that back. Without `these` it is any of the workspace, up to as many as one save should
+/// write. A rate that somebody typed has no day, so it is that of today. Whoever calls this holds the
+/// currencies of the workspace, see `rates.rs`.
 pub(super) async fn keep_rates(
     db: &mut PgConnection,
     workspace: Uuid,
     these: Option<&[Uuid]>,
 ) -> Result<Kept, Failure> {
-    // A workspace that gets another currency at this moment waits, or this waits for it: see
-    // `rates::follow`. The next statement then sees which one it has.
-    sqlx::query!(
-        "SELECT pg_advisory_xact_lock_shared(hashtextextended($1::uuid || '/currency', 0))",
-        workspace,
-    )
-    .execute(&mut *db)
-    .await?;
     let without = sqlx::query_scalar!(
-        "SELECT id FROM deals WHERE workspace_id = $1 AND ($2::uuid[] IS NULL OR id = ANY($2))
-            AND closed IS NOT NULL AND rate IS NULL AND currency IS NOT NULL
-            AND currency IN (SELECT r.currency FROM rates_of($1) r)
+        "WITH known AS (SELECT r.currency FROM rates_of($1) r)
+        SELECT id FROM deals WHERE workspace_id = $1 AND id IN (
+            SELECT d.id FROM deals d WHERE d.workspace_id = $1
+                AND ($2::uuid[] IS NULL OR d.id = ANY($2)) AND d.closed IS NOT NULL
+                AND d.rate IS NULL AND d.currency IS NOT NULL
+                AND d.currency IN (SELECT k.currency FROM known k)
+            UNION ALL SELECT e.deal_id FROM deal_endings e WHERE e.workspace_id = $1
+                AND ($2::uuid[] IS NULL OR e.deal_id = ANY($2))
+                AND e.rate IS NULL AND e.currency IS NOT NULL
+                AND e.currency IN (SELECT k.currency FROM known k))
         ORDER BY id LIMIT $3 FOR NO KEY UPDATE",
         workspace,
         these,
@@ -338,18 +338,24 @@ pub(super) async fn keep_rates(
     if without.is_empty() {
         return Ok(Kept(0));
     }
-    let kept = sqlx::query!(
-        "UPDATE deals d SET rate = r.rate, rate_to = w.currency, rate_by = r.given_by,
-            rate_of = coalesce(r.day, (now() AT TIME ZONE w.time_zone)::date)
-        FROM workspaces w CROSS JOIN rates_of($1) r
-        WHERE w.id = $1 AND d.workspace_id = $1 AND d.id = ANY($2) AND r.currency = d.currency
+    sqlx::query!(
+        "WITH now AS MATERIALIZED (SELECT r.currency, r.rate, w.currency AS leads_to, r.given_by,
+                coalesce(r.day, (now() AT TIME ZONE w.time_zone)::date) AS day
+            FROM workspaces w CROSS JOIN rates_of($1) r WHERE w.id = $1),
+        before AS (UPDATE deal_endings e SET rate = n.rate, rate_to = n.leads_to,
+                rate_by = n.given_by, rate_of = n.day
+            FROM now n WHERE e.workspace_id = $1 AND e.deal_id = ANY($2)
+                AND n.currency = e.currency AND e.rate IS NULL)
+        UPDATE deals d SET rate = n.rate, rate_to = n.leads_to, rate_by = n.given_by,
+            rate_of = n.day
+        FROM now n WHERE d.workspace_id = $1 AND d.id = ANY($2) AND n.currency = d.currency
             AND d.closed IS NOT NULL AND d.rate IS NULL",
         workspace,
         &without,
     )
     .execute(db)
     .await?;
-    Ok(Kept(kept.rows_affected()))
+    Ok(Kept(without.len()))
 }
 
 /// Say which change ended an ending that `write` kept, and whether it counts: not if that change was

@@ -319,3 +319,40 @@ async fn a_deal_that_closes_while_a_rate_arrives_has_one_soon() {
     }
     assert_eq!(listed(office).await["sums"]["without_rate"], 0);
 }
+
+/// It closed before anybody knew a rate, and is open when the first one arrives. An undo can bring that
+/// ending back, and then the first rate counts and not the one of that day.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_earlier_ending_without_a_rate_takes_the_first_that_arrives_too() {
+    let sales = Sales::open().await;
+    let office = &sales.office;
+    sets(office, "ISK", "none", "daily").await;
+    let id = &adds(office, "10000", "ISK").await;
+    sales.wins(id).await;
+    let opened = sales.moves(id, "Meeting").await;
+    sets(office, "ISK", "daily", "0.007").await;
+    sets(office, "ISK", "0.007", "0.01").await;
+    undo(office, &opened["mark"]).await;
+    let today = sales.day(0).await;
+    let first = some(["0.007", "EUR", &today, "person"]);
+    assert_eq!(kept(office, id).await, first);
+
+    // The same when the bank says it, and no closed deal waits for a rate.
+    let sales = Sales::at(Office::alone().await).await;
+    let (office, made_up) = (&sales.office, MadeUp::open().await);
+    let bank = made_up.bank();
+    let (friday, today) = tokio::join!(day(&office.db, 1), day(&office.db, 0));
+    sets(office, "GBP", "none", "daily").await;
+    let id = &adds(office, "100", "GBP").await;
+    sales.wins(id).await;
+    let opened = sales.moves(id, "Meeting").await;
+    made_up.publishes(&friday, &[("GBP", "0.8")]);
+    asks(&office.db, &bank).await;
+    wait(&office.db, "2 hours", "8 days").await;
+    made_up.publishes(&today, &[("GBP", "0.5")]);
+    asks(&office.db, &bank).await;
+    undo(office, &opened["mark"]).await;
+    let first = some(["1.25", "EUR", &friday, "bank"]);
+    assert_eq!(kept(office, id).await, first);
+}

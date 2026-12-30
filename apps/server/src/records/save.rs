@@ -2,8 +2,8 @@
 //! saved or none. `docs/adr/0018-how-records-are-saved.md` says why it works this way.
 //!
 //! Unlike a turn it lets others change the same workspace. Its locks are always taken in this
-//! order: the workspace (only against deletion), session, membership, whoever sets an option or
-//! changes one (`save/options.rs`), whoever adds a record or looks
+//! order: the workspace (only against deletion), the operation, its currencies (only against whoever
+//! changes them), session, membership, whoever sets an option or changes one (`save/options.rs`), whoever adds a record or looks
 //! for the name of a new one (`save/newcomers.rs`), the records by kind and ID,
 //! what identifies somebody by its text, the records that a new link leads to (only against their
 //! deletion), the orders on a board by the ID of the column (`save/arrange.rs`), and last the revision, which every other save of the workspace waits for. The IDs of

@@ -5,13 +5,14 @@ import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { field as fieldLook } from "@/components/form-window";
 import { PickDay } from "@/features/records/pick-day";
 import { Choice } from "@/features/records/picker";
-import { NewMark } from "@/features/records/record-mark";
+import { NewMark, RecordMark } from "@/features/records/record-mark";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSource } from "@/features/records/source";
 import { dayLabel, todayIn } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import { newName } from "@/sync/records/newcomers";
 import type { FieldType } from "@/sync/records/types";
+import { useOf } from "@/sync/records/use-records";
 import type { Draft } from "./making";
 
 const look =
@@ -104,6 +105,8 @@ export function Chosen({
 }) {
   const id = useId();
   const isNew = is?.type === "link" && newName(value) !== undefined;
+  const { records } = useSource();
+  const called = useOf(records, value, () => records.called(value)) || "No name";
   return (
     <Labelled {...{ id, label, wrong }}>
       {is ? (
@@ -120,6 +123,11 @@ export function Chosen({
               <NewMark kind={is.kind} />
               <span className="truncate">{newName(value)}</span>
               <span className="shrink-0 text-text-3">New</span>
+            </span>
+          ) : value && is.type === "link" ? (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <RecordMark kind={is.kind} name={called} />
+              <span className="truncate">{called}</span>
             </span>
           ) : value ? undefined : (
             children || <span className="truncate text-text-3">{placeholder}</span>

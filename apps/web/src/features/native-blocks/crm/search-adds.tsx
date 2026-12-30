@@ -40,12 +40,15 @@ export function useNewOnes(
   return (name = "") =>
     add
       ? kindNames.map((kind) => {
-          const what = `New ${recordKinds[kind].one.toLowerCase()}`;
+          const { one, icon: Icon, line } = recordKinds[kind];
+          const what = `New ${one.toLowerCase()}`;
           return {
-            ...{ id: `${name ? "named" : "new"}-${kind}`, kind: "Command", note: "CRM" },
+            ...{ id: `${name ? "named" : "new"}-${kind}`, kind: "Command" },
             title: name ? `${what} “${name}”` : what,
             description: name ? "Opens the window with the name filled in" : "Start one in the CRM",
-            icon: <Plus aria-hidden />,
+            ...(!name && { note: "CRM" }),
+            // The name is not that of a deal, but what one is about.
+            icon: name && line ? <Icon aria-hidden /> : <Plus aria-hidden />,
             run() {
               picked();
               add(kind, name ? draftNamed(kind, name) : undefined);

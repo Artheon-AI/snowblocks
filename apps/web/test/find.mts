@@ -400,14 +400,14 @@ export async function browserFind(database: Postgres, browser: Browser) {
   };
   const changing: Cases = {
     "renamed, then removed": async () => {
-      const block = await save(north, "Pipeline");
+      const block = await save(north, "Outreach");
       const alex = await start("alex", desktop, linkTo(block.block_id));
-      await alex.heading("Pipeline");
+      await alex.heading("Outreach");
       await alex.button("New tab").press("Enter");
       await alex.heading("Welcome back, alex");
-      assert.deepEqual(await alex.recent(), ["Pipeline"]);
-      await alex.searchFor("pipeline");
-      await alex.option("Pipeline").waitFor();
+      assert.deepEqual(await alex.recent(), ["Outreach"]);
+      await alex.searchFor("outreach");
+      await alex.option("Outreach").waitFor();
       const { block: renamed } = await added(await edit(north, block, { name: "Forecast" }));
       await alex.says("No matches");
       await alex.input.fill("forecast");
@@ -417,7 +417,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
         await alex.tile("Forecast").waitFor();
         assert.deepEqual(await alex.recent(), ["Forecast"]);
         assert.deepEqual(await alex.tabs(), ["Forecast", "Home"]);
-        assert(!(await alex.page.content()).includes("Pipeline"));
+        assert(!(await alex.page.content()).includes("Outreach"));
       };
       await everywhere();
       await alex.page.reload();

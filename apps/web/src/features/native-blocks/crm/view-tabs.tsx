@@ -43,7 +43,7 @@ export function ViewTabs({ views, chosen, isBoard, open }: Props) {
     };
   }, []);
   return (
-    <div className="flex h-(--strip-h) shrink-0 items-stretch gap-(--space-2) border-b border-hair pr-(--space-3) max-sm:h-11">
+    <div className="flex h-(--strip-h) shrink-0 items-stretch gap-(--space-2) border-b border-hair pr-(--space-3) max-sm:h-11 [&:has(+[data-nothing])]:hidden">
       <nav
         ref={strip}
         aria-label="Views"

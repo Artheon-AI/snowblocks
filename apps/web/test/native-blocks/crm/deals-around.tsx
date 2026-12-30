@@ -18,7 +18,15 @@ import {
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Place } from "@/lib/place";
 import { createRecords } from "@/sync/records/records";
-import type { Field, Putting, PutProblem, Query, RecordData } from "@/sync/records/types";
+import type {
+  Added,
+  Adding,
+  Field,
+  Putting,
+  PutProblem,
+  Query,
+  RecordData,
+} from "@/sync/records/types";
 import "@/styles/globals.css";
 import { contactFields, role } from "./contact-fields";
 import { InCrm } from "./in-crm";
@@ -48,8 +56,11 @@ const fields: Field[] = [
   { ...about("value", "Value"), type: "money", currencies: ["EUR", "GBP"] },
   { ...about("expected_close", "Expected close"), type: "date" },
   { ...about("owner", "Owner"), type: "person" },
-  { ...about("company", "Company"), type: "link", kind: "company" },
-  { ...about("contacts", "Contacts"), type: "link", kind: "contact", most: 50, parts: [role] },
+  { ...about("company", "Company"), type: "link", kind: "company", adds: "name" },
+  {
+    ...{ ...about("contacts", "Contacts"), type: "link", kind: "contact", most: 50, adds: "name" },
+    parts: [role],
+  },
   {
     ...{ ...about("type", "Type"), type: "choice", operators: ["is", "is_not"] },
     options: [option("fresh", "New business"), option("again", "Extension", { means: "renewal" })],
@@ -68,6 +79,9 @@ const fields: Field[] = [
     ...{ ...about("lost_before_because", "Lost before because", { made: true }), type: "choice" },
     options: [option("price", "Price")],
   },
+];
+const companyFields: Field[] = [
+  { ...about("location", "Location"), type: "text", longest: 200, lines: false },
 ];
 /** A deal as the server tells it. */
 export type Told = RecordData & { stage: string };
@@ -96,7 +110,8 @@ export const all: Told[] = [
 
 /** Whether a deal fits, by the few ways in which these tests ask. */
 function fits(deal: object, { field, is, value }: NonNullable<Query["where"]>[number]) {
-  const has = String((deal as Record<string, unknown>)[field]);
+  const said = (deal as Record<string, { id?: string } | undefined>)[field];
+  const has = String(said?.id ?? said);
   if (is === "contains") return has.toLowerCase().includes(String(value).toLowerCase());
   return [value].flat().includes(has) === (is === "is");
 }
@@ -114,6 +129,8 @@ export async function open({
   deals = all,
   linked = [] as RecordData[],
   members = [] as object[],
+  /** What the server says to a save that adds something, if it does not add it. */
+  refuses = (() => undefined) as (all: Adding[]) => Added | "silent" | undefined,
 } = {}) {
   const nobody = { linked, people: [] };
   const nothing = () => Promise.resolve(undefined);
@@ -133,6 +150,8 @@ export async function open({
   let isOffline = false;
   /** Every save of cards that arrived. */
   const puts: Putting[][] = [];
+  /** Every save of new records that arrived. */
+  const adds: { operation: string; all: Adding[] }[] = [];
   const back = new Map<string, Told[]>();
   /** Who put a deal where it is, if it was somebody else. */
   const authors = new Map<string, string>();
@@ -178,9 +197,18 @@ export async function open({
         hits: nothing,
         change: nothing,
         erase: nothing,
-        similar: nothing,
       },
-      ...{ add: nothing, save: nothing, move: nothing },
+      ...{ save: nothing, move: nothing },
+      similar: () => Promise.resolve({ similar: [], links_to: null }),
+      add(operation, all) {
+        adds.push({ operation, all });
+        const no = refuses(all);
+        if (no) return Promise.resolve(no === "silent" ? undefined : no);
+        const made = all.map(({ kind, id, add }) => ({ version: 1, name: "", ...add, kind, id }));
+        deals = [...made.map((one) => ({ stage: "new", ...one }) as Told), ...deals];
+        revision++;
+        return Promise.resolve({ also: [], ...now() });
+      },
       put: (_, all) => (isOffline ? nothing() : Promise.resolve(put(all))),
       undo(undo, id) {
         const before = back.get(id)!;
@@ -222,11 +250,19 @@ export async function open({
         }),
       list(asked) {
         if (asked.sort) query = asked;
-        const found = deals.filter(
+        const search = (asked.search ?? "").toLowerCase();
+        const others = linked.filter(
+          ({ kind, name }) =>
+            kind === asked.kind &&
+            asked.search !== undefined &&
+            name.toLowerCase().includes(search),
+        );
+        const found = [...others, ...deals].filter(
           (deal) =>
-            asked.kind === "deal" &&
-            (asked.where ?? []).every((one) => fits(deal, one)) &&
-            (!asked.any || asked.any.some((one) => fits(deal, one))),
+            others.includes(deal) ||
+            (asked.kind === "deal" &&
+              (asked.where ?? []).every((one) => fits(deal, one)) &&
+              (!asked.any || asked.any.some((one) => fits(deal, one)))),
         );
         return Promise.resolve({
           ...{ ...now(), ...nobody, depends_on: ["deal"], next: null },
@@ -246,7 +282,9 @@ export async function open({
         }),
       history: () => Promise.resolve({ entries: [], ...nobody }),
       fields: (kind) =>
-        Promise.resolve({ deal: fields, contact: contactFields }[kind as "deal" | "contact"] ?? []),
+        Promise.resolve(
+          { deal: fields, contact: contactFields, company: companyFields }[kind as "deal"] ?? [],
+        ),
     },
     { restored: () => {}, unsaved: () => {} },
   );
@@ -300,6 +338,7 @@ export async function open({
     asked: () => query,
     boards,
     puts,
+    adds,
     /** Somebody else moves a card to another column. */
     async moves(name: string, id: string, stage: string) {
       authors.set(id, name);

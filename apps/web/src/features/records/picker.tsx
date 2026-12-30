@@ -266,7 +266,7 @@ export function Choice({
         align="start"
         aria-label={label}
         isShort={isShort}
-        className={isBare ? "w-60" : "w-(--anchor-width) min-w-56"}
+        className={isBare ? "w-60" : cn("w-(--anchor-width)", isLink ? "min-w-64" : "min-w-56")}
         search={search ?? (isLink ? `Find a ${is.kind}` : `Search ${label.toLowerCase()}`)}
         empty={status && !items.length ? "" : undefined}
         status={status}

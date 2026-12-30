@@ -127,7 +127,7 @@ export function Column({
               variant="tool"
               size="icon-xs"
               data-add=""
-              className="-mr-1 shrink-0"
+              className="-mr-1 -ml-1.5 shrink-0"
               aria-label={`Add to ${option.name}`}
               title={`Add to ${option.name}`}
               onClick={adds.open}
@@ -138,7 +138,7 @@ export function Column({
         </div>
         {hasSums && <SumsLine {...{ lane }} />}
       </header>
-      {form && <div className="shrink-0 pb-2">{form}</div>}
+      {form && <div className="shrink-0 pt-px pb-2">{form}</div>}
       <ul
         ref={box}
         // The first card in sight stays by itself where it is.

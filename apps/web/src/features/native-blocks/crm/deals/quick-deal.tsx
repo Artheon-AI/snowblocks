@@ -67,7 +67,7 @@ export function QuickDeal({
   const box = useRef<HTMLFormElement>(null);
   useOpenForm(true);
   useTypedForm(!!(text || called || draft.about || value));
-  useEffect(() => box.current?.scrollIntoView({ block: "nearest", inline: "nearest" }), []);
+  useEffect(() => void box.current?.scrollIntoView({ block: "nearest", inline: "nearest" }), []);
   // Before the next key can be pressed, or that key would be a shortcut of the page.
   const next = useRef<"who" | "about" | "value" | undefined>("who");
   useLayoutEffect(() => {
@@ -135,7 +135,8 @@ export function QuickDeal({
         isFree={!whom && !text}
         change={({ form }) => {
           const typed = form as Typed;
-          clear(typed.draft, typed);
+          // It goes where they are now.
+          clear({ ...typed.draft, stage: stage.id }, typed);
           next.current = "about";
         }}
       />
@@ -218,7 +219,7 @@ export function QuickDeal({
           type="button"
           variant="ghost"
           size="sm"
-          className="font-normal max-sm:h-11"
+          className="font-normal text-foreground max-sm:h-11"
           onClick={close}
         >
           Cancel
@@ -314,11 +315,18 @@ function FindWhom({
   const [links] = useState(() => ({ company: unknown("company"), contact: unknown("contact") }));
   const companies = useOffer(company ?? links.company, text, nobody, isAsked, "");
   const contacts = useOffer(contact ?? links.contact, text, nobody, isAsked, "");
-  const aCompany = (item: Item) => ({ item, says: { company: item.value, contacts: [] } });
+  // A column has no room for where a company is.
+  const aCompany = (item: Item) => ({
+    item,
+    // A column has no room for where a company is.
+    note: undefined,
+    says: { company: item.value, contacts: [] },
+  });
   const found = [
     ...companies.items.map(aCompany),
     ...contacts.items.map((item) => ({
       item,
+      note: item.note,
       says: withContacts([item.value], { company: undefined }),
     })),
   ].filter(({ item }) => !isNew(item) && begins(item.label, text));
@@ -374,7 +382,7 @@ function FindWhom({
       />
       {shown.length > 0 && (
         <ul role="listbox" id={`${id}-list`} aria-label="Company or contact">
-          {shown.map(({ item, says }, index) => (
+          {shown.map(({ item, note, says }, index) => (
             <li
               key={item.value}
               id={`${id}-${item.value}`}
@@ -390,7 +398,7 @@ function FindWhom({
                 {item.mark}
               </span>
               <span className="min-w-0 truncate">{item.label}</span>
-              {item.note && <span className="min-w-0 truncate text-text-3">{item.note}</span>}
+              {note && <span className="min-w-0 truncate text-text-3">{note}</span>}
             </li>
           ))}
         </ul>

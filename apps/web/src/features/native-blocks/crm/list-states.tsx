@@ -11,7 +11,11 @@ export function Nothing({ kind, add }: { kind: RecordKind; add: (() => void) | u
   // Whoever only reads cannot start here.
   const says = add || !awaits;
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center text-balance">
+    <div
+      // It stands in place of the whole page, so the tabs before it go.
+      data-nothing=""
+      className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center text-balance"
+    >
       <div className="flex max-w-sm flex-col items-center gap-2">
         <span className="mb-2 grid size-8 place-items-center rounded-lg border border-hair-2 text-foreground [&_svg]:size-4">
           <Icon aria-hidden />

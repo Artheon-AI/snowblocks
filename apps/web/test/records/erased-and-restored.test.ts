@@ -278,6 +278,7 @@ test("a company that was erased can be replaced, although its contact is no newe
         undo: nothing,
         change: nothing,
         erase: nothing,
+        put: nothing,
       },
       read(ids) {
         const ada = { ...contact, ...(!isErased && { companies: [{ id: "berg" }] }) };

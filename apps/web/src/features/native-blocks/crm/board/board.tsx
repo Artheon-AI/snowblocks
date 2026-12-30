@@ -6,18 +6,34 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type KeyboardEvent,
   type Ref,
 } from "react";
+import { createPortal, flushSync } from "react-dom";
 
+import { useSource } from "@/features/records/source";
 import type { Spot, Top } from "@/features/records/way-back";
+import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import { goOnHere } from "@/lib/focus";
 import type { RecordKind } from "@/lib/place";
+import { cn } from "@/lib/utils";
 import type { Query } from "@/sync/records/types";
-import { Card, type Acts } from "./card";
+import { Card, Copy, type Acts } from "./card";
 import { ColumnMenu } from "./column-menu";
 import { Column, EndedBox, EndedFoot, Strip, type Handle } from "./column";
-import { isWorth, type Lane } from "./words";
+import { useDrag, useGlide, type Held } from "./drag";
+import { Changes, type Changing } from "./move-menu";
+import { sortedAt } from "./sorted";
+import { useMoves } from "./use-moves";
+import { counted, isEnd, isWorth, type Lane } from "./words";
+
+/** The keyboard goes on with this card. */
+type Arrival = { id: string; isByPointer: boolean };
+/** Whoever uses the pointer sees no ring around it. Not every browser can be asked for that. */
+const quietly = (isQuiet: boolean): object => (isQuiet ? { focusVisible: false } : {});
+/** So long a card shows that it was moved just now. */
+const LIGHT = 1300;
 
 export type Shown = Lane & { isOpen: boolean };
 export type Hands = {
@@ -59,12 +75,18 @@ type Props = {
   selectAll: ((stage: string) => void) | undefined;
   /** Show all that ended like this. */
   asTable: (lane: Lane) => void;
+  /** Somebody drags a card, so nothing else may move until they let go. */
+  holds: (isHeld: boolean) => void;
+  /** These are deleted. */
+  untick: () => void;
 };
 
 /** Records in columns by a stage. What ended stands together at the right, and opens there. */
 export function Board(props: Props) {
   const { ref, kind, label, lanes, month, start, opened, hasSide, ticked, toggle, follow } = props;
   const { query, shows, selectAll, asTable } = props;
+  const source = useSource();
+  const { records } = source;
   const box = useRef<HTMLDivElement>(null);
   const columns = useRef(new Map<string, Handle>());
   const tops = useRef<Record<string, Top>>({ ...start?.tops });
@@ -85,6 +107,94 @@ export function Board(props: Props) {
     reveal(id)?.focus({ preventScroll: true });
     if (id !== opened) follow?.(id);
   }
+  const isSorted = !!query.sort?.length;
+  const moves = useMoves({ kind, lanes, isSorted });
+  const glide = useGlide(box);
+  /** This card, or with it all that are ticked if it is one of them. */
+  const withTicked = (id: string) =>
+    ticked.has(id) ? [id, ...moves.onBoard([...ticked]).filter((one) => one !== id)] : [id];
+  const [landed, setLanded] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (!landed.size) return;
+    const timer = setTimeout(() => setLanded(new Set()), LIGHT);
+    return () => clearTimeout(timer);
+  }, [landed]);
+  /** The keyboard goes on with this card, wherever it is now, or with its folded column. */
+  const arrive = useEffectEvent(({ id, isByPointer }: Arrival) => {
+    const at = lanes.find(({ ids }) => ids.includes(id));
+    if (at && !at.isOpen)
+      box.current!.querySelector<HTMLElement>(`[data-stage="${CSS.escape(at.stage)}"]`)?.focus();
+    else reveal(id)?.focus({ preventScroll: true, ...quietly(isByPointer) });
+  });
+  const [arriving, setArriving] = useState<Arrival>();
+  useLayoutEffect(() => {
+    // Right after this, as the card is drawn for it wherever it is.
+    if (arriving) queueMicrotask(() => arrive(arriving));
+  }, [arriving]);
+  /** Move them, light them up, and go on with the first one. */
+  function change(ids: string[], does: () => boolean, isByPointer = false) {
+    glide();
+    // The card is a new one in another column, and whoever holds a key down goes on at once.
+    flushSync(() => {
+      if (does()) setLanded(new Set(ids));
+    });
+    setArriving({ id: ids[0]!, isByPointer });
+  }
+  /**
+   * The card with the keyboard. After an undo or a change it can be another element, or gone from
+   * the board, and then the one that took its place goes on.
+   */
+  const focused = useRef<Element>(null);
+  const goOn = useEffectEvent(() => {
+    if (!focused.current || focused.current.isConnected) return;
+    focused.current = null;
+    if (!last.current) return;
+    const { id, column, row } = last.current;
+    const { ids = [] } = shown.find(({ stage }) => stage === column) ?? {};
+    const next = ids[Math.min(row, ids.length - 1)] ?? shown.find((one) => one.ids.length)?.ids[0];
+    goOnHere(reveal(id) ?? (next ? reveal(next) : null));
+  });
+  useLayoutEffect(() => queueMicrotask(() => goOn()), [lanes]);
+  const drag = useDrag({
+    box,
+    cardsOf: (id) => (toggle ? withTicked(id) : []),
+    placeAt(held, stage, top) {
+      const lane = lanes.find((one) => one.stage === stage);
+      if (!lane) return undefined;
+      const own = new Set(held.ids);
+      const rest = lane.ids.filter((id) => !own.has(id));
+      const [lead] = held.ids as [string];
+      // What has ended has no order by hand, so a card has only its own place there.
+      if (isEnd(lane)) {
+        if (stage !== held.from) return undefined;
+        const before = lane.ids.slice(0, lane.ids.indexOf(lead));
+        return { stage, index: before.filter((id) => !own.has(id)).length };
+      }
+      if (!lane.isOpen) return { stage };
+      if (isSorted) return { stage, index: sortedAt(source, query, lead, rest) };
+      return { stage, index: columns.current.get(stage)?.rowAt(top) };
+    },
+    lifted: {
+      before: glide,
+      changed(isHeld) {
+        props.holds(isHeld);
+      },
+    },
+    drop: ({ ids }: Held, { stage, index = 0 }) =>
+      change(ids, () => moves.put(ids, stage, index), true),
+  });
+  const changing: Changing = {
+    cardsOf: withTicked,
+    stageOf: (id) => moves.laneOf(id)?.stage,
+    move: (ids, stage) => change(ids, () => moves.move(ids, stage)),
+    remove(ids) {
+      records.deleteAll(
+        ids.map((one) => ({ kind, id: one })),
+        recordKinds[kind].many.toLowerCase(),
+      );
+      if (ids.length > 1 || ids.some((id) => ticked.has(id))) props.untick();
+    },
+  };
   useImperativeHandle(ref, () => ({
     toFirst: () => walkTo(shown.find(({ ids }) => ids.length)?.ids[0]),
   }));
@@ -92,9 +202,24 @@ export function Board(props: Props) {
   function onKey(event: KeyboardEvent, id: string) {
     const { key, metaKey, ctrlKey, altKey, shiftKey } = event;
     const place = placeOf(id);
-    if (!place || metaKey || ctrlKey || altKey || shiftKey) return;
+    if (!place || metaKey || ctrlKey || altKey) return;
     const { column, row } = place;
-    const down = { arrowdown: 1, j: 1, arrowup: -1, k: -1 }[key.toLowerCase()];
+    const down = { arrowdown: 1, j: 1, arrowup: -1, k: -1 }[key.toLowerCase()] as
+      | 1
+      | -1
+      | undefined;
+    if (shiftKey) {
+      const side = ({ ArrowRight: 1, ArrowLeft: -1 } as const)[key];
+      if (!side && !down) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!toggle) return moves.refuse();
+      const ids = withTicked(id);
+      if (down) return change([id], () => moves.shift(id, ids, down));
+      const goal = moves.beside(id, side!);
+      if (goal) change(ids, () => moves.put(ids, goal.stage, 0));
+      return;
+    }
     if (key === "ArrowRight" || key === "ArrowLeft") {
       const others =
         key === "ArrowRight" ? shown.slice(column + 1) : shown.slice(0, column).reverse();
@@ -118,6 +243,7 @@ export function Board(props: Props) {
     focus(id) {
       const place = placeOf(id);
       if (place) last.current = { id, column: shown[place.column]!.stage, row: place.row };
+      focused.current = document.activeElement;
     },
     tick: (id) => toggle?.(id),
     beside(id) {
@@ -125,9 +251,20 @@ export function Board(props: Props) {
       reveal(id)?.focus({ preventScroll: true });
       props.beside(id);
     },
+    hold: drag.press,
   };
   const latest = useRef(doing);
-  useLayoutEffect(() => void (latest.current = doing));
+  const change_ = useRef(changing);
+  useLayoutEffect(() => void ([latest.current, change_.current] = [doing, changing]));
+  const changes = useMemo<Changing>(
+    () => ({
+      cardsOf: (id) => change_.current.cardsOf(id),
+      stageOf: (id) => change_.current.stageOf(id),
+      move: (ids, stage) => change_.current.move(ids, stage),
+      remove: (ids) => change_.current.remove(ids),
+    }),
+    [],
+  );
   const acts = useMemo<Acts>(
     () => ({
       press: (event, id) => latest.current.press(event, id),
@@ -135,6 +272,7 @@ export function Board(props: Props) {
       focus: (id) => latest.current.focus(id),
       tick: (id) => latest.current.tick(id),
       beside: (id) => latest.current.beside(id),
+      hold: (event, id) => latest.current.hold(event, id),
     }),
     [],
   );
@@ -204,10 +342,14 @@ export function Board(props: Props) {
   const hasSums = lanes.some(
     ({ sums, ended }) => isWorth(sums) || (!!ended && isWorth(ended.month.sums)),
   );
+  const { held, over } = drag;
+  const isAimed = ({ stage }: Lane) => over?.stage === stage;
   const draw = (lane: Lane) => (
     <Column
       key={lane.stage}
       {...{ lane, hasSums, register, note }}
+      isAimed={isAimed(lane) && !isEnd(lane)}
+      dragged={held && { held, gap: isAimed(lane) ? over!.index : undefined }}
       start={start?.tops?.[lane.stage]}
       reach={props.reach}
       menu={
@@ -229,17 +371,22 @@ export function Board(props: Props) {
           canTick={!!toggle}
           isTicked={ticked.has(id)}
           isTicking={ticked.size > 0}
+          isLanded={landed.has(id)}
         />
       )}
     />
   );
   const folded = lanes.filter(({ ended, isOpen }) => ended && !isOpen);
-  return (
+  const first = held && lanes.find(({ stage }) => stage === held.from);
+  const board = (
     <div
       ref={box}
       role="group"
       aria-label={label}
-      className="flex min-h-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden px-(--space-2) max-sm:snap-x max-sm:snap-mandatory"
+      className={cn(
+        "flex min-h-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden px-(--space-2) max-sm:snap-x max-sm:snap-mandatory",
+        held && "cursor-grabbing select-none max-sm:snap-none",
+      )}
     >
       {lanes
         .filter(({ ended }) => !ended)
@@ -247,7 +394,12 @@ export function Board(props: Props) {
           lane.isOpen ? (
             draw(lane)
           ) : (
-            <Strip key={lane.stage} {...{ lane }} open={() => turn(lane.stage)} />
+            <Strip
+              key={lane.stage}
+              {...{ lane }}
+              isAimed={isAimed(lane)}
+              open={() => turn(lane.stage)}
+            />
           ),
         )}
       {lanes.filter(({ ended, isOpen }) => ended && isOpen).map(draw)}
@@ -258,6 +410,42 @@ export function Board(props: Props) {
           ))}
         </div>
       )}
+      {held &&
+        first &&
+        createPortal(
+          <div
+            ref={drag.ghost}
+            data-ghost=""
+            aria-hidden
+            className="pointer-events-none fixed top-0 left-0 z-50"
+            style={{ width: held.width }}
+          >
+            {held.ids.length > 1 && (
+              <span className="absolute inset-x-1.5 -bottom-1.5 h-4 rounded-lg border border-hair-2 bg-card shadow-(--sh-card)" />
+            )}
+            <Copy
+              {...{ kind, shows }}
+              id={held.ids[0]!}
+              from={query}
+              stage={first.option}
+              isTicked={ticked.has(held.ids[0]!)}
+            />
+            {held.ids.length > 1 && (
+              <span className="absolute -top-2 -right-2 grid h-5 min-w-5 place-items-center rounded-full bg-acc-fill px-1.5 text-xs font-semibold text-on-acc tabular-nums">
+                {counted(held.ids.length)}
+              </span>
+            )}
+          </div>,
+          document.body,
+        )}
     </div>
+  );
+  return (
+    <>
+      <p role="status" className="sr-only">
+        {moves.said}
+      </p>
+      <Changes value={toggle ? changes : undefined}>{board}</Changes>
+    </>
   );
 }

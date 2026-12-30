@@ -269,6 +269,7 @@ export function page(count = 3) {
       const linked = stays.map((one) => saved.get(one.id)!);
       return answer({ undo, changes: 1, ...count, revision, mark: mark(), people: [], linked });
     },
+    put: () => Promise.resolve(undefined),
     erase: (_, id) => {
       gone(id);
       return answer({ revision, mark: mark() });

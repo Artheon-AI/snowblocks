@@ -2,19 +2,22 @@ import { Toast } from "@base-ui/react/toast";
 import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 
+import { calledAmong } from "@/components/person";
 import { buttonVariants } from "@/components/ui/button";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
-import { isThere, type Act } from "@/sync/records/acts";
+import type { Act, Kept } from "@/sync/records/act";
+import { isThere } from "@/sync/records/acts";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { idsOf } from "@/sync/records/steps";
 import { useActs, useShown } from "@/sync/records/use-records";
 import { numbered, small } from "./changes";
 import { useCount } from "./record-mark";
 import { NameOf } from "./record-link";
-import { useSource } from "./source";
+import { personIn, useSource } from "./source";
 import { removed } from "./notice";
 import { howMany, StayedValue } from "./stayed";
+import { whoIs } from "./who";
 
 /** What a message is about: something that this person did, or that there was nothing to undo. */
 type About = { act?: string; said?: string; why?: string | undefined; step?: string | undefined };
@@ -26,7 +29,10 @@ const SAID = "said";
 
 /** What was said of each act already, so that nobody hears it again on the next page. */
 const saidOf = new WeakMap<RecordsOfPage, Map<string, Act["state"]>>();
-function isNews(records: RecordsOfPage, { id, does, state }: Act) {
+function isNews(records: RecordsOfPage, { id, does, state, what }: Act) {
+  // Its card says that it is not saved, and another order of a column is seen by itself.
+  if (does === "move" && (state === "unknown" || (state === "done" && what.did === "placed")))
+    return false;
   const said = saidOf.get(records) ?? new Map<string, Act["state"]>();
   saidOf.set(records, said);
   if (said.get(id) === state) return false;
@@ -37,8 +43,10 @@ function isNews(records: RecordsOfPage, { id, does, state }: Act) {
   return true;
 }
 /** Whether somebody has to read it, and not only may. */
-const needsReading = ({ state, undone }: Act) => state !== "done" || !!undone?.stayed_count;
+const needsReading = ({ state, undone, kept }: Act) =>
+  state !== "done" || !!undone?.stayed_count || !!kept;
 
+const isMove = ({ did }: Act["what"]) => did === "moved" || did === "placed";
 /**
  * Whether something after it made its message wrong: it was taken back, wherever somebody pressed
  * that, or a record that it names went to the trash or came back since.
@@ -49,10 +57,14 @@ function isOutdated(act: Act, acts: Act[]) {
     ({ state, does, target, what }) =>
       state === "done" &&
       (does === "undo"
-        ? !!act.change && target === act.change
+        ? (!!act.change && target === act.change) ||
+          // One of these is enough, and a card that moved again is not where the older one says.
+          (act.does === "undo" && !needsReading(act)) ||
+          (isMove(act.what) && isMove(what) && idsOf(what).some((id) => ids.includes(id)))
         : does !== "add" &&
           // What a record says can be taken back wherever it is, and says nothing about where that is.
-          ![what.did, act.what.did].includes("set") &&
+          ![what.did, act.what.did].some((did) => did === "set" || did === "placed") &&
+          (what.did === "moved") === (act.what.did === "moved") &&
           idsOf(what).some((id) => ids.includes(id))),
   );
 }
@@ -214,8 +226,9 @@ function Action({ children, act }: { children: string; act: () => void }) {
 function Message({ act }: { act: Act }) {
   const { records, canEdit, open } = useSource();
   const { close } = Toast.useToastManager();
-  const { what, does, target, state, unsaved, change, undone, taken } = act;
-  const id = "id" in what ? what.id : what.did === "edited" ? what.at.id : undefined;
+  const { what, does, target, state, unsaved, change, undone, taken, kept = [] } = act;
+  const [one, ...more] = idsOf(what);
+  const id = what.did === "edited" ? what.at.id : more.length ? undefined : one;
   const others = [...(undone?.stayed ?? []), ...(taken ?? []).flatMap(({ has }) => has ?? [])];
   const { brought } = act;
   const ids = [id, brought?.id, ...others.map((one) => one.id)].filter(Boolean).join(" ");
@@ -233,6 +246,11 @@ function Message({ act }: { act: Act }) {
     <Bar
       actions={
         <>
+          {canEdit && "to" in what && kept.some(({ now }) => now) && (
+            <Action act={go(() => records.moveAgain(act.id))}>
+              {`Move to ${records.optionName(what, what.to)}`}
+            </Action>
+          )}
           {state === "done" && change && canEdit && (
             <Action act={go(() => records.undo(change, what))}>Undo</Action>
           )}
@@ -274,6 +292,9 @@ function Outcome({ act }: { act: Act }) {
     }
     case "set":
       return <SetTo what={what} />;
+    case "moved":
+    case "placed":
+      return <MovedTo act={act} what={what} />;
     case "erased":
       return `${act.called ?? `The ${what.kind}`} is erased`;
     case "edited": {
@@ -318,11 +339,81 @@ function SetTo({
   /** Something stands before it in the sentence. */
   isInside?: boolean;
 }) {
-  const { records } = useSource();
+  const source = useSource();
+  const { records, people } = source;
   const all = useCount(what.kind)(what.ids.length);
   const { is, label } = records.column(what)!;
   if (is.type !== "person") return `${isInside ? small(label) : label} changed for ${all}`;
+  const [id, ...others] = what.ids;
+  const owner = personIn(source, what.want);
+  if (id && !others.length && !isInside && (owner || !what.want)) {
+    const name = <NameOf id={id} missing={`an erased ${what.kind}`} />;
+    if (!owner) return <>{name} has no owner now</>;
+    return (
+      <>
+        {calledAmong(people, owner.person, true)} owns {name} now
+      </>
+    );
+  }
   return what.want ? `${all} assigned` : `${all} without an owner`;
+}
+/** Where cards of a board are now, or that they went back. */
+function MovedTo({
+  act: { does, isAgain, hidden },
+  what,
+}: {
+  act: Act;
+  what: Extract<Act["what"], { did: "moved" | "placed" }>;
+}) {
+  const { records } = useSource();
+  const { ids, kind, to } = what;
+  const all = useCount(kind)(ids.length);
+  const isOne = ids.length === 1;
+  const some = isOne ? <NameOf id={ids[0]!} missing={`an erased ${kind}`} /> : all;
+  if (does === "undo" && !isAgain) return <>Undone: moved {some}</>;
+  return (
+    <>
+      {some}
+      {what.did === "moved" && what.open
+        ? ` ${isOne ? "is" : "are"} open again`
+        : ` moved to ${records.optionName(what, to)}`}
+      {isAgain && " again"}
+      {hidden &&
+        `, ${hidden.count < ids.length ? `${String(hidden.count)} of them ` : ""}hidden by the ${hidden.by}`}
+    </>
+  );
+}
+/** Which cards did not move, and why. */
+function KeptWhere({ act: { what, isUnsure }, kept }: { act: Act; kept: Kept[] }) {
+  const { records, people } = useSource();
+  const [first] = kept;
+  if (!first || !("to" in what)) return null;
+  const all = kept.length + (idsOf(what).some((id) => id === first.id) ? 0 : idsOf(what).length);
+  if (first.reason === "removed") return "This stage was removed";
+  const count = kept.length.toLocaleString("en");
+  const some =
+    all > 1 ? (
+      `${count} of them` // Whoever dropped it long ago does not know any more which one it was.
+    ) : isUnsure ? (
+      <NameOf id={first.id} missing={`an erased ${what.kind}`} />
+    ) : (
+      "it"
+    );
+  if (first.reason !== "changed") {
+    const says = `${count} of them ${kept.length === 1 ? "is" : "are"}`;
+    const where = first.reason === "trashed" ? "in the trash" : "not there any more";
+    return all > 1 ? `${says} ${where}` : `This is ${where}`;
+  }
+  const isSame = kept.every(
+    ({ by, now }) => now === first.now && by?.person?.username === first.by?.person?.username,
+  );
+  if (!isSame) return <>Others moved {some}</>;
+  return (
+    <>
+      {first.by ? whoIs(people, first.by) : "Somebody"} moved {some} to{" "}
+      {records.optionName(what, first.now)}
+    </>
+  );
 }
 /** Why nothing was changed in any of several records. */
 function whyNoneOf(problem: Act["problem"], label: string) {
@@ -353,9 +444,10 @@ function Words({ act }: { act: Act }) {
   }
   if (state === "waiting")
     return target
-      ? "This waits for the undo before it."
+      ? "This waits for what you did before it."
       : "Not saved yet. It is taken back once it is.";
   if (state === "doing") return does === "undo" ? "Undoing…" : "Saving…";
+  if (state === "refused" && act.kept) return <KeptWhere {...{ act }} kept={act.kept} />;
   if (state === "unknown" || (state === "refused" && isUnsure))
     return does === "undo" ? (
       "Could not confirm that this was taken back"
@@ -371,6 +463,10 @@ function Words({ act }: { act: Act }) {
       ? ` ${numbered(undone.changes, "change")} ${undone.changes === 1 ? "was" : "were"} taken back.`
       : "";
     if (problem === "forbidden") return `You can no longer change records.${some}`;
+    if (act.what.did === "placed" && does === "undo")
+      return problem === "changed"
+        ? "Somebody moved it since, so it stays."
+        : "This stays as it is.";
     if (act.what.did === "set" && does === "edit")
       return `Nothing was changed. ${whyNoneOf(problem, records.column(act.what)?.label ?? "Value")}`;
     if (problem === "options_for_admins")
@@ -381,7 +477,13 @@ function Words({ act }: { act: Act }) {
     if (problem === "missing" || problem === "change_unknown") return "This is not there any more.";
     return `This was not accepted. Check your access and try again.${some}`;
   }
-  if (does === "edit" && !act.change) return "They all say that already";
+  if ((does === "edit" || does === "move") && !act.change) return "They all say that already";
+  if (act.kept)
+    return (
+      <>
+        <Outcome act={act} />. <KeptWhere {...{ act }} kept={act.kept} />
+      </>
+    );
   if (act.what.did === "set" && does === "undo" && undone?.records)
     return (
       <>

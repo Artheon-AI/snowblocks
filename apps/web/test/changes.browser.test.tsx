@@ -59,6 +59,7 @@ async function open(
         move: nothing,
         change: nothing,
         erase: nothing,
+        put: nothing,
       },
       save: nothing,
       read: (ids) =>

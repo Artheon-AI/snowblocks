@@ -83,6 +83,7 @@ async function open({
         undo: nothing,
         change: nothing,
         erase: nothing,
+        put: nothing,
       },
       ...{ similar: nothing, add: nothing },
       list: ({ trash, sort }) => {

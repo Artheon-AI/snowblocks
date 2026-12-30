@@ -92,7 +92,14 @@ async function open({
   const records = createRecords(
     kinds,
     {
-      ...{ ids: nothing, hits: nothing, history: nothing, erase: nothing, move: nothing },
+      ...{
+        ids: nothing,
+        hits: nothing,
+        history: nothing,
+        erase: nothing,
+        put: nothing,
+        move: nothing,
+      },
       ...{ board: nothing, column: nothing },
       add: nothing,
       list({ kind, search = "" }) {

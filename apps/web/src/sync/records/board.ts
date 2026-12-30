@@ -4,7 +4,7 @@ import type { Listed, Sums } from "./list";
 import { createRunner } from "./runner";
 import type { Store } from "./store";
 import { createTold } from "./told";
-import type { Query, Requests } from "./types";
+import type { CardPlace, Query, Requests } from "./types";
 
 type Ended = components["schemas"]["PipelineEnded"];
 /** One column of a board. */
@@ -30,6 +30,50 @@ export type Boarded = {
 };
 type Column = Stage & { next: string | undefined };
 
+export type Card = { id: string; place: CardPlace | undefined };
+/** What this person moved, shown on every board until one is read that knows of it. */
+export type Moved = {
+  /** Names it. */
+  act: string;
+  kind: string;
+  to: string;
+  /** Each below the one before it, or on top. */
+  cards: Card[];
+  /** The column in which each was. */
+  from: ReadonlyMap<string, string>;
+};
+/** `after` says how often the board was read when it was known what became of it. */
+type Shown = Moved & { after?: number };
+
+/** The columns with a move in them. A card that this board does not show stays away from it. */
+export function withMoved(columns: Stage[], { cards, to, from }: Moved): Stage[] {
+  const next = new Map(columns.map((column) => [column.stage, { ...column }]));
+  const goal = next.get(to);
+  const own = new Set(cards.map(({ id }) => id));
+  const held = new Map<string, string>();
+  for (const { stage, ids } of columns) for (const id of ids) if (own.has(id)) held.set(id, stage);
+  const isThere = (id: string) => {
+    const was = next.get(held.get(id) ?? from.get(id) ?? "");
+    return held.has(id) || (!!was && !was.isWhole);
+  };
+  const those = cards.filter(({ id }) => isThere(id));
+  if (!those.length || !goal) return columns;
+  for (const column of next.values())
+    if (column.ids.some((id) => own.has(id))) column.ids = column.ids.filter((id) => !own.has(id));
+  const top: string[] = [];
+  for (const { id, place } of those) {
+    const was = next.get(held.get(id) ?? from.get(id)!)!;
+    was.count--;
+    goal.count++;
+    const beside = place && ("below" in place ? place.below : place.above);
+    const at = beside ? goal.ids.indexOf(beside) : -1;
+    if (at < 0) top.push(id);
+    else goal.ids = goal.ids.toSpliced("below" in place! ? at + 1 : at, 0, id);
+  }
+  goal.ids = [...top, ...goal.ids];
+  return columns.map(({ stage }) => next.get(stage)!);
+}
+
 /** The same board has the same text. Without an order the cards stay where people put them. */
 export function plainBoard({ kind, sort, where, any, search }: Query): Query {
   const text = search?.trim();
@@ -42,6 +86,8 @@ export function plainBoard({ kind, sort, where, any, search }: Query): Query {
     ...(text && { search: text }),
   };
 }
+/** So long the message of a move waits to say that a filter hides it. */
+const LONGEST = 3000;
 /** So close to the last known card of a column the next ones are asked for. */
 const NEAR = 500;
 const columnOf = ({ next, ended, ...stage }: components["schemas"]["PipelineStage"]): Column => ({
@@ -62,7 +108,13 @@ export function createBoard(
   const nobody: Listed = {
     ...{ ids: [], isReading: true, isBeginning: false, failed: false, isWaiting: false },
   };
+  /** As they were read. */
   let columns: Column[] | undefined;
+  let moves: Shown[] = [];
+  /** How often it began to be read. */
+  let reads = 0;
+  /** Who waits until it was read once more. */
+  let waiting: { after: number; go: () => void }[] = [];
   let now: Boarded = { failed: false };
   let inOrder = nobody;
   /** The kinds whose records decide what is on it. Until the first answer it can be any. */
@@ -70,8 +122,9 @@ export function createBoard(
 
   function set(next: Column[] | undefined, failed: boolean) {
     columns = next;
-    now = { ...(next && { stages: next }), failed };
-    const open = next?.filter(({ ended }) => !ended);
+    const shown = next && moves.reduce<Stage[]>(withMoved, next);
+    now = { ...(shown && { stages: shown }), failed };
+    const open = shown?.filter(({ ended }) => !ended);
     inOrder = open
       ? {
           ...{ ...nobody, failed, isReading: false },
@@ -84,10 +137,20 @@ export function createBoard(
   const runner = createRunner<Column[]>({
     store,
     read,
-    done: (found) => set(found ?? columns, !found),
+    done(found) {
+      set(found ?? columns, !found);
+      if (!found) return;
+      const those = waiting.filter(({ after }) => after < reads);
+      waiting = waiting.filter((one) => !those.includes(one));
+      those.forEach(({ go }) => go());
+    },
   });
+  /** It was read since then, so it says by itself what became of these. */
+  const forget = (began: number) =>
+    void (moves = moves.filter(({ after }) => after === undefined || after >= began));
   /** The first cards of each column, and then as many as are known now. */
   async function read(isLate: () => boolean) {
+    const began = ++reads;
     const first = await requests.board(query);
     if (!first || isLate()) return undefined;
     store.take(first);
@@ -101,7 +164,9 @@ export function createBoard(
     }
     const known = new Map(columns?.map(({ stage, ids }) => [stage, ids.length]));
     const all = await Promise.all(found.map((one) => rest(one, known.get(one.stage) ?? 0, isLate)));
-    return all.every((one) => !!one) ? all : undefined;
+    if (!all.every((one) => !!one)) return undefined;
+    forget(began);
+    return all;
   }
   /** The next cards of a column, until so many are known. */
   async function rest(from: Column, most: number, isLate: () => boolean) {
@@ -157,6 +222,10 @@ export function createBoard(
     /** This person deleted these. */
     takeOut(gone: string[]) {
       const those = new Set(gone);
+      moves = moves.map((move) => ({
+        ...move,
+        cards: move.cards.filter(({ id }) => !those.has(id)),
+      }));
       if (!columns?.some(({ ids }) => ids.some((id) => those.has(id)))) return;
       const left = columns.map((column) => {
         const ids = column.ids.filter((id) => !those.has(id));
@@ -166,6 +235,54 @@ export function createBoard(
       });
       set(left, now.failed);
     },
+    /** This person moved cards, which is seen at once. */
+    showMoved(move: Moved) {
+      if (move.kind !== query.kind) return;
+      moves = [...moves, move];
+      set(columns, now.failed);
+    },
+    /** Some of a move stay where they were, or where somebody else put them. */
+    keep(act: string, kept: { id: string; now?: string | undefined }[]) {
+      const move = moves.find((one) => one.act === act);
+      if (!move) return;
+      const isKept = ({ id }: Card) => kept.some((one) => one.id === id);
+      const elsewhere = kept.flatMap(({ id, now }): Shown[] =>
+        now === undefined
+          ? []
+          : [{ ...move, act: "", to: now, cards: [{ id, place: undefined }], after: reads }],
+      );
+      // Whatever they did with these cards since stays on top of it.
+      moves = moves.flatMap((one) =>
+        one === move
+          ? [...elsewhere, { ...move, cards: move.cards.filter((card) => !isKept(card)) }]
+          : [one],
+      );
+      set(columns, now.failed);
+      runner.restart();
+    },
+    /** It is known what became of a move, so what is read from now on says it. */
+    answered(act: string) {
+      moves = moves.map((one) => (one.act === act ? { ...one, after: reads } : one));
+      runner.restart();
+    },
+    /** Which of the cards that were moved to this column a filter or the search leaves out. */
+    async hidden(to: string, ids: string[]) {
+      const { where = [], any, search } = query;
+      const [first] = where;
+      const isWhole = !any && !search && where.length < 2 && (!first || first.is === "is_not");
+      if (isWhole || !runner.isShown()) return undefined;
+      const after = reads;
+      await Promise.race([
+        new Promise<void>((go) => waiting.push({ after, go })),
+        new Promise((go) => setTimeout(go, LONGEST)),
+      ]);
+      const there = columns?.find(({ stage }) => stage === to);
+      if (!there?.isWhole || reads === after) return undefined;
+      const count = ids.filter((id) => !columns!.some((one) => one.ids.includes(id))).length;
+      return count ? { by: search ? ("search" as const) : ("filter" as const), count } : undefined;
+    },
+    /** This person changed what is on it, so they wait for no pause. */
+    refresh: () => runner.restart(),
     /** Records of these kinds changed. */
     hear(kinds: string[]) {
       if (!needs || kinds.some((kind) => needs!.includes(kind))) runner.hear();
@@ -181,6 +298,7 @@ export function createBoard(
     /** The database went back to a copy, so nothing of it counts. */
     restart() {
       needs = undefined;
+      moves = [];
       set(undefined, false);
       runner.restart();
     },

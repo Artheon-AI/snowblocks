@@ -84,7 +84,14 @@ async function open(
   const records = createRecords(
     kinds,
     {
-      ...{ ids: nothing, hits: nothing, erase: nothing, move: nothing, undo: nothing },
+      ...{
+        put: nothing,
+        ids: nothing,
+        hits: nothing,
+        erase: nothing,
+        move: nothing,
+        undo: nothing,
+      },
       ...{ board: nothing, column: nothing, add: nothing, similar: nothing, change: nothing },
       list: ({ kind }) => {
         const found = kind === "deal" ? [deal] : linked.filter((one) => one.kind === kind);

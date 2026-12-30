@@ -10,6 +10,7 @@ import {
 import { flushSync } from "react-dom";
 
 import type { Top } from "@/features/records/way-back";
+import { gapOver, rowAt } from "./drag";
 import { cardAt, createHeights, GAP, placesOf } from "./heights";
 
 /** So many more cards are read before somebody gets there. */
@@ -27,13 +28,17 @@ export function useCards(
     count,
     start,
     note,
+    held,
   }: {
+    /** Without those that somebody drags. */
     ids: string[];
     /** Some of them can have no ID yet. */
     count: number;
     start: Top | undefined;
     /** What is the first one in sight now. */
     note: (top: Top | undefined) => void;
+    /** The one under the pointer, if it was in this column, with so many cards before it. */
+    held?: { id: string; row: number } | undefined;
   },
 ) {
   const [heights] = useState(createHeights);
@@ -46,7 +51,7 @@ export function useCards(
   const looked = useRef<number>(undefined);
   const [high, setHigh] = useState(() => window.innerHeight);
   /** The one with the keyboard stays, wherever they scroll. */
-  const [held, hold] = useState<string>();
+  const [kept, hold] = useState<string>();
 
   const rowOf = ({ id, row }: Top) => {
     const found = ids.indexOf(id);
@@ -56,9 +61,9 @@ export function useCards(
   const first = cardAt(tops, from - high);
   const end = ids.length ? cardAt(tops, from + 2 * high) + 1 : 0;
   const drawn = ids.slice(first, end).map((id, at) => ({ id, row: first + at }));
-  const heldAt = held === undefined ? -1 : ids.indexOf(held);
-  const isApart = heldAt >= 0 && (heldAt < first || heldAt >= end);
-  if (isApart) drawn[heldAt < first ? "unshift" : "push"]({ id: held!, row: heldAt });
+  const keptAt = kept === undefined ? -1 : ids.indexOf(kept);
+  const isApart = keptAt >= 0 && (keptAt < first || keptAt >= end);
+  if (isApart) drawn[keptAt < first ? "unshift" : "push"]({ id: kept!, row: keptAt });
 
   /** Look which card is the first one in sight. */
   const look = useCallback(() => {
@@ -68,12 +73,13 @@ export function useCards(
     let next: Top | undefined;
     if (at.scrollTop > 0) {
       const cards = [...at.querySelectorAll<HTMLElement>("[data-id]")];
-      const card = cards.find((one) => one.getBoundingClientRect().bottom > edge);
+      const topOf = (one: HTMLElement) => one.getBoundingClientRect().top - gapOver(one);
+      const card = cards.find((one) => topOf(one) + one.offsetHeight > edge);
       const row = card ? Number(card.dataset["row"]) : cardAt(tops, at.scrollTop);
       // Whoever pulls the scrollbar can be far from every card that is drawn.
-      const isNear = card && card.getBoundingClientRect().top < edge + at.clientHeight;
+      const isNear = card && topOf(card) < edge + at.clientHeight;
       const place = isNear ? row : cardAt(tops, at.scrollTop);
-      const begins = isNear ? card.getBoundingClientRect().top - edge + at.scrollTop : tops[place]!;
+      const begins = isNear ? topOf(card) - edge + at.scrollTop : tops[place]!;
       const id = ids[place];
       if (id !== undefined) next = { id, row: place, offset: at.scrollTop - begins };
     }
@@ -98,9 +104,11 @@ export function useCards(
     const at = box.current!;
     if (!now.current || !ids.length) return;
     const id = ids[rowOf(now.current)]!;
-    const card = at.querySelector(`[data-id="${CSS.escape(id)}"]`);
+    const card = at.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
     if (!card) return;
-    const begins = card.getBoundingClientRect().top - at.getBoundingClientRect().top + at.scrollTop;
+    // The empty place of a card that somebody drags opens beside it, and moves nothing else.
+    const { top: from } = card.getBoundingClientRect();
+    const begins = from - gapOver(card) - at.getBoundingClientRect().top + at.scrollTop;
     // They can have scrolled since then, which the browser says a moment later. A column that got
     // shorter ends sooner, and that is nobody's scrolling.
     const by = at.scrollTop - (looked.current ?? at.scrollTop);
@@ -115,8 +123,12 @@ export function useCards(
     drawn: drawn.map((one) => ({
       ...one,
       // Out of the row of the others it needs its place said.
-      ...(isApart && one.row === heldAt && { top: tops[heldAt]! }),
+      ...(isApart && one.row === keptAt && { top: tops[keptAt]! }),
     })),
+    /** Where the one under the pointer stood. */
+    heldTop: held && tops[held.row],
+    /** Before which card something lands whose upper edge is here. */
+    rowAt: (top: number) => rowAt(box.current!, top, ids.length),
     /** The space of those that are not drawn. */
     above: first > 0 ? tops[first]! - tops[0]! - GAP : 0,
     below: tops.at(-1)! - tops[end]! + behind - GAP,

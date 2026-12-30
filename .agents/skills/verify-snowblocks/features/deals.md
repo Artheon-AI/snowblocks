@@ -16,7 +16,7 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 - **A list of deals** ends with their number, their sum and what is expected by the chance of their stages. It can be sorted by the value and compared with one amount, always the whole one.
 - **Searching** finds a deal by its name, its company and its contacts, but not by those in the trash.
 - **Two deals with one name** are look-alikes only at the same company. A name that fits several is refused with the company of each, and the list in a terminal says the stage and the company behind each ID.
-- **In the app** deals are a [board](#the-board) and [tables](#the-tables-of-deals), with a tab for each view. People change them [in a table](#changing-deals-in-a-table). They move one on [its page](#the-page-of-a-deal), and nobody adds one there yet. A search with Cmd+K finds the page and the deals that somebody opened lately.
+- **In the app** deals are a [board](#the-board) and [tables](#the-tables-of-deals), with a tab for each view. People change them [in a table](#changing-deals-in-a-table), and move them [on the board](#moving-cards) or on [the page of one](#the-page-of-a-deal). Nobody adds a deal there yet. A search with Cmd+K finds the page and the deals that somebody opened lately.
 - **Whoever is in the trash** is not shown in a deal, without a word about it, and stands there again once they are back.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 
@@ -308,7 +308,16 @@ A list of stages that is open in a cell or above ticked rows follows each of the
 
 ### Moving cards
 
-Nothing here yet.
+Drag a card, press Shift with an arrow, or choose **Move to** in its menu or under a right press. A finger rests on the card for a moment first. Whoever only looks hears which role they need.
+
+- **At once and in order:** the card is there before the server answers. Moves without a connection stay with the mark Not saved, are sent later in their order, and a reload asks first.
+- **While somebody drags** nothing on the board moves. If somebody else moved the card meanwhile, a message says who and where to, and offers the move once more. If the stage was removed, the card goes back.
+- **Several:** X ticks a card, and a drag, Shift with an arrow or the menu of a ticked one moves them all as one change, up to 500.
+- **Undo** with Cmd+Z, one move at a time. Another place in the same column is said to nobody and is in no history, but Cmd+Z takes it back too.
+- **A sorted board** keeps its order, so there a card only changes its column. On a filtered one it stands beside the visible card, and the message says when the filter hides it.
+- **Won and Lost** take no card yet. One that is dragged out of them is open again.
+
+To see two people at once, hold a card and run `pipeline move` for the same one in a terminal, then let go. `just journey converge-board` does that and more, on a bad network, with other sequences for `SNOWBLOCKS_SEEDS=10-40`.
 
 ### The page of a deal
 

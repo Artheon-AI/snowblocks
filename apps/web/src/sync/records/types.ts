@@ -39,6 +39,13 @@ export type Undone = Schemas["UndoneRecords"];
 export type Stayed = Schemas["StayedField"];
 export type TakenValue = Schemas["TakenValue"];
 
+/** Beside which card of its column another one is put. */
+export type CardPlace = Schemas["CardPlace"];
+/** One card for another column, for another place in it, or for both. */
+export type Putting = Named & { edit: EditField[]; place?: CardPlace };
+/** Whom somebody else moved first, or what else was in the way. */
+export type PutProblem = Schemas["RecordProblem"];
+
 /** What a cell shows of a record, and what an edit there changes. */
 export type Column = {
   label: string;
@@ -144,6 +151,17 @@ export type Kind = {
   beside?: string;
   /** The fields with links to other records, such as the companies of a contact. */
   links?: string[];
+  /**
+   * The choice by which its records stand in the columns of a board, and what else a record says
+   * once it is in another one. The server decides, and the page shows it until it has answered.
+   */
+  board?: {
+    column: string;
+    brings: (
+      record: RecordData,
+      to: { was: Option | undefined; is: Option | undefined; today: string },
+    ) => Record<string, unknown>;
+  };
   /** The kinds of records whose changes are in the history of this one too. */
   joins?: string[];
   /** The kinds from which something is worked out that this one says, such as a sum. */
@@ -169,6 +187,10 @@ type Saved =
       /** Whom it added or found by a new name. */ known?: Known;
     } & Partial<RecordPoint>)
   | { problem: Problem; has?: RecordName | undefined };
+/** `stood` says beside which card each stood before. */
+type Put =
+  | ({ records: { id: string; version: number; stood?: CardPlace }[] } & Partial<RecordPoint>)
+  | { problem: Problem; problems: PutProblem[] };
 type Moved = ({ taken: TakenValue[] } & Partial<RecordPoint>) | { problem: Problem };
 type Erased = RecordPoint | { problem: Problem };
 /** A new record, with an ID of its own from the start. */
@@ -217,6 +239,8 @@ export type Requests = {
     operation: string,
     records: (Named & { edit: EditField[] })[],
   ) => Promise<Partial<RecordPoint> | { problem: Problem } | undefined>;
+  /** Move up to 500 cards of a board as one change, all or none. Each problem names its card. */
+  put: (operation: string, cards: Putting[]) => Promise<Put | undefined>;
   /**
    * Put up to 500 records in the trash as one change, or bring them back, all or none. `taken` are
    * the addresses that they lost there.

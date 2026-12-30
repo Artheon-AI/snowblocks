@@ -48,6 +48,7 @@ async function open() {
         undo: nothing,
         change: nothing,
         erase: nothing,
+        put: nothing,
       },
       ...{
         hits: nothing,

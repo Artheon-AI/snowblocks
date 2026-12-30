@@ -161,6 +161,30 @@ export function requestsOf(
         operation,
         all.map(({ edit, ...record }) => ({ ...record, edit: edit.map(asSent) })),
       ),
+    async put(operation_id, records) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
+          ...options(15_000),
+          body: { workspace, operation_id, records },
+        });
+        if (answer.data) {
+          const { records, revision, mark } = answer.data;
+          const cards = records.map(({ id, version, stood }) => ({
+            ...{ id, version },
+            ...(stood && { stood }),
+          }));
+          return { records: cards, ...(revision && mark && { revision, mark }) };
+        }
+        const problem = knownRefusal(answer);
+        if (!problem) return undefined;
+        const problems = answer.error && "problems" in answer.error ? answer.error.problems : [];
+        if (!problems.length) refused();
+        return { problem, problems };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
     move: (operation, all, to) =>
       together(
         operation,

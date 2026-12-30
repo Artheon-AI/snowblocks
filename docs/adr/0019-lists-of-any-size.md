@@ -85,9 +85,9 @@ The board has the limit of the first rows, and moving a card that of an edit, wi
 | The board with a search | 150 ms | 45 and 77 ms | 66 and 109 ms |
 | Move a card, with a place or without | 50 ms | 8 to 18 ms | 10 to 22 ms |
 
-One statement gives the sums of a board with its first cards, and an index has all that it reads of a deal. The row of a record comes from a function that PostgreSQL works into the query, because one that it has to start for each row takes several times as long. A day is compared as a `date`, which an index by stage and closing day finds. `just speed` has to show that the limits hold under the load.
+One statement gives the sums of a board with its first cards, and an index has all that it reads of a deal. The row of a record comes from a function that PostgreSQL works into the query, because one that it has to start for each row takes several times as long. A day is compared as a `date`, which an index by stage and closing day finds. A search finds its deals once for the whole board, and each of several words once. The figures [under the load](#consequences) are below.
 
-The load is 29 requests a second beside an import of 2,500 contacts a second. Half of the first rows are sorted by name, as the table opens, and the rest are in twelve other orders and filters. **The limits hold for this mix as a whole, not for each order by itself.** `just speed` measures it.
+The load is 29 requests a second beside an import of 2,500 contacts a second. Half of the first rows are sorted by name, as the table opens, and the rest are in twelve other orders and filters. **The limits hold for this mix as a whole, not for each order by itself.** `just speed` measures it. With deals come 6 more requests a second: the board in its own order, in others and with a search, cards that move, a list of deals with its sums, the page of a company, and companies with their open deals.
 
 In a browser on the same machine rows show within 300 ms after a click or the last key of a search. An edit shows in the next frame, no frame takes longer than 50 ms while somebody scrolls, and a colleague sees a change within 1.5 seconds. A script measures it by hand. In CI it would fail by chance. A limit that cannot be met is reported with its numbers and does not move.
 
@@ -103,7 +103,7 @@ In a browser on the same machine rows show within 300 ms after a click or the la
   | By status, which contacts have from their company | 100 ms | 139 to 147 ms | 73 to 86 ms |
   | By owner | 100 ms | 81 to 92 ms | 59 to 62 ms |
 
-  Nobody has measured them under the load since. `just speed` has the orders by status and by owner, and not yet the one by open deals.
+  `just speed` has all three in its load since.
 - With 29 requests a second and an import of 2,500 contacts a second beside them, the slowest one in twenty took 16 ms for the first rows and the count, 47 ms for 10,000 IDs sorted by company, 34 ms for a search and 3 ms for an edit. That is the time in PostgreSQL alone.
 - Over HTTP 19 of 20 answers took less than this on 28 December 2026. The first run was two minutes long, the second one six minutes beside a browser, and the third two minutes again with a new database:
 
@@ -129,5 +129,27 @@ In a browser on the same machine rows show within 300 ms after a click or the la
 
   The page has the list by name already. Each edit showed in the next frame, and no frame took longer than 50 ms while scrolling. Of the search 100 ms are the pause after the last key. A run before the last improvement took 305 ms. `just speed --browser` measures it.
 - With only a quarter of the first rows by name they took 72 ms.
-- Under this load some orders go over 100 ms by themselves, such as 113 ms by company and 124 ms by status and then name. Each rests on 14 to 39 requests, so on the slowest one or two. Without other requests none of 222 orders and filters goes over.
+- Under this load some orders go over 100 ms by themselves, such as 113 ms by company and 124 ms by status and then name. Each rests on 14 to 39 requests, so on the slowest one or two. Without other requests none of 222 orders and filters went over on that machine.
+- **On a server with slower processors the limits do not hold under the load, with deals or without them.** On 30 December 2026 `just speed` ran on a rented server with 16 shared processors, twice for a minute with the server before there were deals, and twice with this one. On two processors both were busy all the time and refused over a thousand requests, mostly imports. 19 of 20 answers then took 2 to 8 seconds, so these figures say only that the load is too much for them. On four processors 19 of 20 answers took this long, in brackets half of them:
+
+  | Request | Limit | Before there were deals | With deals |
+  | --- | --- | --- | --- |
+  | The first rows and the count | 100 ms | 486 and 579 (148, 154) | 446 and 569 (121, 185) |
+  | 10,000 IDs in any order | 250 ms | 665 and 668 (292, 280) | 656 and 760 (270, 341) |
+  | Only the rows that a search finds | 150 ms | 547 and 757 (255, 246) | 585 and 660 (185, 256) |
+  | Where a search stands | 150 ms | 699 and 916 (231, 190) | 803 and 958 (230, 309) |
+  | Open a record | 50 ms | 140 and 249 (12, 10) | 212 and 308 (14, 21) |
+  | Save an edit | 50 ms | 124 and 215 (17, 14) | 436 and 724 (23, 35) |
+  | The board in its own order | 100 ms | | 454 and 506 (211, 257) |
+  | The board in another order, with a filter | 100 ms | | 472 and 626 (214, 290) |
+  | The board with a search | 150 ms | | 695 and 686 (235, 365) |
+  | Move a card | 50 ms | | 627 and 503 (51, 75) |
+  | The first deals and their sums | 100 ms | | 410 and 557 (187, 255) |
+  | The page of a company | 100 ms | | 254 and 403 (60, 99) |
+  | Companies and their open deals | 100 ms | | 339 and 530 (126, 186) |
+
+  With the deals in the database, but nobody who asks for them, one run gave contacts the times from before: 408 ms for the first rows, 99 ms to open a record and 200 ms to save an edit. So the deals themselves cost contacts nothing measurable. The 6 more requests a second do, and most of all they hold up saves. The limits stay as they are. Whether they hold with deals on the processors that they were set on has not been measured.
+- Without other requests, 121 of 411 orders and filters go over 100 ms on two of these slower processors. The first rows by name take 19 ms, and all orders of deals stay below 100 ms but three: by the days in a stage up to 124 ms, by contact and by role up to 208 ms. A window of a run with 10,000 records takes up to 440 ms.
+- In a browser beside the load, on four of these processors, a card that somebody moves shows in its new place within 112 ms, and an undo brings it back within 89 ms. No answer of the server is needed for either. One frame of 513 took longer than 50 ms while a column scrolled. The lists of contacts took 442 to 1,353 ms instead of 300. On two processors the browser gave up before it was done.
+- Docker without root passes each connection through a network of its own, which on that server held back about half of the answers by 200 ms. `just speed` goes around it there. Whoever measures by hand has to do the same.
 - Our own package of PostgreSQL needs `pg_trgm`, `unaccent` and ICU. It has them on Linux with both processors and on a Mac, and the account of Snowblocks may create them without being an administrator of the database. The test of a release starts the server on that package, so a missing one stops it.

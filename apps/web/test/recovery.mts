@@ -334,8 +334,11 @@ export async function browserRestore(database: Postgres, browser: Browser) {
   await three.heading("Back");
   await three.button("Remove from workspace").press("Enter");
   const question = three.page.getByRole("alertdialog");
+  // The tile goes at once. If the server stopped before it was saved, a message would ask about it.
+  const removed = three.page.waitForResponse(/\/blocks\/remove$/);
   await question.getByRole("button", { name: "Remove" }).press("Enter");
   await three.tile("Back").waitFor({ state: "detached" });
+  await (await removed).finished();
   const before = (await read(north)).position;
 
   await server.stop();

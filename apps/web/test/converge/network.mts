@@ -26,6 +26,8 @@ export async function network(
   { request: rewritten, reply: answered }: Rewriting,
 ) {
   let calm = false;
+  let isCut = false;
+  const cutting = new Set<() => Promise<void>>();
   /** Every change that this page heard was saved, with the mark of where. */
   const heard: { operation: string; mark: string }[] = [];
   /** The last answer for each membership. Nothing gives one of them what another was told. */
@@ -134,17 +136,22 @@ export async function network(
     heard.push({ operation: operation_id, mark: (JSON.parse(text) as { mark: string }).mark });
   }
   await page.route(
-    /\/blocks(\/changes|\/add|\/edit|\/share|\/remove)?$|\/(layout|rename)$|\/records\/\w+$/,
+    /\/blocks(\/changes|\/add|\/edit|\/share|\/remove)?$|\/(layout|rename)$|\/records\/\w+$|\/crm\/pipeline/,
     async (route) => {
       const operation = operationOf(route.request().url());
       const kind =
         operation === "blocks/changes"
           ? "feed"
-          : /^(blocks|records\/(list|ids|read|history))$/.test(operation)
+          : /^(blocks|records\/(list|ids|read|history)|crm\/pipeline.*)$/.test(operation)
             ? "list"
             : "change";
+      const lost = () => route.abort().catch(() => {});
+      if (isCut) return lost();
+      // Whatever is under way has no answer either, even if the instance has done it.
+      cutting.add(lost);
       // The page gave the request up meanwhile, or the instance is away.
-      await pass(route, kind).catch(() => route.abort().catch(() => {}));
+      await pass(route, kind).catch(lost);
+      cutting.delete(lost);
     },
   );
   /** What this page asked for and has no answer to. The feed is always one of them. */
@@ -162,6 +169,12 @@ export async function network(
   return {
     heard,
     isWaiting: () => open.size > 0,
+    /** This page has no connection, or has one again. The browser says so too. */
+    async cut(is: boolean) {
+      isCut = is;
+      await page.context().setOffline(is);
+      if (is) await Promise.all([...cutting].map((lose) => lose()));
+    },
     calm() {
       calm = true;
       for (const done of waiting) done();

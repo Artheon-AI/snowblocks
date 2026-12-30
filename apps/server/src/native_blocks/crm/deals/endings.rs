@@ -23,14 +23,11 @@ pub(super) const PAUSED_UNTIL: Description =
     Description::new(PAUSED, "Paused until", Type::Date { ahead: true })
         .elsewhere(Elsewhere::day("day(r.paused_until)", "r.paused_until"));
 pub(super) const LOST_BECAUSE: Description = Description::choice(BECAUSE, "Lost because");
-pub(super) const LOST_NOTE: Description = Description::new(
-    NOTE,
-    "Note on losing",
-    Type::Text {
-        longest: 5000,
-        lines: true,
-    },
-);
+const LOST_NOTE_TEXT: Type = Type::Text {
+    longest: 5000,
+    lines: true,
+};
+pub(super) const LOST_NOTE: Description = Description::new(NOTE, "Note on losing", LOST_NOTE_TEXT);
 pub(super) const LOST_IN_STAGE: Description =
     Description::choice_of("stage", LOST_IN, "Lost in").made();
 pub(super) const TRY_AGAIN_ON: Description =
@@ -60,7 +57,7 @@ pub(super) const RUNS_UNTIL: Description = Description::new(
 /// read at once, and not for each deal.
 const LAST_LOSS: &[&str] = &[
     "LEFT JOIN (SELECT DISTINCT ON (e.deal_id) e.deal_id, e.closed,
-            e.lost_because
+            e.lost_because, e.lost_note
         FROM deal_endings e WHERE e.workspace_id = $1 AND e.counts AND e.ended = 'lost'
         ORDER BY e.deal_id, e.number DESC) loss ON loss.deal_id = r.id",
 ];
@@ -78,6 +75,13 @@ pub(super) const LOST_BEFORE_BECAUSE: Description =
         .elsewhere(Elsewhere {
             joins: LAST_LOSS,
             ..Elsewhere::value("loss.lost_because")
+        });
+pub(super) const LOST_BEFORE_NOTE: Description =
+    Description::new("lost_before_note", "Note on losing before", LOST_NOTE_TEXT)
+        .follows()
+        .elsewhere(Elsewhere {
+            joins: LAST_LOSS,
+            ..Elsewhere::value("loss.lost_note")
         });
 
 /// What a deal says only because of the stage that it is in. An undo that leaves the stage leaves

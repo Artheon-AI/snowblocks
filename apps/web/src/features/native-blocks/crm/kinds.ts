@@ -25,6 +25,10 @@ export type AboutKind = KindLook & {
   large?: string;
   /** Fields that stand in the details while they are empty too, so somebody sees what is missing. */
   shows: string[];
+  /** Fields that the top of its page says already, so its details leave them out. */
+  above?: string[];
+  /** Fields that nobody is asked for in the details. They stand there once they say something. */
+  told?: string[];
   /** What a link says that the record leans on, by its cell. It stands above all fields. */
   leads?: string[];
   /** What goes with one that is erased, and what does not. */
@@ -40,6 +44,8 @@ export type AboutKind = KindLook & {
   counts?: View["where"];
   /** The tabs of that page, if it has any. */
   views?: Record<string, View>;
+  /** The tab in which one of them stands that somebody opened from elsewhere, if it fits there. */
+  among?: string;
   /** The choice whose options are the columns of a board, if its page can be one. */
   board?: string;
   /** By what a search that found nothing else finds one. Without it that search leads nowhere here. */
@@ -67,6 +73,7 @@ export const recordKinds: Record<AddedKind, AboutAdded> & Record<RecordKind, Abo
     nothing: "Add one by its name or its website.",
     ...{ first: "Name or website", example: "Fjellpost" },
     shows: ["status", "owner", "domains", "industry", "employees"],
+    above: ["description"],
     goes: "It goes from everywhere, with its history.",
     stays: "Its contacts stay.",
     holds: "Another deal of theirs is won.",
@@ -80,6 +87,7 @@ export const recordKinds: Record<AddedKind, AboutAdded> & Record<RecordKind, Abo
     ...{ first: "Name or email address", example: "Jana Holm" },
     finds: { by: "By name, address, phone or company", icon: ContactRound },
     shows: ["companies", "emails", "phones", "owner"],
+    above: ["first_name", "last_name"],
     leads: ["companies.job_title"],
     goes: "They go from everywhere, with their history.",
   },
@@ -91,8 +99,14 @@ export const recordKinds: Record<AddedKind, AboutAdded> & Record<RecordKind, Abo
     nothing: "A deal is something you can win or lose for money.",
     counts: [isOpen],
     views: dealViews,
+    among: "open",
     board: "stage",
-    shows: ["stage", "company", "contacts", "expected_close", "owner"],
+    shows: ["stage", "value", "expected_close", "owner", "company", "contacts"],
+    above: [
+      ...["days_in_stage", "expected_value"],
+      ...["lost_before", "lost_before_because", "lost_before_note"],
+    ],
+    told: ["paused_until"],
     goes: "It goes from everywhere, with its history.",
     stays: "Its company and contacts stay.",
   },

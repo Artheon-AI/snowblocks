@@ -443,9 +443,12 @@ async fn a_deal_opens_again_where_it_was_and_keeps_how_it_ended() {
     // An open deal has a stage.
     assert_eq!(sales.refuses(id, nowhere.clone()).await, ["stage"]);
     sales.loses(id, "Price").await;
+    let note = json!({ "lost_note": "Too much" });
+    sales.sets("deal", id, note).await;
     sales.sets("deal", id, nowhere.clone()).await;
     let now = sales.read(id).await;
     assert_eq!(&now["stage"], sales.stages.id("Meeting"));
+    assert_eq!(now["lost_before_note"], "Too much");
     for field in ["closed", "lost_because", "lost_in", "expected_close"] {
         assert_eq!(now[field], Value::Null, "{field}");
     }

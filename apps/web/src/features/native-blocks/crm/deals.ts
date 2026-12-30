@@ -6,12 +6,16 @@ export type Deal = RecordData & {
   value?: Money | null;
   expected_close?: string | null;
   runs_until?: string | null;
-  days_in_stage?: { since: string } | null;
+  /** Since when it is in its stage, and how many days it was in each one before that. */
+  days_in_stage?: { since: string; before?: Record<string, number> | null } | null;
   closed?: string | null;
   try_again_on?: string | null;
   paused_until?: string | null;
   /** The day on which it was lost before somebody opened it again. */
   lost_before?: string | null;
+  lost_before_note?: string | null;
+  lost_note?: string | null;
+  created_at?: string | null;
 };
 const isEnd = (means: string | null | undefined) => means === "won" || means === "lost";
 
@@ -56,7 +60,7 @@ export const deals: Kind = {
       why: "Only a won or lost deal has a day on which it closed.",
     },
   },
-  needed: ["closed", "lost_because"],
+  needed: ["name", "closed", "lost_because"],
   ahead: ["paused_until"],
   together: { fields: ["company", "contacts"], says: "Choose a company or a contact." },
   aside: (column, record, about) => asides[column]?.(record, about),

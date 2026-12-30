@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE deal_stays s SET revision = NULL, entered_at =\n                ((now() AT TIME ZONE w.time_zone)::date - ($2::integer[])[s.number] + time '23:30')\n                    AT TIME ZONE w.time_zone\n            FROM workspaces w WHERE w.id = s.workspace_id AND s.deal_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d93e45a8610a9199fac03427143f1647d58132a230732fa70157123da8c3a138"
+}

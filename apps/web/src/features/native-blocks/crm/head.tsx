@@ -107,15 +107,15 @@ function Domain({ id }: { id: string }) {
   const { text } = useCell(records, { kind: "company", id, column: "domains" });
   return <p className="truncate text-text-2">{text || "Company"}</p>;
 }
-/** The company, or what the record is. */
+/** The company. Without one the name says all that there is. */
 function WithWhom({ id }: { id: string }) {
   const { records } = useSource();
   const at = { kind: "deal", id, column: "company" };
   const company = useShown(records.column(at)!.is, useCell(records, at).text);
-  if (!company) return <p className="text-text-2">Deal</p>;
+  if (!company) return null;
   return (
     <p className="truncate text-text-2">
-      <RecordLink kind="company" id={company} />
+      <RecordLink kind="company" id={company} className="text-foreground" />
     </p>
   );
 }

@@ -57,6 +57,7 @@ export function PersonName({
   person,
   people,
   isShort = false,
+  inBrackets = false,
   className,
 }: {
   person: Person;
@@ -64,6 +65,8 @@ export function PersonName({
   people?: People;
   /** There is little room. */
   isShort?: boolean;
+  /** The username stands behind the name as in a sentence. */
+  inBrackets?: boolean;
   className?: string;
 }) {
   const { name, username } = people ? among(people, person, isShort) : withUsername(person);
@@ -77,7 +80,9 @@ export function PersonName({
       {username && (
         <>
           {" "}
-          <span className="max-w-3/5 shrink-0 truncate font-normal text-text-2">{username}</span>
+          <span className="max-w-3/5 shrink-0 truncate font-normal text-text-2">
+            {inBrackets ? `(${username})` : username}
+          </span>
         </>
       )}
     </span>

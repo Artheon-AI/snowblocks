@@ -192,13 +192,13 @@ fn said_as(value: &Value, reads: &Value) -> String {
                 name => name,
             };
             let reads = reads.as_object().into_iter().flatten();
-            let parts = reads.map(|(key, reads)| (text(&value[key]), text(reads)));
+            let parts = reads.map(|(key, reads)| (said(&value[key]), text(reads)));
             let parts = parts.filter(|(part, _)| !part.is_empty());
             parts.fold(name.to_owned(), |name, (part, reads)| {
                 // One after the other, because a name can have anything in it.
                 let around = reads
                     .split("{record}")
-                    .map(|text| text.replace("{part}", part));
+                    .map(|text| text.replace("{part}", &part));
                 around.collect::<Vec<_>>().join(&name)
             })
         }
@@ -762,17 +762,18 @@ mod tests {
     fn nobody_in_the_trash_leaves_an_empty_line() {
         let answer = json!({
             "record": { "id": "d1", "version": 2, "name": "Pilot", "company": null, "contacts": [],
-                "stage": "New" },
+                "stage": "New", "before": [{ "name": "Talks", "days": 5 }] },
             "labels": [["name", "Name"], ["company", "Company"], ["contacts", "Contacts"],
-                ["stage", "Stage"]],
+                ["stage", "Stage"], ["before", "Before", { "days": "{record} {part}" }]],
         });
         assert_eq!(
             rendered(shown, &answer),
             "
   Pilot  version 2
 
-  Stage  New
-  ID     d1
+  Stage   New
+  Before  Talks 5
+  ID      d1
 
   Next: snowblocks record history d1
 

@@ -476,7 +476,7 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
             "expected_close": every(at, 3, json!(days[at % days.len()])),
             "paused_until": only(is_open, every(at, 4, json!(ahead[at % ahead.len()]))),
             "lost_because": only(is_lost, options["deal.lost_because"][at / 6].clone()),
-            "lost_note": only(is_lost, every(at, 4, json!(format!("because\n{}", words[at / 6])))),
+            "lost_note": only(is_lost, every(at, 5, json!(format!("because\n{}", words[at / 6])))),
             "try_again_on": only(is_lost, every(at, 4, json!(days[at / 6]))),
             "closed": only(!is_open, json!(ago[(at / 6 + at) % ago.len()])),
             "type": choose("deal.type", at, 4),

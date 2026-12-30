@@ -60,6 +60,28 @@ fn listed<'a>(all: &'a [Description], key: &str) -> Option<&'a Description> {
     every.find(|one| one.key == key)
 }
 
+/// What a table shows that has these fields.
+fn cells<'a>(
+    kind: &dyn Kind,
+    all: &'a [Description],
+    shown: &[String],
+) -> Result<Vec<Cell<'a>>, Failure> {
+    let table = kind.table();
+    let cell = |key: &String| {
+        let field = listed(all, key).ok_or(Failure::InvalidRequest)?;
+        let is_name = key == "name";
+        let hidden = table.at_name.iter();
+        let hidden = hidden.filter(|field| is_name && !shown.iter().any(|one| one == *field));
+        Ok(Cell {
+            field,
+            is: kept(all, field),
+            says: field.says.or(table.called.filter(|_| is_name)),
+            hidden: hidden.filter_map(|key| listed(all, key)?.says).collect(),
+        })
+    };
+    shown.iter().map(cell).collect()
+}
+
 fn fits<'a>(all: &'a [Description], one: &Condition) -> Result<Fits<'a>, Failure> {
     let Condition {
         field,
@@ -227,22 +249,7 @@ impl<'a> Query<'a> {
         {
             return Err(Failure::InvalidRequest);
         }
-        let shown = asked.shown.iter().map(|key| {
-            let field = field(key)?;
-            let table = kind.table();
-            let called = table.called.filter(|_| key == "name");
-            let hidden = table.at_name.iter().filter(|field| {
-                let is_shown = asked.shown.iter().any(|one| one == *field);
-                key == "name" && !is_shown
-            });
-            Ok(Cell {
-                field,
-                is: kept(all, field),
-                says: field.says.or(called),
-                hidden: hidden.filter_map(|key| listed(all, key)?.says).collect(),
-            })
-        });
-        let shown = shown.collect::<Result<Vec<_>, Failure>>()?;
+        let shown = cells(kind, all, asked.shown)?;
         let fits = |one: &Condition| fits(all, one);
         let conditions = asked.conditions.iter().chain(asked.board.also).map(fits);
         let mut conditions = conditions.collect::<Result<Vec<_>, Failure>>()?;

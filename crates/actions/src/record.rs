@@ -597,8 +597,8 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
         },
         "money" => {
             "Such as 18k, 600 a month, 1,500 + 600/month for 24 months, or JSON with once, monthly, \
-             months and currency. Without months it is for 12, and without a currency in that of the \
-             amount it replaces, or else of the workspace"
+             months and currency. Without months it is for 12, and without a currency in the one it \
+             had"
         }
         "person" => "A username. {member list} has them",
         "link" => &link,

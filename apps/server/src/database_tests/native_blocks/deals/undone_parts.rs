@@ -69,8 +69,8 @@ async fn a_reopening_that_comes_back_has_the_loss_before_it() {
         undo(&sales.office, &undone["undo"]).await;
         assert_eq!(sales.stage(id).await, "Lost");
         assert_eq!(sales.endings(id).await, []);
-        let last = &sales.office.history(&sales.office.business.owner, id).await[0]["id"];
-        undo(&sales.office, last).await;
+        let newest = &sales.office.history(&sales.office.business.owner, id).await[0]["id"];
+        undo(&sales.office, newest).await;
         assert_eq!(sales.lost_before(id).await, price);
         assert_eq!(sales.endings(id).await.len(), 1);
     }

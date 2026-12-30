@@ -391,7 +391,12 @@ pub(super) async fn follow(
     if left.is_empty() && ends.is_empty() {
         return Ok(());
     }
-    if !change.takes_back {
+    // The changes that this puts back in force. Whoever takes one of them back once more finds the
+    // ending by it.
+    let mut holds_again = Vec::new();
+    if change.takes_back {
+        holds_again = end_again(&mut *db, workspace, change.revision, &ends).await?;
+    } else {
         // In a currency that it had before in this ending it has the rate of then. So an amount that
         // somebody empties and types again is worth the same.
         sqlx::query!(
@@ -405,51 +410,6 @@ pub(super) async fn follow(
                 ORDER BY o.number DESC LIMIT 1) e
             WHERE n.workspace_id = $1 AND n.id = ANY($2) AND d.workspace_id = $1 AND d.id = n.id",
             workspace,
-            &ends,
-        )
-        .execute(&mut *db)
-        .await?;
-    }
-    // The changes that this puts back in force. Whoever takes one of them back once more finds the
-    // ending by it.
-    let mut holds_again = Vec::new();
-    if change.takes_back {
-        let taken_back = sqlx::query!(
-            r#"SELECT revision AS "revision!", depth AS "depth!" FROM undone_by($1, $2)"#,
-            workspace,
-            change.revision,
-        )
-        .fetch_all(&mut *db)
-        .await?;
-        let deepest = taken_back.iter().map(|one| one.depth).max();
-        if let Some(deepest) = deepest.filter(|depth| depth % 2 == 0) {
-            let first = taken_back.iter().filter(|one| one.depth == deepest);
-            holds_again = first.map(|one| one.revision).collect();
-        }
-        let undone: Vec<_> = taken_back.iter().map(|one| one.revision).collect();
-        // Those that hold no longer. The deal ends now in their place.
-        let ended_by = taken_back.iter().filter(|one| one.depth % 2 == 1);
-        let ended_by: Vec<_> = ended_by.map(|one| one.revision).collect();
-        sqlx::query!(
-            "UPDATE deal_endings SET counts = false
-            WHERE workspace_id = $1 AND revision = ANY($2) AND deal_id = ANY($3) AND counts",
-            workspace,
-            &undone,
-            &ends,
-        )
-        .execute(&mut *db)
-        .await?;
-        // It closed before, so it has the rate that counted then.
-        sqlx::query!(
-            "UPDATE deals d SET rate = e.rate, rate_to = e.rate_to, rate_of = e.rate_of,
-                rate_by = e.rate_by
-            FROM (SELECT DISTINCT ON (o.deal_id) o.* FROM deal_endings o
-                WHERE o.workspace_id = $1 AND o.revision = ANY($2) AND o.deal_id = ANY($3)
-                ORDER BY o.deal_id, o.revision, o.number) e
-            WHERE e.rate IS NOT NULL
-                AND d.workspace_id = $1 AND d.id = e.deal_id AND d.currency = e.currency",
-            workspace,
-            &ended_by,
             &ends,
         )
         .execute(&mut *db)
@@ -493,6 +453,58 @@ pub(super) async fn follow(
     .execute(db)
     .await?;
     Ok(())
+}
+
+/// An undo ends these deals as they were before, with the rate that counted then. Returns the changes
+/// that it puts back in force.
+async fn end_again(
+    db: &mut PgConnection,
+    workspace: Uuid,
+    revision: i64,
+    ends: &[Uuid],
+) -> Result<Vec<i64>, Failure> {
+    let taken_back = sqlx::query!(
+        r#"SELECT revision AS "revision!", depth AS "depth!" FROM undone_by($1, $2)"#,
+        workspace,
+        revision,
+    )
+    .fetch_all(&mut *db)
+    .await?;
+    let mut holds_again = Vec::new();
+    let deepest = taken_back.iter().map(|one| one.depth).max();
+    if let Some(deepest) = deepest.filter(|depth| depth % 2 == 0) {
+        let first = taken_back.iter().filter(|one| one.depth == deepest);
+        holds_again = first.map(|one| one.revision).collect();
+    }
+    let undone: Vec<_> = taken_back.iter().map(|one| one.revision).collect();
+    // Those that hold no longer. The deal ends now in their place.
+    let ended_by = taken_back.iter().filter(|one| one.depth % 2 == 1);
+    let ended_by: Vec<_> = ended_by.map(|one| one.revision).collect();
+    sqlx::query!(
+        "UPDATE deal_endings SET counts = false
+        WHERE workspace_id = $1 AND revision = ANY($2) AND deal_id = ANY($3) AND counts",
+        workspace,
+        &undone,
+        ends,
+    )
+    .execute(&mut *db)
+    .await?;
+    // It closed before, so it has the rate that counted then.
+    sqlx::query!(
+        "UPDATE deals d SET rate = e.rate, rate_to = e.rate_to, rate_of = e.rate_of,
+            rate_by = e.rate_by
+        FROM (SELECT DISTINCT ON (o.deal_id) o.* FROM deal_endings o
+            WHERE o.workspace_id = $1 AND o.revision = ANY($2) AND o.deal_id = ANY($3)
+            ORDER BY o.deal_id, o.revision, o.number) e
+        WHERE e.rate IS NOT NULL
+            AND d.workspace_id = $1 AND d.id = e.deal_id AND d.currency = e.currency",
+        workspace,
+        &ended_by,
+        ends,
+    )
+    .execute(&mut *db)
+    .await?;
+    Ok(holds_again)
 }
 
 /// What somebody typed about the losses of these deals before the present one.

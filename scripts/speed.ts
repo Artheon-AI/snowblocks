@@ -1,7 +1,7 @@
 import { type ExecFileSyncOptions, execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { availableParallelism, homedir, loadavg } from "node:os";
+import { availableParallelism, cpus, homedir, loadavg } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
@@ -664,7 +664,7 @@ try {
 asks, runs on the computer itself (${String(availableParallelism())} processors).`);
   if (process.platform === "linux")
     console.log(
-      "It may take time from those two here. Start it with taskset -c 2- to prevent that.",
+      `It may take time from those two here. Start it with taskset -c 2-${String(cpus().length - 1)} to prevent that.`,
     );
   const { instance, code } = await start();
   sessions = path.resolve(

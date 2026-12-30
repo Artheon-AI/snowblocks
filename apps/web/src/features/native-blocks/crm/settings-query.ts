@@ -1,8 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { components } from "@snowblocks/api-client";
 import { useCallback, useMemo } from "react";
 
+import { useSource } from "@/features/records/source";
 import type { TeamProps } from "@/features/team/types";
-import { privateRequest } from "@/lib/api";
+import { ask, privateRequest, type Problem } from "@/lib/api";
 import { useWhileShown } from "@/lib/while-shown";
 
 export const crmSettings = ["crm-settings"];
@@ -35,6 +37,38 @@ export function useCrmSettings(
       return data;
     },
   });
+}
+
+type Change = Omit<components["schemas"]["ChangeCrmSettings"], "workspace">;
+/** Changes them one by one. */
+export function useChangeSettings({ client, actor, workspace, signedOut, recheck }: TeamProps) {
+  const cache = useQueryClient();
+  const whileShown = useWhileShown();
+  const { records } = useSource();
+  const { workspace_id, membership_id } = workspace;
+  /** Says why it was not saved. What the instance has now is shown, whatever was asked for. */
+  async function send(change: Change) {
+    const why = await ask(
+      () =>
+        client.POST("/api/workspaces/{workspace_id}/crm/settings/change", {
+          ...privateRequest,
+          signal: AbortSignal.timeout(15000),
+          params: { path: { workspace_id } },
+          body: { workspace: { actor, workspace_id, membership_id }, ...change },
+        }),
+      () => whileShown(signedOut),
+    );
+    if (why === "forbidden") whileShown(recheck);
+    await cache.invalidateQueries({ queryKey: crmSettings });
+    return why;
+  }
+  /** Something was changed, and ⌘Z does this. No history has it, so it is another change. */
+  const changed = (called: string, back: () => Promise<Problem | undefined>) =>
+    records.changedSetting(called, async () => {
+      const problem = await back();
+      return problem === "unknown" ? undefined : problem ? { problem } : {};
+    });
+  return { send, changed };
 }
 
 const none: Record<string, string> = {};

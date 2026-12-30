@@ -1,5 +1,5 @@
 import type { At } from "./edits";
-import type { CardPlace, Named } from "./types";
+import type { CardPlace, Named, Problem } from "./types";
 
 /** Beside which card one stood before somebody moved it, the top one first. */
 export type Stood = { id: string; place: CardPlace }[];
@@ -27,6 +27,17 @@ export type Did =
   | ({ did: "noted" } & Cards)
   /** Cards at another place of their column. The history knows nothing of it. */
   | ({ did: "placed" } & Cards)
+  /** An option of the team. `gave` is what its records got. */
+  | {
+      did: "option";
+      list: string;
+      name: string;
+      what: "added" | "edited" | "moved" | "removed";
+      records?: number;
+      gave?: string | undefined;
+    }
+  /** Something else that holds for the whole workspace, such as "the currency". */
+  | { did: "setting"; called: string }
   /** One change of several records. */
   | { did: "save"; records: number }
   /** Everything that an agent did in one go. It has a name where somebody saw the line about it. */
@@ -43,7 +54,10 @@ export type Step = {
   change?: string;
   /** It is an undo of `what`. */
   isUndo?: boolean;
+  /** Takes back what is in no history. Nothing comes back when there was no answer. */
+  back?: Back;
 };
+export type Back = () => Promise<{ problem?: Problem } | undefined>;
 export type Steps = {
   /** The last one was done last. */
   all: Step[];

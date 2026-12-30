@@ -248,6 +248,7 @@ async fn wipe(
                 ..record
             },
             replaced: Vec::new(),
+            follows: Vec::new(),
         }));
     }
     let mut said = Vec::new();
@@ -327,6 +328,7 @@ async fn others(
             happens: Happens::Edited,
             record,
             replaced,
+            follows: Vec::new(),
         });
     }
     let mut records: Vec<_> = done.iter().map(|one| &one.record).collect();

@@ -88,6 +88,11 @@ function Outcome({ act }: { act: Act }) {
       if (isAgain) return <>The change of {changed} counts again</>;
       return <>{field ?? name} is back to what it was</>;
     }
+    // The block that has them says more.
+    case "option":
+      return `${what.name} is ${what.what}`;
+    case "setting":
+      return `Undone: changed ${what.called}`;
     case "run": {
       if (what.agent && !isAgain && !undone?.stayed_count && !undone?.erased)
         return `Everything ${what.agent} changed is back to what it was`;
@@ -106,7 +111,7 @@ const fieldIn = (records: RecordsOfPage, at: { kind: string; column: string }) =
 
 /** What a message says about an act. */
 export function Words({ act }: { act: Act }) {
-  const { records } = useSource();
+  const { records, block } = useSource();
   const { state, does, target, unsaved, problem, isUnsure, isAgain, undone, taken = [] } = act;
   if (unsaved) {
     const label = fieldIn(records, unsaved);
@@ -133,6 +138,8 @@ export function Words({ act }: { act: Act }) {
       </>
     );
   if (state === "refused") {
+    const own = block.why?.(act);
+    if (own) return own;
     const some = undone?.changes
       ? ` ${numbered(undone.changes, "change")} ${undone.changes === 1 ? "was" : "were"} taken back.`
       : "";
@@ -176,22 +183,24 @@ export function Words({ act }: { act: Act }) {
         : "This was taken back already";
   const stayed = undone?.stayed_count ?? 0;
   const [first] = undone?.stayed ?? [];
+  /** Whether it did anything, also when that was no record. */
+  const isPart = !!undone && (undone.records > 0 || !!undone.options?.length);
   if (stayed && first) {
-    if (stayed === 1 && !undone!.records) return <StayedValue one={first} />;
+    if (stayed === 1 && !isPart) return <StayedValue one={first} />;
     // What came or went as a whole can be the one that stayed.
     const isIt =
       "id" in act.what &&
       !!undone!.stayed.some((one) => "id" in act.what && one.id === act.what.id);
     return (
       <>
-        {!undone!.records ? (
+        {!isPart ? (
           "Nothing was taken back"
         ) : isIt ? (
           "Took back a part of it"
         ) : (
           <Outcome act={act} />
         )}
-        {undone!.records ? ", but " : ": "}
+        {isPart ? ", but " : ": "}
         {howMany(undone!)}. {stayed === 1 && <StayedValue one={first} />}
       </>
     );

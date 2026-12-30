@@ -41,6 +41,9 @@ pub(crate) struct ChangeOption {
     pub(super) add: Option<OptionSays>,
     /// What is left out stays as it is.
     pub(super) edit: Option<OptionSays>,
+    /// What the person saw of that. If somebody made it say something else, nothing changes. A place
+    /// is always taken as it is wished.
+    pub(super) saw: Option<OptionSays>,
     pub(super) remove: Option<RemoveOption>,
 }
 
@@ -225,6 +228,27 @@ impl Placed {
     pub(super) fn said(&self, field: &str) -> Option<Value> {
         self.says().remove(field)
     }
+}
+
+/// Whether somebody made it say something else than a person saw who wants to change just that.
+/// Gives the first such field. Two people who change different fields never hear of each other.
+pub(super) fn changed(now: &Placed, saw: &OptionSays, wish: &OptionSays) -> Option<String> {
+    let text = |value: &Option<String>| value.as_deref().map(Value::from);
+    let own = [
+        (NAME, text(&saw.name), text(&wish.name)),
+        (COLOUR, text(&saw.colour), text(&wish.colour)),
+    ];
+    let own = own.into_iter().filter(|(_, saw, _)| saw.is_some());
+    let numbers = saw.numbers.iter().map(|(name, saw)| {
+        let want = wish.numbers.get(name).copied().flatten();
+        (&**name, saw.map(Value::from), want.map(Value::from))
+    });
+    let mut all = own.chain(numbers);
+    let other = all.find(|(field, saw, want)| {
+        let now = now.said(field);
+        now != *saw && now != *want
+    });
+    other.map(|(field, ..)| field.to_owned())
 }
 
 /// What is different, in the order of the names of the fields.

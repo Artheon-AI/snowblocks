@@ -250,12 +250,18 @@ fn decide(
             field: Some(field),
             ..one.read.asked.problem(reason)
         }));
-        let replaced = if one.happens == Happens::Added {
+        let is_new = one.happens == Happens::Added;
+        let replaced = if is_new {
             Vec::new()
         } else {
             difference(&one.before, &one.after)
         };
-        all.push(one.done(replaced));
+        let mut done = one.done(replaced);
+        if is_new {
+            let fields = follows.iter().map(|follows| follows.field.name.to_string());
+            done.follows = fields.collect();
+        }
+        all.push(done);
     }
     if problems.is_empty() {
         all.extend(also);

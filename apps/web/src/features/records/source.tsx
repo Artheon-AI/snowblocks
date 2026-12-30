@@ -17,7 +17,7 @@ import type { Act } from "@/sync/records/act";
 import { linesOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
-import type { FieldType, Query } from "@/sync/records/types";
+import type { ChangedOption, FieldType, Query } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
 import { KindLooks, type KindLook } from "./record-mark";
 import type { Way } from "./way-back";
@@ -46,6 +46,13 @@ export type OfBlock = {
   choose?: (ids: string[], at: Pick<At, "kind" | "column">, next: string) => boolean;
   /** What it says of something that somebody did, if the common words say too little. */
   words?: (act: Act) => ReactNode;
+  /** What the history says of the options of the team, and whether this person can change them. */
+  options?: {
+    say: (change: ChangedOption, records: number) => ReactNode;
+    canChange: boolean;
+  };
+  /** Why something was refused, if the common words say too little. */
+  why?: (act: Act) => ReactNode;
   /** The message of an act that looks different, and stays longer. */
   card?: (act: Act) => ReactNode;
   /** Asks again for what the server refused, with what they typed. */

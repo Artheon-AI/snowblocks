@@ -7,6 +7,7 @@ import { calledBy, cellsOf, columnOf, textsOf } from "./columns";
 import { createEdits, type At } from "./edits";
 import { createHits, type Hits } from "./hits";
 import { createLines } from "./lines";
+import { createFields } from "./fields";
 import { createList, plainQuery, type List } from "./list";
 import { newName } from "./newcomers";
 import { createRuns } from "./runs";
@@ -158,27 +159,10 @@ export function createRecords(
       changed(id);
     },
   });
-  /** What the records of each kind can say, once the server answered. */
-  const fields = new Map<string, Field[]>();
-  const learning = new Map<string, "asked" | "again" | "failed">();
-  async function learn(kind: string) {
-    if (learning.has(kind) && learning.get(kind) !== "failed") return;
-    learning.set(kind, "asked");
-    told.tell("fields");
-    const answer = await requests.fields(kind);
-    const isOld = learning.get(kind) === "again";
-    if (answer) {
-      fields.set(kind, answer);
-      learning.delete(kind);
-    } else learning.set(kind, "failed");
-    told.tell("fields");
-    if (isOld) void learn(kind);
-  }
-  /** Something is different by now, so an answer that is on its way can be too old. */
-  function learnAgain(kind: string) {
-    if (learning.has(kind) && learning.get(kind) !== "failed") learning.set(kind, "again");
-    else void learn(kind);
-  }
+  const { fields, options, learn, ...learning } = createFields({
+    ask: requests.fields,
+    told: () => told.tell("fields"),
+  });
   const columns = new Map<string, { of: Field[] | undefined; column: Column | undefined }>();
   /** What a cell is about. Nothing as long as nobody knows the fields of its kind. */
   function column({ kind, column: name }: Pick<At, "kind" | "column">) {
@@ -217,7 +201,7 @@ export function createRecords(
     );
   }
   const acts = createActs({
-    ...{ store, requests, undos, wake: () => ask() },
+    ...{ store, requests, undos, options, wake: () => ask() },
     edits: {
       ...edits,
       hold: (by, move, ids) =>
@@ -384,7 +368,7 @@ export function createRecords(
     },
     /** What the records of a kind can say. */
     fields: (kind: string) => fields.get(kind),
-    hasNoFields: (kind: string) => learning.get(kind) === "failed",
+    hasNoFields: (kind: string) => learning.hasFailed(kind),
     learn,
     column,
     /** What the option of a choice is called, also one that the team removed meanwhile. */
@@ -487,6 +471,8 @@ export function createRecords(
       editAll: acts.editAll,
       move: acts.move,
       moveAgain: acts.moveAgain,
+      changeOption: acts.changeOption,
+      changedSetting: acts.changedSetting,
       restore: acts.restore,
     },
     ...{ erase: acts.erase, undo: acts.undo },
@@ -561,8 +547,10 @@ export function createRecords(
           if (news.arranged) boards.forEach((board) => board.arranged(news.arranged!));
           // A list can be sorted or filtered by an option, and what is expected depends on its chance.
           if (news.options) {
-            new Set([...fields.keys(), ...learning.keys()]).forEach(learnAgain);
+            learning.allAgain();
             heard.push(...fields.keys());
+            // Its columns are options, which change seldom, so nobody waits for the next pause.
+            boards.forEach((board) => board.refresh());
           }
           // What they say is worked out from others, so they have no change of their own.
           for (const { name, follows = [] } of kinds)
@@ -572,6 +560,7 @@ export function createRecords(
           // Whoever is done with a run changed nothing that a history has.
           if (isOther) timelines.forEach((timeline) => timeline.hear(news));
         } else {
+          options.clear();
           edits.restored();
           acts.restored();
           for (const kind of fields.keys()) void learn(kind);
@@ -580,9 +569,11 @@ export function createRecords(
           restored();
         }
       }
+      // Who has read no record yet has no point to hear news from, but may look at the options.
+      if (!asked) learning.allAgain();
       followed.forEach((all) => all.forEach((one) => one.retry()));
       timelines.forEach((timeline) => timeline.retry());
-      for (const [kind, state] of learning) if (state === "failed") void learn(kind);
+      learning.retry();
       keeping.forEach((run) => void keepRun(run));
       store.load();
       edits.askAgain();

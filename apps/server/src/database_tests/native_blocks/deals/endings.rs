@@ -267,6 +267,16 @@ async fn a_company_that_a_won_deal_gets_later_is_a_customer_too() {
     ]);
     office.save(owner, edit("deal", id, again)).await;
     assert_eq!(sales.status(&berg).await, "Partner");
+    // One that is added with the deal says that it became one, for whoever tells of it.
+    let news = async |name: &str| {
+        let company = json!({ "company": { "new": name } });
+        let saved = sales.sets("deal", id, company).await;
+        saved["also"][0]["follows"].clone()
+    };
+    assert_eq!(news("Vik").await, json!(["status"]));
+    sales.setting(false).await;
+    assert_eq!(news("Dahl").await, Value::Null);
+    sales.setting(true).await;
     // An open one makes nobody a customer.
     let open = &sales.sells(&lind, "New").await;
     let solund = company(office, "Solund").await;

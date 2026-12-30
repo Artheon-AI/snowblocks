@@ -105,6 +105,7 @@ pub(super) async fn earlier(
             stood: stood.get(&place).copied(),
             taken: back.map_or_default(|kind| lost(kind, &replaced)),
             replaced,
+            follows: Vec::new(),
         };
         answers.insert(place, saved);
     }
@@ -115,6 +116,7 @@ pub(super) async fn earlier(
                 id: one.id?,
                 version: *versions.get(&one.id?)?,
                 replaced: Vec::new(),
+                follows: Vec::new(),
                 taken: Vec::new(),
                 stood: stood.get(&one.at).copied(),
             })

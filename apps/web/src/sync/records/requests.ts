@@ -3,7 +3,7 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { privateRequest } from "@/lib/api";
 import { knownRefusal } from "@/lib/refusal";
 import { asSent, knownFrom } from "./newcomers";
-import type { Follows, Query, Requests } from "./types";
+import type { Follows, OptionRefused, Query, Requests } from "./types";
 
 type Schemas = components["schemas"];
 
@@ -11,8 +11,8 @@ type Schemas = components["schemas"];
 const following = (also: Schemas["SavedRecord"][]): { follows?: Follows[] } =>
   also.length
     ? {
-        follows: also.map(({ kind, id, replaced }) => ({
-          ...{ kind, id, fields: replaced.map(({ field }) => field) },
+        follows: also.map(({ kind, id, replaced, follows = [] }) => ({
+          ...{ kind, id, fields: [...replaced.map(({ field }) => field), ...follows] },
         })),
       }
     : {};
@@ -201,6 +201,30 @@ export function requestsOf(
         const problems = answer.error && "problems" in answer.error ? answer.error.problems : [];
         if (!problems.length) refused();
         return { problem, problems };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
+    async option(operation_id, change) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/options/change", {
+          // As for `erase`: every record that has it gets another one.
+          ...options(65_000),
+          body: { workspace, operation_id, ...change },
+        });
+        if (answer.data) {
+          const { records, revision, mark } = answer.data;
+          return { records, ...(revision && mark && { revision, mark }) };
+        }
+        const problem = knownRefusal(answer);
+        if (!problem) return undefined;
+        if (problem === "forbidden" || problem === "unauthorized") refused();
+        const { error: _, ...more } = answer.error as { error: string } & Omit<
+          OptionRefused,
+          "problem"
+        >;
+        return { problem, ...more };
       } catch {
         // Nobody answered.
         return undefined;

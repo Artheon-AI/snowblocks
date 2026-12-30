@@ -15,6 +15,7 @@ import { createPortal, flushSync } from "react-dom";
 
 import { useSource } from "@/features/records/source";
 import type { Spot, Top } from "@/features/records/way-back";
+import { useCrm } from "@/features/native-blocks/crm/around";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import { goOnHere } from "@/lib/focus";
 import type { RecordKind } from "@/lib/place";
@@ -94,6 +95,7 @@ export function Board(props: Props) {
   const { ref, kind, label, lanes, month, start, opened, hasSide, ticked, toggle, follow } = props;
   const { query, shows, selectAll, asTable } = props;
   const source = useSource();
+  const { arrange } = useCrm();
   const { records } = source;
   const box = useRef<HTMLDivElement>(null);
   const around = useRef<HTMLDivElement>(null);
@@ -385,6 +387,7 @@ export function Board(props: Props) {
           selectAll={selectAll && (() => selectAll(lane.stage))}
           asTable={lane.ended && (() => asTable(lane))}
           fold={() => turn(lane.stage)}
+          arrange={arrange && (() => arrange(lane.stage))}
         />
       }
       foot={lane.ended && <EndedFoot {...{ lane }} open={() => asTable(lane)} />}

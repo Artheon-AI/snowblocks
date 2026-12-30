@@ -5,6 +5,7 @@ import { Scrim } from "@/components/window";
 import type { Asking } from "./ending";
 import { LostWindow } from "./lost";
 import { PauseWindow } from "./pause";
+import { StagesWindow } from "@/features/native-blocks/crm/settings/stages-window";
 
 /** What a window asks now. It keeps that while it fades out. */
 export function useAsking() {
@@ -21,7 +22,7 @@ export function useAsking() {
   return { asked, ask, close, opener };
 }
 
-/** What has to be said before a deal is lost or rests. */
+/** What has to be said before a deal is lost or rests, and which stages and reasons there are. */
 export function DealWindows({ asked, close, opener }: Omit<ReturnType<typeof useAsking>, "ask">) {
   const finalFocus = () => {
     const from = opener.current;
@@ -39,6 +40,8 @@ export function DealWindows({ asked, close, opener }: Omit<ReturnType<typeof use
         {asked &&
           (asked.asking.window === "lost" ? (
             <LostWindow key={asked.at} asking={asked.asking} {...{ close, finalFocus }} />
+          ) : asked.asking.window === "stages" ? (
+            <StagesWindow key={asked.at} start={asked.asking.start} {...{ close, finalFocus }} />
           ) : (
             <PauseWindow key={asked.at} id={asked.asking.id} {...{ close, finalFocus }} />
           ))}

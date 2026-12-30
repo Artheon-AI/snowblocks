@@ -60,6 +60,8 @@ type Crm = {
   trail: (of: keyof Trails, kind: RecordKind) => Trail | undefined;
   /** The table of this kind shows this list now, and whoever goes through it goes on in it. */
   follow: (kind: RecordKind, now: Query, view: string | undefined) => void;
+  /** Opens the stages and the reasons, from one of them. Missing for whoever cannot change them. */
+  arrange: ((stage?: string) => void) | undefined;
   /** Whether the window for a new one is open. */
   isAdding: boolean;
 };
@@ -191,8 +193,11 @@ export function CrmAround({
     setOpened((times) => times + 1);
     setAdding(true);
   }, []);
+  const { ask, ...asking } = useAsking();
+  const manages = canEdit && managesTeam(people.workspace.role);
   const crm = useMemo<Crm>(
     () => ({
+      arrange: manages ? (start) => ask({ window: "stages", start }) : undefined,
       add: canEdit ? add : undefined,
       trail(of, kind) {
         const from = trails[step]?.[of];
@@ -202,12 +207,11 @@ export function CrmAround({
       follow,
       isAdding: isAdding && canEdit,
     }),
-    [canEdit, add, trails, tables, follow, active, step, isAdding],
+    [canEdit, manages, ask, add, trails, tables, follow, active, step, isAdding],
   );
-  const { ask, ...asking } = useAsking();
   const { ending, block } = useMemo(
-    () => ofDeals(canEdit ? records : undefined, zone, ask),
-    [canEdit, records, zone, ask],
+    () => ofDeals(canEdit ? records : undefined, zone, ask, manages),
+    [canEdit, records, zone, ask, manages],
   );
   const Window = about && windows[about.kind];
   return (

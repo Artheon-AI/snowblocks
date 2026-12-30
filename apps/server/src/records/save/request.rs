@@ -96,6 +96,10 @@ pub(crate) struct SavedRecord {
     /// What was there before, for each field that changed. Empty for a new record. For one that came
     /// back it is what it came back without.
     pub(crate) replaced: Vec<Replaced>,
+    /// The fields that a new record says something in because of another one in the save, such as the
+    /// status of a company whose deal is won. An answer that is given again leaves it out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) follows: Vec<String>,
     /// Who has the addresses now that it came back without.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) taken: Vec<Taken>,

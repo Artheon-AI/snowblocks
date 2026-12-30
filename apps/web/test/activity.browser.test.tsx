@@ -57,7 +57,11 @@ const save = (more: Given) => ({ ...made, entry: "save", ...more });
 const apart = (entries: Given[]) =>
   entries.map((one, at) => ({ ...one, at: new Date(Date.now() - at * 864e5).toISOString() }));
 /** Show these entries, the newest first. */
-async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }, canEdit = false) {
+async function open(
+  entries: Given[],
+  of: About = { kind: "contact", id: "ada" },
+  canEdit: boolean | "editor" = false,
+) {
   const all = entries.map((one, at) => ({
     ...{ id: String(at), revision: entries.length - at, ...one },
   })) as unknown as Change[];
@@ -83,6 +87,7 @@ async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }
         erase: nothing,
         run: nothing,
         keepRun: nothing,
+        option: nothing,
         mentions: nothing,
         stays: nothing,
         put: nothing,
@@ -114,7 +119,8 @@ async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }
   await render(
     <InCrm
       records={engine}
-      canEdit={canEdit}
+      canEdit={!!canEdit}
+      {...(canEdit === "editor" && { role: "editor" })}
       members={[{ ...nora, account_id: "nora", role: "owner" }]}
     >
       <Activity about={of} empty="Nothing yet." />
@@ -407,4 +413,56 @@ it("offers nothing to whoever only reads", async () => {
   const p = await open([did([["status", "p", "c"]])]);
   await expect.poll(p.says).toHaveLength(1);
   expect(page.getByRole("button", { name: /Undo|Restore/ }).elements()).toHaveLength(0);
+});
+
+it("says what became of the stages, and offers only whoever manages them the way back", async () => {
+  const field = (name: string, before: unknown, after: unknown) => ({ field: name, before, after });
+  const option = (more: object) => [{ list: "stage", id: "a", name: "Demo", fields: [], ...more }];
+  const entries = apart([
+    {
+      ...{ ...made, entry: "save", count: 6, records: [{ kind: "deal", id: "x", what: "edited" }] },
+      options: option({ what: "removed", to: { id: "b", name: "New" } }),
+    },
+    {
+      ...{ ...made, entry: "options", count: 0 },
+      options: option({ what: "edited", fields: [field("name", "Meeting", "Demo")] }),
+    },
+    {
+      ...{ ...made, entry: "options", count: 0 },
+      options: option({ what: "edited", fields: [field("chance", 30, 40)] }),
+    },
+  ]);
+  const p = await open(entries, {}, true);
+  await expect
+    .poll(p.says)
+    .toEqual([
+      "Nora Berg removed the stage Demo and moved its 6 deals to New",
+      "Nora Berg renamed the stage Meeting to Demo",
+      "Nora Berg changed the stage Demo: chance from 30% to 40%",
+    ]);
+  await page.getByRole("button", { name: "Undo all 6" }).click();
+  expect(p.sent).toEqual(["0"]);
+});
+it("offers an Editor no way back for a stage", async () => {
+  const option = { list: "stage", id: "a", name: "Demo", what: "added", fields: [] };
+  const p = await open(
+    [{ ...made, entry: "options", count: 0, options: [option] }, did([["location", null, "Oslo"]])],
+    {},
+    "editor",
+  );
+  await expect.poll(p.says).toHaveLength(2);
+  expect(page.getByRole("button", { name: "Undo" }).elements()).toHaveLength(1);
+});
+it("brings back a stage also after its deals were erased", async () => {
+  const option = { list: "stage", id: "a", name: "Demo", what: "removed", fields: [] };
+  const deal = { kind: "deal", id: "x", what: "edited" };
+  const p = await open(
+    [{ ...made, entry: "save", count: 2, erased: 2, records: [deal], options: [option] }],
+    {},
+    true,
+  );
+  await expect.poll(p.says).toHaveLength(1);
+  expect(p.says()[0]).not.toContain("Erased");
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  expect(p.sent).toHaveLength(1);
 });

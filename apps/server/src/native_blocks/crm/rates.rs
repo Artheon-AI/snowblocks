@@ -38,6 +38,10 @@ pub(crate) struct OtherCurrency {
     day: Option<String>,
     /// Whether that day is so long ago that it matters.
     old: bool,
+    /// How many open deals keep it from being removed: without a rate of the bank nobody would know
+    /// what they are worth. Missing if nothing does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    used: Option<i64>,
 }
 
 /// What is to happen to one other currency. Each of the two is `none` if the workspace does not have
@@ -188,8 +192,13 @@ pub(super) async fn read(
         OtherCurrency,
         r#"SELECT c.currency AS "currency!", trim_scale(round(r.rate, 12))::text AS rate,
             c.rate IS NOT NULL AS "typed!", day(r.day) AS day,
-            coalesce(r.day < (now() AT TIME ZONE 'Europe/Berlin')::date - 4, false) AS "old!"
-        FROM workspace_currencies c LEFT JOIN rates_of($1) r ON r.currency = c.currency
+            coalesce(r.day < (now() AT TIME ZONE 'Europe/Berlin')::date - 4, false) AS "old!",
+            CASE WHEN NOT EXISTS (SELECT FROM bank_rate(c.currency, w.currency)) THEN
+                (SELECT nullif(count(*), 0) FROM deals d WHERE d.workspace_id = $1
+                    AND d.currency = c.currency AND d.closed IS NULL AND d.trashed_at IS NULL)
+            END AS used
+        FROM workspace_currencies c JOIN workspaces w ON w.id = c.workspace_id
+        LEFT JOIN rates_of($1) r ON r.currency = c.currency
         WHERE c.workspace_id = $1 ORDER BY c.currency"#,
         workspace,
     )

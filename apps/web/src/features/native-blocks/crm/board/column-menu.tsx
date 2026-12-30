@@ -1,7 +1,14 @@
 import { Menu } from "@base-ui/react/menu";
-import { ChevronsRightLeft, ListChecks, MoreHorizontal, Plus, Table2 } from "lucide-react";
+import {
+  ChevronsRightLeft,
+  ListChecks,
+  MoreHorizontal,
+  Plus,
+  Settings2,
+  Table2,
+} from "lucide-react";
 
-import { MenuItem, menuSurface } from "@/components/menu";
+import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { counted } from "./words";
@@ -14,6 +21,7 @@ export function ColumnMenu({
   selectAll,
   asTable,
   fold,
+  arrange,
 }: {
   name: string;
   count: number;
@@ -24,6 +32,8 @@ export function ColumnMenu({
   /** Only where something ends, which has a tab of its own. */
   asTable: (() => void) | undefined;
   fold: () => void;
+  /** Missing for whoever cannot change the columns. */
+  arrange: (() => void) | undefined;
 }) {
   return (
     <Menu.Root modal={false}>
@@ -55,6 +65,14 @@ export function ColumnMenu({
             <MenuItem onClick={fold}>
               <ChevronsRightLeft aria-hidden /> Collapse
             </MenuItem>
+            {arrange && (
+              <>
+                <MenuRule />
+                <MenuItem onClick={arrange}>
+                  <Settings2 aria-hidden /> Stages and reasons
+                </MenuItem>
+              </>
+            )}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

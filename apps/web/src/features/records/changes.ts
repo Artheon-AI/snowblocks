@@ -169,6 +169,13 @@ export function whatOf(
   fields: Field[] | undefined,
   words?: Record<string, Words>,
 ): Did {
+  const [option] = entry.options ?? [];
+  if (option) {
+    const { list, name, what: did, fields: all, to } = option;
+    const isMove = did === "restored" || all.every(({ field }) => field === "place");
+    const what = did === "edited" || did === "restored" ? (isMove ? "moved" : "edited") : did;
+    return { did: "option", list, name, what, records: entry.count, gave: to?.name };
+  }
   if (entry.entry !== "change" || entry.count > 1) return { did: "save", records: entry.count };
   const { kind, record_id: id, what, undoes } = entry;
   if (undoes) return { did: "changed", kind, id };

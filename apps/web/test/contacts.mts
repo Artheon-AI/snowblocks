@@ -255,13 +255,15 @@ async function activityOf(
 ) {
   const list = (c: Person) => c.page.getByRole("list", { name: "Activity" });
   const says = (c: Person) => list(c).getByRole("paragraph").allInnerTexts();
-  /** What happened on one day is one line, which each of them opens. */
+  /** What happened on one day is one line, which each of them opens in the tab of all. */
   const look = async () => {
-    for (const c of [dev, cam])
+    for (const c of [dev, cam]) {
+      await c.page.getByRole("tab", { name: "Activity" }).press("Enter");
       await list(c)
         .getByRole("button", { name: /made \d+ changes/, expanded: false })
         .first()
         .press("Enter");
+    }
   };
   /** Wait until both read the same, with this at the top. */
   async function same(newest: string) {
@@ -299,7 +301,10 @@ async function activityOf(
   await same("alex set the location to Turku");
   await edit(undefined, some[3]!.id, "location", "Bergen");
   assert.equal((await same("alex set the location of Zed 3 to Bergen")).length, 25);
-  await dev.button("Show older").press("Enter");
+  // It says how many there are: 25 of 33 are on the page.
+  const more = dev.page.getByRole("button", { name: /^Show older/ });
+  assert.equal(await more.innerText(), "Show older, 8 more");
+  await more.press("Enter");
   await list(dev).getByText("added this company").waitFor();
   assert.equal((await says(dev)).length, 33);
   // The older ones stay when something new comes.

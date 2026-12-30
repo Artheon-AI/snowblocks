@@ -164,6 +164,10 @@ fn add_up(all: &mut Statement) {
     );
 }
 
+/// The ID of a record, what it is worth, the currency of the workspace, and what is worked out in
+/// the order of the fields.
+type Row = (Uuid, Option<String>, String, Vec<Option<String>>);
+
 /// What each of these is worth, and the amounts that are worked out for it.
 pub(in crate::records) async fn each(
     db: &mut PgConnection,
@@ -198,8 +202,7 @@ pub(in crate::records) async fn each(
     all.sql(" WHERE r.workspace_id = $1 AND r.id = ANY(")
         .bind(ids)
         .sql(")");
-    let rows: Vec<(Uuid, Option<String>, String, Vec<Option<String>>)> =
-        all.build_query_as().fetch_all(db).await?;
+    let rows: Vec<Row> = all.build_query_as().fetch_all(db).await?;
     let mut valued = Valued::default();
     for (id, one, currency, amounts) in rows {
         valued.each.extend(one.map(|one| (id.to_string(), one)));

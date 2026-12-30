@@ -140,7 +140,8 @@ fn labels<'a>(names: &Names<'_>, kinds: impl Iterator<Item = &'a Value>, also: &
     labels.flat_map(|labels| all(&labels).to_vec()).collect()
 }
 
-/// Without what the same answer or its reader knows anyway: who added it, and when.
+/// Without what the same answer or its reader knows anyway: who added it, and when. An amount that
+/// was worked out stays, because a list can be sorted and filtered by it.
 pub(super) fn without_made(names: &Names<'_>, record: &Value) -> Value {
     let kind = text(&record["kind"]);
     let mut said = names.record(record);
@@ -148,7 +149,7 @@ pub(super) fn without_made(names: &Names<'_>, record: &Value) -> Value {
         let made = |key: &str| {
             names
                 .field(kind, key)
-                .is_some_and(|one| one["made"] == true)
+                .is_some_and(|one| one["made"] == true && one["type"] != "money")
         };
         said.retain(|key, _| !made(key));
     }

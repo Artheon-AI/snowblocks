@@ -174,9 +174,10 @@ export const TableCell = memo(function TableCell({
           "sticky left-(--lead) z-10 border-r border-hair bg-panel font-medium group-hover/row:bg-[linear-gradient(var(--wash-hover),var(--wash-hover))] group-data-on/row:bg-[linear-gradient(var(--wash-on),var(--wash-on))]",
         isHit &&
           "bg-[linear-gradient(color-mix(in_oklab,var(--mk-amber)_22%,transparent),color-mix(in_oklab,var(--mk-amber)_22%,transparent))]!",
-        // Once they wrote something else there, it is no place of the search any more.
+        // Once they wrote something else there, it is no place of the search any more. The name also
+        // stands for what the search found in a column that nobody sees, such as a contact.
         isFound &&
-          isHit &&
+          (isHit || column === "name") &&
           "rounded-(--r-sm) outline-2 -outline-offset-2 outline-mark-amber outline-solid",
         isSelected &&
           (isOpen

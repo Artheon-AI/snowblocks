@@ -36,7 +36,9 @@ export function EndedBox({
       onClick={open}
       className={cn(
         "flex flex-1 cursor-pointer flex-col items-start gap-0.5 rounded-lg border px-(--space-3) pt-[3px] pb-(--space-2) text-left",
-        isHeld ? heldLook(lane, isAimed) : "border-transparent hover:bg-(--wash-on)",
+        isHeld
+          ? cn("relative z-40", heldLook(lane, isAimed))
+          : "border-transparent hover:bg-(--wash-on)",
       )}
     >
       <Called {...{ lane }} />
@@ -72,7 +74,8 @@ export const LowEnds = ({
   <div
     data-low=""
     aria-hidden
-    className="absolute inset-x-0 bottom-3 z-20 mx-auto flex max-w-sm pop-in gap-2 px-3"
+    // Over the bar of the ticked cards, or nobody sees where they drop.
+    className="absolute inset-x-0 bottom-3 z-40 mx-auto flex max-w-sm pop-in gap-2 px-3"
   >
     {lanes.map((lane) => (
       <div

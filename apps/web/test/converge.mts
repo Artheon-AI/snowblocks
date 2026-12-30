@@ -1250,6 +1250,10 @@ export async function converging(database: Postgres, browser: Browser) {
         const sheet = page.locator("#sheet");
         await sheet.getByRole("listitem").first().waitFor();
         await page.locator("#sheet .skeleton").first().waitFor({ state: "detached" });
+        // A record has all that happened to it in a tab of its own, and its first tab a part of it.
+        const tab = page.getByRole("tab", { name: "Activity", exact: true });
+        const first = (await tab.count()) ? await sheet.innerText() : "";
+        if (first) await tab.press("Enter");
         await page.evaluate(async () => {
           const closed = () =>
             Array.from(
@@ -1262,9 +1266,10 @@ export async function converging(database: Postgres, browser: Browser) {
             await new Promise((drawn) => setTimeout(drawn, 50));
           }
         });
-        const text = await page.locator("#sheet").innerText();
+        const text = `${first}\n${await sheet.innerText()}`;
+        if (first) await page.getByRole("tab", { name: "Overview", exact: true }).press("Enter");
         // Only who came from a list has a place in it.
-        return text.replace(/^[\d,]+ of [\d,]+ in .*\n+/m, "");
+        return text.replace(/^[\d,]+ of [\d,]+ in .*\n+/gm, "");
       };
       for (const place of [
         "crm-contacts",

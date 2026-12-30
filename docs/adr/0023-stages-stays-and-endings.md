@@ -20,6 +20,8 @@ Results ask how many deals were won, where they get lost and how long they stay 
 
 **Only the Owner and Admins change options, and only they take that back.** An undo that contains such a change is refused as a whole for an Editor, or half of it would be done.
 
+**A change can say what its author saw.** If somebody else changed that field meanwhile, it is refused and says who it was, as it does with a record. The app always says it. A terminal and an agent leave it out, and the last one counts.
+
 **Stages and reasons have no two of one name, whether in capitals or not.** People and agents call them by their names, and could not say which one they mean. There are up to 20 open stages, and up to 50 of everything else.
 
 **A removed option keeps its row.** It is offered nowhere, and the history can still name it.

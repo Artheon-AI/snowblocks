@@ -258,18 +258,11 @@ pub(crate) async fn change(
             (told(list, OptionDid::Added, &before, &after, None), None)
         }
         Wish::Edit(id, says) => {
-            let before = offered(&all, id)?;
             let saw = input.saw.as_ref();
-            if let Some(field) = saw.and_then(|saw| changed_since(before, saw, says)) {
-                return Err(by_whom(&mut write, actor.workspace, before, &field).await?);
+            match edited(&mut write, actor.workspace, list, &all, id, says, saw).await? {
+                Some(told) => (told, None),
+                None => return Ok(OptionChanged::default()),
             }
-            let after = wanted(&mut write, list, &all, Some(before), id, says).await?;
-            let told = told(list, OptionDid::Edited, before, &after, None);
-            if told.fields.is_empty() {
-                return Ok(OptionChanged::default());
-            }
-            put(&mut write, actor.workspace, list, before, &after).await?;
-            (told, None)
         }
         Wish::Remove(id, to) => {
             go(&mut write, actor.workspace, BTreeSet::from([id])).await?;
@@ -315,6 +308,30 @@ pub(crate) async fn change(
         option: Some(changed),
         records: i64::try_from(records).unwrap_or(i64::MAX),
     })
+}
+
+/// Change what an option says. Nothing if it says that already, and refused if whoever asks saw
+/// something else there.
+async fn edited(
+    write: &mut Write,
+    workspace: Uuid,
+    list: &dyn List,
+    all: &[Placed],
+    id: Uuid,
+    says: &OptionSays,
+    saw: Option<&OptionSays>,
+) -> Result<Option<ChangedOption>, Failure> {
+    let before = offered(all, id)?;
+    if let Some(field) = saw.and_then(|saw| changed_since(before, saw, says)) {
+        return Err(by_whom(write, workspace, before, &field).await?);
+    }
+    let after = wanted(write, list, all, Some(before), id, says).await?;
+    let told = told(list, OptionDid::Edited, before, &after, None);
+    if told.fields.is_empty() {
+        return Ok(None);
+    }
+    put(write, workspace, list, before, &after).await?;
+    Ok(Some(told))
 }
 
 /// What a change that was saved before answers.

@@ -400,13 +400,20 @@ Cmd+K offers "New deal" with a typed text only when no place, command or record 
 
 A Viewer sees none of these. While there is no deal at all, the page says so in place of its tabs and its table.
 
-### Winning, losing and pausing in the app
-
-Nothing here yet.
-
 ### The settings of the pipeline
 
-Nothing here yet.
+**Settings**, **CRM**, **Pipeline** has the stages and the reasons for losing. On the board the same stands in a window, **Stages and reasons**, under **More for deals** and under **More** of a column, which marks the name of that stage. Cmd+K has it as **Change the pipeline**. An Editor and a Viewer see the page locked, with one sentence that says who can change it, and have neither the menu entries nor the command.
+
+- **A field** is saved with Enter or when somebody leaves it, and every open board follows. An emptied name comes back, a chance over 100 becomes 100, and no days show as `–`.
+- **The grip** is dragged, or moved with the arrow up and down, which says `New is 2 of 3` to a screen reader.
+- **Won and Lost** only have a name. It reaches the buttons, the menus, the messages and the foot, such as `All 11 signed`.
+- **×** removes a stage that no deal has at once. Otherwise it asks where its deals go. The message says how many moved, with **Undo**. The last open stage and the last reason cannot go.
+- **Two people who change one field:** the second reads who was first and what it says now, with **Keep mine** and **Discard**.
+- **Cmd+Z** also works inside the settings, and takes back a currency or a switch there too.
+
+**General** has the currency of the workspace, the others with their rates, and **Won makes the company a customer**. A currency that has no rate asks for one before the workspace changes to it. One that the bank does not list says `No rate` until somebody types one, and cannot go while an open deal has it.
+
+To see it, open the board as Félix and the page as Nora. Rename a stage, add one, remove Meeting and take that back. Félix sees each of them within a second.
 
 ### What an agent changed
 

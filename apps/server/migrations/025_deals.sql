@@ -589,35 +589,79 @@ $$;
 CREATE FUNCTION quiet_for(at timestamptz) RETURNS bigint LANGUAGE sql STABLE
     RETURN greatest(0, extract(epoch FROM statement_timestamp() - at) * 1000)::bigint;
 
--- How much of a run is left for each kind of record, or nothing if none of it is.
-CREATE FUNCTION run_counts(workspace uuid, wanted uuid, rules jsonb) RETURNS TABLE (kinds jsonb)
+-- What is left of a run, record by record, the one that it changed last first, up to `most` of them
+-- after the one of this revision and ID. Each row has the same `did`: how much is left for each kind of
+-- record, or nothing if none of it is. All of the run is worked out only once for both.
+CREATE FUNCTION run_page(workspace uuid, wanted uuid, rules jsonb, before bigint, below uuid, most int)
+RETURNS TABLE (did jsonb, kind text, record_id uuid, what text, said jsonb, revision bigint)
 LANGUAGE sql STABLE AS $$
-    SELECT jsonb_agg(jsonb_build_object('kind', k.kind, 'values', k.said, 'records', k.records,
-        'added', k.added, 'deleted', k.deleted, 'restored', k.restored) ORDER BY k.kind)
-    FROM (SELECT v.kind, count(*) FILTER (WHERE v.what = 'edited') AS said,
-            count(DISTINCT v.record_id) FILTER (WHERE v.what = 'edited') AS records,
-            count(*) FILTER (WHERE v.what = 'added') AS added,
-            count(*) FILTER (WHERE v.what = 'deleted') AS deleted,
-            count(*) FILTER (WHERE v.what = 'restored') AS restored
-        FROM run_values(workspace, ARRAY[wanted], NULL, 0, rules) v WHERE NOT v.hidden
-        GROUP BY v.kind) k
+    WITH v AS MATERIALIZED (SELECT * FROM run_values(workspace, ARRAY[wanted], NULL, 0, rules) v
+            WHERE NOT v.hidden),
+        kinds AS (SELECT v.kind, count(*) FILTER (WHERE v.what = 'edited') AS said,
+                count(DISTINCT v.record_id) FILTER (WHERE v.what = 'edited') AS records,
+                count(*) FILTER (WHERE v.what = 'added') AS added,
+                count(*) FILTER (WHERE v.what = 'deleted') AS deleted,
+                count(*) FILTER (WHERE v.what = 'restored') AS restored
+            FROM v GROUP BY v.kind),
+        page AS (SELECT v.kind, v.record_id, max(v.revision) AS revision FROM v WHERE most > 0
+            GROUP BY v.kind, v.record_id HAVING (max(v.revision), v.record_id) < (before, below)
+            ORDER BY 3 DESC, 2 DESC LIMIT most)
+    SELECT (SELECT jsonb_agg(jsonb_build_object('kind', k.kind, 'values', k.said,
+            'records', k.records, 'added', k.added, 'deleted', k.deleted, 'restored', k.restored)
+            ORDER BY k.kind) FROM kinds k),
+        p.kind, p.record_id, one.what, one.said, p.revision
+    FROM (SELECT) always LEFT JOIN page p ON true
+    LEFT JOIN LATERAL (SELECT max(v.what) FILTER (WHERE v.field IS NULL) AS what,
+            coalesce(jsonb_agg(jsonb_build_object('field', v.field, 'at', moment(v.at),
+                    'stands', v.stands, 'parts', v.parts) ORDER BY v.revision DESC, v.field)
+                FILTER (WHERE v.field IS NOT NULL), '[]') AS said
+        FROM v WHERE v.kind = p.kind AND v.record_id = p.record_id) one ON true
+    ORDER BY p.revision DESC, p.record_id DESC
 $$;
 
 -- What a page hears about runs beside the records that changed: which of them a line on a record can
--- be about, and what the newest one of the reader did, for the line over their pages. Nothing if it
--- knows that by its mark and no record changed since.
-CREATE FUNCTION run_news(workspace uuid, reader uuid, known text, changed boolean, rules jsonb)
-RETURNS jsonb LANGUAGE sql STABLE AS $$
-    SELECT CASE WHEN changed OR now.mark IS DISTINCT FROM known THEN jsonb_build_object(
-        'mark', now.mark,
+-- be about, and what the newest one of the reader did, for the line over their pages. `known` is the
+-- mark that the page has, and `since` the revision, or nothing if it has to read everything again.
+--
+-- Nothing if all is as the page knows it. To count a large run takes long, and colleagues change
+-- something all the time. So `did` is missing if nothing since was about the run.
+CREATE FUNCTION run_news(workspace uuid, reader uuid, known text, since bigint, rules jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE AS $$
+DECLARE
+    now text;
+    own record;
+    all_of_it jsonb;
+    is_new boolean;
+    is_touched boolean;
+BEGIN
+    SELECT coalesce(md5(string_agg(concat(l.run, l.recent), ',' ORDER BY l.run)), '') INTO now
+    FROM live_runs(workspace) l WHERE l.recent OR l.account_id = reader;
+    is_new := since IS NULL OR now IS DISTINCT FROM known;
+    SELECT * INTO own FROM live_runs(workspace) l WHERE l.account_id = reader;
+    -- An undo can also be one of an undo, and what was erased has no history that names the run.
+    is_touched := own.run IS NOT NULL AND (is_new
+        OR EXISTS (SELECT FROM record_changes c WHERE c.workspace_id = workspace
+            AND c.revision > since AND (c.undoes IS NOT NULL OR c.run = own.run))
+        OR EXISTS (SELECT FROM changed_records r WHERE r.workspace_id = workspace
+            AND r.revision > since AND (r.what = 'erased' OR EXISTS (SELECT FROM changed_records o
+                JOIN record_changes c ON c.workspace_id = workspace AND c.revision = o.revision
+                WHERE o.workspace_id = workspace AND o.record_id = r.record_id
+                    AND o.revision BETWEEN own.began AND r.revision AND c.run = own.run))));
+    IF NOT is_new AND NOT is_touched AND NOT EXISTS (SELECT FROM record_changes c
+            JOIN live_runs(workspace) l ON l.run = c.run
+            WHERE c.workspace_id = workspace AND c.revision > since) THEN
+        RETURN NULL;
+    END IF;
+    IF is_touched THEN
+        SELECT p.did INTO all_of_it FROM run_page(workspace, own.run, rules, 0, NULL, 0) p;
+    END IF;
+    RETURN jsonb_build_object('mark', now,
         'live', (SELECT coalesce(jsonb_agg(jsonb_build_object('run', l.run,
                 'quiet', quiet_for(l.at))), '[]') FROM live_runs(workspace) l WHERE l.recent),
-        'own', (SELECT jsonb_build_object('run', l.run, 'agent', l.agent, 'at', moment(l.at),
-                'quiet', quiet_for(l.at), 'did', did.kinds)
-            FROM live_runs(workspace) l CROSS JOIN LATERAL run_counts(workspace, l.run, rules) did
-            WHERE l.account_id = reader AND did.kinds IS NOT NULL)) END
-    FROM (SELECT coalesce(md5(string_agg(concat(l.run, l.recent), ',' ORDER BY l.run)), '') AS mark
-        FROM live_runs(workspace) l WHERE l.recent OR l.account_id = reader) now
+        'own', CASE WHEN own.run IS NOT NULL AND (all_of_it IS NOT NULL OR NOT is_touched)
+            THEN jsonb_build_object('run', own.run, 'agent', own.agent, 'at', moment(own.at),
+                'quiet', quiet_for(own.at), 'did', all_of_it) END);
+END
 $$;
 
 -- A day as a field has it.

@@ -192,10 +192,11 @@ pub(crate) async fn changes(
         -- Whoever has no access has no workspace here either.
         LEFT JOIN LATERAL record_news(w.id, $10, $11, $12) news
             ON w.id IS NOT NULL AND $10::bigint IS NOT NULL
-        LEFT JOIN LATERAL (SELECT run_news(w.id, own_account.id, $13,
-                news.revision > $10 OR NOT news.known, $14) AS told
-            FROM (SELECT m.account_id AS id FROM memberships m WHERE m.id = actor.membership_id)
-                own_account) runs ON news.revision IS NOT NULL AND $13::text IS NOT NULL
+        -- What stands beside ON is asked too late: it was all worked out by then.
+        LEFT JOIN LATERAL (SELECT CASE WHEN news.revision IS NOT NULL AND $13::text IS NOT NULL
+                THEN run_news(w.id, m.account_id, $13, CASE WHEN news.known THEN $10::bigint END, $14)
+                END AS told
+            FROM memberships m WHERE m.id = actor.membership_id OFFSET 0) runs ON true
         -- Someone else's layout and personal blocks are only counted, and nothing about them is told.
         LEFT JOIN LATERAL (
             (SELECT * FROM changes b WHERE b.workspace_id = w.id AND b.arranged IS NULL

@@ -92,7 +92,9 @@ export function createRuns(
       const until = (quiet: number) => performance.now() + AT_WORK - quiet;
       mark = next;
       live = { until: new Map(all.map(({ run, quiet }) => [run, until(quiet)])), at: revision };
-      own = did ? { did, until: until(did.quiet) } : undefined;
+      // What is left of a large run is counted only when something was about it.
+      const left = did?.did ?? (own?.did.run === did?.run ? own?.did.did : undefined);
+      own = did && left ? { did: { ...did, did: left }, until: until(did.quiet) } : undefined;
       tellAll();
       wait();
     },

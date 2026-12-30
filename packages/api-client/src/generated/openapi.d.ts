@@ -2863,7 +2863,8 @@ export interface components {
             agent: string;
             /** @description When it last changed something. */
             at: string;
-            did: components["schemas"]["RunCount"][];
+            /** @description None if nothing changed that since the last answer. */
+            did?: components["schemas"]["RunCount"][] | null;
             /** Format: int64 */
             quiet: number;
             run: string;

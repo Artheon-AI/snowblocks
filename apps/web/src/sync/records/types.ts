@@ -24,7 +24,7 @@ export type Relied = RecordPoint & { seen: RecordPoint[] };
 export type RunNews = Schemas["RunNews"];
 /** How much is left of a run in one kind. */
 export type RunCount = Schemas["RunCount"];
-export type OwnRun = Schemas["OwnRun"];
+export type OwnRun = Schemas["OwnRun"] & { did: RunCount[] };
 export type RunOnRecord = Schemas["RunOnRecord"];
 export type RunValue = Schemas["RunValue"];
 export type RunRecord = Schemas["RunRecord"];

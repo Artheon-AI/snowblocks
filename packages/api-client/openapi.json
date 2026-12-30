@@ -11434,8 +11434,7 @@
           "run",
           "agent",
           "at",
-          "quiet",
-          "did"
+          "quiet"
         ],
         "properties": {
           "agent": {
@@ -11446,10 +11445,14 @@
             "description": "When it last changed something."
           },
           "did": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "$ref": "#/components/schemas/RunCount"
-            }
+            },
+            "description": "None if nothing changed that since the last answer."
           },
           "quiet": {
             "type": "integer",

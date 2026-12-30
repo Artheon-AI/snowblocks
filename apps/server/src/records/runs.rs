@@ -54,7 +54,8 @@ struct OwnRun {
     /// When it last changed something.
     at: String,
     quiet: i64,
-    did: Vec<RunCount>,
+    /// None if nothing changed that since the last answer.
+    did: Option<Vec<RunCount>>,
 }
 
 /// How much of a run is left in the records of one kind.
@@ -300,48 +301,42 @@ pub(super) async fn read(
             revision.ok_or(Failure::InvalidRequest)?
         }
     };
-    let rules = rules(kinds);
-    let did = sqlx::query_scalar!(
-        r#"SELECT kinds AS "kinds: Json<Vec<RunCount>>" FROM run_counts($1, $2, $3)"#,
+    let mut rows = sqlx::query!(
+        r#"SELECT did AS "did: Json<Vec<RunCount>>", kind, record_id, what,
+            said AS "said: Json<Vec<RunValue>>", revision FROM run_page($1, $2, $3, $4, $5, $6)"#,
         reading.workspace,
         run,
-        rules,
-    )
-    .fetch_one(reading.write.db())
-    .await?;
-    let rows = sqlx::query!(
-        r#"SELECT v.kind AS "kind!", v.record_id AS "record!", max(v.revision) AS "revision!",
-            max(v.what) FILTER (WHERE v.field IS NULL) AS what,
-            coalesce(jsonb_agg(jsonb_build_object('field', v.field, 'at', moment(v.at),
-                    'stands', v.stands, 'parts', v.parts) ORDER BY v.revision DESC, v.field)
-                FILTER (WHERE v.field IS NOT NULL), '[]') AS "values!: Json<Vec<RunValue>>"
-        FROM run_values($1, ARRAY[$2::uuid], NULL, 0, $3) v WHERE NOT v.hidden
-        GROUP BY v.kind, v.record_id
-        HAVING (max(v.revision), v.record_id) < ($4, $5)
-        ORDER BY 3 DESC, 2 DESC LIMIT $6"#,
-        reading.workspace,
-        run,
-        rules,
+        rules(kinds),
         before,
         from.map_or(Uuid::max(), |cursor| cursor.id),
-        PAGE + 1,
+        i32::try_from(PAGE + 1).unwrap_or(i32::MAX),
     )
     .fetch_all(reading.write.db())
     .await?;
+    let did = rows.first_mut().and_then(|first| first.did.take());
     let page = usize::try_from(PAGE).unwrap_or_default();
+    let mut rows: Vec<_> = rows
+        .into_iter()
+        .filter_map(|row| {
+            Some((
+                row.revision?,
+                RunRecord {
+                    kind: row.kind?,
+                    id: row.record_id?,
+                    what: row.what,
+                    values: row.said?.0,
+                },
+            ))
+        })
+        .collect();
     let next = (rows.len() > page).then(|| rows.get(page - 1)).flatten();
-    let next = next.map(|last| Cursor {
-        values: vec![last.revision.into()],
-        id: last.record,
+    let next = next.map(|(revision, last)| Cursor {
+        values: vec![(*revision).into()],
+        id: last.id,
     });
     let next = next.as_ref().map(Cursor::text).transpose()?;
-    let records = rows.into_iter().take(page).map(|row| RunRecord {
-        kind: row.kind,
-        id: row.record,
-        what: row.what,
-        values: row.values.0,
-    });
-    let records: Vec<_> = records.collect();
+    rows.truncate(page);
+    let records: Vec<_> = rows.into_iter().map(|(_, one)| one).collect();
     let own: Vec<_> = records.iter().map(|one| one.id).collect();
     let own = reading.records(kinds, &own).await?;
     let known = own.keys().copied().collect();

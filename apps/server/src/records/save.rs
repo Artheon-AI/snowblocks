@@ -209,7 +209,8 @@ async fn record(
     let (counted, more): (Vec<_>, Vec<_>) = more.into_iter().unzip();
     // A statement after the one that waited, so it sees the last change of the same agent. Two of
     // its calls at once are then in one run. After an undo it starts another one, or what it does
-    // from then on would belong to what was taken back.
+    // from then on would belong to what was taken back. Nor does it add to what its person kept, or
+    // nobody would be told of it.
     let mark = sqlx::query_scalar!(
         r#"WITH change AS (INSERT INTO record_changes
                 (workspace_id, revision, operation_id, request, account_id, source, agent, undoes,
@@ -221,6 +222,8 @@ async fn record(
                         AND last.undoes IS NULL AND NOT EXISTS (SELECT FROM record_changes c
                             JOIN record_changes u ON u.workspace_id = $1 AND u.undoes = c.revision
                             WHERE c.workspace_id = $1 AND c.run = last.run)
+                        AND NOT EXISTS (SELECT FROM newest_runs n WHERE n.workspace_id = $1
+                            AND n.account_id = $5 AND n.run = last.run AND n.kept)
                         THEN last.run END
                     FROM (SELECT c.at, c.run, c.undoes FROM record_changes c
                         WHERE c.workspace_id = $1 AND c.account_id = $5 AND c.source = $6

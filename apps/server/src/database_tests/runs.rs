@@ -260,6 +260,26 @@ async fn a_line_goes_for_everybody_once_its_person_kept_the_changes() {
     assert_eq!(lines.says(&lines.nora, "location").await, "Rome");
 }
 
+/// What was kept is what the person saw. The agent may go on right after it.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn what_an_agent_does_after_its_changes_were_kept_has_a_line_of_its_own() {
+    let lines = Lines::open().await;
+    let kept = lines.moves().await;
+    lines.keep(lines.owner(), &kept).await;
+    let more = json!([edit(
+        &lines.nora,
+        json!([says("first_name", "Nora", "Ina")])
+    )]);
+    let more = agent(&lines.office, lines.owner(), more).await;
+    let more = lines.run(&more).await;
+    assert_ne!(more, kept);
+    assert_eq!(lines.own(lines.owner()).await["run"], more);
+    let line = lines.on(lines.admin(), &lines.nora).await;
+    assert_eq!(line[0]["run"], more);
+    assert_eq!(fields(&line[0]), [("first_name".to_owned(), true)]);
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn a_line_goes_once_a_newer_run_of_its_person_began() {
@@ -571,4 +591,45 @@ async fn an_older_run_that_goes_on_does_not_come_back() {
     assert_eq!(lines.run(&more).await, older);
     assert_eq!(lines.own(lines.owner()).await["run"], newer);
     assert_eq!(lines.on(lines.admin(), &lines.nora).await.len(), 0);
+}
+
+/// To count a large run takes long, and somebody changes something all the time.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_run_is_counted_again_only_after_a_change_that_is_about_it() {
+    let lines = Lines::open().await;
+    let owner = lines.owner();
+    lines.moves().await;
+    let known = lines.news(owner, json!({})).await["mark"].clone();
+    let list = json!({ "kind": "contact" });
+    let list = lines.office.ok(owner, "records/list", list).await;
+    let since = json!({ "revision": list["revision"], "mark": list["mark"], "runs": known });
+    assert_eq!(lines.news(owner, since.clone()).await, Value::Null);
+
+    // Nobody's agent touched Omar.
+    let elsewhere = json!([edit(
+        &lines.omar,
+        json!([says("location", "Oslo", "Paris")])
+    )]);
+    lines.office.save(lines.admin(), elsewhere).await;
+    assert_eq!(lines.news(owner, since.clone()).await, Value::Null);
+
+    // The agent of somebody else is at work, which the lines on the records have to say.
+    let other = json!([edit(
+        &lines.omar,
+        json!([says("location", "Paris", "Lima")])
+    )]);
+    agent(&lines.office, lines.admin(), other).await;
+    let news = lines.news(owner, since.clone()).await;
+    assert_eq!(news["live"].as_array().unwrap().len(), 2);
+    let since = json!({ "revision": since["revision"], "mark": since["mark"],
+        "runs": news["mark"] });
+    let news = lines.news(owner, since.clone()).await;
+    assert_eq!(news["own"]["agent"], "Helper");
+    assert_eq!(news["own"]["did"], Value::Null);
+
+    let back = json!([edit(&lines.nora, json!([says("location", "Rome", "Oslo")]))]);
+    lines.office.save(lines.admin(), back).await;
+    let own = lines.news(owner, since).await["own"].clone();
+    assert_eq!(own["did"], counted("contact", 1, 1, 0));
 }

@@ -1,12 +1,17 @@
-import { type ExecFileSyncOptions, execFileSync, spawn } from "node:child_process";
+import {
+  type ChildProcess,
+  type ExecFileSyncOptions,
+  execFileSync,
+  spawn,
+} from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { availableParallelism, cpus, homedir, loadavg } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { availableParallelism, cpus, homedir, loadavg, tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { asOurselves } from "./docker.ts";
+import { asOurselves, isRootless } from "./docker.ts";
 import { portProblem } from "./ports.ts";
 import { ask, at, type Context, pick, round, save, server } from "./speed/asking.ts";
 import { dealRequests, lostOf, type Request } from "./speed/deals.ts";
@@ -107,7 +112,15 @@ const sql = (text: string) =>
 
 let made = false;
 let sessions: string | undefined;
+/** Goes around the network of Docker, see `bridge.ts`. */
+let bridge: { folder: string; near: ChildProcess } | undefined;
 function cleanUp() {
+  if (bridge) {
+    bridge.near.kill();
+    run("docker", ["rm", "--force", `${name}-bridge`], { stdio: "pipe" });
+    rmSync(bridge.folder, { recursive: true, force: true });
+  }
+  bridge = undefined;
   if (made) run("docker", ["rm", "--force", "--volumes", name], { stdio: "pipe" });
   made = false;
   if (sessions) rmSync(sessions, { recursive: true, force: true });
@@ -157,20 +170,36 @@ async function freePort() {
 
 /** The processors of PostgreSQL and the server. Docker without root ignores a limit of its own. */
 const two = ["-c", "0,1"];
+/** Reach the server at this port of ours without the network of Docker. */
+function bridgeTo(port: number) {
+  const folder = mkdtempSync(path.join(tmpdir(), "snowblocks-speed-"));
+  const program = path.join(import.meta.dirname, "speed/bridge.ts");
+  const near = [program, String(port), path.join(folder, "socket")];
+  bridge = { folder, near: spawn(process.execPath, near, { stdio: "inherit" }) };
+  run("docker", [
+    ...["run", "--detach", "--rm", "--name", `${name}-bridge`, "--network", `container:${name}`],
+    ...["-v", `${process.execPath}:/bun:ro`, "-v", `${program}:/bridge.ts:ro`],
+    ...["-v", `${folder}:/shared`, "--entrypoint", "/bun"],
+    ...[postgres, "/bridge.ts", "/shared/socket", String(port)],
+  ]);
+}
+
 /** As the Compose file of a release does it, except that both are in one container. */
 async function start() {
   const port = await freePort();
   server.address = `http://127.0.0.1:${String(port)}`;
   made = true;
+  const isAround = isRootless();
   run("docker", [
     ...["run", "--detach", "--rm", "--name", name, "--memory", "4g", "--entrypoint", "taskset"],
-    ...["--publish", `127.0.0.1:${String(port)}:${String(port)}`],
+    ...(isAround ? [] : ["--publish", `127.0.0.1:${String(port)}:${String(port)}`]),
     ...["-e", "POSTGRES_HOST_AUTH_METHOD=trust"],
     ...["-e", "POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=C"],
     ...["-v", `${target}/release/snowblocks-server:/usr/local/bin/snowblocks-server:ro`],
     ...(hasBrowser ? ["-v", `${path.resolve("apps/web/dist")}:/web:ro`] : []),
     ...[postgres, ...two, "docker-entrypoint.sh", "postgres", "-clog_error_verbosity=terse"],
   ]);
+  if (isAround) bridgeTo(port);
   // The first one, which only prepares the folder, does not listen there.
   const ready = [name, "pg_isready", "-q", "-h", "127.0.0.1"];
   await until("PostgreSQL", () => Promise.resolve(inside(ready)));

@@ -36,11 +36,23 @@ async function moveOne(page: Page, id: string, chance: Random) {
     const key = chance.pick(["ArrowRight", "ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"]);
     await page.keyboard.press(`Shift+${key}`);
   } else {
-    const goal = page.locator(`section[data-stage="${chance.pick(Object.keys(before))}"]`);
-    const [from, to] = [(await card.boundingBox())!, (await goal.boundingBox())!];
+    const goal = `section[data-stage="${chance.pick(Object.keys(before))}"]`;
+    const boxes = await page.evaluate(
+      (all) => all.map((one) => document.querySelector(one)?.getBoundingClientRect().toJSON()),
+      [`[id="card-${id}"]`, goal],
+    );
+    const [from, to] = boxes as (DOMRect | undefined)[];
+    // The stage can be gone by now.
+    if (!from || !to) return columnOf(before, id);
     await page.mouse.move(from.x + 90, from.y + from.height - 8);
     await page.mouse.down();
     await page.mouse.move(from.x + 98, from.y + from.height - 8);
+    // News can put another card under the pointer just before the press, and that is not theirs.
+    const isIt = await page.evaluate(
+      (id) => !!document.querySelector(`[data-held] [id="card-${id}"]`),
+      id,
+    );
+    if (!isIt) await page.keyboard.press("Escape");
     await page.mouse.move(to.x + 90, to.y + 90 + chance.upTo(200), { steps: 4 });
     await page.mouse.up();
   }
@@ -116,6 +128,7 @@ async function run(seed: number, address: string, owner: Place, contexts: Browse
   const both = ids[8]!;
 
   const crashes: string[] = [];
+  const strays: string[] = [];
   const people = await Promise.all(
     contexts.map(async (context, at) => {
       const page = await context.newPage();
@@ -123,9 +136,17 @@ async function run(seed: number, address: string, owner: Place, contexts: Browse
       const net = await network(page, random(seed * 131 + at), tally, {});
       await page.goto(`${address}?page=crm-deals`);
       await page.locator(`[id="card-${both}"]`).waitFor();
+      const own = ids.slice(at * 4, at * 4 + 4);
       // Whoever took a card out of the stage that goes away can be too late, and is told so.
       const late = new Set<string>();
       const answers: string[] = [];
+      page.on("request", (request) => {
+        if (!request.url().endsWith("/records/save")) return;
+        const { records } = request.postDataJSON() as Saving;
+        for (const { id } of records)
+          if (id !== both && !own.includes(id))
+            strays.push(`${String(at)} moved ${id} of the other`);
+      });
       page.on("response", (response) => {
         if (!response.url().endsWith("/records/save")) return;
         const { records } = response.request().postDataJSON() as Saving;
@@ -135,7 +156,6 @@ async function run(seed: number, address: string, owner: Place, contexts: Browse
             late.add(`${id} ${edit[0].want}`);
         }
       });
-      const own = ids.slice(at * 4, at * 4 + 4);
       const chance = random(seed * 31 + at);
       const last = new Map<string, string>();
       const move = async (id: string) => {
@@ -204,7 +224,7 @@ async function run(seed: number, address: string, owner: Place, contexts: Browse
     if (!isDeepStrictEqual(left, ids.toSorted())) problems.push("A card is lost, or there twice");
   } while (problems.length && Date.now() < until);
   const names = stages.map((stage, at) => `${String(at)} is ${stage}`).join(", ");
-  problems.push(...crashes);
+  problems.push(...crashes, ...strays);
   assert(!problems.length, `${label} (${names}):\n${problems.join("\n")}`);
   const now = await saved();
   for (const { last, late } of people)

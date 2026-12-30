@@ -13,7 +13,7 @@ use super::statement::Statement;
 use super::{Query, With};
 use crate::platform::Failure;
 use crate::records::answer::Record;
-use crate::records::field::{Description, Stored};
+use crate::records::field::{Description, Made, Stored, Type};
 use crate::records::kind::Kind;
 
 /// How a kind says what its records are worth, in the currency of the workspace. In each piece `r`
@@ -25,9 +25,6 @@ pub(crate) struct Worth {
     pub(crate) chance: &'static str,
     /// Whether it has a value, also one of which nobody knows the rate.
     pub(crate) valued: &'static str,
-    /// The field that says the one times the other. An answer has it for each record, because it
-    /// changes with a rate and not with the record.
-    pub(crate) expected: &'static Description,
 }
 
 /// What all records of a list are worth together, in the currency of the workspace.
@@ -63,24 +60,25 @@ struct Counted {
 /// What each record is worth in the currency of the workspace, by its ID.
 pub(crate) type Each = BTreeMap<String, String>;
 
-/// The same with what is expected of each, as the value of a field.
+/// The same with the amounts that an answer works out for each, by the field that says them. They
+/// change with a rate or with another record, and not with this one.
 #[derive(Default)]
 pub(in crate::records) struct Valued {
     pub(in crate::records) each: Each,
-    expected: HashMap<Uuid, (&'static str, Value)>,
+    worked_out: HashMap<Uuid, Vec<(&'static str, Value)>>,
 }
 impl Valued {
     pub(in crate::records) fn extend(&mut self, other: Self) {
         self.each.extend(other.each);
-        self.expected.extend(other.expected);
+        self.worked_out.extend(other.worked_out);
     }
 
-    /// The record with what is expected of it.
+    /// The record with those amounts.
     pub(in crate::records) fn on(&self, record: Record) -> Record {
-        match self.expected.get(&record.id()) {
-            Some((field, value)) => record.with(field, value.clone()),
-            None => record,
-        }
+        let all = self.worked_out.get(&record.id()).into_iter().flatten();
+        all.fold(record, |record, (field, value)| {
+            record.with(field, value.clone())
+        })
     }
 }
 
@@ -166,42 +164,51 @@ fn add_up(all: &mut Statement) {
     );
 }
 
-/// What each of these is worth. Those of which nobody can say it are left out.
+/// What each of these is worth, and the amounts that are worked out for it.
 pub(in crate::records) async fn each(
     db: &mut PgConnection,
     workspace: Uuid,
     kind: &dyn Kind,
     ids: Vec<Uuid>,
 ) -> Result<Valued, Failure> {
-    let Some(worth) = kind.worth().filter(|_| !ids.is_empty()) else {
+    let worth = kind.worth();
+    let worked_out = kind.fields().iter().filter_map(|field| match field {
+        Description {
+            key: Cow::Borrowed(key),
+            is: Type::Money { .. },
+            made: Some(Made::Read),
+            stored: Stored::Elsewhere(at),
+            ..
+        } => Some((*key, at.of_few.unwrap_or(at.value))),
+        _ => None,
+    });
+    let worked_out: Vec<_> = worked_out.collect();
+    if ids.is_empty() || worth.is_none() && worked_out.is_empty() {
         return Ok(Valued::default());
-    };
-    let Description {
-        key: Cow::Borrowed(field),
-        stored: Stored::Elsewhere(expected),
-        ..
-    } = worth.expected
-    else {
-        return Err(Failure::Unavailable);
-    };
+    }
     let mut all = Statement::new(workspace);
-    all.sql("SELECT r.id, amount(").sql(worth.one);
-    all.sql("), amount(").sql(expected.value);
-    all.sql("), (SELECT w.currency FROM workspaces w WHERE w.id = $1) FROM ")
-        .sql(kind.table().name)
-        .sql(" r");
+    all.sql("SELECT r.id, amount(")
+        .sql(worth.map_or("NULL", |worth| worth.one));
+    all.sql("), (SELECT w.currency FROM workspaces w WHERE w.id = $1), ARRAY[");
+    for (at, (_, value)) in worked_out.iter().enumerate() {
+        all.sql(if at == 0 { "amount(" } else { ", amount(" });
+        all.sql(value).sql(")");
+    }
+    all.sql("]::text[] FROM ").sql(kind.table().name).sql(" r");
     all.sql(" WHERE r.workspace_id = $1 AND r.id = ANY(")
-        .bind(ids);
-    all.sql(") AND (").sql(worth.one).sql(") IS NOT NULL");
-    let rows: Vec<(Uuid, String, Option<String>, String)> =
+        .bind(ids)
+        .sql(")");
+    let rows: Vec<(Uuid, Option<String>, String, Vec<Option<String>>)> =
         all.build_query_as().fetch_all(db).await?;
     let mut valued = Valued::default();
-    for (id, one, expected, currency) in rows {
-        valued.each.insert(id.to_string(), one);
-        if let Some(all) = expected {
-            let value = json!({ "once": all, "currency": currency, "total": all });
-            valued.expected.insert(id, (field, value));
-        }
+    for (id, one, currency, amounts) in rows {
+        valued.each.extend(one.map(|one| (id.to_string(), one)));
+        let amounts = worked_out.iter().zip(amounts);
+        let amounts = amounts.filter_map(|(&(field, _), all)| {
+            let value = json!({ "once": all.as_ref()?, "currency": currency, "total": all });
+            Some((field, value))
+        });
+        valued.worked_out.insert(id, amounts.collect());
     }
     Ok(valued)
 }

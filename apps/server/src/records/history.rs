@@ -25,8 +25,9 @@ const FEW: i64 = 3;
 pub(crate) struct ReadHistory {
     pub(super) workspace: WorkspaceContext,
     /// Which record, which change or which run. None for everything that happened in this workspace,
-    /// where a run stands once, at its newest change. A change lists each of its records. A company
-    /// has what happened to the contacts that are linked to it now as well.
+    /// where a run stands once, at its newest change. A change lists each of its records. A record
+    /// also has what happened to those that belong to it now: a company to its contacts and deals,
+    /// and a contact to the deals that they are in.
     id: Option<String>,
     /// Only what changed one of these fields of that record itself.
     fields: Option<Vec<String>>,
@@ -119,7 +120,7 @@ struct OfRun {
 struct Change {
     #[serde(flatten)]
     made: Made,
-    /// Which record it changed. In the timeline of a company it can be a contact.
+    /// Which record it changed. In the timeline of a company it can be a contact or a deal.
     kind: String,
     #[schema(value_type = String)]
     record_id: Uuid,

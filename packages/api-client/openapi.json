@@ -11570,7 +11570,7 @@
               "string",
               "null"
             ],
-            "description": "Which record, which change or which run. None for everything that happened in this workspace,\nwhere a run stands once, at its newest change. A change lists each of its records. A company\nhas what happened to the contacts that are linked to it now as well."
+            "description": "Which record, which change or which run. None for everything that happened in this workspace,\nwhere a run stands once, at its newest change. A change lists each of its records. A record\nalso has what happened to those that belong to it now: a company to its contacts and deals,\nand a contact to the deals that they are in."
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -11881,7 +11881,7 @@
               },
               "kind": {
                 "type": "string",
-                "description": "Which record it changed. In the timeline of a company it can be a contact."
+                "description": "Which record it changed. In the timeline of a company it can be a contact or a deal."
               },
               "record_id": {
                 "type": "string"

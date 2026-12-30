@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT contact_id FROM contact_companies WHERE workspace_id = $1 AND company_id = $2",
+  "query": "SELECT deal_id FROM deal_contacts WHERE workspace_id = $1 AND contact_id = $2",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "contact_id",
+        "name": "deal_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "contact_companies",
-            "name": "contact_id"
+            "table": "deal_contacts",
+            "name": "deal_id"
           }
         }
       }
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "3edea933d7399a61fd4eff846374897eb99c60c77f2446c75759d61d720d826f"
+  "hash": "74326f49dc5d4af5e7426b1954db138c3d91c410cb92e1fe8ffe677b80580c28"
 }

@@ -5,6 +5,7 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
+use super::deals::OPEN_OF_CONTACT;
 use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
     All, Around, Beside, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Link, Loaded,
@@ -34,6 +35,7 @@ const MAIN_COMPANY: Elsewhere = Elsewhere {
     order: Some("m.name"),
     all: None,
     reads: Some("company"),
+    of_few: None,
 };
 const AT_MAIN_COMPANY: Says = Says {
     joins: &[MAIN],
@@ -100,6 +102,7 @@ const AT_COMPANY: &[Part] = &[Part {
                 from: WORKS_AT,
             }),
             reads: Some("company"),
+            of_few: None,
         })
         .says(Says {
             joins: &[MAIN],
@@ -169,6 +172,7 @@ const FIELDS: &[Description] = &[
     OWNER,
     LOCATION,
     SOURCE,
+    OPEN_OF_CONTACT,
     CREATED,
     ADDED_BY,
     ADDED_WITH,
@@ -340,6 +344,23 @@ impl Kind for Contacts {
             .execute(db)
             .await?;
             Ok(())
+        })
+    }
+
+    fn joined<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        id: Uuid,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar!(
+                "SELECT deal_id FROM deal_contacts WHERE workspace_id = $1 AND contact_id = $2",
+                workspace,
+                id,
+            )
+            .fetch_all(db)
+            .await?)
         })
     }
 

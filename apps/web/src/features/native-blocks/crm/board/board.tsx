@@ -134,7 +134,11 @@ export function Board(props: Props) {
   const arrive = useEffectEvent(({ id, isByPointer }: Arrival) => {
     const at = lanes.find(({ ids }) => ids.includes(id));
     if (at && !at.isOpen)
-      box.current!.querySelector<HTMLElement>(`[data-stage="${CSS.escape(at.stage)}"]`)?.focus();
+      box.current!.querySelector<HTMLElement>(`[data-stage="${CSS.escape(at.stage)}"]`)?.focus({
+        // Whoever dropped it at the lower edge goes on with the columns that they look at.
+        preventScroll: isByPointer,
+        ...quietly(isByPointer),
+      });
     else reveal(id)?.focus({ preventScroll: true, ...quietly(isByPointer) });
   });
   const [arriving, setArriving] = useState<Arrival>();

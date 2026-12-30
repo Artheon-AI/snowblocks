@@ -62,6 +62,7 @@ async function open(
         run: nothing,
         keepRun: nothing,
         mentions: nothing,
+        stays: nothing,
         put: nothing,
       },
       save: nothing,

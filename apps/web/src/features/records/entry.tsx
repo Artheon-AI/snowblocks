@@ -204,16 +204,17 @@ const isErasing = (entry: OfRecords) =>
     ? entry.what !== "edited" || entry.fields.length > 0
     : entry.records.some(({ what }) => what === "erased");
 /** Whether an undo of it finds something. */
-export const isLeft = ({ count, erased = 0 }: Pick<OfRecords, "count" | "erased">) => count > erased;
+export const isLeft = ({ count, erased = 0 }: Pick<OfRecords, "count" | "erased">) =>
+  count > erased;
 const erasedSince = (erased: number, all: number) =>
   erased < all ? `, ${erased.toLocaleString("en")} erased since` : " Erased since";
 const takenBack = ({ in_force, stayed }: OfRecords, by: string | undefined) =>
-    (in_force ? "" : ` Undone${by ? ` by ${by}` : ""}`) +
-    (stayed === "all"
-      ? ", but everything stayed as it was"
-      : stayed
-        ? ", but some of it stayed as it was"
-        : "");
+  (in_force ? "" : ` Undone${by ? ` by ${by}` : ""}`) +
+  (stayed === "all"
+    ? ", but everything stayed as it was"
+    : stayed
+      ? ", but some of it stayed as it was"
+      : "");
 const leftOfRun = ({
   changes,
   in_force,
@@ -251,7 +252,8 @@ function Undo({ entry }: { entry: OfRecords }) {
   const kind = entry.entry === "change" ? entry.kind : undefined;
   const isUnderWay = useActs(records).some((act) => act.target === entry.id && !isOver(act));
   const { count, erased = 0 } = entry;
-  const all = count > 1 ? ` ${erased ? "the other" : "all"} ${(count - erased).toLocaleString("en")}` : "";
+  const all =
+    count > 1 ? ` ${erased ? "the other" : "all"} ${(count - erased).toLocaleString("en")}` : "";
   return (
     <button
       type="button"

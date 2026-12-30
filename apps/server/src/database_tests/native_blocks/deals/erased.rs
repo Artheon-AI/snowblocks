@@ -226,6 +226,45 @@ async fn a_text_that_is_not_about_them_stays() {
 }
 
 /// Whoever is about to erase somebody reads the texts that only a person can judge.
+/// No list says it, because nobody is found by a company or a contact in the trash.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_deletes_somebody_hears_what_stays() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let berg = company(office, "Berg").await;
+    let mut people = Vec::new();
+    for name in ["Nora", "Omar", "Ina"] {
+        let one = json!({ "first_name": name, "companies": [{ "id": berg }] });
+        people.push(office.add(owner, one).await);
+    }
+    let nora = &people[0];
+    let mut deals = Vec::new();
+    for name in ["Pilot", "Audit", "Training"] {
+        let one = json!({ "name": name, "company": { "id": berg }, "contacts": [{ "id": nora }] });
+        deals.push(add(office, one).await);
+    }
+    add(
+        office,
+        json!({ "name": "Theirs", "contacts": [{ "id": nora }] }),
+    )
+    .await;
+    sales.loses(&deals[1], "Price").await;
+    trash(office, "deal", &deals[2], true).await;
+    trash(office, "contact", &people[2], true).await;
+    let stays = async |id: &str| {
+        let asked = json!({ "ids": [id], "stays": true });
+        office.ok(owner, "records/read", asked).await["stays"].clone()
+    };
+    assert_eq!(stays(&berg).await, json!({}));
+    trash(office, "company", &berg, true).await;
+    trash(office, "contact", nora, true).await;
+    let left = json!({ "company": 0, "contact": 1, "deal": 1 });
+    assert_eq!(stays(&berg).await[&berg], left);
+    let left = json!({ "company": 0, "contact": 0, "deal": 2 });
+    assert_eq!(stays(nora).await[nora], left);
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn a_first_name_alone_is_left_to_a_person() {

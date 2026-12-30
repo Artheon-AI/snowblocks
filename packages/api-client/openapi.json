@@ -12073,6 +12073,10 @@
             "type": "boolean",
             "description": "Whether to say what agents changed on them, for the line on each."
           },
+          "stays": {
+            "type": "boolean",
+            "description": "Whether to say what goes on without those that are in the trash."
+          },
           "version": {
             "type": [
               "integer",
@@ -12880,6 +12884,26 @@
               "type": "array",
               "items": {
                 "$ref": "#/components/schemas/RunOnRecord"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "stays": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "How many of each kind go on without a record in the trash that they link to, by its ID, if\nsomebody asked for it. A deal that is over is not in it.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "propertyNames": {
+                "type": "string"
               }
             },
             "propertyNames": {

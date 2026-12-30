@@ -171,7 +171,9 @@ export function Words({ act }: { act: Act }) {
   if (undone && !undone.changes)
     return undone.erased
       ? "Nothing of this is left to take back"
-      : isAgain ? "This counts again already" : "This was taken back already";
+      : isAgain
+        ? "This counts again already"
+        : "This was taken back already";
   const stayed = undone?.stayed_count ?? 0;
   const [first] = undone?.stayed ?? [];
   if (stayed && first) {

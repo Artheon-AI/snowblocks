@@ -296,6 +296,8 @@ export type Requests = {
   fields: (kind: string) => Promise<Field[] | undefined>;
   /** The texts that a person looks at before a record is erased. */
   mentions: (id: string) => Promise<Mentions | undefined>;
+  /** How many of each kind go on without this one, which is in the trash. */
+  stays: (id: string) => Promise<Record<string, number> | undefined>;
   /** New records, all or none. The same operation gets the same answer again. */
   add: (operation: string, records: Adding[]) => Promise<Added | undefined>;
   /** Who is there already that is like a new record with these fields. */

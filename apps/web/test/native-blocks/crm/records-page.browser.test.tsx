@@ -76,6 +76,7 @@ async function open({
         run: nothing,
         keepRun: nothing,
         mentions: nothing,
+        stays: nothing,
         put: nothing,
       },
       // Every one of them has an "a" in its address, and Ada has one in her name as well.

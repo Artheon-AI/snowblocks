@@ -273,6 +273,7 @@ export function page(count = 3) {
     run: () => answer(undefined),
     keepRun: () => answer(undefined),
     mentions: () => answer(undefined),
+    stays: () => answer(undefined),
     erase: (_, id) => {
       gone(id);
       return answer({ revision, mark: mark() });

@@ -21,17 +21,23 @@ import { InTheTrash } from "./in-the-trash";
 import { allOf, recordKinds } from "./kinds";
 import { Overview } from "./overview";
 
-/** What the page of a kind has beside its overview and the activity. The keys can be for something else. */
-const others: Record<RecordKind, (id: string, hasKeys: boolean) => Part[]> = {
-  company: (id, hasKeys) => [
-    {
-      name: "Contacts",
-      count: <ContactCount company={id} />,
-      shows: <CompanyContacts company={id} hasKeys={hasKeys} />,
-    },
-    dealsOf("company", id),
-  ],
-  contact: (id) => [dealsOf("contact", id)],
+/**
+ * What the page of a kind has beside its overview and the activity. The keys can be for something
+ * else. No list finds anybody by what is in the trash, and an empty one would say that nobody is there.
+ */
+const others: Record<RecordKind, (id: string, hasKeys: boolean, isTrashed: boolean) => Part[]> = {
+  company: (id, hasKeys, isTrashed) =>
+    isTrashed
+      ? []
+      : [
+          {
+            name: "Contacts",
+            count: <ContactCount company={id} />,
+            shows: <CompanyContacts company={id} hasKeys={hasKeys} />,
+          },
+          dealsOf("company", id),
+        ],
+  contact: (id, _, isTrashed) => (isTrashed ? [] : [dealsOf("contact", id)]),
   deal: (id) => [
     {
       name: "Contacts",
@@ -170,12 +176,12 @@ function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: Abo
     const parts: Part[] = [
       {
         name: "Overview",
-        shows: <Overview {...{ kind, id }} isBeside={!isNarrow} go={setPart} />,
+        shows: <Overview {...{ kind, id, isTrashed }} isBeside={!isNarrow} go={setPart} />,
       },
       ...(isNarrow ? [{ name: "Details", shows: details }] : []),
       { name: "Activity", shows: <Activity about={{ kind, id }} empty="Nothing here yet." /> },
       // The keys are for the page, and not for what is over it or under it.
-      ...others[kind](id, under === "page" && !isCovered),
+      ...others[kind](id, under === "page" && !isCovered, isTrashed),
     ];
     const open = parts.find(({ name }) => name === part) ?? parts[0]!;
     const Below = below[kind];

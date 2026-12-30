@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM deals d\n        WHERE d.workspace_id = $1 AND d.closed IS NULL AND d.trashed_at IS NULL\n            AND (d.company = $2 OR d.id IN (SELECT l.deal_id FROM deal_contacts l\n                WHERE l.workspace_id = $1 AND l.contact_id = $2))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "75fe73a8ff64411225d9b9b0e9b0ce5a32ded8fcc58e56141ffadbc7a464dc69"
+}

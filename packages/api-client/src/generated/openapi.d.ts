@@ -3082,6 +3082,8 @@ export interface components {
             ids: string[];
             /** @description Whether to say what agents changed on them, for the line on each. */
             runs?: boolean;
+            /** @description Whether to say what goes on without those that are in the trash. */
+            stays?: boolean;
             /**
              * Format: int64
              * @description How each of them was at this version. None for how it is now.
@@ -3355,6 +3357,15 @@ export interface components {
             runs?: {
                 [key: string]: components["schemas"]["RunOnRecord"][];
             };
+            /**
+             * @description How many of each kind go on without a record in the trash that they link to, by its ID, if
+             *     somebody asked for it. A deal that is over is not in it.
+             */
+            stays?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            } | null;
             /**
              * @description What each is worth in the currency of the workspace, by its ID, if somebody asked for it. One
              *     is left out if it has no value, or if nobody knows the rate for its currency.

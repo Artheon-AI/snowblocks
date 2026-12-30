@@ -68,8 +68,8 @@ const Keys = () => {
 async function open(
   undone: Partial<Undone> = {},
   taken: object[] = [],
-  /** How many of a kind there are in every list. */
-  counts?: Record<string, number>,
+  /** What goes on without those in the trash. */
+  stays: Record<string, Record<string, number>> = {},
 ) {
   const nothing = () => Promise.resolve(undefined);
   const nobody = { linked: [], people: [] };
@@ -91,13 +91,8 @@ async function open(
         mentions: nothing,
         put: nothing,
       },
-      list: ({ kind }) =>
-        Promise.resolve(
-          counts && {
-            ...{ ...point, ...nobody, records: [], next: null, depends_on: [kind] },
-            count: counts[kind] ?? 0,
-          },
-        ),
+      list: nothing,
+      stays: (id) => Promise.resolve(stays[id]),
       save: () => Promise.resolve({ version: 2, revision: 2, mark: "two" }),
       read: () => Promise.resolve({ ...point, records: [ada, other, berg, ...others], ...nobody }),
       fields: () => Promise.resolve(fields),
@@ -153,7 +148,7 @@ it("says who went to the trash, and Undo brings them back", async () => {
 });
 
 it("says what stays without a company or a contact", async () => {
-  const records = await open({}, [], { contact: 2, deal: 1 });
+  const records = await open({}, [], { berg: { contact: 2, deal: 1 }, ada: { deal: 1 } });
   records.show(["berg"]);
   await expect.poll(() => records.get("berg")).toBeDefined();
   records.delete(berg);

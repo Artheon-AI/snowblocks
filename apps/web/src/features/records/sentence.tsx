@@ -4,7 +4,7 @@ import { readMoney, sayAmount, totalOf } from "@/lib/amounts";
 import type { RecordKind } from "@/lib/place";
 import type { Change } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
-import { betweenOf, type Part } from "./changes";
+import { betweenOf, type Part, numbered } from "./changes";
 import { RecordLink } from "./record-link";
 import { useSource, wordsOf } from "./source";
 
@@ -192,8 +192,14 @@ export function Saved({
     <Listed all={others > 0 ? [...names, `${others.toLocaleString("en")} more`] : names} />
   );
   const [first] = records;
-  if (first?.what === "erased")
-    return `erased ${count === 1 ? `a ${first.kind}` : `${count.toLocaleString("en")} records`} for good`;
+  if (first?.what === "erased") {
+    // Whoever is erased stands before the records that they went out of.
+    const gone = records.filter(({ what }) => what === "erased").length;
+    const isKnown = gone < records.length || !others;
+    const who = gone === 1 ? `a ${first.kind}` : `${isKnown ? `${gone} ` : ""}records`;
+    const rest = isKnown ? count - gone : 0;
+    return `erased ${who} for good${rest ? ` and changed ${numbered(rest, "other record")}` : ""}`;
+  }
   // Nobody knows here what happened to those that are not named.
   const isSame = !others && records.every(({ what }) => what === first!.what);
   return <Whole what={isSame ? first!.what : "edited"} it={it} undone={!!undoes} />;

@@ -253,6 +253,13 @@ export function requestsOf(
           body: { workspace, ids: [id] },
         }),
       ),
+    stays: async (id) => {
+      const read = client.POST("/api/workspaces/{workspace_id}/records/read", {
+        ...options(10_000),
+        body: { workspace, ids: [id], stays: true },
+      });
+      return (await reading(read))?.stays?.[id];
+    },
     run: (run, cursor) =>
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/run", {

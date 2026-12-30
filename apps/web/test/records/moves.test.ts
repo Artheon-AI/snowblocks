@@ -23,6 +23,7 @@ async function open(columns: Record<string, string[]>, where?: Query["where"]) {
       run: nothing,
       keepRun: nothing,
       mentions: nothing,
+      stays: nothing,
       move: nothing,
     },
     save: nothing,

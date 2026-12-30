@@ -73,6 +73,7 @@ async function open({ canEdit = true, me = "nora", quiet = 60_000, keeps = true 
         return Promise.resolve({ ...point, did: [did], records: left, linked: all, people: [] });
       },
       mentions: () => Promise.resolve(undefined),
+      stays: () => Promise.resolve(undefined),
       keepRun: (id) => {
         asked.push(["keep", id]);
         return Promise.resolve(now.keeps ? "kept" : undefined);

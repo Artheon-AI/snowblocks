@@ -640,6 +640,17 @@ pub(crate) trait Kind: Sync {
         Box::pin(async { Ok(Vec::new()) })
     }
 
+    /// How many of this kind link to this one and are neither in the trash nor over, such as a deal
+    /// that was lost. Somebody hears of them when it goes to the trash.
+    fn goes_on_without<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _this: Uuid,
+    ) -> Pending<'a, i64> {
+        Box::pin(async { Ok(0) })
+    }
+
     /// Those of this kind that link to one of these, which are about to be erased. It holds them so
     /// that nobody links to them any more. Empty for a kind without links.
     fn left_by<'a>(

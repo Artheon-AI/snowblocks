@@ -434,6 +434,24 @@ impl Kind for Contacts {
         })
     }
 
+    fn goes_on_without<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        this: Uuid,
+    ) -> Pending<'a, i64> {
+        Box::pin(async move {
+            let all = sqlx::query_scalar!(
+                r#"SELECT count(*) AS "count!" FROM contact_companies l
+                JOIN contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id
+                WHERE l.workspace_id = $1 AND l.company_id = $2 AND c.trashed_at IS NULL"#,
+                workspace,
+                this,
+            );
+            Ok(all.fetch_one(db).await?)
+        })
+    }
+
     fn left_by<'a>(
         &'a self,
         db: &'a mut PgConnection,

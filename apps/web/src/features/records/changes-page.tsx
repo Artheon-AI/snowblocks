@@ -56,8 +56,7 @@ function Head({ id }: { id: string }) {
   if (isUnderWay && before !== entries) setBefore(entries);
   const left = act?.undone && before === entries ? act.undone.left : counting;
   const back = all - erased - left;
-  const hasStayed =
-    !!act?.undone?.stayed_count || (run ? run.stayed > 0 : !!newest?.stayed);
+  const hasStayed = !!act?.undone?.stayed_count || (run ? run.stayed > 0 : !!newest?.stayed);
   const isErasing =
     !isRun &&
     newest?.entry !== "options" &&

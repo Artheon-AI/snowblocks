@@ -116,9 +116,11 @@ function around(text: string, word = "") {
 /** A text with these words in it standing out. */
 function Marked({ text, words }: { text: string; words: string[] }) {
   const all = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-  return text.split(new RegExp(`(?<![\\p{L}\\p{N}])(${all})(?![\\p{L}\\p{N}])`, "u")).map((part, at) => (
-    <Fragment key={at}>
-      {at % 2 ? <b className="font-semibold text-foreground">{part}</b> : part}
-    </Fragment>
-  ));
+  return text
+    .split(new RegExp(`(?<![\\p{L}\\p{N}])(${all})(?![\\p{L}\\p{N}])`, "u"))
+    .map((part, at) => (
+      <Fragment key={at}>
+        {at % 2 ? <b className="font-semibold text-foreground">{part}</b> : part}
+      </Fragment>
+    ));
 }

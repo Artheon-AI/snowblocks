@@ -84,6 +84,7 @@ async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }
         run: nothing,
         keepRun: nothing,
         mentions: nothing,
+        stays: nothing,
         put: nothing,
       },
       undo: (_, id) => {
@@ -315,6 +316,25 @@ it("tells of a run and of everything without a record", async () => {
       "Nora Berg took back a change, but everything stayed as it was",
       "Snowblocks erased a contact for good",
     ]);
+});
+
+it("counts those who were erased, and not the records that they went out of", async () => {
+  const gone = { kind: "contact", id: "gone", what: "erased" };
+  const left = { kind: "contact", id: "ada", what: "edited" };
+  const p = await open(
+    [
+      save({ count: 4, records: [gone, left, left] }),
+      save({ count: 2, records: [gone, { ...gone, id: "too" }] }),
+      save({ count: 5, records: [gone, { ...gone, id: "too" }, { ...gone, id: "three" }] }),
+    ],
+    {},
+  );
+  await expect.poll(p.says).toEqual([
+    "Nora Berg erased a contact for good and changed 3 other records",
+    "Nora Berg erased 2 records for good",
+    // Nobody knows here what happened to the other two.
+    "Nora Berg erased records for good",
+  ]);
 });
 
 it("says in the menu of a line who changed it last", async () => {

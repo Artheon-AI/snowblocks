@@ -356,6 +356,7 @@ export function createRecords(
     find,
     similar: requests.similar,
     mentions: requests.mentions,
+    stays: requests.stays,
     /**
      * Add new records, of which the last one is what somebody is after. Whoever got no answer asks
      * again with the same operation. `isSeen` finds out whether they see it by itself, and `says`

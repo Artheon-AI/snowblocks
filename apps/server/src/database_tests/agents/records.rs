@@ -600,6 +600,15 @@ async fn a_person_and_an_agent_take_back_what_was_done() {
     let erased = typed(&erase).await;
     assert_eq!(erased["records"][0]["name"], "Nora Holm", "{erased}");
     assert_eq!(typed(&["record", "show", id]).await["error"], "no_record");
+    // An agent hears of each of its changes that nothing of it is left, and takes none back.
+    let told = tool("record_history", json!({})).await;
+    let entries = told["entries"].as_array().unwrap();
+    let is_own = |one: &&Value| one["record"]["id"] == *id && one["what"] == "edited";
+    let gone = entries.iter().find(is_own).unwrap();
+    assert_eq!([&gone["count"], &gone["erased"]], [1, 1], "{gone}");
+    let again = json!({ "id": gone["id"] });
+    let (refused, failed) = call(&door, &theirs, "record_undo", again).await;
+    assert!(failed && refused["error"] == "change_unknown", "{refused}");
 }
 
 /// The size of an answer does not grow with what it did.

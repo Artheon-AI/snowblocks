@@ -403,6 +403,15 @@ impl Kind for Deals {
         Box::pin(people::linked_to(db, workspace, these))
     }
 
+    fn goes_on_without<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        this: Uuid,
+    ) -> Pending<'a, i64> {
+        Box::pin(people::open_with(db, workspace, this))
+    }
+
     fn left_by<'a>(
         &'a self,
         db: &'a mut PgConnection,

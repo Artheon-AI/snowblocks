@@ -133,6 +133,23 @@ pub(super) async fn linked_to(
     Ok(rows.into_iter().map(|row| (row.deal, row.to)).collect())
 }
 
+/// How many open deals are about this company or contact.
+pub(super) async fn open_with(
+    db: &mut PgConnection,
+    workspace: Uuid,
+    this: Uuid,
+) -> Result<i64, Failure> {
+    let all = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM deals d
+        WHERE d.workspace_id = $1 AND d.closed IS NULL AND d.trashed_at IS NULL
+            AND (d.company = $2 OR d.id IN (SELECT l.deal_id FROM deal_contacts l
+                WHERE l.workspace_id = $1 AND l.contact_id = $2))"#,
+        workspace,
+        this,
+    );
+    Ok(all.fetch_one(db).await?)
+}
+
 pub(super) async fn left_by(
     db: &mut PgConnection,
     workspace: Uuid,

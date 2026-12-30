@@ -81,6 +81,7 @@ async function open(own: object) {
         run: nothing,
         keepRun: nothing,
         mentions: nothing,
+        stays: nothing,
         put: nothing,
       },
       list: ({ kind }) => {

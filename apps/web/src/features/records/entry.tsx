@@ -9,7 +9,7 @@ import { isOver } from "@/sync/records/acts";
 import { cellOf } from "@/sync/records/columns";
 import type { About, OfRecords } from "@/sync/records/types";
 import { useActs, useFields, useOf, useSeen } from "@/sync/records/use-records";
-import { numbered, partsOf, whatOf, type Part } from "./changes";
+import { inWords, numbered, partsOf, whatOf, type Part } from "./changes";
 import { useRecordLink } from "./record-link";
 import { Did, isLong, Listed, Named, Said, Saved, Whole } from "./sentence";
 import { useSource } from "./source";
@@ -83,7 +83,7 @@ export function Run({
 const inShort = (names: string[]) => {
   const said =
     names.length > 3 ? [...names.slice(0, 2), `${String(names.length - 2)} more`] : names;
-  return said.length < 2 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said.at(-1)!}`;
+  return inWords(said);
 };
 const Opener = ({
   open,

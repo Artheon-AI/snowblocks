@@ -126,7 +126,9 @@ pub(super) async fn answer(
                 ON r.workspace_id = $1 AND r.revision = c.revision
                 WHERE c.workspace_id = $1 AND (c.run = $2 OR c.operation_id = $2::text)) AS "records!",
             (SELECT count(*) FROM record_undo_kept
-                WHERE workspace_id = $1 AND run = $2) AS "stayed!""#,
+                WHERE workspace_id = $1 AND run = $2) AS "stayed!",
+            (SELECT mark FROM record_changes
+                WHERE workspace_id = $1 AND operation_id = $2::text) AS change"#,
         reading.workspace,
         run,
     )
@@ -205,6 +207,7 @@ pub(super) async fn answer(
         undo: run,
         options: did.into_iter().flat_map(|Json(all)| all).collect(),
         changes: counts.changes,
+        change: counts.change,
         records: counts.records,
         left: i64::try_from(left).unwrap_or(i64::MAX),
         people,

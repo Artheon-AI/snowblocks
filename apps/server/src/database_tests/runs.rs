@@ -87,7 +87,11 @@ impl Lines {
             .ok(who, "records/read", json!({ "ids": [id], "runs": true }))
             .await;
         let all = read["runs"][id.as_str().unwrap()].as_array().cloned();
-        let all = all.unwrap_or_default();
+        let all: Vec<_> = all.unwrap_or_default();
+        let all: Vec<_> = all
+            .into_iter()
+            .filter(|one| one["recent"] == true)
+            .collect();
         let news = self.news(who, json!({})).await;
         let live = news["live"].as_array().cloned().unwrap_or_default();
         for one in &all {
@@ -350,8 +354,18 @@ async fn a_line_on_a_record_goes_after_seven_days() {
     // An open page hears it with the next answer.
     let news = lines.news(lines.admin(), json!({ "runs": known })).await;
     assert_eq!(news["live"], json!([]));
-    // Over the pages it waits until its person was there.
+    // Over the pages it waits until its person was there, and so do their marks on the values.
     assert_eq!(lines.own(lines.owner()).await["run"], run);
+    let marks = |who| {
+        lines.office.ok(
+            who,
+            "records/read",
+            json!({ "ids": [lines.nora], "runs": true }),
+        )
+    };
+    let id = lines.nora.as_str().unwrap();
+    assert_eq!(marks(lines.owner()).await["runs"][id][0]["recent"], false);
+    assert_eq!(marks(lines.admin()).await["runs"], Value::Null);
 }
 
 #[tokio::test]
@@ -438,7 +452,7 @@ async fn a_value_goes_back_by_itself_and_so_does_a_record() {
     // What somebody changed since stays as it is.
     let later = json!([edit(&lines.nora, json!([says("location", "Rome", "Pisa")]))]);
     office.save(lines.admin(), later).await;
-    lines
+    let back = lines
         .takes_back(lines.owner(), &run, json!({ "record": lines.nora }))
         .await;
     assert_eq!(lines.says(&lines.nora, "location").await, "Pisa");
@@ -457,6 +471,7 @@ async fn a_value_goes_back_by_itself_and_so_does_a_record() {
         (&Value::Null, &Value::Null)
     );
     undo(office, lines.owner(), &last["id"]).await;
+    assert_eq!(back["change"], last["id"]);
     assert_eq!(lines.on(lines.owner(), &lines.nora).await.len(), 1);
 
     let viewer = &joins(&office.db, &office.business, "viewer").await;

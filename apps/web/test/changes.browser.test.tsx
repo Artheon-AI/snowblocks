@@ -59,6 +59,8 @@ async function open(
         move: nothing,
         change: nothing,
         erase: nothing,
+        run: nothing,
+        keepRun: nothing,
         put: nothing,
       },
       save: nothing,

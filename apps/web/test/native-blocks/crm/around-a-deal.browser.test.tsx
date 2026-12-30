@@ -111,7 +111,15 @@ async function open(
   const records = createRecords(
     kinds,
     {
-      ...{ ids: nothing, hits: nothing, erase: nothing, move: nothing, undo: nothing },
+      ...{
+        ids: nothing,
+        hits: nothing,
+        erase: nothing,
+        run: nothing,
+        keepRun: nothing,
+        move: nothing,
+        undo: nothing,
+      },
       ...{
         board: nothing,
         put: nothing,
@@ -172,7 +180,7 @@ async function open(
     return (
       <div className="flex h-180" style={{ width }}>
         <RecordPage
-          {...{ kind, id, part, setPart, isCovered: false }}
+          {...{ kind, id, part, setPart, isCovered: false, showRun: () => {} }}
           {...{ under: "page", leave: () => {}, toAll: () => {} }}
         />
       </div>

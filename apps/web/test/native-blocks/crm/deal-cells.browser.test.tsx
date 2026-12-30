@@ -97,6 +97,8 @@ async function open({
         hits: nothing,
         history: nothing,
         erase: nothing,
+        run: nothing,
+        keepRun: nothing,
         put: nothing,
         move: nothing,
       },

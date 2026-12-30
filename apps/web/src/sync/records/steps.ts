@@ -18,7 +18,10 @@ export type Did =
   | ({ did: "placed" } & Cards)
   /** One change of several records. */
   | { did: "save"; records: number }
-  | { did: "run"; changes: number };
+  /** Everything that an agent did in one go. It has a name where somebody saw the line about it. */
+  | { did: "run"; changes: number; agent?: string }
+  /** Of that only what is on one record, or in one field of it. */
+  | ({ did: "part"; field?: string } & Named);
 
 /** One thing that this person did on this page, and can take back. */
 export type Step = {

@@ -1658,18 +1658,7 @@ export interface components {
             off: string[];
         };
         BTreeMap: {
-            [key: string]: {
-                agent: string;
-                /**
-                 * Format: int64
-                 * @description The revision at which it began. A page that heard of the runs before that does not know it.
-                 */
-                began: number;
-                /** @description Whose agent it was. */
-                person: components["schemas"]["Person"];
-                run: string;
-                values: components["schemas"]["RunValue"][];
-            }[];
+            [key: string]: string;
         };
         Block: {
             /**
@@ -2913,7 +2902,9 @@ export interface components {
              */
             revision: number;
             /** @description What agents changed on these records, for the line on each. Only what one is still about. */
-            runs?: components["schemas"]["BTreeMap"];
+            runs?: {
+                [key: string]: components["schemas"]["RunOnRecord"][];
+            };
             /** @description In their order. */
             stages: components["schemas"]["PipelineStage"][];
             /**
@@ -3201,7 +3192,9 @@ export interface components {
              */
             revision: number;
             /** @description What agents changed on these records, if somebody asked for it. Only what a line is still about. */
-            runs?: components["schemas"]["BTreeMap"];
+            runs?: {
+                [key: string]: components["schemas"]["RunOnRecord"][];
+            };
             sums?: components["schemas"]["RecordSums"] | null;
             /**
              * @description What each of these records is worth in the currency of the workspace, by its ID. One is left
@@ -3298,7 +3291,9 @@ export interface components {
             /** Format: int64 */
             revision: number;
             /** @description What agents changed on these records, if somebody asked for it. Only what a line is still about. */
-            runs?: components["schemas"]["BTreeMap"];
+            runs?: {
+                [key: string]: components["schemas"]["RunOnRecord"][];
+            };
             /**
              * @description What each is worth in the currency of the workspace, by its ID, if somebody asked for it. One
              *     is left out if it has no value, or if nobody knows the rate for its currency.
@@ -3409,9 +3404,13 @@ export interface components {
             did: components["schemas"]["RunCount"][];
             /** @description The records that these are about and that their values name, as they are now. */
             linked: components["schemas"]["Record"][];
+            /** @description Names this revision in this history. */
+            mark: string;
             next?: string | null;
             people: components["schemas"]["RecordPerson"][];
             records: components["schemas"]["RunRecord"][];
+            /** Format: int64 */
+            revision: number;
         };
         /** @description How much of a run is left in the records of one kind. */
         RunCount: {
@@ -3443,6 +3442,23 @@ export interface components {
             /** @description Another one means that something else is so about these runs. Send it with the next request. */
             mark: string;
             own?: components["schemas"]["OwnRun"] | null;
+        };
+        RunOnRecord: {
+            agent: string;
+            /**
+             * Format: int64
+             * @description The revision at which it began. A page that heard of the runs before that does not know it.
+             */
+            began: number;
+            /** @description Whose agent it was. */
+            person: components["schemas"]["Person"];
+            /**
+             * @description Whether the line on the record can be about it. The marks on the values stay for its person as
+             *     long as the line over their pages does.
+             */
+            recent: boolean;
+            run: string;
+            values: components["schemas"]["RunValue"][];
         };
         RunRecord: {
             id: string;
@@ -3746,6 +3762,11 @@ export interface components {
         };
         /** @description What an undo did until now, over all requests with its ID. */
         UndoneRecords: {
+            /**
+             * @description The change that took back a part of a run, as the history names it. None if nothing changed, or
+             *     if the undo was about more than that.
+             */
+            change?: string | null;
             /**
              * Format: int64
              * @description How many changes it took back.

@@ -37,7 +37,7 @@ pub(crate) use self::{
     news::{Known, News, subject},
     options::List,
     query::{Condition, Cut, Each, Operator, Share, Sort, Sums, Worth},
-    runs::{RunsOfRecords, rules},
+    runs::{RunOnRecord, rules},
 };
 
 pub use self::kind::Place;

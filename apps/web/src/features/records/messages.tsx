@@ -322,7 +322,22 @@ function Outcome({ act }: { act: Act }) {
         ? `The change of ${count} records counts again`
         : `Undone: changed ${count} records`;
     }
+    case "part": {
+      const field = records.fields(what.kind)?.find((is) => is.field === what.field)?.name;
+      const name = <NameOf id={what.id} missing={`an erased ${what.kind}`} />;
+      const changed = field ? (
+        <>
+          the {small(field)} of {name}
+        </>
+      ) : (
+        name
+      );
+      if (isAgain) return <>The change of {changed} counts again</>;
+      return <>{field ?? name} is back to what it was</>;
+    }
     case "run": {
+      if (what.agent && !isAgain && !undone?.stayed_count)
+        return `Everything ${what.agent} changed is back to what it was`;
       const all = undone?.changes ?? what.changes;
       const count = numbered(all, "change");
       return isAgain ? `The ${count} count${all === 1 ? "s" : ""} again` : `Took back ${count}`;

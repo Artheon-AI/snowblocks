@@ -1,5 +1,5 @@
 //! Reads some records by their ID, as they are now or as they were at a version.
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -10,7 +10,7 @@ use super::answer::{Reading, Record, Somebody, values};
 use super::field::{Made, find as described};
 use super::kind::{Field, Fields, Kind, Kinds, Loaded};
 use super::query::{Each, Valued, each};
-use super::runs::{RunsOfRecords, said};
+use super::runs::{RunOnRecord, RunsOfRecords, said};
 use super::save::Replaced;
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext, Write, id};
@@ -49,9 +49,9 @@ pub(crate) struct Found {
     #[schema(required = false)]
     worth: Each,
     /// What agents changed on these records, if somebody asked for it. Only what a line is still about.
-    #[serde(skip_serializing_if = "RunsOfRecords::is_empty")]
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     #[schema(required = false)]
-    runs: RunsOfRecords,
+    runs: BTreeMap<String, Vec<RunOnRecord>>,
     /// The records that those link to, as they are now.
     linked: Vec<Record>,
     /// Everybody whom the fields of the records name.

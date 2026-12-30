@@ -65,6 +65,10 @@ pub(crate) struct Undone {
     changes: i64,
     /// How many times it changed a record for that.
     records: i64,
+    /// The change that took back a part of a run, as the history names it. None if nothing changed, or
+    /// if the undo was about more than that.
+    #[schema(value_type = Option<String>)]
+    change: Option<Uuid>,
     /// How many changes are left. Repeat the request until there are none.
     left: i64,
     /// What it did to options of the team.

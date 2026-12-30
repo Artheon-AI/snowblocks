@@ -1,6 +1,15 @@
 import type { At } from "./edits";
 import type { Did } from "./steps";
-import type { By, CardPlace, Named, Problem, PutProblem, TakenValue, Undone } from "./types";
+import type {
+  By,
+  CardPlace,
+  Named,
+  PartOfRun,
+  Problem,
+  PutProblem,
+  TakenValue,
+  Undone,
+} from "./types";
 
 /** A card that stays where somebody else put it, or that cannot go there. */
 export type Kept = {
@@ -29,6 +38,8 @@ export type Act = {
   unsaved?: At;
   /** The change or the run that an undo is about. Missing until that is saved. */
   target?: string;
+  /** Of the run only this. */
+  part?: PartOfRun;
   undone?: Undone;
   /** What the history calls it, if it changed anything. */
   change?: string;

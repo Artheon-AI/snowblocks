@@ -211,6 +211,27 @@ export const useOpen = (records: RecordsOfPage, id: string) =>
 /** The cells with something that waits for this person. */
 export const useNeeding = (records: RecordsOfPage) =>
   useSyncExternalStore(records.watchNeeding, records.needing);
+/** What an agent changed on a record, as long as somebody has a line about it. */
+export const useRun = (records: RecordsOfPage, id: string) =>
+  useSyncExternalStore(
+    (changed) => records.watch(id, changed),
+    () => records.run(id),
+  );
+/** What an agent made of the value in a cell, as long as somebody has a line about it. */
+export const useMarked = (records: RecordsOfPage, at: At) =>
+  useSyncExternalStore(
+    (changed) => records.watch(at.id, changed),
+    () => records.marked(at),
+  );
+/** The same for everything on a record. */
+export const useMarks = (records: RecordsOfPage, id: string) =>
+  useSyncExternalStore(
+    (changed) => records.watch(id, changed),
+    () => records.marks(id),
+  );
+/** What the newest agent of this person changed, until they are done with it. */
+export const useOwnRun = (records: RecordsOfPage) =>
+  useSyncExternalStore(records.watchRun, records.ownRun);
 /** What this person did to whole records or took back on this page. */
 export const useActs = (records: RecordsOfPage) =>
   useSyncExternalStore(records.watchActs, records.acts);

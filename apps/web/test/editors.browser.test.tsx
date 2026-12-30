@@ -148,6 +148,8 @@ async function open({
       ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
       change: () => Promise.resolve(undefined),
       erase: () => Promise.resolve(undefined),
+      run: () => Promise.resolve(undefined),
+      keepRun: () => Promise.resolve(undefined),
       put: () => Promise.resolve(undefined),
     },
     { restored: () => {}, unsaved: () => {} },
@@ -160,7 +162,14 @@ async function open({
     <InCrm {...{ records, canEdit, opened }} members={people}>
       {hasPage && (
         <RecordPage
-          {...{ kind: "contact", id: "ada", part: "Details", under: "page", isCovered: false }}
+          {...{
+            kind: "contact",
+            id: "ada",
+            part: "Details",
+            under: "page",
+            isCovered: false,
+            showRun: () => {},
+          }}
           {...{ setPart: () => {}, leave: () => {}, toAll: () => {} }}
         />
       )}

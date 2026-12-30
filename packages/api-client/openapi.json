@@ -7246,40 +7246,7 @@
       "BTreeMap": {
         "type": "object",
         "additionalProperties": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "run",
-              "began",
-              "person",
-              "agent",
-              "values"
-            ],
-            "properties": {
-              "agent": {
-                "type": "string"
-              },
-              "began": {
-                "type": "integer",
-                "format": "int64",
-                "description": "The revision at which it began. A page that heard of the runs before that does not know it."
-              },
-              "person": {
-                "$ref": "#/components/schemas/Person",
-                "description": "Whose agent it was."
-              },
-              "run": {
-                "type": "string"
-              },
-              "values": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RunValue"
-                }
-              }
-            }
-          }
+          "type": "string"
         },
         "propertyNames": {
           "type": "string"
@@ -11585,8 +11552,17 @@
             "description": "All of it is as it was at this revision."
           },
           "runs": {
-            "$ref": "#/components/schemas/BTreeMap",
-            "description": "What agents changed on these records, for the line on each. Only what one is still about."
+            "type": "object",
+            "description": "What agents changed on these records, for the line on each. Only what one is still about.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/RunOnRecord"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "stages": {
             "type": "array",
@@ -12420,8 +12396,17 @@
             "description": "All of it is as it was at this revision."
           },
           "runs": {
-            "$ref": "#/components/schemas/BTreeMap",
-            "description": "What agents changed on these records, if somebody asked for it. Only what a line is still about."
+            "type": "object",
+            "description": "What agents changed on these records, if somebody asked for it. Only what a line is still about.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/RunOnRecord"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "sums": {
             "oneOf": [
@@ -12705,8 +12690,17 @@
             "format": "int64"
           },
           "runs": {
-            "$ref": "#/components/schemas/BTreeMap",
-            "description": "What agents changed on these records, if somebody asked for it. Only what a line is still about."
+            "type": "object",
+            "description": "What agents changed on these records, if somebody asked for it. Only what a line is still about.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/RunOnRecord"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "worth": {
             "$ref": "#/components/schemas/BTreeMap",
@@ -13042,6 +13036,8 @@
         "type": "object",
         "description": "What is left of a run, record by record. The one that it changed last comes first.",
         "required": [
+          "revision",
+          "mark",
           "did",
           "records",
           "linked",
@@ -13061,6 +13057,10 @@
             },
             "description": "The records that these are about and that their values name, as they are now."
           },
+          "mark": {
+            "type": "string",
+            "description": "Names this revision in this history."
+          },
           "next": {
             "type": [
               "string",
@@ -13078,6 +13078,10 @@
             "items": {
               "$ref": "#/components/schemas/RunRecord"
             }
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -13149,6 +13153,44 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "RunOnRecord": {
+        "type": "object",
+        "required": [
+          "run",
+          "began",
+          "recent",
+          "person",
+          "agent",
+          "values"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "began": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The revision at which it began. A page that heard of the runs before that does not know it."
+          },
+          "person": {
+            "$ref": "#/components/schemas/Person",
+            "description": "Whose agent it was."
+          },
+          "recent": {
+            "type": "boolean",
+            "description": "Whether the line on the record can be about it. The marks on the values stay for its person as\nlong as the line over their pages does."
+          },
+          "run": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunValue"
+            }
           }
         }
       },
@@ -14014,6 +14056,13 @@
           "mark"
         ],
         "properties": {
+          "change": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The change that took back a part of a run, as the history names it. None if nothing changed, or\nif the undo was about more than that."
+          },
           "changes": {
             "type": "integer",
             "format": "int64",

@@ -95,6 +95,8 @@ async function open(
       ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
       change: () => Promise.resolve(undefined),
       erase: () => Promise.resolve(undefined),
+      run: () => Promise.resolve(undefined),
+      keepRun: () => Promise.resolve(undefined),
       put: () => Promise.resolve(undefined),
     },
     { restored: () => {}, unsaved: () => {} },
@@ -107,7 +109,13 @@ async function open(
       <div className="flex h-150 w-full flex-col">
         <RecordPage
           {...{ kind: "company", id: "berg", part, setPart }}
-          {...{ under: "page", isCovered: false, leave: () => {}, toAll: () => {} }}
+          {...{
+            under: "page",
+            isCovered: false,
+            showRun: () => {},
+            leave: () => {},
+            toAll: () => {},
+          }}
         />
       </div>
     );

@@ -178,6 +178,8 @@ export async function open({
         hits: nothing,
         change: nothing,
         erase: nothing,
+        run: nothing,
+        keepRun: nothing,
         similar: nothing,
       },
       ...{ add: nothing, save: nothing, move: nothing },

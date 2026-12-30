@@ -22,9 +22,14 @@ export type KindLook = {
 export const KindLooks = createContext<Record<string, KindLook>>({});
 export const useLook = (kind: string | undefined) => use(KindLooks)[kind ?? ""];
 /** Says how many of a kind these are, such as "2 deals". */
+export function useCounts() {
+  const looks = use(KindLooks);
+  return (kind: string, count: number) =>
+    `${count.toLocaleString("en")} ${count === 1 ? kind : (looks[kind]?.many.toLowerCase() ?? "records")}`;
+}
 export function useCount(kind: string) {
-  const several = useLook(kind)?.many.toLowerCase() ?? "records";
-  return (count: number) => `${count.toLocaleString("en")} ${count === 1 ? kind : several}`;
+  const counted = useCounts();
+  return (count: number) => counted(kind, count);
 }
 
 /** Stands for somebody whom only the next save adds, where that is said beside it. */

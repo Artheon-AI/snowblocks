@@ -36,6 +36,7 @@ function boardOf(columns: Record<string, string[]>) {
     },
   };
   const store = createStore({
+    runs: { take: () => false },
     ...{ read: () => Promise.resolve(undefined), links: () => [] },
     ...{ first: () => {}, met: () => {}, changed: () => {} },
   });

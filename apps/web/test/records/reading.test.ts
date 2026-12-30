@@ -35,6 +35,8 @@ test("a company that changes is read again while one of its contacts is in sight
         ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
         change: () => Promise.resolve(undefined),
         erase: () => Promise.resolve(undefined),
+        run: () => Promise.resolve(undefined),
+        keepRun: () => Promise.resolve(undefined),
         put: () => Promise.resolve(undefined),
       },
       read: (ids) => {
@@ -83,7 +85,7 @@ test("what a company says about its deals is read again after one of them change
         history: unused,
       },
       ...{ list: unused, fields: unused, similar: unused, add: unused, move: unused, undo: unused },
-      ...{ change: unused, erase: unused, put: unused },
+      ...{ change: unused, erase: unused, run: unused, keepRun: unused, put: unused },
       read: () => {
         const all = { records: [{ ...company }], linked: [], people: [] };
         return Promise.resolve({ revision, mark: "one", ...all });

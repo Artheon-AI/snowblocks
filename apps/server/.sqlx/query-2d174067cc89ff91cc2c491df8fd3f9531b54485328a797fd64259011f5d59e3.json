@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT l.run AS \"run!\", l.began AS \"began!\", l.agent AS \"agent!\", a.username AS \"username!\",\n                a.name AS \"name!\"\n            FROM live_runs($1) l JOIN accounts a ON a.id = l.account_id\n            WHERE l.recent ORDER BY l.began DESC",
+  "query": "SELECT l.run AS \"run!\", l.began AS \"began!\", l.agent AS \"agent!\", a.username AS \"username!\",\n                a.name AS \"name!\", l.recent AS \"recent!\"\n            FROM live_runs($1) l JOIN accounts a ON a.id = l.account_id\n            WHERE l.recent OR l.account_id = $2 ORDER BY l.began DESC",
   "describe": {
     "columns": [
       {
@@ -42,10 +42,17 @@
             "name": "name"
           }
         }
+      },
+      {
+        "ordinal": 5,
+        "name": "recent!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
@@ -54,8 +61,9 @@
       null,
       null,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "814369212274f1300e94e972162c5ef93e3848c200edda26c342c9cdabdeb176"
+  "hash": "2d174067cc89ff91cc2c491df8fd3f9531b54485328a797fd64259011f5d59e3"
 }

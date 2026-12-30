@@ -80,6 +80,9 @@ pub(crate) struct RunOnRecord {
     run: Uuid,
     /// The revision at which it began. A page that heard of the runs before that does not know it.
     began: i64,
+    /// Whether the line on the record can be about it. The marks on the values stay for its person as
+    /// long as the line over their pages does.
+    recent: bool,
     /// Whose agent it was.
     person: Named,
     agent: String,
@@ -111,6 +114,9 @@ pub(crate) struct ReadRun {
 #[derive(Serialize, ToSchema)]
 #[schema(as = RunChanges)]
 pub(crate) struct Run {
+    revision: i64,
+    /// Names this revision in this history.
+    mark: String,
     did: Vec<RunCount>,
     records: Vec<RunRecord>,
     /// The records that these are about and that their values name, as they are now.
@@ -189,10 +195,11 @@ impl Reading {
         // Most of the time there is none, and then nothing else is read.
         let live = sqlx::query!(
             r#"SELECT l.run AS "run!", l.began AS "began!", l.agent AS "agent!", a.username AS "username!",
-                a.name AS "name!"
+                a.name AS "name!", l.recent AS "recent!"
             FROM live_runs($1) l JOIN accounts a ON a.id = l.account_id
-            WHERE l.recent ORDER BY l.began DESC"#,
+            WHERE l.recent OR l.account_id = $2 ORDER BY l.began DESC"#,
             self.workspace,
+            self.account,
         )
         .fetch_all(self.write.db())
         .await?;
@@ -234,6 +241,7 @@ impl Reading {
                 of.push(RunOnRecord {
                     run: run.run,
                     began: run.began,
+                    recent: run.recent,
                     person: Named {
                         username: run.username.clone(),
                         name: run.name.clone(),
@@ -346,6 +354,8 @@ pub(super) async fn read(
     let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
     let people = reading.people(&shape, &said).await?;
     Ok(Run {
+        revision: reading.revision,
+        mark: reading.mark,
         did: did.map_or_default(|Json(did)| did),
         records,
         linked,

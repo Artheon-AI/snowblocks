@@ -74,6 +74,16 @@ pub const WITHOUT: &[(&str, &str)] = &[
          name with it, so nobody has to think of it.",
     ),
     (
+        "readRun",
+        "It has what is left of a run, record by record, for the window that shows it. `record history` \
+         with the run has each change, and `record undo` takes back all of it or a part.",
+    ),
+    (
+        "keepRun",
+        "It says that a person looked at what their agent changed and is done with it. An agent that \
+         could say so would take that look away, and in a terminal no line about it stands.",
+    ),
+    (
         "loadPicture",
         "An answer has no picture in it. `account show` and `workspace list` say whether there is one.",
     ),

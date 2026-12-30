@@ -216,12 +216,13 @@ pub const RESTORE: Action = Action {
 pub const UNDO: Action = Action {
     name: "undo",
     about: "Takes back a change or a run.",
-    more: "Each answer to a change has its ID as change, and {record history} has them all. stayed \
-           is what others changed since or what still holds. An undo can be undone.",
+    more: "{record history} has the ID of each change. stayed is \
+           what others changed since or still holds. An undo can be undone.",
     arguments: &[
-        Argument::text("id", "ID", "Of a change, or of a run with all its changes")
-            .needed(Need::Required),
-        Argument::text("undo", "UNDO", "From the last answer, while left is not 0"),
+        Argument::text("id", "ID", "Of a change or run").needed(Need::Required),
+        Argument::text("record", "ID", "Only this record of a run"),
+        Argument::text("field", "FIELD", "Only this field there"),
+        Argument::text("undo", "UNDO", "From the last answer, until left is 0"),
     ],
     in_workspace: true,
     operations: &["undoRecords"],
@@ -252,10 +253,10 @@ pub const ERASE: Action = Action {
 
 pub const HISTORY: Action = Action {
     name: "history",
-    about: "Lists who changed something, when and what was there before.",
-    more: "The newest first, 25 at a time, then a cursor. All that an agent did without a break of \
-           ten minutes is one run. The list of everything has only its newest change, and the run \
-           has each. A company has what happened to its contacts as well.",
+    about: "Lists who changed what, when and what was there before.",
+    more: "Newest first, 25 at a time, then a cursor. A run is what an agent did without a break of \
+           10 minutes. Everything lists only its newest change. A company has those of \
+           its contacts too.",
     arguments: &[
         Argument::text(
             "record",

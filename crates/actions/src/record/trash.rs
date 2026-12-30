@@ -29,6 +29,22 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
         return Err(Problem::new("usage", message, next).into());
     }
     let mut input = json!({ "workspace": place.context, "id": id });
+    if let Some(record) = work.text("record") {
+        if !is_id(record) {
+            let message = format!("This takes the ID of a record, and \"{record}\" is none.");
+            let next = work.said("{record history} with the run says the ID of each record.");
+            return Err(Problem::new("usage", message, next).into());
+        }
+        input["record"] = record.into();
+    }
+    if let Some(field) = work.text("field") {
+        if input["record"].is_null() {
+            let message = "A field alone does not say of which record.";
+            let next = "Name the record as well.";
+            return Err(Problem::new("usage", message, next).into());
+        }
+        input["field"] = field.into();
+    }
     if let Some(undo) = work.text("undo") {
         input["operation_id"] = undo.into();
     }
@@ -89,11 +105,16 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let options: Vec<_> = options.map(|one| sentence(one, records)).collect();
     let next = (undone["left"] != 0)
         .then_some("Call it again with the same id and this undo, until left is 0.");
-    Ok(json!({
+    let mut said = json!({
         "workspace": place.shown, "id": id, "undo": undone["undo"], "changes": undone["changes"],
         "records": undone["records"], "options": options, "left": undone["left"], "stayed": stayed,
         "stayed_count": undone["stayed_count"], "next": next, "labels": labels,
-    }))
+    });
+    // A part of a run goes back in a change of its own, and that is what somebody undoes.
+    if !undone["change"].is_null() {
+        said["change"] = undone["change"].clone();
+    }
+    Ok(said)
 }
 
 /// Why a company stays a customer although a win of it was taken back.

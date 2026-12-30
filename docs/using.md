@@ -55,6 +55,7 @@ A workspace keeps the people it knows. **CRM** below **Home** shows them in a ta
 - **An email address belongs to one contact or company.** So does a LinkedIn profile, and a web domain to one company. Another one with it is refused, and you hear who has it. If only the name or the phone is alike, it is added and you hear of both.
 - **A new contact comes with their company.** It is the one with the domain of their work address, and a new one if nobody has it yet. Addresses at free mail services say nothing. **No company** adds somebody without one, and `companies=` does it in a terminal.
 - **Deleting can be taken back.** What somebody deletes stays in the trash for 30 days, which is in the menu above each table, and **Undo** in the message or ⌘Z brings it back at once. The Owner and Admins can erase it for good before that.
+- **You see what your agent changed.** A line above the pages of the CRM says how much it was. Behind **Show** is each value before and after, and you take back one, or all of them, or keep the changes. Your team sees on each record what an agent changed there.
 - **The history stays.** **Recent changes** has everything, and takes back one change or all that an agent did in one go. It names who changed what, and which agent did it for them. Every member of the workspace can read it.
 
 ## Invite people

@@ -29,6 +29,8 @@ function isNews(records: RecordsOfPage, { id, does, state, what }: Act) {
   // Its card says that it is not saved, and another order of a column is seen by itself.
   if (does === "move" && (state === "unknown" || (state === "done" && what.did === "placed")))
     return false;
+  // Whoever changes a setting sees it there. Only one that is gone is worth a word.
+  if (isSilent({ does, state, what })) return false;
   const said = saidOf.get(records) ?? new Map<string, Act["state"]>();
   saidOf.set(records, said);
   if (said.get(id) === state) return false;
@@ -38,6 +40,8 @@ function isNews(records: RecordsOfPage, { id, does, state, what }: Act) {
   said.set(id, state);
   return true;
 }
+const isSilent = ({ does, state, what }: Pick<Act, "does" | "state" | "what">) =>
+  does === "edit" && state === "done" && what.did === "option" && what.what !== "removed";
 /** Whether somebody has to read it, and not only may. */
 const needsReading = ({ state, undone, kept }: Act) =>
   state !== "done" || !!undone?.stayed_count || !!kept;
@@ -108,7 +112,7 @@ export function Messages() {
   const { toasts, add, close } = Toast.useToastManager<About>();
   useEffect(() => {
     for (const act of acts)
-      if (isOutdated(act, acts)) close(act.id);
+      if (isOutdated(act, acts) || isSilent(act)) close(act.id);
       else if (isNews(records, act))
         add({
           ...{ id: act.id, data: { act: act.id } },

@@ -8,6 +8,7 @@ import { FilterButton } from "@/features/records/table/filter";
 import { SortButton } from "@/features/records/table/sort";
 import type { RecordKind } from "@/lib/place";
 import { CardFields } from "./board/card-fields";
+import { useCrm } from "./around";
 import { recordKinds } from "./kinds";
 import { More } from "./page-menus";
 import { widthOf } from "./tables";
@@ -45,6 +46,7 @@ export function RecordsToolbar({
 } & Pick<ComponentProps<typeof ColumnsButton>, "columns" | "arrange"> &
   Pick<ComponentProps<typeof SortButton>, "sort">) {
   const { canEdit } = useSource();
+  const { arrange: arrangeStages } = useCrm();
   const { one, many, board } = recordKinds[kind];
   const what = `New ${one.toLowerCase()}`;
   return (
@@ -73,7 +75,13 @@ export function RecordsToolbar({
       )}
       {!isNarrow && isBoard && <CardFields {...{ kind, card, arrange }} />}
       {board && <Layout {...{ isBoard, show }} />}
-      {canEdit && <More {...{ trash }} label={`More for ${many.toLowerCase()}`} />}
+      {canEdit && (
+        <More
+          {...{ trash }}
+          arrange={board && arrangeStages ? () => arrangeStages() : undefined}
+          label={`More for ${many.toLowerCase()}`}
+        />
+      )}
       {add && (
         <Button
           size="sm"

@@ -1,4 +1,12 @@
-import { Building2, Link2, Plus, Server, UsersRound, type LucideIcon } from "lucide-react";
+import {
+  Building2,
+  Link2,
+  Plus,
+  Server,
+  Settings2,
+  UsersRound,
+  type LucideIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { BlockMark } from "@/features/blocks/block-mark";
@@ -16,7 +24,7 @@ import type { Shown } from "@/sync/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { CrmIcon, placeLook } from "./place-look";
 import { crm, help, places } from "./places";
-import { scopes, type Scope } from "./settings-window";
+import { scopes, type SettingsPage } from "./settings-window";
 
 type Result = {
   id: string;
@@ -36,7 +44,7 @@ export type Sources = {
   names: Navigation["names"];
   list: WorkspaceBlocks;
   switcher: Switcher;
-  settings: (scope: Scope) => void;
+  settings: (page: SettingsPage) => void;
   pick: Navigation["go"];
   /** Opens the table of a kind with this search. */
   searchRecords: (kind: RecordKind, text: string, newTab: boolean) => void;
@@ -147,7 +155,7 @@ export function useResults(
           : scope === "Workspace"
             ? "Name, time zone and your role"
             : scope === "CRM"
-              ? "Currency, and what a new contact creates"
+              ? "Currencies, and what happens by itself"
               : switcher.canCreate
                 ? "Address, accounts and new workspaces"
                 : "Address and your account",
@@ -155,6 +163,13 @@ export function useResults(
         () => settings(scope),
       ),
     ),
+    ...(managesTeam(current.role)
+      ? [
+          command("Change the pipeline", "Stages, chances and lost reasons", Settings2, () =>
+            settings("Pipeline"),
+          ),
+        ]
+      : []),
     command(
       "Team settings",
       managesTeam(current.role)

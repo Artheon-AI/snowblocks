@@ -20,7 +20,7 @@ export const scopes = {
   "Snowblocks instance": Server,
 };
 /** The first page of each scope has its name. */
-export type SettingsPage = Scope | "Agents" | "Blocks";
+export type SettingsPage = Scope | "Agents" | "Blocks" | "Pipeline";
 /** What each page is called beside the others of its scope. */
 const pages: Partial<Record<Scope, [page: SettingsPage, name: string][]>> = {
   You: [
@@ -31,8 +31,14 @@ const pages: Partial<Record<Scope, [page: SettingsPage, name: string][]>> = {
     ["Workspace", "General"],
     ["Blocks", "Blocks"],
   ],
-  CRM: [["CRM", "General"]],
+  CRM: [
+    ["CRM", "General"],
+    ["Pipeline", "Pipeline"],
+  ],
 };
+const scopeOf = (page: SettingsPage): Scope =>
+  page === "Blocks" ? "Workspace" : page === "Agents" ? "You" : page === "Pipeline" ? "CRM" : page;
+
 export function SettingsWindow({
   page,
   setPage,
@@ -43,6 +49,7 @@ export function SettingsWindow({
   team,
   blocks,
   crm,
+  pipeline,
   instance,
   theme,
   look,
@@ -62,6 +69,8 @@ export function SettingsWindow({
   blocks: ReactNode;
   /** How the CRM works for everyone in the workspace. */
   crm: ReactNode;
+  /** The stages of its deals and the reasons for losing one. */
+  pipeline: ReactNode;
   /** About the instance itself, such as its address. */
   instance: ReactNode;
   theme: ReturnType<typeof useTheme>;
@@ -71,7 +80,7 @@ export function SettingsWindow({
   const { current, canCreate, create } = switcher;
   const desktop = useDesktop();
   const instanceHost = useInstanceHost();
-  const scope = page === "Blocks" ? "Workspace" : page === "Agents" ? "You" : page;
+  const scope = scopeOf(page);
   // The blocks go with the role that they need.
   const here = page === "Blocks" && !blocks ? scope : page;
   const beside = scope === "Workspace" && !blocks ? undefined : pages[scope];
@@ -141,6 +150,8 @@ export function SettingsWindow({
               agents
             ) : here === "Blocks" ? (
               blocks
+            ) : here === "Pipeline" ? (
+              pipeline
             ) : scope === "You" ? (
               <>
                 <section className="flex flex-col gap-(--space-2)">

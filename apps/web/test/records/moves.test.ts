@@ -22,6 +22,7 @@ async function open(columns: Record<string, string[]>, where?: Query["where"]) {
       erase: nothing,
       run: nothing,
       keepRun: nothing,
+      option: nothing,
       mentions: nothing,
       stays: nothing,
       move: nothing,
@@ -317,4 +318,14 @@ test("without a connection a lost card keeps its reason, and is sent with it lat
     { stage: "lost", ...why },
   ]);
   expect(p.unsaved()).toBe(0);
+});
+
+test("a column that somebody else adds is there without the pause between two readings", async () => {
+  const p = await open(some());
+  p.server.columns.next = [];
+  const { revision, mark } = p.server.point();
+  const news = { revision, mark, known: true, changed: [], many: [], options: true };
+  p.records.hear(p.records.point(), news);
+  await settled();
+  expect(Object.keys(p.shown())).toContain("next");
 });

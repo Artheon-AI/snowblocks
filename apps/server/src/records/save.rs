@@ -602,6 +602,7 @@ impl Draft<'_> {
                 fields: self.after,
             },
             replaced,
+            follows: Vec::new(),
         };
         done.record.version += i64::from(done.changes());
         done
@@ -617,6 +618,8 @@ struct Done {
     /// As it is afterwards.
     record: Loaded,
     replaced: Vec<Replaced>,
+    /// What a new one says because of others in the save.
+    follows: Vec<String>,
 }
 
 /// What happens to a record in a save.
@@ -729,6 +732,7 @@ impl Done {
                 Vec::new()
             },
             replaced: self.replaced.clone(),
+            follows: self.follows.clone(),
             stood: None,
         }
     }

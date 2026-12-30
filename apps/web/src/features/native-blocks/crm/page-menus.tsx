@@ -1,7 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
-import { ChevronDown, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, MoreHorizontal, Plus, Settings2, Trash2 } from "lucide-react";
 
-import { MenuItem, MenuLabel, menuSurface } from "@/components/menu";
+import { MenuItem, MenuLabel, MenuRule, menuSurface } from "@/components/menu";
 import { buttonVariants } from "@/components/ui/button";
 import { listedOn, type Place, type RecordKind } from "@/lib/place";
 import { askedOf } from "@/features/records/table/chip";
@@ -90,7 +90,16 @@ export function NewInCrm({ picked }: { picked: () => void }) {
 }
 
 /** What can be done with the page itself. */
-export function More({ trash, label }: { trash: () => void; label: string }) {
+export function More({
+  trash,
+  arrange,
+  label,
+}: {
+  trash: () => void;
+  /** Missing where there are no stages, and for whoever cannot change them. */
+  arrange: (() => void) | undefined;
+  label: string;
+}) {
   const count = useTrashCount();
   return (
     <Menu.Root>
@@ -104,6 +113,14 @@ export function More({ trash, label }: { trash: () => void; label: string }) {
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-50">
           <Menu.Popup className={cn(menuSurface, "w-52 outline-none")}>
+            {arrange && (
+              <>
+                <MenuItem onClick={arrange}>
+                  <Settings2 aria-hidden /> Stages and reasons
+                </MenuItem>
+                <MenuRule />
+              </>
+            )}
             <MenuItem onClick={trash}>
               <Trash2 aria-hidden /> Trash
               {!!count && (

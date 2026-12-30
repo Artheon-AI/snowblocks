@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { dayOf, headOf } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
-import type { About, OfRecords } from "@/sync/records/types";
+import type { About, Change } from "@/sync/records/types";
 import { useShown, useTimeline } from "@/sync/records/use-records";
 import { namedIn } from "./changes";
 import { Entry, keyOf, Run, SaysDay, undoneBy, type Edited } from "./entry";
@@ -12,7 +12,7 @@ import { useSource } from "./source";
 import { Face } from "./who";
 
 /** Learns what the records of these kinds can say. A line about several of them names the fields. */
-function useAllFields(records: RecordsOfPage, all: OfRecords[]) {
+function useAllFields(records: RecordsOfPage, all: Change[]) {
   const kinds = [...new Set(all.flatMap((one) => (one.entry === "change" ? one.kind : [])))].join(
     " ",
   );
@@ -37,14 +37,17 @@ export function Activity({
   /** Only so many lines, each with its day, where another place has all of them. */
   limit?: number;
 }) {
-  const { records } = useSource();
+  const { records, block } = useSource();
+  const saysOptions = !!block.options;
   const { timeline, entries, hasMore, older, isReading, failed } = useTimeline(records, about);
   const known = useMemo(
     // A newer server can tell of something that this version does not know.
     () =>
-      entries?.filter((one): one is OfRecords => one.entry === "change" || one.entry === "save") ??
-      [],
-    [entries],
+      entries?.filter(
+        ({ entry }) =>
+          entry === "change" || entry === "save" || (entry === "options" && saysOptions),
+      ) ?? [],
+    [entries, saysOptions],
   );
   useShown(
     records,
@@ -88,7 +91,7 @@ export function Activity({
       </p>
     );
   // A line that only took back another one in here is no news: that one says it.
-  const saysIt = ({ undoes }: OfRecords) =>
+  const saysIt = ({ undoes }: Change) =>
     known.some(({ id, ...one }) => id === undoes && !one.undoes);
   const isWhole = limit === undefined;
   const all = about.kind ? folded(known.filter((one) => !saysIt(one))) : known.map((one) => [one]);
@@ -101,7 +104,7 @@ export function Activity({
       <div className="flex min-w-0 flex-col">
         <ol ref={list} tabIndex={-1} aria-label="Activity" className="flex flex-col outline-none">
           {rows.map((entries, at) => {
-            const [entry] = entries as [OfRecords, ...OfRecords[]];
+            const [entry] = entries as [Change, ...Change[]];
             const day = dayAt(at);
             const joins = isWhole ? dayAt(at + 1) === day : at + 1 < rows.length;
             return (
@@ -162,9 +165,9 @@ export function Activity({
   );
 }
 /** Three or more in a row on one day are one line, and two of what an agent did in one go. */
-function folded(all: OfRecords[]) {
-  const rows: OfRecords[][] = [];
-  let row: OfRecords[] = [];
+function folded(all: Change[]) {
+  const rows: Change[][] = [];
+  let row: Change[] = [];
   const end = () => {
     const run = row[0]?.run;
     const isOneGo = row.length > 1 && !!run && row.every((one) => one.run === run);

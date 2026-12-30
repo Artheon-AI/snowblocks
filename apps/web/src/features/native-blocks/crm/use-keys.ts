@@ -1,8 +1,8 @@
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, type RefObject } from "react";
 
 import { isFree } from "@/lib/focus";
 
-import { hasWindow, isElsewhere } from "@/lib/keys";
+import { hasWindow, isElsewhere, isTyping, isUnder, isUndoKey } from "@/lib/keys";
 
 /** Hear a key wherever the keyboard is. */
 function useKeydown(heard: (event: KeyboardEvent) => void) {
@@ -17,12 +17,25 @@ function useKeydown(heard: (event: KeyboardEvent) => void) {
 /** ⌘Z, or Ctrl and Z, also in the peek. In a text that somebody types it belongs to the browser. */
 export function useUndoKey(undo: (() => void) | undefined) {
   useKeydown((event) => {
-    const { key, metaKey, ctrlKey, altKey, shiftKey, repeat } = event;
-    const isUndo = key.toLowerCase() === "z" && metaKey !== ctrlKey && !altKey && !shiftKey;
-    if (!undo || !isUndo || event.defaultPrevented || isElsewhere(event, true)) return;
+    if (!undo || !isUndoKey(event) || event.defaultPrevented || isElsewhere(event, true)) return;
     event.preventDefault();
     // Whoever holds it down takes back one thing.
-    if (!repeat) undo();
+    if (!event.repeat) undo();
+  });
+}
+/** The same in a window with settings, as long as no other one is over it. */
+export function useUndoKeyIn(
+  window: RefObject<HTMLElement | null>,
+  undo: (() => void) | undefined,
+) {
+  useKeydown((event) => {
+    const { target } = event;
+    const own = window.current?.closest('[role="dialog"]');
+    const isHere = own && (target === document.body || own.contains(target as Node));
+    if (!undo || !isHere || !isUndoKey(event) || event.defaultPrevented) return;
+    if (isUnder(own) || isTyping(event)) return;
+    event.preventDefault();
+    if (!event.repeat) undo();
   });
 }
 

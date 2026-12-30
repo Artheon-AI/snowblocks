@@ -271,6 +271,7 @@ export function page(count = 3) {
     },
     put: () => Promise.resolve(undefined),
     run: () => answer(undefined),
+    option: () => answer(undefined),
     keepRun: () => answer(undefined),
     mentions: () => answer(undefined),
     stays: () => answer(undefined),

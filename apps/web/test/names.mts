@@ -152,11 +152,13 @@ export async function browserNames(database: Postgres, browser: Browser) {
   await cam.says("Europe/Prague");
   await cam.page.getByRole("button", { name: "CRM", exact: true }).tap();
   await cam.says("Czech Koruna");
-  await cam.page.getByText("On", { exact: true }).waitFor();
+  const creates = (checked: boolean) =>
+    cam.page.getByRole("switch", { name: "Create the company of a new contact", checked });
+  await creates(true).waitFor();
   const off = { workspace: north.context, creates_companies: false };
   await expect(await north.send("crm/settings/change", off), 204);
-  await cam.page.getByText("Off", { exact: true }).waitFor();
-  assert.equal(await cam.page.getByRole("switch").count(), 0);
+  await creates(false).waitFor();
+  assert.equal(await creates(false).isDisabled(), true);
   await cam.page.getByRole("button", { name: "Workspace", exact: true }).tap();
 
   // Removing them brings the letters back.

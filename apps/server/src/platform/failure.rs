@@ -47,6 +47,13 @@ pub(crate) enum Failure {
     HistoryUnavailable,
     /// The list has no such option, or the team removed it.
     OptionUnknown,
+    /// Somebody made the option say something else than whoever wants to change it saw.
+    OptionChanged {
+        /// What the person is called. None if the history does not tell.
+        by: Option<String>,
+        /// What the agent called itself that did it for this person.
+        agent: Option<String>,
+    },
     /// Another option of the list has this name.
     OptionNameTaken,
     /// The list has as many options as it can have.
@@ -177,6 +184,7 @@ impl IntoResponse for Failure {
             | Self::NoRate
             | Self::CurrencyUsed { .. }
             | Self::CurrencyLimit
+            | Self::OptionChanged { .. }
             | Self::OptionNameTaken
             | Self::OptionLimit { .. }
             | Self::LastOption

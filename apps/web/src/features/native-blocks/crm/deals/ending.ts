@@ -19,7 +19,9 @@ export type Asking =
       /** What they typed before it was refused. */
       typed?: Also | undefined;
     }
-  | { window: "pause"; id: string };
+  | { window: "pause"; id: string }
+  /** The stages and the reasons themselves, from one of the stages. */
+  | { window: "stages"; start?: string | undefined };
 
 /** The stages, as the team has them now. */
 export function stagesOf(records: RecordsOfPage): Option[] {

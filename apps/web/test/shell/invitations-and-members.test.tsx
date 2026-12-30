@@ -102,11 +102,13 @@ it("shows everyone the settings and the members, and only the Owner and Admins c
     expect(!!settings.queryByRole("heading", { name: "Invitations" }), who).toBe(manages);
     await user.click(settings.getByRole("button", { name: "CRM" }));
     await settings.findByText("Create the company of a new contact");
-    settings.getByText("Euro (EUR)");
-    await waitFor(() =>
-      expect(!!settings.queryByRole("switch", { checked: true }), who).toBe(manages),
-    );
-    if (!manages) await settings.findByText("On");
+    await waitFor(() => {
+      const switches = settings.getAllByRole("switch", { checked: true });
+      const isLocked = (one: HTMLElement) => one.getAttribute("aria-disabled") === "true";
+      expect(switches.map(isLocked), who).toEqual(switches.map(() => !manages));
+    });
+    const why = settings.queryByText(/^Only the Owner and Admins can change/);
+    expect(!!why, who).toBe(!manages);
     cleanup();
   }
 });

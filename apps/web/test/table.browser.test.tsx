@@ -219,6 +219,7 @@ async function open({
       change: () => Promise.resolve(undefined),
       erase: () => Promise.resolve(undefined),
       run: () => Promise.resolve(undefined),
+      option: () => Promise.resolve(undefined),
       keepRun: () => Promise.resolve(undefined),
       mentions: () => Promise.resolve(undefined),
       stays: () => Promise.resolve(undefined),

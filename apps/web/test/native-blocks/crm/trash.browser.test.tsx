@@ -86,6 +86,7 @@ async function open(
       change: () => Promise.resolve(undefined),
       put: () => Promise.resolve(undefined),
       run: () => Promise.resolve(undefined),
+      option: () => Promise.resolve(undefined),
       keepRun: () => Promise.resolve(undefined),
       mentions: () => Promise.resolve(mentions()),
       stays: () => Promise.resolve({}),

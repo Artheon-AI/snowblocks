@@ -7,7 +7,7 @@ import { dayFor, dayLabel } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import { isOver } from "@/sync/records/acts";
 import { cellOf } from "@/sync/records/columns";
-import type { About, OfRecords } from "@/sync/records/types";
+import type { About, Change } from "@/sync/records/types";
 import { useActs, useFields, useOf, useSeen } from "@/sync/records/use-records";
 import { inWords, numbered, partsOf, whatOf, type Part } from "./changes";
 import { useRecordLink } from "./record-link";
@@ -18,25 +18,27 @@ import { Face, Who, whoIs } from "./who";
 /** Whether an entry is one of a few without headings. It says its day, and leaves out the rest. */
 export const SaysDay = createContext(false);
 
-export type Edited = Extract<OfRecords, { entry: "change" }>;
+export type Edited = Extract<Change, { entry: "change" }>;
 /** Records that were saved together have the ID of their change in common. */
-export const keyOf = (entry: OfRecords) =>
+export const keyOf = (entry: Change) =>
   `${entry.id} ${entry.entry === "change" ? entry.record_id : ""}`;
 
+/** What it did to records, if it did. */
+const wholeOf = (entry: Change) =>
+  entry.entry === "change"
+    ? entry.what
+    : entry.entry === "save"
+      ? entry.records[0]?.what
+      : undefined;
+/** What it did to options of the team. Only some can take that back. */
+export const optionsOf = ({ options = [] }: Change) => options;
+
 /** Who took it back, as far as that is known here. */
-export const undoneBy = ({ id, in_force }: OfRecords, all: OfRecords[]) =>
+export const undoneBy = ({ id, in_force }: Change, all: Change[]) =>
   in_force ? undefined : all.find(({ undoes }) => undoes === id);
 
 /** Several changes as one line, such as "made 4 changes: owner, status and 2 more", which opens. */
-export function Run({
-  entries,
-  about,
-  all,
-}: {
-  entries: Edited[];
-  about: About;
-  all: OfRecords[];
-}) {
+export function Run({ entries, about, all }: { entries: Edited[]; about: About; all: Change[] }) {
   const { records, people } = useSource();
   const [open, setOpen] = useState(false);
   // Two people with the same name are two.
@@ -125,28 +127,36 @@ export function Entry({
   about,
   by,
 }: {
-  entry: OfRecords;
+  entry: Change;
   about: About;
   /** The entry that took this one back. */
-  by: OfRecords | undefined;
+  by: Change | undefined;
 }) {
-  const { records, canEdit, people } = useSource();
+  const { records, canEdit, people, block } = useSource();
+  const options = optionsOf(entry);
   // Nobody brings back who was erased, then or since.
   const only = entry.entry === "change" ? entry.record_id : "";
   const isMissing = useOf(records, only, () => !!only && records.isMissing(only));
-  const isErased =
-    isMissing || (entry.entry === "change" ? entry : entry.records[0])?.what === "erased";
+  const isErased = isMissing || wholeOf(entry) === "erased";
   /** In the list of everything it stands for its whole run. People look at that before they undo it. */
   const run =
     !about.kind && !about.id && (entry.of_run?.changes ?? 0) > 1 ? entry.of_run! : undefined;
   /** The page of a change has the buttons for all of it above. */
   const isOwn = entry.id === about.id;
   const isBrief = use(SaysDay);
-  const isShort = entry.count > (entry.entry === "change" ? 1 : entry.records.length);
+  const isShort =
+    entry.entry !== "options" &&
+    entry.count > (entry.entry === "change" ? 1 : entry.records.length);
   // The page of a record has the trash and the way out of it above.
   const isStill = useIsStill(entry, !!about.kind);
   const canUndo =
-    canEdit && !run && !isOwn && entry.in_force && isLeft(entry) && !isErased && isStill;
+    (options.length ? !!block.options?.canChange : canEdit) &&
+    isLeft(entry) &&
+    !run &&
+    !isOwn &&
+    entry.in_force &&
+    !isErased &&
+    isStill;
   const left = run ? leftOfRun(run) : leftOf(entry, by && whoIs(people, by));
   const undo = canUndo && <Undo entry={entry} />;
   return (
@@ -155,7 +165,15 @@ export function Entry({
         <Line {...{ entry, undo, ...left }}>
           {entry.undoes ? "took back" : "made"} {numbered(run.changes, "change")}
         </Line>
-      ) : entry.entry === "save" ? (
+      ) : block.options && options.length > 0 && !about.kind && !isOwn ? (
+        <Line {...{ entry, undo, ...left }}>
+          <Listed
+            all={options.map((one) => (
+              <Fragment key={one.id}>{block.options!.say(one, entry.count)}</Fragment>
+            ))}
+          />
+        </Line>
+      ) : entry.entry === "options" ? null : entry.entry === "save" ? (
         <Line {...{ entry, undo, ...left }}>
           <Saved entry={entry} />
         </Line>
@@ -175,7 +193,7 @@ export function Entry({
  * Whether something of a change is there as it left it. Without that there is nothing to take back.
  * Elsewhere than at a record nobody may know, and the undo says so.
  */
-function useIsStill(entry: OfRecords, isAtRecord: boolean) {
+function useIsStill(entry: Change, isAtRecord: boolean) {
   const { records } = useSource();
   const id = entry.entry === "change" ? entry.record_id : "";
   const seen = useSeen(records, id);
@@ -190,25 +208,25 @@ function useIsStill(entry: OfRecords, isAtRecord: boolean) {
 }
 /** Whether nothing is left of it, and what a sentence about it ends with. */
 type Left = { gone: boolean; end: string };
-const leftOf = (entry: OfRecords, by: string | undefined): Left => {
+const leftOf = (entry: Change, by: string | undefined): Left => {
   const { in_force, stayed, count, erased = 0 } = entry;
   const isGone = in_force && erased > 0 && !isErasing(entry);
   return {
-    gone: (!in_force && !stayed) || (isGone && erased === count),
-    end: isGone ? erasedSince(erased, count) : takenBack(entry, by),
+    gone: (!in_force && !stayed) || (isGone && !isLeft(entry)),
+    end: isGone && !optionsOf(entry).length ? erasedSince(erased, count) : takenBack(entry, by),
   };
 };
 /** Whether it erased somebody. It says so itself, also of a record that they went out of. */
-const isErasing = (entry: OfRecords) =>
+const isErasing = (entry: Change) =>
   entry.entry === "change"
     ? entry.what !== "edited" || entry.fields.length > 0
-    : entry.records.some(({ what }) => what === "erased");
-/** Whether an undo of it finds something. */
-export const isLeft = ({ count, erased = 0 }: Pick<OfRecords, "count" | "erased">) =>
-  count > erased;
+    : entry.entry === "save" && entry.records.some(({ what }) => what === "erased");
+/** Whether an undo of it finds something. A stage comes back also without the deals that had it. */
+export const isLeft = (entry: Change) =>
+  optionsOf(entry).length > 0 || entry.count > (entry.erased ?? 0);
 const erasedSince = (erased: number, all: number) =>
   erased < all ? `, ${erased.toLocaleString("en")} erased since` : " Erased since";
-const takenBack = ({ in_force, stayed }: OfRecords, by: string | undefined) =>
+const takenBack = ({ in_force, stayed }: Change, by: string | undefined) =>
   (in_force ? "" : ` Undone${by ? ` by ${by}` : ""}`) +
   (stayed === "all"
     ? ", but everything stayed as it was"
@@ -220,7 +238,7 @@ const leftOfRun = ({
   in_force,
   stayed,
   erased = 0,
-}: NonNullable<OfRecords["of_run"]>): Left => ({
+}: NonNullable<Change["of_run"]>): Left => ({
   gone: in_force === erased && !stayed,
   end:
     (!in_force
@@ -247,7 +265,7 @@ function ShowAll({ id, what }: { id: string; what: string }) {
     </a>
   );
 }
-function Undo({ entry }: { entry: OfRecords }) {
+function Undo({ entry }: { entry: Change }) {
   const { records } = useSource();
   const kind = entry.entry === "change" ? entry.kind : undefined;
   const isUnderWay = useActs(records).some((act) => act.target === entry.id && !isOver(act));
@@ -278,7 +296,7 @@ function Undo({ entry }: { entry: OfRecords }) {
   );
 }
 
-type Said = { entry: OfRecords; undo: ReactNode } & Left;
+type Said = { entry: Change; undo: ReactNode } & Left;
 /** The sentence with its time, and the way back. */
 function Line({ entry, undo, gone, end, children }: Said & { children: ReactNode }) {
   return (

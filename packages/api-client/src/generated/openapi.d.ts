@@ -3400,7 +3400,7 @@ export interface components {
         };
         /** @enum {string} */
         Role: "owner" | "admin" | "editor" | "viewer";
-        /** @description What is left of a run, record by record. The one that it changed last comes first. */
+        /** @description What is left of a run, record by record, in the order in which it changed them. */
         RunChanges: {
             did: components["schemas"]["RunCount"][];
             /** @description The records that these are about and that their values name, as they are now. */

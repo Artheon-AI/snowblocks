@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT did AS \"did: Json<Vec<RunCount>>\", kind, record_id, what,\n            said AS \"said: Json<Vec<RunValue>>\", revision FROM run_page($1, $2, $3, $4, $5, $6)",
+  "query": "SELECT did AS \"did: Json<Vec<RunCount>>\", kind, record_id, what,\n            said AS \"said: Json<Vec<RunValue>>\", came FROM run_page($1, $2, $3, $4, $5)",
   "describe": {
     "columns": [
       {
@@ -35,8 +35,8 @@
       },
       {
         "ordinal": 5,
-        "name": "revision",
-        "type_info": "Int8",
+        "name": "came",
+        "type_info": "Int8Array",
         "origin": "Expression"
       }
     ],
@@ -45,8 +45,7 @@
         "Uuid",
         "Uuid",
         "Jsonb",
-        "Int8",
-        "Uuid",
+        "Int8Array",
         "Int4"
       ]
     },
@@ -59,5 +58,5 @@
       null
     ]
   },
-  "hash": "9e4d6136eafe4021eef0c7103ea35b0b87ba6058cd132a6e2db18204f5f4012f"
+  "hash": "3fa0ac049e6d9f8e3ba19f7226d10435bff27a22c4632d8c5afe9b91c27d676e"
 }

@@ -13037,7 +13037,7 @@
       },
       "RunChanges": {
         "type": "object",
-        "description": "What is left of a run, record by record. The one that it changed last comes first.",
+        "description": "What is left of a run, record by record, in the order in which it changed them.",
         "required": [
           "revision",
           "mark",

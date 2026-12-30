@@ -521,14 +521,15 @@ CREATE FUNCTION value_key(entry jsonb) RETURNS text LANGUAGE sql IMMUTABLE PARAL
 --
 -- `these` names the records, or is empty for all of them, and then `since` is ignored. No run in it
 -- began before `since`. `rules` has the fields that are not alone, as `Rule` in `src/records/runs.rs`
--- says. `hidden` is a field that only came along with another one.
+-- says. `hidden` is a field that only came along with another one. `came` sorts by what the run did first:
+-- the revision, the place in it and the one of the field.
 CREATE FUNCTION run_values(workspace uuid, runs uuid[], these uuid[], since bigint, rules jsonb)
 RETURNS TABLE (run uuid, kind text, record_id uuid, what text, field text, parts jsonb,
-    revision bigint, at timestamptz, stands boolean, hidden boolean) LANGUAGE sql STABLE AS $$
+    came bigint[], at timestamptz, stands boolean, hidden boolean) LANGUAGE sql STABLE AS $$
     WITH rule AS MATERIALIZED (SELECT * FROM jsonb_to_recordset(rules)
             AS r (kind text, field text, many boolean, beside text, always boolean)),
         touched AS MATERIALIZED (
-            SELECT c.run, c.revision, c.at, r.kind, r.record_id, r.what, r.fields
+            SELECT c.run, c.revision, c.at, r.place, r.kind, r.record_id, r.what, r.fields
             FROM record_changes c JOIN changed_records r
                 ON r.workspace_id = workspace AND r.revision = c.revision
             WHERE these IS NULL AND c.workspace_id = workspace AND c.run = ANY(runs)
@@ -536,7 +537,7 @@ RETURNS TABLE (run uuid, kind text, record_id uuid, what text, field text, parts
                     WHERE u.workspace_id = workspace AND u.undoes = c.revision)
                     OR in_force(workspace, c.revision))
             UNION ALL
-            SELECT c.run, c.revision, c.at, r.kind, r.record_id, r.what, r.fields
+            SELECT c.run, c.revision, c.at, r.place, r.kind, r.record_id, r.what, r.fields
             FROM unnest(these) AS o (id) JOIN changed_records r
                 ON r.workspace_id = workspace AND r.record_id = o.id AND r.revision >= since
             JOIN record_changes c ON c.workspace_id = workspace AND c.revision = r.revision
@@ -545,8 +546,10 @@ RETURNS TABLE (run uuid, kind text, record_id uuid, what text, field text, parts
                 CASE WHEN r.many THEN value_key(e.entry) ELSE '' END AS key,
                 (array_agg(nullif(e.entry->'before', 'null') ORDER BY t.revision))[1] AS before,
                 (array_agg(nullif(e.entry->'after', 'null') ORDER BY t.revision DESC))[1] AS after,
-                max(t.revision) AS revision, max(t.at) AS at
-            FROM touched t CROSS JOIN LATERAL jsonb_array_elements(t.fields) AS e (entry)
+                max(t.revision) AS revision, max(t.at) AS at,
+                min(ARRAY[t.revision, t.place, e.place]) AS came
+            FROM touched t CROSS JOIN LATERAL jsonb_array_elements(t.fields)
+                WITH ORDINALITY AS e (entry, place)
             LEFT JOIN rule r ON r.kind = t.kind AND r.field = e.entry->>'field'
             WHERE t.what = 'edited' GROUP BY 1, 2, 3, 4, 5),
         moved AS (SELECT DISTINCT ON (t.run, t.record_id) t.* FROM touched t
@@ -571,16 +574,16 @@ RETURNS TABLE (run uuid, kind text, record_id uuid, what text, field text, parts
         fields AS (SELECT c.run, c.kind, c.record_id, c.field, jsonb_agg(jsonb_build_object(
                     'field', c.field, 'before', c.before, 'after', c.after)
                     ORDER BY c.before IS NULL, c.key) AS parts,
-                max(c.revision) AS revision, max(c.at) AS at, bool_or(c.stands) AS stands,
+                min(c.came) AS came, max(c.at) AS at, bool_or(c.stands) AS stands,
                 bool_and(c.after IS NULL) AS emptied
             FROM compared c WHERE c.now IS DISTINCT FROM c.before
             GROUP BY c.run, c.kind, c.record_id, c.field)
-    SELECT f.run, f.kind, f.record_id, 'edited', f.field, f.parts, f.revision, f.at, f.stands,
+    SELECT f.run, f.kind, f.record_id, 'edited', f.field, f.parts, f.came, f.at, f.stands,
         EXISTS (SELECT FROM rule r JOIN fields o ON o.run = f.run AND o.record_id = f.record_id
             AND o.field = r.beside
             WHERE r.kind = f.kind AND r.field = f.field AND (r.always OR f.emptied))
     FROM fields f
-    UNION ALL SELECT m.run, m.kind, m.record_id, m.what, NULL, NULL, m.revision, m.at, true, false
+    UNION ALL SELECT m.run, m.kind, m.record_id, m.what, NULL, NULL, ARRAY[m.revision, m.place, 0], m.at, true, false
     FROM moved m WHERE NOT EXISTS (SELECT FROM later l WHERE l.record_id = m.record_id
         AND l.revision > m.revision AND l.what <> 'edited')
 $$;
@@ -589,11 +592,11 @@ $$;
 CREATE FUNCTION quiet_for(at timestamptz) RETURNS bigint LANGUAGE sql STABLE
     RETURN greatest(0, extract(epoch FROM statement_timestamp() - at) * 1000)::bigint;
 
--- What is left of a run, record by record, the one that it changed last first, up to `most` of them
--- after the one of this revision and ID. Each row has the same `did`: how much is left for each kind of
+-- What is left of a run, record by record, in the order in which it changed them, up to `most` of them
+-- after the one that `came` there. Each row has the same `did`: how much is left for each kind of
 -- record, or nothing if none of it is. All of the run is worked out only once for both.
-CREATE FUNCTION run_page(workspace uuid, wanted uuid, rules jsonb, before bigint, below uuid, most int)
-RETURNS TABLE (did jsonb, kind text, record_id uuid, what text, said jsonb, revision bigint)
+CREATE FUNCTION run_page(workspace uuid, wanted uuid, rules jsonb, after bigint[], most int)
+RETURNS TABLE (did jsonb, kind text, record_id uuid, what text, said jsonb, came bigint[])
 LANGUAGE sql STABLE AS $$
     WITH v AS MATERIALIZED (SELECT * FROM run_values(workspace, ARRAY[wanted], NULL, 0, rules) v
             WHERE NOT v.hidden),
@@ -603,20 +606,19 @@ LANGUAGE sql STABLE AS $$
                 count(*) FILTER (WHERE v.what = 'deleted') AS deleted,
                 count(*) FILTER (WHERE v.what = 'restored') AS restored
             FROM v GROUP BY v.kind),
-        page AS (SELECT v.kind, v.record_id, max(v.revision) AS revision FROM v WHERE most > 0
-            GROUP BY v.kind, v.record_id HAVING (max(v.revision), v.record_id) < (before, below)
-            ORDER BY 3 DESC, 2 DESC LIMIT most)
+        page AS (SELECT v.kind, v.record_id, min(v.came) AS came FROM v WHERE most > 0
+            GROUP BY v.kind, v.record_id HAVING min(v.came) > after ORDER BY 3 LIMIT most)
     SELECT (SELECT jsonb_agg(jsonb_build_object('kind', k.kind, 'values', k.said,
             'records', k.records, 'added', k.added, 'deleted', k.deleted, 'restored', k.restored)
             ORDER BY k.kind) FROM kinds k),
-        p.kind, p.record_id, one.what, one.said, p.revision
+        p.kind, p.record_id, one.what, one.said, p.came
     FROM (SELECT) always LEFT JOIN page p ON true
     LEFT JOIN LATERAL (SELECT max(v.what) FILTER (WHERE v.field IS NULL) AS what,
             coalesce(jsonb_agg(jsonb_build_object('field', v.field, 'at', moment(v.at),
-                    'stands', v.stands, 'parts', v.parts) ORDER BY v.revision DESC, v.field)
+                    'stands', v.stands, 'parts', v.parts) ORDER BY v.came)
                 FILTER (WHERE v.field IS NOT NULL), '[]') AS said
         FROM v WHERE v.kind = p.kind AND v.record_id = p.record_id) one ON true
-    ORDER BY p.revision DESC, p.record_id DESC
+    ORDER BY p.came
 $$;
 
 -- What a page hears about runs beside the records that changed: which of them a line on a record can
@@ -653,7 +655,7 @@ BEGIN
         RETURN NULL;
     END IF;
     IF is_touched THEN
-        SELECT p.did INTO all_of_it FROM run_page(workspace, own.run, rules, 0, NULL, 0) p;
+        SELECT p.did INTO all_of_it FROM run_page(workspace, own.run, rules, '{}', 0) p;
     END IF;
     RETURN jsonb_build_object('mark', now,
         'live', (SELECT coalesce(jsonb_agg(jsonb_build_object('run', l.run,

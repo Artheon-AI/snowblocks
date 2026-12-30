@@ -111,7 +111,7 @@ pub(crate) struct ReadRun {
     cursor: Option<String>,
 }
 
-/// What is left of a run, record by record. The one that it changed last comes first.
+/// What is left of a run, record by record, in the order in which it changed them.
 #[derive(Serialize, ToSchema)]
 #[schema(as = RunChanges)]
 pub(crate) struct Run {
@@ -213,7 +213,7 @@ impl Reading {
             r#"SELECT v.run AS "run!", v.record_id AS "record!", v.field AS "field!",
                 v.parts AS "parts!: Json<Vec<Replaced>>", moment(v.at) AS "at!", v.stands AS "stands!"
             FROM run_values($1, $2, $3, $4, $5) v
-            WHERE v.what = 'edited' AND NOT v.hidden ORDER BY v.revision DESC, v.field"#,
+            WHERE v.what = 'edited' AND NOT v.hidden ORDER BY v.came"#,
             self.workspace,
             &runs,
             records,
@@ -294,21 +294,17 @@ pub(super) async fn read(
     let mut reading = Reading::open(db, &input.workspace, token).await?;
     let run = id(&input.run).unwrap_or_default();
     let from = input.cursor.as_deref().map(Cursor::read).transpose()?;
-    let before = match &from {
-        None => i64::MAX,
-        Some(cursor) => {
-            let revision = cursor.values.first().and_then(Value::as_i64);
-            revision.ok_or(Failure::InvalidRequest)?
-        }
-    };
+    let after: Option<Vec<_>> = from.map_or(Some(Vec::new()), |cursor| {
+        cursor.values.iter().map(Value::as_i64).collect()
+    });
+    let after = after.ok_or(Failure::InvalidRequest)?;
     let mut rows = sqlx::query!(
         r#"SELECT did AS "did: Json<Vec<RunCount>>", kind, record_id, what,
-            said AS "said: Json<Vec<RunValue>>", revision FROM run_page($1, $2, $3, $4, $5, $6)"#,
+            said AS "said: Json<Vec<RunValue>>", came FROM run_page($1, $2, $3, $4, $5)"#,
         reading.workspace,
         run,
         rules(kinds),
-        before,
-        from.map_or(Uuid::max(), |cursor| cursor.id),
+        &after,
         i32::try_from(PAGE + 1).unwrap_or(i32::MAX),
     )
     .fetch_all(reading.write.db())
@@ -319,7 +315,7 @@ pub(super) async fn read(
         .into_iter()
         .filter_map(|row| {
             Some((
-                row.revision?,
+                row.came?,
                 RunRecord {
                     kind: row.kind?,
                     id: row.record_id?,
@@ -330,8 +326,8 @@ pub(super) async fn read(
         })
         .collect();
     let next = (rows.len() > page).then(|| rows.get(page - 1)).flatten();
-    let next = next.map(|(revision, last)| Cursor {
-        values: vec![(*revision).into()],
+    let next = next.map(|(came, last)| Cursor {
+        values: came.iter().map(|part| (*part).into()).collect(),
         id: last.id,
     });
     let next = next.as_ref().map(Cursor::text).transpose()?;

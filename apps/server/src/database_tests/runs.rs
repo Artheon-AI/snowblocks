@@ -633,3 +633,37 @@ async fn a_run_is_counted_again_only_after_a_change_that_is_about_it() {
     let own = lines.news(owner, since).await["own"].clone();
     assert_eq!(own["did"], counted("contact", 1, 1, 0));
 }
+
+/// So nothing moves under a person who takes back one after the other, or while the agent goes on.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_records_of_a_run_come_in_the_order_in_which_it_changed_them() {
+    let lines = Lines::open().await;
+    let mut all = Vec::new();
+    let mut last = Value::Null;
+    for part in 0..2 {
+        let new = (0..40)
+            .map(|at| contact(json!({ "first_name": format!("{part}-{at}"), "companies": [] })));
+        last = agent(&lines.office, lines.owner(), new.collect()).await;
+        let saved = last["records"].as_array().unwrap().iter();
+        all.extend(saved.map(|one| one["id"].clone()));
+    }
+    let again = json!([edit(
+        &all[0],
+        json!([{ "field": "location", "want": "Rome" }])
+    )]);
+    agent(&lines.office, lines.owner(), again).await;
+    let mut asked = json!({ "run": lines.run(&last).await });
+    let mut read = Vec::new();
+    loop {
+        let page = lines.office.ok(lines.admin(), "records/run", asked.clone());
+        let page = page.await;
+        let records = page["records"].as_array().unwrap().iter();
+        read.extend(records.map(|one| one["id"].clone()));
+        if page["next"] == Value::Null {
+            break;
+        }
+        asked["cursor"] = page["next"].clone();
+    }
+    assert_eq!(read, all);
+}

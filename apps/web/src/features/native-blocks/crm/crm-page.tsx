@@ -28,6 +28,7 @@ import { RecordsPage } from "./records-page";
 import { Stepper } from "./stepper";
 import { TasksPage } from "./tasks/tasks-page";
 import { lastLine } from "./tasks/use-line-focus";
+import { besideOf } from "./tasks/walk";
 import { useKeys, useLeaveKey, useUndoKey } from "./use-keys";
 import type { TaskData } from "./tasks/tasks-of";
 import { ViewTabs } from "./view-tabs";
@@ -57,7 +58,7 @@ export function CrmPage({
 
 function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   const { canEdit, records } = useSource();
-  const { trail, isAdding, openedAt, add } = useCrm();
+  const { trail, isAdding, openedAt, add, tasks } = useCrm();
   const undoLast = useUndoLast();
   useUndoKey(canEdit ? undoLast : undefined);
   const { active: tab } = nav;
@@ -106,6 +107,10 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   useLeaveKey(peek || isAway ? undefined : leave);
   /** The record in front, or the one that the card or the line with the keyboard is about. */
   function inFront() {
+    const { walk } = tasks;
+    const isWalking = place === "crm-tasks" && canEdit && walk?.records === records;
+    const task = isWalking ? walk.ids[walk.at] : undefined;
+    if (!open && task !== undefined) return besideOf(walk!, task);
     const there = open ?? record;
     if (there) return there;
     const { activeElement } = document;
@@ -159,7 +164,12 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
             />
           </>
         ) : place === "crm-tasks" ? (
-          <TasksPage key={tab} isBeside={!!peek} />
+          <TasksPage
+            key={tab}
+            isBeside={!!peek}
+            showRun={showRun}
+            toAll={(kind) => void nav.go(allOf(kind).page)}
+          />
         ) : (
           <ChangesPage key={place} id={changes} />
         )}

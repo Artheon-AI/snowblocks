@@ -91,6 +91,14 @@ export function useTicks(
         ...now,
         ids: new Set([...now.ids, ...more.filter((id) => !isGone(id))]),
       })),
+    /** Not these, such as those that a colleague gave away. */
+    drop: (gone: string[]) =>
+      setState((now) => ({
+        ...now,
+        ids: new Set([...now.ids].filter((id) => !gone.includes(id))),
+      })),
+    /** The one that they ticked last, from which a stretch begins. */
+    last: state.last,
     clear: () => setState({ scope, ids: none, wantsAll: false }),
     /** The list has other rows now. Whoever is in it no more is not ticked either. */
     keep(rows: { ids: string[]; count?: number }) {

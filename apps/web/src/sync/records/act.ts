@@ -54,6 +54,8 @@ export type Act = {
   brought?: Named;
   /** Others that changed because of it, such as a company that is a customer now. */
   follows?: Follows[];
+  /** Open deals that it left without a next step. */
+  leaves?: string[];
   /** What the cards that now have an end are worth together. */
   sums?: Sums;
   /** What the page says of a new one, if that is more than that it is added. */

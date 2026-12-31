@@ -18,15 +18,20 @@ import type { Ticks } from "./ticks";
 const Rule = () => <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-hair-2 max-sm:hidden" />;
 
 /** A button of the bar, with what it asks for above it. */
-function Tool({
+export function Tool({
   icon: Icon,
   label,
   isOff,
+  hides = "@max-3xl/page:hidden",
+  className = "w-64",
   children,
 }: {
   icon: LucideIcon;
   label: string;
   isOff: boolean;
+  /** Hides the word where the bar has no room for it. */
+  hides?: string;
+  className?: string;
   children: (close: () => void) => ReactNode;
 }) {
   const [isOpen, setOpen] = useState(false);
@@ -46,9 +51,9 @@ function Tool({
           />
         }
       >
-        <Icon aria-hidden /> <span className="@max-3xl/page:hidden">{label}</span>
+        <Icon aria-hidden /> <span className={hides}>{label}</span>
       </PopoverTrigger>
-      <PopoverContent side="top" aria-label={label} className="w-64">
+      <PopoverContent side="top" {...{ className }} aria-label={label}>
         {children(() => setOpen(false))}
       </PopoverContent>
     </Popover>

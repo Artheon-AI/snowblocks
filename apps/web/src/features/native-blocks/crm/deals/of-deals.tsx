@@ -4,7 +4,7 @@ import type { Act } from "@/sync/records/act";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { sayOption } from "@/features/native-blocks/crm/settings/said";
 import { deals, whyNot, wordsOf } from "@/features/native-blocks/crm/settings/why";
-import { wordsOfEntry } from "@/features/native-blocks/crm/entry-words";
+import { whyNotTasks, wordsOfEntry } from "@/features/native-blocks/crm/entry-words";
 import { endingOf, type Asking, type Ending } from "./ending";
 import { customerIn, isWin, IsCustomer, WonCard } from "./won";
 
@@ -32,14 +32,16 @@ function ofOption(
   );
 }
 /** Why a stage or a reason stays as it is, where no field says that. */
-function why({ what, does, problem }: Act) {
+function why(act: Act) {
+  const { what, does, problem } = act;
   if (what.did === "setting")
     return problem === "settings_changed" || problem === "currency_used"
       ? "Somebody changed this since, so it stays."
       : problem === "forbidden"
         ? "Only the Owner and Admins can change this."
         : undefined;
-  if (what.did !== "option" || does === "undo" || !problem) return undefined;
+  if (what.did !== "option") return whyNotTasks(act);
+  if (does === "undo" || !problem) return undefined;
   const did = what.what === "edited" ? "changed" : what.what;
   return `${what.name} was not ${did}. ${whyNot({ problem }, wordsOf(what.list), { name: what.name })}`;
 }

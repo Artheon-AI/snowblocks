@@ -7,22 +7,27 @@ import { PickDay } from "@/features/records/pick-day";
 export function DayPicker({
   value,
   pick,
+  nothing = value ? "No date" : undefined,
+  align = "end",
   ...trigger
 }: {
   /** Empty while there is none. */
   value: string;
   /** Empty for no date. */
   pick: (day: string) => void;
+  /** What taking the day away is called, where that can be done. */
+  nothing?: string | undefined;
+  align?: "start" | "end";
 } & Omit<ComponentProps<typeof PopoverTrigger>, "value">) {
   const [isOpen, setOpen] = useState(false);
   return (
     <Popover open={isOpen} onOpenChange={setOpen}>
       <PopoverTrigger {...trigger} />
-      <PopoverContent align="end" aria-label="Due day" className="w-60">
+      <PopoverContent {...{ align }} aria-label="Due day" className="w-60">
         <PickDay
           label="Due day"
           value={value}
-          nothing={value ? "No date" : undefined}
+          {...{ nothing }}
           pick={(day) => {
             setOpen(false);
             pick(day);

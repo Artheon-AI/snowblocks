@@ -7,7 +7,7 @@ import { PickDay } from "@/features/records/pick-day";
 import { handsHere } from "@/lib/hands";
 import "@/styles/globals.css";
 import { tasksOn, type Task } from "../../records/tasks";
-import { InCrm } from "./in-crm";
+import { alone, InCrm } from "./in-crm";
 
 /** An evening in Prague before the night in which the clocks go forward. */
 const evening = Date.parse("2027-03-27T21:30:00Z");
@@ -43,7 +43,7 @@ async function open() {
   await render(
     <InCrm records={p.records} place="crm-tasks" zone={zone}>
       <div tabIndex={-1} data-holds="" className="flex h-175 flex-col">
-        <TasksPage isBeside={false} />
+        <TasksPage {...alone} />
       </div>
     </InCrm>,
   );

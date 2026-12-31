@@ -52,8 +52,15 @@ export function tasksOn(
   {
     others = [],
     people = [],
+    fields = {},
     ...how
-  }: { others?: RecordData[]; people?: object[]; hands?: Hands } = {},
+  }: {
+    others?: RecordData[];
+    people?: object[];
+    hands?: Hands;
+    /** What records of other kinds can say, where a page shows them. */
+    fields?: Record<string, Field[]>;
+  } = {},
 ) {
   let today = first;
   let revision = 1;
@@ -77,6 +84,8 @@ export function tasksOn(
   const asked: string[] = [];
   const before = new Map<string, Kept[]>();
   const answers = new Map<string, unknown>();
+  /** What the history of a task says of what a colleague did. */
+  const histories = new Map<string, unknown[]>();
   /** Every save of new ones, and every change of one, as it arrived. */
   const adds: { operation: string; all: Adding[] }[] = [];
   const edits: { id: string; edit: EditField[] }[] = [];
@@ -122,8 +131,40 @@ export function tasksOn(
   const nothing = () => Promise.resolve(undefined);
   const requests: Requests = {
     ...{ hits: nothing, board: nothing, column: nothing, similar: nothing },
-    ...{ change: nothing, option: nothing, put: nothing, run: nothing },
-    ...{ keepRun: nothing, mentions: nothing, stays: nothing, history: nothing, erase: nothing },
+    ...{ option: nothing, put: nothing, run: nothing },
+    ...{ keepRun: nothing, mentions: nothing, stays: nothing, erase: nothing },
+    history: ({ id }) =>
+      answer({
+        entries: (id && histories.get(id)) || [],
+        next: null,
+        ...{ linked: [], people: people as [], depends_on: [] },
+      } as never),
+    async change(operation, records) {
+      asked.push("change");
+      if (refuses) return answer({ problem: refuses });
+      if (!answers.has(operation)) {
+        const isOther = records.some(({ id, edit }) => {
+          const now = all.get(id)! as Kept & Record<string, unknown>;
+          return edit.some(
+            ({ field, saw, want }) =>
+              ![saw ?? null, want ?? null].includes((now[field] ?? null) as string | null),
+          );
+        });
+        if (isOther) return answer({ problem: "changed" as const });
+        const wants = new Map(
+          records.map(({ id, edit }) => [
+            id,
+            Object.fromEntries(edit.map(({ field, want }) => [field, want ?? undefined])),
+          ]),
+        );
+        change(
+          records.map(({ id }) => id),
+          (task) => ({ ...task, ...wants.get(task.id) }),
+        );
+        answers.set(operation, point());
+      }
+      return answer(answers.get(operation) as { revision: number; mark: string });
+    },
     save(operation, _, id, edit) {
       edits.push({ id, edit });
       if (!answers.has(operation)) {
@@ -237,8 +278,22 @@ export function tasksOn(
             };
             return { ...task, ...done, ...(to === "trash" && { trashed_at: trashed_at ?? now }) };
           });
-        const saved = ids.map((id) => ({ id, version: all.get(id)!.version }));
-        answers.set(operation, { taken: [], saved, ...(others.length && point()) });
+        const saved = ids.map((id) => ({
+          ...{ id, version: all.get(id)!.version, isChanged: others.includes(id) },
+        }));
+        const hasStep = (deal: string) =>
+          [...all.values()].some(
+            ({ about = [], finished_at, trashed_at }) =>
+              !finished_at && !trashed_at && about.some(({ id }) => id === deal),
+          );
+        const deals = others.flatMap((id) => all.get(id)!.about ?? []);
+        const leaves =
+          to === "done"
+            ? [...new Set(deals.flatMap(({ kind, id }) => (kind === "deal" ? id : [])))]
+                .filter((id) => !hasStep(id))
+                .sort()
+            : [];
+        answers.set(operation, { taken: [], saved, leaves, ...(others.length && point()) });
       }
       return answer(answers.get(operation) as { taken: [] });
     },
@@ -258,7 +313,7 @@ export function tasksOn(
       return answer(answers.get(operation) as never);
     },
     fields: (kind) =>
-      Promise.resolve(kind === "task" ? taskFields : kind === "contact" ? contactFields : []),
+      Promise.resolve({ task: taskFields, contact: contactFields, ...fields }[kind] ?? []),
   };
   const records = createRecords(kinds, requests, {
     ...{ restored: () => {}, unsaved: () => {} },
@@ -269,7 +324,14 @@ export function tasksOn(
     /** Another day began on the clock of the server. */
     dayIs: (next: string) => void (today = next),
     /** What a colleague does. The page hears of it with the next news. */
-    other: (id: string, next: Partial<Task>) => change([id], (task) => ({ ...task, ...next })),
+    other(id: string, next: Partial<Task>, by?: object) {
+      change([id], (task) => ({ ...task, ...next }));
+      if (!by) return;
+      const fields = Object.keys(next).map((field) => ({ field }));
+      const what = next.trashed_at ? "deleted" : "edited";
+      const entry = { entry: "change", what, record_id: id, kind: "task", person: by, fields };
+      histories.set(id, [entry, ...(histories.get(id) ?? [])]);
+    },
     add(task: Task) {
       revision++;
       put(task);

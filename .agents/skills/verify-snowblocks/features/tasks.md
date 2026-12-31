@@ -85,7 +85,7 @@ As Nora open **Tasks**. Under **Whose tasks** choose **Yours** or **Everyone’s
 - **Finish Call the port** is the round box. The line goes, and the message says "Done: Call the port". **Undo** brings it back to its place.
 - **Show done** opens the last group. There the box is called **Reopen Call the port**.
 - Point at a line, or give it the keyboard, for **Delete Call the port** and **Select Call the port**.
-- J, K and the arrows go from line to line. X ticks a line, and Shift with X all from the last one. Escape clears that. Enter opens the record of the task, and Space shows it beside the page. No key finishes a task.
+- J, K and the arrows go from line to line. X ticks a line, and Shift with X all from the last one. Escape clears that. Enter opens the record of the task, and Space shows it beside the page. D finishes the task that has the keyboard.
 
 As Mia, who only reads, the page has no button but **Show done**, and neither N nor T does anything.
 
@@ -104,6 +104,24 @@ As Nora open **Tasks** and press N.
 What is not saved stays: a task that was refused stands below the line with the reason and **Edit**, one without an answer has **Try again** and is never added twice. If a colleague changed the same words, the line asks whose count. If they deleted the task, the words stand above the list.
 
 ### Going through tasks and changing several
+
+As Nora open **Tasks**. **Go through** counts what is overdue and due today among the tasks shown, and is **Go through it** for one. Without any it is not there.
+
+- The task stands on the left with the list of all of them, and its record on the right with its whole page. That set stays as it was at the start, also over midnight.
+- D finishes the task and goes on. J and K go forward and back, Esc leads to the list. T and C work on the record beside, and N opens an empty **New task**.
+- Finish the only open task of an open deal. **What is the next step?** takes a line such as `Send proposal, Friday` for the owner of the finished task. **Skip** goes on, and Ctrl+Z in the empty line takes the finish back.
+- **Tomorrow**, **Next week** and **Another date** move the task and go on. The title is a field that reads no day.
+- The end says how many are done, moved and still open. **Back to open tasks** goes to the first one that is.
+- Sign in as Félix in a second browser and finish the task that Nora is at. She reads "Félix finished this task" and only **Done and next**. A later task that he finishes or deletes is passed over with his name.
+- Go offline and press D. After four seconds the next task comes, the list says **Not saved**, and the end counts the task as not saved with **Try again**.
+- Another page and back leads to the same task. A reload begins at the list.
+
+Tick two lines, or one and with Shift another one for all between them. The bar at the foot has **Done**, **Postpone**, **Assign** and **Delete**, each of them one change with one **Undo**.
+
+- The message counts what changed. Tasks that were done before keep their day and who finished them.
+- A ticked task that a colleague finishes, opens again, deletes or gives away leaves the count.
+- With more than 500 the bar says "Up to 500 can be changed at once" and its buttons are off.
+- On a phone the boxes come with **Select several**, and the walk has no list.
 
 ### Tasks on a record
 

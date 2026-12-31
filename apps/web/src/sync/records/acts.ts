@@ -2,26 +2,23 @@ import { isOver, isThere, withoutValuesOf, type Act, type OptionAct } from "./ac
 import type { At } from "./edits";
 import { createFinishing, isDone, type Rows } from "./finishing";
 import { createMoves, type Move } from "./moves";
+import { createSetting } from "./setting";
 import * as steps from "./steps";
 import type { Back, Did, Step } from "./steps";
 import type { Store } from "./store";
 import type { Undos } from "./undos";
 import type {
   Column,
-  EditField,
   Follows,
   Named,
   OptionChange,
   PartOfRun,
-  Problem,
   RecordData,
   Requests,
 } from "./types";
 
 /** The server takes so many records as one change. */
 export const MOST_AT_ONCE = 500;
-/** So many can be read at once. */
-const BATCH = 100;
 /** So many that are over are remembered. */
 const MOST = 50;
 /** After taking these back the records are where they were. */
@@ -134,8 +131,13 @@ export function createActs({
     }
   }
 
-  async function move(does: "delete" | "restore", records: Named[], what: Did) {
-    const act = begin({ id: crypto.randomUUID(), does, what, state: "waiting" });
+  async function move(
+    does: "delete" | "restore",
+    records: Named[],
+    what: Did,
+    id: string = crypto.randomUUID(),
+  ) {
+    const act = begin({ id, does, what, state: "waiting" });
     // It is the last step from now on. Whoever takes it back at once waits for it.
     done = steps.add(done, { id: act.id, what });
     if (does === "delete") made();
@@ -158,54 +160,6 @@ export function createActs({
     if (does === "delete") rows.left(ids, "trash", true);
     moved(ids, does === "restore");
     set(act.id, { state: "done", taken, ...(mark && { change: mark }) });
-    ended(act.id, mark);
-    wake();
-  }
-
-  /** Say the same in one cell of all of these, or in none of them. */
-  async function editAll(what: Extract<Did, { did: "set" }>) {
-    const { kind, ids, want } = what;
-    const act = begin({ id: crypto.randomUUID(), does: "edit", what, state: "waiting" });
-    done = steps.add(done, { id: act.id, what });
-    made();
-    ids.forEach(edits.finish);
-    await Promise.all(ids.map(edits.settled));
-    const refuse = (problem: Problem) => {
-      // Whoever tries again sees what is there by now.
-      ids.forEach(store.reread);
-      set(act.id, { state: "refused", problem });
-      ended(act.id);
-    };
-    // Those far down in a long list were never read, and others changed since.
-    const unread = ids.filter((id) => !store.isCurrent(id) || edits.lacks({ ...what, id }));
-    for (let from = 0; from < unread.length; from += BATCH) {
-      const some = unread.slice(from, from + BATCH);
-      const answer = await ask(act, () => requests.read(some));
-      if (!answer) return;
-      store.take(answer, some);
-    }
-    const all: (Named & { edit: EditField[] })[] = [];
-    for (const id of ids) {
-      const record = edits.seen(id);
-      if (!record) return refuse("missing");
-      const edit = columnOf(what).edit(record, want);
-      if (edit.length) all.push({ kind, id, edit });
-    }
-    const about = { ...what, ids: all.map(({ id }) => id) };
-    // They all say so already.
-    if (!all.length) {
-      set(act.id, { state: "done" });
-      return ended(act.id);
-    }
-    done = steps.about(done, act.id, about);
-    set(act.id, { what: about });
-    const answer = await ask(act, () => requests.change(act.id, all));
-    if (!answer) return;
-    if ("problem" in answer) return refuse(answer.problem);
-    const { revision, mark } = answer;
-    if (revision && mark) store.rely({ revision, mark });
-    about.ids.forEach(store.reread);
-    set(act.id, { state: "done", ...(mark && { change: mark }) });
     ended(act.id, mark);
     wake();
   }
@@ -281,17 +235,23 @@ export function createActs({
     inLine++;
     line = line.then(go).finally(() => inLine--);
   }
+  /** What the parts below say of the steps of this person. */
+  const told = {
+    add: (id: string, what: Did) => void (done = steps.add(done, { id, what })),
+    about: (id: string, what: Did) => void (done = steps.about(done, id, what)),
+    ended,
+  };
   const moves = createMoves({
     ...{ requests, store, edits, boards, begin, set, ask, queue, made, wake },
-    steps: {
-      add: (id, what) => void (done = steps.add(done, { id, what })),
-      about: (id, what) => void (done = steps.about(done, id, what)),
-      ended,
-    },
+    steps: told,
   });
   const complete = createFinishing({
     ...{ requests, store, edits, rows, begin, set, ask, made, wake },
-    steps: { add: (id, what) => void (done = steps.add(done, { id, what })), ended },
+    steps: told,
+  });
+  const editAll = createSetting({
+    ...{ requests, store, edits, columnOf, begin, set, ask, made, wake },
+    steps: told,
   });
   /** Take back a drop within a column, which the history does not know. */
   function putBack({ what }: Step) {
@@ -433,23 +393,54 @@ export function createActs({
     all: () => all,
     /** How many of them are not known to be saved. */
     unfinished: () => all.filter((act) => !isOver(act)).length,
-    /** Finish something that can be done, or open it again. */
-    complete: (record: Named, isDone: boolean) => void complete(record, isDone),
-    delete: (record: Named) => void move("delete", [record], { did: "deleted", ...record }),
-    /** Delete up to `MOST_AT_ONCE` records as one change. `called` is what people call several of them. */
-    deleteAll: (records: Named[], called: string) => {
-      const [first] = records;
-      if (!first) return;
-      const ids = records.map(({ id }) => id);
-      const isOne = records.length === 1;
-      const what: Did = isOne ? { did: "deleted", ...first } : { did: "trashed", ids, called };
-      void move("delete", records, what);
+    /** Finish something that can be done, or open it again. Gives the ID of that. */
+    complete: (record: Named, isDone: boolean) => {
+      const id = crypto.randomUUID();
+      void complete(id, [record], { did: isDone ? "finished" : "reopened", ...record });
+      return id;
     },
-    /** Say this in one cell of up to `MOST_AT_ONCE` records, as one change. */
-    editAll: (records: string[], { kind, column }: Pick<At, "kind" | "column">, want: string) => {
-      if (!records.length) return;
-      if (isOfBoard({ kind, column })) moves.move({ kind, column, ids: records, to: want });
-      else void editAll({ did: "set", ...{ kind, column, want, ids: records } });
+    /** Finish up to `MOST_AT_ONCE` of a kind as one change. Those that are done stay as they are. */
+    completeAll: (records: Named[]) => {
+      const id = crypto.randomUUID();
+      const [first] = records;
+      const ids = records.map((record) => record.id);
+      if (first) void complete(id, records, { did: "completed", kind: first.kind, ids });
+      return id;
+    },
+    delete: (record: Named) => void move("delete", [record], { did: "deleted", ...record }),
+    /**
+     * Delete up to `MOST_AT_ONCE` records as one change. `called` is what people call several of
+     * them, and `isCounted` says the same of a single one instead of its name. Gives the ID of that.
+     */
+    deleteAll: (records: Named[], called: string, isCounted = false) => {
+      const [first] = records;
+      if (!first) return undefined;
+      const id = crypto.randomUUID();
+      const ids = records.map(({ id }) => id);
+      const isOne = records.length === 1 && !isCounted;
+      const what: Did = isOne ? { did: "deleted", ...first } : { did: "trashed", ids, called };
+      void move("delete", records, what, id);
+      return id;
+    },
+    /**
+     * Say this in one cell of up to `MOST_AT_ONCE` records, as one change. `isNamed` is for a single
+     * one that its message names. Gives the ID of that, unless it moves cards of a board.
+     */
+    editAll: (
+      records: string[],
+      { kind, column }: Pick<At, "kind" | "column">,
+      want: string,
+      isNamed = false,
+    ) => {
+      if (!records.length) return undefined;
+      if (isOfBoard({ kind, column })) {
+        moves.move({ kind, column, ids: records, to: want });
+        return undefined;
+      }
+      const id = crypto.randomUUID();
+      const what = { did: "set" as const, kind, column, want, ids: records };
+      void editAll(id, { ...what, ...(isNamed && { isNamed }) });
+      return id;
     },
     /** Move up to `MOST_AT_ONCE` cards of a board, as one change. */
     move: (move: Move) => moves.move(move),

@@ -25,6 +25,7 @@ import { createTold } from "./told";
 import type { Undos } from "./undos";
 import { createUploads } from "./uploads";
 import { noHands, noTransfers, noWritings } from "./without";
+import { whoChanged } from "./who";
 import { createWriting } from "./writing";
 import type { KeptWritings } from "./written";
 import type {
@@ -368,6 +369,7 @@ export function createRecords(
       if (!record) return newName(id) ?? edits.calledNew(id);
       return calledBy(record) || "No name";
     },
+    whoChanged: whoChanged(requests),
     person: store.person,
     /** What a record is worth in the currency of the workspace. */
     worth: store.worth,
@@ -454,13 +456,11 @@ export function createRecords(
     /** What this person did to whole records or took back, the last one last. */
     acts: acts.all,
     watchActs: (changed: () => void) => told.watch("acts", changed),
+    ...{ complete: acts.complete, completeAll: acts.completeAll },
+    ...{ delete: acts.delete, deleteAll: acts.deleteAll },
+    ...{ move: acts.move, moveAgain: acts.moveAgain },
     ...{
-      complete: acts.complete,
-      delete: acts.delete,
-      deleteAll: acts.deleteAll,
       editAll: acts.editAll,
-      move: acts.move,
-      moveAgain: acts.moveAgain,
       changeOption: acts.changeOption,
       changedSetting: acts.changedSetting,
       restore: acts.restore,

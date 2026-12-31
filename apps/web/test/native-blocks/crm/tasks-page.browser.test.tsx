@@ -7,7 +7,7 @@ import { addDays, today } from "@/lib/days";
 import type { RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { tasksOn, type Task } from "../../records/tasks";
-import { InCrm, type Opened } from "./in-crm";
+import { alone, InCrm, type Opened } from "./in-crm";
 
 const day = (by: number) => addDays(today(), by);
 const halden = { kind: "company", id: "halden", version: 1, name: "Halden" } as RecordData;
@@ -42,7 +42,7 @@ async function open({
   await render(
     <InCrm {...{ records: p.records, canEdit, opened }} place="crm-tasks">
       <div tabIndex={-1} data-holds="" className="flex h-175 flex-col">
-        <TasksPage isBeside={isBeside} />
+        <TasksPage {...alone} isBeside={isBeside} />
       </div>
     </InCrm>,
   );
@@ -51,6 +51,8 @@ async function open({
 const line = (name: string) => page.getByRole("listitem", { name, exact: true });
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const group = (name: string) => page.getByRole("region", { name, exact: true });
+const bar = page.getByRole("toolbar", { name: "Selected tasks" });
+const count = bar.getByRole("status").first();
 /** Every group with its lines, in their order. */
 const shown = () =>
   Object.fromEntries(
@@ -129,9 +131,7 @@ it("goes from line to line with the keys, ticks a stretch and opens the record",
   await expect.element(line("Send the contract")).toHaveFocus();
   await userEvent.keyboard("x{ArrowDown}j{Shift>}x{/Shift}");
   await expect.element(line("Prepare the demo")).toHaveFocus();
-  await expect
-    .element(page.getByRole("toolbar", { name: "Selected tasks" }))
-    .toHaveTextContent("3 selected");
+  await expect.element(count).toHaveTextContent("3 selected");
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("toolbar")).not.toBeInTheDocument();
   // This one is about nothing.
@@ -142,9 +142,10 @@ it("goes from line to line with the keys, ticks a stretch and opens the record",
     { place: "record-company-halden", isBeside: true },
     { place: "record-company-halden" },
   ]);
-  // No key finishes a task.
   await userEvent.keyboard("d");
-  expect(p.all.get("contract")).not.toHaveProperty("finished_at");
+  await expect.element(page.getByText("Done: Send the contract")).toBeVisible();
+  // The keyboard is with the next line, and one that is done stays done.
+  await expect.element(line("Call Beth")).toHaveFocus();
 });
 
 it("moves nothing under a pointer that is about to press, and catches up once it rests", async () => {
@@ -192,4 +193,93 @@ it("says that there is nothing to do, also over what is done", async () => {
   await open({ tasks: some.slice(-1) });
   await expect.element(page.getByText(/^Nothing to do. Type a task above/)).toBeVisible();
   await expect.element(button("Show done")).toBeVisible();
+});
+
+const tick = (name: string) => page.getByRole("checkbox", { name: `Select ${name}`, exact: true });
+
+it("changes the ticked tasks as one change each, and says how many that were", async () => {
+  const p = await open();
+  await button("Show done").click();
+  await tick("Call Beth").click();
+  await tick("Prepare the demo").click();
+  await tick("Order the badges").click();
+  await bar.getByRole("button", { name: "Done" }).click();
+  // The one that was done before keeps its day, and is not counted.
+  await expect.element(page.getByText("2 tasks done", { exact: true })).toBeVisible();
+  await expect.element(bar).not.toBeInTheDocument();
+  expect(p.all.get("badges")!.finished_at).toBe("2026-01-05T10:00:00Z");
+  await button("Undo").click();
+  await expect.element(page.getByText("Undone: finished 2 tasks")).toBeVisible();
+  await expect.element(group("Today").getByRole("listitem").first()).toBeVisible();
+  await tick("Call Beth").click();
+  await bar.getByRole("button", { name: "Postpone" }).click();
+  // Several get a day, and none loses it.
+  await expect.element(button("No date")).not.toBeInTheDocument();
+  await page.getByRole("dialog").getByRole("button", { name: "Tomorrow" }).click();
+  await expect.element(page.getByText("One task moved to Tomorrow")).toBeVisible();
+  expect(p.all.get("call")!.due).toBe(day(1));
+  await tick("Send the contract").click();
+  await tick("Book the train").click();
+  await bar.getByRole("button", { name: "Delete" }).click();
+  await expect.element(page.getByText("2 tasks deleted")).toBeVisible();
+  expect(p.all.get("contract")!.trashed_at).toBeDefined();
+  expect(p.asked.filter((one) => ["done", "change", "trash"].includes(one))).toEqual([
+    "done",
+    "change",
+    "trash",
+  ]);
+});
+
+it("counts no ticked task that a colleague finishes or gives away, and ticks again what was refused", async () => {
+  const p = await open();
+  await page.getByText("Everyone’s").click();
+  await button("Show done").click();
+  for (const name of ["Call Beth", "Prepare the demo", "Book the train"]) await tick(name).click();
+  await expect.element(count).toHaveTextContent("3 selected");
+  p.other("call", { finished_at: "2026-01-06T10:00:00Z", finished_by: "felix" });
+  p.other("train", { owner: "felix" });
+  p.news();
+  await expect.element(count).toHaveTextContent("1 selected");
+  await expect.element(tick("Prepare the demo")).toBeChecked();
+  await expect.element(tick("Call Beth")).not.toBeChecked();
+  p.refuse("missing");
+  await bar.getByRole("button", { name: "Done" }).click();
+  await expect
+    .element(page.getByText("Nothing was finished. One of them is not there any more."))
+    .toBeVisible();
+  await expect.element(tick("Prepare the demo")).toBeChecked();
+});
+
+it("says at which number it stops, and takes a stretch over lines that nobody read yet", async () => {
+  const many = Array.from({ length: 1200 }, (_, at) =>
+    mine(`t${String(at).padStart(4, "0")}`, `Task ${String(at)}`, { due: day(1 + at) }),
+  );
+  await open({ tasks: [...many, some.at(-1)!] });
+  await expect.element(line("Task 0")).toBeVisible();
+  await button("Show done").click();
+  const box = document.querySelector('[data-keeps="tasks"]')!;
+  box.scrollTop = 0;
+  await tick("Task 0").click();
+  await expect.poll(() => box.scrollHeight).toBeGreaterThan(47_000);
+  box.scrollTop = box.scrollHeight;
+  await expect.element(line("Order the badges")).toBeInViewport();
+  await tick("Order the badges").click({ modifiers: ["Shift"] });
+  await expect.element(count).toHaveTextContent("1,201 selected");
+  await expect.element(page.getByText("Up to 500 can be changed at once")).toBeVisible();
+  await expect
+    .element(bar.getByRole("button", { name: "Done" }))
+    .toHaveAttribute("aria-disabled", "true");
+});
+
+it("has boxes on a phone only once somebody selects several", async () => {
+  await open();
+  await page.viewport(390, 844);
+  await expect.element(line("Call Beth")).toBeVisible();
+  await expect.element(tick("Call Beth")).not.toBeInTheDocument();
+  await button("Select several").click();
+  await expect.element(button("Select several")).toHaveAttribute("aria-pressed", "true");
+  await tick("Call Beth").click();
+  await expect.element(bar.getByRole("button", { name: "Postpone" })).toBeVisible();
+  await button("Select several").click();
+  await expect.element(bar).not.toBeInTheDocument();
 });

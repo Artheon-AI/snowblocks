@@ -93,9 +93,11 @@ export function TaskLine({
           <span
             className={cn(
               "grid shrink-0 place-items-center @lg:absolute @lg:inset-y-0 @lg:-left-8 @lg:w-8 @lg:opacity-0 @lg:group-focus-within/task:opacity-100 @lg:group-hover/task:opacity-100 @lg:group-focus/task:opacity-100",
-              isPicking && "@lg:opacity-100",
+              isPicked && "@lg:opacity-100",
               !isPicking && "@max-lg:hidden",
             )}
+            // With Shift the browser would mark the words of all lines between.
+            onMouseDown={(event) => event.shiftKey && event.preventDefault()}
           >
             <Checkbox
               checked={isPicked}

@@ -1,11 +1,12 @@
-import { X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { ListChecks, Play } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { later } from "@/components/later";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { useSource } from "@/features/records/source";
-import { useTicks } from "@/features/records/table/ticks";
 import { useHold } from "@/features/records/table/use-rows-held";
+import { cn } from "@/lib/utils";
 import { useChangingList, useFields } from "@/sync/records/use-records";
 import { useCrm } from "@/features/native-blocks/crm/around";
 import { Failed, Loading } from "@/features/native-blocks/crm/list-states";
@@ -13,16 +14,35 @@ import { useKeys } from "@/features/native-blocks/crm/use-keys";
 import { AddTask } from "./add-task";
 import { LostTasks } from "./lost-tasks";
 import { GroupHead, TaskLines, type Group } from "./task-group";
-import { countOf, doneTasks, openTasks } from "./tasks-of";
+import { countOf, doneTasks, openTasks, type TaskData } from "./tasks-of";
+import { TickedBar } from "./ticked-bar";
 import { useLineFocus } from "./use-line-focus";
 import { createLineHeights } from "./use-lines";
 import { useNear } from "./use-near";
 import { useTaskKeys } from "./use-task-keys";
+import { useTicked } from "./use-ticked";
+import { walkOf } from "./walk";
+import type { WalkProps } from "./walk-page";
 
 const none: string[] = [];
 
-/** All tasks of one person or of everyone: what is late, due today, coming up, and what is done. */
-export function TasksPage({
+/** Going through tasks. The page with all of them is there before its code is, which follows soon. */
+const WalkThrough = later<WalkProps>("tasks", () =>
+  import("./walk-page").then(({ WalkPage }) => WalkPage),
+);
+const SOON = 1_000;
+
+/** All tasks, or one after another for whoever goes through those of today. */
+export function TasksPage({ isBeside, ...props }: Omit<WalkProps, "walk">) {
+  const { records, canEdit } = useSource();
+  const { walk } = useCrm().tasks;
+  if (canEdit && walk?.records === records)
+    return <WalkThrough {...{ walk, isBeside }} {...props} />;
+  return <AllTasks isBeside={isBeside} />;
+}
+
+/** Those of one person or of everyone: what is late, due today, coming up, and what is done. */
+function AllTasks({
   isBeside,
 }: {
   /** A record is open beside it. */
@@ -30,7 +50,7 @@ export function TasksPage({
 }) {
   const { records, me, canEdit } = useSource();
   const { add, tasks: shown } = useCrm();
-  const { whose, choose, hasDone, showDone, ticked } = shown;
+  const { whose, choose, hasDone, showDone, setWalk } = shown;
   const line = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [heights] = useState(createLineHeights);
@@ -64,32 +84,44 @@ export function TasksPage({
   const doneIds = hasDone ? done.ids : none;
   const ids = useMemo(() => [...openIds, ...doneIds], [openIds, doneIds]);
 
-  const ticks = useTicks(
-    records,
-    { ids, count: ids.length, isReading: open.isReading },
-    whose,
-    // eslint-disable-next-line react-hooks/refs -- it is read once, when the page opens
-    ticked.current,
-  );
-  const picked = useMemo(() => {
-    const there = new Set(ids);
-    return new Set([...ticks.ids].filter((id) => there.has(id)));
-  }, [ids, ticks.ids]);
+  const { picked, ...ticks } = useTicked({ open, ids, shown });
+  /** On a narrow page the boxes come only when somebody asks for them. */
+  const [isSelecting, setSelecting] = useState(false);
   const isPicking = picked.size > 0;
   const focus = useLineFocus(box, ids);
   const { kept } = focus;
   const pick = canEdit
-    ? (id: string, isStretch: boolean) => ticks.toggle(id, isStretch)
+    ? (id: string, isStretch: boolean) => void ticks.toggle(id, isStretch)
     : undefined;
+  const finish = (id: string) => {
+    const task = records.seen(id) as TaskData | undefined;
+    if (task && !task.finished_at) records.complete({ kind: "task", id }, true);
+  };
   const onKeyDown = useTaskKeys({
     ...{ ids, pick, isBeside },
+    finish: canEdit ? finish : undefined,
     go: (id) => focus.go(id),
     clear: isPicking ? ticks.clear : undefined,
   });
   // With a record beside it the keys are for that one, and the line below is not in front.
   const addOne = isBeside ? () => add?.("task") : () => line.current?.focus();
   useKeys({ n: canEdit ? addOne : undefined }, isBeside);
-  const lines = { heights, kept, picked, isPicking, pick };
+  const lines = { heights, kept, picked, isPicking: isPicking || isSelecting, pick };
+  /** What is late or due today, which somebody can go through. */
+  const due = canEdit && days ? days.before + days.today : 0;
+  useEffect(() => {
+    if (!due) return;
+    // One that does not load now is asked for again once somebody opens it.
+    const timer = setTimeout(() => void WalkThrough.ready().catch(() => {}), SOON);
+    return () => clearTimeout(timer);
+  }, [due]);
+  async function goThrough() {
+    await openList.reach(due);
+    // Somebody finished one in that moment.
+    const { ids, days: now = days! } = openList.get();
+    const those = ids.slice(0, now.before + now.today);
+    if (those.length) setWalk(walkOf(records, those, owner));
+  }
   const isEmpty = open.count === 0;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -115,6 +147,33 @@ export function TasksPage({
                 ["all", "Everyone’s"],
               ]}
             />
+            {canEdit && ids.length > 1 && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Select several"
+                aria-pressed={isSelecting}
+                title="Select several"
+                className={cn("ml-auto @lg:hidden", isSelecting && "bg-(--wash-on)")}
+                onClick={() => {
+                  setSelecting(!isSelecting);
+                  ticks.clear();
+                }}
+              >
+                <ListChecks aria-hidden />
+              </Button>
+            )}
+            {due > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                className={cn("max-sm:h-11 @lg:ml-auto", ids.length < 2 && "ml-auto")}
+                title="One after another, with the record beside each"
+                onClick={() => void goThrough()}
+              >
+                <Play aria-hidden /> Go through {due === 1 ? "it" : due.toLocaleString("en")}
+              </Button>
+            )}
           </div>
           {canEdit && <AddTask input={line} className="mb-(--space-1-5) px-(--space-2)" />}
           {canEdit && <LostTasks shown={ids} />}
@@ -166,37 +225,9 @@ export function TasksPage({
           )}
         </div>
       </div>
-      {isPicking && <Picked count={picked.size} clear={ticks.clear} />}
-    </div>
-  );
-}
-
-/** Lies over the foot of the page while lines are ticked. */
-function Picked({ count, clear }: { count: number; clear: () => void }) {
-  return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-3">
-      <div
-        role="toolbar"
-        aria-label="Selected tasks"
-        // In a narrow window the messages stand above it.
-        data-ticked-bar=""
-        className="surface-pop pointer-events-auto flex max-w-full pop-in items-center gap-0.5 rounded-xl p-1"
-      >
-        <span role="status" className="px-2 font-medium whitespace-nowrap tabular-nums">
-          {count.toLocaleString("en")} selected
-        </span>
-        <span aria-hidden className="mx-1 h-4 w-px bg-hair-2" />
-        <Button
-          variant="tool"
-          size="icon-sm"
-          className="max-sm:size-11!"
-          aria-label="Clear the selection"
-          title="Clear the selection  Esc"
-          onClick={clear}
-        >
-          <X aria-hidden />
-        </Button>
-      </div>
+      {canEdit && isPicking && (
+        <TickedBar count={picked.size} send={ticks.send} clear={ticks.clear} />
+      )}
     </div>
   );
 }

@@ -41,7 +41,7 @@ const option = (id: string, name: string, more: object = {}) => ({
   ...{ id, name, colour: "blue" as const },
   ...more,
 });
-const fields: Field[] = [
+export const fields: Field[] = [
   {
     ...{ ...about("name", "Name"), type: "text", longest: 200, lines: false, needed: true },
     operators: ["contains"],
@@ -82,7 +82,7 @@ const fields: Field[] = [
     options: [option("price", "Price")],
   },
 ];
-const companyFields: Field[] = [
+export const companyFields: Field[] = [
   fields[0]!,
   { ...about("description", "Description"), type: "text", longest: 2000, lines: true },
   { ...about("domains", "Domains"), type: "domain", most: 20 },

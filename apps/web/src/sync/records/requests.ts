@@ -54,10 +54,12 @@ export function requestsOf(
         body: { workspace, operation_id, records },
       });
       if (answer.data) {
-        const { records, revision, mark } = answer.data;
+        const { records, revision, mark, without_next_step: leaves = [] } = answer.data;
         const taken = records.flatMap((record) => record.taken ?? []);
-        const saved = records.map(({ id, version }) => ({ id, version }));
-        return { taken, saved, ...(revision && mark && { revision, mark }) };
+        const saved = records.map(({ id, version, replaced }) => ({
+          ...{ id, version, isChanged: replaced.length > 0 },
+        }));
+        return { taken, saved, leaves, ...(revision && mark && { revision, mark }) };
       }
       const problem = knownRefusal(answer);
       if (!problem) return undefined;

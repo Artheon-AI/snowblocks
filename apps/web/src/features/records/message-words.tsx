@@ -38,6 +38,8 @@ function Outcome({ act }: { act: Act }) {
       // Where it stands within a sentence it is one itself.
       return state === "done" ? <>Done: {name}</> : <>{name} is done</>;
     }
+    case "completed":
+      return `${what.ids.length.toLocaleString("en")} are done`;
     case "trashed": {
       const all = `${what.ids.length.toLocaleString("en")} ${what.called}`;
       return isThere(act) ? `${all} are back` : `${all} are in the trash`;
@@ -168,7 +170,8 @@ export function Words({ act }: { act: Act }) {
     if (problem === "missing") return "This is not there any more.";
     return `This was not accepted. Check your access and try again.${some}`;
   }
-  if ((does === "edit" || does === "move") && !act.change) return "They all say that already";
+  if ((does === "edit" || does === "move") && !act.change)
+    return block.words?.(act) ?? "They all say that already";
   if (act.kept)
     return (
       <>
@@ -178,9 +181,13 @@ export function Words({ act }: { act: Act }) {
   if (act.what.did === "set" && does === "undo" && undone?.records)
     return (
       <>
-        {!isAgain && "Undone: "}
-        <SetTo what={act.what} isInside={!isAgain} />
-        {isAgain && " again"}
+        {block.words?.(act) ?? (
+          <>
+            {!isAgain && "Undone: "}
+            <SetTo what={act.what} isInside={!isAgain} />
+            {isAgain && " again"}
+          </>
+        )}
         {undone.stayed_count > 0 && `, but ${howMany(undone)}.`}
       </>
     );

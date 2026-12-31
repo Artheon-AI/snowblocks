@@ -44,7 +44,15 @@ export function OwnerOf({ owner }: { owner: string | null | undefined }) {
 }
 
 /** The same for whoever can give the task to somebody else. */
-export function OwnerButton({ id, owner }: { id: string; owner: string | null | undefined }) {
+export function OwnerButton({
+  id,
+  owner,
+  align = "end",
+}: {
+  id: string;
+  owner: string | null | undefined;
+  align?: "start" | "end";
+}) {
   const { records } = useSource();
   const { name } = useOwner(owner);
   const [isOpen, setOpen] = useState(false);
@@ -61,7 +69,7 @@ export function OwnerButton({ id, owner }: { id: string; owner: string | null | 
       >
         <OwnerOf owner={owner} />
       </PopoverTrigger>
-      <PopoverContent align="end" aria-label="Owner" className="w-52">
+      <PopoverContent {...{ align }} aria-label="Owner" className="w-52">
         <PickMany
           sets
           {...{ is }}

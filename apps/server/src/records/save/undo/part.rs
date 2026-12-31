@@ -11,7 +11,6 @@ use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest};
 use crate::records::answer::Reading;
 use crate::records::kind::{Kinds, find};
 use crate::records::runs::{goes_back_with, rules};
-use crate::records::save::decide::fit;
 use crate::records::save::enter::By;
 use crate::records::save::follows;
 use crate::records::save::read::read;
@@ -269,10 +268,7 @@ async fn take_back(
         &mut read,
     )
     .await?;
-    let mut done = fit(&mut read, &found, actor, Vec::new()).map_err(|_| Failure::Unavailable)?;
-    for (one, done) in read.iter_mut().zip(&done) {
-        one.told(&done.record.fields);
-    }
+    let mut done = super::compare(&mut write, actor, &mut read, &found).await?;
     let returned = options::Returned::default();
     keep(&mut write, workspace, &undoes, (&read, &returned)).await?;
     if !done.iter().any(Done::changes) {

@@ -1,4 +1,5 @@
 //! Notes in the records of the CRM.
+mod mentions;
 mod save;
 
 use serde_json::Value;
@@ -62,9 +63,8 @@ const BESIDE: &[Beside] = &[
     about::DEALS,
     Beside {
         kind: "note",
-        ids: "SELECT n.id FROM notes n, jsonb_array_elements(n.mentions) m
-                        WHERE n.workspace_id = $1 AND ",
-        search: "fold(document_name(n.workspace_id, m))",
+        ids: "SELECT note_id FROM mentioned_names WHERE workspace_id = $1 AND ",
+        search: "fold(name)",
     },
     Beside {
         kind: "note",
@@ -97,6 +97,23 @@ impl Kind for Notes {
             called: None,
             at_name: &[],
         }
+    }
+
+    fn mention_targets<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        record: Option<Uuid>,
+        proposed: Value,
+        restoring: bool,
+    ) -> Pending<'a, Vec<(String, Uuid)>> {
+        Box::pin(mentions::targets(
+            db, workspace, record, proposed, restoring,
+        ))
+    }
+
+    fn writing(&self) -> Option<&'static [&'static str]> {
+        Some(&["title", "text"])
     }
 
     fn fields(&self) -> &'static [Description] {
@@ -139,6 +156,15 @@ impl Kind for Notes {
         ids: &'a [Uuid],
     ) -> Pending<'a, Vec<Loaded>> {
         Box::pin(read(db, workspace, ids, true))
+    }
+
+    fn follow<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        change: &'a crate::records::Change<'a>,
+    ) -> Pending<'a, ()> {
+        Box::pin(mentions::remember(db, workspace, change))
     }
 
     fn write<'a>(

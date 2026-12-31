@@ -2,7 +2,7 @@
 //! tables. `src/native_blocks/crm/contacts.rs` is the example to copy.
 mod following;
 
-pub(crate) use self::following::{Action, Effect, Following, Settled};
+pub(crate) use self::following::{Action, Change, Effect, Following, Settled};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::mem;
@@ -352,16 +352,6 @@ pub(crate) struct Arranged {
     pub(crate) stood: Option<Place>,
 }
 
-/// A change that the history has, as a kind follows it.
-pub(crate) struct Change<'a> {
-    pub(crate) caused: bool,
-    pub(crate) revision: i64,
-    /// Whether it takes back another change or a part of one. `undone_by` in the migration has which.
-    pub(crate) takes_back: bool,
-    /// Those of the kind that it changed, with what it replaced.
-    pub(super) records: Vec<(&'a Loaded, &'a [Replaced])>,
-}
-
 fn says<'a>(
     records: &[(&'a Loaded, &'a [Replaced])],
     field: &'a Field,
@@ -370,34 +360,6 @@ fn says<'a>(
         record.version == 1 || replaced.iter().any(|one| one.field == field.name)
     });
     all.filter_map(|(record, _)| Some((record.id, record.fields.get(field)?)))
-}
-
-impl<'a> Change<'a> {
-    /// The new records and those of which this field says something else since, with what it says.
-    pub(crate) fn says(&self, field: &'a Field) -> impl Iterator<Item = (Uuid, &'a Value)> {
-        says(&self.records, field)
-    }
-
-    /// Those that say anything in this field, whether that is new or not.
-    pub(crate) fn with(&self, field: &'a Field) -> impl Iterator<Item = Uuid> {
-        let all = self.records.iter();
-        all.filter(|(record, _)| record.fields.contains_key(field))
-            .map(|(record, _)| record.id)
-    }
-
-    /// Those that were there before, with what this field said and says.
-    pub(crate) fn turned(
-        &self,
-        field: &'a Field,
-    ) -> impl Iterator<Item = (Uuid, Option<&'a Value>, Option<&'a Value>)> {
-        let all = self.records.iter().filter(|(record, _)| record.version > 1);
-        all.map(|(record, replaced)| {
-            let now = record.fields.get(field);
-            let one = replaced.iter().find(|one| one.field == field.name);
-            let was = one.map_or(now, |one| one.before.as_ref());
-            (record.id, was, now)
-        })
-    }
 }
 
 /// What a save wants to change about one record, as far as other records can follow from it.
@@ -473,6 +435,24 @@ pub(crate) trait Kind: Sync {
 
     /// Where a list finds its records.
     fn table(&self) -> Table;
+
+    /// Which of the proposed references may stay in this document. Keep their
+    /// targets until the transaction has saved the document and its links.
+    fn mention_targets<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _record: Option<Uuid>,
+        _proposed: Value,
+        _restoring: bool,
+    ) -> Pending<'a, Vec<(String, Uuid)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// The fields that belong together in one stretch of writing.
+    fn writing(&self) -> Option<&'static [&'static str]> {
+        None
+    }
 
     /// Its fields, in the order in which people read them.
     fn fields(&self) -> &'static [Description];

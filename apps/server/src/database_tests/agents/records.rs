@@ -715,3 +715,43 @@ async fn the_agent_and_terminal_read_the_same_timeline() {
     let empty = typed(&["record", "history", id, "--show", "file"]).await;
     assert_eq!(empty["entries"], json!([]));
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn both_can_append_and_read_a_version() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let Business { owner, admin, .. } = &business;
+    let theirs = agent(&door, admin).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, owner).await;
+    let typed = async |line: &[&str]| server.typed(&owner.token, line).await;
+    let made = typed(&["record", "add", "note", "Meeting", "text=First"]).await;
+    let id = made["records"][0]["id"].as_str().unwrap();
+    let (answer, failed) = call(
+        &door,
+        &theirs,
+        "note_append",
+        json!({"note":id,"text":"Next"}),
+    )
+    .await;
+    assert!(!failed, "{answer}");
+    assert_eq!(answer["record"]["version"], 2);
+    let appended = typed(&["note", "append", "Meeting", "Last"]).await;
+    assert_eq!(appended["record"]["version"], 3);
+    let then = typed(&["record", "show", id, "--version", "2"]).await;
+    assert_eq!(then["record"]["text"], "First\n\nNext");
+    let (before, failed) = call(
+        &door,
+        &theirs,
+        "record_show",
+        json!({"record":id,"version":1}),
+    )
+    .await;
+    assert!(!failed, "{before}");
+    assert_eq!(before["record"]["text"], "First");
+    assert_eq!(
+        typed(&["record", "show", id]).await["record"]["text"],
+        "First\n\nNext\n\nLast"
+    );
+}

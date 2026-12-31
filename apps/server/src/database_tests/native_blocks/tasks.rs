@@ -643,3 +643,25 @@ impl Office {
         paired(self).await;
     }
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn history_names_who_assigned_a_task_to_whom_and_when() {
+    let office = Office::open().await;
+    let (owner, admin) = (&office.business.owner, &office.business.admin);
+    let made = office
+        .save(owner, json!([{"kind":"task","add":{"title":"Call"}}]))
+        .await;
+    let id = made["records"][0]["id"].as_str().unwrap();
+    let before = office.read(owner, id).await["owner"].clone();
+    office.save(owner,json!([{"kind":"task","id":id,"edit":[{"field":"owner","saw":before,"want":admin.account}]}])).await;
+    let entry = &office.history(owner, id).await[0];
+    let username = sqlx::query_scalar!("SELECT username FROM accounts WHERE id=$1", owner.account)
+        .fetch_one(office.db.pool().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(entry["person"]["username"], username, "{entry}");
+    assert!(entry["at"].is_string());
+    assert_eq!(entry["record_id"], id);
+    assert_eq!(entry["fields"][0]["after"], json!(admin.account));
+}

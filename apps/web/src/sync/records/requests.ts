@@ -332,9 +332,14 @@ export function requestsOf(
           body,
         });
         if (answer.data) {
-          const { records, revision, mark } = answer.data;
+          const { records, revision, mark, joined } = answer.data;
           const [{ version, conflicts = [] }] = records as [(typeof records)[number]];
-          return { version, conflicts, ...(revision && mark && { revision, mark }) };
+          return {
+            version,
+            conflicts,
+            ...(joined && { joined }),
+            ...(revision && mark && { revision, mark }),
+          };
         }
         const problem = knownRefusal(answer);
         if (!problem) return undefined;

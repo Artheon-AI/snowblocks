@@ -19,6 +19,14 @@ enum Kind {
 }
 
 impl Kind {
+    fn separator(self, previous: Option<Self>) -> &'static str {
+        match previous {
+            None => "",
+            Some(kind) if self.item() && kind == self => "\n",
+            Some(_) => "\n\n",
+        }
+    }
+
     fn item(self) -> bool {
         matches!(self, Self::Bullet | Self::Number | Self::Tick)
     }
@@ -127,12 +135,34 @@ pub fn read(text: &str) -> Vec<Block> {
     blocks
 }
 
+/// Characters between the two documents when they are written together.
+pub fn gap(before: &[Block], after: &[Block]) -> usize {
+    after.first().map_or(0, |block| {
+        block
+            .kind
+            .separator(before.last().map(|one| one.kind))
+            .len()
+    })
+}
+
 /// In reading order, including repeated mentions.
 pub fn mentions(blocks: &[Block]) -> impl Iterator<Item = &Mention> {
     blocks
         .iter()
         .flat_map(|b| b.lines.iter().flatten())
         .filter_map(|p| p.mention.as_ref())
+}
+
+/// Turn unknown targets back into ordinary, escaped words without losing their style.
+pub fn keep_mentions(blocks: &mut [Block], known: impl Fn(&Mention) -> bool) {
+    for piece in blocks.iter_mut().flat_map(|b| b.lines.iter_mut().flatten()) {
+        if let Some(target) = &piece.mention
+            && !known(target)
+        {
+            piece.text = format!("@[{}:{}]", target.mention, target.id);
+            piece.mention = None;
+        }
+    }
 }
 
 /// The words people see. Only the reader can supply a name, so preserve each

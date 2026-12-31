@@ -328,6 +328,19 @@ pub(crate) fn values(action: &Action, options: &[Arg], given: &Values) -> Result
             *value = vec![value.take()].into();
         }
     }
+    if action.name == snowblocks_actions::record::note::APPEND.name
+        && let Some(value) = values.get_mut("text")
+    {
+        let words = record::document(value.as_str().unwrap_or_default())?;
+        if words.trim().is_empty() {
+            return Err(Problem::new(
+                "no_input",
+                "There is no text to append.",
+                "Give some words.",
+            ));
+        }
+        *value = words.into();
+    }
     for argument in action.arguments {
         if let Kind::Records(parts) = argument.kind {
             let records = record::typed(&mut values, argument.name, !parts.is_empty())?;

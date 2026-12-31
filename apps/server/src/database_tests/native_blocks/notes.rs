@@ -1,4 +1,7 @@
 //! Only a direct read of the record gets its text.
+mod append;
+mod mentions;
+mod stretches;
 use serde_json::{Value, json};
 
 use super::super::records::Office;
@@ -274,6 +277,7 @@ async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
             .await;
         assert_eq!(hits["count"], count, "{word}");
     }
+    office.wait(10).await;
     let more = format!("{canonical} now");
     office
         .save(
@@ -367,15 +371,12 @@ async fn mentions_never_lookup_names_from_another_workspace() {
         .await;
     let note = made["records"][0]["id"].as_str().unwrap();
     let read = office.read(owner, note).await;
-    assert_eq!(read["mentions"][0]["name"], "Removed contact");
-    assert_eq!(read["mentions"][1]["name"], "Removed member");
+    assert!(read.get("mentions").is_none(), "{read}");
+    assert_eq!(read["text"], text.replace('@', "\\@"));
     let list = office
         .ok(owner, "records/list", json!({"kind":"note"}))
         .await;
-    assert_eq!(
-        list["records"][0]["excerpt"],
-        "Removed contact Removed member"
-    );
+    assert_eq!(list["records"][0]["excerpt"], text);
     let list = office
         .ok(
             owner,

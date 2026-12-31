@@ -40,7 +40,7 @@ export function createWriting({
   counted: () => void;
   /** This operation goes out for the first time, and `ended` with what the history calls it. */
   began: (operation: string, of: { kind: string; id: string; isNew: boolean }) => void;
-  ended: (operation: string, mark?: string) => void;
+  ended: (operation: string, mark?: string, joined?: string) => void;
   /** They said something else beside the texts while the first save was on its way. */
   spokeSince: (of: { kind: string; id: string }, adds: Adds) => void;
 }) {
@@ -246,7 +246,7 @@ export function createWriting({
       if (one.refused)
         one.refused = without(one.refused, (field) => field in sent.fields && !!sent.fields[field]);
       if (revision && mark) store.rely({ revision, mark });
-      ended(sent.operation, mark);
+      ended(sent.operation, mark, answer.joined);
       const { adds } = one;
       one.adds = undefined;
       changed(one);

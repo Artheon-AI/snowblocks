@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH given AS (\n            SELECT n.id AS note_id, p.mention AS kind, p.id, p.mention='member' AS member\n            FROM notes n CROSS JOIN LATERAL jsonb_to_recordset(n.mentions) p(mention text,id uuid)\n            WHERE n.workspace_id=$1 AND n.id=ANY($2) AND CASE p.mention\n                WHEN 'company' THEN EXISTS (SELECT FROM companies WHERE workspace_id=$1 AND id=p.id)\n                WHEN 'contact' THEN EXISTS (SELECT FROM contacts WHERE workspace_id=$1 AND id=p.id)\n                WHEN 'deal' THEN EXISTS (SELECT FROM deals WHERE workspace_id=$1 AND id=p.id)\n                ELSE true END\n        ), gone AS (\n            UPDATE note_mentions m SET gone_at=c.at, gone_in=$3 FROM record_changes c\n            WHERE m.workspace_id=$1 AND m.note_id=ANY($2) AND m.gone_at IS NULL\n                AND c.workspace_id=$1 AND c.revision=$3\n                AND NOT EXISTS (SELECT FROM given g WHERE g.note_id=m.note_id\n                    AND g.id=m.target AND g.member=m.is_member)\n        ), missing AS (\n            SELECT g.* FROM given g WHERE NOT EXISTS (SELECT FROM note_mentions m\n                WHERE m.workspace_id=$1 AND m.note_id=g.note_id AND m.target=g.id\n                    AND m.is_member=g.member AND m.gone_at IS NULL)\n        ), back AS (\n            UPDATE note_mentions m SET gone_at=NULL, gone_in=NULL FROM missing g\n            WHERE m.workspace_id=$1 AND m.note_id=g.note_id AND m.target=g.id AND m.is_member=g.member\n                AND m.revision=(SELECT old.revision FROM note_mentions old\n                    JOIN changed_records cut ON cut.workspace_id=$1 AND cut.record_id=g.note_id\n                        AND cut.revision=old.gone_in\n                    JOIN changed_records now ON now.workspace_id=$1 AND now.record_id=g.note_id\n                        AND now.revision=$3\n                    WHERE old.workspace_id=$1 AND old.note_id=g.note_id AND old.target=g.id\n                        AND old.is_member=g.member AND ($4 OR (cut.stretch>0 AND cut.stretch=now.stretch))\n                    ORDER BY old.revision DESC LIMIT 1)\n            RETURNING m.note_id,m.target,m.is_member\n        )\n        INSERT INTO note_mentions (workspace_id,note_id,company_id,contact_id,deal_id,member_id,revision)\n        SELECT $1,g.note_id, CASE WHEN kind='company' THEN id END,CASE WHEN kind='contact' THEN id END,\n            CASE WHEN kind='deal' THEN id END, CASE WHEN member THEN id END,$3\n        FROM missing g WHERE NOT EXISTS (SELECT FROM back b WHERE b.note_id=g.note_id\n            AND b.target=g.id AND b.is_member=g.member)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aa50f3bbb7a30d2e52023f81bf4eeef9e116531a41a4226433d09985a7280c35"
+}

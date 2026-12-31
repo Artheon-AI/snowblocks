@@ -20,6 +20,7 @@ pub const GROUPS: &[&Group] = &[
     &block::GROUP,
     &record::GROUP,
     &record::task::GROUP,
+    &record::note::GROUP,
     &file::GROUP,
     &pipeline::GROUP,
     &pipeline::option::GROUP,

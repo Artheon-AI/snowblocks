@@ -51,6 +51,9 @@ pub struct SaveRecord {
     /// `true` puts it in the trash. It keeps everything that it says, and others can have its
     /// addresses. `false` brings it back, without those that somebody else has by then.
     pub trash: Option<bool>,
+    /// Add Markdown after the current document, without replacing any lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub append: Option<String>,
     /// Finish an open record, or reopen a finished one. The server supplies the time and person.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finish: Option<bool>,
@@ -83,6 +86,9 @@ pub(crate) struct Saved {
     pub(crate) revision: Option<i64>,
     /// Names this revision in this history.
     pub(crate) mark: Option<String>,
+    /// The first mark of the stretch that this save continued.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) joined: Option<String>,
     /// In the order in which they were sent.
     pub(crate) records: Vec<SavedRecord>,
     /// New records that those brought along, such as the company of a new contact, and others that
@@ -103,6 +109,7 @@ impl Saved {
         Self {
             revision: None,
             mark: None,
+            joined: None,
             sums: None,
             records,
             also: vec![],
@@ -121,7 +128,7 @@ pub(crate) struct SavedRecord {
     pub(crate) id: Uuid,
     /// The version that this save left.
     pub(crate) version: i64,
-    /// What was there before, for each field that changed. Empty for a new record. For one that came
+    /// What was there before, for each field that changed. Empty for an addition or append. For one that came
     /// back it is what it came back without.
     pub(crate) replaced: Vec<Replaced>,
     /// Both writers changed these lines of a document. The save succeeded. Keep the
@@ -211,6 +218,9 @@ pub(crate) struct Problem {
     /// None for a new record without an ID of its own.
     pub(crate) id: Option<String>,
     pub(crate) reason: Reason,
+    /// A limit on this particular value, such as the room left for more text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) message: Option<String>,
     /// None if it is about the whole record.
     pub(crate) field: Option<String>,
     pub(crate) saw: Option<Value>,

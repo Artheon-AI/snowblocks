@@ -147,22 +147,6 @@ impl Office {
         .unwrap();
     }
 
-    /// Two revisions of the same stretch of writing. Keep the operation but move its
-    /// words to the last change, as the writer of stretches does.
-    pub(super) async fn join_writing(&self, id: Uuid, earlier: i64, later: i64) {
-        sqlx::query!(
-            "UPDATE changed_records SET joined_into=$4, fields='[]'
-            WHERE workspace_id=$1 AND record_id=$2 AND revision=$3",
-            self.business.workspace,
-            id,
-            earlier,
-            later
-        )
-        .execute(self.db.pool().unwrap())
-        .await
-        .unwrap();
-    }
-
     /// Everything that happened until now is so many minutes older.
     pub(super) async fn wait(&self, minutes: i32) {
         sqlx::query!(

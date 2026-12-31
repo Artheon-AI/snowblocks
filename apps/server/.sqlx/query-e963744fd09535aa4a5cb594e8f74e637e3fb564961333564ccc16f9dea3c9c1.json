@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT account_id,request,records,versions,without_next_step,conflicts AS \"conflicts: Json<Conflicts>\"\n        FROM save_replies WHERE workspace_id=$1 AND operation_id=$2",
+  "query": "SELECT account_id,request,records,versions,without_next_step,replaced AS \"replaced: Json<Vec<Replaced>>\",conflicts AS \"conflicts: Json<Conflicts>\"\n        FROM save_replies WHERE workspace_id=$1 AND operation_id=$2",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,17 @@
       },
       {
         "ordinal": 5,
+        "name": "replaced: Json<Vec<Replaced>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "save_replies",
+            "name": "replaced"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "conflicts: Json<Conflicts>",
         "type_info": "Jsonb",
         "origin": {
@@ -82,8 +93,9 @@
       false,
       false,
       false,
+      true,
       false
     ]
   },
-  "hash": "4f66982b2da22fb3b518261f5c5037bd712a589585791d56f1502f2e0f713595"
+  "hash": "e963744fd09535aa4a5cb594e8f74e637e3fb564961333564ccc16f9dea3c9c1"
 }

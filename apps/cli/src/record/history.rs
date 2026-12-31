@@ -167,6 +167,9 @@ pub(super) fn undone(answer: &Value, here: &Here) -> Text {
         "Took back {}",
         count(&answer["changes"], "change")
     ));
+    if let Some(stretch) = answer["stretch"].as_str() {
+        done = done.line(stretch);
+    }
     if !answer["erased"].is_null() {
         let what = count(&answer["erased"], "more change");
         done = done.line(&format!("What {what} did was erased since"));

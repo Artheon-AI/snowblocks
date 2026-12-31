@@ -143,7 +143,7 @@ impl Read<'_> {
         match (&self.what, &self.asked.given) {
             (_, Given::Add(given)) => given.contains_key(&*field.name),
             (What::Change(edits, _), _) => edits.iter().any(|edit| edit.field == *field),
-            (What::Add(_), Given::Change(..) | Given::Finish { .. }) => false,
+            (What::Add(_), Given::Append(_) | Given::Change(..) | Given::Finish { .. }) => false,
         }
     }
 }

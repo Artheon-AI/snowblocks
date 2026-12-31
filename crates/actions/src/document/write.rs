@@ -7,13 +7,7 @@ pub fn write(blocks: &[Block]) -> String {
     let mut number = 0;
     for block in blocks {
         let kind = block.kind;
-        if last.is_some() {
-            text.push_str(if kind.item() && Some(kind) == last {
-                "\n"
-            } else {
-                "\n\n"
-            });
-        }
+        text.push_str(kind.separator(last));
         last = Some(kind);
         number = if kind == Kind::Number {
             (number + 1).min(99)

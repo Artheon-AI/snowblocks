@@ -329,3 +329,82 @@ async fn fifty_long_notes_send_only_their_first_words() {
     assert!(!page.to_string().contains("hidden"));
     assert!(page.to_string().len() < 50_000);
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn mentions_never_lookup_names_from_another_workspace() {
+    let office = Office::open().await;
+    let other = super::super::Business::start(&office.db).await;
+    let owner = &office.business.owner;
+    let id = office
+        .add(&other.owner, json!({"first_name":"Somewhereelse"}))
+        .await;
+    let text = format!("@[contact:{id}] @[member:{}]", other.owner.account);
+    let made = office
+        .save(owner, json!([{"kind":"note","add":{"text":text}}]))
+        .await;
+    let note = made["records"][0]["id"].as_str().unwrap();
+    let read = office.read(owner, note).await;
+    assert_eq!(read["mentions"][0]["name"], "Removed contact");
+    assert_eq!(read["mentions"][1]["name"], "Removed member");
+    let list = office
+        .ok(owner, "records/list", json!({"kind":"note"}))
+        .await;
+    assert_eq!(
+        list["records"][0]["excerpt"],
+        "Removed contact Removed member"
+    );
+    let list = office
+        .ok(
+            owner,
+            "records/list",
+            json!({"kind":"note","search":"Somewhereelse"}),
+        )
+        .await;
+    assert_eq!(list["count"], 0);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_erased_document_leaves_no_lines_in_a_repeated_answer() {
+    use super::super::records::saving;
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let made = office
+        .save(owner, json!([{"kind":"note","add":{"text":"saved"}}]))
+        .await;
+    let id = made["records"][0]["id"].as_str().unwrap();
+    let edit = |want: &str| {
+        saving(
+            json!([{"kind":"note","id":id,"edit":[{"field":"text","saw":"before","want":want}]}]),
+        )
+    };
+    let request = edit("disputed");
+    let reply = office.ok(owner, "records/save", request.clone()).await;
+    assert_eq!(reply["records"][0]["conflicts"][0]["want"], "disputed");
+    let mut different = edit("other");
+    different["operation_id"] = request["operation_id"].clone();
+    for (who, body) in [
+        (owner, different),
+        (&office.business.admin, request.clone()),
+    ] {
+        assert_eq!(
+            office.post(who, "records/save", body).await.1["error"],
+            "operation_reused"
+        );
+    }
+    office
+        .save(owner, json!([{"kind":"note","id":id,"trash":true}]))
+        .await;
+    office
+        .ok(
+            owner,
+            "records/erase",
+            json!({"operation_id":uuid::Uuid::new_v4(),"ids":[id]}),
+        )
+        .await;
+    assert_eq!(
+        office.post(owner, "records/save", request).await.1["error"],
+        "operation_reused"
+    );
+}

@@ -30,7 +30,7 @@ use crate::platform::Failure;
 
 pub(super) use self::condition::operators;
 pub(crate) use self::condition::{Condition, Operator};
-pub(crate) use self::order::Sort;
+pub(crate) use self::order::{Days, Sort};
 pub(crate) use self::sums::{Adds, Each, Share, Sums, Worth};
 pub(super) use self::sums::{Placed, Valued, each, together};
 

@@ -56,7 +56,8 @@ export function requestsOf(
       if (answer.data) {
         const { records, revision, mark } = answer.data;
         const taken = records.flatMap((record) => record.taken ?? []);
-        return { taken, ...(revision && mark && { revision, mark }) };
+        const saved = records.map(({ id, version }) => ({ id, version }));
+        return { taken, saved, ...(revision && mark && { revision, mark }) };
       }
       const problem = knownRefusal(answer);
       if (!problem) return undefined;
@@ -243,7 +244,12 @@ export function requestsOf(
     move: (operation, all, to) =>
       together(
         operation,
-        all.map(({ kind, id }) => ({ kind, id, trash: to === "trash" })),
+        all.map(({ kind, id }) => ({
+          ...{ kind, id },
+          ...(to === "done" || to === "open"
+            ? { finish: to === "done" }
+            : { trash: to === "trash" }),
+        })),
       ),
     async erase(operation_id, id) {
       try {

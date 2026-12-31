@@ -2,6 +2,7 @@ import { daysSince, today, todayIn } from "@/lib/days";
 import type { Transfers } from "@/sync/transfers/types";
 import { saidBy } from "./said-by";
 import { createActs } from "./acts";
+import { rowsOfDone, shownAsDone } from "./done-rows";
 import type { Move } from "./moves";
 import { createBoard, plainBoard, type Board } from "./board";
 import { calledBy, columnOf, textsOf } from "./columns";
@@ -21,6 +22,7 @@ import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
 import type { Undos } from "./undos";
 import { createUploads } from "./uploads";
+import { noTransfers, noWritings } from "./without";
 import { createWriting } from "./writing";
 import type { KeptWritings } from "./written";
 import type {
@@ -37,14 +39,6 @@ import type {
   Requests,
   Writes,
 } from "./types";
-
-const noWritings: KeptWritings & Writes = {
-  ...{ all: () => [], set: () => {}, delete: () => {} },
-  write: () => Promise.resolve(undefined),
-};
-
-const nowhere = () => Promise.resolve({ problem: "lost" as const });
-const noTransfers: Transfers = { send: nowhere, fetch: nowhere, save: nowhere };
 
 /**
  * The records of one membership, as far as this page has them, with what its person did to them.
@@ -222,6 +216,9 @@ export function createRecords(
       opens: ({ kind, column, to }, was = "") =>
         !!optionIn(kind, column, was)?.means && !optionIn(kind, column, to)?.means,
       ends: ({ kind, column, to }) => !!optionIn(kind, column, to)?.means,
+      holdDone(by, record, isDone) {
+        edits.hold(by, shownAsDone(kindOf(record.kind), edits.seen(record.id), isDone));
+      },
     },
     boards: {
       show: (move) => boards.forEach((board) => board.showMoved(move)),
@@ -245,6 +242,7 @@ export function createRecords(
       // One that comes back stands where the next answer says.
       if (!isThere) boards.forEach((board) => board.takeOut(ids));
     },
+    rows: rowsOfDone(lists, kindOf),
     changed() {
       told.tell("acts", true);
       count();
@@ -450,6 +448,7 @@ export function createRecords(
     acts: acts.all,
     watchActs: (changed: () => void) => told.watch("acts", changed),
     ...{
+      complete: acts.complete,
       delete: acts.delete,
       deleteAll: acts.deleteAll,
       editAll: acts.editAll,

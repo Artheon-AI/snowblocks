@@ -26,6 +26,8 @@ import { allOf, recordKinds } from "./kinds";
 import { RecordPage } from "./record-page";
 import { RecordsPage } from "./records-page";
 import { Stepper } from "./stepper";
+import { TasksPage } from "./tasks/tasks-page";
+import { lastLine } from "./tasks/use-line-focus";
 import { useLeaveKey, useUndoKey } from "./use-keys";
 import { ViewTabs } from "./view-tabs";
 
@@ -138,6 +140,8 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
               {...{ view, nav, views, trash, showView }}
             />
           </>
+        ) : place === "crm-tasks" ? (
+          <TasksPage key={tab} isBeside={!!peek} />
         ) : (
           <ChangesPage key={place} id={changes} />
         )}
@@ -162,7 +166,9 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
             under={() =>
               page.current?.querySelector<HTMLElement>(
                 `[role=grid], [id="line-${open.id}"], [id="card-${open.id}"]`,
-              ) ?? page.current
+              ) ??
+              lastLine(page.current) ??
+              page.current
             }
           >
             <RecordPage

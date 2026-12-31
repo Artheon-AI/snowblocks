@@ -2817,6 +2817,13 @@ export interface components {
         ListRecords: {
             /** @description Of these one is enough, beside all of `where`. Both together are up to 20. */
             any?: components["schemas"]["FilterCondition"][];
+            /**
+             * @description Whether to say how many are before today, today, later and without a day. Only for a list
+             *     that a day orders first, the earliest one at the top, so that these stand one after the other.
+             */
+            by_day?: boolean;
+            /** @description Only say how many there are, without any of them. */
+            count_only?: boolean;
             /** @description What `next` was in the answer before. None for the beginning. */
             cursor?: string | null;
             /** @description Such as `contact`. */
@@ -3285,6 +3292,20 @@ export interface components {
             what: string;
         };
         /**
+         * @description How many records of a list are before today, today, later and without a day. In a list that this
+         *     day orders they stand in this order, so the numbers also say where each part begins.
+         */
+        RecordDays: {
+            /** Format: int64 */
+            after: number;
+            /** Format: int64 */
+            before: number;
+            /** Format: int64 */
+            today: number;
+            /** Format: int64 */
+            without: number;
+        };
+        /**
          * @description A change caused by another record. The cause travels with the history for
          *     retries and taking back just one record of a run.
          */
@@ -3359,6 +3380,7 @@ export interface components {
              * @description How many records the whole list has.
              */
             count: number;
+            days?: components["schemas"]["RecordDays"] | null;
             /**
              * @description The kinds whose records decide what is in the list and in which order. It is another one
              *     only after one of these changed.

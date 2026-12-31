@@ -5,6 +5,7 @@ import type {
   CardPlace,
   Follows,
   Named,
+  OptionRefused,
   PartOfRun,
   Problem,
   PutProblem,
@@ -27,7 +28,7 @@ export type Kept = {
 export type Act = {
   /** Names the operation, and an undo in the history as well. A repeat has the same. */
   id: string;
-  does: "add" | "edit" | "move" | "delete" | "restore" | "erase" | "undo";
+  does: "add" | "edit" | "move" | "finish" | "delete" | "restore" | "erase" | "undo";
   what: Did;
   /** An undo after which `what` counts again. */
   isAgain?: boolean;
@@ -83,3 +84,23 @@ export const withoutValuesOf = ({ undone, taken, ...act }: Act, id: string): Act
   ...(undone && { undone: leftOf(undone, id) }),
   ...(taken && { taken: taken.map((one) => unheldBy(one, id)) }),
 });
+
+/** Whether nothing of it is under way any more. */
+export const isOver = ({ state }: Act) =>
+  state === "done" || state === "refused" || state === "stopped";
+/** Whether the records are there after it, and not in the trash. */
+export function isThere({ what: { did }, does, isAgain }: Act) {
+  const isUndone = does === "undo" && !isAgain;
+  if (did === "added" || did === "restored") return !isUndone;
+  return (did === "deleted" || did === "trashed") && isUndone;
+}
+
+/** What somebody does to an option, and who hears why not. */
+export type OptionAct = {
+  /** What it is called in a message. */
+  name: string;
+  what: "added" | "edited" | "moved" | "removed";
+  /** What the option is called that its records get. */
+  to?: string | undefined;
+  refused: (why: OptionRefused) => boolean;
+};

@@ -34,6 +34,7 @@ export type Place =
   // The CRM is in every workspace, so its pages are always there.
   | RecordsPlace
   | ViewPlace
+  | "crm-tasks"
   | "crm-changes"
   | `crm-changes-${string}`
   | `block-${string}`
@@ -44,6 +45,7 @@ export function isPlace(value: unknown): value is Place {
     value === "start" ||
     value === "help" ||
     value === "shortcuts" ||
+    value === "crm-tasks" ||
     value === "crm-changes" ||
     pages.some(([, page]) => page === value) ||
     (typeof value === "string" &&

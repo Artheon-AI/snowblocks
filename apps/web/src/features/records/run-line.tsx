@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
-import { isOver } from "@/sync/records/acts";
+import { isOver } from "@/sync/records/act";
 import type { Marked } from "@/sync/records/runs";
 import type { PartOfRun, RunCount } from "@/sync/records/types";
 import { useActs, useOwnRun, useRun } from "@/sync/records/use-records";

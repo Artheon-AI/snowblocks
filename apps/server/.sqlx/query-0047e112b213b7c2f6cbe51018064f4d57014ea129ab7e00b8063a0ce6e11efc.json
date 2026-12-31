@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT to_char((now() AT TIME ZONE 'Pacific/Kiritimati')::date + d, 'YYYY-MM-DD') AS \"day!\"\n        FROM unnest(ARRAY[-9, -1, 0, 1, 40]) d",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0047e112b213b7c2f6cbe51018064f4d57014ea129ab7e00b8063a0ce6e11efc"
+}

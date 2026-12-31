@@ -6,6 +6,7 @@ const links = ["about"];
 export const tasks: Kind = {
   name: "task",
   links,
+  finishes: { at: "finished_at", by: "finished_by" },
   words: {
     due: { what: "due day" },
     // Whoever finishes it is the one who did that change.

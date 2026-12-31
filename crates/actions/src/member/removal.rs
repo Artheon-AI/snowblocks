@@ -31,26 +31,27 @@ pub(super) async fn count(
         Err(problem) if former && problem.error == "unknown_name" => wanted,
         Err(_) => return current.map_err(Into::into),
     };
-    let before = work
+    let mut before = work
         .look(
             "countAssigned",
             json!({"workspace":place.context,"member":account}),
         )
         .await?;
-    if let Ok(person) = current {
-        if before["person"]["membership_id"] == person["membership_id"] {
-            return Ok(before);
+    match current {
+        Ok(person) if before["person"]["membership_id"] == person["membership_id"] => {
+            before["person"]["role"] = person["role"].clone();
+            Ok(before)
         }
-    } else if before["person"].is_object() && before["person"]["membership_id"].is_null() {
-        return Ok(before);
-    } else if let Err(problem) = current {
-        return Err(problem.into());
+        Ok(_) => Err(Outcome::Wrong(Problem::new(
+            "access_changed",
+            "The membership changed.",
+            "Look at the team again.",
+        ))),
+        Err(_) if before["person"].is_object() && before["person"]["membership_id"].is_null() => {
+            Ok(before)
+        }
+        Err(problem) => Err(problem.into()),
     }
-    Err(Outcome::Wrong(Problem::new(
-        "access_changed",
-        "The membership changed.",
-        "Look at the team again.",
-    )))
 }
 
 fn recipient(team: &Value, person: &Value, wanted: &str) -> Result<Value, Problem> {
@@ -82,6 +83,16 @@ fn total(counts: &Value) -> u64 {
         .sum()
 }
 
+/// A username can also be the shortcut for the caller, or look like an option.
+fn argument(person: &Value) -> &str {
+    let name = text(&person["username"]);
+    if name.starts_with('-') || name == "me" {
+        text(&person["account_id"])
+    } else {
+        name
+    }
+}
+
 fn confirm(
     work: &Work<'_>,
     place: &Place,
@@ -93,21 +104,30 @@ fn confirm(
     if work.confirms(name) {
         return Ok(());
     }
-    let mut what = vec![name];
+    let mut what = vec![argument(person)];
     let choice = if let Some(to) = to {
-        what.extend(["--records-to", text(&to["username"])]);
+        what.extend(["--records-to", argument(to)]);
         format!("go to {}", called(to))
     } else {
         "stay with them".to_owned()
     };
-    work.ask(&Risk{
-        happens:format!("{} loses access to {} at once. Their account stays, and they need a new invitation to come back. Their {how_many} records and open tasks {choice}.",called(person),text(&place.shown["name"])),
-        name,command:"member remove",what:&what
+    let happens = format!(
+        "{} loses access to {} at once. Their account stays, and they need a new invitation \
+         to come back. Their {how_many} records and open tasks {choice}.",
+        called(person),
+        text(&place.shown["name"])
+    );
+    work.ask(&Risk {
+        happens,
+        name,
+        command: "member remove",
+        what: &what,
     })
 }
 
 pub(super) async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
+    work.only(&["owner", "admin"], &place, super::MANAGERS)?;
     let team = work.find("listMembers", &place).await?;
     let wanted = work.text("member").unwrap_or_default();
     let choice = work.text("records_to");
@@ -172,8 +192,6 @@ async fn recount(work: &mut Work<'_>, place: &Place, person: &Value) -> Result<V
 fn resume(work: &Work<'_>, answer: &mut Value) {
     let who = &answer["removed"];
     let to = &answer["records_to"];
-    let name = text(&who["username"]);
-    let recipient = to["username"].as_str().unwrap_or("me");
     if work.is_agent() {
         answer["resume"] = json!({"member":who["account_id"],"workspace":answer["workspace"]["workspace_id"],
             "records_to":to["account_id"].as_str().unwrap_or("me")});
@@ -181,16 +199,8 @@ fn resume(work: &Work<'_>, answer: &mut Value) {
             "Use member_remove with the arguments in resume. Choose another records_to if needed."
                 .into();
     } else {
-        let name = if name.starts_with('-') {
-            text(&who["account_id"])
-        } else {
-            name
-        };
-        let recipient = if to.is_object() && (recipient == "me" || recipient.starts_with('-')) {
-            text(&to["account_id"])
-        } else {
-            recipient
-        };
+        let name = argument(who);
+        let recipient = if to.is_object() { argument(to) } else { "me" };
         answer["next_command"] = work
             .command(&format!("member remove {name} --records-to {recipient}"))
             .into();
@@ -212,7 +222,7 @@ async fn stopped(
     let moved = total(&answer["moved"]);
     let left = if let Ok(now) = recount(work, place, &answer["removed"]).await {
         answer["left"] = now;
-        format!("{} remain.", total(&answer["left"]))
+        format!("{} left.", total(&answer["left"]))
     } else {
         let last = total(&answer["left"]);
         answer["last_count"] = answer["left"].take();
@@ -222,16 +232,25 @@ async fn stopped(
         "recipient_unavailable" => "The recipient left or became a Viewer. Choose another member.",
         "access_changed" => "They joined again. Check the team before removing them.",
         "forbidden" => "You no longer have permission to hand them over.",
+        _ if !answer["records_to"].is_object() => "No records were handed over.",
         _ if unknown => "The last save may have gone through.",
         _ => "The handover could not finish.",
     };
-    let message = format!(
-        "{who} lost access. {moved} records and open tasks confirmed handed over. {left} {why}"
-    );
+    let message = if answer["records_to"].is_object() {
+        format!(
+            "{who} lost access. We confirmed the transfer of {moved} records and open tasks. {left} {why}"
+        )
+    } else {
+        format!("{who} lost access. {why} {left}")
+    };
     resume(work, &mut answer);
-    let next = answer["next"]
-        .as_str()
-        .unwrap_or("Run this again to hand over what remains.");
+    let next = match text(&cause["error"]) {
+        "recipient_unavailable" => "Choose another recipient before running this again.",
+        "access_changed" => "Check the membership before you continue.",
+        _ => answer["next"]
+            .as_str()
+            .unwrap_or("Run this again to hand over what remains."),
+    };
     let mut problem =
         Problem::new("handover_incomplete", message, next).with("cause", cause["error"].clone());
     if let Value::Object(more) = answer {

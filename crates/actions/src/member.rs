@@ -2,12 +2,12 @@
 use serde_json::{Value, json};
 
 use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
-mod removal;
 use crate::lookup::one;
 use crate::outcome::{Outcome, Problem};
 use crate::person::called;
 use crate::work::{MEMBERS, Work};
-use removal::remove;
+
+mod removal;
 
 const MANAGERS: &str = "The Owner can change and remove everyone else in a workspace. Admins can \
                         do that with Editors and Viewers.";
@@ -86,7 +86,7 @@ pub const REMOVE: Action = Action {
     effect: Effect::CannotBeUndone,
     who: MANAGERS,
     look: Some("member list"),
-    run: Run::Everywhere(|work| Box::pin(remove(work))),
+    run: Run::Everywhere(|work| Box::pin(removal::remove(work))),
 };
 
 pub(crate) const MEMBER: Argument =

@@ -444,7 +444,7 @@ fn because(all: &Value) -> String {
 /// Who was added by the same save, because one of its records names them.
 fn also(answer: &Value) -> impl Iterator<Item = Row> {
     let also = answer["also"].as_array().into_iter().flatten();
-    let added = also.filter(|one| one["replaced"].is_null());
+    let added = also.filter(|one| one["replaced"].is_null() && one["effect"].is_null());
     added.map(|one| {
         let label = format!("Also added {}", text(&one["name"]));
         Row::new(&label, text(&one["id"]))
@@ -505,6 +505,9 @@ pub(crate) fn added(answer: &Value, here: &Here) -> Text {
 pub(crate) fn also_changed(done: Text, answer: &Value) -> Text {
     let also = answer["also"].as_array().into_iter().flatten();
     also.fold(dated(done, answer), |done, one| {
+        if let Some(what) = one["effect"]["what"].as_str() {
+            return edit::consequence(done, answer, one, what);
+        }
         match changes(answer, &one["replaced"]) {
             rows if rows.is_empty() => done,
             rows => done

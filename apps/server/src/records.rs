@@ -34,8 +34,9 @@ pub(crate) use self::{
     },
     http::{person_routes, routes},
     kind::{
-        Around, Arranged, Arranging, Beside, Board, Change, Field, Fields, Follows, KeptText, Kind,
-        Kinds, Loaded, OnTimeline, Pending, Person, Row, Table, Undoing, Wish, named, names, said,
+        Action, Around, Arranged, Arranging, Beside, Board, Change, Effect, Field, Fields,
+        Following, Follows, KeptText, Kind, Kinds, Loaded, OnTimeline, Pending, Person, Row,
+        Settled, Table, Undoing, Wish, named, names, said,
     },
     news::{Known, News, subject},
     options::List,

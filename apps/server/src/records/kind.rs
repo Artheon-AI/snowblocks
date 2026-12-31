@@ -1,5 +1,8 @@
 //! What one kind of record brings along: its fields, the rules between them and the SQL of its own
 //! tables. `src/native_blocks/crm/contacts.rs` is the example to copy.
+mod following;
+
+pub(crate) use self::following::{Action, Effect, Following, Settled};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::mem;
@@ -348,6 +351,7 @@ pub(crate) struct Arranged {
 
 /// A change that the history has, as a kind follows it.
 pub(crate) struct Change<'a> {
+    pub(crate) caused: bool,
     pub(crate) revision: i64,
     /// Whether it takes back another change or a part of one. `undone_by` in the migration has which.
     pub(crate) takes_back: bool,
@@ -530,6 +534,11 @@ pub(crate) trait Kind: Sync {
         &[]
     }
 
+    /// The fields that can cause a change in a kind locked before this one.
+    fn considers(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// Whether another record can follow from this wish. Then the save asks `follows_from`.
     fn leads_on(&self, _around: &Around<'_>, _wish: &Wish) -> bool {
         false
@@ -543,6 +552,41 @@ pub(crate) trait Kind: Sync {
         _workspace: Uuid,
         _wishes: &'a [Wish],
     ) -> Pending<'a, Vec<Follows>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Fields that can affect a record later in the lock order.
+    fn watches(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// Which part of a later record goes back with one field of this one.
+    /// None means the addition, deletion or restoration itself.
+    fn takes_along(&self, _field: &str, _other: Option<&str>) -> bool {
+        false
+    }
+
+    /// The records to include when their kind's turn comes. The sources are held already.
+    fn companions<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _around: Around<'a>,
+        _before: &'a [&'a Loaded],
+    ) -> Pending<'a, Vec<(&'static str, Uuid)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Called once, only for the original requests. Nothing that follows can start another rule.
+    fn following<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _actor: Option<Uuid>,
+        _around: Around<'a>,
+        _settled: &'a [Settled<'a>],
+        _held: &'a HashMap<Uuid, Loaded>,
+    ) -> Pending<'a, Vec<Following>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 

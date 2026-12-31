@@ -13,6 +13,7 @@ use crate::records::kind::{Kinds, find};
 use crate::records::runs::{goes_back_with, rules};
 use crate::records::save::decide::fit;
 use crate::records::save::enter::By;
+use crate::records::save::follows;
 use crate::records::save::read::read;
 use crate::records::save::request::{EditField, Replaced};
 use crate::records::save::store::store;
@@ -162,6 +163,58 @@ async fn part(
     Ok((back, revisions))
 }
 
+/// Keep the same scope as the source, also when the run changed several
+/// sources at once. Asking for the other record itself never goes upstream.
+async fn together(
+    write: &mut Write,
+    kinds: Kinds,
+    actor: &Actor,
+    of: &Of<'_>,
+    about: Uuid,
+) -> Result<(Vec<Back>, Vec<i64>), Failure> {
+    let (back, revisions) = part(write, kinds, actor, of, about).await?;
+    let Some(source) = back else {
+        return Ok((Vec::new(), revisions));
+    };
+    let mut others = Vec::new();
+    if !source.kind.watches().is_empty() {
+        let ids = sqlx::query_scalar!(
+            "SELECT DISTINCT record_id FROM changed_records WHERE workspace_id=$1
+            AND revision=ANY($2) AND effect->>'source'=$3 ORDER BY record_id",
+            actor.workspace,
+            &revisions,
+            about.to_string()
+        )
+        .fetch_all(write.db())
+        .await?;
+        let includes = |field: Option<&str>| {
+            source.moves.is_some()
+                || source
+                    .edits
+                    .iter()
+                    .any(|edit| source.kind.takes_along(&edit.field, field))
+        };
+        for id in ids {
+            let other = Of {
+                run: of.run,
+                record: Some(id),
+                field: None,
+            };
+            if let (Some(mut back), _) = part(write, kinds, actor, &other, id).await? {
+                if !includes(None) {
+                    back.moves = None;
+                }
+                back.edits.retain(|edit| includes(Some(&edit.field)));
+                if back.moves.is_some() || !back.edits.is_empty() {
+                    others.push(back);
+                }
+            }
+        }
+    }
+    others.insert(0, source);
+    Ok((others, revisions))
+}
+
 /// One save. Nothing holds the record while its values are read, so what somebody changes in between
 /// no longer says what this saw, and stays. What went out of the history in between must not come back.
 /// Then this gives false.
@@ -172,8 +225,8 @@ async fn take_back(
     (of, about): (&Of<'_>, Uuid),
     (undo, request): (Uuid, Vec<u8>),
 ) -> Result<bool, Failure> {
-    let (back, revisions) = part(&mut write, kinds, actor, of, about).await?;
-    let (Some(back), Some(last)) = (back, revisions.last()) else {
+    let (back, revisions) = together(&mut write, kinds, actor, of, about).await?;
+    let (Some(source), Some(last)) = (back.first(), revisions.last()) else {
         return Ok(true);
     };
     let undoes = Undoes {
@@ -182,19 +235,28 @@ async fn take_back(
     };
     // An option that is about to be removed would leave this record behind with it.
     options::hold(&mut write, actor.workspace, &options::Sets::Any).await?;
-    let asked = [back.asked(0, Yields::Everything, false)];
+    let asked: Vec<_> = back
+        .iter()
+        .enumerate()
+        .map(|(at, one)| one.asked(at, Yields::Everything, false))
+        .collect();
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
     let (mut read, _) = read(&asked, kinds, &shape, actor)?;
     let (alone, held) = (BTreeSet::new(), HashMap::new());
     let workspace = actor.workspace;
-    let found = Found::with(&mut write, workspace, kinds, &shape, &read, &alone, held).await?;
-    if !found.records.contains_key(&back.id) {
+    let mut found = Found::with(&mut write, workspace, kinds, &shape, &read, &alone, held).await?;
+    if !found.records.contains_key(&source.id) {
         return Ok(true);
     }
     // Only the texts of a record go out of its history while it stays, and never come into it.
-    let (now, _) = part(&mut write, kinds, actor, of, about).await?;
+    let (now, _) = together(&mut write, kinds, actor, of, about).await?;
     let wants = |of: &Back| of.edits.iter().filter(|edit| edit.want.is_some()).count();
-    if now.is_none_or(|now| wants(&now) < wants(&back)) {
+    if now.len() != back.len()
+        || now
+            .iter()
+            .zip(&back)
+            .any(|(now, was)| now.id != was.id || wants(now) < wants(was))
+    {
         return Ok(false);
     }
     let since = revisions.first().copied().unwrap_or(*last);
@@ -207,7 +269,7 @@ async fn take_back(
         &mut read,
     )
     .await?;
-    let done = fit(&mut read, &found, actor, Vec::new()).map_err(|_| Failure::Unavailable)?;
+    let mut done = fit(&mut read, &found, actor, Vec::new()).map_err(|_| Failure::Unavailable)?;
     for (one, done) in read.iter_mut().zip(&done) {
         one.told(&done.record.fields);
     }
@@ -217,6 +279,9 @@ async fn take_back(
         write.finish().await?;
         return Ok(true);
     }
+    let from = follows::Cause::Undo;
+    let batch = (&mut found, &mut done);
+    follows::apply(&mut write, actor, kinds, &shape, batch, from).await?;
     store(&mut write, workspace, kinds, &found, &done).await?;
     let beside = Beside {
         part_of: revisions,

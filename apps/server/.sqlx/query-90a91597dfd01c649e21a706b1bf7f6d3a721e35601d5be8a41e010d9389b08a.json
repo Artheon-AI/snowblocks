@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT FROM made_tasks WHERE deal_id=$1\n            UNION ALL SELECT FROM made_task_values WHERE deal_id=$1\n            UNION ALL SELECT FROM changed_records WHERE effect->>'source'=$1::uuid::text) AS \"there!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "there!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "90a91597dfd01c649e21a706b1bf7f6d3a721e35601d5be8a41e010d9389b08a"
+}

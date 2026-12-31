@@ -4,13 +4,15 @@
 //!
 //! Which record that is can change until the first one is held. So this looks before and after, and
 //! begins again if it was another one meanwhile.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
 use super::{Asked, Found, Given, Read, What, Yields};
 use crate::platform::{Failure, Write};
-use crate::records::kind::{Around, Field, Follows, Kind, Kinds, Wish, find};
+use crate::records::kind::{
+    Action, Around, Change, Field, Follows, Kind, Kinds, Settled, Wish, find,
+};
 use crate::records::shape::Shape;
 
 /// What a save holds, and what follows from it in other records.
@@ -76,6 +78,18 @@ fn places(follows: &[Follows]) -> BTreeSet<(&'static str, Uuid)> {
 /// The wishes from which something can follow, by their kind.
 fn wishes(kinds: Kinds, shape: &Shape, read: &[Read<'_>]) -> Vec<(&'static dyn Kind, Vec<Wish>)> {
     let wish = |one: &Read<'_>| {
+        let keys = one.asked.kind.considers();
+        let relevant = match &one.what {
+            What::Add(fields) => fields
+                .keys()
+                .any(|field| keys.contains(&field.name.as_ref())),
+            What::Change(edits, _) => edits
+                .iter()
+                .any(|edit| keys.contains(&edit.field.name.as_ref()) && edit.saw != edit.want),
+        };
+        if !relevant {
+            return None;
+        }
         let fields = match &one.what {
             What::Add(fields) => {
                 let fields = fields.iter();
@@ -93,17 +107,20 @@ fn wishes(kinds: Kinds, shape: &Shape, read: &[Read<'_>]) -> Vec<(&'static dyn K
         let id = one.asked.id?;
         Some(Wish { id, fields })
     };
-    let all = kinds.iter().map(|kind| {
-        let around = Around::alone(shape.of(*kind));
-        let own = read
-            .iter()
-            .filter(|one| one.asked.kind.name() == kind.name());
-        let own = own.filter_map(wish);
-        (
-            *kind,
-            own.filter(|one| kind.leads_on(&around, one)).collect(),
-        )
-    });
+    let all = kinds
+        .iter()
+        .filter(|kind| !kind.considers().is_empty())
+        .map(|kind| {
+            let around = Around::alone(shape.of(*kind));
+            let own = read
+                .iter()
+                .filter(|one| one.asked.kind.name() == kind.name());
+            let own = own.filter_map(wish);
+            (
+                *kind,
+                own.filter(|one| kind.leads_on(&around, one)).collect(),
+            )
+        });
     all.filter(|(_, wishes): &(_, Vec<_>)| !wishes.is_empty())
         .collect()
 }
@@ -129,4 +146,160 @@ impl Read<'_> {
             (What::Add(_), Given::Change(..) | Given::Finish { .. }) => false,
         }
     }
+}
+
+pub(super) enum Cause {
+    Named(usize),
+    Undo,
+}
+
+/// Only named records can set off a rule. Decide against settled values so that,
+/// for instance, a name borrowed from a new link is already known.
+pub(super) async fn apply(
+    write: &mut Write,
+    actor: &super::Actor,
+    kinds: Kinds,
+    shape: &Shape,
+    (found, done): (&mut Found, &mut Vec<super::Done>),
+    from: Cause,
+) -> Result<(), Failure> {
+    let named = match from {
+        Cause::Named(count) => count,
+        Cause::Undo => done.len(),
+    };
+    let mut effects = Vec::new();
+    for kind in kinds.iter().filter(|kind| !kind.watches().is_empty()) {
+        let own = done[..named].iter().filter(|one| {
+            one.kind.name() == kind.name()
+                && one.record.trashed_at.is_none()
+                && (one.happens == super::Happens::Added
+                    || one
+                        .replaced
+                        .iter()
+                        .any(|field| kind.watches().contains(&field.field.as_str())))
+        });
+        let settled: Vec<_> = own
+            .map(|one| Settled {
+                before: found.records.get(&one.record.id),
+                after: &one.record,
+            })
+            .collect();
+        if settled.is_empty() {
+            continue;
+        }
+        let around = Around {
+            today: &shape.today,
+            undoes: matches!(from, Cause::Undo),
+            ..Around::alone(shape.of(*kind))
+        };
+        effects.extend(
+            kind.following(
+                write.db(),
+                actor.workspace,
+                actor.account,
+                around,
+                &settled,
+                &found.records,
+            )
+            .await?,
+        );
+    }
+    // A named record has its own place, version and history. Never write it
+    // twice or replace the person's explicit choice with an automatic one.
+    if !effects.is_empty() {
+        let named: BTreeSet<_> = done.iter().map(|one| one.record.id).collect();
+        effects.retain(|one| one.id.is_none_or(|id| !named.contains(&id)));
+    }
+    if effects.is_empty() {
+        return Ok(());
+    }
+    let extra = intentions(kinds, &effects, done.len())?;
+    let (mut read, problems) = super::read::read(&extra, kinds, shape, actor)?;
+    super::completion::apply(write, actor, &mut read, found).await?;
+    // A new link can point at the record that is being saved, including a new one.
+    for one in done.iter() {
+        found.linked.insert(
+            (one.kind.name(), one.record.id),
+            super::There::new(
+                one.kind,
+                &one.record.fields,
+                one.record.trashed_at.is_some(),
+            ),
+        );
+    }
+    found
+        .members
+        .extend(super::found::members(write, actor.workspace, &read).await?);
+    let more = super::fit(&mut read, found, actor, problems).map_err(|_| Failure::Unavailable)?;
+    for (mut one, effect) in more.into_iter().zip(effects) {
+        one.effect = Some(effect.effect);
+        done.push(one);
+    }
+    Ok(())
+}
+
+/// Keep what belongs to the revision only once the history gives it a number.
+pub(super) async fn remember(
+    write: &mut Write,
+    workspace: Uuid,
+    revision: i64,
+    done: &[super::Done],
+    takes_back: bool,
+) -> Result<(), Failure> {
+    let changed = done.iter().filter(|one| one.changes());
+    let kinds: BTreeMap<_, _> = changed.map(|one| (one.kind.name(), one.kind)).collect();
+    for (name, kind) in kinds {
+        let changed = done.iter().filter(|one| one.changes());
+        let changed =
+            changed.filter(|one| one.kind.name() == name && one.happens != super::Happens::Erased);
+        let change = Change {
+            caused: done.iter().any(|one| one.effect.is_some()),
+            revision,
+            takes_back,
+            records: changed.map(|one| (&one.record, &*one.replaced)).collect(),
+        };
+        kind.follow(write.db(), workspace, &change).await?;
+    }
+    Ok(())
+}
+
+/// Reuse the same validation, completion and history as a direct request.
+fn intentions(
+    kinds: Kinds,
+    effects: &[crate::records::Following],
+    named: usize,
+) -> Result<Vec<Asked<'_>>, Failure> {
+    let mut extra = Vec::new();
+    for effect in effects {
+        let kind = find(kinds, effect.kind).ok_or(Failure::Unavailable)?;
+        let (id, given) = match &effect.action {
+            Action::Add(values) => (super::read::new_id(), Given::Add(values)),
+            Action::Edit(edits) => (effect.id, Given::Change(edits, None)),
+            Action::Restore(edits) => (effect.id, Given::Change(edits, Some(super::Move::Back))),
+            Action::Delete => (effect.id, Given::Change(&[], Some(super::Move::ToTrash))),
+            Action::Finish => {
+                let (at, by) = kind.completion().ok_or(Failure::Unavailable)?;
+                (
+                    effect.id,
+                    Given::Finish {
+                        finish: true,
+                        at,
+                        by,
+                    },
+                )
+            }
+        };
+        let id = id.ok_or(Failure::Unavailable)?;
+        extra.push(Asked {
+            at: named + extra.len(),
+            kind,
+            named: None,
+            id: Some(id),
+            given,
+            place: None,
+            replaces: false,
+            yields: Yields::Nothing,
+        });
+    }
+    Ok(extra)
 }

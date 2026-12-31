@@ -201,3 +201,73 @@ async fn a_lost_deal_keeps_its_reason_when_only_that_goes_back() {
     sales.takes_back(&run, id, Some("lost_because")).await;
     assert_eq!(&sales.read(id).await["lost_because"], price);
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_part_of_an_agent_run_takes_back_only_the_task_of_the_chosen_loss() {
+    let sales = Sales::open().await;
+    let office = &sales.office;
+    let berg = company(office, "Berg").await;
+    let a = sales.sells(&berg, "Proposal").await;
+    let b = sales.sells(&berg, "Proposal").await;
+    let loses = |id: &str| {
+        json!({"kind":"deal","id":id,"edit":[
+        {"field":"stage","saw":sales.stages.id("Proposal"),"want":sales.stages.id("Lost")},
+        {"field":"lost_because","want":sales.reasons.id("Timing")},
+        {"field":"try_again_on","want":"2030-03-03"}]})
+    };
+    let run = sales.works(json!([loses(&a), loses(&b)])).await;
+    let count = async || {
+        office
+            .ok(
+                &office.business.owner,
+                "records/list",
+                json!({"kind":"task"}),
+            )
+            .await["count"]
+            .clone()
+    };
+    assert_eq!(count().await, 2);
+    for field in [Some("stage"), None] {
+        let back = sales.takes_back(&run, &a, field).await;
+        assert_eq!(sales.stage(&a).await, "Proposal");
+        assert_eq!(sales.stage(&b).await, "Lost");
+        assert_eq!(count().await, 1);
+        undo(office, &back["change"]).await;
+        assert_eq!(count().await, 2);
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn taking_back_a_name_keeps_the_other_defaults_from_the_same_change() {
+    let sales = Sales::open().await;
+    let office = &sales.office;
+    let berg = company(office, "Berg").await;
+    let id = &sales.sells(&berg, "Proposal").await;
+    sales.loses(id, "Timing").await;
+    let made = sales
+        .sets("deal", id, json!({"try_again_on":"2030-03-03"}))
+        .await;
+    let task = made["also"][0]["id"].as_str().unwrap();
+    let admin = office.business.admin.account;
+    let fields = json!({"name":"Hill","owner":admin,"try_again_on":"2030-03-04"});
+    let run = sales
+        .works(edit("deal", id, sales.edits(id, &fields).await))
+        .await;
+    let back = sales.takes_back(&run, id, Some("name")).await;
+    let now = sales.read(task).await;
+    assert_eq!(now["name"], "Try Berg again");
+    assert_eq!(now["owner"], json!(admin));
+    assert_eq!(now["due"], "2030-03-04");
+    undo(office, &back["change"]).await;
+    assert_eq!(sales.read(task).await["name"], "Try Hill again");
+    sales.takes_back(&run, id, Some("name")).await;
+    let owner = office.business.owner.account;
+    sales
+        .sets("deal", id, json!({"name":"Lake","owner":owner}))
+        .await;
+    let now = sales.read(task).await;
+    assert_eq!(now["name"], "Try Lake again");
+    assert_eq!(now["owner"], json!(owner));
+}

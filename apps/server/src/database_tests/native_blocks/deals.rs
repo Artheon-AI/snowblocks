@@ -6,6 +6,7 @@ mod kept_rates;
 mod options;
 mod pipeline;
 mod rates;
+mod reminders;
 mod taken_back;
 mod undone_options;
 mod undone_parts;

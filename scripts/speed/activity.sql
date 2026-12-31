@@ -5,8 +5,12 @@ CREATE TEMP TABLE subjects AS
     SELECT row_number() OVER (ORDER BY kind,id) AS n, id, kind FROM (
         (SELECT id, 'contact' AS kind FROM contacts WHERE workspace_id = :'workspace'
             AND trashed_at IS NULL ORDER BY id LIMIT 500)
-        UNION ALL (SELECT id, 'deal' FROM deals WHERE workspace_id = :'workspace'
-            AND trashed_at IS NULL ORDER BY id LIMIT 100)
+        -- A reopened deal may already have a finished task. Only the entries
+        -- below should count towards this company's 12,000.
+        UNION ALL (SELECT id, 'deal' FROM deals d WHERE workspace_id = :'workspace'
+            AND trashed_at IS NULL AND NOT EXISTS (SELECT FROM timeline t
+                WHERE t.workspace_id = d.workspace_id AND t.deal_id = d.id)
+            ORDER BY id LIMIT 100)
     ) s;
 INSERT INTO contact_companies (workspace_id, contact_id, company_id)
     SELECT :'workspace', id, :'company' FROM subjects WHERE kind = 'contact';

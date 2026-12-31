@@ -515,3 +515,11 @@ async fn erase(office: &Office, id: serde_json::Value) {
         )
         .await;
 }
+
+impl Office {
+    /// Each generated record in these saves has exactly one link.
+    pub(super) async fn check_task_links(&self, count: i64) {
+        copies(self, count).await;
+        paired(self).await;
+    }
+}

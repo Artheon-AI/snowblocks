@@ -3284,6 +3284,16 @@ export interface components {
             /** @description `added`, `edited`, `deleted`, `restored` or `erased`. */
             what: string;
         };
+        /**
+         * @description A change caused by another record. The cause travels with the history for
+         *     retries and taking back just one record of a run.
+         */
+        RecordEffect: {
+            day?: string | null;
+            purpose: string;
+            source: string;
+            what: string;
+        };
         RecordHistory: {
             /** @description The kinds present on the whole timeline, even when asking for one kind or an older page. */
             available?: string[] | null;
@@ -3728,6 +3738,7 @@ export interface components {
              *     Repeating the operation returns these same choices, even after later saves.
              */
             conflicts?: components["schemas"]["LineConflict"][];
+            effect?: components["schemas"]["RecordEffect"] | null;
             /**
              * @description The fields that a new record says something in because of another one in the save, such as the
              *     status of a company whose deal is won. An answer that is given again leaves it out.

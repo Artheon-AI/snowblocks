@@ -45,7 +45,7 @@ pub(super) async fn earlier(
             c.account_id = $3 AS "theirs!", c.request AS "request!",
             c.arranged AS "arranged?: Json<Vec<Remembered>>", r.place AS "place?",
             r.kind AS "kind?", r.record_id AS "id?", r.version AS "version?", r.what AS "what?",
-            r.fields
+            r.fields, r.effect AS "effect?: Json<crate::records::Effect>"
         FROM record_changes c
         -- One that only put cards in order changed no record.
         LEFT JOIN changed_records r ON r.workspace_id = c.workspace_id AND r.revision = c.revision
@@ -93,6 +93,7 @@ pub(super) async fn earlier(
             taken: back.map_or_default(|kind| lost(kind, &replaced)),
             replaced,
             conflicts: Vec::new(),
+            effect: row.effect.map(|value| value.0),
             follows: Vec::new(),
         };
         answers.insert(place, saved);
@@ -105,6 +106,7 @@ pub(super) async fn earlier(
                 version: *versions.get(&one.id?)?,
                 replaced: Vec::new(),
                 conflicts: Vec::new(),
+                effect: None,
                 follows: Vec::new(),
                 taken: Vec::new(),
                 stood: stood.get(&one.at).copied(),
@@ -208,6 +210,7 @@ async fn reply(
                 version,
                 conflicts,
                 replaced: vec![],
+                effect: None,
                 follows: vec![],
                 taken: vec![],
                 stood: None,

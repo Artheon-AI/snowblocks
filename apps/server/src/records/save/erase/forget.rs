@@ -65,10 +65,14 @@ impl Forgets {
         sqlx::query!(
             "WITH kept AS (DELETE FROM record_undo_kept
                 WHERE workspace_id = $1 AND record_id = ANY($2))
-            UPDATE changed_records SET fields = CASE what WHEN 'edited' THEN '[]'::jsonb END
-            WHERE workspace_id = $1 AND record_id = ANY($2) AND fields IS NOT NULL",
+            UPDATE changed_records SET effect=NULL, fields = CASE
+                WHEN record_id <> ALL($2) THEN fields WHEN what='edited' THEN '[]'::jsonb END
+            WHERE workspace_id=$1 AND revision=ANY($3) AND (
+                (record_id=ANY($2) AND (fields IS NOT NULL OR effect IS NOT NULL))
+                OR (effect->>'source')::uuid=ANY($2))",
             workspace,
             &self.gone,
+            &revisions,
         )
         .execute(write.db())
         .await?;

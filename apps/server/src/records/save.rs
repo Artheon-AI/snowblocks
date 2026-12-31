@@ -35,7 +35,7 @@ mod undo;
 mod uploads;
 mod whose;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -49,10 +49,10 @@ use self::found::There;
 use self::newcomers::newcomers;
 use self::read::{asked, read};
 use self::repeated::{earlier, requested};
-use self::store::store;
+use self::store::{more_of_each, store};
 use self::whose::{refused, whose};
 use super::field::{Description, Type, find as described};
-use super::kind::{Change, Field, Fields, Follows, Kind, Kinds, Loaded, Place};
+use super::kind::{Field, Fields, Follows, Kind, Kinds, Loaded, Place};
 use super::query::{Sums, together};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, Role, Write, valid_operation};
@@ -119,7 +119,7 @@ pub(crate) async fn save(
     let beside = follows::beside(kinds, &found, all, &follows);
     read.extend(self::read::read(&beside, kinds, &shape, &actor)?.0);
     found.follows = follows;
-    let done = match fit(&mut read, &found, &actor, problems) {
+    let mut done = match fit(&mut read, &found, &actor, problems) {
         Ok(done) => done,
         Err(problems) => {
             let problems = match &new {
@@ -129,6 +129,9 @@ pub(crate) async fn save(
             return Err(refused(&mut write, actor.workspace, kinds, problems).await?);
         }
     };
+    let from = follows::Cause::Named(asked.len());
+    let changes = (&mut found, &mut done);
+    follows::apply(&mut write, &actor, kinds, &shape, changes, from).await?;
     let (mut records, also) = answers(&done, asked.len());
     let changes = done.iter().any(Done::changes);
     // A reply can commit even without a change. Also finish any temporary claims
@@ -229,12 +232,14 @@ async fn write_change(
     .fetch_one(write.db())
     .await?;
     let (mut places, mut kinds, mut ids) = (Vec::new(), Vec::new(), Vec::new());
+    let mut effects = Vec::new();
     let (mut versions, mut whats, mut fields) = (Vec::new(), Vec::new(), Vec::new());
     for one in done.iter().filter(|one| one.changes()) {
         places.push(i32::try_from(one.at).map_err(|_| Failure::InvalidRequest)?);
         kinds.push(one.kind.name().to_owned());
         ids.push(one.record.id);
         versions.push(one.record.version);
+        effects.push(one.effect.as_ref().map(|effect| serde_json::json!(effect)));
         whats.push(one.happens.name().to_owned());
         let replaced = serde_json::to_value(&one.replaced).map_err(|_| Failure::Unavailable)?;
         let says = one.happens == Happens::Edited || !one.replaced.is_empty();
@@ -275,9 +280,9 @@ async fn write_change(
             ON CONFLICT (workspace_id, account_id) DO UPDATE
                 SET run = excluded.run, began = excluded.began, kept = false),
         records AS (INSERT INTO changed_records
-                (workspace_id, revision, place, kind, record_id, version, what, fields)
+                (workspace_id, revision, place, kind, record_id, version, what, fields, effect)
             SELECT $1, $2, r.* FROM unnest($8::int[], $9::text[], $10::uuid[], $11::bigint[],
-                $12::text[], $13::jsonb[]) AS r),
+                $12::text[], $13::jsonb[], $22::jsonb[]) AS r),
         fewer AS (UPDATE record_counts c SET count = c.count + m.more
             FROM unnest($16::text[], $17::bigint[]) AS m (kind, more)
             WHERE c.workspace_id = $1 AND c.kind = m.kind RETURNING c.kind),
@@ -306,33 +311,13 @@ async fn write_change(
         only_arranged,
         options,
         &part_of,
+        &effects as &[Option<Value>],
     )
     .fetch_one(write.db())
     .await?;
-    let changed = done.iter().filter(|one| one.changes());
-    let kinds: BTreeMap<_, _> = changed.map(|one| (one.kind.name(), one.kind)).collect();
-    for (name, kind) in kinds {
-        let changed = done.iter().filter(|one| one.changes());
-        let changed =
-            changed.filter(|one| one.kind.name() == name && one.happens != Happens::Erased);
-        let change = Change {
-            revision,
-            takes_back: undoes.is_some() || !part_of.is_empty(),
-            records: changed.map(|one| (&one.record, &*one.replaced)).collect(),
-        };
-        kind.follow(write.db(), actor.workspace, &change).await?;
-    }
+    let takes_back = undoes.is_some() || !part_of.is_empty();
+    follows::remember(write, actor.workspace, revision, done, takes_back).await?;
     Ok((revision, mark))
-}
-
-/// How many records there are more of each kind, or fewer.
-fn more_of_each(done: &[Done]) -> (Vec<String>, Vec<i64>) {
-    let mut more: BTreeMap<_, i64> = BTreeMap::new();
-    for one in done {
-        *more.entry(one.kind.name().to_owned()).or_default() += one.more();
-    }
-    more.retain(|_, more| *more != 0);
-    more.into_iter().unzip()
 }
 
 /// What a change has beside its records.
@@ -619,6 +604,7 @@ impl Draft<'_> {
                 fields: self.after,
             },
             replaced,
+            effect: None,
             follows: Vec::new(),
         };
         done.record.version += i64::from(done.changes());
@@ -637,6 +623,7 @@ struct Done {
     replaced: Vec<Replaced>,
     /// What a new one says because of others in the save.
     follows: Vec<String>,
+    effect: Option<super::kind::Effect>,
 }
 
 /// What happens to a record in a save.
@@ -712,16 +699,6 @@ fn held<'a>(
 }
 
 impl Done {
-    /// By how much there are more of its kind now that are not in the trash. Whatever is erased was
-    /// in it.
-    const fn more(&self) -> i64 {
-        match self.happens {
-            Happens::Added | Happens::Restored => 1,
-            Happens::Deleted => -1,
-            Happens::Edited | Happens::Erased | Happens::Nothing => 0,
-        }
-    }
-
     const fn changes(&self) -> bool {
         match self.happens {
             Happens::Added | Happens::Deleted | Happens::Restored | Happens::Erased => true,

@@ -245,3 +245,41 @@ async fn options_changed(reading: &mut Reading, run: Uuid) -> Result<Vec<Changed
     .await?;
     Ok(did.into_iter().flat_map(|Json(all)| all).collect())
 }
+
+/// A later decision to put the record in the trash still stands, even though
+/// the record looks just as it did after the deletion we are taking back.
+pub(super) async fn later_deletions(
+    write: &mut Write,
+    workspace: Uuid,
+    since: i64,
+    own: &[i64],
+    read: &mut [Read<'_>],
+) -> Result<(), Failure> {
+    let returning: Vec<_> = read
+        .iter()
+        .filter(|one| matches!(one.what, What::Change(_, Some(super::Move::Back))))
+        .filter_map(|one| one.asked.id)
+        .collect();
+    if returning.is_empty() {
+        return Ok(());
+    }
+    let later = sqlx::query_scalar!(
+        "SELECT DISTINCT r.record_id FROM changed_records r
+        JOIN record_changes c ON c.workspace_id=$1 AND c.revision=r.revision
+        WHERE r.workspace_id=$1 AND r.record_id=ANY($2) AND r.revision > $3
+            AND r.revision <> ALL($4) AND r.what='deleted' AND r.effect IS NULL
+            AND c.undoes IS NULL AND c.part_of IS NULL AND in_force($1,r.revision)",
+        workspace,
+        &returning,
+        since,
+        own
+    )
+    .fetch_all(write.db())
+    .await?;
+    for one in read {
+        if one.asked.id.is_some_and(|id| later.contains(&id)) {
+            one.stays(Stays::Changed);
+        }
+    }
+    Ok(())
+}

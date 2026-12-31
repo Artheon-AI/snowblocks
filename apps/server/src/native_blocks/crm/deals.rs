@@ -2,6 +2,7 @@
 //! `docs/adr/0023-stages-stays-and-endings.md` says what a deal remembers.
 mod endings;
 mod people;
+mod reminders;
 mod stays;
 mod undo;
 mod worth;
@@ -218,6 +219,10 @@ impl Kind for Deals {
         }
     }
 
+    fn considers(&self) -> &'static [&'static str] {
+        &["company", "stage"]
+    }
+
     fn leads_on(&self, around: &Around<'_>, wish: &Wish) -> bool {
         endings::wins(around, wish)
     }
@@ -229,6 +234,43 @@ impl Kind for Deals {
         wishes: &'a [Wish],
     ) -> Pending<'a, Vec<Follows>> {
         Box::pin(endings::customers(db, workspace, wishes))
+    }
+
+    fn watches(&self) -> &'static [&'static str] {
+        &["name", "owner", "stage", "try_again_on"]
+    }
+
+    fn takes_along(&self, field: &str, other: Option<&str>) -> bool {
+        match other {
+            Some("owner") => field == "owner",
+            Some("title") => field == "name",
+            Some("finished_at" | "finished_by") => field == "stage",
+            _ => matches!(field, "stage" | "try_again_on"),
+        }
+    }
+
+    fn companions<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        around: Around<'a>,
+        before: &'a [&'a Loaded],
+    ) -> Pending<'a, Vec<(&'static str, Uuid)>> {
+        Box::pin(reminders::companions(db, workspace, around, before))
+    }
+
+    fn following<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        actor: Option<Uuid>,
+        around: Around<'a>,
+        settled: &'a [crate::records::Settled<'a>],
+        held: &'a std::collections::HashMap<Uuid, Loaded>,
+    ) -> Pending<'a, Vec<crate::records::Following>> {
+        Box::pin(reminders::following(
+            db, workspace, actor, around, settled, held,
+        ))
     }
 
     fn lock<'a>(
@@ -357,7 +399,8 @@ impl Kind for Deals {
     ) -> Pending<'a, ()> {
         Box::pin(async move {
             stays::follow(db, workspace, change).await?;
-            endings::follow(db, workspace, change).await
+            endings::follow(db, workspace, change).await?;
+            reminders::remember(db, workspace, change).await
         })
     }
 

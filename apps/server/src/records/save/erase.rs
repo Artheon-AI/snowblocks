@@ -248,6 +248,7 @@ async fn wipe(
                 ..record
             },
             replaced: Vec::new(),
+            effect: None,
             follows: Vec::new(),
         }));
     }
@@ -328,6 +329,7 @@ async fn others(
             happens: Happens::Edited,
             record,
             replaced,
+            effect: None,
             follows: Vec::new(),
         });
     }

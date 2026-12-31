@@ -128,6 +128,9 @@ async fn also(work: &mut Work<'_>, place: &Place, names: &mut Names<'_>, saved: 
     let also = also.iter().map(|one| {
         let mut also = names.name_of(&one["id"]);
         also["kind"] = one["kind"].clone();
+        if let Some(effect) = one.get("effect") {
+            also["effect"] = effect.clone();
+        }
         if has_changed(one) {
             also["replaced"] = replaced(names, text(&one["kind"]), &one["replaced"]);
         }

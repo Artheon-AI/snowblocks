@@ -50,11 +50,15 @@ impl Found {
         mut records: HashMap<Uuid, Loaded>,
     ) -> Result<Self, Failure> {
         let mut brought = HashSet::new();
+        let mut more = Vec::new();
         for kind in kinds {
             let edited = read.iter().map(|one| one.asked).filter(|one| !one.is_new());
             let edited = edited.filter(|one| one.kind.name() == kind.name());
             let mut ids: Vec<_> = edited.filter_map(|one| one.id).collect();
-            let others = beside.iter().filter(|(of, _)| *of == kind.name());
+            let others = beside
+                .iter()
+                .chain(&more)
+                .filter(|(of, _)| *of == kind.name());
             ids.extend(others.map(|(_, id)| id));
             ids.retain(|id| !records.contains_key(id));
             if !ids.is_empty() {
@@ -63,6 +67,34 @@ impl Found {
                 // on only this save changes these records and what identifies them.
                 let loaded = kind.load(write.db(), workspace, &ids).await?;
                 records.extend(loaded.into_iter().map(|record| (record.id, record)));
+            }
+            if !kind.watches().is_empty() {
+                let current: Vec<_> = read
+                    .iter()
+                    .filter_map(|one| {
+                        let super::What::Change(edits, None) = &one.what else {
+                            return None;
+                        };
+                        if one.asked.kind.name() != kind.name() || one.asked.replaces {
+                            return None;
+                        }
+                        let record = records.get(&one.asked.id?)?;
+                        edits
+                            .iter()
+                            .any(|edit| {
+                                kind.watches().contains(&&*edit.field.name)
+                                    && edit.want.as_ref() != record.fields.get(&edit.field)
+                            })
+                            .then_some(record)
+                    })
+                    .collect();
+                if !current.is_empty() {
+                    let around = crate::records::Around::alone(shape.of(*kind));
+                    more.extend(
+                        kind.companions(write.db(), workspace, around, &current)
+                            .await?,
+                    );
+                }
             }
             let mut brings = read.iter().filter_map(|one| one.brings.as_ref());
             if brings.any(|one| one.kind.name() == kind.name())
@@ -140,7 +172,7 @@ async fn linked(
 }
 
 /// Which of the people that the save names are members.
-async fn members(
+pub(super) async fn members(
     write: &mut Write,
     workspace: Uuid,
     read: &[Read<'_>],

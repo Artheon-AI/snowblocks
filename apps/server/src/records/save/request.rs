@@ -113,6 +113,9 @@ impl Saved {
 
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 pub(crate) struct SavedRecord {
+    /// What another record caused in this save.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) effect: Option<crate::records::Effect>,
     pub(crate) kind: String,
     #[schema(value_type = String)]
     pub(crate) id: Uuid,
@@ -298,6 +301,7 @@ impl Done {
             },
             replaced: self.replaced.clone(),
             conflicts: Vec::new(),
+            effect: self.effect.clone(),
             follows: self.follows.clone(),
             stood: None,
         }

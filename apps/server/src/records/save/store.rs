@@ -1,6 +1,6 @@
 //! Writes the records, their phone numbers and what identifies them. The history is not written
 //! here.
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -155,4 +155,26 @@ async fn phones(write: &mut Write, workspace: Uuid, done: &[Done]) -> Result<(),
     .execute(write.db())
     .await?;
     Ok(())
+}
+
+/// How many records there are more of each kind, or fewer.
+pub(super) fn more_of_each(done: &[Done]) -> (Vec<String>, Vec<i64>) {
+    let mut more: BTreeMap<_, i64> = BTreeMap::new();
+    for one in done {
+        *more.entry(one.kind.name().to_owned()).or_default() += one.more();
+    }
+    more.retain(|_, more| *more != 0);
+    more.into_iter().unzip()
+}
+
+impl Done {
+    /// By how much there are more of its kind now that are not in the trash. Whatever is erased was
+    /// in it.
+    const fn more(&self) -> i64 {
+        match self.happens {
+            Happens::Added | Happens::Restored => 1,
+            Happens::Deleted => -1,
+            Happens::Edited | Happens::Erased | Happens::Nothing => 0,
+        }
+    }
 }

@@ -156,12 +156,12 @@ export function writers(title = "Call", text = "one\n\ntwo\n\nthree") {
         writing.askAgain();
         await settled();
       },
-      /** The tab begins anew with what it kept. */
-      reload() {
-        writing.flush();
+      /** The tab begins anew with what it kept. A crash does not say so before. */
+      reload(isCrash = false) {
+        if (!isCrash) writing.flush();
         const next = page(new Map(kept));
         all.splice(all.indexOf(one), 1);
-        writing.end(true);
+        writing.end(false);
         next.writing.load();
         return next;
       },
@@ -173,8 +173,9 @@ export function writers(title = "Call", text = "one\n\ntwo\n\nthree") {
     page,
     note: () => note,
     /** Somebody without a page, such as an agent. */
-    async other(next: Partial<Note>) {
+    async other(next: Partial<Note>, isHeard = true) {
       change(next);
+      if (!isHeard) return;
       await Promise.all(all.map((one) => one.news()));
     },
     async news() {

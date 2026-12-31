@@ -195,12 +195,7 @@ function askedAgain({ saw, want, base }: Sent, conflicts: Conflict[]) {
       const at = lines.findIndex((one, at) => isOpen[at] && isSent(one));
       const found = at < 0 ? lines.findIndex(isSent) : at;
       if (found < 0) continue;
-      if (!was) {
-        // It stood in the place of an empty line, and is as new as before.
-        lines.splice(found, 1);
-        isOpen.splice(found, 1);
-        continue;
-      }
+      // One that stood in the place of an empty line is as new as before.
       lines[found] = { ...line, isApart: lines[found]!.isApart };
       isOpen[found] = false;
       continue;

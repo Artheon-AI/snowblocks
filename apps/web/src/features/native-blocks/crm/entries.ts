@@ -1,6 +1,6 @@
 import { byValue } from "@/sync/records/together";
 import type { Kind } from "@/sync/records/types";
-import { byLines } from "../notes/together";
+import { byLines } from "@/features/native-blocks/notes/together";
 
 /** A task, a note and a file are each about companies, contacts and deals, in one field. */
 const links = ["about"];

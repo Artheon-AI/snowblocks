@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 
 import { byLines } from "@/features/native-blocks/notes/together";
-import { read } from "@/features/native-blocks/notes/read";
 import { write } from "@/features/native-blocks/notes/write";
 import { byValue, type Choice, type Own } from "@/sync/records/together";
 import { generate } from "./generated";

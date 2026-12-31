@@ -139,13 +139,11 @@ test("two titles are a question that does not hold the text back", async () => {
   await p.open();
   p.name("Mine");
   p.type(add("four"));
-  p.line("waits");
-  await s.other({ title: "Theirs" });
-  await wait(2_000);
-  await p.answers();
-  await wait(2_000);
+  await s.other({ title: "Theirs" }, false);
+  await wait(4_000);
   expect(s.note()).toMatchObject({ title: "Theirs", text: "one\n\ntwo\n\nthree\n\nfour" });
   expect(p.state().questions.title).toEqual([{ line: 0, saved: "Theirs", mine: "Mine" }]);
+  expect(p.asked).toHaveLength(2);
   p.choose("mine", "title");
   await wait(0);
   expect(s.note()!.title).toBe("Mine");
@@ -184,6 +182,23 @@ test("after a reload what was on its way is asked about first", async () => {
   await wait(3_000);
   expect(s.note()!.text).toBe("one\n\ntwo\n\nthree\n\nfour\n\nfive");
   expect(p.kept.size).toBe(0);
+});
+
+test("nobody meets themselves after a crash with a save on its way", async () => {
+  const s = writers();
+  let p = s.page();
+  await p.open();
+  p.type((text) => text.replace("two", "two mine"));
+  p.line("loses the answer");
+  await wait(2_000);
+  const [first] = p.asked;
+  p = p.reload(true);
+  await p.open();
+  expect(p.asked[0]).toEqual(first);
+  p.type((text) => text.replace("mine", "mine and more"));
+  await wait(3_000);
+  expect(p.questions()).toEqual([]);
+  expect(s.note()!.text).toBe("one\n\ntwo mine and more\n\nthree");
 });
 
 test("a note in the trash takes nothing, and all of it once it is back", async () => {

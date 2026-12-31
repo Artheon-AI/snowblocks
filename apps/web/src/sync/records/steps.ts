@@ -17,6 +17,8 @@ type Cards = {
 export type Did =
   | ({ did: "added" | "deleted" | "restored" | "erased" | "changed" } & Named)
   | { did: "edited"; at: At }
+  /** Something that can be done, such as a task. */
+  | ({ did: "finished" | "reopened" } & Named)
   /** Several records that went to the trash as one change, such as "contacts". */
   | { did: "trashed"; ids: string[]; called: string }
   /** The same value in one cell of several records, such as another owner. */

@@ -27,7 +27,7 @@ export type Kept = {
 export type Act = {
   /** Names the operation, and an undo in the history as well. A repeat has the same. */
   id: string;
-  does: "add" | "edit" | "move" | "delete" | "restore" | "erase" | "undo";
+  does: "add" | "edit" | "move" | "finish" | "delete" | "restore" | "erase" | "undo";
   what: Did;
   /** An undo after which `what` counts again. */
   isAgain?: boolean;

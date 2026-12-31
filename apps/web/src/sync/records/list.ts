@@ -20,10 +20,26 @@ export type Listed = {
   isWaiting: boolean;
   /** What all of them are worth together, for a kind that is worth money. */
   sums?: Sums | undefined;
+  /** How many are on which side of today, for a list that asks for it. They stand in this order. */
+  days?: Days | undefined;
 };
+export type Days = components["schemas"]["RecordDays"];
+type Side = keyof Days;
+const sides: Side[] = ["before", "today", "after", "without"];
+/** On which side of today each of these stands. */
+function sidesOf(ids: string[], days: Days) {
+  const all = new Map<string, Side>();
+  let from = 0;
+  for (const side of sides) {
+    for (const id of ids.slice(from, from + days[side])) all.set(id, side);
+    from += days[side];
+  }
+  return all;
+}
 export type Sums = components["schemas"]["RecordSums"];
 /** The same list has the same text, however somebody asks for it. */
-export function plainQuery({ kind, sort, where, any, search, shown, trash }: Query): Query {
+export function plainQuery(query: Query): Query {
+  const { kind, sort, where, any, search, shown, trash, by_day, count_only } = query;
   const text = search?.trim();
   const by = (sort ?? []).map(({ field, descending }) => ({ field, descending: !!descending }));
   // By name alone is how it is without an order. Several can have the same one, or none.
@@ -36,6 +52,8 @@ export function plainQuery({ kind, sort, where, any, search, shown, trash }: Que
     ...(text && { search: text }),
     ...(text && shown && { shown }),
     ...(trash && { trash }),
+    ...(by_day && { by_day }),
+    ...(count_only && { count_only }),
   };
 }
 /** So close to the last known ID the next ones are asked for. */
@@ -44,6 +62,7 @@ type Found = {
   ids: string[];
   count: number;
   next: string | undefined;
+  days?: Days | undefined;
 };
 
 /**
@@ -76,6 +95,13 @@ export function createList(
   let far = 0;
   /** Rows that this person took out, by the one that stood before each. */
   const out = new Map<string, string | undefined>();
+  /** On which side of today those stood. */
+  const sideOf = new Map<string, Side>();
+  /**
+   * Rows that are on their way out because this person finished or deleted them. No answer shows
+   * them, until one that was asked for after the server took that.
+   */
+  const leaving = new Map<string, { isTaken: boolean }>();
   /** Records that this person added, until they are in it. */
   const added = new Set<string>();
   /** Whoever asked for the order of now, until it runs, and then until it is here. */
@@ -102,18 +128,49 @@ export function createList(
       if (added.delete(id) && !added.size) break;
     }
     if (!behind.size) return;
+    if (found.days)
+      sidesOf(found.ids, found.days).forEach((side, id) => !known.has(id) && sideOf.set(id, side));
     const ids = [undefined, ...now.ids].flatMap((id) => [
       ...(id === undefined ? [] : [id]),
       ...(behind.get(id) ?? []),
     ]);
-    set({ ids, count: now.count! + ids.length - now.ids.length });
+    set({ ids, count: now.count! + ids.length - now.ids.length, days: daysOf(ids) });
   }
-  function apply(found: Found, isAsked = !holding) {
+  /** How many are on which side of today once these are in it. */
+  function daysOf(ids: string[]) {
+    if (!now.days) return undefined;
+    const [days, next] = [{ ...now.days }, new Set(ids)];
+    const before = sidesOf(now.ids, now.days);
+    before.forEach((side, id) => {
+      if (next.has(id)) return;
+      sideOf.set(id, side);
+      days[side]--;
+    });
+    const known = new Set(now.ids);
+    for (const id of ids) {
+      const side = known.has(id) ? undefined : sideOf.get(id);
+      if (side) days[side]++;
+    }
+    return days;
+  }
+  /** An answer without the rows that are on their way out. */
+  function withoutLeaving(found: Found): Found {
+    if (!found.ids.some((id) => leaving.has(id))) return found;
+    const ids = found.ids.filter((id) => !leaving.has(id));
+    const count = found.count - found.ids.length + ids.length;
+    if (!found.days) return { ...found, ids, count };
+    const days = { ...found.days };
+    sidesOf(found.ids, found.days).forEach((side, id) => leaving.has(id) && days[side]--);
+    return { ...found, ids, count, days };
+  }
+  function apply(answer: Found, isAsked = !holding) {
+    const found = withoutLeaving(answer);
     if (!isAsked && now.count !== undefined) letIn(found);
     // Of two that are the same as far as both are known, the longer one says more.
     const [known, isLonger] = [now.ids, found.ids.length > now.ids.length];
     const isSame =
       found.count === now.count &&
+      sides.every((side) => found.days?.[side] === now.days?.[side]) &&
       (isLonger ? known : found.ids).every((id, at) => id === (isLonger ? found.ids : known)[at]);
     if (!isAsked && !isSame && now.count !== undefined) {
       waiting = found;
@@ -122,7 +179,7 @@ export function createList(
     waiting = undefined;
     if (isSame && !isLonger) return set({ isWaiting: false });
     next = found.next;
-    set({ ids: found.ids, count: found.count, isWaiting: false });
+    set({ ids: found.ids, count: found.count, days: found.days, isWaiting: false });
   }
   const runner = createRunner({
     store,
@@ -141,8 +198,11 @@ export function createList(
   /** The first rows with the count, and then as many IDs as are known now. */
   async function read(isLate: () => boolean) {
     answering.push(...asking.splice(0));
+    const taken = [...leaving].filter(([, { isTaken }]) => isTaken);
     const first = await requests.list(query);
     if (!first || isLate()) return undefined;
+    // The server knew that they are out, so whoever is in it now came back since.
+    for (const [id, one] of taken) if (leaving.get(id) === one) leaving.delete(id);
     store.take(first);
     needs = first.depends_on;
     const sums = first.sums ?? undefined;
@@ -151,6 +211,7 @@ export function createList(
     let found: Found = {
       ...{ ids: first.records.map((r) => r.id), count },
       next: first.next ?? undefined,
+      days: first.days ?? undefined,
     };
     // Somebody waits for the first rows, and the IDs only say how it goes on.
     if (now.count === undefined) {
@@ -176,7 +237,7 @@ export function createList(
     const ids = [...new Set([...known.ids, ...more.ids])];
     const next = more.next ?? undefined;
     // The count is from another moment. Once every ID is here they say it themselves.
-    return { ids, next, count: next ? known.count : ids.length };
+    return { ids, next, count: next ? known.count : ids.length, days: known.days };
   }
 
   /**
@@ -185,15 +246,16 @@ export function createList(
    */
   async function more() {
     while (next && far >= now.ids.length - NEAR) {
-      const known = { ids: now.ids, count: now.count!, next };
+      const known = { ids: now.ids, count: now.count!, next, days: now.days };
       let isHere = false;
       await runner.more(
         (isLate) => rest(known, isLate),
-        (found) => {
-          if (!found) return set({ failed: true });
+        (answer) => {
+          if (!answer) return set({ failed: true });
           isHere = true;
-          next = found.next;
-          set({ ids: found.ids, count: found.count });
+          next = answer.next;
+          const ids = answer.ids.filter((id) => !leaving.has(id));
+          set({ ids, count: next ? answer.count : ids.length });
         },
       );
       // Nobody answered, or it runs now and goes on after that.
@@ -208,7 +270,7 @@ export function createList(
 
   /** This is the order and the count as they are, and what came meanwhile can say the same now. */
   function change(ids: string[]) {
-    set({ ids, count: now.count! + ids.length - now.ids.length });
+    set({ ids, count: now.count! + ids.length - now.ids.length, days: daysOf(ids) });
     if (waiting) apply(waiting, false);
   }
   /** This person deleted these. Their rows go, also while the others are held. */
@@ -220,6 +282,7 @@ export function createList(
   }
   /** They took that back. The rows stand again where they were, if somebody still knows where. */
   function putBack(those: string[]) {
+    those.forEach((id) => leaving.delete(id));
     const back = new Set(those.filter((id) => out.has(id) && !now.ids.includes(id)));
     if (now.count === undefined || !back.size) return;
     /** Which ones belong behind a row. The one before can be out as well. */
@@ -243,6 +306,16 @@ export function createList(
     change(ids);
   }
 
+  /** This person is about to do something after which these are in it no more. They go at once. */
+  function leave(ids: string[]) {
+    ids.forEach((id) => leaving.set(id, { isTaken: false }));
+    takeOut(ids);
+  }
+  /** The server took that. */
+  function taken(ids: string[]) {
+    for (const id of ids) if (leaving.has(id)) leaving.set(id, { isTaken: true });
+  }
+
   /** This person added these. Whether they belong in it is for the next answer to say. */
   function admit(ids: string[]) {
     ids.forEach((id) => added.add(id));
@@ -255,6 +328,10 @@ export function createList(
     admit,
     takeOut,
     putBack,
+    leave,
+    taken,
+    /** Something that this person did changed what is in it, so nobody waits for the next pause. */
+    refresh: () => runner.restart(),
     get: () => now,
     watch: (changed: () => void) => watch("list", changed),
     /** Follow it while somebody looks at it. */
@@ -294,8 +371,7 @@ export function createList(
     /** The database went back to a copy, so nothing of it counts. */
     restart() {
       [next, waiting, needs, far] = [undefined, undefined, undefined, 0];
-      out.clear();
-      added.clear();
+      for (const all of [out, sideOf, leaving, added]) all.clear();
       now = nothing;
       told();
       runner.restart();

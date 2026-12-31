@@ -1,7 +1,7 @@
 import { daysSince, today, todayIn } from "@/lib/days";
 import type { Transfers } from "@/sync/transfers/types";
 import { saidBy } from "./said-by";
-import { createActs } from "./acts";
+import { createActs, type Leaving } from "./acts";
 import type { Move } from "./moves";
 import { createBoard, plainBoard, type Board } from "./board";
 import { calledBy, columnOf, textsOf } from "./columns";
@@ -222,6 +222,16 @@ export function createRecords(
       opens: ({ kind, column, to }, was = "") =>
         !!optionIn(kind, column, was)?.means && !optionIn(kind, column, to)?.means,
       ends: ({ kind, column, to }) => !!optionIn(kind, column, to)?.means,
+      holdDone(by, record, isDone) {
+        const { finishes } = kindOf(record.kind) ?? {};
+        const saw = finishes && edits.seen(record.id);
+        // Not read yet, it has nothing to show either.
+        if (!saw) return;
+        const { [finishes.at]: since = null } = saw as Record<string, unknown>;
+        const want = isDone ? new Date().toISOString() : null;
+        const at = { ...record, column: finishes.at };
+        edits.hold(by, [{ at, fields: [{ field: finishes.at, saw: since, want }] }]);
+      },
     },
     boards: {
       show: (move) => boards.forEach((board) => board.showMoved(move)),
@@ -244,6 +254,26 @@ export function createRecords(
       );
       // One that comes back stands where the next answer says.
       if (!isThere) boards.forEach((board) => board.takeOut(ids));
+    },
+    rows: {
+      leave: (ids, to) =>
+        lists.forEach((list) => holdsBefore(list, to) && !list.query.trash && list.leave(ids)),
+      left: (ids, to, isTaken) =>
+        lists.forEach((list) => {
+          const isBefore = holdsBefore(list, to);
+          if (isBefore === undefined || list.query.trash) return;
+          // It has no rows, so only the server knows whether it is another one.
+          if (list.query.count_only) return isTaken ? list.refresh() : undefined;
+          if (!isTaken) return isBefore ? list.putBack(ids) : undefined;
+          if (isBefore) {
+            // An undo says it only now.
+            list.takeOut(ids);
+            return list.taken(ids);
+          }
+          list.putBack(ids);
+          list.admit(ids);
+          list.refresh();
+        }),
     },
     changed() {
       told.tell("acts", true);
@@ -290,6 +320,21 @@ export function createRecords(
     add: (operation, file) => add(operation, [file], { isSeen: () => Promise.resolve(true) }),
     counted: () => count(),
   });
+
+  /**
+   * Whether a list has only what is not done yet, or only what is. Then a row of it goes when
+   * somebody finishes that, or opens it again. Nothing for any other list.
+   */
+  function hasDone({ query: { kind, where = [] } }: List) {
+    const { finishes } = kindOf(kind) ?? {};
+    const says = finishes && where.find(({ field }) => field === finishes.at)?.is;
+    return says === "filled" ? true : says === "empty" ? false : undefined;
+  }
+  /** Whether a list has rows that are about to go there. */
+  function holdsBefore(list: List, to: Leaving) {
+    const has = hasDone(list);
+    return has === undefined ? undefined : to === "trash" || has !== (to === "done");
+  }
 
   const finding = createFind({ store, requests });
 
@@ -450,6 +495,7 @@ export function createRecords(
     acts: acts.all,
     watchActs: (changed: () => void) => told.watch("acts", changed),
     ...{
+      complete: acts.complete,
       delete: acts.delete,
       deleteAll: acts.deleteAll,
       editAll: acts.editAll,

@@ -1,0 +1,222 @@
+import { kinds } from "../../src/features/native-blocks/crm/kinds";
+import { createRecords } from "../../src/sync/records/records";
+import type {
+  Field,
+  News,
+  Problem,
+  Query,
+  RecordData,
+  Requests,
+} from "../../src/sync/records/types";
+
+const about = { needed: false, made: false, operators: [] };
+/** Some of the fields of a task, as the server describes them. */
+export const taskFields: Field[] = [
+  { field: "title", name: "Title", ...about, type: "text", longest: 400, lines: false },
+  { field: "due", name: "Due", ...about, type: "date" },
+  { field: "owner", name: "Owner", ...about, type: "person" },
+  {
+    ...{ field: "about", name: "About", ...about, type: "link", kind: "record" },
+    ...{ kinds: ["company", "contact", "deal"], most: 50 },
+  },
+  { field: "finished_at", name: "Finished", ...about, made: true, type: "moment" },
+  { field: "finished_by", name: "Finished by", ...about, made: true, type: "person" },
+] as Field[];
+
+export type Task = {
+  id: string;
+  title: string;
+  due?: string;
+  owner?: string;
+  about?: { kind: string; id: string }[];
+  finished_at?: string;
+  finished_by?: string;
+  trashed_at?: string;
+  added_by?: string | null;
+  added_with?: string;
+};
+type Kept = Task & { version: number; created_at: string };
+
+/**
+ * Tasks on a server that orders, counts and finishes them as the real one does, and one page that
+ * shows them. `today` is the day of the workspace.
+ */
+export function tasksOn(
+  today: string,
+  first: Task[],
+  { others = [], people = [] }: { others?: RecordData[]; people?: object[] } = {},
+) {
+  let revision = 1;
+  let made = 0;
+  const all = new Map<string, Kept>();
+  const put = (task: Task) => {
+    const before = all.get(task.id);
+    const at = new Date(Date.UTC(2026, 0, 1, 0, 0, made++)).toISOString();
+    const created_at = before?.created_at ?? at;
+    all.set(task.id, {
+      added_by: "nora",
+      ...task,
+      version: (before?.version ?? 0) + 1,
+      created_at,
+    });
+  };
+  first.forEach(put);
+  const point = () => ({ revision, mark: `mark-${String(revision)}` });
+  const given = ({ title, version, ...task }: Kept) =>
+    ({ kind: "task", version, name: title, title, ...task }) as RecordData;
+  const asked: string[] = [];
+  const before = new Map<string, Kept[]>();
+  const answers = new Map<string, unknown>();
+  let isDeaf = false;
+  let refuses: Problem | undefined;
+  let held: (() => void)[] | undefined;
+  /** What an answer says is from before it waits. */
+  async function answer<T>(value: T) {
+    if (held) await new Promise<void>((go) => held!.push(go));
+    return isDeaf ? undefined : value;
+  }
+  function change(ids: string[], next: (task: Kept) => Task) {
+    revision++;
+    before.set(
+      point().mark,
+      ids.map((id) => all.get(id)!),
+    );
+    ids.forEach((id) => put(next(all.get(id)!)));
+  }
+  function order({ kind, where = [], sort = [], trash }: Query) {
+    if (kind !== "task") return [];
+    const fits = (task: Kept) =>
+      !!task.trashed_at === !!trash &&
+      where.every(({ field, is, value }) => {
+        const says = (task as Record<string, unknown>)[field];
+        return is === "empty" ? says == null : is === "filled" ? says != null : says === value;
+      });
+    const by = (one: Kept, other: Kept) => {
+      for (const { field, descending } of [...sort, { field: "id", descending: false }]) {
+        const [a, b] = [one, other].map((task) => (task as Record<string, unknown>)[field]);
+        if (a === b) continue;
+        if (a == null || b == null) return a == null ? 1 : -1;
+        return (String(a) < String(b) ? -1 : 1) * (descending ? -1 : 1);
+      }
+      return 0;
+    };
+    return [...all.values()].filter(fits).sort(by);
+  }
+  const nothing = () => Promise.resolve(undefined);
+  const requests: Requests = {
+    ...{ hits: nothing, board: nothing, column: nothing, similar: nothing, save: nothing },
+    ...{ add: nothing, change: nothing, option: nothing, put: nothing, run: nothing },
+    ...{ keepRun: nothing, mentions: nothing, stays: nothing, history: nothing, erase: nothing },
+    list(query) {
+      const found = order(query);
+      asked.push(query.count_only ? "count" : "list");
+      const dues = found.map(({ due }) => due);
+      const [shown, count] = [query.count_only ? [] : found.slice(0, 50), found.length];
+      const linked = new Set(shown.flatMap(({ about = [] }) => about.map(({ id }) => id)));
+      return answer({
+        ...{ ...point(), count, records: shown.map(given), depends_on: [query.kind] },
+        ...{ linked: others.filter(({ id }) => linked.has(id)), people: people as [] },
+        next: count > shown.length && shown.length ? String(shown.length) : null,
+        ...(query.by_day && {
+          days: {
+            before: dues.filter((due) => due && due < today).length,
+            today: dues.filter((due) => due === today).length,
+            after: dues.filter((due) => due && due > today).length,
+            without: dues.filter((due) => !due).length,
+          },
+        }),
+      });
+    },
+    ids(query, cursor) {
+      asked.push("ids");
+      const ids = order(query).map(({ id }) => id);
+      return answer({
+        ...point(),
+        ids: ids.slice(Number(cursor)),
+        next: null,
+        depends_on: ["task"],
+      });
+    },
+    read(ids) {
+      asked.push("read");
+      const records = [...[...all.values()].map(given), ...others];
+      return answer({
+        ...{ ...point(), records: records.filter(({ id }) => ids.includes(id)) },
+        ...{ linked: others, people: people as [] },
+      });
+    },
+    move(operation, records, to) {
+      asked.push(to);
+      if (refuses) return answer({ problem: refuses });
+      if (!answers.has(operation)) {
+        const ids = records.map(({ id }) => id);
+        const isDone = (id: string) => !!all.get(id)!.finished_at;
+        const others = ids.filter((id) =>
+          to === "done" ? !isDone(id) : to === "open" ? isDone(id) : true,
+        );
+        if (others.length)
+          change(others, ({ finished_at, finished_by, trashed_at, ...task }) => {
+            const now = new Date().toISOString();
+            if (to === "done") return { ...task, finished_at: now, finished_by: "nora" };
+            if (to === "open") return task;
+            const done = {
+              ...(finished_at && { finished_at }),
+              ...(finished_by && { finished_by }),
+            };
+            return { ...task, ...done, ...(to === "trash" && { trashed_at: trashed_at ?? now }) };
+          });
+        const saved = ids.map((id) => ({ id, version: all.get(id)!.version }));
+        answers.set(operation, { taken: [], saved, ...(others.length && point()) });
+      }
+      return answer(answers.get(operation) as { taken: [] });
+    },
+    undo(operation, id) {
+      asked.push("undo");
+      if (!answers.has(operation)) {
+        const was = before.get(id)!;
+        change(
+          was.map((task) => task.id),
+          (task) => was.find((one) => one.id === task.id)!,
+        );
+        answers.set(operation, {
+          ...{ ...point(), undo: operation, change: operation, changes: 1, records: 1, left: 0 },
+          ...{ stayed: [], stayed_count: 0, options: [], linked: [], people: [] },
+        });
+      }
+      return answer(answers.get(operation) as never);
+    },
+    fields: (kind) => Promise.resolve(kind === "task" ? taskFields : []),
+  };
+  const records = createRecords(kinds, requests, { restored: () => {}, unsaved: () => {} });
+  return {
+    ...{ records, asked, all },
+    /** What a colleague does. The page hears of it with the next news. */
+    other: (id: string, next: Partial<Task>) => change([id], (task) => ({ ...task, ...next })),
+    add(task: Task) {
+      revision++;
+      put(task);
+    },
+    news() {
+      const changed = [...all.values()].map(({ id }) => ({ kind: "task", id }));
+      records.hear(records.point(), { ...point(), known: true, changed, many: [] } as News);
+    },
+    deaf: (is: boolean) => void (isDeaf = is),
+    refuse: (problem?: Problem) => void (refuses = problem),
+    hold: () => void (held = []),
+    release() {
+      const those = held ?? [];
+      held = undefined;
+      those.forEach((go) => go());
+    },
+  };
+}
+
+/** Those that are open and those that are done, as the page asks for them. */
+export const openTasks: Query = {
+  ...{ kind: "task", by_day: true, where: [{ field: "finished_at", is: "empty" }] },
+  sort: [{ field: "due" }, { field: "created_at" }],
+};
+export const doneTasks: Query = {
+  ...{ kind: "task", where: [{ field: "finished_at", is: "filled" }] },
+  sort: [{ field: "finished_at", descending: true }],
+};

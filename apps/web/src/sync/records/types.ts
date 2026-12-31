@@ -185,6 +185,8 @@ export type Kind = {
       to: { was: Option | undefined; is: Option | undefined; today: string },
     ) => Record<string, unknown>;
   };
+  /** Its records can be done. These fields say since when and by whom, and only a finish sets them. */
+  finishes?: { at: string; by: string };
   /** The kinds of records whose changes are in the history of this one too. */
   joins?: string[];
   /** The column under which a table says what all of them come to together. */
@@ -227,7 +229,13 @@ type Put =
       sums?: Sums;
     } & Partial<RecordPoint>)
   | { problem: Problem; problems: PutProblem[] };
-type Moved = ({ taken: TakenValue[] } & Partial<RecordPoint>) | { problem: Problem };
+type Moved =
+  | ({
+      taken: TakenValue[];
+      /** Each as it is now. */
+      saved?: { id: string; version: number }[];
+    } & Partial<RecordPoint>)
+  | { problem: Problem };
 type Erased = RecordPoint | { problem: Problem };
 /** A new record, with an ID of its own from the start. `upload` is the content of a new file. */
 export type Adding = {
@@ -332,9 +340,13 @@ export type Requests = {
   put: (operation: string, cards: Putting[], worth?: boolean) => Promise<Put | undefined>;
   /**
    * Put up to 500 records in the trash as one change, or bring them back, all or none. `taken` are
-   * the addresses that they lost there.
+   * the addresses that they lost there. What can be done is finished or opened again the same way.
    */
-  move: (operation: string, records: Named[], to: "trash" | "back") => Promise<Moved | undefined>;
+  move: (
+    operation: string,
+    records: Named[],
+    to: "trash" | "back" | "done" | "open",
+  ) => Promise<Moved | undefined>;
   /** Change the options of a list. `records` counts those that got another one. */
   option: (
     operation: string,
@@ -388,6 +400,10 @@ export type Query = {
   shown?: string[];
   /** Those in the trash and no others, the last one first. */
   trash?: boolean;
+  /** Say how many are before today, today, later and without a day. A day has to order them first. */
+  by_day?: boolean;
+  /** Only say how many there are. */
+  count_only?: boolean;
   /**
    * In the order of a board: one stage after the other, without what has ended. Without `sort` the
    * cards of a stage stay where people put them.

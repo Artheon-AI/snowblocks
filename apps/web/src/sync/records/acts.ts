@@ -40,6 +40,16 @@ export const isOver = ({ state }: Act) =>
 
 /** After taking these back the records are where they were. */
 const stays: Did["did"][] = ["moved", "noted", "changed", "set", "part", "option"];
+const isFinish = ({ did }: Did) => did === "finished" || did === "reopened";
+
+/** Whether the records are done after it, if it is about that. */
+export function isDone({ what, does, isAgain }: Act) {
+  if (!isFinish(what)) return undefined;
+  return (what.did === "finished") !== (does === "undo" && !isAgain);
+}
+
+/** Where rows go when somebody finishes, opens again or deletes what they are about. */
+export type Leaving = "done" | "open" | "trash";
 
 /** Whether the records are there after it, and not in the trash. */
 export function isThere({ what: { did }, does, isAgain }: Act) {
@@ -65,6 +75,7 @@ export function createActs({
   wake,
   made,
   moved,
+  rows,
 }: {
   store: Pick<Store, "isCurrent" | "take" | "rely" | "reread">;
   requests: Pick<Requests, "read" | "change" | "move" | "put" | "undo" | "erase" | "option">;
@@ -86,6 +97,8 @@ export function createActs({
     seen: (id: string) => RecordData | undefined;
     /** Whether the cell shows a text that is not there yet. */
     lacks: (at: At) => boolean;
+    /** Show a record as done, or as open again, until it is known what became of that. */
+    holdDone: (by: string, record: Named, isDone: boolean) => void;
   };
   columnOf: (at: Pick<At, "kind" | "column">) => Column;
   /** Whether records of this kind stand on a board by this column. */
@@ -106,6 +119,13 @@ export function createActs({
   made: () => void;
   /** They put these in the trash, or brought them back. */
   moved: (ids: string[], isThere: boolean) => void;
+  /** The rows of what can be done, which go at once and not only when the server answered. */
+  rows: {
+    /** They are about to be done, open again or in the trash. */
+    leave: (ids: string[], to: Leaving) => void;
+    /** The server took that, or refused it. */
+    left: (ids: string[], to: Leaving, isTaken: boolean) => void;
+  };
 }) {
   let all: Act[] = [];
   let done = steps.none;
@@ -153,12 +173,46 @@ export function createActs({
     }
   }
 
+  /** Finish a record, or open it again. The next ones wait for this one. */
+  async function complete(record: Named, isDone: boolean) {
+    const what: Did = { did: isDone ? "finished" : "reopened", ...record };
+    const act = begin({ id: crypto.randomUUID(), does: "finish", what, state: "waiting" });
+    done = steps.add(done, { id: act.id, what });
+    made();
+    const ids = [record.id];
+    const to = isDone ? "done" : "open";
+    edits.finish(record.id);
+    // What was under way before this one, which is itself under way from here on.
+    const before = edits.settled(record.id);
+    edits.holdDone(act.id, record, isDone);
+    rows.leave(ids, to);
+    await before;
+    const answer = await ask(act, () => requests.move(act.id, [record], to));
+    if (!answer) return;
+    if ("problem" in answer) {
+      edits.letGo(act.id, new Map());
+      rows.left(ids, to, false);
+      store.reread(record.id);
+      set(act.id, { state: "refused", problem: answer.problem });
+      return ended(act.id);
+    }
+    const { revision, mark, saved = [] } = answer;
+    if (revision && mark) store.rely({ revision, mark });
+    edits.letGo(act.id, new Map(saved.map(({ id, version }) => [id, version])));
+    store.reread(record.id);
+    rows.left(ids, to, true);
+    set(act.id, { state: "done", ...(mark && { change: mark }) });
+    ended(act.id, mark);
+    wake();
+  }
+
   async function move(does: "delete" | "restore", records: Named[], what: Did) {
     const act = begin({ id: crypto.randomUUID(), does, what, state: "waiting" });
     // It is the last step from now on. Whoever takes it back at once waits for it.
     done = steps.add(done, { id: act.id, what });
     if (does === "delete") made();
     const ids = records.map(({ id }) => id);
+    if (does === "delete") rows.leave(ids, "trash");
     // What they typed there belongs to the record, wherever it is.
     ids.forEach(edits.finish);
     await Promise.all(ids.map(edits.settled));
@@ -166,12 +220,14 @@ export function createActs({
     const answer = await ask(act, () => requests.move(act.id, records, to));
     if (!answer) return;
     if ("problem" in answer) {
+      if (does === "delete") rows.left(ids, "trash", false);
       set(act.id, { state: "refused", problem: answer.problem });
       return ended(act.id);
     }
     const { revision, mark, taken } = answer;
     if (revision && mark) store.rely({ revision, mark });
     ids.forEach(store.reread);
+    if (does === "delete") rows.left(ids, "trash", true);
     moved(ids, does === "restore");
     set(act.id, { state: "done", taken, ...(mark && { change: mark }) });
     ended(act.id, mark);
@@ -283,7 +339,9 @@ export function createActs({
       const isBack = (id: string) => !answer.stayed.some((one) => one.id === id && !one.field);
       over?.(answer.stayed);
       if (what.did === "moved" || what.did === "option" || records) boards.refresh();
-      if (records && !stays.includes(what.did)) moved(ids.filter(isBack), isThere(act));
+      const to = isDone(act);
+      if (to !== undefined) rows.left(ids.filter(isBack), to ? "done" : "open", true);
+      else if (records && !stays.includes(what.did)) moved(ids.filter(isBack), isThere(act));
       wake();
       // The history does not know the order of a column, so what else was dropped there goes back too.
       if (state === "done" && what.did === "moved" && what.stood?.length)
@@ -443,6 +501,8 @@ export function createActs({
     all: () => all,
     /** How many of them are not known to be saved. */
     unfinished: () => all.filter((act) => !isOver(act)).length,
+    /** Finish something that can be done, or open it again. */
+    complete: (record: Named, isDone: boolean) => void complete(record, isDone),
     delete: (record: Named) => void move("delete", [record], { did: "deleted", ...record }),
     /** Delete up to `MOST_AT_ONCE` records as one change. `called` is what people call several of them. */
     deleteAll: (records: Named[], called: string) => {

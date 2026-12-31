@@ -2,8 +2,12 @@ import type { components } from "@snowblocks/api-client";
 
 type Schemas = components["schemas"];
 
-/** A record as the server gives it. Which fields it has beside these depends on its kind. */
-export type RecordData = Schemas["Record"];
+/**
+ * A record as the server gives it. Which fields it has beside these depends on its kind. In a list
+ * or beside another record one with a long text is there in part: `excerpt` has the first words,
+ * and the text itself is left out.
+ */
+export type RecordData = Schemas["Record"] & { partial?: boolean; excerpt?: string };
 export type RecordName = Schemas["RecordName"];
 export type ReplacedField = Schemas["ReplacedField"];
 /** The IDs that new ones got from a save, by their text here, see `newText`. */

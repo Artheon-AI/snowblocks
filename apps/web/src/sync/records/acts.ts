@@ -84,6 +84,8 @@ export function createActs({
     forget: (id: string) => void;
     /** The record with what this person did to it. */
     seen: (id: string) => RecordData | undefined;
+    /** Whether the cell shows a text that is not there yet. */
+    lacks: (at: At) => boolean;
   };
   columnOf: (at: Pick<At, "kind" | "column">) => Column;
   /** Whether records of this kind stand on a board by this column. */
@@ -191,7 +193,7 @@ export function createActs({
       ended(act.id);
     };
     // Those far down in a long list were never read, and others changed since.
-    const unread = ids.filter((id) => !store.isCurrent(id));
+    const unread = ids.filter((id) => !store.isCurrent(id) || edits.lacks({ ...what, id }));
     for (let from = 0; from < unread.length; from += BATCH) {
       const some = unread.slice(from, from + BATCH);
       const answer = await ask(act, () => requests.read(some));

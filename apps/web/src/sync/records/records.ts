@@ -173,6 +173,7 @@ export function createRecords(
       kinds.find((one) => one.name === kind)!,
       of ?? [],
       name,
+      (id) => store.get(id)?.kind,
     );
     columns.set(key, { of, column: made });
     return made;
@@ -187,7 +188,7 @@ export function createRecords(
     fields: (kind) => fields.get(kind) ?? [],
     columnOf: (at) => column(at)!,
   });
-  store.show(edits.needed);
+  store.show(edits.needed, true);
   /** What a move changes in a record, as far as the page can say. */
   function broughtBy(move: Omit<Move, "ids">, id: string) {
     const record = edits.seen(id);
@@ -318,6 +319,10 @@ export function createRecords(
       const there = ids.filter((id) => newName(id) === undefined);
       return store.show(() => there);
     },
+    /** The same for whoever needs the long texts too, which a list leaves out. */
+    showWhole: (ids: string[]) => store.show(() => ids, true),
+    /** Whether this cell shows a text that is not there yet. It is not empty then. */
+    lacks: edits.lacks,
     get: store.get,
     /** Whether the server said that no record of this kind has this ID. */
     isGone(kind: string, id: string) {

@@ -1,5 +1,5 @@
 import { createQueue, type Queued } from "@/sync/queue";
-import { calledBy, edited, isClash } from "./columns";
+import { calledBy, edited, isClash, isLeftOut } from "./columns";
 import { newName, settled } from "./newcomers";
 import type { Store } from "./store";
 import type {
@@ -147,6 +147,11 @@ export function createEdits({
       ])
     );
   }
+  /** The record as far as it says something about this cell. Nothing while its text is left out. */
+  const about = (at: At, record: RecordData | undefined) =>
+    record && isLeftOut(fields(at.kind), record, columnOf(at)) ? undefined : record;
+  const savedIn = (at: At) => about(at, savedNow(at.id));
+  const seenIn = (at: At) => about(at, seenNow(at.id));
   const refusedIn = (at: At) =>
     edits.find((e) => e.state === "refused" && keyOf(e.at) === keyOf(at));
 
@@ -208,7 +213,7 @@ export function createEdits({
       if (edit.retried) return edit;
       if (edit.after?.some((by) => of(held, edit.at.id).some((one) => one.by === by)))
         return undefined;
-      const now = savedNow(edit.at.id);
+      const now = savedIn(edit.at);
       if (!now) return store.isGone(edit.at.id) ? "missing" : undefined;
       if (now.trashed_at) return "trashed";
       if (clashes(now, edit.at, edit.saw, edit.want).length) return "changed";
@@ -282,11 +287,11 @@ export function createEdits({
   function conflictIn(at: At) {
     const draft = drafts.get(keyOf(at));
     if (draft?.saw && isTyped(draft)) {
-      const now = seenNow(at.id);
+      const now = seenIn(at);
       return now && clashes(now, at, draft.saw, draft.text);
     }
     const edit = refusedIn(at);
-    const now = savedNow(at.id);
+    const now = savedIn(at);
     if (!edit || !now || (edit.problem !== "changed" && edit.problem !== "restored"))
       return undefined;
     return clashes(now, at, edit.saw, edit.want);
@@ -308,7 +313,7 @@ export function createEdits({
   function look(at: At): Cell {
     const column = columnOf(at);
     const [draft, own] = [drafts.get(keyOf(at)), edits.findLast((e) => keyOf(e.at) === keyOf(at))];
-    const [saved, seen] = [savedNow(at.id), seenNow(at.id)];
+    const [saved, seen] = [savedIn(at), seenIn(at)];
     const text = seen ? column.read(seen) : "";
     const clash = conflictIn(at);
     if (clash?.length) void findAuthor(at, clash);
@@ -357,10 +362,12 @@ export function createEdits({
    */
   function type(at: At, text: string, isMore = false) {
     const draft = drafts.get(keyOf(at));
-    const saw = (draft && isTyped(draft) && draft.saw) || (refusedIn(at)?.saw ?? seenNow(at.id));
+    const saw = (draft && isTyped(draft) && draft.saw) || (refusedIn(at)?.saw ?? seenIn(at));
     if (!saw && store.isGone(at.id)) return;
     const goesOn = !saw && isMore && (draft?.isMore ?? !draft);
     drafts.set(keyOf(at), { ...cellOf(at), saw, text, isMore: goesOn });
+    // Maybe nobody else needs all of it.
+    if (!saw) store.load();
     changed(at.id);
   }
   /** Somebody left a cell, so what they typed there is saved. */
@@ -377,6 +384,8 @@ export function createEdits({
   function begin(id: string, saw: RecordData) {
     for (const draft of [...drafts.values()]) {
       if (draft.id !== id || draft.saw) continue;
+      // The first words are not the text that they go on with.
+      if (!about(draft, saw)) continue;
       const column = columnOf(draft);
       if (draft.isMore && draft.isLeft) {
         // They never saw what is there. So to them it was empty, and otherwise they are asked.
@@ -393,6 +402,8 @@ export function createEdits({
   return {
     /** The record with what this person did to it. */
     seen: seenNow,
+    /** Whether this cell shows a text that is not there yet, because the record came in part. */
+    lacks: (at: At) => !!store.get(at.id) && !savedIn(at),
     /** What somebody new is called until they are read. */
     calledNew: (id: string) => newcomers.get(id),
     /** What a cell shows. The same object as before while it says the same. */
@@ -459,7 +470,7 @@ export function createEdits({
     /** Of two values, the one that this person typed. They have seen the other one now. */
     keepMine: (at: At) => {
       const draft = drafts.get(keyOf(at));
-      const now = draft ? seenNow(at.id) : savedNow(at.id);
+      const now = draft ? seenIn(at) : savedIn(at);
       const mine = draft ?? refusedIn(at);
       if (!now || !mine) return;
       if (draft) drafts.set(keyOf(at), { ...draft, saw: now });
@@ -505,7 +516,7 @@ export function createEdits({
     askAgain: () => {
       if (edits.some((e) => e.state === "unknown")) queue.askAgain();
     },
-    /** The records that need a read before anything else does. */
+    /** The records that need a read before anything else does, and all that they say. */
     needed: () => {
       const own = [...drafts.values(), ...[...edits, ...held, ...answered].map(({ at }) => at)];
       // Of whoever is named as the holder of an address the page has to hear when they are erased.
@@ -579,7 +590,7 @@ export function createEdits({
 
   /** Whether the record says already what they wanted. */
   function says({ at, want }: Edit) {
-    const now = savedNow(at.id);
+    const now = savedIn(at);
     return !!now && !isOther(at, now, want);
   }
 }

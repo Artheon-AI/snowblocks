@@ -88,7 +88,10 @@ export const offered = (options: Option[], ...now: string[]) =>
 /** What a link says in this part, or nothing. */
 export const saidIn = ({ called }: FieldPart, value: unknown) =>
   textOf((value as Link | null)?.[called]);
-/** The same words at both ends. Its place counts only where both know it, as the server gives it one. */
+/**
+ * The same words at both ends. Its place and its kind count only where both know them, as the
+ * server gives it a place, and an ID is enough to find the other record.
+ */
 function isEqual(one: unknown, other: unknown) {
   if (textOf(one) !== textOf(other)) return false;
   if (typeof one !== "object" || typeof other !== "object" || !one || !other) return true;
@@ -96,7 +99,7 @@ function isEqual(one: unknown, other: unknown) {
   if (isMoney(one)) return true;
   const [a, b] = [one as Link, other as Link];
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) =>
-    key === "place" && (a.place == null || b.place == null)
+    (key === "place" || key === "kind") && (a[key] == null || b[key] == null)
       ? true
       : textOf(a[key]) === textOf(b[key]),
   );
@@ -284,9 +287,40 @@ export function cellsOf(kind: Kind, fields: Field[]): string[] {
   ];
 }
 
+/**
+ * Whether the record is there in part and this cell shows a text that was left out. That is not an
+ * empty text, and nobody can say what is in it before all of the record is read.
+ */
+export const isLeftOut = (fields: Field[], record: RecordData, column: Column) =>
+  !!record.partial &&
+  column.fields.some(
+    (name) =>
+      !(name in record) &&
+      fields.some((is) => is.field === name && is.type === "text" && is.lines),
+  );
+
 const isNamed = (field: string) => (part: FieldPart) => part.field === field;
-/** The cell with this name, or nothing if the kind has no such field. */
-export function columnOf(kind: Kind, fields: Field[], name: string): Column | undefined {
+/**
+ * The cell with this name, or nothing if the kind has no such field. `kindOf` says of which kind
+ * the record with an ID is, for a link that can lead to several.
+ */
+export function columnOf(
+  kind: Kind,
+  fields: Field[],
+  name: string,
+  kindOf: (id: string) => string | undefined = () => undefined,
+): Column | undefined {
+  const column = cellNamed(kind, fields, name);
+  const is = fields.find(({ field }) => field === column?.fields[0]);
+  if (!column || is?.type !== "link" || !is.kinds?.length) return column;
+  /** The server has to hear the kind with the ID. */
+  const withKind = (edit: EditField): EditField => {
+    const { id, kind = id && kindOf(id) } = (edit.want ?? {}) as Link & { kind?: string };
+    return kind ? { ...edit, want: { kind, ...(edit.want as Link) } } : edit;
+  };
+  return { ...column, edit: (saw, want) => column.edit(saw, want).map(withKind) };
+}
+function cellNamed(kind: Kind, fields: Field[], name: string): Column | undefined {
   const own = kind.columns?.[name];
   if (own) return own;
   const [, field = "", mark, which = ""] = /^([\w.]+)(?:([=+!#*])(.*))?$/s.exec(name) ?? [];

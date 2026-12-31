@@ -71,6 +71,11 @@ pub(crate) struct News {
     pub(crate) changed: Vec<ChangedRecord>,
     /// The kinds that changed, if it was too much to name each record.
     pub(crate) many: Vec<String>,
+    /// Deals whose next step a changed task may have affected. Without this detail
+    /// a change of tasks can affect any deal, as with more than 200 records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type=Option<Vec<String>>,required=false)]
+    pub(crate) steps: Option<Vec<Uuid>>,
     /// The columns of a board in which somebody put cards in order, as the IDs of their options. No
     /// record changed for it.
     #[serde(skip_serializing_if = "Vec::is_empty")]

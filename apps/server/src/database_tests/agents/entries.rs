@@ -151,3 +151,199 @@ async fn an_agent_replaces_only_the_lines_it_read_and_tools_take_literal_text() 
     edit(3.into(), "\u{a0}").await;
     assert_eq!(show().await["text"], "\u{a0}");
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn tasks_finished_by_name_or_id_report_the_last_step_once() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let theirs = agent(&door, &business.admin).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, &business.owner).await;
+    let typed = async |line: &[&str]| server.typed(&business.owner.token, line).await;
+    let tool = async |tool: &str, given: Value| call(&door, &theirs, tool, given).await.0;
+    let deal = typed(&[
+        "record",
+        "add",
+        "deal",
+        "name=Pilot",
+        "new_contact=Ada West",
+    ])
+    .await;
+    let id = &deal["records"][0]["id"];
+    let task = typed(&[
+        "record",
+        "add",
+        "task",
+        "Send proposal",
+        "due=friday",
+        "about=Pilot",
+    ])
+    .await;
+    let day = &task["records"][0]["due"];
+    assert!(day.is_string(), "{task}");
+    let other = tool(
+        "record_add",
+        json!({"kind":"task","records":[{"title":"Call","about":["Pilot"],"due":"tomorrow"}]}),
+    )
+    .await;
+    let second = &other["records"][0]["id"];
+    let list = typed(&[
+        "record",
+        "list",
+        "task",
+        "--where",
+        "due is before today",
+        "--where",
+        "finished is empty",
+    ])
+    .await;
+    assert_eq!(list["count"], 0, "{list}");
+    assert!(list["for_day"].is_string());
+    let refused = typed(&["record", "edit", "Send proposal", "finished_at=today"]).await;
+    assert_eq!(refused["error"], "read_only", "{refused}");
+    let refused = tool(
+        "record_edit",
+        json!({"records":[{"id":"Send proposal","set":{"finished_by":"nora"}}]}),
+    )
+    .await;
+    assert!(
+        refused["next"]
+            .as_str()
+            .is_some_and(|s| s.contains("task_finish")),
+        "{refused}"
+    );
+    let done = tool("task_finish", json!({"tasks":["Send proposal",second]})).await;
+    assert_eq!(done["without_next_step"][0]["id"], *id, "{done}");
+    assert_eq!(done["without_next_step"][0]["name"], "Pilot");
+    assert_eq!(done["without_next_step"].as_array().unwrap().len(), 1);
+    let reopened = typed(&["task", "reopen", "Send proposal"]).await;
+    assert!(reopened["change"].is_string(), "{reopened}");
+    let deals = tool(
+        "record_list",
+        json!({"kind":"deal","where":["next_step is filled in"]}),
+    )
+    .await;
+    assert_eq!(
+        deals["records"][0]["next_step"]["name"], "Send proposal",
+        "{deals}"
+    );
+    let done = typed(&["task", "finish", "Send proposal"]).await;
+    assert_eq!(done["without_next_step"][0]["id"], *id, "{done}");
+    let opened = tool("task_reopen", json!({"tasks":["Send proposal"]})).await;
+    assert!(opened["change"].is_string(), "{opened}");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn finishing_tasks_does_not_disclose_a_task_or_deal_of_another_workspace() {
+    let door = Door::open().await;
+    let here = Business::start(&door.db).await;
+    let there = Business::start(&door.db).await;
+    let foreign = agent(&door, &there.owner).await;
+    let mine = agent(&door, &here.owner).await;
+    let viewer = joins(&door.db, &here, "viewer").await;
+    let reads = agent(&door, &viewer).await;
+    let (task, failed) = call(
+        &door,
+        &foreign,
+        "record_add",
+        json!({"kind":"task","records":[{"title":"Private"}]}),
+    )
+    .await;
+    assert!(!failed, "{task}");
+    let other = &task["records"][0]["id"];
+    let absent = serde_json::to_value(uuid::Uuid::new_v4()).unwrap();
+    let (own, failed) = call(
+        &door,
+        &mine,
+        "record_add",
+        json!({"kind":"task","records":[{"title":"Visit"}]}),
+    )
+    .await;
+    assert!(!failed, "{own}");
+    for tool in ["task_finish", "task_reopen"] {
+        let refused = call(
+            &door,
+            &reads,
+            tool,
+            json!({"tasks":[own["records"][0]["id"]]}),
+        )
+        .await;
+        assert!(refused.1, "{refused:?}");
+        let hidden = call(&door, &mine, tool, json!({"tasks":[other]})).await;
+        let missing = call(&door, &mine, tool, json!({"tasks":[absent]})).await;
+        assert!(missing.1);
+        assert_eq!(hidden, missing);
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn paused_closed_and_trashed_deals_agree_on_their_next_step() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let mine = agent(&door, &business.owner).await;
+    let tool = async |tool: &str, given: Value| {
+        let (answer, failed) = call(&door, &mine, tool, given).await;
+        assert!(!failed, "{tool} {answer}");
+        answer
+    };
+    let add = tool(
+        "record_add",
+        json!({"kind":"deal","records":[
+            {"name":"Paused","new_contact":"Ada West","paused_until":"tomorrow"},
+            {"name":"Closed","new_contact":"Bea West"},
+            {"name":"Gone","new_contact":"Carla West"}
+        ]}),
+    )
+    .await;
+    let task = tool(
+        "record_add",
+        json!({"kind":"task","records":[
+            {"title":"Call","about":["Paused","Closed","Gone"],"due":"Friday"}
+        ]}),
+    )
+    .await;
+    tool(
+        "record_edit",
+        json!({"records":[{"id":"Closed","set":{"stage":"Won"}}]}),
+    )
+    .await;
+    tool(
+        "record_remove",
+        json!({"records":[add["records"][2]["id"]]}),
+    )
+    .await;
+    let list = tool(
+        "record_list",
+        json!({"kind":"deal","sort":"next_step desc"}),
+    )
+    .await;
+    assert_eq!(list["records"][0]["name"], "Paused", "{list}");
+    assert_eq!(
+        list["records"][0]["next_step"]["due"],
+        task["records"][0]["due"]
+    );
+    assert_eq!(list["records"][1]["name"], "Closed");
+    assert!(list["records"][1]["next_step"].is_null());
+    let board = tool(
+        "pipeline_show",
+        json!({"sort":"next_step","where":["next_step is filled in"]}),
+    )
+    .await;
+    assert!(board["for_day"].is_string(), "{board}");
+    assert_eq!(
+        board["stages"][0]["first"][0]["next_step"]["name"], "Call",
+        "{board}"
+    );
+    let done = tool("task_finish", json!({"tasks":["Call"]})).await;
+    assert_eq!(
+        done["without_next_step"].as_array().unwrap().len(),
+        1,
+        "{done}"
+    );
+    assert_eq!(done["without_next_step"][0]["name"], "Paused");
+    let again = tool("task_finish", json!({"tasks":["Call"]})).await;
+    assert_eq!(again["without_next_step"], json!([]));
+}

@@ -78,7 +78,7 @@ async fn the_day_and_open_on_each_link_follow_every_save() {
 /// A missing link must not make the comparison pass.
 async fn copies(office: &Office, count: i64) {
     let checked = sqlx::query!(
-        r#"SELECT count(*) AS "links!", count(*) FILTER (WHERE a.due IS DISTINCT FROM t.due
+        r#"SELECT count(*) AS "links!", count(*) FILTER (WHERE a.task_created_at IS DISTINCT FROM t.created_at OR a.due IS DISTINCT FROM t.due
             OR a.open IS DISTINCT FROM (t.finished_at IS NULL AND t.trashed_at IS NULL)) AS "wrong!"
         FROM tasks t JOIN entry_about a ON a.workspace_id = t.workspace_id AND a.task_id = t.id
         WHERE t.workspace_id = $1"#,
@@ -133,4 +133,385 @@ async fn somebody_can_change_a_task_that_the_server_added_alone() {
     let read = office.read(owner, id).await;
     assert!(read["added_by"].is_null());
     assert_eq!(read["title"], "Call");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn only_the_last_finish_leaves_a_deal_without_a_step() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let admin = &office.business.admin;
+    let contact = office.add(owner, json!({"first_name":"Ada"})).await;
+    let deal = office
+        .save(owner, json!([{"kind":"deal","add":{"contacts":[contact]}}]))
+        .await;
+    let deal = &deal["records"][0]["id"];
+    let add = json!({"kind":"task","add":{"title":"Call","about":[{"kind":"deal","id":deal}]}});
+    let tasks = office.save(owner, json!([add, add])).await;
+    let first = &tasks["records"][0]["id"];
+    let second = &tasks["records"][1]["id"];
+    let finish = |id: &serde_json::Value| json!({"operation_id":Uuid::new_v4(),"records":[{"kind":"task","id":id,"finish":true}]});
+    let a = finish(first);
+    let b = finish(second);
+    let (one, two) = tokio::join!(
+        office.ok(owner, "records/save", a.clone()),
+        office.ok(admin, "records/save", b.clone())
+    );
+    let mut left = [&one, &two]
+        .into_iter()
+        .filter_map(|s| s["without_next_step"].as_array())
+        .flatten();
+    assert_eq!(left.next(), Some(deal));
+    assert_eq!(left.next(), None);
+    copies(&office, 2).await;
+    let again = finish(first);
+    let noop = office.ok(admin, "records/save", again.clone()).await;
+    assert!(noop["revision"].is_null());
+    let read = office.read(owner, first.as_str().unwrap()).await;
+    assert_eq!(read["finished_by"], owner.context.actor.account_id);
+    assert!(read["finished_at"].is_string());
+    let back = office
+        .save(owner, json!([{"kind":"task","id":first,"finish":false}]))
+        .await;
+    copies(&office, 2).await;
+    assert_eq!(office.ok(admin, "records/save", again).await, noop);
+    assert_eq!(office.ok(owner, "records/save", a).await, one);
+    assert_eq!(office.ok(admin, "records/save", b).await, two);
+    let open = office.read(owner, first.as_str().unwrap()).await;
+    assert!(open["finished_at"].is_null() && open["finished_by"].is_null());
+    undo(&office, owner, &back["mark"]).await;
+    copies(&office, 2).await;
+    assert_eq!(
+        office.read(owner, first.as_str().unwrap()).await["finished_at"],
+        read["finished_at"]
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_oldest_open_task_on_the_earliest_day_is_the_next_step() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let contact = office.add(owner, json!({"first_name":"Ada"})).await;
+    let new = |name: &str| json!({"kind":"deal","add":{"name":name,"contacts":[contact]}});
+    let deals = office
+        .save(owner, json!([new("A"), new("B"), new("C")]))
+        .await;
+    let a = &deals["records"][0]["id"];
+    let b = &deals["records"][1]["id"];
+    let c = &deals["records"][2]["id"];
+    let task = |deal: &serde_json::Value| json!({"kind":"task","add":{"title":"Call","about":[{"kind":"deal","id":deal}]}});
+    let mut dated = task(a);
+    dated["add"]["due"] = json!("2027-01-03");
+    let made = office
+        .save(owner, json!([task(a), task(b), dated, dated]))
+        .await;
+    let first = std::cmp::min(
+        made["records"][2]["id"].as_str().unwrap(),
+        made["records"][3]["id"].as_str().unwrap(),
+    );
+    let mut later = dated.clone();
+    later["id"] = json!("00000000-0000-4000-8000-000000000001");
+    office.save(owner, json!([later])).await;
+    assert_eq!(
+        office.read(owner, a.as_str().unwrap()).await["next_step"]["id"],
+        first
+    );
+    for (descending, order) in [(false, json!([a, b, c])), (true, json!([b, a, c]))] {
+        let list = office
+            .ok(
+                owner,
+                "records/list",
+                json!({"kind":"deal","sort":[{"field":"next_step","descending":descending}]}),
+            )
+            .await;
+        assert_eq!(list["count"], 3);
+        assert!(
+            list["depends_on"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("task"))
+        );
+        for i in 0..3 {
+            assert_eq!(list["records"][i]["id"], order[i]);
+        }
+    }
+    for (is, count) in [("empty", 1), ("filled", 2)] {
+        let list = office
+            .ok(
+                owner,
+                "records/list",
+                json!({"kind":"deal","where":[{"field":"next_step","is":is}]}),
+            )
+            .await;
+        assert_eq!(list["count"], count);
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn only_lists_that_depend_on_today_name_the_workspace_day() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let list = async |q| office.ok(owner, "records/list", q).await;
+    for kind in ["deal", "task", "contact"] {
+        let plain = list(json!({"kind":kind})).await;
+        assert!(plain.get("for_day").is_none());
+        let dated=list(json!({"kind":kind,"where":[{"field":"created_at","is":"before","value":"2027-01-03"}]})).await;
+        assert!(dated.get("for_day").is_none());
+        let relative =
+            list(json!({"kind":kind,"any":[{"field":"created_at","is":"before","value":"today"}]}))
+                .await;
+        assert!(relative["for_day"].is_string(), "{relative}");
+    }
+    let shown = list(json!({"kind":"deal","shown":["days_in_stage"]})).await;
+    let sorted = list(json!({"kind":"deal","sort":[{"field":"days_in_stage"}]})).await;
+    assert!(shown["for_day"].is_string());
+    assert_eq!(shown["for_day"], sorted["for_day"]);
+}
+
+/// Both sides have exactly one counterpart in this fixture, including while the
+/// other request is still in flight. A missing link is as bad as a stale one.
+async fn paired(office: &Office) {
+    let bad=sqlx::query_scalar!(
+        r#"WITH links AS (SELECT task_id, due, open, task_created_at, count(*) OVER (PARTITION BY task_id) AS n
+            FROM entry_about WHERE workspace_id=$1 AND task_id IS NOT NULL),
+        here AS (SELECT * FROM tasks WHERE workspace_id=$1)
+        SELECT count(*) AS "bad!" FROM here t FULL JOIN links l ON t.id=l.task_id
+        WHERE l.n IS DISTINCT FROM 1 OR t.id IS NULL OR t.due IS DISTINCT FROM l.due
+         OR l.task_created_at IS DISTINCT FROM t.created_at
+         OR l.open IS DISTINCT FROM (t.finished_at IS NULL AND t.trashed_at IS NULL)"#,
+        office.business.workspace
+    ).fetch_one(office.db.pool().unwrap()).await.unwrap();
+    assert_eq!(bad, 0);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn task_links_during_races_and_after_taking_changes_back() {
+    use super::super::records::saving;
+    let office = Office::open().await;
+    let (owner, admin) = (&office.business.owner, &office.business.admin);
+    let contact = office.add(owner, json!({"first_name":"Ada"})).await;
+    let deal = json!({"kind":"deal","add":{"contacts":[contact]}});
+    let deals = office.save(owner, json!([deal, deal])).await;
+    let about = |at: usize| json!({"kind":"deal","id":deals["records"][at]["id"]});
+    let add = json!({"kind":"task","add":{"title":"Call","about":[about(0)],"due":"2031-04-04"}});
+    let task = office.save(owner, json!([add])).await;
+    paired(&office).await;
+    let id = task["records"][0]["id"].as_str().unwrap();
+    let finish = |yes| json!({"kind":"task","id":id,"finish":yes});
+    let trash = |yes| json!({"kind":"task","id":id,"trash":yes});
+    let change = |field: &str, from: serde_json::Value, to: serde_json::Value| {
+        let edit = if field == "about" {
+            json!([{"field":field,"saw":from},{"field":field,"want":to}])
+        } else {
+            json!([{"field":field,"saw":from,"want":to}])
+        };
+        json!({"kind":"task","id":id,"edit":edit})
+    };
+    let move_to = |at: usize| change("about", about(1 - at), about(at));
+    let save = async |one| {
+        let saved = office.save(owner, json!([one])).await;
+        paired(&office).await;
+        saved["mark"].clone()
+    };
+    for one in [finish(true), move_to(1), trash(true)] {
+        let mark = save(one).await;
+        undo(&office, owner, &mark).await;
+        paired(&office).await;
+    }
+    let removed = save(trash(true)).await;
+    let restored = save(trash(false)).await;
+    undo(&office, owner, &restored).await;
+    paired(&office).await;
+    undo(&office, owner, &removed).await;
+    paired(&office).await;
+    same_task_and_agent_run(&office, id, add).await;
+
+    let race = async |who, op| {
+        let (status, answer) = office.post(who, "records/save", saving(json!([op]))).await;
+        assert!(
+            status.is_success() || answer["error"] == "records_refused",
+            "{answer}"
+        );
+        paired(&office).await;
+        answer["mark"].clone()
+    };
+    for byte in (0..3).flat_map(|_| *Uuid::new_v4().as_bytes()) {
+        let before = office.read(owner, id).await;
+        let to = usize::from(before["about"][0] == about(0));
+        let due = &before["due"];
+        let new = if due.is_null() {
+            json!("2030-07-07")
+        } else {
+            json!(null)
+        };
+        let choose = |n: u8| match n % 6 {
+            0 => move_to(to),
+            1 => change("due", due.clone(), new.clone()),
+            2 => trash(true),
+            3 => trash(false),
+            4 => finish(true),
+            _ => finish(false),
+        };
+        let (left, right) = tokio::join!(race(owner, choose(byte)), race(admin, choose(byte >> 4)));
+        if let Some(mark) = [left, right].iter().find(|m| m.is_string())
+            && byte % 2 == 0
+        {
+            let undoing = async {
+                undo(&office, owner, mark).await;
+                paired(&office).await;
+            };
+            tokio::join!(undoing, race(admin, choose(byte >> 2)));
+        }
+    }
+    save(trash(false)).await;
+    if office.read(owner, id).await["about"][0] == about(0) {
+        save(move_to(1)).await;
+    }
+    let target = office.read(owner, id).await["about"][0]["id"].clone();
+    office
+        .save(owner, json!([{"kind":"deal","id":target,"trash":true}]))
+        .await;
+    paired(&office).await;
+    erase(&office, target).await;
+    copies(&office, 1).await;
+    office.save(owner, json!([trash(true)])).await;
+    copies(&office, 1).await;
+    erase(&office, json!(id)).await;
+    copies(&office, 1).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_move_reaches_both_deals_but_no_other_deal() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let contact = office.add(owner, json!({"first_name":"Ada"})).await;
+    let add = json!({"kind":"deal","add":{"contacts":[contact]}});
+    let deals = office.save(owner, json!([add, add, add])).await;
+    let about = |at: usize| json!({"kind":"deal","id":deals["records"][at]["id"]});
+    let task = office
+        .save(
+            owner,
+            json!([{"kind":"task","add":{"title":"Call","about":[about(0)]}}]),
+        )
+        .await;
+    let id = &task["records"][0]["id"];
+    let news = async |save: &serde_json::Value| {
+        let seen = json!([{"revision":save["revision"],"mark":save["mark"]}]);
+        sqlx::query_scalar!(
+            r#"SELECT to_jsonb(n) AS "news!" FROM record_news($1, $2, $3, ARRAY['deal']) n"#,
+            office.business.workspace,
+            save["revision"].as_i64(),
+            seen
+        )
+        .fetch_one(office.db.pool().unwrap())
+        .await
+        .unwrap()
+    };
+    let moved = office
+        .save(
+            owner,
+            json!([{"kind":"task","id":id,"edit":[
+        {"field":"about","saw":about(0)},{"field":"about","want":about(1)}]}]),
+        )
+        .await;
+    let changed = news(&task).await;
+    let steps = changed["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 2);
+    assert!(steps.contains(&about(0)["id"]) && steps.contains(&about(1)["id"]));
+    office
+        .save(owner, json!([{"kind":"task","id":id,"finish":true}]))
+        .await;
+    assert_eq!(news(&moved).await["steps"], json!([about(1)["id"]]));
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_next_page_keeps_undated_steps_before_missing_ones() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let contact = office.add(owner, json!({"first_name":"Ada"})).await;
+    let deal = json!({"kind":"deal","add":{"contacts":[contact]}});
+    let deals = office.save(owner, json!(vec![deal; 70])).await;
+    let ids = deals["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| &one["id"]);
+    let mut ids: Vec<_> = ids.collect();
+    let tasks: Vec<_> = ids[..55]
+        .iter()
+        .map(|id| {
+            json!({"kind":"task","add":{
+                "title":"Call","about":[{"kind":"deal","id":id}]
+            }})
+        })
+        .collect();
+    office.save(owner, json!(tasks)).await;
+    ids[..55].sort_by_key(|id| id.as_str());
+    ids[55..].sort_by_key(|id| id.as_str());
+    for descending in [true, false] {
+        let mut query =
+            json!({"kind":"deal","sort":[{"field":"next_step","descending":descending}]});
+        let first = office.ok(owner, "records/list", query.clone()).await;
+        assert_eq!(first["count"], 70);
+        query["cursor"] = first["next"].clone();
+        let rest = office.ok(owner, "records/list", query).await;
+        assert!(rest["next"].is_null());
+        let pages = [first, rest];
+        let listed = pages
+            .iter()
+            .flat_map(|page| page["records"].as_array().unwrap());
+        assert_eq!(listed.map(|r| &r["id"]).collect::<Vec<_>>(), ids);
+    }
+}
+
+/// The first finish wins. Taking back an agent run restores that same task
+/// and puts only the task it added in the trash.
+async fn same_task_and_agent_run(office: &Office, id: &str, add: serde_json::Value) {
+    use super::super::undo::{agent, at_a_terminal};
+    let (owner, admin) = (&office.business.owner, &office.business.admin);
+    let finish = |yes| json!({"kind":"task","id":id,"finish":yes});
+    let (one, two) = tokio::join!(
+        office.save(owner, json!([finish(true)])),
+        office.save(admin, json!([finish(true)]))
+    );
+    assert_ne!(one["revision"].is_null(), two["revision"].is_null());
+    let first = if one["revision"].is_null() {
+        admin
+    } else {
+        owner
+    };
+    assert_eq!(
+        office.read(owner, id).await["finished_by"],
+        first.context.actor.account_id
+    );
+    office.save(owner, json!([finish(false)])).await;
+    paired(office).await;
+    at_a_terminal(office, owner).await;
+    agent(office, owner, json!([add])).await;
+    paired(office).await;
+    agent(office, owner, json!([finish(true)])).await;
+    paired(office).await;
+    let run = office.history(owner, id).await[0]["run"].clone();
+    undo(office, owner, &run).await;
+    paired(office).await;
+    assert!(office.read(owner, id).await["finished_at"].is_null());
+    let tasks = office
+        .ok(owner, "records/list", json!({"kind":"task"}))
+        .await;
+    assert_eq!(tasks["count"], 1);
+}
+
+async fn erase(office: &Office, id: serde_json::Value) {
+    office
+        .ok(
+            &office.business.owner,
+            "records/erase",
+            json!({"ids":[id],"operation_id":Uuid::new_v4()}),
+        )
+        .await;
 }

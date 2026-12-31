@@ -5,6 +5,21 @@ use snowblocks_actions::words::time;
 use super::said_as;
 use crate::app::quoted;
 use crate::ask::text;
+use crate::text::Text;
+
+pub(crate) fn dated(mut title: Text, answer: &Value) -> Text {
+    if let Some(day) = answer["for_day"].as_str() {
+        title = title.line(&format!("For {day}"));
+    }
+    for day in answer["days"].as_array().into_iter().flatten() {
+        title = title.line(&format!(
+            "{} is {}",
+            text(&day["written"]),
+            text(&day["day"])
+        ));
+    }
+    title
+}
 
 /// What somebody asked a list for, as they have to write it again to go on.
 pub(crate) fn asked(answer: &Value) -> String {

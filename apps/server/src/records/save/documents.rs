@@ -2,13 +2,11 @@
 //! An undo keeps the usual rule for a whole field.
 use serde_json::Value;
 use snowblocks_actions::document;
-use sqlx::types::Json;
 
 use super::request::{LineConflict, Problem, Reason};
-use super::{Actor, Found, Read, SaveRecord, SavedRecord, What, described};
-use crate::platform::{Failure, Write, digest};
+use super::{Found, Read, What, described};
 
-type Conflicts = Vec<Vec<LineConflict>>;
+pub(super) type Conflicts = Vec<Vec<LineConflict>>;
 
 fn text(value: Option<&Value>) -> &str {
     value.and_then(Value::as_str).unwrap_or_default()
@@ -59,87 +57,4 @@ pub(super) fn merge(
         }
     }
     replies
-}
-
-fn request(input: &[SaveRecord]) -> Result<Vec<u8>, Failure> {
-    Ok(digest(
-        &serde_json::to_string(input).map_err(|_| Failure::Unavailable)?,
-    ))
-}
-
-/// A conflict or a save that made no change would otherwise be forgotten.
-pub(super) async fn remember(
-    write: &mut Write,
-    actor: &Actor,
-    (operation, input): (&str, &[SaveRecord]),
-    records: &mut [SavedRecord],
-    replies: Option<Conflicts>,
-    empty: bool,
-) -> Result<(), Failure> {
-    let Some(conflicts) = replies else {
-        return Ok(());
-    };
-    for (one, lines) in records.iter_mut().zip(conflicts) {
-        one.conflicts = lines;
-    }
-    if !empty && records.iter().all(|r| r.conflicts.is_empty()) {
-        return Ok(());
-    }
-    let ids: Vec<_> = records.iter().map(|r| r.id).collect();
-    let versions: Vec<_> = records.iter().map(|r| r.version).collect();
-    let conflicts: Vec<_> = records.iter().map(|r| &r.conflicts).collect();
-    sqlx::query!(
-        "INSERT INTO document_replies
-        (workspace_id,operation_id,account_id,request,records,versions,conflicts)
-        VALUES ($1,$2,$3,$4,$5,$6,$7)",
-        actor.workspace,
-        operation,
-        actor.account,
-        request(input)?,
-        &ids,
-        &versions,
-        serde_json::to_value(conflicts).map_err(|_| Failure::Unavailable)?
-    )
-    .execute(write.db())
-    .await?;
-    Ok(())
-}
-
-pub(super) async fn reply(
-    write: &mut Write,
-    actor: &Actor,
-    operation: &str,
-    input: &[SaveRecord],
-) -> Result<Option<Vec<SavedRecord>>, Failure> {
-    let row = sqlx::query!(
-        r#"SELECT account_id,request,records,versions,conflicts AS "conflicts: Json<Conflicts>"
-        FROM document_replies WHERE workspace_id=$1 AND operation_id=$2"#,
-        actor.workspace,
-        operation
-    )
-    .fetch_optional(write.db())
-    .await?;
-    let Some(row) = row else { return Ok(None) };
-    if Some(row.account_id) != actor.account || row.request != request(input)? {
-        return Err(Failure::OperationReused);
-    }
-    let records = input
-        .iter()
-        .zip(row.records)
-        .zip(row.versions)
-        .zip(row.conflicts.0);
-    Ok(Some(
-        records
-            .map(|(((one, id), version), conflicts)| SavedRecord {
-                kind: one.kind.clone(),
-                id,
-                version,
-                conflicts,
-                replaced: vec![],
-                follows: vec![],
-                taken: vec![],
-                stood: None,
-            })
-            .collect(),
-    ))
 }

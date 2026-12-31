@@ -15,7 +15,7 @@ const FIELDS: &[Description] = &[
     Description::new("title", "Title", Type::line(400))
         .searched()
         .needed(),
-    Description::new("due", "Due", Type::Date { ahead: false })
+    Description::new("due", "Due", Type::Date { ahead: true })
         .elsewhere(crate::records::Elsewhere::day("day(r.due)", "r.due")),
     super::OWNER,
     about::ABOUT,
@@ -53,6 +53,41 @@ impl Kind for Tasks {
 
     fn fields(&self) -> &'static [Description] {
         FIELDS
+    }
+
+    fn completion(&self) -> Option<(&'static str, &'static str)> {
+        Some(("finished_at", "finished_by"))
+    }
+
+    fn goes_with(&self, field: &str) -> &'static [&'static str] {
+        match field {
+            "finished_at" => &["finished_by"],
+            "finished_by" => &["finished_at"],
+            _ => &[],
+        }
+    }
+
+    fn without_next_step<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        finished: &'a [Uuid],
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar!(
+                "SELECT DISTINCT d.id FROM entry_about a
+                JOIN deals d ON d.workspace_id = $1 AND d.id = a.deal_id
+                WHERE a.workspace_id = $1 AND a.task_id = ANY($2)
+                    AND d.closed IS NULL AND d.trashed_at IS NULL
+                    AND NOT EXISTS (SELECT FROM entry_about b WHERE b.workspace_id = $1
+                        AND b.deal_id = d.id AND b.open)
+                ORDER BY d.id",
+                workspace,
+                finished
+            )
+            .fetch_all(db)
+            .await?)
+        })
     }
 
     fn settle(

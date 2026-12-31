@@ -13,7 +13,7 @@ use crate::records::{LONGEST_TEXT, column};
 /// Which day it is in the workspace.
 macro_rules! today {
     () => {
-        "(statement_timestamp()
+        "(now()
             AT TIME ZONE (SELECT w.time_zone FROM workspaces w WHERE w.id = $1))::date"
     };
 }

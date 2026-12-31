@@ -73,6 +73,9 @@ pub(crate) struct ListRecords {
 pub(crate) struct List {
     /// All of it is as it was at this revision.
     revision: i64,
+    /// The workspace day, only when it decided what was shown or in which order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    for_day: Option<String>,
     /// Names this revision in this history.
     mark: String,
     /// How many records the whole list has.
@@ -106,6 +109,9 @@ pub(crate) struct List {
 #[schema(as = RecordIds)]
 pub(crate) struct OnlyIds {
     revision: i64,
+    /// The workspace day, only when it decided what was shown or in which order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    for_day: Option<String>,
     mark: String,
     /// Up to 10,000, in the order of the list.
     #[schema(value_type = Vec<String>)]
@@ -121,6 +127,9 @@ pub(crate) struct OnlyIds {
 #[schema(as = RecordHits)]
 pub(crate) struct Hits {
     revision: i64,
+    /// The workspace day, only when it decided what was shown or in which order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    for_day: Option<String>,
     mark: String,
     /// How many cells say it in the whole list.
     count: i64,
@@ -240,6 +249,7 @@ pub(super) async fn list(
         worth: worth.each,
         next: next(listed.next.as_ref())?,
         depends_on,
+        for_day: query.uses_today.then(|| shape.today.clone()),
         revision: reading.revision,
         mark: std::mem::take(&mut reading.mark),
     })
@@ -273,6 +283,7 @@ pub(super) async fn ids(
         ids: listed.rows,
         next: next(listed.next.as_ref())?,
         depends_on: query.depends_on(),
+        for_day: query.uses_today.then(|| shape.today.clone()),
         revision: reading.revision,
         mark: std::mem::take(&mut reading.mark),
     })
@@ -323,6 +334,7 @@ pub(super) async fn hits(
         records: hits.collect(),
         next: next(listed.next.as_ref())?,
         depends_on: query.depends_on(),
+        for_day: query.uses_today.then(|| shape.today.clone()),
         revision: reading.revision,
         mark: std::mem::take(&mut reading.mark),
     })

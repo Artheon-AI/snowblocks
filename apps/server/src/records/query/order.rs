@@ -45,6 +45,7 @@ pub(in crate::records) struct Listed<T> {
 /// What a list sorts by has one of these types. It says how the key comes back from a cursor.
 fn cast(field: &Description, is: &Type) -> &'static str {
     match is {
+        Type::Link(link) if link.by_day => "::date",
         Type::Text { .. }
         | Type::Profile { .. }
         | Type::Website

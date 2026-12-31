@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT account_id,request,records,versions,conflicts AS \"conflicts: Json<Conflicts>\"\n        FROM document_replies WHERE workspace_id=$1 AND operation_id=$2",
+  "query": "SELECT account_id,request,records,versions,without_next_step,conflicts AS \"conflicts: Json<Conflicts>\"\n        FROM save_replies WHERE workspace_id=$1 AND operation_id=$2",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "document_replies",
+            "table": "save_replies",
             "name": "account_id"
           }
         }
@@ -20,7 +20,7 @@
         "type_info": "Bytea",
         "origin": {
           "Table": {
-            "table": "document_replies",
+            "table": "save_replies",
             "name": "request"
           }
         }
@@ -31,7 +31,7 @@
         "type_info": "UuidArray",
         "origin": {
           "Table": {
-            "table": "document_replies",
+            "table": "save_replies",
             "name": "records"
           }
         }
@@ -42,18 +42,29 @@
         "type_info": "Int8Array",
         "origin": {
           "Table": {
-            "table": "document_replies",
+            "table": "save_replies",
             "name": "versions"
           }
         }
       },
       {
         "ordinal": 4,
+        "name": "without_next_step",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "save_replies",
+            "name": "without_next_step"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "conflicts: Json<Conflicts>",
         "type_info": "Jsonb",
         "origin": {
           "Table": {
-            "table": "document_replies",
+            "table": "save_replies",
             "name": "conflicts"
           }
         }
@@ -70,8 +81,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "52d9efda6d77d3c93ead3dcdfc24020d74879d321798f77a1aa967d25ac7bd64"
+  "hash": "4f66982b2da22fb3b518261f5c5037bd712a589585791d56f1502f2e0f713595"
 }

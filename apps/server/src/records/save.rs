@@ -18,6 +18,7 @@
 mod ahead;
 mod arrange;
 mod brings;
+mod completion;
 mod decide;
 mod documents;
 mod enter;
@@ -113,6 +114,7 @@ pub(crate) async fn save(
     let (mut found, follows) =
         follows::hold(&mut write, actor.workspace, kinds, &shape, &read).await?;
     problems.extend(erase::erased_since(&mut write, kinds, &actor, since, &read).await?);
+    let finishing = completion::apply(&mut write, &actor, &mut read, &found).await?;
     let documents = documents::merge(&mut read[..asked.len()], &found, &mut problems);
     let beside = follows::beside(kinds, &found, all, &follows);
     read.extend(self::read::read(&beside, kinds, &shape, &actor)?.0);
@@ -131,52 +133,49 @@ pub(crate) async fn save(
     let changes = done.iter().any(Done::changes);
     // A reply can commit even without a change. Also finish any temporary claims
     // on addresses of other records in the same save before committing it.
-    let document = documents.is_some();
-    if changes || document {
+    let remember = documents.is_some() || finishing;
+    if changes || remember {
         store(&mut write, actor.workspace, kinds, &found, &done).await?;
     }
     let arranged = arrange(&mut write, actor.workspace, all, &done).await?;
     let empty = !changes && arranged.is_empty();
-    let request = (operation, input.records.as_slice());
-    documents::remember(&mut write, &actor, request, &mut records, documents, empty).await?;
-    if empty {
-        whose(&mut write, actor.workspace, kinds, &mut records).await?;
-        let mut saved = Saved::unchanged(records);
-        saved.sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
-        if document {
-            write.finish().await?;
-        }
-        return Ok(saved);
-    }
     let stood = stood(&arranged);
     for (at, record) in records.iter_mut().enumerate() {
         record.stood = stood.get(&at).copied();
     }
     // It may be somebody whom this save adds.
     whose(&mut write, actor.workspace, kinds, &mut records).await?;
-    let touched: HashSet<_> = done
-        .iter()
-        .filter(|one| one.changes())
-        .map(|one| one.at)
-        .chain(arranged.iter().map(|one| one.at))
-        .collect();
-    let request = requested(data, &touched)?;
-    let beside = Beside {
-        arranged: remembered(&arranged)?,
-        ..Beside::default()
-    };
-    let request = (operation, request);
-    let (revision, mark) = write_change(&mut write, &actor, &request, &done, beside).await?;
+    let mut saved = Saved::unchanged(records);
+    if !empty {
+        let touched: HashSet<_> = done
+            .iter()
+            .filter(|one| one.changes())
+            .map(|one| one.at)
+            .chain(arranged.iter().map(|one| one.at))
+            .collect();
+        let digest = requested(data, &touched)?;
+        let beside = Beside {
+            arranged: remembered(&arranged)?,
+            ..Beside::default()
+        };
+        let (revision, mark) =
+            write_change(&mut write, &actor, &(operation, digest), &done, beside).await?;
+        saved.mark = Some(mark.to_string());
+        saved.revision = Some(revision);
+        saved.also = also;
+        saved.without_next_step =
+            completion::left(&mut write, actor.workspace, &asked, &done).await?;
+    }
+    if remember {
+        let request = (operation, input.records.as_slice());
+        repeated::remember(&mut write, &actor, request, &mut saved, documents).await?;
+    }
     // Only now one that closed has the rate that it keeps.
-    let sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
-    write.finish().await?;
-    Ok(Saved {
-        sums,
-        revision: Some(revision),
-        mark: Some(mark.to_string()),
-        records,
-        also,
-    })
+    saved.sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
+    if !empty || remember {
+        write.finish().await?;
+    }
+    Ok(saved)
 }
 
 /// What the records of a save are worth together as they are now. They are of one kind.
@@ -384,6 +383,11 @@ struct Asked<'a> {
 }
 
 enum Given<'a> {
+    Finish {
+        finish: bool,
+        at: &'static str,
+        by: &'static str,
+    },
     Add(&'a Map<String, Value>),
     Change(&'a [EditField], Option<Move>),
 }

@@ -86,6 +86,10 @@ pub(super) struct Seen<'a> {
 }
 
 impl<'a> Seen<'a> {
+    pub(super) const fn uses_today(&self) -> bool {
+        self.now.is_some()
+    }
+
     pub(super) async fn read(
         db: &mut PgConnection,
         workspace: Uuid,
@@ -245,7 +249,7 @@ impl Now {
     ) -> Result<Self, Failure> {
         Ok(sqlx::query_as!(
             Self,
-            r#"SELECT z.name AS "zone!", (statement_timestamp() AT TIME ZONE z.name)::date::text AS "today!"
+            r#"SELECT z.name AS "zone!", (now() AT TIME ZONE z.name)::date::text AS "today!"
             FROM (SELECT coalesce(
                 CASE WHEN $2 = w.time_zone THEN $2
                     WHEN $2 IS NOT NULL THEN (SELECT p.name FROM pg_timezone_names p WHERE p.name = $2)

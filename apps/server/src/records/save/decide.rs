@@ -393,7 +393,14 @@ fn missing(found: &Found, drafts: &[Draft<'_>], problems: &mut Vec<Problem>) {
                         None => new.contains(&target),
                     }
                 }),
-                (Some(Type::Person), Some(id)) => found.members.contains(&id),
+                // A completion names a historical actor, never an assignment.
+                (Some(Type::Person), Some(id)) => {
+                    found.members.contains(&id)
+                        || asked
+                            .kind
+                            .completion()
+                            .is_some_and(|(_, by)| field.name == by)
+                }
                 _ => true,
             };
             if !there {

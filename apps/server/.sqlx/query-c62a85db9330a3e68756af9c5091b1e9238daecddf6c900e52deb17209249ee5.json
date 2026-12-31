@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT account_id AS \"account_id?\",request,replaced FROM save_replies WHERE workspace_id=$1 AND operation_id=$2\n         UNION ALL SELECT account_id,request,NULL FROM record_changes WHERE workspace_id=$1 AND operation_id=$2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "account_id?",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "request",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "replaced",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "c62a85db9330a3e68756af9c5091b1e9238daecddf6c900e52deb17209249ee5"
+}

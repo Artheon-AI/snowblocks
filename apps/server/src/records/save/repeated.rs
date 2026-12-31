@@ -241,7 +241,7 @@ async fn reply(
     input: &[SaveRecord],
 ) -> Result<Option<Saved>, Failure> {
     let row = sqlx::query!(
-        r#"SELECT account_id,request,records,versions,without_next_step,replaced AS "replaced: Json<Vec<Replaced>>",conflicts AS "conflicts: Json<Conflicts>"
+        r#"SELECT account_id,request,records,versions,without_next_step,CASE WHEN jsonb_typeof(replaced)='array' THEN replaced END AS "replaced: Json<Vec<Replaced>>",conflicts AS "conflicts: Json<Conflicts>"
         FROM save_replies WHERE workspace_id=$1 AND operation_id=$2"#,
         actor.workspace,
         operation

@@ -123,7 +123,7 @@ pub(super) async fn companions(
     workspace: Uuid,
     around: Around<'_>,
     before: &[&Loaded],
-) -> Result<Vec<(&'static str, Uuid)>, Failure> {
+) -> Result<Vec<(Uuid, &'static str, Uuid)>, Failure> {
     let ids: Vec<_> = before
         .iter()
         .filter(|one| RULES.iter().any(|rule| rule.applies(&around, one)))
@@ -132,8 +132,8 @@ pub(super) async fn companions(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let rows = sqlx::query_scalar!(
-        r#"SELECT DISTINCT m.task_id AS "id!" FROM made_tasks m
+    let rows = sqlx::query!(
+        r#"SELECT DISTINCT m.deal_id, m.task_id AS "id!" FROM made_tasks m
         WHERE m.workspace_id=$1 AND m.deal_id=ANY($2) AND m.task_id IS NOT NULL
             AND m.stay=(SELECT s.number FROM deal_stays s WHERE s.workspace_id=$1
                 AND s.deal_id=m.deal_id AND s.counts ORDER BY s.number DESC LIMIT 1)"#,
@@ -142,7 +142,10 @@ pub(super) async fn companions(
     )
     .fetch_all(db)
     .await?;
-    Ok(rows.into_iter().map(|id| ("task", id)).collect())
+    Ok(rows
+        .into_iter()
+        .map(|row| (row.deal_id, "task", row.id))
+        .collect())
 }
 
 pub(super) async fn following(

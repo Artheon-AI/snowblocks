@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT role AS \"role: Role\" FROM memberships\n        WHERE id = $1 AND workspace_id = $2 FOR UPDATE",
+  "query": "SELECT role AS \"role: Role\" FROM memberships WHERE workspace_id=$1 AND account_id=$2 FOR SHARE",
   "describe": {
     "columns": [
       {
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "ac0f64aaea74567bb79f6275d5617ac6ffbb41fee565a45775fc37209c855cbe"
+  "hash": "01bf8bcb3500c87da935ed2dc781db4ed31fe0a2eb6c6fb1a930c0693cd3fa92"
 }

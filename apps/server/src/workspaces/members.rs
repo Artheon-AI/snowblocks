@@ -114,13 +114,15 @@ pub(crate) async fn change_role(
 ) -> Result<(), Failure> {
     let workspace = input.workspace.at(destination)?;
     let roles = Some((input.from, input.to));
-    manage(db, &workspace, token, &input.membership_id, roles).await
+    manage(db, &workspace, token, &input.membership_id, roles, None).await
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RemoveMember {
     workspace: WorkspaceContext,
+    /// Check this choice before ending access. The records move in a later request.
+    records_to: Option<String>,
     /// The member to remove, not the person asking.
     membership_id: String,
 }
@@ -132,7 +134,15 @@ pub(crate) async fn remove(
     destination: &str,
 ) -> Result<(), Failure> {
     let workspace = input.workspace.at(destination)?;
-    manage(db, &workspace, token, &input.membership_id, None).await
+    manage(
+        db,
+        &workspace,
+        token,
+        &input.membership_id,
+        None,
+        input.records_to.as_deref(),
+    )
+    .await
 }
 
 /// What to do about someone's membership.
@@ -164,11 +174,12 @@ async fn manage(
     token: &str,
     target: &str,
     roles: Option<(Role, Role)>,
+    records_to: Option<&str>,
 ) -> Result<(), Failure> {
     let mut turn = Turn::take(db, workspace, token, Role::manages).await?;
     let target = id(target);
-    let held = sqlx::query_scalar!(
-        r#"SELECT role AS "role: Role" FROM memberships
+    let held = sqlx::query!(
+        r#"SELECT account_id,role AS "role: Role" FROM memberships
         WHERE id = $1 AND workspace_id = $2 FOR UPDATE"#,
         target,
         turn.workspace,
@@ -176,9 +187,19 @@ async fn manage(
     .fetch_optional(turn.db())
     .await?
     .ok_or(Failure::AccessChanged)?;
-    match decide(turn.role, held, roles)? {
+    match decide(turn.role, held.role, roles)? {
         Decision::Nothing => return Ok(()),
         Decision::Remove => {
+            if let Some(to) = records_to {
+                let workspace = turn.workspace;
+                recipient(
+                    turn.db(),
+                    workspace,
+                    held.account_id,
+                    id(to).ok_or(Failure::RecipientUnavailable)?,
+                )
+                .await?;
+            }
             sqlx::query!("DELETE FROM memberships WHERE id = $1", target)
                 .execute(turn.db())
                 .await?;
@@ -194,6 +215,23 @@ async fn manage(
         }
     }
     turn.commit().await
+}
+
+/// Both callers hold the workspace, so a change of role or membership waits.
+pub(crate) async fn recipient(
+    db: &mut sqlx::PgConnection,
+    workspace: uuid::Uuid,
+    from: uuid::Uuid,
+    to: uuid::Uuid,
+) -> Result<(), Failure> {
+    let role=sqlx::query_scalar!(
+        r#"SELECT role AS "role: Role" FROM memberships WHERE workspace_id=$1 AND account_id=$2 FOR SHARE"#,
+        workspace,to
+    ).fetch_optional(db).await?;
+    if from == to || !role.is_some_and(Role::edits) {
+        return Err(Failure::RecipientUnavailable);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

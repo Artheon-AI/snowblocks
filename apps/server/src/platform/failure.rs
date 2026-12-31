@@ -32,6 +32,8 @@ pub(crate) enum Failure {
     Unauthorized,
     InvalidCredentials,
     AccessChanged,
+    /// A handover needs a different member who may edit records.
+    RecipientUnavailable,
     /// The Owner cannot leave before someone else is the Owner.
     OwnerMustTransfer,
     /// The instance keeps at least one administrator.
@@ -191,6 +193,7 @@ impl IntoResponse for Failure {
             Self::Forbidden | Self::OptionsForAdmins => StatusCode::FORBIDDEN,
             Self::RateLimited | Self::TooManyToday | Self::Busy => StatusCode::TOO_MANY_REQUESTS,
             Self::AccessChanged
+            | Self::RecipientUnavailable
             | Self::OwnerMustTransfer
             | Self::LastAdministrator
             | Self::OperationReused

@@ -6,6 +6,7 @@ use http::{HeaderMap, StatusCode, header};
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
 
+use super::assigned::{self, Assigned, CountAssigned};
 use super::history::{self, History, ReadHistory};
 use super::kind::Kinds;
 use super::list::{self, Hits, List, ListRecords, OnlyIds};
@@ -14,6 +15,7 @@ use super::options::{ChangeOption, OptionChanged};
 use super::read::{self, Found, ReadRecords};
 use super::runs::{self, KeepRun, ReadRun, Run};
 use super::save::{self, EraseRecords, Erased, SaveRecords, Saved, UndoRecords, Undone, Unsaved};
+use super::save::{HandOver, HandedOver};
 use super::shape::{self, DescribeFields, Described};
 use super::similar::{self, FindSimilar, Found as Similar};
 use crate::platform::{Database, Failure, readable, request, session_token};
@@ -25,6 +27,8 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
             // Room for 500 records with everything that people type into them.
             routes!(save_records).layer(DefaultBodyLimit::max(1024 * 1024)),
         )
+        .routes(routes!(count_assigned))
+        .routes(routes!(hand_over))
         .routes(routes!(undo_records))
         .routes(routes!(change_option))
         // A place in a list has what the list is sorted by, such as a long description.
@@ -86,6 +90,75 @@ async fn save_records(
         )
         .await
         .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Counts what a manager can hand over when somebody leaves.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/records/assigned",
+    params(("workspace_id" = String, Path)),
+    operation_id = "countAssigned",
+    tag = "records",
+    request_body = CountAssigned,
+    responses(
+        (status = 200, description = "Counts what a manager can hand over when somebody leaves.", body = Assigned),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
+    )
+)]
+async fn count_assigned(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request::<CountAssigned>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        assigned::count(&database, kinds, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Hands over up to 500 records of somebody who left. Repeat with a new operation until none are left.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/records/hand-over",
+    params(("workspace_id" = String, Path)),
+    operation_id = "handOverRecords",
+    tag = "records",
+    request_body = HandOver,
+    responses(
+        (status = 200, description = "Hands over up to 500 records of somebody who left. Repeat with a new operation until none are left.", body = HandedOver),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The operation was reused, the person came back or the recipient is no longer eligible.", body = Failure),
+        (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
+    )
+)]
+async fn hand_over(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request::<HandOver>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        save::hand_over(&database, kinds, input, token, &workspace_id)
+            .await
+            .map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)

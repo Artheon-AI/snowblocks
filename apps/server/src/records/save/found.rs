@@ -51,14 +51,15 @@ impl Found {
     ) -> Result<Self, Failure> {
         let subjects: HashSet<_> = read.iter().flat_map(subjects).collect();
         let mut brought = HashSet::new();
-        let mut more = Vec::new();
+        let mut more: Vec<(Uuid, &str, Uuid)> = Vec::new();
         for kind in kinds {
             let edited = read.iter().map(|one| one.asked).filter(|one| !one.is_new());
             let edited = edited.filter(|one| one.kind.name() == kind.name());
             let mut ids: Vec<_> = edited.filter_map(|one| one.id).collect();
             let others = beside
                 .iter()
-                .chain(&more)
+                .copied()
+                .chain(more.iter().map(|&(_, kind, id)| (kind, id)))
                 .filter(|(of, _)| *of == kind.name());
             ids.extend(others.map(|(_, id)| id));
             ids.retain(|id| !records.contains_key(id));
@@ -135,6 +136,7 @@ impl Found {
             .await?
         };
         Ok(Self {
+            companions: more,
             holders,
             used: used.into_iter().collect(),
             linked: linked(write, workspace, kinds, read, &records).await?,

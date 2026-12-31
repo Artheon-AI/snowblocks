@@ -290,7 +290,6 @@ async fn paired(office: &Office) {
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn task_links_during_races_and_after_taking_changes_back() {
     use super::super::records::saving;
-    use super::super::undo::{agent, at_a_terminal};
     let office = Office::open().await;
     let (owner, admin) = (&office.business.owner, &office.business.admin);
     let contact = office.add(owner, json!({"first_name":"Ada"})).await;
@@ -328,34 +327,7 @@ async fn task_links_during_races_and_after_taking_changes_back() {
     paired(&office).await;
     undo(&office, owner, &removed).await;
     paired(&office).await;
-    let (one, two) = tokio::join!(
-        office.save(owner, json!([finish(true)])),
-        office.save(admin, json!([finish(true)]))
-    );
-    assert_ne!(one["revision"].is_null(), two["revision"].is_null());
-    let first = if one["revision"].is_null() {
-        admin
-    } else {
-        owner
-    };
-    assert_eq!(
-        office.read(owner, id).await["finished_by"],
-        first.context.actor.account_id
-    );
-    save(finish(false)).await;
-    at_a_terminal(&office, owner).await;
-    agent(&office, owner, json!([add])).await;
-    paired(&office).await;
-    agent(&office, owner, json!([finish(true)])).await;
-    paired(&office).await;
-    let run = office.history(owner, id).await[0]["run"].clone();
-    undo(&office, owner, &run).await;
-    paired(&office).await;
-    assert!(office.read(owner, id).await["finished_at"].is_null());
-    let tasks = office
-        .ok(owner, "records/list", json!({"kind":"task"}))
-        .await;
-    assert_eq!(tasks["count"], 1);
+    same_task_and_agent_run(&office, id, add).await;
 
     let race = async |who, op| {
         let (status, answer) = office.post(who, "records/save", saving(json!([op]))).await;
@@ -403,20 +375,11 @@ async fn task_links_during_races_and_after_taking_changes_back() {
         .save(owner, json!([{"kind":"deal","id":target,"trash":true}]))
         .await;
     paired(&office).await;
-    let erase = async |id| {
-        office
-            .ok(
-                owner,
-                "records/erase",
-                json!({"ids":[id],"operation_id":Uuid::new_v4()}),
-            )
-            .await
-    };
-    erase(target).await;
+    erase(&office, target).await;
     copies(&office, 1).await;
     office.save(owner, json!([trash(true)])).await;
     copies(&office, 1).await;
-    erase(json!(id)).await;
+    erase(&office, json!(id)).await;
     copies(&office, 1).await;
 }
 
@@ -504,4 +467,51 @@ async fn the_next_page_keeps_undated_steps_before_missing_ones() {
             .flat_map(|page| page["records"].as_array().unwrap());
         assert_eq!(listed.map(|r| &r["id"]).collect::<Vec<_>>(), ids);
     }
+}
+
+/// The first finish wins. Taking back an agent run restores that same task
+/// and puts only the task it added in the trash.
+async fn same_task_and_agent_run(office: &Office, id: &str, add: serde_json::Value) {
+    use super::super::undo::{agent, at_a_terminal};
+    let (owner, admin) = (&office.business.owner, &office.business.admin);
+    let finish = |yes| json!({"kind":"task","id":id,"finish":yes});
+    let (one, two) = tokio::join!(
+        office.save(owner, json!([finish(true)])),
+        office.save(admin, json!([finish(true)]))
+    );
+    assert_ne!(one["revision"].is_null(), two["revision"].is_null());
+    let first = if one["revision"].is_null() {
+        admin
+    } else {
+        owner
+    };
+    assert_eq!(
+        office.read(owner, id).await["finished_by"],
+        first.context.actor.account_id
+    );
+    office.save(owner, json!([finish(false)])).await;
+    paired(office).await;
+    at_a_terminal(office, owner).await;
+    agent(office, owner, json!([add])).await;
+    paired(office).await;
+    agent(office, owner, json!([finish(true)])).await;
+    paired(office).await;
+    let run = office.history(owner, id).await[0]["run"].clone();
+    undo(office, owner, &run).await;
+    paired(office).await;
+    assert!(office.read(owner, id).await["finished_at"].is_null());
+    let tasks = office
+        .ok(owner, "records/list", json!({"kind":"task"}))
+        .await;
+    assert_eq!(tasks["count"], 1);
+}
+
+async fn erase(office: &Office, id: serde_json::Value) {
+    office
+        .ok(
+            &office.business.owner,
+            "records/erase",
+            json!({"ids":[id],"operation_id":Uuid::new_v4()}),
+        )
+        .await;
 }

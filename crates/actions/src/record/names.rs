@@ -89,7 +89,7 @@ impl<'p> Names<'p> {
             let input = json!({ "workspace": self.place.context, "kind": kind });
             let mut said = work.look("describeFields", input).await?;
             if self.today.is_empty() {
-                self.today = text(&said["today"]).to_owned();
+                text(&said["today"]).clone_into(&mut self.today);
             }
             let fields = said["fields"].as_array_mut().map(std::mem::take);
             self.fields

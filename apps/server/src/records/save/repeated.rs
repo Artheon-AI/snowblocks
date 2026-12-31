@@ -70,22 +70,7 @@ pub(super) async fn earlier(
         return Err(Failure::OperationReused);
     }
     let (revision, mark) = (first.revision, first.mark);
-    // An edit that changed nothing left no row. Its version is the one that the record had then.
-    let ids: Vec<_> = asked.iter().filter_map(|one| one.id).collect();
-    let versions = sqlx::query!(
-        r#"SELECT DISTINCT ON (record_id) record_id, version FROM changed_records
-        WHERE workspace_id = $1 AND record_id = ANY($2) AND revision <= $3
-        ORDER BY record_id, revision DESC"#,
-        actor.workspace,
-        &ids,
-        revision,
-    )
-    .fetch_all(write.db())
-    .await?;
-    let versions: HashMap<_, _> = versions
-        .into_iter()
-        .map(|row| (row.record_id, row.version))
-        .collect();
+    let versions = versions_at(write, actor, asked, revision).await?;
     let mut answers = BTreeMap::new();
     for row in rows {
         let replaced = row.fields.map(serde_json::from_value).transpose();
@@ -231,4 +216,28 @@ async fn reply(
     );
     saved.without_next_step = row.without_next_step;
     Ok(Some(saved))
+}
+
+/// An edit that changed nothing left no row. Its version is the one the record had then.
+async fn versions_at(
+    write: &mut Write,
+    actor: &Actor,
+    asked: &[Asked<'_>],
+    revision: i64,
+) -> Result<HashMap<uuid::Uuid, i64>, Failure> {
+    let ids: Vec<_> = asked.iter().filter_map(|one| one.id).collect();
+    let versions = sqlx::query!(
+        r#"SELECT DISTINCT ON (record_id) record_id, version FROM changed_records
+        WHERE workspace_id = $1 AND record_id = ANY($2) AND revision <= $3
+        ORDER BY record_id, revision DESC"#,
+        actor.workspace,
+        &ids,
+        revision,
+    )
+    .fetch_all(write.db())
+    .await?;
+    Ok(versions
+        .into_iter()
+        .map(|row| (row.record_id, row.version))
+        .collect())
 }

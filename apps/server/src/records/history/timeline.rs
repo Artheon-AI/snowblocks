@@ -226,7 +226,8 @@ async fn changes(
         .fetch_all(reading.write.db())
         .await?
     } else {
-        // Count in the index. Only the first page from any one record can make the cut.
+        // Count every change. If a page of other records has a newer change, this record
+        // cannot appear. Keep ties at the cutoff because place decides within a save.
         sqlx::query_as!(
             Position,
             r#"WITH wanted AS NOT MATERIALIZED (
@@ -234,10 +235,14 @@ async fn changes(
                 WHERE workspace_id=$1 AND joined_into IS NULL
                     AND revision <= $3 AND (revision < $3 OR place > $4)
             )
-            SELECT k.revision AS "revision!", k.place AS "place!",
-                (SELECT sum(n)::bigint FROM unnest($2::uuid[]) one(id) CROSS JOIN LATERAL
-                    (SELECT count(*) AS n FROM wanted WHERE record_id=one.id) counts) AS "total!"
-            FROM unnest($2::uuid[]) one(id) CROSS JOIN LATERAL (
+            SELECT k.revision AS "revision!", k.place AS "place!", one.total AS "total!"
+            FROM (
+                SELECT target.id, sum(n) OVER ()::bigint AS total
+                FROM unnest($2::uuid[]) target(id) CROSS JOIN LATERAL (
+                    SELECT count(*) AS n, max(revision) AS latest FROM wanted WHERE record_id=target.id
+                ) counts WHERE n>0
+                ORDER BY latest DESC FETCH FIRST $5 ROWS WITH TIES
+            ) one CROSS JOIN LATERAL (
                 SELECT revision,place FROM wanted WHERE record_id=one.id
                 ORDER BY revision DESC,place LIMIT $5
             ) k ORDER BY k.revision DESC,k.place LIMIT $5"#,

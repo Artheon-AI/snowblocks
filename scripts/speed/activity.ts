@@ -16,10 +16,11 @@ const host = () => loadavg()[0]!.toFixed(2);
 function report(what: string, ms: number[], limit: number, before: string, every = false) {
   const values = ms.toSorted((a, b) => a - b);
   const p95 = values[Math.ceil(values.length * 0.95) - 1]!;
+  const median = (values[9]! + values[10]!) / 2;
   const worst = values.at(-1)!;
   const met = (every ? worst : p95) <= limit;
   console.log(
-    `  ${what} (${String(values.length)}): p95 ${p95.toFixed(1)} ms, max ${worst.toFixed(1)} ms, limit ${String(limit)} ms. Load ${before} to ${host()}.${met ? "" : " OVER"}`,
+    `  ${what} (${String(values.length)}): median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${worst.toFixed(1)} ms, limit ${String(limit)} ms. Load ${before} to ${host()}.${met ? "" : " OVER"}`,
   );
   return met;
 }
@@ -67,12 +68,28 @@ ${fixture}`);
     next = await read(cold, 47000);
   }
   let met = report("First after restarting the server", cold, 300, before, true);
-  for (const cursor of [undefined, next]) {
-    const times: number[] = [];
-    before = host();
-    for (let i = 0; i < 20; i++) await read(times, cursor ? 46975 : 47000, cursor);
-    if (!report(cursor ? "Second page" : "First page", times, 100, before)) met = false;
+  // Measure both orders and then alternate. Check each group of twenty on its own.
+  for (const [round, order] of [
+    [undefined, next],
+    [next, undefined],
+  ].entries()) {
+    for (const cursor of order) {
+      const times: number[] = [];
+      before = host();
+      for (let i = 0; i < 20; i++) await read(times, cursor ? 46975 : 47000, cursor);
+      const page = cursor ? "Second page" : "First page";
+      if (!report(`${page}, round ${String(round + 1)}`, times, 100, before)) met = false;
+    }
   }
+  const first: number[] = [];
+  const second: number[] = [];
+  before = host();
+  for (let i = 0; i < 20; i++) {
+    next = await read(first, 47000);
+    await read(second, 46975, next);
+  }
+  if (!report("First page, alternating", first, 100, before)) met = false;
+  if (!report("Second page, alternating", second, 100, before)) met = false;
 
   // Move 500 finished tasks back and forth. This replaces 500 pointers on every save.
   const rows = sql(`SELECT t.entry_id, t.contact_id FROM timeline t

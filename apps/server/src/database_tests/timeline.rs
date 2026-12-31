@@ -528,6 +528,51 @@ async fn about_and_mentions_leave_each_other_alone() {
     shown(&office, contact, &[note]).await;
 }
 
+/// The company is the first target we look up, but comes last in this save.
+/// Even a page of one has to compare places across all the records in the revision.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn one_save_can_fill_more_than_a_page_of_the_company() {
+    let office = Office::open().await;
+    let company = Uuid::new_v4();
+    save(
+        &office,
+        json!([{"id":company,"kind":"company","add":{"name":"Reed"}}]),
+    )
+    .await;
+    let mut ids = Vec::new();
+    let mut batch = Vec::new();
+    for _ in 0..26 {
+        let id = Uuid::new_v4();
+        ids.push(id);
+        batch.push(json!({"id":id,"kind":"contact","add":{"first_name":"Ada","companies":[{"id":company}]}}));
+    }
+    batch.push(json!({"id":company,"kind":"company","edit":[{"field":"name","saw":"Reed","want":"Reed Hill"}]}));
+    save(&office, json!(batch)).await;
+    ids.extend([company, company]); // the rename and the original creation
+    for limit in 1..=25 {
+        let mut cursor = Value::Null;
+        for expected in ids.chunks(limit) {
+            let page = office
+                .ok(
+                    &office.business.owner,
+                    "records/history",
+                    json!({"id":company,"limit":limit,"cursor":cursor}),
+                )
+                .await;
+            let got: Vec<_> = page["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| &entry["record_id"])
+                .collect();
+            assert_eq!(json!(got), json!(expected), "page size {limit}");
+            cursor = page["next"].clone();
+        }
+        assert!(cursor.is_null());
+    }
+}
+
 /// Late arrivals, equal moments (even across streams) and several places in one change.
 /// The reference list uses only the inputs. No cursor, SQL order or server times in it.
 async fn company_with_activity(office: &Office, company: Uuid) -> Vec<Uuid> {

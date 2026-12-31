@@ -12380,7 +12380,7 @@
       },
       "Record": {
         "type": "object",
-        "description": "A record as it is saved. Beside these it has the fields of its kind that say something. One that\nit can have several of is a list. A full document also has mentions when it names\nothers, one {kind, id, name} per target with the name visible today. Summaries\nhave partial set to true and only the excerpt, with those names filled in.",
+        "description": "A record as it is saved. Beside these it has the fields of its kind that say something. One that\nit can have several of is a list. A full document also has mentions when it names\nothers, one {kind, id, name} per target with the name visible today, and trashed_at\nwhile it is in the trash. An erased one is called such as Removed contact. Summaries\nhave partial set to true and only the excerpt, with those names filled in.",
         "required": [
           "kind",
           "id",

@@ -295,6 +295,13 @@ async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
     office
         .save(owner, json!([{"kind":"contact","id":contact,"trash":true}]))
         .await;
+    let mention = &office.read(owner, id).await["mentions"][0];
+    assert_eq!(mention["name"], "Marigold");
+    assert!(mention["trashed_at"].is_string());
+    assert_eq!(
+        list("Marigold").await["records"][0]["excerpt"],
+        "Meeting with Marigold now"
+    );
     office
         .ok(
             owner,
@@ -308,8 +315,8 @@ async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
         "Meeting with Removed contact now"
     );
     assert_eq!(
-        office.read(owner, id).await["mentions"][0]["name"],
-        "Removed contact"
+        office.read(owner, id).await["mentions"],
+        json!([{"kind":"contact","id":contact,"name":"Removed contact"}])
     );
     assert!(
         !serde_json::to_string(&office.history(owner, id).await)

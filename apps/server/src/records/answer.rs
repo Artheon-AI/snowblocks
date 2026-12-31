@@ -15,7 +15,8 @@ use crate::platform::{Database, Failure, WorkspaceContext, Write, digest, id};
 
 /// A record as it is saved. Beside these it has the fields of its kind that say something. One that
 /// it can have several of is a list. A full document also has mentions when it names
-/// others, one {kind, id, name} per target with the name visible today. Summaries
+/// others, one {kind, id, name} per target with the name visible today, and trashed_at
+/// while it is in the trash. An erased one is called such as Removed contact. Summaries
 /// have partial set to true and only the excerpt, with those names filled in.
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct Record {
@@ -323,8 +324,9 @@ impl Reading {
             return Ok(());
         }
         let rows = sqlx::query!(
-            r#"SELECT d.id AS "id!", jsonb_agg(jsonb_build_object(
-            'kind', m->>'mention', 'id', m->>'id', 'name', document_name($1,m))
+            r#"SELECT d.id AS "id!", jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+            'kind', m->>'mention', 'id', m->>'id', 'name', document_name($1,m),
+            'trashed_at', moment(document_trashed($1,m))))
             ORDER BY m->>'mention', m->>'id') AS "mentions!"
             FROM unnest($2::uuid[], $3::jsonb[]) d(id, refs), jsonb_array_elements(d.refs) m
             GROUP BY d.id"#,

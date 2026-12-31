@@ -163,17 +163,29 @@ $$;
 
 -- Kind and ID are all that the document remembers. In particular a guessed
 -- account ID never names somebody outside this workspace.
+-- What is in the trash keeps its name, because it can come back. Only erasing takes it.
 CREATE FUNCTION document_name(w uuid, target jsonb) RETURNS text LANGUAGE sql STABLE AS $$
     SELECT coalesce(CASE target->>'mention'
         WHEN 'company' THEN (SELECT name FROM companies
-            WHERE workspace_id = w AND id = (target->>'id')::uuid AND trashed_at IS NULL)
+            WHERE workspace_id = w AND id = (target->>'id')::uuid)
         WHEN 'contact' THEN (SELECT coalesce(name, main_email, main_phone) FROM contacts
-            WHERE workspace_id = w AND id = (target->>'id')::uuid AND trashed_at IS NULL)
+            WHERE workspace_id = w AND id = (target->>'id')::uuid)
         WHEN 'deal' THEN (SELECT name FROM deals
-            WHERE workspace_id = w AND id = (target->>'id')::uuid AND trashed_at IS NULL)
+            WHERE workspace_id = w AND id = (target->>'id')::uuid)
         WHEN 'member' THEN (SELECT a.name FROM memberships m JOIN accounts a ON a.id = m.account_id
             WHERE m.workspace_id = w AND m.account_id = (target->>'id')::uuid)
         END, 'Removed ' || (target->>'mention'))
+$$;
+
+CREATE FUNCTION document_trashed(w uuid, target jsonb) RETURNS timestamptz LANGUAGE sql STABLE AS $$
+    SELECT CASE target->>'mention'
+        WHEN 'company' THEN (SELECT trashed_at FROM companies
+            WHERE workspace_id = w AND id = (target->>'id')::uuid)
+        WHEN 'contact' THEN (SELECT trashed_at FROM contacts
+            WHERE workspace_id = w AND id = (target->>'id')::uuid)
+        WHEN 'deal' THEN (SELECT trashed_at FROM deals
+            WHERE workspace_id = w AND id = (target->>'id')::uuid)
+        END
 $$;
 
 -- A string is a piece of plain text. An object stands for one whole mention.

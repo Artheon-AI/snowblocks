@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 
-import { saidIn, textOf } from "@/sync/records/columns";
+import { saidIn, textOf, wordsIn } from "@/sync/records/columns";
 import type { FieldPart, Stayed, Undone } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import { betweenOf, oneOf, small } from "./changes";
@@ -24,7 +24,7 @@ export function StayedValue({ one }: { one: Stayed }) {
   const is = main || found;
   const several = oneOf(is);
   const what = main ? `main ${several}` : is.most ? several : small(is.name);
-  const said = (value: unknown) => <Said part={{ is }} text={textOf(value)} />;
+  const said = (value: unknown) => <Said part={{ is }} text={wordsIn(value)} />;
   // One of several that is not there has no other value in its place.
   const isGone = is.most && !main && now == null;
   // They are still there, as something else than the undo wanted.

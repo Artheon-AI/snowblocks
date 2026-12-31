@@ -9,7 +9,7 @@ import { useTicks } from "@/features/records/table/ticks";
 import type { Spot } from "@/features/records/way-back";
 import { goOnHere } from "@/lib/focus";
 import { monthName } from "@/lib/days";
-import type { RecordKind } from "@/lib/place";
+import { hasPage } from "@/lib/kinds";
 import { useToday } from "@/lib/today";
 import { useBoard } from "@/sync/records/use-board";
 import { useFields, useNeeding } from "@/sync/records/use-records";
@@ -141,11 +141,11 @@ export function BoardPage({
       </PageBars>
       <NotSaved
         needing={needing}
-        openerOf={(at) =>
-          records.column(at)!.main !== at.column && !records.isMissing(at.id)
-            ? () => openPage(at.kind as RecordKind, at.id)
-            : undefined
-        }
+        openerOf={(at) => {
+          const { kind, id, column } = at;
+          const isThere = records.column(at)!.main !== column && !records.isMissing(id);
+          return isThere && hasPage(kind) ? () => openPage(kind, id) : undefined;
+        }}
       />
       {!lanes ? (
         failed ? (

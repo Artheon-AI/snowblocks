@@ -23,6 +23,7 @@ import { goneFrom } from "@/features/records/way";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
 import { goOnHere } from "@/lib/focus";
+import type { KindWith } from "@/lib/kinds";
 import { changesPlace, isUnderRecords, recordPlace, type RecordKind } from "@/lib/place";
 import { editsRecords, managesTeam } from "@/lib/roles";
 import { useToday } from "@/lib/today";
@@ -35,7 +36,7 @@ import { EndingOfDeals } from "./deals/use-ending";
 import { ofDeals } from "./deals/of-deals";
 import type { Draft } from "./making";
 import { windows } from "./forms";
-import { allOf, recordKinds } from "./kinds";
+import { allKinds, allOf } from "./kinds";
 import { KeepsLines } from "./lines";
 import { useRates } from "./settings-query";
 
@@ -57,7 +58,7 @@ export type Trail = Way & {
 };
 type Crm = {
   /** Opens the window for a new one, which knows this already. Missing for whoever only reads. */
-  add: ((kind: RecordKind, known?: Partial<Draft>) => void) | undefined;
+  add: ((kind: KindWith<"window">, known?: Partial<Draft>) => void) | undefined;
   /**
    * The list from which somebody opened the record of the page, or the one beside it, or else that
    * of the table of its kind in this tab.
@@ -192,14 +193,17 @@ export function CrmAround({
   );
   const canEdit = !!records && editsRecords(people.workspace.role);
 
-  const [about, setAbout] = useState<{ kind: RecordKind; known?: Partial<Draft> | undefined }>();
+  const [about, setAbout] = useState<{
+    kind: KindWith<"window">;
+    known?: Partial<Draft> | undefined;
+  }>();
   const [isAdding, setAdding] = useState(false);
   /** Each time it is a new window. One that still fades out is saving, and would stay locked. */
   const [opened, setOpened] = useState(0);
   /** What had the keyboard. The window takes it before anything else could note that. */
   const opener = useRef<Element>(null);
   const isShowing = useRef(false);
-  const add = useCallback((kind: RecordKind, known?: Partial<Draft>) => {
+  const add = useCallback((kind: KindWith<"window">, known?: Partial<Draft>) => {
     isShowing.current = false;
     opener.current = document.activeElement;
     setAbout({ kind, known });
@@ -238,7 +242,7 @@ export function CrmAround({
   return (
     <RecordsProvider
       {...{ people, records, open, beside, canEdit, rates, askRates, block }}
-      kinds={recordKinds}
+      kinds={allKinds}
       canErase={managesTeam(people.workspace.role)}
     >
       <Toast.Provider>

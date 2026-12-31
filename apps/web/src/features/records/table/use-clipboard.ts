@@ -6,7 +6,7 @@ import { chooseIn, hiddenIn } from "@/features/records/picker";
 import { isTrashed, useSource, wordsOf } from "@/features/records/source";
 import { goneFrom, linkedFrom, wayOf, type Way } from "@/features/records/way";
 import { todayIn } from "@/lib/days";
-import { linesOf } from "@/sync/records/columns";
+import { kindsOf, linesOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import { copied, OWN, pasted, theOne } from "./clipboard";
 
@@ -64,7 +64,7 @@ export function useClipboard(
     let what = pasted({ is, label, ...(isAll && { isAll }) }, given, people, about);
     if (what && "find" in what && is.type === "link") {
       const before = seenIn(at);
-      const answer = await records.find(is.kind, what.find);
+      const answer = await records.findAny(kindsOf(is), what.find);
       // Nobody replaces what they did not see.
       if (seenIn(at) !== before || wayOf(records, at, canEdit) !== "free")
         return refuse("This changed meanwhile. Paste again.");

@@ -1,7 +1,7 @@
 import { addDays, periodDays, wholeDay, type Day } from "@/lib/days";
 import { invalid } from "@/features/records/refused";
 import { readAmount, readMoney } from "@/lib/amounts";
-import { valueFrom } from "@/sync/records/columns";
+import { kindsOf, valueFrom } from "@/sync/records/columns";
 import type { Column, Field, FieldType, Query } from "@/sync/records/types";
 
 export type Condition = NonNullable<Query["where"]>[number];
@@ -158,7 +158,9 @@ export function about(
   const isSame =
     from.is.type === to.is.type &&
     to.is.type !== "choice" &&
-    (from.is.type !== "link" || to.is.type !== "link" || from.is.kind === to.is.kind) &&
+    (from.is.type !== "link" ||
+      to.is.type !== "link" ||
+      kindsOf(from.is).join() === kindsOf(to.is).join()) &&
     before.join() === after.join();
   return isSame ? { ...filter, field: to.asks } : { ...newFilter(to, after), id: filter.id };
 }

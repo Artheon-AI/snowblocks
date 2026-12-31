@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/combobox";
 import { onlyCloses } from "@/lib/press-outside";
 import { cn } from "@/lib/utils";
-import { cellOf, linesOf, offered, textsOf } from "@/sync/records/columns";
+import { cellOf, kindsOf, linesOf, offered, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import { newName, newText } from "@/sync/records/newcomers";
 import type { RecordsOfPage } from "@/sync/records/records";
@@ -36,7 +36,7 @@ import { partOfEditor, type EditorProps } from "./leaving";
 import { useSay } from "./messages";
 import { NewMark, RecordMark } from "./record-mark";
 import { isTrashed, useShown, useSource, wordsOf, type Source } from "./source";
-import { Dot, isStatus, Value } from "./value";
+import { Dot, isStatus, MarkOf, Value } from "./value";
 
 /** So long nobody types before records are looked for. */
 const PAUSE = 150;
@@ -81,22 +81,26 @@ export function useOffer(
   const source = useSource();
   const { records, members, people } = source;
   const kind = is.type === "link" ? is.kind : undefined;
+  const kinds = is.type === "link" ? kindsOf(is).join(" ") : "";
   const [answer, setAnswer] = useState<{
     text: string;
-    found: Awaited<ReturnType<typeof records.find>>;
+    found: Awaited<ReturnType<typeof records.findAny>>;
   }>();
   useEffect(() => {
-    if (!kind || !isOpen) return;
+    if (!kinds || !isOpen) return;
     let isLate = false;
     const timer = setTimeout(
-      () => void records.find(kind, text).then((found) => isLate || setAnswer({ text, found })),
+      () =>
+        void records
+          .findAny(kinds.split(" "), text)
+          .then((found) => isLate || setAnswer({ text, found })),
       text ? PAUSE : 0,
     );
     return () => {
       isLate = true;
       clearTimeout(timer);
     };
-  }, [records, kind, text, isOpen]);
+  }, [records, kinds, text, isOpen]);
   return useMemo(() => {
     if (is.type === "choice")
       return {
@@ -126,10 +130,10 @@ export function useOffer(
     const isLast = answer.text !== text;
     const items: Item[] = found.found
       .filter(({ id, name }) => !taken.includes(id) && (!isLast || fits(name, text)))
-      .map(({ id, name }) => ({
+      .map(({ id, kind, name }) => ({
         ...{ value: id, label: name || "No name" },
-        mark: <RecordMark kind={kind!} name={name || "No name"} />,
-        note: noteOf(source, kind!, id),
+        mark: <RecordMark kind={kind} name={name || "No name"} />,
+        note: noteOf(source, kind, id),
       }));
     const chosen = now === undefined ? undefined : newName(now);
     if (chosen !== undefined && fits(chosen, text))
@@ -336,14 +340,12 @@ export function PickMany({
     const known = offered.find((one) => one.value === id);
     if (known) return known;
     const isNew = newName(id) !== undefined;
-    const mark =
-      isLink &&
-      (isNew ? (
-        <NewMark kind={is.kind} />
-      ) : (
-        <RecordMark kind={is.kind} name={records.called(id)} />
-      ));
-    const note = isNew ? "New" : isLink ? noteOf(source, is.kind, id) : undefined;
+    const mark = isLink && (isNew ? <NewMark kind={is.kind} /> : <MarkOf kind={is.kind} id={id} />);
+    const note = isNew
+      ? "New"
+      : isLink
+        ? noteOf(source, records.get(id)?.kind ?? is.kind, id)
+        : undefined;
     return { value: id, label: wordsOf(source, is, id), mark, note };
   };
   const added = value.filter((id) => newName(id) !== undefined && !first.includes(id));

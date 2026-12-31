@@ -5,6 +5,7 @@ import type { Move } from "./moves";
 import { createBoard, plainBoard, type Board } from "./board";
 import { calledBy, cellsOf, columnOf, textsOf } from "./columns";
 import { createEdits, type At } from "./edits";
+import { createFind } from "./find";
 import { createHits, type Hits } from "./hits";
 import { createLines } from "./lines";
 import { createFields } from "./fields";
@@ -33,8 +34,6 @@ import type {
 /** So long a list or a timeline stays after the last one who looked at it. */
 const KEPT = 60_000;
 const noWords: Record<string, Words> = {};
-/** The server reads no longer search. */
-const LONGEST = 200;
 
 /**
  * The records of one membership, as far as this page has them, with what its person did to them.
@@ -173,6 +172,7 @@ export function createRecords(
       kinds.find((one) => one.name === kind)!,
       of ?? [],
       name,
+      (id) => store.get(id)?.kind,
     );
     columns.set(key, { of, column: made });
     return made;
@@ -187,7 +187,7 @@ export function createRecords(
     fields: (kind) => fields.get(kind) ?? [],
     columnOf: (at) => column(at)!,
   });
-  store.show(edits.needed);
+  store.show(edits.needed, true);
   /** What a move changes in a record, as far as the page can say. */
   function broughtBy(move: Omit<Move, "ids">, id: string) {
     const record = edits.seen(id);
@@ -240,30 +240,7 @@ export function createRecords(
     },
   });
 
-  /** The records of a kind that a search for this text finds, for a choice of one. */
-  async function find(kind: string, text: string) {
-    const began = store.history();
-    const list = await requests.list(plainQuery({ kind, search: text.slice(0, LONGEST) }));
-    // What was so before the database went back to a copy says nothing of it now.
-    if (!list || began !== store.history()) return undefined;
-    store.take(list);
-    const found = list.records;
-    const isAll = list.count <= found.length;
-    // Whoever is called exactly like this can be further down.
-    const similar =
-      isAll || !text ? { similar: [] } : await requests.similar(kind, text.slice(0, LONGEST));
-    if (!similar) return undefined;
-    // Nobody chooses one in the trash.
-    const called = similar.similar.flatMap(({ records }) =>
-      records.filter(({ trashed_at }) => !trashed_at).map(({ id }) => id),
-    );
-    const missing = called.filter((id) => !found.some((record) => record.id === id));
-    const others = missing.length ? await requests.read(missing) : undefined;
-    if ((missing.length && !others) || began !== store.history()) return undefined;
-    if (others) store.take(others);
-    const records = [...found, ...(others?.records ?? [])];
-    return { found: records.map((one) => ({ id: one.id, name: calledBy(one) })), isAll };
-  }
+  const finding = createFind({ store, requests });
 
   /** Ask at once what changed. */
   const wake = () => ask();
@@ -318,6 +295,10 @@ export function createRecords(
       const there = ids.filter((id) => newName(id) === undefined);
       return store.show(() => there);
     },
+    /** The same for whoever needs the long texts too, which a list leaves out. */
+    showWhole: (ids: string[]) => store.show(() => ids, true),
+    /** Whether this cell shows a text that is not there yet. It is not empty then. */
+    lacks: edits.lacks,
     get: store.get,
     /** Whether the server said that no record of this kind has this ID. */
     isGone(kind: string, id: string) {
@@ -338,7 +319,7 @@ export function createRecords(
     /** Everybody whom an answer named, by their username. The same until somebody else is. */
     named: store.named,
     watchNamed: (changed: () => void) => told.watch("named", changed),
-    find,
+    ...finding,
     ...{ similar: requests.similar, mentions: requests.mentions, stays: requests.stays },
     /**
      * Add new records, of which the last one is what somebody is after. Whoever got no answer asks

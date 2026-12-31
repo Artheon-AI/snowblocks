@@ -66,8 +66,9 @@ export function createStore({
   /** Counts the histories. A database that goes back to a copy starts another. */
   let history = 0;
 
-  /** The records that somebody looks at now. */
+  /** The records that somebody looks at now, and those of which they need every text. */
   const viewers = new Set<() => string[]>();
+  const readers = new Set<() => string[]>();
   let loading = new Set<string>();
   let lanes = 0;
   let failures = 0;
@@ -115,14 +116,21 @@ export function createStore({
     const found = new Map([...linked, ...records].map((record) => [record.id, record]));
     const erased = new Set<string>();
     const old: string[] = [];
+    const wanted = readInFull();
     for (const id of new Set([...asked, ...found.keys()])) {
       const before = held.get(id);
-      const now = own.has(id) ? found.get(id) : withKnown(found.get(id), before?.record);
-      const isNewer = (now?.version ?? 0) - (before?.record?.version ?? 0);
+      const came = own.has(id) ? found.get(id) : withKnown(found.get(id), before?.record);
+      const isNewer = (came?.version ?? 0) - (before?.record?.version ?? 0);
       const isOlder =
-        before && (now && before.record && isNewer ? isNewer < 0 : revision < before.at);
+        before && (came && before.record && isNewer ? isNewer < 0 : revision < before.at);
       // One that went because of some news does not come back with an answer from before that.
-      if (isOlder || (!before && revision < newsOf(id, now))) continue;
+      if (isOlder || (!before && revision < newsOf(id, came))) continue;
+      // Whoever has the text open keeps what they see until all of the next one is there.
+      if (isNewer && came?.partial && before?.record && !before.record.partial && wanted.has(id)) {
+        old.push(id);
+        continue;
+      }
+      const now = withText(came, before?.record);
       if (!now && (!before || before.record)) erased.add(id);
       // Only of the records themselves an answer says what they are worth.
       const isWorth = !own.has(id) || worths.get(id) === worth[id];
@@ -163,9 +171,24 @@ export function createStore({
     return Object.fromEntries(said) as RecordData;
   }
 
+  /**
+   * An answer with the first words takes no text away that is there already. What a list said of
+   * them last stays beside the text, because a read does not say it.
+   */
+  function withText(now: RecordData | undefined, before: RecordData | undefined) {
+    if (!now || !before) return now;
+    if (now.partial) {
+      if (before.partial || now.version !== before.version) return now;
+      const { excerpt: _, ...whole } = before;
+      return now.excerpt === undefined ? whole : { ...whole, excerpt: now.excerpt };
+    }
+    return before.excerpt === undefined ? now : { ...now, excerpt: before.excerpt };
+  }
+  const readInFull = () => new Set([...readers].flatMap((ids) => ids()));
+
   /** What somebody looks at, and what those are called that it links to. */
   function inSight() {
-    const ids = [...viewers].flatMap((ids) => ids());
+    const ids = [...viewers, ...readers].flatMap((ids) => ids());
     const behind = ids.flatMap((id) => {
       const record = held.get(id)?.record;
       return record ? links(record) : [];
@@ -179,7 +202,9 @@ export function createStore({
     isQueued = true;
     queueMicrotask(() => {
       isQueued = false;
-      const old = [...inSight()].filter((id) => !loading.has(id) && isOld(id));
+      const wanted = readInFull();
+      const isShort = (id: string) => wanted.has(id) && !!held.get(id)?.record?.partial;
+      const old = [...inSight()].filter((id) => !loading.has(id) && (isOld(id) || isShort(id)));
       for (let from = 0; from < old.length && lanes < LANES; from += BATCH)
         void ask(old.slice(from, from + BATCH));
     });
@@ -226,11 +251,15 @@ export function createStore({
       for (const [id, { record }] of held) if (record?.kind === kind) again.add(id);
       load();
     },
-    /** Keep the records with these IDs up to date, until the returned function is called. */
-    show(ids: () => string[]) {
-      viewers.add(ids);
+    /**
+     * Keep the records with these IDs up to date, until the returned function is called. `isWhole`
+     * is for whoever needs also the text that a list leaves out.
+     */
+    show(ids: () => string[], isWhole = false) {
+      const all = isWhole ? readers : viewers;
+      all.add(ids);
       load();
-      return () => void viewers.delete(ids);
+      return () => void all.delete(ids);
     },
     history: () => history,
     /** What the page tells the server that it knows. Nothing before the first record. */

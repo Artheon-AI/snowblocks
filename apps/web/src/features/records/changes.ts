@@ -1,4 +1,4 @@
-import { cellOf, saidIn, textOf } from "@/sync/records/columns";
+import { cellOf, isInPart, saidIn, textOf, wordsIn } from "@/sync/records/columns";
 import type { Did } from "@/sync/records/steps";
 import type { Change, Field, FieldPart, FieldType, RunValue, Words } from "@/sync/records/types";
 
@@ -22,6 +22,8 @@ export type Part = {
   is: Field | FieldPart;
   before: string;
   after: string;
+  /** These are only the first words of a long text, and nobody can put them back. */
+  isInPart?: boolean;
   /** Where the link leads, if this is about what it says. */
   at?: { kind: string; id: string };
   /** What a new link says, such as what somebody became at a company with the same change. */
@@ -73,7 +75,7 @@ export function partsOf(
     for (const [field, before] of Object.entries(words[main.column]?.along ?? {})) {
       const at = parts.findIndex(({ column }) => column === field);
       const { after = "", is } = parts[at] ?? {};
-      if (!is || !("field" in is) || (after && !before && after !== main.before)) continue;
+      if (!is || !("field" in is) || (after && before === "" && after !== main.before)) continue;
       parts.splice(at, 1);
       if (after && before) main.along!.push({ before, is: is as Field, text: after });
     }
@@ -87,7 +89,13 @@ function piecesOf(wanted: Replaced[], fields: Field[]) {
       if (is.type !== "main") {
         if (isSameLink(is, before, after)) return saidOtherwise(is, before, after);
         const what = small(is.name) + (is.type === "profile" ? " profile" : "");
-        return [{ ...single(is, what, textOf(before), textOf(after)), says: saysOf(is, after) }];
+        return [
+          {
+            ...single(is, what, wordsIn(before), wordsIn(after)),
+            says: saysOf(is, after),
+            ...([before, after].some(isInPart) && { isInPart: true }),
+          },
+        ];
       }
       // It follows by itself when the values change, and then those say enough.
       const of = fields.find(({ field }) => field === is.of)!;
@@ -121,18 +129,27 @@ function saidOtherwise(is: Field, before: unknown, after: unknown): Part[] {
   return (is.parts ?? []).flatMap((part) => {
     const [from, to] = [saidIn(part, before), saidIn(part, after)];
     if (from === to) return [];
-    const at = { kind: is.type === "link" ? is.kind : "", id };
+    const at = { kind: kindIn(after) ?? (is.type === "link" ? is.kind : ""), id };
     return { ...single(part, small(part.name), from, to), column: cellOf.part(part.field, id), at };
   });
 }
+/** Of which kind the other record is, where a link can lead to several. */
+const kindIn = (link: unknown) => (link as { kind?: string } | null | undefined)?.kind;
 function several(is: Field, own: Replaced[]): Part[] {
   const what = oneOf(is);
   const [added, removed] = [own.filter((one) => !one.before), own.filter((one) => !one.after)];
+  const whatOne = (value: unknown) => (is.type === "link" && kindIn(value)) || what;
+  const isOneKind = kindIn(added[0]?.after) === kindIn(removed[0]?.before);
   // Another value in the place of one is saved as two.
   if (own.length === 2 && added.length === 1 && removed.length === 1)
     return [
       {
-        ...single(is, what, textOf(removed[0]!.before), textOf(added[0]!.after)),
+        ...single(
+          is,
+          isOneKind ? whatOne(added[0]!.after) : what,
+          textOf(removed[0]!.before),
+          textOf(added[0]!.after),
+        ),
         says: saysOf(is, added[0]!.after),
       },
     ];
@@ -141,7 +158,7 @@ function several(is: Field, own: Replaced[]): Part[] {
     const [from, to] = [textOf(before), textOf(after)];
     const part = {
       column: is.field,
-      what,
+      what: whatOne(after ?? before),
       is,
       before: from,
       after: to,
@@ -157,7 +174,7 @@ export function namedIn(entry: Change) {
   if (entry.entry === "save") return entry.records.map(({ id }) => id);
   const links = entry.fields.flatMap(({ before, after }) =>
     [before, after].flatMap((value) =>
-      typeof value === "object" && value !== null ? [textOf(value)] : [],
+      typeof value === "object" && value !== null && "id" in value ? [textOf(value)] : [],
     ),
   );
   return [entry.record_id, ...links];

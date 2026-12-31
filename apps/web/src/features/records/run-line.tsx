@@ -9,7 +9,7 @@ import type { Marked } from "@/sync/records/runs";
 import type { PartOfRun, RunCount } from "@/sync/records/types";
 import { useActs, useOwnRun, useRun } from "@/sync/records/use-records";
 import { changeOf, inWords, numbered, partsOf } from "./changes";
-import { useCounts } from "./record-mark";
+import { useCounts, useKindOrder } from "./record-mark";
 import { amountIn } from "./sentence";
 import { useSource, wordsOf, type Source } from "./source";
 import { whoIs } from "./who";
@@ -44,16 +44,14 @@ export function hintOf(source: Source, kind: string, { value }: Marked, who: str
   return words ? `${who}, before: ${words}` : who;
 }
 
-const kinds = ["company", "contact", "deal"];
-const placeOf = ({ kind }: RunCount) =>
-  (kinds.indexOf(kind) + kinds.length + 1) % (kinds.length + 1);
 /** Everything that is left of a run, such as "changed 12 values on 9 companies and 3 contacts". */
 export function useDone() {
   const count = useCounts();
+  const placeOf = useKindOrder();
   const some = (did: RunCount[], key: "records" | "added" | "deleted" | "restored") =>
     inWords(
       did
-        .toSorted((a, b) => placeOf(a) - placeOf(b))
+        .toSorted((a, b) => placeOf(a.kind) - placeOf(b.kind))
         .flatMap((one) => (one[key] ? [count(one.kind, one[key])] : [])),
     );
   const valuesOf = (did: RunCount[]) => did.reduce((all, { values }) => all + values, 0);

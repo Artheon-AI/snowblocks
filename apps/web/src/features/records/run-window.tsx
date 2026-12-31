@@ -5,7 +5,7 @@ import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { FormWindow } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
 import { Scrim } from "@/components/window";
-import type { RecordKind } from "@/lib/place";
+import { cn } from "@/lib/utils";
 import { textOf } from "@/sync/records/columns";
 import type { RunRecord, RunValue } from "@/sync/records/types";
 import { useFields, useOf, useRun, useShown } from "@/sync/records/use-records";
@@ -209,7 +209,7 @@ function Changed({
   const { records } = useSource();
   const { fields } = useFields(records, kind);
   const name = useOf(records, id, () => records.called(id));
-  const link = useRecordLink(kind as RecordKind, id);
+  const link = useRecordLink(kind, id);
   // Whatever a value leads to has a name of its own.
   const links = useMemo(
     () => [
@@ -233,10 +233,15 @@ function Changed({
         <a
           href={link.href}
           onClick={(event) => {
+            if (!link.onClick) return;
             close();
             link.onClick(event);
           }}
-          className="max-w-full self-start truncate rounded-sm font-medium hover:underline hover:decoration-foreground/40 hover:underline-offset-[3px]"
+          className={cn(
+            "max-w-full self-start truncate rounded-sm font-medium",
+            link.href &&
+              "hover:underline hover:decoration-foreground/40 hover:underline-offset-[3px]",
+          )}
         >
           <NameOf id={id} />
         </a>
@@ -320,7 +325,9 @@ function Undo({
 
 /** A value before and after. Of several it says which one came or went. */
 function Replaced({ part }: { part: Part }) {
-  const { did, before, after, at, what, along = [] } = part;
+  const { did, before, after, at, what, along = [], isInPart } = part;
+  // The first words are the same, and something further down is not.
+  if (isInPart && before === after) return <Says part={part} text={after} />;
   if (did === "added" || did === "removed")
     return (
       <span className="flex min-w-0 items-baseline gap-1.5">

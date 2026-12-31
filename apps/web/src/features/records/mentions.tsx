@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import type { RecordKind } from "@/lib/place";
+import { cn } from "@/lib/utils";
 import type { Mentions } from "@/sync/records/types";
 import { useFields, useShown } from "@/sync/records/use-records";
 import { NameOf, useRecordLink } from "./record-link";
@@ -79,16 +79,20 @@ export function MentionsOf({ id, leave }: { id: string; leave: () => void }) {
 function Line({ one, leave }: { one: Mention; leave: () => void }) {
   const { records } = useSource();
   const { kind, id, name, field, text, words, trashed } = one;
-  const link = useRecordLink(kind as RecordKind, id);
+  const link = useRecordLink(kind, id);
   const label = useFields(records, kind).fields?.find((is) => is.field === field)?.name;
   return (
     <a
       {...link}
       onClick={(event) => {
+        if (!link.onClick) return;
         if (!event.metaKey && !event.ctrlKey) leave();
         link.onClick(event);
       }}
-      className="flex min-h-9 items-center gap-2.5 px-2.5 py-1.5 hover:bg-(--wash-on) max-sm:min-h-11"
+      className={cn(
+        "flex min-h-9 items-center gap-2.5 px-2.5 py-1.5 max-sm:min-h-11",
+        link.href && "hover:bg-(--wash-on)",
+      )}
     >
       <RecordMark {...{ kind, name }} />
       <span className="flex min-w-0 flex-1 flex-col">

@@ -332,8 +332,9 @@ async fn fifty_long_notes_send_only_their_first_words() {
     let owner = &office.business.owner;
     let text = format!("{}hidden", "a".repeat(49_994));
     let note = json!({"kind":"note","add":{"text":text}});
-    for _ in 0..5 {
-        office.save(owner, vec![note.clone(); 10].into()).await;
+    // A save has two seconds, and without optimization the server reads a long text slowly.
+    for _ in 0..25 {
+        office.save(owner, vec![note.clone(); 2].into()).await;
     }
     let page = office
         .ok(

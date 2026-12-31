@@ -5,6 +5,7 @@ import type { Arranging, Layout, Rail } from "./layout";
 import type { Point } from "./live";
 import type { Queued } from "./queue";
 import type { RecordsOfPage } from "./records/records";
+import { leaveOver, mineOf, type Ending } from "./records/writings";
 import type { Block, Details, Editable, Problem, Seen, WorkspaceName } from "./types";
 
 /** An edit that is not known to be saved. */
@@ -86,7 +87,18 @@ const works = ["work"] as const;
  */
 export const workKey = (context: Context) => [...works, context] as const;
 /** Drop the work of every membership that this person no longer has. */
-export function forgetWork(cache: QueryClient, ended: (context: Context) => boolean) {
+export function forgetWork(
+  cache: QueryClient,
+  ended: (context: Context) => boolean,
+  ending?: Ending,
+) {
+  for (const [context, work] of worksIn(cache)) {
+    if (!work?.records || !ended(context)) continue;
+    const left = work.records.writing.end(ending === "signed out");
+    const { actor, workspace_id } = context;
+    if (ending === "access ended")
+      leaveOver(left.map((one) => ({ ...actor, workspace_id, id: one.id, texts: mineOf(one) })));
+  }
   cache.removeQueries({
     queryKey: works,
     predicate: ({ queryKey }) => ended((queryKey as ReturnType<typeof workKey>)[1]),

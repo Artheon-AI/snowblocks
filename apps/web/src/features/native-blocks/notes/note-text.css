@@ -114,6 +114,13 @@
       outline: 2px solid var(--ring);
     }
   }
+  /* Somebody else changed this line too. */
+  & [data-asked] {
+    border-radius: var(--r-sm);
+    background: var(--wash);
+    box-shadow: 0 0 0 0.25rem var(--wash);
+  }
+
   & [data-mention] {
     padding: 1px 0.25rem;
     border-radius: var(--r-sm);

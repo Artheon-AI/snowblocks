@@ -8,10 +8,11 @@ Write a note about contacts, companies and deals and find it again by its words.
 - The text takes up to 50,000 characters. Search looks in all of it. A list gives only an excerpt with `partial` set to true.
 - About takes up to 50 contacts, companies and deals in all.
 - Editors, Admins and the Owner write. Every member reads.
+- A note saves itself, and several people can write in it at once.
 
 ## How to get to it
 
-In a terminal and through an agent use the kind `note`.
+In a browser open a contact, company or deal and choose the tab **Notes**. In a terminal and through an agent use the kind `note`.
 
 ## Commands and tools
 
@@ -49,7 +50,19 @@ Without `--version` a text edit is refused. A missing file is refused too. `text
 
 ### Writing together
 
+Give two people a browser of their own and open the notes of the same record. The text is the textbox **Note**, and what one types stands with the other about two seconds after they rest. Nothing says that it was saved.
+
+Take the connection from one of them and type. **Not saved yet** stands below the text until the connection is back. Let both change the same line meanwhile. The one who was away then has **Use saved**, **Keep mine** and **Keep both** at that line, and can go on typing. Reload before you choose: the question is still there. Choose, and read the note with `record show`.
+
+For an agent beside somebody who types, add a line above theirs with `record edit`. It comes in and the cursor stays in its word. **⌘Z** or **Ctrl+Z** takes back only what they typed themselves.
+
+Whoever loses the connection, writes, and then loses the note or the access finds their text with **Copy the text**.
+
+`just journey notes-together-browser` does all of this, in Chromium and WebKit and as on a phone. `NOTES_SECONDS=60` before it lets them write for a minute.
+
 ### Notes on a record
+
+The tab **Notes** has the number of notes in its name. They stand there with the newest first, 20 at a time, and each can be written in at once. A record in the trash has no such tab.
 
 ### Mentions and earlier versions
 

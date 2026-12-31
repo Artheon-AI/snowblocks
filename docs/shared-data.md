@@ -37,6 +37,18 @@ A rail is saved whole, in two parts: `entries` with the order and the folders, a
 
 A page never drops what someone typed without telling them, and never overwrites a value they have not seen. Before a reload or a closed tab takes such a change, the browser asks.
 
+### A text that saves itself
+
+The title and the text of a note have no button. [writing.ts](../apps/web/src/sync/records/writing.ts) saves both together, two seconds after the last key and when somebody leaves the note. Any kind can have such fields: it gives them their rules as `writes`, a [`Together`](../apps/web/src/sync/records/together.ts) for each. A line of text is put together by its value, and the text of a note [by its lines](../apps/web/src/features/native-blocks/notes/together.ts).
+
+- **One save at a time.** After a lost answer the very same request goes out again under its old operation ID, and what was typed since waits. So nobody meets their own words as those of somebody else.
+- **The server puts together, and the page does it too.** The server merges what two saves bring. The page merges what comes in with what somebody is typing at that moment, which the server cannot know. The page does it by words and the server by the place of a line, so the page asks less.
+- **A line that both changed waits for its writer.** What was saved first stays saved, and what they wrote stays in their editor with the question below it. Every other line is saved meanwhile. Their answer is a new save.
+- **What the server does not have is kept in the tab**, in `sessionStorage`, with the request that is on its way. A reload goes on from there. It is written before each save goes out, and otherwise four times a second at most.
+- **A refusal keeps the text on the page**, to copy. Once the note is in the trash or erased, the page of the record shows what they wrote in it, and a note that comes back takes it.
+
+[together.test.ts](../apps/web/test/native-blocks/notes/together.test.ts) lets two people type, save, lose answers and choose at random, and looks for every word.
+
 ### What only one member may see
 
 A personal block is the example, and [ADR 9](adr/0009-personal-blocks.md) says why it works this way. Four things make it one:
@@ -137,8 +149,8 @@ A page needs no code of its own for any of these. It has to use the two files ab
 | The answer to an edit was lost | Shows it as unconfirmed and repeats the same operation. It is done once |
 | The database went back to a copy | Drops what is gone, says so, and leaves every change that the copy lacks to the person, also one that was saved just before. It repeats none by itself |
 | The same, for the records of the CRM | Drops all that it has of them and reads what is on screen again. What was not saved stays in its cell, and its person decides. A change that was saved and is not in the copy is gone, and the notice says that some are |
-| Access ended | Forgets the workspace, on the device too, with its tabs, recent places and open folders. Whoever comes back is a new member and starts at Home |
-| The password changed on another device, or was reset | The session is over. The page goes back to signing in and forgets the account's workspaces, with changes that were not saved. Whoever changes it is told before |
+| Access ended | Forgets the workspace, on the device too, with its tabs, recent places and open folders. Whoever comes back is a new member and starts at Home. What they wrote in a note and was not saved is shown once more, to copy, and only this page has it |
+| The password changed on another device, or was reset | The session is over. The page goes back to signing in and forgets the account's workspaces, with changes that were not saved. Whoever changes it is told before. What they wrote in a note stays in this tab, for the same account alone |
 | Another installation answers at the address | Sends nothing private and asks the person, but only once no form is open. What the device keeps stays until they decide |
 | Someone signs out here, forgets a connection or gives it another address | Says first how many changes may not be saved, because the device forgets them |
 

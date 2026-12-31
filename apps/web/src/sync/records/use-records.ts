@@ -10,6 +10,7 @@ import { createRecords, type RecordsOfPage } from "./records";
 import { requestsOf } from "./requests";
 import type { About, Aside, Kind, Query } from "./types";
 import { undosOf } from "./undos";
+import { writingsOf } from "./writings";
 
 /**
  * Give the work of this membership its records. They go with it, so nothing of them is left when
@@ -28,23 +29,36 @@ export function useRecordsOf(
   useLayoutEffect(() => {
     if (known) return;
     const own = JSON.parse(scope) as typeof context;
+    // React can run this twice, and two of them would both save what is kept.
+    if (cache.getQueryData<Work>(workKey(own))?.records) return;
     const change = (changes: Partial<Work>) =>
       cache.setQueryData<Work>(workKey(own), (work) => work && { ...work, ...changes });
-    const records = createRecords(
-      kinds,
-      requestsOf(client, own, () => records.wake()),
-      {
-        restored: () => change({ restored: true }),
-        unsaved: (unsaved) => change({ unsaved }),
-        undos: undosOf(own),
-      },
-    );
+    const requests = requestsOf(client, own, () => records.wake());
+    const records: RecordsOfPage = createRecords(kinds, requests, {
+      restored: () => change({ restored: true }),
+      unsaved: (unsaved) => change({ unsaved }),
+      undos: undosOf(own),
+      writings: { ...writingsOf(own), write: requests.write },
+    });
     change({ records });
+    records.writing.load();
   }, [cache, client, kinds, known, scope]);
   // The page that follows changes can be another one than the page that was here first.
   useEffect(() => {
     known?.follow(wake);
   });
+  // A phone can end a page that is out of sight without another word.
+  useEffect(() => {
+    if (!known) return;
+    const flush = () => known.writing.flush();
+    const hidden = () => document.hidden && flush();
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  }, [known]);
 }
 
 /** When a record was opened last, and whether that was right after the one before. */

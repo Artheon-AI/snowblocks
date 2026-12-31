@@ -16,6 +16,7 @@ import { createStore } from "./store";
 import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
 import type { Undos } from "./undos";
+import { createWriting, type KeptWritings } from "./writing";
 import type {
   About,
   Adding,
@@ -29,11 +30,16 @@ import type {
   Relied,
   Requests,
   Words,
+  Writes,
 } from "./types";
 
 /** So long a list or a timeline stays after the last one who looked at it. */
 const KEPT = 60_000;
 const noWords: Record<string, Words> = {};
+const noWritings: KeptWritings & Writes = {
+  ...{ all: () => [], set: () => {}, delete: () => {} },
+  write: () => Promise.resolve(undefined),
+};
 
 /**
  * The records of one membership, as far as this page has them, with what its person did to them.
@@ -46,6 +52,7 @@ export function createRecords(
     restored,
     unsaved,
     undos = new Map<string, string>(),
+    writings = noWritings,
   }: {
     /** The database went back to a copy. */
     restored: () => void;
@@ -53,6 +60,8 @@ export function createRecords(
     unsaved: (count: number) => void;
     /** Where the undos of runs are kept that are not finished. */
     undos?: Undos;
+    /** How long texts are saved, and where those are kept that the server does not have yet. */
+    writings?: KeptWritings & Writes;
   },
 ) {
   const told = createTold();
@@ -112,7 +121,8 @@ export function createRecords(
   const seen = new Map<string, RecordData | undefined>();
   /** The cells of a record that are open, as the same list while they are the same. */
   const openIn = new Map<string, At[]>();
-  const count = () => unsaved(open.length + acts.unfinished() + lines.unsaved());
+  const count = () =>
+    unsaved(open.length + acts.unfinished() + lines.unsaved() + writing.unsaved());
   const lines = createLines(() => count());
   function changed(id: string) {
     const [now, next] = [edits.unsaved(), edits.needing()];
@@ -155,6 +165,7 @@ export function createRecords(
     changed(id) {
       if (store.isGone(id)) edits.erased(id);
       edits.read(id);
+      writing.read(id);
       changed(id);
     },
   });
@@ -188,6 +199,10 @@ export function createRecords(
     columnOf: (at) => column(at)!,
   });
   store.show(edits.needed, true);
+  const writing = createWriting({
+    ...{ store, write: writings.write, kept: writings, counted: () => count() },
+    rules: (kind) => kindOf(kind)?.writes ?? {},
+  });
   /** What a move changes in a record, as far as the page can say. */
   function broughtBy(move: Omit<Move, "ids">, id: string) {
     const record = edits.seen(id);
@@ -447,6 +462,8 @@ export function createRecords(
     needing: () => needing,
     /** What somebody typed under a table to add it. */
     lines,
+    /** The records with long texts in which people write together. */
+    writing,
 
     /** What this person did to whole records or took back, the last one last. */
     acts: acts.all,
@@ -548,6 +565,7 @@ export function createRecords(
         } else {
           options.clear();
           edits.restored();
+          writing.restored();
           acts.restored();
           for (const kind of fields.keys()) void learn(kind);
           followed.forEach((all) => all.forEach((one) => one.restart()));
@@ -564,6 +582,7 @@ export function createRecords(
       store.load();
       edits.askAgain();
       acts.askAgain();
+      writing.askAgain();
     },
   };
 }

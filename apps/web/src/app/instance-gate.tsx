@@ -32,6 +32,7 @@ import { isOwn } from "@/lib/machine";
 import { notKept } from "@/lib/session-cookie";
 import { cn } from "@/lib/utils";
 import { forget } from "@/sync/kept";
+import { forgetLeft } from "@/sync/records/writings";
 import { forgetWork } from "@/sync/work";
 import { WorkspaceGate } from "./workspace-gate";
 
@@ -120,10 +121,16 @@ export function InstanceGate({
       forgetWork(
         cache,
         ({ actor }) => actor.instance_id === instance && actor.account_id !== account,
+        // Whoever signs in again goes on with what they wrote. For anybody else it goes.
+        account ? undefined : "signed out",
       );
   }, [cache, instance, account]);
   useEffect(() => {
-    if (instance) void forget((at) => at.instance_id === instance && at.account_id !== account);
+    if (instance)
+      void forget(
+        (at) => at.instance_id === instance && at.account_id !== account,
+        account ? undefined : "signed out",
+      );
   }, [instance, account]);
   const invalidDestination =
     destination &&
@@ -280,9 +287,12 @@ export function InstanceGate({
       account_id: state.account_id,
     };
     const loggedOut = () => {
-      void forget(
-        (at) => at.instance_id === actor.instance_id && at.account_id === actor.account_id,
-      );
+      const isOwn = (at: typeof actor) =>
+        at.instance_id === actor.instance_id && at.account_id === actor.account_id;
+      // They were told what goes with it.
+      forgetWork(cache, (one) => isOwn(one.actor));
+      forgetLeft();
+      void forget(isOwn);
       forgetPictures(cache);
       changed();
     };

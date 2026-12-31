@@ -50,12 +50,12 @@ export function useAccess({
   function forgetWorkspace() {
     lookingUp.current = undefined;
     device.current = {};
-    void forget((at) => isOwn(at) && at.workspace_id === workspaceId);
+    void forget((at) => isOwn(at) && at.workspace_id === workspaceId, "access ended");
   }
   /** The session ended, as the instance says. */
   function refresh() {
     device.current = {};
-    void forget(isOwn);
+    void forget(isOwn, "signed out");
     forgetPictures(cache);
     signedOut();
   }
@@ -160,6 +160,7 @@ export function useAccess({
         (ended) =>
           ended.actor.instance_id === instance_id &&
           !memberships.some((w) => w.membership_id === ended.membership_id),
+        "access ended",
       );
   }, [cache, instance_id, memberships]);
   useEffect(() => {
@@ -174,6 +175,7 @@ export function useAccess({
             w.workspace_id === at.workspace_id &&
             (!membership_id || w.membership_id === membership_id),
         ),
+      "access ended",
     );
   }, [instance_id, account_id, memberships]);
   /** The instance refused this membership. That is final, whatever the next check can reach. */

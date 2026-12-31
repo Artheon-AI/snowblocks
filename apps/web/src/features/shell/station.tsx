@@ -21,7 +21,6 @@ import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useBlocks } from "@/features/blocks/use-blocks";
 import { CrmAround } from "@/features/native-blocks/crm/around";
 import { CrmSettings } from "@/features/native-blocks/crm/crm-settings";
-import { kinds } from "@/features/native-blocks/crm/kinds";
 import { CountOf, CrmMenu, NewInCrm } from "@/features/native-blocks/crm/page-menus";
 import { crmSettings } from "@/features/native-blocks/crm/settings-query";
 import { PipelineSettings } from "@/features/native-blocks/crm/settings/pipeline";
@@ -53,6 +52,7 @@ import { WORKSPACE, type Block } from "@/sync/types";
 import { useOpenForm } from "@/sync/unsaved";
 import type { Edit } from "@/sync/work";
 import { AccountMenu } from "./account-menu";
+import { kinds, partsOfRecord } from "./joined";
 import { LogOutNotice, useLogOut } from "./log-out";
 import { OpenPage } from "./open-page";
 import { OwnerNotice } from "./owner-notice";
@@ -320,7 +320,7 @@ export default function Station({
   const updating = useUpdating(client);
   const stale = !updating && (unchecked || list.outdated || (list.failed && !!list.blocks));
   return (
-    <CrmAround {...{ people, nav, views }} records={list.records}>
+    <CrmAround {...{ people, nav, views }} more={partsOfRecord} records={list.records}>
       {/* Windows lie over everything in here, whatever layer it has. */}
       <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
         <TitleBar {...{ nav, search, addresses, manageAddress }} blocks={list.blocks} />

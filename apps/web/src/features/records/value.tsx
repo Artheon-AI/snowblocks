@@ -6,9 +6,9 @@ import { readMoney, sayAmount, sayMoney, totalOf } from "@/lib/amounts";
 import { bareAddress, callTo, mailTo } from "@/lib/links";
 import { dayFor, dayLabel, isDay, wholeDay } from "@/lib/days";
 import { cn } from "@/lib/utils";
-import type { RecordKind } from "@/lib/place";
 import type { Aside, FieldType, Option } from "@/sync/records/types";
-import { NameOf, RecordLink } from "./record-link";
+import { useOf } from "@/sync/records/use-records";
+import { NameOf, RecordLink, useKind } from "./record-link";
 import { RecordMark } from "./record-mark";
 import { personIn, useSource, wordsOf } from "./source";
 
@@ -63,6 +63,13 @@ export function hintOf(is: FieldType, text: string, { hint }: Aside = {}): strin
   return hint;
 }
 
+/** The mark of a record to which a link leads, whatever kind it is of. */
+export function MarkOf({ kind, id, className }: { kind: string; id: string; className?: string }) {
+  const { records } = useSource();
+  const name = useOf(records, id, () => records.called(id));
+  return <RecordMark kind={useKind(kind, id)} {...{ name }} {...(className && { className })} />;
+}
+
 type ValueProps = {
   is: FieldType;
   text: string;
@@ -94,7 +101,6 @@ export function Value({
   isTold = false,
 }: ValueProps) {
   const source = useSource();
-  const { records } = source;
   const line = whole ? "min-w-0 wrap-anywhere whitespace-pre-line" : "truncate";
   if (!text) return null;
   const { says, is: look } = aside ?? {};
@@ -130,17 +136,10 @@ export function Value({
   }
   if (is.type === "link")
     return opens ? (
-      <RecordLink
-        mark
-        kind={is.kind as RecordKind}
-        id={text}
-        {...(opens === "press" && { tabIndex: -1 })}
-      />
+      <RecordLink mark kind={is.kind} id={text} {...(opens === "press" && { tabIndex: -1 })} />
     ) : (
       <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
-        {!isBare && (
-          <RecordMark kind={is.kind} name={records.called(text)} className="size-4 text-[9px]" />
-        )}
+        {!isBare && <MarkOf kind={is.kind} id={text} className="size-4 text-[9px]" />}
         <NameOf id={text} className={line} />
       </span>
     );

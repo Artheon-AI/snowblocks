@@ -94,6 +94,14 @@ test("what was copied here keeps its ID, and anything else goes by its name", ()
   expect(paste({ type: "link", kind: "contact" }, "Berg", own(company, "one"))).toEqual({
     find: "Berg",
   });
+  // A link to several kinds takes each of them, and none of them takes what can be of any.
+  const about: FieldType = { type: "link", kind: "record", kinds: ["company", "contact"] };
+  expect(paste(about, "Berg", own(company, "one"))).toEqual({ text: "one" });
+  expect(paste(about, "Berg", own(about, "one"))).toEqual({ text: "one" });
+  expect(paste(about, "Berg", own({ type: "link", kind: "deal" }, "one"))).toEqual({
+    find: "Berg",
+  });
+  expect(paste(company, "Berg", own(about, "one"))).toEqual({ find: "Berg" });
   expect(paste(text, "Berg", own(company, "one"))).toEqual({ text: "Berg" });
   expect(paste(status, "Prospect", "{broken")).toEqual({ text: "p" });
   // What the team removed is not chosen again.

@@ -1,20 +1,19 @@
 import { Fragment, type ReactNode } from "react";
 
 import { readMoney, sayAmount, totalOf } from "@/lib/amounts";
-import type { RecordKind } from "@/lib/place";
+import { firstWords } from "@/sync/records/columns";
 import type { Change } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
 import { betweenOf, type Part, numbered } from "./changes";
 import { RecordLink } from "./record-link";
 import { useSource, wordsOf } from "./source";
 
-/** So much of a value stands in a sentence. */
-const LONG = 80;
-const isCut = (text: string) => text.length > LONG || text.includes("\n");
-/** Whether a sentence shows only the beginning of it. */
-export const isLong = ({ is, before, after, along = [] }: Part) =>
-  along.some((one) => one.is.type === "text" && isCut(one.text)) ||
-  (is.type === "text" && [before, after].some(isCut));
+const isCut = (text: string) => firstWords(text) !== text;
+/** Whether a sentence shows only the beginning of it. The rest of what came in part is not here. */
+export const isLong = ({ is, before, after, along = [], isInPart }: Part) =>
+  !isInPart &&
+  (along.some((one) => one.is.type === "text" && isCut(one.text)) ||
+    (is.type === "text" && [before, after].some(isCut)));
 
 /** An amount that is paid once is only that. */
 export function amountIn(is: Part["is"], text: string) {
@@ -36,10 +35,9 @@ export function Said({
   const source = useSource();
   if (is.type === "link") return <Named kind={is.kind} id={text} missing="(erased)" />;
   const words = amountIn(is, text) ?? (wordsOf(source, is, text) || "something that is gone");
-  const line = words.split("\n", 1)[0]!.slice(0, LONG);
   return (
     <span className="wrap-anywhere whitespace-pre-line text-foreground">
-      {whole || line === words ? words : `${line.trimEnd()}…`}
+      {whole ? words : firstWords(words)}
     </span>
   );
 }
@@ -56,7 +54,7 @@ export function Named({
 }) {
   const { records } = useSource();
   if (useOf(records, id, () => records.isMissing(id))) return missing;
-  return <RecordLink kind={kind as RecordKind} id={id} className="wrap-anywhere text-foreground" />;
+  return <RecordLink kind={kind} id={id} className="wrap-anywhere text-foreground" />;
 }
 
 /** "a, b and c" */
@@ -98,7 +96,7 @@ export function Did({
   /** Nothing of a long value is left out. */
   whole?: boolean;
 }) {
-  const { did, what, is, before, after, at, says = [], own, along = [] } = part;
+  const { did, what, is, before, after, at, says = [], own, along = [], isInPart } = part;
   const source = useSource();
   const said = (text: string) => <Said {...{ part, text, whole }} />;
   const verb = undone ? doing[did] : did;
@@ -148,7 +146,7 @@ export function Did({
           {"reads" in is && betweenOf(is)} <Named {...at} />
         </>
       )}
-      {did === "cleared" ? (
+      {isInPart && before === after ? null : did === "cleared" ? (
         before && <>, which was {said(before)}</>
       ) : (
         <>

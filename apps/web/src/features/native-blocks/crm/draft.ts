@@ -1,4 +1,4 @@
-import type { RecordKind } from "@/lib/place";
+import type { KindWith } from "@/lib/kinds";
 import { leadsTo } from "@/sync/records/newcomers";
 import type { Adding, RecordData } from "@/sync/records/types";
 import { companies } from "./companies";
@@ -6,6 +6,9 @@ import { contacts } from "./contacts";
 import { dealMaking } from "./deals/deal-draft";
 import type { Around, Draft, Known, Making } from "./making";
 import { readCompany, readContact } from "./naming";
+
+/** The kinds that somebody can add in a window. */
+type Added = KindWith<"window">;
 
 /** For whoever names no record that is there. */
 const nothing: Around = { called: () => undefined, fields: () => undefined };
@@ -15,7 +18,7 @@ export const filled = (all: Record<string, string | undefined>) =>
     Object.entries(all).flatMap(([key, one]) => (one?.trim() ? [[key, one.trim()]] : [])),
   );
 
-const making: Record<RecordKind, Making> = {
+const making: Record<Added, Making> = {
   company: {
     start(values) {
       const { status, industry, location, website, domains: _, ...also } = values;
@@ -78,20 +81,20 @@ const linkTo = (id: string, { title }: Draft) => ({
  * values that a filter names alone, by their field.
  */
 export function draftFor(
-  kind: RecordKind,
+  kind: Added,
   { owner, ...values }: Record<string, string>,
   around = nothing,
 ): Partial<Draft> {
   return { ...(owner !== undefined && { owner }), ...making[kind].start(values, around) };
 }
 /** What a new one starts with for whoever typed only this. */
-export const draftNamed = (kind: RecordKind, text: string) => making[kind].named(text);
+export const draftNamed = (kind: Added, text: string) => making[kind].named(text);
 /** What it is called, as far as somebody said it. */
-export const readDraft = (kind: RecordKind, draft: Draft, around = nothing) =>
+export const readDraft = (kind: Added, draft: Draft, around = nothing) =>
   making[kind].read(draft, around);
 
 /** The fields of the new record, as far as somebody said them. */
-export function asked(kind: RecordKind, draft: Draft, around = nothing): Record<string, unknown> {
+export function asked(kind: Added, draft: Draft, around = nothing): Record<string, unknown> {
   return {
     ...draft.also,
     ...(draft.owner !== undefined && { owner: draft.owner || null }),
@@ -100,7 +103,7 @@ export function asked(kind: RecordKind, draft: Draft, around = nothing): Record<
 }
 /** What to save, with a company that is not there yet under `companyId`. */
 export function saving(
-  kind: RecordKind,
+  kind: Added,
   draft: Draft,
   known: Known | undefined,
   id: string,

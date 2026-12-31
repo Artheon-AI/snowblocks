@@ -3,6 +3,7 @@ import { ChevronDown, MoreHorizontal, Plus, Settings2, Trash2 } from "lucide-rea
 
 import { MenuItem, MenuLabel, MenuRule, menuSurface } from "@/components/menu";
 import { buttonVariants } from "@/components/ui/button";
+import { kindsWith } from "@/lib/kinds";
 import { listedOn, type Place, type RecordKind } from "@/lib/place";
 import { askedOf } from "@/features/records/table/chip";
 import { conditionsOf } from "@/features/records/table/condition";
@@ -11,7 +12,7 @@ import type { RecordsOfPage } from "@/sync/records/records";
 import { useFields, useLists } from "@/sync/records/use-records";
 import { useCrm } from "./around";
 import { filtersOf } from "./deal-views";
-import { kindNames, recordKinds } from "./kinds";
+import { allKinds, recordKinds } from "./kinds";
 import { useTrashCount } from "./trash-window";
 
 const positioner = { sideOffset: 4, collisionPadding: 8, className: "z-50" };
@@ -67,8 +68,8 @@ export function NewInCrm({ picked }: { picked: () => void }) {
           <Menu.Popup className={cn(menuSurface, "w-44 outline-none")}>
             <Menu.Group>
               <MenuLabel>New in CRM</MenuLabel>
-              {kindNames.map((kind) => {
-                const { icon: Icon, one } = recordKinds[kind];
+              {kindsWith("window").map((kind) => {
+                const { icon: Icon, one } = allKinds[kind];
                 return (
                   <MenuItem
                     key={kind}

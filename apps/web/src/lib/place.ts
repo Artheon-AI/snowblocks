@@ -1,16 +1,17 @@
 import { uuid } from "@snowblocks/api-client";
 
-/** The page with all records of a kind, for every kind that has one. */
+import { kindsWith, type KindWith } from "./kinds";
+
+/** The page with all records of a kind, for every kind that has one, see `lib/kinds.ts`. */
 export const recordPages = {
   company: "crm-companies",
   contact: "crm-contacts",
   deal: "crm-deals",
-} as const;
-/** Every kind of record. Each record has a page of its own, and so do all of a kind together. */
-export type RecordKind = keyof typeof recordPages;
+} as const satisfies Record<KindWith<"table">, string>;
+/** The kinds of which each record has a page of its own. */
+export type RecordKind = KindWith<"page">;
 export type RecordsPlace = (typeof recordPages)[RecordKind];
 const pages = Object.entries(recordPages) as [RecordKind, RecordsPlace][];
-const kinds = pages.map(([kind]) => kind);
 /** The tabs of a page that shows its records in several ways, in their order. */
 export const pageViews = {
   "crm-deals": ["pipeline", "open", "renewals", "won", "lost"],
@@ -57,7 +58,7 @@ export const blockPlace = (id: string): Place => `block-${id}`;
 export const blockIn = (place: Place) => (place.startsWith("block-") ? place.slice(6) : undefined);
 /** A record keeps its place too, whatever it is called. */
 export const recordPlace = (kind: RecordKind, id: string): Place => `record-${kind}-${id}`;
-const record = new RegExp(`^record-(${kinds.join("|")})-(.*)$`, "s");
+const record = new RegExp(`^record-(${kindsWith("page").join("|")})-(.*)$`, "s");
 export function recordIn(place: string): { kind: RecordKind; id: string } | undefined {
   const [, kind, id = ""] = record.exec(place) ?? [];
   return kind && uuid.test(id) ? { kind: kind as RecordKind, id } : undefined;

@@ -62,7 +62,7 @@ pub(crate) use self::erase::{EraseRecords, Erased, erase, tidy};
 pub(crate) use self::follows::make_for_existing;
 pub(crate) use self::options::change as change_option;
 pub use self::request::{EditField, SaveRecord, SaveRecords};
-pub(crate) use self::request::{Holder, Problem, Reason, Replaced, Saved, SavedRecord, Unsaved};
+pub(crate) use self::request::{Holder, Problem, Reason, Replaced, Saved, Unsaved};
 pub(crate) use self::undo::{UndoRecords, Undone, undo};
 pub(super) use self::{
     brings::{Whom, join_domain, whom, whom_it_brings},
@@ -136,7 +136,7 @@ pub(crate) async fn save(
     let from = follows::Cause::Named(asked.len());
     let changes = (&mut found, &mut done);
     follows::apply(&mut write, &actor, kinds, &shape, changes, from).await?;
-    let (mut records, also) = answers(&done, &asked);
+    let (mut records, also) = request::answers(&done, &asked);
     let changes = done.iter().any(Done::changes);
     // A reply can commit even without a change. Also finish any temporary claims
     // on addresses of other records in the same save before committing it.
@@ -726,23 +726,4 @@ impl Done {
             self.record.trashed_at.as_ref(),
         )
     }
-}
-
-fn answers(done: &[Done], asked: &[Asked]) -> (Vec<SavedRecord>, Vec<SavedRecord>) {
-    let (records, also) = done.split_at(asked.len());
-    let records = records
-        .iter()
-        .zip(asked)
-        .map(|(one, request)| {
-            let mut answer = one.answer();
-            // An append has no base to reconcile. Repeating it needs just the version.
-            if matches!(request.given, Given::Append(_)) {
-                answer.replaced.clear();
-            }
-            answer
-        })
-        .collect();
-    // One that was only looked at has nothing to say.
-    let also = also.iter().filter(|one| one.changes());
-    (records, also.map(Done::answer).collect())
 }

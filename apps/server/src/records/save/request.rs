@@ -8,7 +8,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::whose::lost;
-use super::{Done, Happens};
+use super::{Asked, Done, Given, Happens};
 use crate::accounts::Named;
 use crate::platform::{Failure, WorkspaceContext};
 use crate::records::kind::Place;
@@ -316,4 +316,23 @@ impl Done {
             stood: None,
         }
     }
+}
+
+pub(super) fn answers(done: &[Done], asked: &[Asked]) -> (Vec<SavedRecord>, Vec<SavedRecord>) {
+    let (records, also) = done.split_at(asked.len());
+    let records = records
+        .iter()
+        .zip(asked)
+        .map(|(one, request)| {
+            let mut answer = one.answer();
+            // An append has no base to reconcile. Repeating it needs just the version.
+            if matches!(request.given, Given::Append(_)) {
+                answer.replaced.clear();
+            }
+            answer
+        })
+        .collect();
+    // One that was only looked at has nothing to say.
+    let also = also.iter().filter(|one| one.changes());
+    (records, also.map(Done::answer).collect())
 }

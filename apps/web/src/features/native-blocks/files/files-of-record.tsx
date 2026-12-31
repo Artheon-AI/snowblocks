@@ -6,6 +6,7 @@ import { RecordLines } from "@/features/records/record-lines";
 import { personIn, useSource } from "@/features/records/source";
 import { whoIs } from "@/features/records/who";
 import { agoOf, fullDate } from "@/lib/dates";
+import { useClock } from "@/lib/today";
 import type { Upload } from "@/sync/records/uploads";
 import { useSeen } from "@/sync/records/use-records";
 import { sizeOf, type FileRecord } from "./file";
@@ -128,6 +129,7 @@ export function FilesOfRecord({ id }: { id: string }) {
 function FileLine({ id, look }: { id: string; look: (from: HTMLElement) => void }) {
   const source = useSource();
   const file = useSeen(source.records, id) as FileRecord | undefined;
+  const ago = useClock(() => (file ? agoOf(file.created_at).toLowerCase() : ""));
   if (!file) return null;
   const { name, created_at, added_by, added_with } = file;
   const person = added_by ? personIn(source, added_by)?.person : undefined;
@@ -143,7 +145,7 @@ function FileLine({ id, look }: { id: string; look: (from: HTMLElement) => void 
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-medium">{name}</span>
         <span className="truncate text-text-3" title={fullDate(created_at)}>
-          {who}, {agoOf(created_at).toLowerCase()}
+          {who}, {ago}
         </span>
       </span>
       <span className={size}>{sizeOf(file.size)}</span>

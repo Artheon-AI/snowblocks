@@ -4,6 +4,7 @@ import { createContext, Fragment, use, useState, type ReactNode } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { clock, fullDate } from "@/lib/dates";
 import { dayFor, dayLabel } from "@/lib/days";
+import { useTodayHere } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { isOver } from "@/sync/records/act";
 import { cellOf } from "@/sync/records/columns";
@@ -127,7 +128,7 @@ const Opener = ({
   </span>
 );
 function Time({ at }: { at: string }) {
-  const day = dayLabel(dayFor(new Date(at)));
+  const day = dayLabel(dayFor(new Date(at)), useTodayHere());
   const saysDay = use(SaysDay) && day !== "Today";
   return (
     <time dateTime={at} title={fullDate(at)} className="shrink-0 text-xs text-text-3 tabular-nums">

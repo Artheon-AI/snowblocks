@@ -34,7 +34,7 @@ import {
   type RecordKind,
 } from "@/lib/place";
 import { editsRecords, managesTeam } from "@/lib/roles";
-import { useToday } from "@/lib/today";
+import { hasJustBegun, useToday, useTodayHere } from "@/lib/today";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Named, Query } from "@/sync/records/types";
 import { useTypedForm } from "@/sync/unsaved";
@@ -48,6 +48,14 @@ import { allKinds, allOf } from "./kinds";
 import { KeepsLines } from "./lines";
 import { useRates } from "./settings-query";
 import { useTasksShown, type TasksShown } from "./tasks/tasks-shown";
+
+/**
+ * All open pages of an instance see midnight in the same quarter of a minute, so each of them asks
+ * at another moment of the first minute: a hundred pages with six lists are ten questions a second.
+ * The first seconds are for clocks that are a little ahead. Whoever comes later waits for nothing.
+ */
+const [EARLIEST, LATEST] = [5_000, 60_000];
+const spread = () => EARLIEST + Math.random() * (LATEST - EARLIEST);
 
 const wayOf = (from: Query | Way): Way => ("query" in from ? from : { query: from });
 /** Whether a table shows the very list that they opened a record from. */
@@ -172,14 +180,25 @@ export function CrmAround({
   useLayoutEffect(() => void (latest.current = nav));
   const { rates, askRates } = useRates(people);
   const zone = people.workspace.time_zone;
-  // What is late and what this month brought are other records once a day is over, or begins elsewhere.
-  const days = `${zone} ${useToday(zone)}`;
-  const knownDays = useRef(days);
+  // What is late and what this month brought are other records once a day is over.
+  const today = useToday(zone);
+  useEffect(
+    () => records?.days.begin(today, hasJustBegun(zone, LATEST) ? spread() : 0),
+    [records, today, zone],
+  );
+  const knownZone = useRef(zone);
   useEffect(() => {
-    if (knownDays.current === days) return;
-    knownDays.current = days;
-    records?.otherDays();
-  }, [records, days]);
+    if (knownZone.current === zone) return;
+    knownZone.current = zone;
+    records?.days.moved();
+  }, [records, zone]);
+  const todayHere = useTodayHere();
+  const knownHere = useRef(todayHere);
+  useEffect(() => {
+    if (knownHere.current === todayHere) return;
+    knownHere.current = todayHere;
+    records?.days.beganHere();
+  }, [records, todayHere]);
   /** They go on through this list from the record that they opened just now. */
   const goOn = useCallback((step: string, change: Trails, from?: string) => {
     setTrails((all) => ({

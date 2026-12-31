@@ -171,10 +171,13 @@ So the engine has a second part for them, in [records](../apps/web/src/sync/reco
 
 - A list can have an order, conditions and a search, on the page, in a terminal and through an agent. [query.rs](../apps/server/src/records/query.rs) builds the statement from the descriptions of the fields, so a field of a team needs nothing of its own. [condition.rs](../crates/actions/src/record/condition.rs) reads a condition that somebody wrote.
 - An answer says under `depends_on` which kinds of records decide what is in the list, and the page runs it again only after one of those changed.
+- An answer in which today decides anything says under `for_day` for which day of the workspace it was worked out. [today.ts](../apps/web/src/lib/today.ts) is the only clock of a page, and [new-day.ts](../apps/web/src/sync/records/new-day.ts) the only place that asks again once a day is over: at midnight each page at another moment of the first minute, and after a sleep at once. If the server is still in the day before, the page asks nine more times within about two hours and then stops. Whatever draws a word from the day calls `useToday`, and what somebody does asks for the day when they do it.
+- Rows of a new day do not move while a pointer is about to press, or while something is open or ticked in the table. They come once that is over, and **Update rows** shows them earlier.
+- A date is a day of the workspace, also in a search. A moment is on a day of whoever looks.
 
 What it does not do yet:
 
-- Another name of a person does not run a list again that is sorted by them. Neither does midnight, for a condition such as "in the last 30 days". The next change or a reload does.
+- Another name of a person does not run a list again that is sorted by them. The next change or a reload does.
 - `contains` reads the whole text of every record in a field that the search does not look in. With 20,000 descriptions of 220 characters that took 17 to 29 ms. With 5,000 characters each we expect more than a second, and a statement ends after four.
 - `contains` with accents in the domain of an email address compares the domain as somebody typed it.
 

@@ -16,7 +16,8 @@ import { RecordMark } from "@/features/records/record-mark";
 import { personIn, useShown, useSource } from "@/features/records/source";
 import { Value } from "@/features/records/value";
 import { sayAmount, sayMoney, totalOf } from "@/lib/amounts";
-import { dayInside, daysSince, todayIn, wholeDay } from "@/lib/days";
+import { dayInside, daysSince, wholeDay } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { textsOf } from "@/sync/records/columns";
@@ -143,6 +144,7 @@ function Content(props: Props & { isCopy?: boolean }) {
   const { records, zone, canEdit } = useSource();
   const rest = useRest();
   const deal = useSeen(records, id) as Deal | undefined;
+  const today = useToday(zone);
   if (!deal)
     return (
       <span className="flex h-26 flex-col gap-3" aria-label="Loading…">
@@ -152,7 +154,6 @@ function Content(props: Props & { isCopy?: boolean }) {
     );
   const { paused_until: until, lost_before: before } = deal;
   const hasEnded = stage.means === "won" || stage.means === "lost";
-  const today = todayIn(zone);
   const isPaused = !hasEnded && isPausedOn(deal, today);
   const lines = linesOf(records, kind, shows);
   return (
@@ -364,6 +365,7 @@ function Foot({
 }: Pick<Props, "kind" | "id" | "stage" | "shows"> & { deal: Deal }) {
   const source = useSource();
   const { records, zone, people } = source;
+  const today = useToday(zone);
   const [closing, staying] = [
     useAside(records, { kind, id, column: "expected_close" }, zone),
     useAside(records, { kind, id, column: "days_in_stage" }, zone),
@@ -385,7 +387,7 @@ function Foot({
           title={`Expected close: ${wholeDay(closes)}`}
           className={cn("truncate tabular-nums", closing?.is === "late" && "text-destructive")}
         >
-          Closes {dayInside(closes, todayIn(zone))}
+          Closes {dayInside(closes, today)}
         </span>
       )}
       {days && (

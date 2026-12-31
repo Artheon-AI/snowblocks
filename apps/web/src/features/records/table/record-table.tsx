@@ -153,11 +153,10 @@ export function RecordTable({
   /** The keyboard is in the table. Its cell stays selected while it is elsewhere. */
   const [hasKeyboard, setKeyboard] = useState(false);
   const isTicking = !!ticks && (ticks.ids.size > 0 || ticks.isWaiting);
-  const isWorking =
-    (!!selected && (hasKeyboard || selected.isEdited)) ||
-    [hasMenu, !!menu, isTicking, !!closePeek].includes(true);
+  const hasOpen = [!!selected?.isEdited, hasMenu, !!menu, isTicking].includes(true);
+  const isWorking = hasOpen || (!!selected && hasKeyboard) || !!closePeek;
   // Nothing moves under the hands of a person.
-  useHold(list, isWorking);
+  useHold(list, isWorking, { isFirm: hasOpen, id: selected?.id });
   /** The keys are about rows that nobody knows yet. */
   const isMoving = isReading || selected?.isKnown === false;
   /** What the last key could not do. */

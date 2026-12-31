@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useDesktop } from "@/lib/desktop";
+import { handsHere } from "@/lib/hands";
 import { useToday } from "@/lib/today";
 import { transfersOf } from "@/sync/transfers/transfers";
 import { workKey, type Work } from "@/sync/work";
@@ -44,6 +45,7 @@ export function useRecordsOf(
       undos: undosOf(own),
       writings: { ...writingsOf(own), write: requests.write },
       transfers: transfersOf({ client, workspace: own, refused }, connection),
+      hands: handsHere(),
     });
     change({ records });
     records.writing.load();

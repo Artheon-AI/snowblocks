@@ -22,6 +22,7 @@ export function InCrm({
   nav: given,
   views,
   more = [],
+  zone,
   children,
 }: {
   records: RecordsOfPage;
@@ -35,6 +36,8 @@ export function InCrm({
   /** For a page that is shown where it was opened. */
   nav?: Navigation;
   views?: Views;
+  /** The time zone of the workspace. It is that of the machine if it does not matter. */
+  zone?: string;
   /** What other blocks bring. */
   more?: PartOfRecord[];
   children: ReactNode;
@@ -58,7 +61,7 @@ export function InCrm({
       Promise.resolve(Response.json(members)),
     ),
     actor: { instance_id: "one", account_id: "nora" },
-    workspace: { workspace_id: "north", role },
+    workspace: { workspace_id: "north", role, time_zone: zone },
     ...{ signedOut: () => {}, recheck: () => {} },
   } as unknown as TeamProps;
   return (

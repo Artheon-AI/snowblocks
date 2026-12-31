@@ -13,8 +13,12 @@ const sums = { currency: "EUR", total: "0", expected: "0", without_rate: 0 };
 function boardOf(columns: Record<string, string[]>) {
   let revision = 1;
   let offline = false;
+  let day: string | undefined;
   const asked: string[] = [];
-  const point = () => ({ revision, mark: `at ${String(revision)}`, depends_on: ["deal"] });
+  const point = () => ({
+    ...{ revision, mark: `at ${String(revision)}`, depends_on: ["deal"] },
+    ...(day && { for_day: day }),
+  });
   const answer = <T>(value: T) => Promise.resolve(offline ? undefined : value);
   const requests: Pick<Requests, "board" | "column"> = {
     board() {
@@ -40,15 +44,21 @@ function boardOf(columns: Record<string, string[]>) {
     ...{ read: () => Promise.resolve(undefined), links: () => [], workedOut: () => [] },
     ...{ first: () => {}, met: () => {}, changed: () => {} },
   });
-  const board = createBoard({ kind: "deal", board: true }, { requests, store });
+  const hands = { isPointing: false, waits: 0 };
+  const known = {
+    ...{ today: () => undefined, answered: () => {}, waits: () => hands.waits++ },
+    isPointing: () => hands.isPointing,
+  };
+  const board = createBoard({ kind: "deal", board: true }, { requests, store, day: known });
   return {
-    ...{ board, asked },
+    ...{ board, asked, hands },
     ids: () => board.get().stages?.map(({ ids }) => ids),
     change: (next: Record<string, string[]>) => {
       revision++;
       Object.assign(columns, next);
     },
     offline: (is: boolean) => void (offline = is),
+    dayIs: (next: string) => void (day = next),
   };
 }
 const many = (count: number) => Array.from({ length: count }, (_, at) => `n${String(at)}`);
@@ -165,4 +175,29 @@ test("nobody hears that a column is whole while the board could not be read sinc
   await wait(0);
   await expect(board.readAll("new")).resolves.toBe(true);
   expect(ids()).toEqual([["a", "b", "c", "d"]]);
+});
+
+test("cards of a new day come once no pointer is about to press one, and those of a colleague at once", async () => {
+  const { board, ids, change, dayIs, hands } = boardOf({ new: ["a", "b", "c"], won: ["w"] });
+  dayIs("2027-01-31");
+  board.show();
+  await wait(5000);
+  hands.isPointing = true;
+  const away = { areOff: () => false, isAway: () => false };
+  change({ new: ["b", "a", "c"] });
+  board.hear(["deal"]);
+  await wait(5000);
+  expect(ids()).toEqual([["b", "a", "c"], ["w"]]);
+  // What was won in January is not of this month any more.
+  dayIs("2027-02-01");
+  change({ won: [] });
+  board.askAgain();
+  await wait(5000);
+  expect([ids(), hands.waits, board.forDay()]).toEqual([[["b", "a", "c"], ["w"]], 1, "2027-02-01"]);
+  // What they delete meanwhile does not come back with the new day.
+  board.takeOut(["c"]);
+  expect(board.turn({ rest: () => false, ...away })).toBe(false);
+  expect(ids()).toEqual([["b", "a"], ["w"]]);
+  expect(board.turn({ rest: () => true, ...away })).toBe(true);
+  expect(ids()).toEqual([["b", "a"], []]);
 });

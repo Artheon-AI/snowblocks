@@ -10,6 +10,7 @@ import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { dayFor, dayLabel } from "@/lib/days";
 import { blockIn, recordIn, type Place, type RecordKind } from "@/lib/place";
+import { useTodayHere } from "@/lib/today";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { useOf } from "@/sync/records/use-records";
 import { CrmIcon, placeLook } from "./place-look";
@@ -79,6 +80,7 @@ function Recent({
   pick,
   add,
 }: Pick<Parameters<typeof HomePage>[0], "recent" | "visited" | "names" | "list" | "pick" | "add">) {
+  const today = useTodayHere();
   const cards = recent.flatMap((place): { place: Place; note: ReactNode }[] => {
     const record = recordIn(place);
     if (record) {
@@ -90,7 +92,7 @@ function Recent({
     if (id === undefined) {
       const section = sectionOf(place)?.section;
       const at = section === crm && visited[place];
-      const day = at && dayLabel(dayFor(new Date(at)));
+      const day = at && dayLabel(dayFor(new Date(at)), today);
       return [{ place, note: [section?.title, day].filter(Boolean).join(" · ") }];
     }
     if (list.gone(id)) return [];

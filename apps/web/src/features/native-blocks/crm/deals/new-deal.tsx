@@ -19,7 +19,7 @@ import { ValueFields } from "@/features/records/edit-value";
 import { PickMany } from "@/features/records/picker";
 import { NewMark, RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
-import { todayIn } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import { partsIn, readParts, textIn } from "@/lib/value-parts";
 import { newName } from "@/sync/records/newcomers";
 import type { Field } from "@/sync/records/types";
@@ -37,6 +37,7 @@ const lineOf: Record<string, keyof Wrong> = { name: "about" };
 /** A new deal from anywhere. It is with a company or a contact, and either can be made with it. */
 export function NewDeal({ known, show, close, finalFocus }: Adds) {
   const { records, me, zone } = useSource();
+  const today = useToday(zone);
   const { draft, change, fields, typeOf, called, withContacts } = useDealDraft(known);
   const sending = useSending();
   const { state } = sending;
@@ -133,10 +134,10 @@ export function NewDeal({ known, show, close, finalFocus }: Adds) {
           {stage?.means ? (
             <DayField
               {...line("closed")}
-              value={draft.closed || todayIn(zone)}
+              value={draft.closed || today}
               label="Closed"
               isPast
-              days={{ last: todayIn(zone) }}
+              days={{ last: today }}
             />
           ) : (
             <DayField

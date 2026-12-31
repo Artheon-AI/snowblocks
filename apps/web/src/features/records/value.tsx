@@ -4,7 +4,8 @@ import { OutsideLink } from "@/components/outside";
 import { PersonName, PersonPicture } from "@/components/person";
 import { readMoney, sayAmount, sayMoney, totalOf } from "@/lib/amounts";
 import { bareAddress, callTo, mailTo } from "@/lib/links";
-import { dayFor, dayLabel, isDay, wholeDay } from "@/lib/days";
+import { dayFor, dayLabel, isDay, wholeDay, type Day } from "@/lib/days";
+import { useToday, useTodayHere } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import type { Aside, FieldType, Option } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
@@ -68,6 +69,17 @@ export function MarkOf({ kind, id, className }: { kind: string; id: string; clas
   const { records } = useSource();
   const name = useOf(records, id, () => records.called(id));
   return <RecordMark kind={useKind(kind, id)} {...{ name }} {...(className && { className })} />;
+}
+
+/** A day of the workspace, wherever whoever looks at it is. */
+const DateWords = ({ day }: { day: Day }) => dayLabel(day, useToday(useSource().zone));
+/** The day on which something was for whoever looks. */
+const MomentWords = ({ at }: { at: string }) => dayLabel(dayFor(new Date(at)), useTodayHere());
+/** How many days it is by now. */
+function DaysWords({ is, since }: { is: FieldType; since: string }) {
+  const source = useSource();
+  useToday(source.zone);
+  return wordsOf(source, is, since);
 }
 
 type ValueProps = {
@@ -152,18 +164,17 @@ export function Value({
         </span>
       );
   }
-  if (is.type === "moment" || (is.type === "date" && isDay(text))) {
-    const day = is.type === "date" ? text : dayFor(new Date(text));
+  if (is.type === "moment" || is.type === "days" || (is.type === "date" && isDay(text)))
     return (
       <span title={hint} className={counted}>
-        {says ?? dayLabel(day)}
-      </span>
-    );
-  }
-  if (is.type === "days")
-    return (
-      <span title={hint} className={counted}>
-        {wordsOf(source, is, text)}
+        {says ??
+          (is.type === "moment" ? (
+            <MomentWords at={text} />
+          ) : is.type === "days" ? (
+            <DaysWords is={is} since={text} />
+          ) : (
+            <DateWords day={text} />
+          ))}
       </span>
     );
   const target = links ? targetOf(is, text) : undefined;

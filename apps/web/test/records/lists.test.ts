@@ -127,7 +127,7 @@ test("a list runs again once the days of the workspace begin at another hour", a
   await p.open();
   await wait(5000);
   expect(p.asked.list).toBe(1);
-  p.records.otherDays();
+  p.records.days.moved();
   await wait(5000);
   expect(p.asked.list).toBe(2);
 });

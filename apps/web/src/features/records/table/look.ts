@@ -1,6 +1,6 @@
 import { readMoney, totalOf } from "@/lib/amounts";
 import { bareAddress } from "@/lib/links";
-import { dayFor, dayLabel, isDay } from "@/lib/days";
+import { dayFor, dayLabel, isDay, today, type Day } from "@/lib/days";
 import { fold } from "@/lib/fold";
 import type { FieldType } from "@/sync/records/types";
 
@@ -16,6 +16,8 @@ export function saysSo(
   /** What an option, a person or another record is called, or how many days it is. */
   name: string,
   look: string,
+  /** Which day it is in the workspace. A date is one of its days, and a moment one of whoever looks. */
+  now: Day,
 ): boolean {
   const sought = fold(look.trim());
   if (!sought || !text) return false;
@@ -36,8 +38,8 @@ export function saysSo(
     }
     case "date":
     case "moment": {
-      const day = is.type === "date" ? text : dayFor(new Date(text));
-      return isDay(day) && dayLabel(day).toLowerCase().includes(sought);
+      const [day, on] = is.type === "date" ? [text, now] : [dayFor(new Date(text)), today()];
+      return isDay(day) && dayLabel(day, on).toLowerCase().includes(sought);
     }
     case "choice":
     case "person":

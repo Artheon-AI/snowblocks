@@ -3,7 +3,8 @@ import { useState, type SubmitEvent } from "react";
 import { FormWindow } from "@/components/form-window";
 import { Chips, DayField } from "@/features/native-blocks/crm/fields";
 import { useSource } from "@/features/records/source";
-import { addDays, readDay, todayIn } from "@/lib/days";
+import { addDays, readDay } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import { useOf } from "@/sync/records/use-records";
 import { useOpenForm } from "@/sync/unsaved";
 import { FormButtons } from "./form-buttons";
@@ -22,7 +23,7 @@ export function PauseWindow({
   const { records, zone } = useSource();
   const rest = useRest();
   const name = useOf(records, id, () => records.called(id)) || "No name";
-  const today = todayIn(zone);
+  const today = useToday(zone);
   const [until, setUntil] = useState(() => addDays(today, 30));
   const [wrong, setWrong] = useState<string>();
   useOpenForm(true);

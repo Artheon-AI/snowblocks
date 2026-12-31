@@ -74,6 +74,11 @@ pub const WITHOUT: &[(&str, &str)] = &[
          name with it, so nobody has to think of it.",
     ),
     (
+        "findSubjects",
+        "It has the names that the page with all notes offers to choose from. `record list` finds the \
+         same records, and the notes about one of them.",
+    ),
+    (
         "readRun",
         "It has what is left of a run, record by record, for the window that shows it. `record history` \
          with the run has each change, and `record undo` takes back all of it or a part.",

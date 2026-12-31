@@ -26,7 +26,7 @@ import { filtersOf } from "./deal-views";
 import { draftFor } from "./draft";
 import { recordKinds } from "./kinds";
 import { byName, nameNow, startColumns } from "./tables";
-import { useFind, useKeys } from "./use-keys";
+import { useFind, useKeys } from "@/features/records/use-keys";
 
 export type ViewProps = {
   kind: RecordKind;

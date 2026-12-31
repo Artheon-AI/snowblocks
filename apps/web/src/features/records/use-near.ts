@@ -9,7 +9,11 @@ const LIFTS = 500;
  * Whether a pointer is on a line in `box` and may be about to press it. Meanwhile no line moves
  * under it. One that only lies there holds nothing, so what others change shows within seconds.
  */
-export function useNear(box: RefObject<HTMLElement | null>) {
+export function useNear(
+  box: RefObject<HTMLElement | null>,
+  /** What a line of it is. */
+  line = "[data-task]",
+) {
   const [isNear, setNear] = useState(false);
   useEffect(() => {
     const at = box.current!;
@@ -23,8 +27,7 @@ export function useNear(box: RefObject<HTMLElement | null>) {
       timer = setTimeout(end, time);
       setNear(true);
     };
-    const isOnLine = ({ target }: Event) =>
-      target instanceof Element && !!target.closest("[data-task]");
+    const isOnLine = ({ target }: Event) => target instanceof Element && !!target.closest(line);
     const moved = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
       if (isOnLine(event)) hold(RESTS);
@@ -47,6 +50,6 @@ export function useNear(box: RefObject<HTMLElement | null>) {
       at.removeEventListener("pointercancel", end);
       at.removeEventListener("pointerleave", left);
     };
-  }, [box]);
+  }, [box, line]);
   return isNear;
 }

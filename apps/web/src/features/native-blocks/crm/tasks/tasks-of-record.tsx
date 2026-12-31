@@ -23,8 +23,8 @@ import { TaskLines } from "./task-group";
 import { Coming, TaskLine } from "./task-line";
 import { doneOn, FEW, fewOn, openOn, type TaskData } from "./tasks-of";
 import { useLineFocus } from "./use-line-focus";
-import { createLineHeights } from "./use-lines";
-import { useNear } from "./use-near";
+import { createLineHeights } from "@/features/records/use-lines";
+import { useNear } from "@/features/records/use-near";
 import { useQuestion, useUndoWhileEmpty } from "./use-question";
 
 /** What the tasks of a record are called on its page, and the line that adds one. */

@@ -5,7 +5,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { useCrm } from "@/features/native-blocks/crm/around";
 import { readTask } from "@/features/native-blocks/crm/entries";
 import { RecordPage } from "@/features/native-blocks/crm/record-page";
-import { useKeys } from "@/features/native-blocks/crm/use-keys";
+import { useKeys } from "@/features/records/use-keys";
 import { About, type Link } from "@/features/records/about";
 import type { RunShown } from "@/features/records/run-line";
 import { needsYou } from "@/features/records/notice";

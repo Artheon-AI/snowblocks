@@ -29,7 +29,7 @@ import { Stepper } from "./stepper";
 import { TasksPage } from "./tasks/tasks-page";
 import { lastLine } from "./tasks/use-line-focus";
 import { besideOf } from "./tasks/walk";
-import { useKeys, useLeaveKey, useUndoKey } from "./use-keys";
+import { useKeys, useLeaveKey, useUndoKey } from "@/features/records/use-keys";
 import type { TaskData } from "./tasks/tasks-of";
 import { ViewTabs } from "./view-tabs";
 

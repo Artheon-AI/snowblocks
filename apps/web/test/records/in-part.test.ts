@@ -41,7 +41,12 @@ async function open(first: Partial<Letter> = {}) {
     return { ...record, partial: true, ...(body && { excerpt: body.slice(0, 20) }) } as RecordData;
   };
   const point = () => ({ revision, mark: String(revision), linked: [], people: [] });
-  const asked = { read: [] as string[][], save: [] as EditField[][], change: [] as EditField[][] };
+  const asked = {
+    read: [] as string[][],
+    short: [] as string[][],
+    save: [] as EditField[][],
+    change: [] as EditField[][],
+  };
   let held: (() => void)[] | undefined;
   const nothing = () => Promise.resolve(undefined);
   const save = (edits: EditField[]) => {
@@ -66,11 +71,13 @@ async function open(first: Partial<Letter> = {}) {
         const list = { count: all.length, records: all, next: null, depends_on: [kind] };
         return Promise.resolve({ ...point(), ...list });
       },
-      async read(ids) {
+      async read(ids, isShort) {
         asked.read.push(ids);
-        const records = [whole(), second as RecordData, ...others].filter(({ id }) =>
-          ids.includes(id),
-        );
+        if (isShort) asked.short.push(ids);
+        const all = [whole(), second as RecordData, ...others].filter(({ id }) => ids.includes(id));
+        const records = isShort
+          ? all.map((one) => (one.kind === "letter" ? short(one) : one))
+          : all;
         const answer = { ...point(), records };
         if (held) await new Promise<void>((go) => held!.push(go));
         return answer;
@@ -132,6 +139,22 @@ test("the first words are not the text, and whoever needs the text gets all of i
   expect(p.records.cell(at("body")).text).toBe(LONG);
   expect(p.records.lacks(at("body"))).toBe(false);
   leave();
+});
+
+test("whoever only looks at one gets no more than its first words, also after a change", async () => {
+  const p = await open();
+  p.records.show(["one"]);
+  p.records.showWhole(["two"]);
+  await settled();
+  p.asked.read = [];
+  await p.other({ body: "Thaw in the evening, and rain." });
+  expect([p.excerpt(), p.text()]).toEqual(["Thaw in the evening,", undefined]);
+  expect([p.asked.read, p.asked.short]).toEqual([[["one"]], [["one"]]]);
+  // From the moment that somebody opens it, the text is there.
+  p.records.showWhole(["one"]);
+  await settled();
+  expect(p.text()).toBe("Thaw in the evening, and rain.");
+  expect(p.asked.short).toEqual([["one"]]);
 });
 
 test("a list that is asked again does not take the text away", async () => {

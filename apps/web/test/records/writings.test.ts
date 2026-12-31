@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { allLeft, forgetLeft, forgetWritings, writingsOf } from "../../src/sync/records/writings";
-import type { KeptWriting } from "../../src/sync/records/writing";
+import type { KeptWriting } from "../../src/sync/records/written";
 
 const keptOf = (account_id: string, workspace_id: string, membership_id: string) =>
   writingsOf({ actor: { instance_id: "one", account_id }, workspace_id, membership_id } as never);

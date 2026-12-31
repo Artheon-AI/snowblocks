@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { webkit, type Browser } from "playwright";
+import { webkit, type Browser, type Page } from "playwright";
 
 import { connected } from "./agent-program.mts";
 import { visit, type Place } from "./blocks.mts";
@@ -19,9 +19,16 @@ const phone = { width: 390, height: 844 };
 const save = /\/records\/save$/;
 
 /** Somebody at the notes of this contact. */
-async function writer(browser: Browser, address: string, who: string, view: typeof desktop) {
+async function writer(
+  browser: Browser,
+  address: string,
+  who: string,
+  view: typeof desktop,
+  before?: (page: Page) => Promise<unknown>,
+) {
   const [home] = address.split("?");
   const { page, context, button } = await visit(browser, home!, "North", who, view);
+  await before?.(page);
   await page.goto(address);
   const open = async () => {
     await page.getByRole("tab", { name: /^Notes/ }).click();
@@ -200,7 +207,11 @@ async function together(
 async function ends(north: Place, address: (id: string) => string, browser: Browser) {
   const erased = await noteAbout(north, "Erased", "Cam begins");
   const kept = await noteAbout(north, "Kept", "Cam begins");
-  const cam = await writer(browser, address(erased.contact), "cam", phone);
+  // The part that shows it at the end does not load, neither with the notes nor then.
+  let isLost = true;
+  const loses = (page: Page) =>
+    page.route(/left-notes/, (route) => (isLost ? route.abort() : route.continue()));
+  const cam = await writer(browser, address(erased.contact), "cam", phone, loses);
   const writes = async () => {
     await cam.context.setOffline(true);
     await cam.at("Cam begins");
@@ -229,6 +240,9 @@ async function ends(north: Place, address: (id: string) => string, browser: Brow
   await expect(await north.remove(member), 204);
   await cam.context.setOffline(false);
   await cam.page.getByText("Your access to this workspace ended").waitFor({ timeout: 20_000 });
+  await cam.page.getByText("Could not load the notes that were not saved").waitFor();
+  isLost = false;
+  await cam.button("Retry").click();
   await isThere("What you wrote in a note");
   assert.equal(
     await cam.page.evaluate(() => Object.values(sessionStorage).join().includes("goes on")),

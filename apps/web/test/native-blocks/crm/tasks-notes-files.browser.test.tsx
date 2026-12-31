@@ -376,7 +376,7 @@ it("reads all of a note before it shows its text, and shows what it is about", a
         .map((one) => one.querySelector(".truncate")?.textContent),
     )
     .toEqual(["Berg Interiors", "Ada Holm"]);
-  await page.getByRole("option", { name: "Ada Holm" }).click();
+  await page.getByRole("option", { name: /^Ada Holm/ }).click();
   await userEvent.keyboard("{Escape}");
   expect(p.asked).toContainEqual([
     "save",

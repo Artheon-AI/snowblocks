@@ -4,7 +4,7 @@ import { EditorState, type Command } from "prosemirror-state";
 import { EditorView, type NodeView } from "prosemirror-view";
 import "prosemirror-view/style/prosemirror.css";
 
-import { atEnd, editing, look, standing, tick, turn, type Standing } from "./editing";
+import { atOnce, atEnd, editing, look, standing, tick, turn, type Standing } from "./editing";
 import { nameIn, type NameOf } from "./names";
 import { clipboard } from "./paste";
 import { choices, type Choices } from "./choices";
@@ -26,6 +26,7 @@ type Wanted = {
   nameOf: NameOf;
   most: number;
   onChange: (text: string) => void;
+  /** They left it or ticked a box, so it is to be saved now. */
   onLeave: () => void;
   onTooLong: (length: number) => void;
   onShown: (shown: Shown) => void;
@@ -99,6 +100,7 @@ export function edit(place: HTMLElement, wanted: Wanted) {
         view.updateState(view.state.apply(tr));
         show(view.state);
         if (isOwn) wanted.onChange(writeDoc(view.state.doc));
+        if (tr.getMeta(atOnce)) wanted.onLeave();
       },
       handleDOMEvents: {
         // Pressing a box is not writing, so on a phone no keyboard comes up.

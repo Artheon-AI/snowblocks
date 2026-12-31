@@ -4,6 +4,7 @@ import type { Act } from "@/sync/records/act";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { sayOption } from "@/features/native-blocks/crm/settings/said";
 import { deals, whyNot, wordsOf } from "@/features/native-blocks/crm/settings/why";
+import { wordsOfEntry } from "@/features/native-blocks/crm/entry-words";
 import { endingOf, type Asking, type Ending } from "./ending";
 import { customerIn, isWin, IsCustomer, WonCard } from "./won";
 
@@ -43,7 +44,7 @@ function why({ what, does, problem }: Act) {
   return `${what.name} was not ${did}. ${whyNot({ problem }, wordsOf(what.list), { name: what.name })}`;
 }
 
-/** What the messages say of deals, where the common words would say too little. */
+/** What the messages say in the CRM, where the common words would say too little. */
 function words(act: Act) {
   const { what, does, isAgain, follows } = act;
   if (what.did === "option") return ofOption(act, what);
@@ -66,7 +67,7 @@ function words(act: Act) {
   }
   // A won deal got another company.
   const customer = does === "edit" && customerIn(follows);
-  return customer ? <IsCustomer id={customer} /> : undefined;
+  return customer ? <IsCustomer id={customer} /> : wordsOfEntry(act);
 }
 
 /** How deals end, and what every place that shows records has to know of that. */

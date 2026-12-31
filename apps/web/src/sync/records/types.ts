@@ -287,14 +287,14 @@ type Wrote = Partial<RecordPoint> & { version: number; conflicts: Schemas["LineC
 export type FieldProblem = { field?: string | undefined; problem: Problem };
 export type Writes = {
   /**
-   * Save long texts, which are put together with what others saved. `isLast` is for a page that goes
-   * away while it is on its way.
+   * Save long texts, which are put together with what others saved, or add the record that they are
+   * the first words of. `isLast` is for a page that goes away while it is on its way.
    */
   write: (
     operation: string,
     kind: string,
     id: string,
-    edit: EditField[],
+    what: { edit: EditField[] } | { add: Record<string, unknown> },
     isLast?: boolean,
   ) => Promise<Wrote | { problems: FieldProblem[] } | undefined>;
 };
@@ -312,7 +312,8 @@ export type Requests = {
   /** In which of the cells that a table shows the search stands. */
   hits: (query: Query, cursor?: string) => Promise<Schemas["RecordHits"] | undefined>;
   /** Up to 100 at a time. */
-  read: (ids: string[]) => Promise<Records | undefined>;
+  /** `isShort` is for whoever needs only the first words of a long text. */
+  read: (ids: string[], isShort?: boolean) => Promise<Records | undefined>;
   save: (
     operation: string,
     kind: string,

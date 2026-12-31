@@ -62,7 +62,19 @@ Whoever loses the connection, writes, and then loses the note or the access find
 
 ### Notes on a record
 
-The tab **Notes** has the number of notes in its name. They stand there with the newest first, 20 at a time, and each can be written in at once. A record in the trash has no such tab.
+The tab **Notes** has the number of notes in its name. The newest stands there open and the others are a line each: title, writer, first words and when. A press on a line opens it, the turned arrow **Close the note** closes it, and several can be open. The next 30 lines come while you scroll. A record in the trash has no such tab.
+
+**Note** at the top of the page, **New note** in the tab and the key **C** begin one, also in the side view. The cursor is in the title and **Enter** leads to the text. From its first letter the note is saved, and the tab counts it. Leave one without a letter: nobody ever had it, and nothing is in the trash or to undo.
+
+Under the title are the records that the note is about. **Take it off** removes one and the plus adds one. On the page of a contact a new note is about the contact and its main company, and on the page of a deal about the deal and its company. A company shows the notes of its contacts and deals as well, each once:
+
+```sh
+just snowblocks record add note "Night shift" about="Marta Queirós" text="Prefers a call." -w Tidewell --as nora
+```
+
+It is on the page of Marta Queirós and on the page of the company where she works.
+
+To see that no word gets lost, type a title and a text and leave within a second: another tab, the arrow, **J**, Escape in the side view, a reload. The note is there once with every word. A Viewer has the same tab without the editor, the buttons and the key.
 
 ### Mentions and earlier versions
 

@@ -79,6 +79,16 @@ export const add = (steps: Steps, step: Step): Steps => ({
   ...steps,
   all: [...without(steps.all, step.id), step].slice(-MOST),
 });
+/**
+ * What somebody wrote is saved by itself. Where they already deleted the record, they wrote it
+ * before that, and take it back after that.
+ */
+export function wrote(steps: Steps, step: Step): Steps {
+  const at = steps.all.findIndex(
+    ({ what, change }) => !change && what.did === "deleted" && isAbout(step.what, what.id),
+  );
+  return at < 0 ? add(steps, step) : { ...steps, all: steps.all.toSpliced(at, 0, step) };
+}
 /** The server saved it, and this is what the history calls it. */
 export const saved = (steps: Steps, id: string, change: string): Steps => ({
   ...steps,

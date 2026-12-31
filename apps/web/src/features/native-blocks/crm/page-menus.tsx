@@ -1,7 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { ChevronDown, MoreHorizontal, Plus, Settings2, Trash2 } from "lucide-react";
 
-import { MenuItem, MenuLabel, MenuRule, menuSurface } from "@/components/menu";
+import { MenuItem, MenuKey, MenuLabel, MenuRule, menuSurface } from "@/components/menu";
 import { buttonVariants } from "@/components/ui/button";
 import { kindsWith } from "@/lib/kinds";
 import { listedOn, type Place, type RecordKind } from "@/lib/place";
@@ -71,7 +71,7 @@ export function NewInCrm({ picked }: { picked: () => void }) {
             <Menu.Group>
               <MenuLabel>New in CRM</MenuLabel>
               {kindsWith("window").map((kind) => {
-                const { icon: Icon, one } = allKinds[kind];
+                const { icon: Icon, one, key } = allKinds[kind];
                 return (
                   <MenuItem
                     key={kind}
@@ -81,6 +81,7 @@ export function NewInCrm({ picked }: { picked: () => void }) {
                     }}
                   >
                     <Icon aria-hidden className="text-icon" /> {one}
+                    {key && <MenuKey>{key}</MenuKey>}
                   </MenuItem>
                 );
               })}

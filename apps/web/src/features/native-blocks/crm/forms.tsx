@@ -9,6 +9,7 @@ import { newName } from "@/sync/records/newcomers";
 import { AddRecord, type Adds, type Form } from "./add-record";
 import { NewDeal } from "./deals/new-deal";
 import { Chosen, Line } from "./fields";
+import { NewTask } from "./tasks/new-task";
 
 function CompanyFields({ draft, read, line, typeOf }: Parameters<Form["Fields"]>[0]) {
   const { me } = useSource();
@@ -108,4 +109,5 @@ export const windows: Record<KindWith<"window">, FC<Adds>> = {
   company: (props) => <AddRecord kind="company" form={company} {...props} />,
   contact: (props) => <AddRecord kind="contact" form={contact} {...props} />,
   deal: NewDeal,
+  task: NewTask,
 };

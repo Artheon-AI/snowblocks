@@ -9,13 +9,14 @@ import { useLine } from "./lines";
 
 /** Those that somebody added in a line or a form and that are not saved, with what to do about each. */
 export function NotAdded({
-  kind,
+  line,
   isFree,
   isNarrow = false,
   change,
   className,
 }: {
-  kind: RecordKind;
+  /** The name of the line that they are from, see `useLine`. */
+  line: string;
   /** Nothing new is typed there, so one of these can go back to be changed. */
   isFree: boolean;
   /** It stands in a column, so its buttons go below its words. */
@@ -24,7 +25,7 @@ export function NotAdded({
   className?: string;
 }) {
   const { beside } = useSource();
-  const { sent, save, drop } = useLine(kind);
+  const { sent, save, drop } = useLine(line);
   return sent
     .filter(({ problem }) => problem)
     .map((it) => (
@@ -42,7 +43,7 @@ export function NotAdded({
           <span className="font-medium">{it.called}</span>{" "}
           <span className="text-text-2">{it.problem}</span>
         </span>
-        {it.isUnknown && (
+        {(it.isUnknown || it.ready) && (
           <Button variant="outline" size="sm" onClick={() => void save(it)}>
             Try again
           </Button>

@@ -116,6 +116,8 @@ type Crm = {
   keepTyped: (now: TypedDeal | undefined) => void;
   /** What the page with all tasks shows. */
   tasks: TasksShown;
+  /** Leads to that page. */
+  toTasks: () => void;
 };
 const none: PartOfRecord[] = [];
 const InCrm = createContext<Crm | null>(null);
@@ -274,6 +276,7 @@ export function CrmAround({
     setHasTyped(!!now);
   }, []);
   const tasks = useTasksShown(nav.tab.place === "crm-tasks");
+  const toTasks = useCallback(() => void latest.current.go("crm-tasks"), []);
   const { ask, ...asking } = useAsking();
   const manages = canEdit && managesTeam(people.workspace.role);
   const crm = useMemo<Crm>(
@@ -287,7 +290,7 @@ export function CrmAround({
       },
       follow,
       isAdding: isAdding && canEdit,
-      ...{ openedAt, typed, keepTyped, more, tasks },
+      ...{ openedAt, typed, keepTyped, more, tasks, toTasks },
     }),
     [
       canEdit,
@@ -304,6 +307,7 @@ export function CrmAround({
       keepTyped,
       more,
       tasks,
+      toTasks,
     ],
   );
   const { ending, block } = useMemo(

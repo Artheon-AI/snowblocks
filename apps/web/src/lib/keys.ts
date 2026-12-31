@@ -29,6 +29,8 @@ export const isTyping = ({ target }: Event) =>
 /** Whether a key belongs to what somebody types in, or to a window that is open. */
 export const isElsewhere = (event: Event, isInPeek = false) =>
   hasWindow(isInPeek) || isTyping(event);
+/** Whether it ends or changes a word that is being composed. Safari marks only the key by its code. */
+export const isComposing = (event: KeyboardEvent) => event.isComposing || event.keyCode === 229;
 /** ⌘Z, or Ctrl and Z. */
 export const isUndoKey = ({ key, metaKey, ctrlKey, altKey, shiftKey }: KeyboardEvent) =>
   key.toLowerCase() === "z" && metaKey !== ctrlKey && !altKey && !shiftKey;

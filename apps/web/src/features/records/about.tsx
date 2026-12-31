@@ -2,6 +2,7 @@ import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { ComboboxList, ComboboxRoot, ComboboxTrigger, type Item } from "@/components/ui/combobox";
+import { cn } from "@/lib/utils";
 import { kindsOf } from "@/sync/records/columns";
 import type { FieldType, Named } from "@/sync/records/types";
 import { useShown } from "@/sync/records/use-records";
@@ -9,7 +10,8 @@ import { useOffer } from "./picker";
 import { RecordLink } from "./record-link";
 import { useShownLines, useSource } from "./source";
 
-type Link = Extract<FieldType, { type: "link" }>;
+export type Link = Extract<FieldType, { type: "link" }>;
+const none: string[] = [];
 const toAny: Link = { type: "link", kind: "record" };
 
 const any = "contact, company or deal";
@@ -64,24 +66,29 @@ export function About({
         </span>
       ))}
       {add && is && all.length < most && (
-        <AddOne {...{ is, add, plus }} taken={all} isFirst={!ids.length} />
+        <AddOne {...{ is, add, plus }} taken={all} says={!ids.length} />
       )}
     </span>
   );
 }
 
-function AddOne({
+/** The "+" that finds a contact, a company or a deal, whichever of them the field can lead to. */
+export function AddOne({
   is,
-  taken,
-  isFirst,
+  taken = none,
+  says = false,
   add,
   plus,
+  className,
 }: {
   is: Link;
-  taken: string[];
-  isFirst: boolean;
+  /** These are there already. */
+  taken?: string[];
+  /** What it adds stands beside the "+". */
+  says?: boolean;
   add: (one: Named) => void;
-  plus: RefObject<HTMLButtonElement | null>;
+  plus?: RefObject<HTMLButtonElement | null>;
+  className?: string;
 }) {
   const { records } = useSource();
   const [text, setText] = useState("");
@@ -114,13 +121,16 @@ function AddOne({
       }}
     >
       <ComboboxTrigger
-        ref={plus}
+        {...(plus && { ref: plus })}
         aria-label={`Add a ${any}`}
         title={`Add a ${any}`}
-        className="flex h-(--ctl-xs) shrink-0 cursor-pointer items-center gap-1 rounded-md px-1 text-text-3 hover:bg-(--wash-on) hover:text-foreground aria-expanded:bg-(--wash-on) max-sm:h-9 max-sm:min-w-9 max-sm:justify-center"
+        className={cn(
+          "flex h-(--ctl-xs) shrink-0 cursor-pointer items-center gap-1 rounded-md px-1 text-text-3 hover:bg-(--wash-on) hover:text-foreground aria-expanded:bg-(--wash-on) max-sm:h-9 max-sm:min-w-9 max-sm:justify-center",
+          className,
+        )}
       >
         <Plus aria-hidden className="size-3.5" />
-        {isFirst && <span className="pr-1">Add a {any}</span>}
+        {says && <span className="pr-1">Add a {any}</span>}
       </ComboboxTrigger>
       <ComboboxList
         align="start"

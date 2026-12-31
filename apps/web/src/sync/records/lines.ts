@@ -6,6 +6,13 @@ export type Sent = {
   operation: string;
   called: string;
   one: Adding;
+  /** The line that it is from, if that is not the only one for its kind. */
+  from?: string;
+  /**
+   * What it needs is still being looked for. It gives the record as it is to be saved, or nothing
+   * where nobody could say.
+   */
+  ready?: (() => Promise<Adding | undefined>) | undefined;
   /** The line as they typed it, to change it and send it again. */
   text: string;
   /** The same for a form with several fields, whose block knows what is in here. */
@@ -19,7 +26,8 @@ export type Sent = {
   /** Nobody answered, so it can be saved. */
   isUnknown?: boolean;
 };
-export type Line = { text: string; sent: Sent[] };
+/** `form` is what they chose beside the text. */
+export type Line = { text: string; form?: unknown; sent: Sent[] };
 export const emptyLine: Line = { text: "", sent: [] };
 
 /**
@@ -37,9 +45,9 @@ export function createLines(
     all: () => all,
     watch: (changed: () => void) => told.watch("lines", changed),
     unsaved: () => unsaved,
-    change(kind: string, next: (line: Line) => Partial<Line>) {
-      const line = all[kind] ?? emptyLine;
-      all = { ...all, [kind]: { ...line, ...next(line) } };
+    change(name: string, next: (line: Line) => Partial<Line>) {
+      const line = all[name] ?? emptyLine;
+      all = { ...all, [name]: { ...line, ...next(line) } };
       const now = Object.values(all).reduce(
         (sum, one) => sum + one!.sent.length + (one!.text.trim() ? 1 : 0),
         0,

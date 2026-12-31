@@ -2,6 +2,7 @@
 use serde_json::json;
 use uuid::Uuid;
 
+use super::super::Business;
 use super::super::records::Office;
 use super::super::undo::undo;
 
@@ -92,6 +93,52 @@ async fn copies(office: &Office, count: i64) {
     .await
     .unwrap();
     assert_eq!((checked.links, checked.wrong), (count, 0));
+}
+
+/// Whoever adds a deal says its next step with it.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_deal_and_its_next_step_are_one_change() {
+    let office = Office::open().await;
+    let Business { owner, admin, .. } = &office.business;
+    let contact = office.add(owner, json!({"first_name":"Ada"})).await;
+    let [deal, task] = [Uuid::new_v4(), Uuid::new_v4()];
+    let both = |title: String| {
+        json!([
+            {"kind":"task","id":task,"add":{"title":title,"due":"2027-01-08",
+                "owner":admin.context.actor.account_id,"about":[{"kind":"deal","id":deal}]}},
+            {"kind":"deal","id":deal,"add":{"name":"New office","contacts":[contact],
+                "owner":admin.context.actor.account_id}},
+        ])
+    };
+    let count = async |kind: &str| {
+        let list = office.ok(owner, "records/list", json!({"kind":kind})).await;
+        list["count"].as_i64().unwrap()
+    };
+
+    // The step cannot be saved, so the deal is not there either.
+    let problems = office.refused(owner, both("x".repeat(401))).await;
+    assert_eq!(
+        (&problems[0]["at"], &problems[0]["field"]),
+        (&json!(0), &json!("title"))
+    );
+    assert_eq!((count("deal").await, count("task").await), (0, 0));
+
+    let saved = office.save(owner, both("Send the offer".into())).await;
+    let step = office.read(owner, &task.to_string()).await;
+    assert_eq!(step["owner"], admin.context.actor.account_id.to_string());
+    assert_eq!(step["about"][0]["id"], deal.to_string());
+    let read = office.read(owner, &deal.to_string()).await;
+    assert_eq!(read["next_step"]["id"], task.to_string(), "{read}");
+    copies(&office, 1).await;
+    // One entry has both, and one undo takes both back.
+    let [of_deal, of_task] = [
+        office.history(owner, &deal.to_string()).await,
+        office.history(owner, &task.to_string()).await,
+    ];
+    assert_eq!(of_deal[0]["mark"], of_task[0]["mark"]);
+    undo(&office, owner, &saved["mark"]).await;
+    assert_eq!((count("deal").await, count("task").await), (0, 0));
 }
 
 #[tokio::test]

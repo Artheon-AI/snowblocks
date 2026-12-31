@@ -192,6 +192,8 @@ it("asks only for an open deal without another step, and never where the finish 
 
 it("leaves the cursor of somebody who types elsewhere, and asks all the same", async () => {
   const p = await open(`record-deal-${pilot}`, [contract]);
+  // What is asked for from here on waits, and the tasks are here by then.
+  await expect.element(line("Send the contract")).toBeVisible();
   p.hold();
   await button("Finish Send the contract").click();
   await button("Change name").click();

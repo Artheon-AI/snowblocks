@@ -19,6 +19,7 @@ mod ahead;
 mod arrange;
 mod brings;
 mod decide;
+mod documents;
 mod enter;
 mod erase;
 mod follows;
@@ -47,7 +48,7 @@ use self::newcomers::newcomers;
 use self::read::{asked, read};
 use self::repeated::{earlier, requested};
 use self::store::store;
-use self::whose::{lost, refused, whose};
+use self::whose::{refused, whose};
 use super::field::{Description, Type, find as described};
 use super::kind::{Change, Field, Fields, Follows, Kind, Kinds, Loaded, Place};
 use super::query::{Sums, together};
@@ -110,6 +111,7 @@ pub(crate) async fn save(
     let (mut found, follows) =
         follows::hold(&mut write, actor.workspace, kinds, &shape, &read).await?;
     problems.extend(erase::erased_since(&mut write, kinds, &actor, since, &read).await?);
+    let documents = documents::merge(&mut read[..asked.len()], &found, &mut problems);
     let beside = follows::beside(kinds, &found, all, &follows);
     read.extend(self::read::read(&beside, kinds, &shape, &actor)?.0);
     found.follows = follows;
@@ -123,25 +125,26 @@ pub(crate) async fn save(
             return Err(refused(&mut write, actor.workspace, kinds, problems).await?);
         }
     };
-    let (records, also) = done.split_at(asked.len());
-    let mut records: Vec<_> = records.iter().map(Done::answer).collect();
-    // One that was only looked at has nothing to say.
-    let also = also.iter().filter(|one| one.changes());
-    let also = also.map(Done::answer).collect();
+    let (mut records, also) = answers(&done, asked.len());
     let changes = done.iter().any(Done::changes);
-    if changes {
+    // A reply can commit even without a change. Also finish any temporary claims
+    // on addresses of other records in the same save before committing it.
+    let document = documents.is_some();
+    if changes || document {
         store(&mut write, actor.workspace, kinds, &found, &done).await?;
     }
     let arranged = arrange(&mut write, actor.workspace, all, &done).await?;
-    if !changes && arranged.is_empty() {
+    let empty = !changes && arranged.is_empty();
+    let request = (operation, input.records.as_slice());
+    documents::remember(&mut write, &actor, request, &mut records, documents, empty).await?;
+    if empty {
         whose(&mut write, actor.workspace, kinds, &mut records).await?;
-        return Ok(Saved {
-            revision: None,
-            mark: None,
-            sums: worth(&mut write, actor.workspace, &asked, input.worth).await?,
-            records,
-            also,
-        });
+        let mut saved = Saved::unchanged(records);
+        saved.sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
+        if document {
+            write.finish().await?;
+        }
+        return Ok(saved);
     }
     let stood = stood(&arranged);
     for (at, record) in records.iter_mut().enumerate() {
@@ -728,20 +731,12 @@ impl Done {
             self.record.trashed_at.as_ref(),
         )
     }
+}
 
-    fn answer(&self) -> SavedRecord {
-        SavedRecord {
-            kind: self.kind.name().to_owned(),
-            id: self.record.id,
-            version: self.record.version,
-            taken: if self.happens == Happens::Restored {
-                lost(self.kind, &self.replaced)
-            } else {
-                Vec::new()
-            },
-            replaced: self.replaced.clone(),
-            follows: self.follows.clone(),
-            stood: None,
-        }
-    }
+fn answers(done: &[Done], asked: usize) -> (Vec<SavedRecord>, Vec<SavedRecord>) {
+    let (records, also) = done.split_at(asked);
+    let records = records.iter().map(Done::answer).collect();
+    // One that was only looked at has nothing to say.
+    let also = also.iter().filter(|one| one.changes());
+    (records, also.map(Done::answer).collect())
 }

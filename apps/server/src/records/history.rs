@@ -580,7 +580,12 @@ async fn answer(
     next: Option<Cursor>,
 ) -> Result<History, Failure> {
     let (mut values, mut own) = (Vec::new(), Vec::new());
-    for entry in &mut entries {
+    let changes = entries.iter_mut().filter_map(|entry| match entry {
+        Entry::Change(one) => Some((one.kind.as_str(), one.fields.as_mut_slice())),
+        _ => None,
+    });
+    reading.shorten(kinds, changes).await?;
+    for entry in &entries {
         let one = match entry {
             Entry::Save(save) => {
                 own.extend(save.records.iter().map(|one| one.id));
@@ -589,7 +594,6 @@ async fn answer(
             Entry::Change(change) => change,
             Entry::Options(_) => continue,
         };
-        super::answer::shorten(kinds, &one.kind, &mut one.fields);
         own.push(one.record_id);
         let kind = find(kinds, &one.kind);
         for field in &one.fields {

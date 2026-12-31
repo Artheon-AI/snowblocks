@@ -43,3 +43,8 @@ it.each(examples.read as unknown as Example[])("reads $about", ({ text, means, w
   expect(write(read(text))).toBe(written ?? text);
   expect(short(read(written ?? text))).toEqual(means);
 });
+
+it("keeps all the letters when adding the scheme would make a link too long", () => {
+  const text = `[Label](a.example/${"x".repeat(1986)})`;
+  expect(short(read(text))).toEqual([{ kind: "paragraph", lines: [[text]] }]);
+});

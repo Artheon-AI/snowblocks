@@ -199,7 +199,8 @@ impl<'p> Names<'p> {
         field: &Value,
         given: &Value,
     ) -> Result<Value, Outcome> {
-        if is_nothing(given) {
+        // The document reader decides what counts as an empty line.
+        if field["field"] != "text" && is_nothing(given) {
             return Ok(Value::Null);
         }
         match text(&field["type"]) {

@@ -109,15 +109,17 @@ pub(crate) async fn read(
         let mut of = records.iter().filter(|(_, one)| one.id.to_string() == id);
         of.next().map(|(kind, _)| *kind)
     }));
+    let mut shown: Vec<_> = records
+        .iter()
+        .map(|(kind, one)| worth.on(Record::new(*kind, one)))
+        .collect();
+    reading.with_names(kinds, &mut shown).await?;
     Ok(Found {
         people: reading.people(&shape, &all).await?,
         linked: reading.linked(kinds, &all, &known).await?,
         runs,
         stays,
-        records: records
-            .iter()
-            .map(|(kind, one)| worth.on(Record::new(*kind, one)))
-            .collect(),
+        records: shown,
         worth: worth.each,
         revision: reading.revision,
         mark: reading.mark,

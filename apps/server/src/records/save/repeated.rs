@@ -55,8 +55,9 @@ pub(super) async fn earlier(
     )
     .fetch_all(write.db())
     .await?;
+    let reply = super::documents::reply(write, actor, operation, records).await?;
     let Some(first) = rows.first() else {
-        return Ok(None);
+        return Ok(reply.map(Saved::unchanged));
     };
     let arranged = first.arranged.as_ref().map_or(&[][..], |Json(all)| all);
     let stood = stood(arranged);
@@ -105,6 +106,7 @@ pub(super) async fn earlier(
             stood: stood.get(&place).copied(),
             taken: back.map_or_default(|kind| lost(kind, &replaced)),
             replaced,
+            conflicts: Vec::new(),
             follows: Vec::new(),
         };
         answers.insert(place, saved);
@@ -116,6 +118,7 @@ pub(super) async fn earlier(
                 id: one.id?,
                 version: *versions.get(&one.id?)?,
                 replaced: Vec::new(),
+                conflicts: Vec::new(),
                 follows: Vec::new(),
                 taken: Vec::new(),
                 stood: stood.get(&one.at).copied(),
@@ -124,6 +127,9 @@ pub(super) async fn earlier(
     });
     let records: Option<Vec<_>> = records.collect();
     let mut records = records.ok_or(Failure::Unavailable)?;
+    for (record, previous) in records.iter_mut().zip(reply.into_iter().flatten()) {
+        record.conflicts = previous.conflicts;
+    }
     whose(write, actor.workspace, kinds, &mut records).await?;
     Ok(Some(Saved {
         revision: Some(revision),

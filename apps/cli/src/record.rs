@@ -1,6 +1,7 @@
 //! The group `record` in a terminal: how somebody writes a record, and how they read the answers.
 //! What each command does is in `crates/actions`.
 mod asked;
+mod edit;
 mod history;
 mod written;
 
@@ -13,6 +14,7 @@ use snowblocks_actions::words::time;
 
 pub(crate) use self::asked::asked;
 use self::asked::asked_about;
+use self::edit::edited;
 use self::history::{history, undone};
 pub(crate) use self::written::typed;
 use crate::ask::text;
@@ -50,7 +52,8 @@ pub(crate) const GROUP: Group = Group {
         Entry::of(
             &shared::ADD,
             "Write a field again for each of its values. With - instead of them it reads a\n\
-             list of records as JSON from standard input.\n\n\
+             list of records as JSON from standard input. For note text, use text=@PATH,\n\
+             text=- for a pipe or @@ for a literal @.\n\n\
              Examples:\n  \
              NAME record add task \"Send proposal\" due=2027-03-12 about=Lind owner=nora\n  \
              NAME record add note \"First meeting\" about=Lind text=\"Call in March.\"\n  \
@@ -66,7 +69,8 @@ pub(crate) const GROUP: Group = Group {
         ),
         Entry::of(
             &shared::EDIT,
-            "The refusal then has both values. Changes that others made to other fields stay.\n\n\
+            "For note text give --version NUMBER. Use text=@PATH, text=- for a pipe or @@\n\
+             for a literal @. Changes to other fields stay.\n\n\
              = sets a field, and with nothing behind it empties it. Where a field has several\n\
              values, += adds one and -= removes one. With - instead of the ID it reads a list\n\
              as JSON from standard input, each with id, version, set, add and remove.\n\n\
@@ -396,6 +400,12 @@ fn shown(answer: &Value, here: &Here) -> Text {
         }
         rows.push(Row::new(text(&one[1]), &value));
     }
+    for who in record["mentions"].as_array().into_iter().flatten() {
+        rows.push(Row::new(
+            text(&who["name"]),
+            &format!("{} {}", text(&who["kind"]), text(&who["id"])),
+        ));
+    }
     if let Some(since) = record["trashed_at"].as_str() {
         rows.push(Row::new("In the trash since", &time(since)));
     }
@@ -510,33 +520,6 @@ fn changes(answer: &Value, fields: &Value) -> Vec<Row> {
         Row::new(label(answer, field), &format!("{before} → {after}"))
     })
     .collect()
-}
-
-fn edited(answer: &Value, here: &Here) -> Text {
-    let records = records(answer);
-    let next = match records {
-        [record] => format!("record show {}", text(&record["id"])),
-        _ => "record show ID".to_owned(),
-    };
-    let says = |record: &Value| {
-        if changes(answer, &record["replaced"]).is_empty() {
-            format!("{} said this already", name(record))
-        } else {
-            let version = &record["version"];
-            format!("Changed {}, which is version {version} now", name(record))
-        }
-    };
-    let changes = |record: &Value| changes(answer, &record["replaced"]);
-    let done = if let [record] = records {
-        Text::done(&says(record)).rows(&changes(record))
-    } else {
-        let many = Text::done(&format!("Saved {} records", records.len()));
-        let all = records.iter();
-        all.fold(many, |text, one| text.line(&says(one)).rows(&changes(one)))
-    };
-    let done = done.rows(&also(answer).collect::<Vec<_>>());
-    let done = also_changed(done, answer);
-    done.next(&here.command(&next))
 }
 
 fn removed(answer: &Value, here: &Here) -> Text {

@@ -9,7 +9,7 @@ use super::super::undo::undo;
 async fn only_the_open_record_has_the_whole_text() {
     let office = Office::open().await;
     let owner = &office.business.owner;
-    let text = format!("  {}\nA lighthouse\n", "ř".repeat(200));
+    let text = format!("{}\nA lighthouse", "ř".repeat(200));
     let add = json!({"kind":"note","add":{"text":text}});
     let both = office.save(owner, json!([add, add])).await;
     let id = both["records"][0]["id"].as_str().unwrap();
@@ -28,7 +28,7 @@ async fn only_the_open_record_has_the_whole_text() {
     assert!(!list.to_string().contains("lighthouse"));
     let first = &list["records"][0];
     assert_eq!(first["partial"], true);
-    assert_eq!(first["excerpt"], format!("  {}", "ř".repeat(158)));
+    assert_eq!(first["excerpt"], "ř".repeat(160));
     assert!(first.get("text").is_none());
     let changed = office
         .save(
@@ -166,4 +166,285 @@ async fn a_run_and_an_undo_link_to_the_note_without_its_text() {
     assert_eq!(left["stayed_count"], 1, "{left}");
     assert_eq!(left["linked"][0]["partial"], true, "{left}");
     assert!(!left.to_string().contains("lighthouse"));
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn two_people_race_to_change_different_lines() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let admin = &office.business.admin;
+    let added = office
+        .save(owner, json!([{"kind":"note","add":{"text":"a0\nb0"}}]))
+        .await;
+    let id = added["records"][0]["id"].as_str().unwrap();
+    for round in 0..100 {
+        let next = round + 1;
+        let edit = |a, b| {
+            json!([{"kind":"note","id":id,"edit":[{
+                "field":"text","saw":format!("a{round}\nb{round}"),"want":format!("a{a}\nb{b}")
+            }]}])
+        };
+        tokio::join!(
+            office.save(owner, edit(next, round)),
+            office.save(admin, edit(round, next))
+        );
+        assert_eq!(
+            office.read(owner, id).await["text"],
+            format!("a{next}\nb{next}")
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_disputed_line_stays_saved_and_a_retry_gets_the_same_answer() {
+    use super::super::records::saving;
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let added = office
+        .save(owner, json!([{"kind":"note","add":{"text":"a\nb"}}]))
+        .await;
+    let id = added["records"][0]["id"].as_str().unwrap();
+    let edit = |saw: &str, want: &str| {
+        saving(json!([{"kind":"note","id":id,
+        "edit":[{"field":"text","saw":saw,"want":want}]}]))
+    };
+    office
+        .ok(owner, "records/save", edit("a\nb", "saved\nb"))
+        .await;
+    let other = &office.business.admin;
+    let mut replies = Vec::new();
+    for want in ["mine\nb", "mine\nnew"] {
+        let request = edit("a\nb", want);
+        let reply = office.ok(other, "records/save", request.clone()).await;
+        assert_eq!(
+            reply["records"][0]["conflicts"],
+            json!([{"field":"text","line":0,"saw":"a","saved":"saved","want":"mine"}])
+        );
+        replies.push((request, reply));
+    }
+    assert_eq!(office.read(owner, id).await["text"], "saved\nnew");
+    office
+        .ok(owner, "records/save", edit("saved\nnew", "later"))
+        .await;
+    for (request, reply) in replies {
+        assert_eq!(office.ok(other, "records/save", request).await, reply);
+    }
+    assert_eq!(office.read(owner, id).await["text"], "later");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let contact = office.add(owner, json!({"first_name":"Linnea"})).await;
+    let mention = format!("@[contact:{contact}]");
+    let text = format!("# **Meeting**\r\n\r\n[ ] [with](example.org) {mention}");
+    let made = office
+        .save(owner, json!([{"kind":"note","add":{"text":text}}]))
+        .await;
+    let id = made["records"][0]["id"].as_str().unwrap();
+    let canonical = format!("## **Meeting**\n\n- [ ] [with](https://example.org) {mention}");
+    assert_eq!(office.read(owner, id).await["text"], canonical);
+    let list = async |word: &str| {
+        office
+            .ok(owner, "records/list", json!({"kind":"note","search":word}))
+            .await
+    };
+    for excluded in [&contact[..8], "**", "example.org", "@[contact"] {
+        assert_eq!(list(excluded).await["count"], 0, "{excluded}");
+    }
+    assert_eq!(
+        list("Linnea").await["records"][0]["excerpt"],
+        "Meeting with Linnea"
+    );
+    for (word, count) in [("**", 0), (&contact[..8], 0), ("Linnea", 1)] {
+        let hits = office
+            .ok(
+                owner,
+                "records/hits",
+                json!({"kind":"note","shown":["text"],"search":word}),
+            )
+            .await;
+        assert_eq!(hits["count"], count, "{word}");
+    }
+    let more = format!("{canonical} now");
+    office
+        .save(
+            owner,
+            json!([{"kind":"note","id":id,"edit":[{"field":"text","saw":canonical,"want":more}]}]),
+        )
+        .await;
+    office.save(owner,json!([{"kind":"contact","id":contact,"edit":[{"field":"first_name","saw":"Linnea","want":"Marigold"}]}])).await;
+    assert_eq!(list("Linnea").await["count"], 0);
+    assert_eq!(
+        list("Marigold").await["records"][0]["excerpt"],
+        "Meeting with Marigold now"
+    );
+    assert_eq!(
+        office.read(owner, id).await["mentions"],
+        json!([{"kind":"contact","id":contact,"name":"Marigold"}])
+    );
+    let history = office.history(owner, id).await;
+    assert_eq!(
+        history[0]["fields"][0]["before"]["excerpt"],
+        "Meeting with Marigold"
+    );
+    office
+        .save(owner, json!([{"kind":"contact","id":contact,"trash":true}]))
+        .await;
+    office
+        .ok(
+            owner,
+            "records/erase",
+            json!({"operation_id":uuid::Uuid::new_v4(),"ids":[contact]}),
+        )
+        .await;
+    assert_eq!(list("Marigold").await["count"], 0);
+    assert_eq!(
+        list("meeting").await["records"][0]["excerpt"],
+        "Meeting with Removed contact now"
+    );
+    assert_eq!(
+        office.read(owner, id).await["mentions"][0]["name"],
+        "Removed contact"
+    );
+    assert!(
+        !serde_json::to_string(&office.history(owner, id).await)
+            .unwrap()
+            .contains("Marigold")
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn fifty_long_notes_send_only_their_first_words() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let text = format!("{}hidden", "a".repeat(49_994));
+    let note = json!({"kind":"note","add":{"text":text}});
+    for _ in 0..5 {
+        office.save(owner, vec![note.clone(); 10].into()).await;
+    }
+    let page = office
+        .ok(
+            owner,
+            "records/list",
+            json!({"kind":"note","search":"hidden"}),
+        )
+        .await;
+    assert_eq!(page["records"].as_array().unwrap().len(), 50);
+    assert!(!page.to_string().contains("hidden"));
+    assert!(page.to_string().len() < 50_000);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn mentions_never_lookup_names_from_another_workspace() {
+    let office = Office::open().await;
+    let other = super::super::Business::start(&office.db).await;
+    let owner = &office.business.owner;
+    let id = office
+        .add(&other.owner, json!({"first_name":"Somewhereelse"}))
+        .await;
+    let text = format!("@[contact:{id}] @[member:{}]", other.owner.account);
+    let made = office
+        .save(owner, json!([{"kind":"note","add":{"text":text}}]))
+        .await;
+    let note = made["records"][0]["id"].as_str().unwrap();
+    let read = office.read(owner, note).await;
+    assert_eq!(read["mentions"][0]["name"], "Removed contact");
+    assert_eq!(read["mentions"][1]["name"], "Removed member");
+    let list = office
+        .ok(owner, "records/list", json!({"kind":"note"}))
+        .await;
+    assert_eq!(
+        list["records"][0]["excerpt"],
+        "Removed contact Removed member"
+    );
+    let list = office
+        .ok(
+            owner,
+            "records/list",
+            json!({"kind":"note","search":"Somewhereelse"}),
+        )
+        .await;
+    assert_eq!(list["count"], 0);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_erased_document_leaves_no_lines_in_a_repeated_answer() {
+    use super::super::records::saving;
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let made = office
+        .save(owner, json!([{"kind":"note","add":{"text":"saved"}}]))
+        .await;
+    let id = made["records"][0]["id"].as_str().unwrap();
+    let edit = |want: &str| {
+        saving(
+            json!([{"kind":"note","id":id,"edit":[{"field":"text","saw":"before","want":want}]}]),
+        )
+    };
+    let request = edit("disputed");
+    let reply = office.ok(owner, "records/save", request.clone()).await;
+    assert_eq!(reply["records"][0]["conflicts"][0]["want"], "disputed");
+    let mut different = edit("other");
+    different["operation_id"] = request["operation_id"].clone();
+    for (who, body) in [
+        (owner, different),
+        (&office.business.admin, request.clone()),
+    ] {
+        assert_eq!(
+            office.post(who, "records/save", body).await.1["error"],
+            "operation_reused"
+        );
+    }
+    office
+        .save(owner, json!([{"kind":"note","id":id,"trash":true}]))
+        .await;
+    office
+        .ok(
+            owner,
+            "records/erase",
+            json!({"operation_id":uuid::Uuid::new_v4(),"ids":[id]}),
+        )
+        .await;
+    assert_eq!(
+        office.post(owner, "records/save", request).await.1["error"],
+        "operation_reused"
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn remembering_a_conflict_does_not_keep_a_temporary_claim() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let contact = office.add(owner, json!({"first_name":"Tess"})).await;
+    let made = office
+        .save(owner, json!([{"kind":"note","add":{"text":"saved"}}]))
+        .await;
+    let id = &made["records"][0]["id"];
+    let email = "shared@x.example";
+    let saved = office
+        .save(
+            owner,
+            json!([
+                {"kind":"note","id":id,"edit":[{"field":"text","saw":"first","want":"mine"}]},
+                {"kind":"contact","id":contact,"edit":[{"field":"emails","saw":email,"want":null}]}
+            ]),
+        )
+        .await;
+    assert!(saved["revision"].is_null());
+    assert_eq!(saved["records"][0]["conflicts"][0]["want"], "mine");
+    assert!(
+        office.read(owner, &contact).await["emails"]
+            .as_array()
+            .is_none_or(Vec::is_empty)
+    );
+    office.add(owner, json!({"emails":[email]})).await;
 }

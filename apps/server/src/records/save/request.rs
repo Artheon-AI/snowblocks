@@ -7,6 +7,8 @@ use serde_json::{Map, Value};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::whose::lost;
+use super::{Done, Happens};
 use crate::accounts::Named;
 use crate::platform::{Failure, WorkspaceContext};
 use crate::records::kind::Place;
@@ -86,6 +88,18 @@ pub(crate) struct Saved {
     pub(crate) sums: Option<Sums>,
 }
 
+impl Saved {
+    pub(super) fn unchanged(records: Vec<SavedRecord>) -> Self {
+        Self {
+            revision: None,
+            mark: None,
+            sums: None,
+            records,
+            also: vec![],
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 pub(crate) struct SavedRecord {
     pub(crate) kind: String,
@@ -96,6 +110,12 @@ pub(crate) struct SavedRecord {
     /// What was there before, for each field that changed. Empty for a new record. For one that came
     /// back it is what it came back without.
     pub(crate) replaced: Vec<Replaced>,
+    /// Both writers changed these lines of a document. The save succeeded. Keep the
+    /// local choices until resolved. Everything else was merged. Use replaced.after
+    /// as the new base (null is empty), or read this version if text did not change.
+    /// Repeating the operation returns these same choices, even after later saves.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) conflicts: Vec<LineConflict>,
     /// The fields that a new record says something in because of another one in the save, such as the
     /// status of a company whose deal is won. An answer that is given again leaves it out.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -108,6 +128,24 @@ pub(crate) struct SavedRecord {
     /// in order meanwhile stays.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) stood: Option<Place>,
+}
+
+/// One unresolved line in the written Markdown. Send the chosen text in another
+/// edit with the merged text as saw and a fresh operation ID.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+pub(crate) struct LineConflict {
+    pub(crate) field: String,
+    /// Zero-based index among nonempty lines in the merged text. For a deletion
+    /// this is the gap before that line (the line count means the end).
+    pub(crate) line: usize,
+    /// Original line from the base text.
+    pub(crate) saw: String,
+    /// First writer's line, retained in the document. Null if they deleted it.
+    #[schema(required = true)]
+    pub(crate) saved: Option<String>,
+    /// This writer's proposed line. Null if they deleted it.
+    #[schema(required = true)]
+    pub(crate) want: Option<String>,
 }
 
 /// An address that somebody else has now.
@@ -234,6 +272,25 @@ impl IntoResponse for Unsaved {
         match self {
             Self::Refused(refused) => (StatusCode::CONFLICT, Json(refused)).into_response(),
             Self::Failed(failure) => failure.into_response(),
+        }
+    }
+}
+
+impl Done {
+    pub(super) fn answer(&self) -> SavedRecord {
+        SavedRecord {
+            kind: self.kind.name().to_owned(),
+            id: self.record.id,
+            version: self.record.version,
+            taken: if self.happens == Happens::Restored {
+                lost(self.kind, &self.replaced)
+            } else {
+                Vec::new()
+            },
+            replaced: self.replaced.clone(),
+            conflicts: Vec::new(),
+            follows: self.follows.clone(),
+            stood: None,
         }
     }
 }

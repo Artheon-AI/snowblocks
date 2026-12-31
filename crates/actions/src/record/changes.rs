@@ -1,12 +1,15 @@
 //! Adds and changes records. What is said here in names goes to the API in IDs, all records in one
 //! save, so that all of them are saved or none.
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+mod before;
+
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
+use self::before::{decided_from, meant};
 use super::names::{Names, all, is_nothing, split};
 use super::save::save;
-use super::{EDITORS, KINDS, find, nowhere, read};
+use super::{EDITORS, nowhere, read};
 use crate::outcome::{Outcome, Problem};
 use crate::text;
 use crate::work::{Place, Work};
@@ -278,6 +281,22 @@ pub(crate) async fn changed(
         let before = before.get(text(&one["id"])).ok_or_else(|| nowhere(work));
         let before = before.map_err(|problem| about(problem.into(), at, given))?;
         names.describe(work, text(&before["kind"])).await?;
+        if before["kind"] == "note"
+            && one["set"].get("text").is_some()
+            && one["version"].as_u64().is_none()
+        {
+            let next = if work.is_agent() {
+                "Read it with record_show and give its version with the edit."
+            } else {
+                "Read it with record show and give --version NUMBER with the edit."
+            };
+            let problem = Problem::new(
+                "no_version",
+                "Replacing the text requires the version you read.",
+                next,
+            );
+            return Err(about(problem.into(), at, given));
+        }
         let edits = edited(work, &mut names, before, one).await;
         let edits = edits.map_err(|outcome| about(outcome, at, given))?;
         let mut change = json!({ "kind": before["kind"], "id": before["id"], "edit": edits });
@@ -315,6 +334,9 @@ pub(crate) async fn changed(
             "name": name_after(before, &one["replaced"]),
             "replaced": replaced(&names, kind, &one["replaced"]),
         });
+        if one["conflicts"].is_array() {
+            said["conflicts"] = one["conflicts"].clone();
+        }
         if one["stood"].is_object() {
             said["stood"] = one["stood"].clone();
         }
@@ -326,93 +348,6 @@ pub(crate) async fn changed(
         "workspace": place.shown, "change": change, "records": saved, "also": also,
         "labels": labels,
     }))
-}
-
-/// The same with the ID of each record that somebody gave by its name, its address or its link.
-async fn meant(work: &mut Work<'_>, place: &Place, given: &[Value]) -> Result<Vec<Value>, Outcome> {
-    let mut seen = HashSet::new();
-    let mut meant = Vec::new();
-    let mut names = Names::new(place);
-    for (at, one) in given.iter().enumerate() {
-        let wanted = text(&one["id"]);
-        let mut id = find::found(work, place, KINDS, wanted).await;
-        // A deal without a name is called like its company, and only one of them has a stage.
-        if let Err(Outcome::NotRun(problem)) = &id
-            && problem.error == "ambiguous_name"
-        {
-            let kinds = saying(work, &mut names, one).await?;
-            if !kinds.is_empty() && kinds.len() < KINDS.len() {
-                id = find::found(work, place, &kinds, wanted).await;
-            }
-        }
-        let (id, _) = id.map_err(|outcome| about(outcome, at, given))?;
-        if !seen.insert(id.clone()) {
-            return Err(about(twice().into(), at, given));
-        }
-        let mut one = one.clone();
-        one["id"] = id.into();
-        meant.push(one);
-    }
-    Ok(meant)
-}
-
-/// The kinds that have all fields of this edit.
-async fn saying(
-    work: &mut Work<'_>,
-    names: &mut Names<'_>,
-    edit: &Value,
-) -> Result<Vec<&'static str>, Outcome> {
-    let parts = ["set", "add", "remove"].into_iter();
-    let parts = parts.filter_map(|part| edit[part].as_object());
-    let fields: Vec<_> = parts.flat_map(Map::keys).collect();
-    let mut kinds = Vec::new();
-    for kind in KINDS {
-        names.describe(work, kind).await?;
-        let has = |key: &&String| {
-            *key == "name" || names.adds(kind, key).is_some() || names.known(kind, key).is_ok()
-        };
-        if fields.iter().all(has) {
-            kinds.push(*kind);
-        }
-    }
-    Ok(kinds)
-}
-
-fn twice() -> Problem {
-    let next = "Name each record once, with at least one field.";
-    Problem::new("usage", "The same record is there twice.", next)
-}
-
-/// Each record as it was when somebody decided to change it.
-async fn decided_from(
-    work: &mut Work<'_>,
-    place: &Place,
-    names: &mut Names<'_>,
-    given: &[Value],
-) -> Result<HashMap<String, Value>, Outcome> {
-    let mut versions: BTreeMap<Option<u64>, Vec<&Value>> = BTreeMap::new();
-    for one in given {
-        let version = one["version"].as_u64();
-        versions.entry(version).or_default().push(&one["id"]);
-    }
-    let mut before = HashMap::new();
-    for (version, ids) in versions {
-        for ids in ids.chunks(PART) {
-            let found = read(work, place, ids, version).await?;
-            names.learn(&found);
-            for one in all(&found["records"]) {
-                // The instance gives the last one before it, and nobody can have read this one.
-                if version.is_some_and(|version| one["version"].as_u64() < Some(version)) {
-                    let message = "This record has no such version, so nothing was saved.";
-                    let next = work.said("Look at it with {record show}, which has its version.");
-                    let problem = Problem::new("no_version", message, next);
-                    return Err(problem.with("id", one["id"].clone()).into());
-                }
-                before.insert(text(&one["id"]).to_owned(), one.clone());
-            }
-        }
-    }
-    Ok(before)
 }
 
 /// Which field to change, what it said and what it should say.

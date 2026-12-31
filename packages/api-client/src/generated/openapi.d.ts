@@ -2715,6 +2715,24 @@ export interface components {
         } | {
             folder: components["schemas"]["Folder"];
         };
+        /**
+         * @description One unresolved line in the written Markdown. Send the chosen text in another
+         *     edit with the merged text as saw and a fresh operation ID.
+         */
+        LineConflict: {
+            field: string;
+            /**
+             * @description Zero-based index among nonempty lines in the merged text. For a deletion
+             *     this is the gap before that line (the line count means the end).
+             */
+            line: number;
+            /** @description First writer's line, retained in the document. Null if they deleted it. */
+            saved: string | null;
+            /** @description Original line from the base text. */
+            saw: string;
+            /** @description This writer's proposed line. Null if they deleted it. */
+            want: string | null;
+        };
         LinksTo: {
             /** @description By which they are found, or which the new one gets. */
             domain: string;
@@ -3154,7 +3172,9 @@ export interface components {
         };
         /**
          * @description A record as it is saved. Beside these it has the fields of its kind that say something. One that
-         *     it can have several of is a list.
+         *     it can have several of is a list. A full document also has mentions when it names
+         *     others, one {kind, id, name} per target with the name visible today. Summaries
+         *     have partial set to true and only the excerpt, with those names filled in.
          */
         Record: {
             id: string;
@@ -3611,6 +3631,13 @@ export interface components {
             worth?: boolean;
         };
         SavedRecord: {
+            /**
+             * @description Both writers changed these lines of a document. The save succeeded. Keep the
+             *     local choices until resolved. Everything else was merged. Use replaced.after
+             *     as the new base (null is empty), or read this version if text did not change.
+             *     Repeating the operation returns these same choices, even after later saves.
+             */
+            conflicts?: components["schemas"]["LineConflict"][];
             /**
              * @description The fields that a new record says something in because of another one in the save, such as the
              *     status of a company whose deal is won. An answer that is given again leaves it out.

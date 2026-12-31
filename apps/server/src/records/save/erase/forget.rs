@@ -24,6 +24,19 @@ impl Forgets {
 
     /// The digest of a save could tell whether somebody with a certain address was in it.
     pub(super) async fn forget(&self, write: &mut Write, workspace: Uuid) -> Result<(), Failure> {
+        // The operation stays used. Nothing it could say about them survives.
+        sqlx::query!(
+            "UPDATE document_replies SET request = '', conflicts = '[]'
+            WHERE workspace_id = $1 AND operation_id IN (
+                SELECT operation_id FROM document_replies
+                WHERE workspace_id = $1 AND records && ($2::uuid[] || $3::uuid[])
+                ORDER BY operation_id FOR NO KEY UPDATE)",
+            workspace,
+            &self.gone,
+            &self.records
+        )
+        .execute(write.db())
+        .await?;
         // In one order, because two records of one import can be erased by two people at once.
         let revisions = sqlx::query_scalar!(
             "SELECT c.revision FROM record_changes c WHERE c.workspace_id = $1 AND c.revision IN

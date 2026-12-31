@@ -8,7 +8,8 @@ use uuid::Uuid;
 
 use super::{ADDED_BY, ADDED_WITH, CREATED, about, entries};
 use crate::records::{
-    Around, Description, Field, Fields, Kind, Loaded, Pending, Row, Table, Type, said,
+    Around, Beside, Description, Elsewhere, Field, Fields, Kind, Loaded, Pending, Row, Table, Type,
+    said,
 };
 
 const FIELDS: &[Description] = &[
@@ -22,11 +23,31 @@ const FIELDS: &[Description] = &[
         },
     )
     .document()
-    .searched(),
+    .elsewhere(Elsewhere::value(
+        "document_excerpt(r.workspace_id, r.excerpt)",
+    )),
     about::ABOUT,
     CREATED,
     ADDED_BY,
     ADDED_WITH,
+];
+
+const BESIDE: &[Beside] = &[
+    about::COMPANIES,
+    about::CONTACTS,
+    about::DEALS,
+    Beside {
+        kind: "note",
+        ids: "SELECT n.id FROM notes n, jsonb_array_elements(n.mentions) m
+                        WHERE n.workspace_id = $1 AND ",
+        search: "fold(document_name(n.workspace_id, m))",
+    },
+    Beside {
+        kind: "note",
+        ids: "SELECT n.id FROM notes n JOIN accounts a ON a.id=n.added_by
+                        WHERE n.workspace_id = $1 AND ",
+        search: "fold(a.name)",
+    },
 ];
 
 pub(super) struct Notes;
@@ -40,7 +61,7 @@ impl Kind for Notes {
         Table {
             name: "notes",
             row: "note_row",
-            beside: about::BESIDE,
+            beside: BESIDE,
             called: None,
             at_name: &[],
         }

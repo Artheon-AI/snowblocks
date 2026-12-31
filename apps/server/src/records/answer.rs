@@ -14,7 +14,9 @@ use crate::accounts::Named;
 use crate::platform::{Database, Failure, WorkspaceContext, Write, digest, id};
 
 /// A record as it is saved. Beside these it has the fields of its kind that say something. One that
-/// it can have several of is a list.
+/// it can have several of is a list. A full document also has mentions when it names
+/// others, one {kind, id, name} per target with the name visible today. Summaries
+/// have partial set to true and only the excerpt, with those names filled in.
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct Record {
     kind: String,
@@ -248,19 +250,95 @@ pub(super) fn values<'a>(records: &'a [(&'static dyn Kind, Loaded)]) -> Vec<Said
     all
 }
 
-/// A change still names the field, but its values in activity are excerpts.
-pub(super) fn shorten(kinds: Kinds, name: &str, changes: &mut [super::save::Replaced]) {
-    let Some(kind) = find(kinds, name) else {
-        return;
-    };
-    for change in changes {
-        if described(kind.fields(), &change.field).is_some_and(|field| field.document) {
-            for value in change.before.iter_mut().chain(&mut change.after) {
-                if let Some(text) = value.as_str() {
-                    let excerpt: String = text.chars().take(160).collect();
-                    *value = serde_json::json!({"partial": true, "excerpt": excerpt});
+impl Reading {
+    /// Resolve all excerpts in one read, against the same snapshot as the history.
+    pub(super) async fn shorten<'a>(
+        &mut self,
+        kinds: Kinds,
+        rows: impl Iterator<Item = (&'a str, &'a mut [super::save::Replaced])>,
+    ) -> Result<(), Failure> {
+        use snowblocks_actions::document;
+        let mut places = Vec::new();
+        let mut excerpts = Vec::new();
+        for (name, changes) in rows {
+            let Some(kind) = find(kinds, name) else {
+                continue;
+            };
+            for change in changes {
+                if !described(kind.fields(), &change.field).is_some_and(|field| field.document) {
+                    continue;
+                }
+                for value in change.before.iter_mut().chain(&mut change.after) {
+                    if let Some(text) = value.as_str() {
+                        excerpts.push(document::words(&document::read(text)).excerpt);
+                        places.push(value);
+                    }
                 }
             }
         }
+        if places.is_empty() {
+            return Ok(());
+        }
+        let words = sqlx::query_scalar!(
+            "SELECT document_excerpt($1, pieces)
+            FROM jsonb_array_elements($2) WITH ORDINALITY p(pieces, at) ORDER BY at",
+            self.workspace,
+            serde_json::json!(excerpts)
+        )
+        .fetch_all(self.write.db())
+        .await?;
+        for (value, excerpt) in places.into_iter().zip(words) {
+            *value = serde_json::json!({"partial": true, "excerpt": excerpt.unwrap_or_default()});
+        }
+        Ok(())
+    }
+
+    /// Resolve mentions after rolling back to a requested version. Names are always current.
+    pub(super) async fn with_names(
+        &mut self,
+        kinds: Kinds,
+        records: &mut [Record],
+    ) -> Result<(), Failure> {
+        use snowblocks_actions::document;
+        use std::collections::BTreeSet;
+        let mut ids = Vec::new();
+        let mut references = Vec::new();
+        for record in &*records {
+            let Some(kind) = find(kinds, &record.kind) else {
+                continue;
+            };
+            for field in kind.fields().iter().filter(|of| of.document) {
+                let Some(text) = record.fields.get(&*field.key).and_then(Value::as_str) else {
+                    continue;
+                };
+                let blocks = document::read(text);
+                let mentions: BTreeSet<_> = document::mentions(&blocks).collect();
+                if !mentions.is_empty() {
+                    ids.push(record.id);
+                    references.push(serde_json::json!(mentions));
+                }
+            }
+        }
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let rows = sqlx::query!(
+            r#"SELECT d.id AS "id!", jsonb_agg(jsonb_build_object(
+            'kind', m->>'mention', 'id', m->>'id', 'name', document_name($1,m))
+            ORDER BY m->>'mention', m->>'id') AS "mentions!"
+            FROM unnest($2::uuid[], $3::jsonb[]) d(id, refs), jsonb_array_elements(d.refs) m
+            GROUP BY d.id"#,
+            self.workspace,
+            &ids,
+            &references as &[Value]
+        )
+        .fetch_all(self.write.db())
+        .await?;
+        for row in rows {
+            if let Some(record) = records.iter_mut().find(|r| r.id == row.id) {
+                record.fields.insert("mentions".into(), row.mentions);
+            }
+        }
+        Ok(())
     }
 }

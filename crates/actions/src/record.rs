@@ -150,9 +150,9 @@ pub const ADD: Action = Action {
 pub const EDIT: Action = Action {
     name: "edit",
     about: "Changes records and says what it replaced.",
-    more: "Give the version read. Conflicting edits save nothing. Put new_company and new_contact \
-           under set. Stage wins, loses or reopens a deal. Lost needs lost_because. A win can make \
-           its company a customer (see also).",
+    more: "Give version read (required for note text). Disputed lines stay saved (conflicts). \
+           Other conflicts refuse all. Put new_company and new_contact under set. Stage wins, loses \
+           (needs lost_because) or reopens. Wins can make customers.",
     arguments: &[Argument::new(
         "records",
         "FIELD=VALUE",

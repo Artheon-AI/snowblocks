@@ -62,7 +62,7 @@ export async function checkWorkspaceName(database: Postgres) {
 
   // Everyone in North waits for news, and is told the new name with its place in the history.
   const waiting = [camNorth, devNorth].map((place) => batch(ask(place, 1)));
-  const elsewhere = tap(url, cam, camSouth, 0);
+  const elsewhere = tap(url, cam, camSouth, 0, camBefore);
   await delay(150);
   const operation = crypto.randomUUID();
   const first = await renamed(await rename(north, "  Harbour ", 0, operation));

@@ -33,7 +33,7 @@ export const StepBox = ({
   step: Step;
   isStill: boolean;
   finished?: (act: string) => void;
-  /** The table has one stop for the keyboard, and this is none. */
+  /** The table has one stop for the keyboard, and keeps it. */
   isInTable?: boolean;
   className?: string;
 }) =>

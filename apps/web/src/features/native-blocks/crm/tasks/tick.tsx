@@ -17,7 +17,7 @@ export function Tick({
   isDone: boolean;
   /** Hears what finishing it is called. */
   finished?: ((act: string) => void) | undefined;
-  /** The table has one stop for the keyboard, and this is none. */
+  /** The table has one stop for the keyboard, and keeps it. */
   isInTable?: boolean;
   className?: string;
 }) {
@@ -39,7 +39,7 @@ export function Tick({
     <button
       type="button"
       title={does}
-      {...(isInTable && { tabIndex: -1 })}
+      {...(isInTable && { tabIndex: -1, "data-no-focus": "" })}
       aria-label={`${does} ${title}`}
       onClick={() => {
         const act = records.complete({ kind: "task", id }, !isDone);

@@ -56,8 +56,6 @@ const Shows: OwnCell["Shows"] = ({ id, isActive, edit, leave }) => {
       ) : step ? (
         <span className="flex min-w-0 flex-1 items-center gap-2">
           <span
-            // The keyboard stays in the table.
-            data-no-focus
             role="presentation"
             onClickCapture={(event) => {
               if (!isSecond(event)) return;

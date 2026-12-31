@@ -21,7 +21,7 @@ async fn one_task_per_loss_including_when_the_same_day_comes_again() {
     let now = sales.read(task).await;
     assert_eq!(now["name"], "Try Berg again");
     assert_eq!(now["due"], day);
-    assert_eq!(now["about"], json!([{"id":id,"kind":"deal"}]));
+    assert_eq!(now["about"], json!([{"id":id,"kind":"deal","place":1}]));
     assert_eq!(now["owner"], office.business.owner.context.actor.account_id);
     office.check_task_links(1).await;
     let back = undo(office, &lost["mark"]).await;

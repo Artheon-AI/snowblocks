@@ -178,6 +178,13 @@ pub(super) fn undone(answer: &Value, here: &Here) -> Text {
         let what = if did == 1 { "It" } else { "They" };
         done = done.line(&format!("{what} {}", did_to_options(answer)));
     }
+    for person in answer["not_returned"].as_array().into_iter().flatten() {
+        done = done.line(&format!(
+            "{} did not go back to {} because they had left",
+            count(&person["count"], "record"),
+            called(person)
+        ));
+    }
     if !stayed.is_empty() {
         let rows: Vec<_> = stayed.iter().map(|one| stays(answer, one)).collect();
         done = done.line("This stays as it is:").rows(&rows);

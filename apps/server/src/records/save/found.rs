@@ -203,7 +203,8 @@ pub(super) async fn members(
         return Ok(wanted);
     }
     let there = sqlx::query_scalar!(
-        "SELECT account_id FROM memberships WHERE workspace_id = $1 AND account_id = ANY($2)",
+        "SELECT account_id FROM memberships WHERE workspace_id = $1 AND account_id = ANY($2)
+        ORDER BY account_id FOR KEY SHARE",
         workspace,
         &wanted.into_iter().collect::<Vec<_>>(),
     )

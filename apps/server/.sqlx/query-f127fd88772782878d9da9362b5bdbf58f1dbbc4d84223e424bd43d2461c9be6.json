@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT account_id FROM memberships WHERE workspace_id = $1 AND account_id = ANY($2)",
+  "query": "SELECT account_id FROM memberships WHERE workspace_id = $1 AND account_id = ANY($2)\n        ORDER BY account_id FOR KEY SHARE",
   "describe": {
     "columns": [
       {
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "5f6baed55664de3756187ce45720f26f3d5683f8faa61f0cbfa3e2f64b87e5e4"
+  "hash": "f127fd88772782878d9da9362b5bdbf58f1dbbc4d84223e424bd43d2461c9be6"
 }

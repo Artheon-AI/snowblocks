@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT kind, field, want AS \"want!\", count(*) AS \"count!\"\n        FROM record_undo_kept WHERE workspace_id=$1 AND run=$2 AND because='missing'\n            AND want IS NOT NULL GROUP BY kind,field,want",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "record_undo_kept",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "field",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "record_undo_kept",
+            "name": "field"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "want!",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "record_undo_kept",
+            "name": "want"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "da2517ed50f94315b7cd1bf6e566c17dd08e2cf51f2fef2bfe3d107cf358655c"
+}

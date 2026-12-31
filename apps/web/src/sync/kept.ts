@@ -1,6 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 
 import { forgetUndos } from "./records/undos";
+import { forgetWritings, type Ending } from "./records/writings";
 
 /**
  * What this device keeps of a workspace, so that opening it again needs little from the
@@ -235,8 +236,9 @@ export type Ended = (
  * records stay on this device. They are deleted when an instance next says who is here,
  * and are never shown without its consent.
  */
-export async function forget(ended: Ended): Promise<void> {
+export async function forget(ended: Ended, ending?: Ending): Promise<void> {
   forgetUndos(ended);
+  forgetWritings(ended, ending);
   const attempt = () =>
     transact<void>((store) =>
       survey(

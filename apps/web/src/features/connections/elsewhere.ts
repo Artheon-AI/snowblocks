@@ -44,10 +44,12 @@ function settle(
 ) {
   const stays = (at: Actor, holds: (w: Workspace) => boolean) =>
     !!now && at.account_id === now.actor.account_id && now.workspaces.some(holds);
+  const ending = now ? "access ended" : "signed out";
   forgetWork(
     cache,
     ({ actor, membership_id }) =>
       actor.instance_id === instance && !stays(actor, (w) => w.membership_id === membership_id),
+    ending,
   );
   if (now) forgetPlaces(now.actor, now.workspaces);
   void forget(
@@ -59,6 +61,7 @@ function settle(
           w.workspace_id === at.workspace_id &&
           (!membership_id || w.membership_id === membership_id),
       ),
+    ending,
   );
 }
 

@@ -18,6 +18,7 @@ import { DealCount, DealsOfRecord } from "./deals/deals-of-record";
 import { Details } from "./details";
 import { Head } from "./head";
 import { InTheTrash } from "./in-the-trash";
+import { useCrm } from "./around";
 import { allOf, recordKinds } from "./kinds";
 import { Overview } from "./overview";
 
@@ -143,6 +144,7 @@ function Scroller({
 
 function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: About) {
   const { records } = useSource();
+  const { more } = useCrm();
   const { fields, failed } = useFields(records, kind);
   const isRead = useOf(records, id, () => !!records.get(id));
   const isTrashed = useOf(records, id, () => !!records.get(id)?.trashed_at);
@@ -182,6 +184,9 @@ function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: Abo
       { name: "Activity", shows: <Activity about={{ kind, id }} empty="Nothing here yet." /> },
       // The keys are for the page, and not for what is over it or under it.
       ...others[kind](id, under === "page" && !isCovered, isTrashed),
+      ...(isTrashed ? [] : more).map(({ name, Count, Shows }) => ({
+        ...{ name, count: <Count id={id} />, shows: <Shows id={id} /> },
+      })),
     ];
     const open = parts.find(({ name }) => name === part) ?? parts[0]!;
     const Below = below[kind];

@@ -7,6 +7,7 @@ import "prosemirror-view/style/prosemirror.css";
 import { atEnd, editing, look, standing, tick, turn, type Standing } from "./editing";
 import { nameIn, type NameOf } from "./names";
 import { clipboard } from "./paste";
+import { choices, type Choices } from "./choices";
 import { read } from "./read";
 import { docOf, mentionOf, nodes, writeDoc } from "./schema";
 import { takeIn } from "./take-in";
@@ -77,7 +78,7 @@ export function edit(place: HTMLElement, wanted: Wanted) {
     {
       state: EditorState.create({
         doc: docOf(read(wanted.text)),
-        plugins: [...editing(), history({ newGroupDelay: piece })],
+        plugins: [...editing(), history({ newGroupDelay: piece }), choices],
       }),
       attributes: {
         role: "textbox",
@@ -131,25 +132,38 @@ export function edit(place: HTMLElement, wanted: Wanted) {
     view.focus();
     command(view.state, (tr) => view.dispatch(tr), view);
   };
+  /** Take in what was typed a moment ago. The editor looks at it only a little later. */
+  const flush = () =>
+    (view as unknown as { domObserver: { forceFlush: () => void } }).domObserver.forceFlush();
   return {
     /** What would be saved now. */
-    text: () => writeDoc(view.state.doc),
+    text() {
+      if (!view.isDestroyed) flush();
+      return writeDoc(view.state.doc);
+    },
     /**
      * Say this text from now on, and touch only the lines that differ. False while somebody is in
-     * the middle of a letter that takes several keys. `onChange` comes when it is there.
+     * the middle of a letter that takes several keys. `onChange` comes when it is there. `isOwn` is
+     * for what they chose themselves, which they can take back.
      */
-    take(text: string) {
+    take(text: string, isOwn = false) {
       if (view.composing) return false;
+      flush();
       // The browser says a moment later where the cursor went. Ask now, or it would go back.
       document.dispatchEvent(new Event("selectionchange"));
       const tr = takeIn(view.state, text);
       if (!tr) return true;
+      if (isOwn) closeHistory(tr.setMeta("addToHistory", true));
       const top = () => view.coordsAtPos(view.state.selection.head).top;
       const before = view.hasFocus() ? top() : undefined;
       view.dispatch(tr);
       if (before !== undefined)
         scroller(view.dom)?.scrollBy({ top: top() - before, behavior: "instant" });
       return true;
+    },
+    /** Show these below their lines. */
+    ask(all: Choices) {
+      view.dispatch(view.state.tr.setMeta(choices, all).setMeta("addToHistory", false));
     },
     rename(now: NameOf) {
       nameOf = now;
@@ -167,6 +181,11 @@ export function edit(place: HTMLElement, wanted: Wanted) {
         dispatch?.(tr.insertText(last && !/\s/.test(last) ? " @" : "@").scrollIntoView());
         return true;
       }),
-    end: () => view.destroy(),
+    /** Go on where the cursor was. */
+    resume: () => view.focus(),
+    end() {
+      flush();
+      view.destroy();
+    },
   };
 }

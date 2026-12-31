@@ -44,6 +44,7 @@ type StationModule = typeof import("@/features/shell/station");
 let loaded: StationModule | undefined;
 const loadStation = async () => (loaded = await import("@/features/shell/station"));
 const LazyStation = lazy(loadStation);
+const LeftNotes = lazy(() => import("@/features/shell/left-notes"));
 /**
  * `lazy` shows the fallback even for code that is already here, and React then leaves
  * that on the screen for 300 ms.
@@ -322,6 +323,13 @@ export function WorkspaceGate({
         asking={asking}
         ask={() => void confirmDeparture()}
         workspaces={workspaces}
+        unsaved={
+          workspaceId && (
+            <Suspense fallback={null}>
+              <LeftNotes {...actor} workspace_id={workspaceId} />
+            </Suspense>
+          )
+        }
         open={(workspace) => {
           if (workspace.workspace_id !== workspaceId) return enter(workspace);
           startOver();

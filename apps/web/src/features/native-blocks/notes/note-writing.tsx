@@ -7,13 +7,16 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import { createPortal } from "react-dom";
+
+import type { Question } from "@/sync/records/together";
 
 import { edit, type Editor, type Shown } from "./editor";
 import type { NameOf } from "./names";
 import "./note-text.css";
 import { NoteTools } from "./note-tools";
 
-export type NoteHandle = Pick<Editor, "text" | "take" | "focus">;
+export type NoteHandle = Pick<Editor, "text" | "take" | "focus" | "resume">;
 export type WritingProps = {
   /** The text that it begins with. A later one goes in with `take`. */
   start: string;
@@ -31,13 +34,18 @@ export type WritingProps = {
   /** A paste was refused, because the text would have had so many characters. */
   onTooLong?: (length: number) => void;
   ref?: Ref<NoteHandle>;
+  /** Lines that somebody else changed too. Each is asked about below it, with what `asks` gives. */
+  questions?: Question[] | undefined;
+  asks?: (question: Question, at: number) => ReactNode;
   /** Puts the tools beside the text. Without the editor there are none yet. */
   children?: (tools: ReactNode, text: ReactNode) => ReactNode;
 };
 
+const none: Question[] = [];
+
 /** The editor. Ask for it through `NoteEditor`, which loads it. */
 export function NoteWriting(props: WritingProps) {
-  const { nameOf, placeholder = "", ref, children } = props;
+  const { nameOf, placeholder = "", ref, children, questions = none, asks } = props;
   const place = useRef<HTMLDivElement>(null);
   const editor = useRef<Editor>(null);
   const [shown, setShown] = useState<Shown>();
@@ -65,11 +73,31 @@ export function NoteWriting(props: WritingProps) {
     };
   }, []);
   useEffect(() => editor.current?.rename(nameOf), [nameOf]);
-  useImperativeHandle(ref, () => ({
-    text: () => editor.current!.text(),
-    take: (text) => editor.current!.take(text),
-    focus: () => editor.current!.focus(),
-  }));
+  useImperativeHandle(
+    ref,
+    () => ({
+      text: () => editor.current!.text(),
+      take: (text, isOwn) => editor.current!.take(text, isOwn),
+      focus: () => editor.current!.focus(),
+      resume: () => editor.current!.resume(),
+    }),
+    [],
+  );
+  // The editor puts each of these below its line, and what is in it belongs to the page.
+  const [places, setPlaces] = useState<HTMLElement[]>([]);
+  while (places.length < questions.length) {
+    const place = document.createElement("div");
+    place.contentEditable = "false";
+    places.push(place);
+    setPlaces([...places]);
+  }
+  useLayoutEffect(() => {
+    editor.current?.ask(
+      questions.map(({ line, mine }, at) => ({
+        ...{ line, place: places[at]!, hasLine: mine !== undefined },
+      })),
+    );
+  }, [questions, places]);
 
   const tools = <NoteTools shown={shown} editor={editor} />;
   const text = (
@@ -80,6 +108,7 @@ export function NoteWriting(props: WritingProps) {
         </p>
       )}
       <div ref={place} />
+      {questions.map((question, at) => createPortal(asks?.(question, at), places[at]!, at))}
     </div>
   );
   return children ? (

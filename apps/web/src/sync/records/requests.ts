@@ -3,7 +3,7 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { privateRequest } from "@/lib/api";
 import { knownRefusal } from "@/lib/refusal";
 import { asSent, knownFrom } from "./newcomers";
-import type { Follows, OptionRefused, Query, Requests } from "./types";
+import type { Follows, OptionRefused, Query, Requests, Writes } from "./types";
 
 type Schemas = components["schemas"];
 
@@ -23,7 +23,7 @@ export function requestsOf(
   workspace: Schemas["WorkspaceContext"],
   /** The server refused to say something. The request that follows changes learns why. */
   refused: () => void,
-): Requests {
+): Requests & Writes {
   const options = (ms: number) => ({
     ...privateRequest,
     signal: AbortSignal.timeout(ms),
@@ -305,6 +305,35 @@ export function requestsOf(
         if (!knownRefusal(answer)) return undefined;
         refused();
         return "refused";
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
+    async write(operation_id, kind, id, edit, isLast = false) {
+      const body = { workspace, operation_id, records: [{ kind, id, edit }] };
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
+          ...options(15_000),
+          // The browser takes no more than 64 KB along.
+          keepalive: isLast && JSON.stringify(body).length < 20_000,
+          body,
+        });
+        if (answer.data) {
+          const { records, revision, mark } = answer.data;
+          const [{ version, conflicts = [] }] = records as [(typeof records)[number]];
+          return { version, conflicts, ...(revision && mark && { revision, mark }) };
+        }
+        const problem = knownRefusal(answer);
+        if (!problem) return undefined;
+        if (answer.error && "problems" in answer.error && answer.error.problems.length)
+          return {
+            problems: answer.error.problems.map(({ field, reason }) => ({
+              ...{ field: field ?? undefined, problem: reason },
+            })),
+          };
+        refused();
+        return { problems: [{ problem }] };
       } catch {
         // Nobody answered.
         return undefined;

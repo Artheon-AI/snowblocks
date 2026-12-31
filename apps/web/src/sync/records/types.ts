@@ -1,5 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 
+import type { Together } from "./together";
+
 type Schemas = components["schemas"];
 
 /**
@@ -193,6 +195,8 @@ export type Kind = {
   follows?: string[];
   /** By the field. */
   words?: Record<string, Words>;
+  /** The fields in which people write together, and how two texts become one. */
+  writes?: Record<string, Together>;
 };
 
 /** Why an edit was not saved. The first ones come from the save, see `RecordProblemReason`. */
@@ -271,6 +275,22 @@ export type OptionRefused = { problem: Problem } & Partial<
     Pick<Extract<Schemas["Failure"], { error: "option_changed" }>, "by" | "agent">
 >;
 /** What the engine asks the server for. Nothing comes back when it did not answer. */
+/** Saved as this version. In the lines of the conflicts it says what somebody else saved first. */
+type Wrote = Partial<RecordPoint> & { version: number; conflicts: Schemas["LineConflict"][] };
+export type FieldProblem = { field?: string | undefined; problem: Problem };
+export type Writes = {
+  /**
+   * Save long texts, which are put together with what others saved. `isLast` is for a page that goes
+   * away while it is on its way.
+   */
+  write: (
+    operation: string,
+    kind: string,
+    id: string,
+    edit: EditField[],
+    isLast?: boolean,
+  ) => Promise<Wrote | { problems: FieldProblem[] } | undefined>;
+};
 export type Requests = {
   list: (query: Query, cursor?: string) => Promise<Schemas["RecordList"] | undefined>;
   ids: (query: Query, cursor?: string) => Promise<Schemas["RecordIds"] | undefined>;

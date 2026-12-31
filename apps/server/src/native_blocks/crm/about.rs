@@ -32,23 +32,23 @@ pub(super) const ABOUT: Description = Description::new(
     ids: Some("SELECT entry_id FROM entry_subjects WHERE workspace_id = $1 AND fold(name) LIKE ?"),
 });
 
-pub(super) const BESIDE: &[Beside] = &[
-    Beside {
-        kind: "company",
-        ids: "SELECT entry_id FROM entry_subjects WHERE workspace_id = $1 AND kind = 'company' AND ",
-        search: "fold(name)",
-    },
-    Beside {
-        kind: "contact",
-        ids: "SELECT entry_id FROM entry_subjects WHERE workspace_id = $1 AND kind = 'contact' AND ",
-        search: "fold(name)",
-    },
-    Beside {
-        kind: "deal",
-        ids: "SELECT entry_id FROM entry_subjects WHERE workspace_id = $1 AND kind = 'deal' AND ",
-        search: "fold(name)",
-    },
-];
+pub(super) const COMPANIES: Beside = Beside {
+    kind: "company",
+    ids: "SELECT entry_id FROM entry_subjects WHERE workspace_id = $1 AND kind = 'company' AND ",
+    search: "fold(name)",
+};
+pub(super) const CONTACTS: Beside = Beside {
+    kind: "contact",
+    ids: "SELECT entry_id FROM entry_subjects WHERE workspace_id = $1 AND kind = 'contact' AND ",
+    search: "fold(name)",
+};
+pub(super) const DEALS: Beside = Beside {
+    kind: "deal",
+    ids: "SELECT entry_id FROM entry_subjects WHERE workspace_id = $1 AND kind = 'deal' AND ",
+    search: "fold(name)",
+};
+
+pub(super) const BESIDE: &[Beside] = &[COMPANIES, CONTACTS, DEALS];
 
 /// The records are locked and written already. Copy the day and whether a task is open
 /// from the saved row, also for an undo, a move to the trash or a return from it.

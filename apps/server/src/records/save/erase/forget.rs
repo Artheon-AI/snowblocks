@@ -27,7 +27,10 @@ impl Forgets {
         // The operation stays used. Nothing it could say about them survives.
         sqlx::query!(
             "UPDATE document_replies SET request = '', conflicts = '[]'
-            WHERE workspace_id = $1 AND records && ($2::uuid[] || $3::uuid[])",
+            WHERE workspace_id = $1 AND operation_id IN (
+                SELECT operation_id FROM document_replies
+                WHERE workspace_id = $1 AND records && ($2::uuid[] || $3::uuid[])
+                ORDER BY operation_id FOR NO KEY UPDATE)",
             workspace,
             &self.gone,
             &self.records

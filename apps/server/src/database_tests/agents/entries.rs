@@ -146,4 +146,7 @@ async fn an_agent_replaces_only_the_lines_it_read_and_tools_take_literal_text() 
         "{answer}"
     );
     assert_eq!(show().await["text"], "first\n| letters |\n| --- |");
+    // Only spaces and tabs are empty in a document.
+    edit(3.into(), "\u{a0}").await;
+    assert_eq!(show().await["text"], "\u{a0}");
 }

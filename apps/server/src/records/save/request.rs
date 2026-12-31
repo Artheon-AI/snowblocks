@@ -141,8 +141,10 @@ pub(crate) struct LineConflict {
     /// Original line from the base text.
     pub(crate) saw: String,
     /// First writer's line, retained in the document. Null if they deleted it.
+    #[schema(required = true)]
     pub(crate) saved: Option<String>,
     /// This writer's proposed line. Null if they deleted it.
+    #[schema(required = true)]
     pub(crate) want: Option<String>,
 }
 

@@ -210,7 +210,6 @@ pub(crate) struct Table {
 }
 
 /// Another kind with which a record is found, such as the company of a contact.
-#[derive(Clone, Copy)]
 pub(crate) struct Beside {
     pub(crate) kind: &'static str,
     /// Finds the IDs of the records whose other one matches. It ends where the condition for that

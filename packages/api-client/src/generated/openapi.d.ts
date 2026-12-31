@@ -2727,11 +2727,11 @@ export interface components {
              */
             line: number;
             /** @description First writer's line, retained in the document. Null if they deleted it. */
-            saved?: string | null;
+            saved: string | null;
             /** @description Original line from the base text. */
             saw: string;
             /** @description This writer's proposed line. Null if they deleted it. */
-            want?: string | null;
+            want: string | null;
         };
         LinksTo: {
             /** @description By which they are found, or which the new one gets. */

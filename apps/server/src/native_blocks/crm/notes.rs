@@ -33,9 +33,9 @@ const FIELDS: &[Description] = &[
 ];
 
 const BESIDE: &[Beside] = &[
-    about::BESIDE[0],
-    about::BESIDE[1],
-    about::BESIDE[2],
+    about::COMPANIES,
+    about::CONTACTS,
+    about::DEALS,
     Beside {
         kind: "note",
         ids: "SELECT n.id FROM notes n, jsonb_array_elements(n.mentions) m

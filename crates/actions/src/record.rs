@@ -74,7 +74,7 @@ const CURSOR: Argument = Argument::text("cursor", "CURSOR", "From the last answe
 
 pub const LIST: Action = Action {
     name: "list",
-    about: "Lists the records of one kind by name, 50 at a time, then a cursor.",
+    about: "Lists records by name, 50 per page.",
     more: "{record fields} has the operators for where.",
     arguments: &[
         KIND,
@@ -125,12 +125,9 @@ pub const SHOW: Action = Action {
 pub const ADD: Action = Action {
     name: "add",
     about: "Adds up to 500 records of one kind.",
-    more: "{record fields} says what they can have. Options, people and companies go by name \
-           and have to be there. new_company and new_contact add one that nobody has yet, in the \
-           same change. The company of an email address is added by itself. also has them. A deal \
-           is about a company or a contact, and without a name it is called like them. Its value \
-           is such as 18k or 1,500 + 600/month for 24 months. similar \
-           names records that may be the same.",
+    more: "See {record fields}. Use existing names or new_company and new_contact. Email can add \
+           a company. also lists additions, similar lists possible duplicates. A deal needs a company \
+           or contact and can take its name. Example value 1,500 + 600/month for 24 months.",
     arguments: &[
         KIND,
         Argument::new(
@@ -152,10 +149,9 @@ pub const ADD: Action = Action {
 pub const EDIT: Action = Action {
     name: "edit",
     about: "Changes records and says what it replaced.",
-    more: "Always give the version that you read. If someone changed the same field since, \
-           nothing is saved. new_company and new_contact go under set. The stage of a deal wins, \
-           loses or opens it again. Lost needs lost_because. A win can make its company a customer, \
-           which also has.",
+    more: "Give the version read. Conflicting edits save nothing. Put new_company and new_contact \
+           under set. Stage wins, loses or reopens a deal. Lost needs lost_because. A win can make \
+           its company a customer (see also).",
     arguments: &[Argument::new(
         "records",
         "FIELD=VALUE",
@@ -253,10 +249,9 @@ pub const ERASE: Action = Action {
 
 pub const HISTORY: Action = Action {
     name: "history",
-    about: "Lists who changed what, when and what was there before.",
-    more: "Newest first, 25 at a time, then a cursor. A run is what an agent did without a break of \
-           10 minutes. Everything lists only its newest change. A company has those of \
-           its contacts too.",
+    about: "Shows changes, dates, authors and past values.",
+    more: "Newest first, 25 per page. A run groups agent changes less than 10 minutes apart. \
+           All records shows each run once. A company includes its contacts.",
     arguments: &[
         Argument::text(
             "record",
@@ -275,7 +270,7 @@ pub const HISTORY: Action = Action {
 
 pub const FIELDS: Action = Action {
     name: "fields",
-    about: "Lists the fields of one kind, with those of your team.",
+    about: "Lists fields, including your team's.",
     more: "",
     arguments: &[KIND],
     in_workspace: true,

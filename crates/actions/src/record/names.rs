@@ -9,7 +9,6 @@ use serde_json::{Map, Value, json};
 use crate::amount::{Money, Refused};
 use crate::lookup::{choices, is_id, one};
 use crate::outcome::{Outcome, Problem};
-use crate::person;
 use crate::text;
 use crate::work::{Place, Work};
 
@@ -516,7 +515,6 @@ impl<'p> Names<'p> {
                     seen.map(|one| self.said(kind, key, one)).collect()
                 }
                 _ if to.is_some_and(|to| self.is_trashed(to)) => Value::Null,
-                Value::Null if kind == "task" && key == "added_by" => person::snowblocks(),
                 value => self.said(kind, key, value),
             };
             said.insert(key.clone(), value);

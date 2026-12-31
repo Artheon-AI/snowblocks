@@ -404,9 +404,13 @@ async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let mut names = Names::new(&place);
     names.learn(&found);
     names.describe(work, text(&record["kind"])).await?;
+    let mut shown = names.record(record);
+    if record["kind"] == "task" && record["added_by"].is_null() {
+        shown["added_by"] = person::snowblocks();
+    }
     Ok(json!({
         "workspace": place.shown,
-        "record": names.record(record),
+        "record": shown,
         "labels": names.labels(text(&record["kind"])),
     }))
 }

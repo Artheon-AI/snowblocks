@@ -145,7 +145,7 @@ export function createWriting({
       counted();
     }
     told.tell(one.id);
-    if (one.isGone) told.tell("gone");
+    told.tell("left");
   }
   function keep(one: Writing) {
     clearTimeout(one.stores);
@@ -380,12 +380,22 @@ export function createWriting({
         if (one.hands.get(field) === hand) one.hands.delete(field);
       };
     },
-    /** Those that were erased, with something that this person wrote on the page of this record. */
-    goneOn(on: string) {
-      const gone = [...all.values()].filter((one) => one.on === on && one.isGone && isDirty(one));
-      return gone.map(({ id }) => id).join(" ");
+    /**
+     * Those in the trash or erased, with something that this person wrote on the page of this record
+     * and that is not saved. That page lists them no more.
+     */
+    leftOn(on: string) {
+      const isLeft = (one: Writing) => !!one.isGone || one.stopped === "trashed";
+      const left = [...all.values()].filter((one) => one.on === on && isLeft(one) && isDirty(one));
+      return left.map(({ id }) => id).join(" ");
     },
-    watchGone: (changed: () => void) => told.watch("gone", changed),
+    watchLeft: (changed: () => void) => told.watch("left", changed),
+    /** What only this person wrote in a field. */
+    wrote(id: string, field: string) {
+      const one = all.get(id);
+      const own = one?.own[field];
+      return own && rules(one.kind)[field]!.wrote(own);
+    },
     /** What this person sees in a field. */
     text: (id: string, field: string) => all.get(id)?.own[field]?.mine,
     saved: (id: string, field: string) => all.get(id)?.own[field]?.saved,

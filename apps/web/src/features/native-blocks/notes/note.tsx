@@ -290,11 +290,13 @@ export function NotSaved({
   about,
   why,
   texts: { title = "", text = "" },
+  nameOf = () => undefined,
   discard,
 }: {
   about: string;
   why: string;
   texts: { title?: string | undefined; text?: string | undefined };
+  nameOf?: NameOf;
   discard: () => void;
 }) {
   return (
@@ -303,7 +305,7 @@ export function NotSaved({
         {why} This is what you wrote and was not saved:
       </p>
       {title && <p className="type-title wrap-anywhere">{title}</p>}
-      {text && <NoteText text={text} nameOf={() => undefined} />}
+      {text && <NoteText {...{ text, nameOf }} />}
       <div className="flex flex-wrap gap-2">
         <CopyText {...{ title, text }} />
         <Button variant="ghost" size="sm" className="max-sm:h-11" onClick={discard}>
@@ -314,14 +316,18 @@ export function NotSaved({
   );
 }
 
-/** What this person wrote in a note that was erased meanwhile. The rest of it is gone. */
-export function ErasedNote({ id }: { id: string }) {
+/** What this person wrote in a note that went to the trash meanwhile or was erased. */
+export function LeftNote({ id }: { id: string }) {
   const { writing } = useSource().records;
+  const nameOf = useNames(id);
+  const { isGone } = writing.state(id);
+  const title = writing.saved(id, "title") || "Untitled";
   return (
     <NotSaved
-      about="What you wrote in an erased note"
-      why="Somebody erased this note."
-      texts={{ title: writing.text(id, "title"), text: writing.text(id, "text") }}
+      about={isGone ? "What you wrote in an erased note" : "What you wrote in a note in the trash"}
+      why={isGone ? "Somebody erased this note." : `“${title}” is in the trash.`}
+      texts={{ title: writing.wrote(id, "title"), text: writing.wrote(id, "text") }}
+      nameOf={nameOf}
       discard={() => writing.discard(id)}
     />
   );

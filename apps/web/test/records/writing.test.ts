@@ -210,8 +210,13 @@ test("a note in the trash takes nothing, and all of it once it is back", async (
   await wait(5_000);
   expect(p.state()).toMatchObject({ problem: "trashed", isUnsaved: true });
   expect(p.asked).toEqual([]);
+  // Its page shows no note any more, but still what they wrote in it.
+  await p.leave();
+  expect(p.writing.leftOn("contact-1")).toBe("note-1");
+  expect(p.writing.wrote("note-1", "text")).toBe("four");
   await s.other({ trashed_at: undefined });
   await wait(2_000);
+  expect(p.writing.leftOn("contact-1")).toBe("");
   expect(s.note()!.text).toMatch(/four$/);
   expect(p.state().isUnsaved).toBe(false);
 });
@@ -224,6 +229,7 @@ test("of an erased note only what this person wrote is left", async () => {
   await s.erase();
   const isLeft = () => {
     expect(p.state()).toMatchObject({ isGone: true });
+    expect(p.writing.leftOn("contact-1")).toBe("note-1");
     expect([p.writing.text("note-1", "text"), p.title()]).toEqual(["four", ""]);
     expect(JSON.stringify([...p.kept])).not.toContain("three");
   };

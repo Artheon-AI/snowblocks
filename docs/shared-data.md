@@ -45,7 +45,7 @@ The title and the text of a note have no button. [writing.ts](../apps/web/src/sy
 - **The server puts together, and the page does it too.** The server merges what two saves bring. The page merges what comes in with what somebody is typing at that moment, which the server cannot know. The page does it by words and the server by the place of a line, so the page asks less.
 - **A line that both changed waits for its writer.** What was saved first stays saved, and what they wrote stays in their editor with the question below it. Every other line is saved meanwhile. Their answer is a new save.
 - **What the server does not have is kept in the tab**, in `sessionStorage`, with the request that is on its way. A reload goes on from there. It is written before each save goes out, and otherwise four times a second at most.
-- **A refusal keeps the text on the page**, to copy. It is the same once the note is in the trash or erased.
+- **A refusal keeps the text on the page**, to copy. Once the note is in the trash or erased, the page of the record shows what they wrote in it, and a note that comes back takes it.
 
 [together.test.ts](../apps/web/test/native-blocks/notes/together.test.ts) lets two people type, save, lose answers and choose at random, and looks for every word.
 

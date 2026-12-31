@@ -108,7 +108,7 @@ export function writers(title = "Call", text = "one\n\ntwo\n\nthree") {
     const one = {
       ...{ asked, kept, heard, writing, store },
       async open() {
-        close = writing.open("note", id);
+        close = writing.open("note", id, "contact-1");
         await settled();
         inEditor = writing.text(id, "text") ?? "";
         let_go = writing.hold(id, "text", {

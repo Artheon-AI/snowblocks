@@ -3,7 +3,7 @@ import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { useSource } from "@/features/records/source";
 import { useList } from "@/sync/records/use-records";
-import { ErasedNote, Note } from "./note";
+import { LeftNote, Note } from "./note";
 
 /** Each has an editor, and nobody writes in more than a few. */
 const MANY = 20;
@@ -27,7 +27,7 @@ export function NoteCount({ id }: { id: string }) {
 export function NotesOfRecord({ id }: { id: string }) {
   const { writing } = useSource().records;
   const { list, ids, count, failed } = useNotesOf(id);
-  const gone = useSyncExternalStore(writing.watchGone, () => writing.goneOn(id));
+  const left = useSyncExternalStore(writing.watchLeft, () => writing.leftOn(id));
   const [shown, show] = useState(MANY);
   const isKnown = count !== undefined;
   const says = () => {
@@ -51,7 +51,7 @@ export function NotesOfRecord({ id }: { id: string }) {
           </p>
         )}
       </div>
-      {gone && gone.split(" ").map((one) => <ErasedNote key={one} id={one} />)}
+      {left && left.split(" ").map((one) => <LeftNote key={one} id={one} />)}
       {ids.length > 0 && (
         <ul aria-label="Notes" className="divide-y divide-hair border-t border-hair">
           {ids.slice(0, shown).map((one) => (

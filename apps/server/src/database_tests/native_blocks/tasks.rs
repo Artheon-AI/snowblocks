@@ -305,9 +305,8 @@ async fn a_list_by_day_says_how_many_are_late_due_today_later_and_without_a_day(
     assert_eq!((&list["count"], &list["days"]), (&json!(8), &expected));
     // The day decides where one part ends, so the page hears of the next one.
     assert_eq!(list["for_day"], json!(days[2]));
-    let ids: Vec<_> = list["records"].as_array().unwrap().iter().collect();
-    for at in 0..5 {
-        assert_eq!(ids[at]["id"], id(4 - at));
+    for (at, record) in list["records"].as_array().unwrap()[..5].iter().enumerate() {
+        assert_eq!(record["id"], id(4 - at));
     }
 
     // Only how many there are, for whoever shows nothing else.

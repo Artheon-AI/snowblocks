@@ -2,7 +2,7 @@ import type { KeyboardEvent } from "react";
 
 import { useSource } from "@/features/records/source";
 import { hasPage } from "@/lib/kinds";
-import { useKeys } from "../use-keys";
+import { useKeys } from "@/features/native-blocks/crm/use-keys";
 import type { TaskData } from "./tasks-of";
 
 const steps: Record<string, number> = { j: 1, arrowdown: 1, k: -1, arrowup: -1 };

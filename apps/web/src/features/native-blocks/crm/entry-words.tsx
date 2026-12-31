@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { NameOf } from "@/features/records/record-link";
 import { useSource } from "@/features/records/source";
 import type { Act } from "@/sync/records/act";
-import { isThere } from "@/sync/records/acts";
+import { isThere } from "@/sync/records/act";
 import { useOf } from "@/sync/records/use-records";
 
 /** A note by its title. One without a title has no name that anybody would know it by. */

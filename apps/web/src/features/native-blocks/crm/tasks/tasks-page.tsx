@@ -7,8 +7,8 @@ import { useSource } from "@/features/records/source";
 import { useTicks } from "@/features/records/table/ticks";
 import { useHold } from "@/features/records/table/use-rows-held";
 import { useChangingList, useFields } from "@/sync/records/use-records";
-import { useCrm } from "../around";
-import { Failed, Loading } from "../list-states";
+import { useCrm } from "@/features/native-blocks/crm/around";
+import { Failed, Loading } from "@/features/native-blocks/crm/list-states";
 import { GroupHead, TaskLines, type Group } from "./task-group";
 import { countOf, doneTasks, openTasks } from "./tasks-of";
 import { useLineFocus } from "./use-line-focus";
@@ -71,10 +71,14 @@ export function TasksPage({
     return new Set([...ticks.ids].filter((id) => there.has(id)));
   }, [ids, ticks.ids]);
   const isPicking = picked.size > 0;
-  const { kept, go, onFocus } = useLineFocus(box, ids);
-  const pick = canEdit ? ticks.toggle : undefined;
+  const focus = useLineFocus(box, ids);
+  const { kept } = focus;
+  const pick = canEdit
+    ? (id: string, isStretch: boolean) => ticks.toggle(id, isStretch)
+    : undefined;
   const onKeyDown = useTaskKeys({
-    ...{ ids, go, pick, isBeside },
+    ...{ ids, pick, isBeside },
+    go: (id) => focus.go(id),
     clear: isPicking ? ticks.clear : undefined,
   });
   const lines = { heights, kept, picked, isPicking, pick };
@@ -88,7 +92,7 @@ export function TasksPage({
         data-keeps="tasks"
         data-last={kept}
         onKeyDown={onKeyDown}
-        onFocus={onFocus}
+        onFocus={(event) => focus.onFocus(event)}
         className="@container relative min-h-0 flex-1 scroll-py-16 overflow-y-auto"
       >
         <div className="mx-auto flex max-w-4xl flex-col px-(--space-4) pb-24 @lg:px-10">

@@ -8,7 +8,7 @@ import { useUndoLast } from "@/features/records/messages";
 import { useSource } from "@/features/records/source";
 import { Dot } from "@/features/records/value";
 import { cn } from "@/lib/utils";
-import type { OptionAct } from "@/sync/records/acts";
+import type { OptionAct } from "@/sync/records/act";
 import type { Option, OptionChange, OptionRefused, OptionSays } from "@/sync/records/types";
 import { colours, PickColour } from "./colour";
 import { Kept, type Refused } from "./kept";

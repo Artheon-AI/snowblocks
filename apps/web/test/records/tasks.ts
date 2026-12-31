@@ -93,10 +93,12 @@ export function tasksOn(
       });
     const by = (one: Kept, other: Kept) => {
       for (const { field, descending } of [...sort, { field: "id", descending: false }]) {
-        const [a, b] = [one, other].map((task) => (task as Record<string, unknown>)[field]);
+        const [a, b] = [one, other].map(
+          (task) => (task as Record<string, unknown>)[field] as string | undefined,
+        );
         if (a === b) continue;
         if (a == null || b == null) return a == null ? 1 : -1;
-        return (String(a) < String(b) ? -1 : 1) * (descending ? -1 : 1);
+        return (a < b ? -1 : 1) * (descending ? -1 : 1);
       }
       return 0;
     };

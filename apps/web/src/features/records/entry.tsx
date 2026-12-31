@@ -5,7 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { clock, fullDate } from "@/lib/dates";
 import { dayFor, dayLabel } from "@/lib/days";
 import { cn } from "@/lib/utils";
-import { isOver } from "@/sync/records/acts";
+import { isOver } from "@/sync/records/act";
 import { cellOf } from "@/sync/records/columns";
 import type { About, Change } from "@/sync/records/types";
 import { useActs, useFields, useOf, useSeen } from "@/sync/records/use-records";

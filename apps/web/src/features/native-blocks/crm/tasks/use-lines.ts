@@ -7,7 +7,7 @@ import {
   type RefObject,
 } from "react";
 
-import { createHeights } from "../board/heights";
+import { createHeights } from "@/features/native-blocks/crm/board/heights";
 
 /** So many lines are drawn at once, so that scrolling by one draws nothing new. */
 const STEP = 10;
@@ -19,7 +19,7 @@ export function createLineHeights() {
   // Lines that are drawn for another height have to wait for the next frame.
   return {
     ...heights,
-    watch(tell: () => void) {
+    watch: (tell: () => void) => {
       let frame = 0;
       const stop = watch(() => {
         cancelAnimationFrame(frame);

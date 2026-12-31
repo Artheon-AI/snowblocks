@@ -21,6 +21,10 @@ const FIRST_HITS: i64 = 1000;
 /// Which list, and from where.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is something else that somebody can ask for"
+)]
 pub(crate) struct ListRecords {
     pub(super) workspace: WorkspaceContext,
     /// Such as `contact`.
@@ -221,9 +225,10 @@ pub(super) async fn list(
     } = &mut wanted;
     let (kind, workspace, fields) = (*kind, reading.workspace, shape.of(*kind));
     let query = Query::read(reading.write.db(), workspace, (kind, fields), input.asked()).await?;
-    let days = match input.by_day {
-        true => Some(query.days(reading.write.db(), workspace).await?),
-        false => None,
+    let days = if input.by_day {
+        Some(query.days(reading.write.db(), workspace).await?)
+    } else {
+        None
     };
     let limit = if input.count_only { 0 } else { ROWS };
     let (listed, count) = query

@@ -1,5 +1,5 @@
 import type { Act } from "@/sync/records/act";
-import { isThere } from "@/sync/records/acts";
+import { isThere } from "@/sync/records/act";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { numbered, small } from "./changes";
 import { NameOf } from "./record-link";

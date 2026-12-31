@@ -129,4 +129,11 @@
     font-weight: 500;
     white-space: nowrap;
   }
+  & a[data-mention] {
+    text-decoration-line: none;
+
+    &:hover {
+      text-decoration-line: underline;
+    }
+  }
 }

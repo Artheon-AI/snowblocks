@@ -338,3 +338,163 @@ async function minute(seed: number) {
 test("every word of everybody is there once, whatever happens to the connection", async () => {
   for (let seed = 0; seed < 150; seed++) await minute(seed);
 });
+
+test("a new note is nowhere until its first letter, and gone when nobody wrote in it", async () => {
+  const s = writers(null);
+  const p = s.page();
+  await p.start("contact-1");
+  expect(p.state()).toMatchObject({ isRead: true, isUnborn: true, isUnsaved: false });
+  p.name("  ");
+  await wait(60_000);
+  p.writing.flush();
+  expect([p.writing.newOn("contact-1") !== "", p.writing.newOn("contact-1", true)]).toEqual([
+    true,
+    "",
+  ]);
+  await p.leave();
+  expect([p.writing.newOn("contact-1"), p.asked.length, p.kept.size, p.heard.unsaved]).toEqual([
+    ...["", 0, 0, 0],
+  ]);
+});
+
+test("the first letter saves it with whom it is about, and all that follows belongs to it", async () => {
+  const s = writers(null);
+  const p = s.page();
+  await p.start("contact-1");
+  expect(p.writing.say(p.writing.newOn("contact-1"), { about: ["contact-1", "deal-1"] })).toBe(
+    true,
+  );
+  p.line("waits");
+  p.name("V");
+  await wait(0);
+  expect(p.asked).toHaveLength(1);
+  p.name("Visit");
+  p.type(() => "They like it");
+  await wait(3_000);
+  expect(p.asked).toHaveLength(1);
+  await p.answers();
+  await wait(2_000);
+  expect(s.note()).toMatchObject({ version: 2, title: "Visit", text: "They like it" });
+  expect([s.note()!.about, s.added()]).toEqual([["contact-1", "deal-1"], 1]);
+  expect([p.sees(), p.title(), p.heard.unsaved, p.kept.size]).toEqual([
+    "They like it",
+    "Visit",
+    0,
+    0,
+  ]);
+  expect(p.heard.began.map((one) => one.split(" ")[0])).toEqual(["added", "changed"]);
+  expect(p.heard.ended.map((one) => one.replace(/ \S+$/, ""))).toEqual(["first 2", "first 3"]);
+  expect([p.heard.since, p.writing.say(p.writing.newOn("contact-1"), { about: [] })]).toEqual([
+    "",
+    false,
+  ]);
+  // Emptied later it stays.
+  p.name("");
+  p.type(() => "");
+  await p.leave();
+  expect(s.note()).toMatchObject({ version: 3, title: "", text: "" });
+});
+
+test("a lost answer makes no second note, also after a reload", async () => {
+  for (const isCrash of [false, true]) {
+    const s = writers(null);
+    const p = s.page();
+    await p.start("contact-1");
+    p.line("loses the answer");
+    p.type(() => "A");
+    await wait(0);
+    p.type(() => "A word\n\nand more");
+    await wait(4_000);
+    expect(p.state().isUnsaved).toBe(true);
+    const again = p.reload(isCrash);
+    await wait(12_000);
+    expect(s.note()!.text).toBe("A word\n\nand more");
+    expect([s.added(), again.heard.unsaved, again.kept.size]).toEqual([1, 0, 0]);
+  }
+});
+
+test("a new note that was written without a connection is there again and saved later", async () => {
+  const s = writers(null);
+  const p = s.page();
+  p.line("loses the request");
+  await p.start("contact-1");
+  p.type(() => "On the train");
+  await p.leave();
+  await wait(5_000);
+  const [own] = p.writing.newOn("contact-1", true).split(" ");
+  expect([p.state().isUnsaved, p.heard.unsaved]).toEqual([true, 1]);
+  const again = p.reload();
+  expect(again.writing.newOn("contact-1", true)).toBe(own);
+  await wait(20_000);
+  expect([s.added(), s.note()!.text]).toEqual([1, "On the train"]);
+});
+
+test("the words are saved also when somebody whom they are about is gone", async () => {
+  const s = writers(null);
+  const p = s.page();
+  await p.start("erased-1");
+  p.type(() => "What they said");
+  await wait(2_000);
+  expect(s.note()).toMatchObject({ text: "What they said", about: undefined });
+});
+
+test("whom a note is about can change while its first save is on its way", async () => {
+  const s = writers(null);
+  const p = s.page();
+  await p.start("contact-1");
+  p.line("waits");
+  p.type(() => "W");
+  await wait(0);
+  p.writing.say(p.writing.newOn("contact-1"), { about: ["company-1"] });
+  await p.answers();
+  expect(JSON.parse(p.heard.since)).toEqual({ about: ["company-1"] });
+});
+
+test("whoever deletes a note waits until its last words are saved", async () => {
+  const s = writers();
+  const p = s.page();
+  await p.open();
+  const id = "note-1";
+  await p.writing.settled(id);
+  p.type(add("four"), false);
+  p.line("waits");
+  let isSettled = false;
+  void p.writing.settled(id).then(() => (isSettled = true));
+  await settled();
+  p.type(add("five"));
+  await p.leave();
+  expect(isSettled).toBe(false);
+  await p.answers();
+  await wait(0);
+  expect(isSettled).toBe(true);
+  expect(s.note()!.text).toMatch(/four\n\nfive$/);
+});
+
+test("a new note stays on the page that somebody sees until a list has it", async () => {
+  const s = writers(null);
+  const p = s.page();
+  const leave = p.writing.visit("contact-1");
+  await p.start("contact-1");
+  p.type(() => "Closed at once");
+  const id = p.writing.newOn("contact-1");
+  await p.leave();
+  await wait(100);
+  expect([s.added(), p.writing.newOn("contact-1", true)]).toEqual([1, id]);
+  p.writing.listed([id]);
+  expect(p.writing.newOn("contact-1")).toBe("");
+  leave();
+  expect(p.kept.size).toBe(0);
+});
+
+test("only a new note without a letter can be given up without a trace", async () => {
+  const s = writers(null);
+  const p = s.page();
+  await p.start("contact-1");
+  p.name(" ");
+  expect(p.writing.drop(p.writing.newOn("contact-1"))).toBe(true);
+  expect([p.writing.newOn("contact-1"), s.added()]).toEqual(["", 0]);
+  await p.start("contact-1");
+  // The editor has it, and did not say so yet.
+  p.type(() => "V", false);
+  expect(p.writing.drop(p.writing.newOn("contact-1"))).toBe(false);
+});

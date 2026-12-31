@@ -1,5 +1,5 @@
 //! Only a direct read of the record gets its text.
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::super::records::Office;
 use super::super::undo::undo;
@@ -30,6 +30,10 @@ async fn only_the_open_record_has_the_whole_text() {
     assert_eq!(first["partial"], true);
     assert_eq!(first["excerpt"], "ř".repeat(160));
     assert!(first.get("text").is_none());
+    // Whoever only looks at a line gets the same by its ID.
+    let line = json!({"ids":[first["id"]],"short":true});
+    let line = office.ok(owner, "records/read", line).await;
+    assert_eq!(line["records"][0], *first);
     let changed = office
         .save(
             owner,
@@ -258,7 +262,7 @@ async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
     }
     assert_eq!(
         list("Linnea").await["records"][0]["excerpt"],
-        "Meeting with Linnea"
+        "Meeting. with Linnea"
     );
     for (word, count) in [("**", 0), (&contact[..8], 0), ("Linnea", 1)] {
         let hits = office
@@ -281,7 +285,7 @@ async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
     assert_eq!(list("Linnea").await["count"], 0);
     assert_eq!(
         list("Marigold").await["records"][0]["excerpt"],
-        "Meeting with Marigold now"
+        "Meeting. with Marigold now"
     );
     assert_eq!(
         office.read(owner, id).await["mentions"],
@@ -290,7 +294,7 @@ async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
     let history = office.history(owner, id).await;
     assert_eq!(
         history[0]["fields"][0]["before"]["excerpt"],
-        "Meeting with Marigold"
+        "Meeting. with Marigold"
     );
     office
         .save(owner, json!([{"kind":"contact","id":contact,"trash":true}]))
@@ -300,7 +304,7 @@ async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
     assert!(mention["trashed_at"].is_string());
     assert_eq!(
         list("Marigold").await["records"][0]["excerpt"],
-        "Meeting with Marigold now"
+        "Meeting. with Marigold now"
     );
     office
         .ok(
@@ -312,7 +316,7 @@ async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
     assert_eq!(list("Marigold").await["count"], 0);
     assert_eq!(
         list("meeting").await["records"][0]["excerpt"],
-        "Meeting with Removed contact now"
+        "Meeting. with Removed contact now"
     );
     assert_eq!(
         office.read(owner, id).await["mentions"],
@@ -455,4 +459,100 @@ async fn remembering_a_conflict_does_not_keep_a_temporary_claim() {
             .is_none_or(Vec::is_empty)
     );
     office.add(owner, json!({"emails":[email]})).await;
+}
+
+/// How many notes stand with a record, the names of them in the order of their titles, and the
+/// kinds that can change that.
+async fn around(office: &Office, who: &super::super::Person, id: &Value) -> (i64, Vec<String>) {
+    let list = json!({"kind":"note","sort":[{"field":"title"}],
+        "where":[{"field":"around","is":"is","value":id}]});
+    let list = office.ok(who, "records/list", list).await;
+    let depends = list["depends_on"].as_array().unwrap();
+    for kind in ["company", "contact", "deal", "note"] {
+        assert!(depends.contains(&json!(kind)), "{depends:?}");
+    }
+    let names = list["records"].as_array().unwrap().iter();
+    let names = names.map(|one| one["name"].as_str().unwrap().to_owned());
+    (list["count"].as_i64().unwrap(), names.collect())
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_company_has_the_notes_of_its_contacts_and_deals_once_each() {
+    use super::super::actions::joins;
+    use super::super::undo::undo;
+
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let viewer = &joins(&office.db, &office.business, "viewer").await;
+    let made = office
+        .save(owner, json!([{"kind":"company","add":{"name":"Lind"}},{"kind":"company","add":{"name":"Berg"}}]))
+        .await;
+    let (company, other) = (&made["records"][0]["id"], &made["records"][1]["id"]);
+    let at = |id| json!([{ "id": id }]);
+    let made = office
+        .save(
+            owner,
+            json!([
+                {"kind":"contact","add":{"first_name":"Nora","companies":at(company)}},
+                {"kind":"contact","add":{"first_name":"Emil","companies":at(other)}},
+                {"kind":"deal","add":{"name":"Harbour","company":company}},
+            ]),
+        )
+        .await;
+    let [nora, emil, deal] = [0, 1, 2].map(|at| &made["records"][at]["id"]);
+    let link = |kind: &str, id: &Value| json!({"kind":kind,"id":id});
+    let note =
+        |title: &str, about: Value| json!({"kind":"note","add":{"title":title,"about":about}});
+    office
+        .save(
+            owner,
+            json!([
+                note(
+                    "1 all",
+                    json!([
+                        link("company", company),
+                        link("contact", nora),
+                        link("deal", deal)
+                    ])
+                ),
+                note("2 nora", json!([link("contact", nora)])),
+                note("3 deal", json!([link("deal", deal)])),
+                note("4 emil", json!([link("contact", emil)])),
+                note("5 nobody", json!([])),
+                note("6 gone", json!([link("company", company)])),
+            ]),
+        )
+        .await;
+    let gone = around(&office, owner, company).await;
+    assert_eq!(gone.0, 4, "{gone:?}");
+    let trash = |kind: &str, id: &Value, trash: bool| json!([{"kind":kind,"id":id,"trash":trash}]);
+    let found = json!({"kind":"note","search":"gone"});
+    let found = office.ok(owner, "records/list", found).await;
+    office
+        .save(owner, trash("note", &found["records"][0]["id"], true))
+        .await;
+    for who in [owner, viewer] {
+        let all = ["1 all", "2 nora", "3 deal"].map(str::to_owned).to_vec();
+        assert_eq!(around(&office, who, company).await, (3, all));
+        // Nobody else gathers: a contact and a deal have what is about themselves.
+        let own = ["1 all", "2 nora"].map(str::to_owned).to_vec();
+        assert_eq!(around(&office, who, nora).await, (2, own));
+        let own = ["1 all", "3 deal"].map(str::to_owned).to_vec();
+        assert_eq!(around(&office, who, deal).await, (2, own));
+    }
+    // What is reached only through a record in the trash goes along, and comes back with it.
+    let deleted = office.save(owner, trash("contact", nora, true)).await;
+    let left = ["1 all", "3 deal"].map(str::to_owned).to_vec();
+    assert_eq!(around(&office, owner, company).await, (2, left));
+    undo(&office, owner, &deleted["mark"]).await;
+    assert_eq!(around(&office, owner, company).await.0, 3);
+    // Whoever moves to another company takes theirs along.
+    let moves = json!([{"kind":"contact","id":nora,"edit":[
+        {"field":"companies","saw":{"id":company}}, {"field":"companies","want":{"id":other}}]}]);
+    office.save(owner, moves).await;
+    assert_eq!(around(&office, owner, company).await.0, 2);
+    let other = around(&office, owner, other).await;
+    let theirs = ["1 all", "2 nora", "4 emil"].map(str::to_owned).to_vec();
+    assert_eq!(other, (3, theirs));
 }

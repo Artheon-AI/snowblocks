@@ -119,11 +119,11 @@ export function requestsOf(
           body: { workspace, ...query, search, ...seenHere(query), ...from(cursor) },
         }),
       ),
-    read: (ids) =>
+    read: (ids, short = false) =>
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/read", {
           ...options(10_000),
-          body: { workspace, ids, worth: true, runs: true },
+          body: { workspace, ids, short, worth: true, runs: true },
         }),
       ),
     history: ({ kind, id, fields }, cursor) =>
@@ -316,8 +316,8 @@ export function requestsOf(
         return undefined;
       }
     },
-    async write(operation_id, kind, id, edit, isLast = false) {
-      const body = { workspace, operation_id, records: [{ kind, id, edit }] };
+    async write(operation_id, kind, id, what, isLast = false) {
+      const body = { workspace, operation_id, records: [{ kind, id, ...what }] };
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
           ...options(15_000),

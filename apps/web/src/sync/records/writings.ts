@@ -1,7 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 
 import { keysOf, read, removeKeys, write } from "@/lib/browser-store";
-import type { KeptWriting, KeptWritings } from "./writing";
+import type { KeptWriting, KeptWritings } from "./written";
 
 type Place = { instance_id: string; account_id: string; workspace_id: string };
 type Ended = (place: Place, membership_id: string) => boolean;

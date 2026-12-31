@@ -48,6 +48,8 @@ export const turn =
     return true;
   };
 
+/** Somebody chose this, so it is saved at once. */
+export const atOnce = "at once";
 /** Tick or untick the line at this place. */
 export const tick =
   (at?: number): Command =>
@@ -55,7 +57,9 @@ export const tick =
     const place = at ?? selection.$head.before(1);
     const node = doc.nodeAt(place);
     if (node?.type !== nodes.tick) return false;
-    dispatch?.(closeHistory(tr).setNodeMarkup(place, null, { done: !node.attrs.done }));
+    dispatch?.(
+      closeHistory(tr).setNodeMarkup(place, null, { done: !node.attrs.done }).setMeta(atOnce, true),
+    );
     return true;
   };
 

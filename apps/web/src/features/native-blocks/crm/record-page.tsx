@@ -21,6 +21,7 @@ import { InTheTrash } from "./in-the-trash";
 import { useCrm } from "./around";
 import { allOf, recordKinds } from "./kinds";
 import { Overview } from "./overview";
+import { useKeys } from "./use-keys";
 
 /**
  * What the page of a kind has beside its overview and the activity. The keys can be for something
@@ -143,7 +144,7 @@ function Scroller({
 }
 
 function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: About) {
-  const { records } = useSource();
+  const { records, canEdit } = useSource();
   const { more } = useCrm();
   const { fields, failed } = useFields(records, kind);
   const isRead = useOf(records, id, () => !!records.get(id));
@@ -152,6 +153,23 @@ function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: Abo
   const width = useWidth(box, 1000);
   const place = useId();
   const what = recordKinds[kind].one.toLowerCase();
+  /** What somebody can begin from the top of the page, each in its part. */
+  const begins =
+    canEdit && isRead && !isTrashed
+      ? more.flatMap(({ name: part, begins: one }) => {
+          if (!one) return [];
+          const begin = () => {
+            one.begin(records, { kind, id });
+            setPart(part);
+          };
+          return [{ ...one, begin }];
+        })
+      : [];
+  // What is open over it has the keys.
+  useKeys(
+    isCovered ? {} : Object.fromEntries(begins.map(({ key, begin }) => [key, begin])),
+    under === "peek",
+  );
   // However wide somebody makes it, a peek stays one column.
   const isNarrow = under === "peek" || width < 700;
   const shows = () => {
@@ -193,7 +211,7 @@ function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: Abo
     const run = !isTrashed && <RecordRunLine {...{ kind, id }} show={showRun} />;
     const head = (
       <>
-        <Head {...{ kind, id, under, leave }} wide={!isNarrow} />
+        <Head {...{ kind, id, under, leave, begins }} wide={!isNarrow} />
         {isNarrow && run}
         {Below && <Below id={id} isBeside={!isNarrow || open.name === "Details"} />}
       </>

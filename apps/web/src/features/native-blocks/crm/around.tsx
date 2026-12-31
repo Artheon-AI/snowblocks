@@ -1,5 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Toast } from "@base-ui/react/toast";
+import type { LucideIcon } from "lucide-react";
 import {
   createContext,
   use,
@@ -35,7 +36,7 @@ import {
 import { editsRecords, managesTeam } from "@/lib/roles";
 import { useToday } from "@/lib/today";
 import type { RecordsOfPage } from "@/sync/records/records";
-import type { Query } from "@/sync/records/types";
+import type { Named, Query } from "@/sync/records/types";
 import { useTypedForm } from "@/sync/unsaved";
 import { DealWindows, useAsking } from "./deals/deal-windows";
 import type { TypedDeal } from "./deals/deal-draft";
@@ -70,6 +71,15 @@ export type PartOfRecord = {
   Shows: FC<{ id: string }>;
   /** What it says wherever somebody is. */
   Everywhere?: FC;
+  /** Begins a new one from the top of the page, with a button and a key. Then the part opens. */
+  begins?: Begins;
+};
+export type Begins = {
+  /** What stands on the button. */
+  name: string;
+  key: string;
+  icon: LucideIcon;
+  begin: (records: RecordsOfPage, about: Named) => void;
 };
 type Crm = {
   /** What stands on the page of a record after its own parts. */

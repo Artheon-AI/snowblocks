@@ -1,6 +1,7 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import {
+  use,
   useEffect,
   useMemo,
   useRef,
@@ -34,7 +35,7 @@ import {
 import { oneOf } from "./changes";
 import { partOfEditor, type EditorProps } from "./leaving";
 import { useSay } from "./messages";
-import { NewMark, RecordMark } from "./record-mark";
+import { KindLooks, NewMark, RecordMark } from "./record-mark";
 import { isTrashed, useShown, useSource, wordsOf, type Source } from "./source";
 import { Dot, isStatus, MarkOf, Value } from "./value";
 
@@ -82,6 +83,8 @@ export function useOffer(
   const { records, members, people } = source;
   const kind = is.type === "link" ? is.kind : undefined;
   const kinds = is.type === "link" ? kindsOf(is).join(" ") : "";
+  const severalKinds = kinds.includes(" ");
+  const looks = use(KindLooks);
   const [answer, setAnswer] = useState<{
     text: string;
     found: Awaited<ReturnType<typeof records.findAny>>;
@@ -128,12 +131,16 @@ export function useOffer(
     // The last answer stays until the next one is here. Enter must not choose a record from it
     // that is not what they typed.
     const isLast = answer.text !== text;
+    /** Of several kinds it says which one, and of somebody where they work. */
+    const among = (kind: string, id: string) =>
+      (looks[kind]?.isPerson && noteOf(source, kind, id)) ||
+      `${kind[0]!.toUpperCase()}${kind.slice(1)}`;
     const items: Item[] = found.found
       .filter(({ id, name }) => !taken.includes(id) && (!isLast || fits(name, text)))
       .map(({ id, kind, name }) => ({
         ...{ value: id, label: name || "No name" },
         mark: <RecordMark kind={kind} name={name || "No name"} />,
-        note: noteOf(source, kind, id),
+        note: severalKinds ? among(kind, id) : noteOf(source, kind, id),
       }));
     const chosen = now === undefined ? undefined : newName(now);
     if (chosen !== undefined && fits(chosen, text))
@@ -142,7 +149,7 @@ export function useOffer(
     if (!isLast && now !== undefined && is.type === "link" && is.adds)
       items.push(...newOne(kind!, text, [...found.found.map(({ name }) => name), chosen ?? ""]));
     return { items, status: found.isAll ? undefined : "Type to find another one." };
-  }, [source, is, kind, members, people, answer, taken, text, now]);
+  }, [source, looks, severalKinds, is, kind, members, people, answer, taken, text, now]);
 }
 /** What tells one record from another one with the same name, such as where a contact works. */
 function noteOf(source: Parameters<typeof wordsOf>[0], kind: string, id: string) {

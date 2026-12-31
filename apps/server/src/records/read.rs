@@ -19,6 +19,10 @@ const MOST_READ: usize = 100;
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each says one more thing, on its own"
+)]
 pub(crate) struct ReadRecords {
     pub(super) workspace: WorkspaceContext,
     /// Of any kinds.
@@ -27,6 +31,9 @@ pub(crate) struct ReadRecords {
     /// How each of them was at this version. None for how it is now.
     #[schema(minimum = 1)]
     version: Option<i64>,
+    /// Whether the first words of a long text are enough, as in a list. Not together with a version.
+    #[serde(default)]
+    short: bool,
     /// Whether to say what they are worth now, for a kind that has a value in money.
     #[serde(default)]
     worth: bool,
@@ -72,14 +79,19 @@ pub(crate) async fn read(
     token: &str,
 ) -> Result<Found, Failure> {
     let ReadRecords { workspace, ids, .. } = input;
-    if ids.is_empty() || ids.len() > MOST_READ || input.version.is_some_and(|version| version < 1) {
+    if ids.is_empty()
+        || ids.len() > MOST_READ
+        || input
+            .version
+            .is_some_and(|version| version < 1 || input.short)
+    {
         workspace.allows(db, token, |_| true).await?;
         return Err(Failure::InvalidRequest);
     }
     let ids: Vec<_> = ids.iter().filter_map(|one| id(one)).collect();
     let mut reading = Reading::open(db, workspace, token).await?;
     let at = reading.workspace;
-    let mut records = reading.load(kinds, &ids, true).await?;
+    let mut records = reading.load(kinds, &ids, !input.short).await?;
     if let Some(version) = input.version {
         roll_back(&mut reading.write, at, version, &mut records).await?;
     }

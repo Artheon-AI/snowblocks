@@ -8,8 +8,8 @@ use uuid::Uuid;
 
 use super::{ADDED_BY, ADDED_WITH, CREATED, about, entries};
 use crate::records::{
-    Around, Beside, Description, Elsewhere, Field, Fields, Kind, Loaded, Pending, Row, Table, Type,
-    said,
+    All, Around, Beside, Description, Elsewhere, Field, Fields, Kind, Loaded, Pending, Row, Table,
+    Type, said,
 };
 
 const FIELDS: &[Description] = &[
@@ -27,10 +27,34 @@ const FIELDS: &[Description] = &[
         "document_excerpt(r.workspace_id, r.excerpt)",
     )),
     about::ABOUT,
+    AROUND,
     CREATED,
     ADDED_BY,
     ADDED_WITH,
 ];
+
+/// The records whose tab has the note: those that its entry in the timeline leads to, and the
+/// companies of the contacts and deals among them. It is what `Kind::joined` gathers for a company,
+/// asked from the other end, and only a list asks it.
+const AROUND: Description = Description::new("around", "Shown on", about::LINK)
+    .several(50)
+    .follows()
+    .elsewhere(Elsewhere {
+        all: Some(All {
+            one: "a.record",
+            from: "FROM (SELECT t.workspace_id, t.entry_id, t.target AS record FROM timeline t
+                WHERE t.kind = 'note'
+            UNION ALL SELECT t.workspace_id, t.entry_id, l.company_id FROM timeline t
+                JOIN contacts c ON c.workspace_id = t.workspace_id AND c.id = t.contact_id
+                JOIN contact_companies l ON l.workspace_id = c.workspace_id AND l.contact_id = c.id
+                WHERE t.kind = 'note' AND c.trashed_at IS NULL
+            UNION ALL SELECT t.workspace_id, t.entry_id, d.company FROM timeline t
+                JOIN deals d ON d.workspace_id = t.workspace_id AND d.id = t.deal_id
+                WHERE t.kind = 'note' AND d.trashed_at IS NULL) a
+            WHERE a.workspace_id = r.workspace_id AND a.entry_id = r.id",
+        }),
+        ..about::SUBJECTS
+    });
 
 const BESIDE: &[Beside] = &[
     about::COMPANIES,

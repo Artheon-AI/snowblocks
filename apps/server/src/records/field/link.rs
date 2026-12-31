@@ -154,7 +154,7 @@ impl Link {
     }
 
     /// For a field with one link, write the ID in the field's column or the selected kind's
-    /// column. The other kinds are absent, so jsonb_to_recordset leaves their columns null.
+    /// column. The other kinds are absent, so `jsonb_to_recordset` leaves their columns null.
     pub(in crate::records) fn columns(
         &self,
         field: &Field,

@@ -50,11 +50,11 @@ impl Office {
     pub(super) async fn with(kinds: Kinds) -> Self {
         // Creating foreign keys to the other kinds must not block concurrent writers.
         let office = Self::alone().await;
-        let routes = routes()
+        let custom = routes()
             .merge(person_routes())
             .merge(crate::blocks::routes())
             .layer(Extension(kinds));
-        let router: Router = routes.with_state(office.db.clone()).into();
+        let router: Router = custom.with_state(office.db.clone()).into();
         Self {
             router: router.fallback_service(office.router),
             ..office

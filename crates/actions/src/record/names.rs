@@ -32,7 +32,7 @@ pub(crate) struct Names<'p> {
 }
 
 /// Which records have a name.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Called {
     /// By this very name, or by an address of theirs.
     exactly: Vec<Value>,
@@ -296,8 +296,8 @@ impl<'p> Names<'p> {
         Ok(says(field, given, link)?)
     }
 
-    /// Look in all the kinds of the field before choosing. An exact name wins across kinds,
-    /// just as it does within one. A condition needs only the ID, a write needs its kind too.
+    /// Match each kind by its own rules before choosing between them. A condition needs
+    /// only the ID, a write needs its kind too.
     async fn other(
         &mut self,
         work: &mut Work<'_>,
@@ -327,24 +327,24 @@ impl<'p> Names<'p> {
             let one = record.ok_or_else(|| super::nowhere(work))?;
             return Ok(json!({ "kind": one["kind"], "id": id }));
         }
-        let mut found = Called::default();
+        let mut fits = Vec::new();
+        let mut closest = Vec::new();
         for kind in kinds.iter().filter(|kind| accepts(kind)) {
             let called = self.called(work, text(kind), wanted).await?;
-            found.exactly.extend(called.exactly);
-            found.like.extend(called.like);
-            found.closest.extend(called.closest);
+            // Without its legal form a name can still be the only one.
+            fits.extend(if called.exactly.is_empty() {
+                called.like
+            } else {
+                called.exactly
+            });
+            closest.extend(called.closest);
         }
-        let fits = if found.exactly.is_empty() {
-            found.like
-        } else {
-            found.exactly
-        };
         match &fits[..] {
             [one] if several => Ok(json!({ "kind": one["kind"], "id": one["id"] })),
             [one] => Ok(json!({ "id": one["id"] })),
             [] => {
                 let adds = field["adds"].as_str().filter(|_| !self.only_asks);
-                Err(nobody(work, kind, wanted, &found.closest, adds).into())
+                Err(nobody(work, kind, wanted, &closest, adds).into())
             }
             many if several => {
                 let choices = many.iter().map(|one| {

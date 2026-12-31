@@ -170,7 +170,8 @@ async fn lists_follow_every_kind_in_the_field() {
         diary.list(only("about", "empty", &Value::Null)).await.0,
         ["Call"]
     );
-    assert!(diary.list(json!({ "search": "Lind" })).await.0.is_empty());
+    let (found, _) = diary.list(json!({ "search": "Lind" })).await;
+    assert_eq!(found, Vec::<String>::new());
     let by_name = json!({ "sort": [{ "field": "about" }, { "field": "name" }] });
     let (names, list) = diary.list(by_name).await;
     assert_eq!(names, ["Alone", "Fair", "Review", "Call"]);
@@ -346,6 +347,14 @@ async fn a_condition_in_words_finds_each_kind_and_never_guesses_between_them() {
         assert_eq!(found["count"], 1, "{name}: {found}");
         assert_eq!(found["records"][0]["name"], "Review");
     }
+    // A company also goes by its name without its legal form. The exact deal name must
+    // not hide it.
+    let legal = diary.save(json!([super::company("Workshop Ltd")])).await;
+    let refused = list("Workshop").await;
+    assert_eq!(refused["error"], "ambiguous_name", "{refused}");
+    diary
+        .save(super::trash("company", &legal["records"][0]["id"]))
+        .await;
     let same = diary.save(json!([super::company("Workshop")])).await;
     let other = &same["records"][0]["id"];
     let refused = list("Workshop").await;

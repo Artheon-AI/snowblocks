@@ -188,6 +188,27 @@ it("saves a title that was typed over, without reading a day in it", async () =>
   expect(p.edits).toHaveLength(2);
 });
 
+it("keeps the words that somebody typed into a task while a colleague deleted it", async () => {
+  const p = await begin();
+  await title.fill("Send the contract and the price");
+  p.other("contract", { trashed_at: "2026-01-06T10:00:00Z" }, felix);
+  p.news();
+  await expect.element(text("Félix deleted this task")).toBeVisible();
+  await expect.element(text("Send the contract and the price")).toBeVisible();
+  await expect.element(button("Discard")).toBeVisible();
+});
+
+it("asks for the next step also when the first answer was lost", async () => {
+  const p = await begin();
+  p.deaf(true);
+  await press("d");
+  await expect.element(text("Could not confirm that this was saved.")).toBeVisible();
+  p.deaf(false);
+  await button("Try again").first().click();
+  await expect.element(step).toHaveFocus();
+  await expect.element(text("1 of 4")).toBeVisible();
+});
+
 it("is where it was for whoever goes elsewhere and comes back", async () => {
   await begin();
   await press("jj");

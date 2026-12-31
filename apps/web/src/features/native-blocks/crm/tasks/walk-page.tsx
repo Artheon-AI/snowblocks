@@ -3,11 +3,13 @@ import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from 
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useCrm } from "@/features/native-blocks/crm/around";
+import { readTask } from "@/features/native-blocks/crm/entries";
 import { RecordPage } from "@/features/native-blocks/crm/record-page";
 import { useKeys } from "@/features/native-blocks/crm/use-keys";
 import { About, type Link } from "@/features/records/about";
 import { useUndoLast } from "@/features/records/messages";
 import type { RunShown } from "@/features/records/run-line";
+import { needsYou } from "@/features/records/notice";
 import { useSource } from "@/features/records/source";
 import { addDays, readDay, todayIn, type Day } from "@/lib/days";
 import { goOnHere, useHeldFocus } from "@/lib/focus";
@@ -22,6 +24,7 @@ import { useActs, useCell, useFields, useOf, useSeen, useShown } from "@/sync/re
 import { AddTask } from "./add-task";
 import { DayPicker } from "./day-picker";
 import { TaskDay } from "./task-day";
+import { TaskNotices } from "./task-notices";
 import { OwnerButton } from "./task-people";
 import type { TaskData } from "./tasks-of";
 import { besideOf, goTo, isPassed, jumpTo, standingOf, stepsOf, taskIn, type Walk } from "./walk";
@@ -160,7 +163,7 @@ export function WalkPage({ walk, isBeside, showRun, toAll }: WalkProps) {
             toAll={() => toAll(beside.kind)}
           />
         ) : (
-          <WithoutRecord id={id} />
+          <WithoutRecord walk={walk} id={id} />
         )}
       </div>
     </div>
@@ -205,16 +208,15 @@ function useWalkSteps({
     for (const [one, by] of Object.entries(finishing)) {
       const act = acts.find((act) => act.id === by);
       const isOver = !act || act.state === "done" || act.state === "refused";
-      if (act && act.state !== "unknown" && !isOver) continue;
-      if (isOver) {
-        delete left[one];
-        isOther = true;
-      }
+      // Without an answer nobody knows what is left. It is asked for again, so they wait a little,
+      // and once somebody comes back to the task it says what the answer was.
+      if (!isOver) continue;
+      delete left[one];
+      isOther = true;
       const leaves = new Set(act?.leaves);
       const deal = stepsOf(taskIn(walk, one)).find((about) => leaves.has(about.id));
       if (deal) more[one] = deal;
       if (one !== waits) continue;
-      // Without an answer nobody knows what is left. It is asked once somebody comes back to it.
       setWaits(undefined);
       goesOn = one === id && !deal && act?.state !== "refused";
     }
@@ -304,9 +306,12 @@ function Card({
     <div className="flex shrink-0 flex-col gap-(--space-3) p-(--space-4)">
       <PassedOver walk={walk} />
       {standing === "deleted" || !task ? (
-        <p className="type-title text-lg text-text-3 line-through wrap-anywhere max-sm:line-clamp-4">
-          {task?.title ?? "An erased task"}
-        </p>
+        <>
+          <p className="type-title text-lg text-text-3 line-through wrap-anywhere max-sm:line-clamp-4">
+            {task?.title ?? "An erased task"}
+          </p>
+          <TypedMeanwhile id={id} />
+        </>
       ) : (
         <>
           <WalkTitle id={id} />
@@ -325,6 +330,18 @@ function Card({
       {standing === "unsaved" && <Unsaved id={id} />}
       <Buttons {...{ walk, id, step, task }} isGone={standing === "deleted" || !task} />
     </div>
+  );
+}
+
+/** The words that somebody typed into the title of a task while a colleague deleted it. */
+function TypedMeanwhile({ id }: { id: string }) {
+  const { records } = useSource();
+  const cell = useCell(records, { kind: "task", id, column: "line" });
+  return (
+    <>
+      {needsYou(cell) && <p className="wrap-anywhere">{readTask(cell.text).title}</p>}
+      <TaskNotices id={id} />
+    </>
   );
 }
 
@@ -449,7 +466,10 @@ function AboutKnown({ id, is, most }: { id: string; is: Link; most: number }) {
     />
   );
 }
-function WithoutRecord({ id }: { id: string }) {
+function WithoutRecord({ walk, id }: { walk: Walk; id: string }) {
+  const { zone } = useSource();
+  // Nobody links a task that is gone.
+  if (standingOf(walk, id, todayIn(zone)) === "deleted") return null;
   return (
     <div className="m-auto flex flex-col items-center gap-(--space-3) p-(--space-6) text-center text-text-2">
       <p>Not linked to a record yet.</p>

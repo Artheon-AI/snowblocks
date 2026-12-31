@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check, CircleAlert } from "lucide-react";
 import { useCallback, useRef, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -78,8 +78,12 @@ export function WalkEnd({
   const unsaved = ids.filter((_, at) => all[at] === "unsaved");
   return (
     <div className="m-auto flex max-h-full max-w-sm flex-col items-center gap-(--space-4) overflow-y-auto p-(--space-6) text-center">
-      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-(--wash-on) text-mark-green">
-        <Check aria-hidden className="size-5" />
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-(--wash-on)">
+        {unsaved.length ? (
+          <CircleAlert aria-hidden className="size-5 text-text-2" />
+        ) : (
+          <Check aria-hidden className="size-5 text-mark-green" />
+        )}
       </span>
       <div className="flex flex-col gap-1">
         <h2 className="type-title text-lg">

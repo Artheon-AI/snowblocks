@@ -27,7 +27,7 @@ pub(crate) async fn current_run(
                 WHERE p.workspace_id=$1 AND p.account_id=$2 AND $3='agent' AND a.name=$4
                     AND p.used_at IS NULL AND p.run IS NOT NULL AND p.expires_at>statement_timestamp()
                 ORDER BY p.expires_at DESC LIMIT 1),
-            candidate AS (
+            candidate AS MATERIALIZED (
                 SELECT coalesce($5::uuid,(SELECT run FROM (
                     SELECT run,at FROM previous WHERE undoes IS NULL
                         AND at>statement_timestamp()-interval '10 minutes'
@@ -46,6 +46,8 @@ pub(crate) async fn current_run(
             AND NOT EXISTS (SELECT FROM newest n WHERE n.run=r.run AND n.kept)
             AND NOT EXISTS (SELECT FROM previous WHERE undoes IS NOT NULL AND run=r.run)
         ),gen_random_uuid()) AS "run!""#,
-        workspace,account,source,agent,intended,
-    ).fetch_one(db).await?)
+        workspace, account, source, agent, intended,
+    )
+    .fetch_one(db)
+    .await?)
 }

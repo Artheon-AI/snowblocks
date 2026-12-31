@@ -16,11 +16,8 @@ pub fn download_name(name: &str) -> String {
         .chars()
         .enumerate()
         .map(|(at, sign)| match sign {
-            '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*' => '_',
-            // These turn the order around, so that a program can look like a picture.
-            '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => '_',
             '.' if at == 0 => '_',
-            sign if sign.is_control() => '_',
+            sign if is_unsafe(sign) => '_',
             sign => sign,
         })
         .collect();
@@ -29,6 +26,16 @@ pub fn download_name(name: &str) -> String {
     }
     let device = if is_device(&safe) { "_" } else { "" };
     with_suffix(&format!("{device}{safe}"), "")
+}
+
+/// The last ones turn the order around, so that a program can look like a picture.
+fn is_unsafe(sign: char) -> bool {
+    sign.is_control()
+        || matches!(
+            sign,
+            '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*'
+                | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
 }
 
 /// Windows takes these for devices, also with an ending.

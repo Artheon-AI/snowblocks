@@ -41,6 +41,7 @@ import { browserLogos } from "./logos.mts";
 import { checkAddressCommands } from "./address-commands.mts";
 import { checkLogin } from "./login.mts";
 import { browserLive, checkLive } from "./live.mts";
+import { browserAllNotes } from "./all-notes.mts";
 import { browserNotesTogether } from "./notes-together.mts";
 import { browserNotes } from "./notes.mts";
 import { browserPdf } from "./pdf.mts";
@@ -152,6 +153,7 @@ const inBrowser: Record<string, Journey | WithTwo> = {
   // In WebKit too, also as on a phone, because each has its own way to change a text.
   "notes-browser": async (a, open) => browserNotes(a, await open()),
   "notes-together-browser": async (a, open) => browserNotesTogether(a, await open()),
+  "all-notes-browser": async (a, open) => browserAllNotes(a, await open()),
   "files-browser": async (a, open) => browserFiles(a, await open()),
   "logos-browser": async (a, open) => browserLogos(a, await open()),
   cookies: async (a, open) => checkBrowserCookies(a, await open()),

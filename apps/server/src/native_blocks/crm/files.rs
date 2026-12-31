@@ -1,4 +1,6 @@
 //! Files in the records of the CRM.
+mod save;
+
 use serde_json::Value;
 use sqlx::PgConnection;
 use sqlx::types::Json;
@@ -88,20 +90,6 @@ impl Kind for Files {
         workspace: Uuid,
         records: &'a [&'a Loaded],
     ) -> Pending<'a, ()> {
-        Box::pin(async move {
-            let rows: Value = records.iter().map(|one| one.columns(FIELDS)).collect();
-            sqlx::query!(
-                "UPDATE files f SET version = g.version, name = g.name, own = g.own,
-                trashed_at = g.trashed_at, search = fold(g.search)
-            FROM jsonb_to_recordset($2) AS g (id uuid, version bigint, name text,
-                own jsonb, trashed_at timestamptz, search text)
-            WHERE f.workspace_id = $1 AND f.id = g.id",
-                workspace,
-                rows,
-            )
-            .execute(&mut *db)
-            .await?;
-            about::write(db, workspace, self.name(), records).await
-        })
+        Box::pin(save::write(db, workspace, self.name(), records))
     }
 }

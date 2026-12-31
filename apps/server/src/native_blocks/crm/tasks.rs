@@ -1,4 +1,6 @@
 //! Tasks in the records of the CRM.
+mod save;
+
 use serde_json::Value;
 use sqlx::PgConnection;
 use sqlx::types::Json;
@@ -89,23 +91,6 @@ impl Kind for Tasks {
         workspace: Uuid,
         records: &'a [&'a Loaded],
     ) -> Pending<'a, ()> {
-        Box::pin(async move {
-            let rows: Value = records.iter().map(|one| one.columns(FIELDS)).collect();
-            sqlx::query!(
-                "INSERT INTO tasks (workspace_id, id, version, title, due, owner, finished_at, finished_by,
-                added_by, added_with, own, trashed_at, search)
-            SELECT $1, g.id, g.version, g.title, g.due, g.owner, g.finished_at, g.finished_by,
-                g.added_by, g.added_with, g.own, g.trashed_at, fold(g.search)
-            FROM jsonb_to_recordset($2) AS g (id uuid, version bigint, title text, due date,
-                owner uuid, finished_at timestamptz, finished_by uuid, added_by uuid, added_with text,
-                own jsonb, trashed_at timestamptz, search text)
-            ON CONFLICT (workspace_id, id) DO UPDATE SET version = excluded.version,
-                title = excluded.title, due = excluded.due, owner = excluded.owner,
-                finished_at = excluded.finished_at, finished_by = excluded.finished_by,
-                own = excluded.own, trashed_at = excluded.trashed_at, search = excluded.search",
-                workspace,rows,
-            ).execute(&mut *db).await?;
-            about::write(db, workspace, self.name(), records).await
-        })
+        Box::pin(save::write(db, workspace, self.name(), records))
     }
 }

@@ -146,6 +146,9 @@ impl Reading {
         ids: &[Uuid],
         whole: bool,
     ) -> Result<HashMap<Uuid, (&'static dyn Kind, Loaded)>, Failure> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
         let names = sqlx::query_scalar!(
             "SELECT DISTINCT kind FROM changed_records
             WHERE workspace_id = $1 AND record_id = ANY($2) AND what = 'added'",

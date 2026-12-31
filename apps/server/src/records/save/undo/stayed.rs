@@ -155,11 +155,7 @@ pub(super) async fn answer(
             field.document.then_some(row.record_id)
         })
         .collect();
-    let whole = if documents.is_empty() {
-        Default::default()
-    } else {
-        reading.load(kinds, &documents, true).await?
-    };
+    let whole = reading.load(kinds, &documents, true).await?;
     let of_options = rows.iter().filter(|row| row.kind == KEPT);
     let of_options: Vec<_> = of_options.map(|row| row.record_id).collect();
     let options = options::now(&mut reading.write, kinds, reading.workspace, &of_options).await?;
@@ -191,17 +187,7 @@ pub(super) async fn answer(
             has: None,
         });
     }
-    let taken = stayed.iter_mut().filter_map(|one| {
-        let (field, want) = (one.field.as_ref()?, one.want.as_ref()?);
-        let identity = identity_of(find(kinds, &one.kind)?, field, want)?;
-        (one.because == Stays::Taken).then_some((identity, &mut one.has))
-    });
-    let mut taken: Vec<_> = taken.collect();
-    let identities = taken.iter().map(|(identity, _)| identity.clone()).collect();
-    let has = who_has(&mut reading.write, reading.workspace, kinds, identities).await?;
-    for (identity, holder) in &mut taken {
-        **holder = has.get(identity).cloned();
-    }
+    holders(reading, kinds, &mut stayed).await?;
     let values = stayed.iter().flat_map(|one| {
         let kind = find(kinds, &one.kind);
         let both = one.want.iter().chain(&one.now);
@@ -212,17 +198,9 @@ pub(super) async fn answer(
     let known = records.keys().copied().collect();
     let mut linked = reading.linked(kinds, &values, &known).await?;
     linked.extend(records.values().map(|(kind, one)| Record::new(*kind, one)));
-    let did = sqlx::query_scalar!(
-        r#"SELECT options AS "options!: Json<Vec<ChangedOption>>" FROM record_changes
-        WHERE workspace_id = $1 AND run = $2 AND options IS NOT NULL ORDER BY revision"#,
-        reading.workspace,
-        run,
-    )
-    .fetch_all(reading.write.db())
-    .await?;
     Ok(Undone {
         undo: run,
-        options: did.into_iter().flat_map(|Json(all)| all).collect(),
+        options: options_changed(reading, run).await?,
         changes: counts.changes,
         change: counts.change,
         records: counts.records,
@@ -235,4 +213,35 @@ pub(super) async fn answer(
         revision: reading.revision,
         mark: reading.mark.clone(),
     })
+}
+
+async fn holders(
+    reading: &mut Reading,
+    kinds: Kinds,
+    stayed: &mut [Stayed],
+) -> Result<(), Failure> {
+    let taken = stayed.iter_mut().filter_map(|one| {
+        let (field, want) = (one.field.as_ref()?, one.want.as_ref()?);
+        let identity = identity_of(find(kinds, &one.kind)?, field, want)?;
+        (one.because == Stays::Taken).then_some((identity, &mut one.has))
+    });
+    let mut taken: Vec<_> = taken.collect();
+    let identities = taken.iter().map(|(identity, _)| identity.clone()).collect();
+    let has = who_has(&mut reading.write, reading.workspace, kinds, identities).await?;
+    for (identity, holder) in &mut taken {
+        **holder = has.get(identity).cloned();
+    }
+    Ok(())
+}
+
+async fn options_changed(reading: &mut Reading, run: Uuid) -> Result<Vec<ChangedOption>, Failure> {
+    let did = sqlx::query_scalar!(
+        r#"SELECT options AS "options!: Json<Vec<ChangedOption>>" FROM record_changes
+        WHERE workspace_id = $1 AND run = $2 AND options IS NOT NULL ORDER BY revision"#,
+        reading.workspace,
+        run,
+    )
+    .fetch_all(reading.write.db())
+    .await?;
+    Ok(did.into_iter().flat_map(|Json(all)| all).collect())
 }

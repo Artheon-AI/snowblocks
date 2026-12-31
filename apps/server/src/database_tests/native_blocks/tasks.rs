@@ -109,3 +109,28 @@ async fn only_a_task_made_by_the_server_can_have_no_author() {
     assert!(refused.as_database_error().unwrap().is_check_violation());
     insert(true).await.unwrap();
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn somebody_can_change_a_task_that_the_server_added_alone() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let new = json!([{"kind":"task","add":{"title":"Renew"}}]);
+    let made = office.save(owner, new).await;
+    let id = made["records"][0]["id"].as_str().unwrap();
+    // Give it the same provenance as a task from the first pass.
+    sqlx::query!(
+        "UPDATE tasks SET added_by = NULL, by_server = true WHERE workspace_id = $1 AND id = $2",
+        office.business.workspace,
+        Uuid::parse_str(id).unwrap()
+    )
+    .execute(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    let edit =
+        json!([{"kind":"task","id":id,"edit":[{"field":"title","saw":"Renew","want":"Call"}]}]);
+    office.save(owner, edit).await;
+    let read = office.read(owner, id).await;
+    assert!(read["added_by"].is_null());
+    assert_eq!(read["title"], "Call");
+}

@@ -1,4 +1,6 @@
 //! Notes in the records of the CRM.
+mod save;
+
 use serde_json::Value;
 use sqlx::PgConnection;
 use sqlx::types::Json;
@@ -92,25 +94,7 @@ impl Kind for Notes {
         workspace: Uuid,
         records: &'a [&'a Loaded],
     ) -> Pending<'a, ()> {
-        Box::pin(async move {
-            let rows: Value = records.iter().map(|one| one.columns(FIELDS)).collect();
-            sqlx::query!(
-                "INSERT INTO notes (workspace_id, id, version, title, text, added_by, added_with,
-                own, trashed_at, search)
-            SELECT $1, g.id, g.version, g.title, g.text, g.added_by, g.added_with, g.own,
-                g.trashed_at, fold(coalesce(g.title, 'Untitled') || ' ' || coalesce(g.text, ''))
-            FROM jsonb_to_recordset($2) AS g (id uuid, version bigint, title text, text text,
-                added_by uuid, added_with text, own jsonb, trashed_at timestamptz)
-            ON CONFLICT (workspace_id, id) DO UPDATE SET version = excluded.version,
-                title = excluded.title, text = excluded.text, own = excluded.own,
-                trashed_at = excluded.trashed_at, search = excluded.search",
-                workspace,
-                rows,
-            )
-            .execute(&mut *db)
-            .await?;
-            about::write(db, workspace, self.name(), records).await
-        })
+        Box::pin(save::write(db, workspace, self.name(), records))
     }
 }
 

@@ -46,6 +46,7 @@ async fn a_task_and_a_note_in_a_terminal_and_through_an_agent() {
         let edit = json!({"records":[{"id":title,"version":1,"set":{"title":"Follow up"}}]});
         let changed = tool("record_edit", edit).await;
         assert!(changed["change"].is_string(), "{changed}");
+        assert_eq!(changed["records"][0]["name"], "Follow up");
         let shown = typed(&["record", "show", "Follow up"]).await;
         assert_eq!(shown["record"]["id"], id, "{shown}");
         let taken = tool("record_undo", json!({"id":changed["change"]})).await;

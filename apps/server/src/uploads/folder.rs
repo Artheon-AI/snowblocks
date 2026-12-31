@@ -3,7 +3,7 @@
 use std::fs::File;
 use std::io::{self, Read, Write as _};
 
-use rustix::fs::{self, Access, AtFlags, RenameFlags};
+use rustix::fs::{self, Access, AtFlags};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -128,7 +128,7 @@ pub(super) fn mark(root: &File, instance: &str, replace: bool) -> io::Result<()>
             ".previous-{}",
             crate::platform::secret().map_err(io::Error::other)?
         );
-        fs::renameat_with(root, MARK, root, old, RenameFlags::NOREPLACE)?;
+        dir::rename(root, MARK, root, &old)?;
         root.sync_all()?;
     }
     temp.publish(root, MARK)

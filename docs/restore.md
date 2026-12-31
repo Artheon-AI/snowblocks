@@ -24,6 +24,8 @@ For an external database use its dump and the folder named by `SNOWBLOCKS_FILES`
 
 Keep the hidden `.snowblocks` file with the folder when you move it. It says which instance owns the folder. Snowblocks writes it once, on first use of an empty folder with a database that has no files. After that, even a new empty folder can mean a missing disk. Never copy just the mark.
 
+The folder has to be on a disk of this machine, or on one that is attached to it like a disk. It can be a link to a folder on another disk. A folder shared over the network, such as NFS, was not tried: Snowblocks locks the folder and renames in it, and not every share allows that.
+
 The server stays ready. Records still work and people can open files that are there. Snowblocks takes no uploads and removes nothing from a missing, empty, unmarked, unreadable, foreign or read-only folder. See `snowblocks server status` and `snowblocks server logs`, or [the Compose commands](compose.md#if-files-are-unavailable). With less than 1 GB available to the server, including room reserved for uploads in progress, it refuses new files but still clears expired ones.
 
 1. Check the disk, mount, owner and permissions above. Bring the original folder back or restore it in full from a backup. Check that the service sees the mount. If necessary restart the service after mounting it.

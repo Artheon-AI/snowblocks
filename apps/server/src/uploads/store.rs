@@ -23,6 +23,8 @@ use crate::platform::Failure;
 pub(crate) struct Store {
     pub(super) first: Arc<tokio::sync::OnceCell<i64>>,
     pub(super) path: Option<Arc<Path>>,
+    /// Whoever looks at the folder for `problem`.
+    looks: Arc<tokio::sync::Mutex<()>>,
     #[cfg(test)]
     pub(crate) free: Option<u64>,
 }
@@ -32,6 +34,7 @@ impl Store {
         Self {
             first: Arc::default(),
             path: folder.map(Into::into),
+            looks: Arc::default(),
             #[cfg(test)]
             free: None,
         }
@@ -96,8 +99,16 @@ impl Store {
 
     pub(crate) async fn problem(&self, instance: &str) -> Option<FileProblem> {
         let (store, instance) = (self.clone(), instance.to_owned());
-        let inspect =
-            spawn_blocking(move || store.checked(&instance).and_then(|root| store.room(&root)));
+        let inspect = async {
+            // On a lost mount it can take for ever, and then it takes one thread and not one more
+            // for each question.
+            let turn = self.looks.clone().lock_owned().await;
+            spawn_blocking(move || {
+                let _turn = turn;
+                store.checked(&instance).and_then(|root| store.room(&root))
+            })
+            .await
+        };
         // A slow or lost mount must not make a healthy server fail its readiness check.
         match tokio::time::timeout(Duration::from_millis(500), inspect).await {
             Ok(Ok(result)) => result.err(),
@@ -273,6 +284,38 @@ mod tests {
         assert_eq!(sent.err(), Some(Failure::NoFileFolder));
         assert_eq!(path.read_dir().unwrap().count(), 1);
         assert_eq!(away.read_dir().unwrap().count(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_look_that_never_ends_keeps_nobody_waiting_and_starts_no_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let owner = Uuid::new_v4().to_string();
+        folder::mark(&dir::root(dir.path()).unwrap(), &owner, false).unwrap();
+        let mut store = Store::new(Some(dir.path().to_owned()));
+        store.free = Some(1_000_000_000);
+        let stuck = store.looks.clone().lock_owned().await;
+        assert_eq!(store.problem(&owner).await, Some(FileProblem::Missing));
+        drop(stuck);
+        assert_eq!(store.problem(&owner).await, None);
+    }
+
+    #[tokio::test]
+    async fn the_folder_can_be_a_link_to_another_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let (disk, path) = (dir.path().join("disk"), dir.path().join("files"));
+        std::fs::create_dir(&disk).unwrap();
+        std::os::unix::fs::symlink(&disk, &path).unwrap();
+        let owner = Uuid::new_v4().to_string();
+        folder::mark(&dir::root(&path).unwrap(), &owner, false).unwrap();
+        let mut store = Store::new(Some(path));
+        store.free = Some(1_000_000_000);
+        assert_eq!(store.problem(&owner).await, None);
+        let (space, id) = (Uuid::new_v4(), Uuid::new_v4());
+        let idle = Duration::from_secs(10);
+        let sent = store.write(&owner, space, id, Body::from("ok"), idle).await;
+        drop(sent.unwrap());
+        let there = disk.join(space.to_string()).join(id.to_string());
+        assert_eq!(std::fs::read(there).unwrap(), b"ok");
     }
 
     #[test]

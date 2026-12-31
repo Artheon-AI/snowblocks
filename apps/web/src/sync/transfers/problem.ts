@@ -6,8 +6,7 @@ type Said = components["schemas"]["Failure"]["error"];
 const known: Partial<Record<Said, TransferProblem>> = {
   file_too_large: "too_large",
   no_file_folder: "no_folder",
-  // On upload the destination that could not save it is the server.
-  no_room: "not_saved",
+  no_room: "no_room",
   file_missing: "missing",
   file_unavailable: "gone",
   // It heard nothing for a while, or cannot answer now.

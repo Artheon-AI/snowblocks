@@ -12,6 +12,7 @@ export const whyOf: Record<TransferProblem, string> = {
   too_large: `It is larger than ${most} MB.`,
   lost: "The connection was lost.",
   no_folder: "This server can’t take files right now.",
+  no_room: "This server has no room for more files.",
   missing: "This file is missing on the server.",
   gone: "This file is not there any more.",
   refused: notAccepted,
@@ -22,8 +23,6 @@ export const whyOf: Record<TransferProblem, string> = {
 /** Why a file is not on its record. */
 export function whyNot({ problem, about, size }: Upload) {
   if (!problem) return "";
-  if (problem.of === "content" && problem.is === "not_saved")
-    return "This server has no room for more files.";
   if (problem.of === "content")
     return problem.is === "too_large"
       ? `It has ${String(Math.ceil(size / 1024 / 1024))} MB, and ${most} MB is the most.`

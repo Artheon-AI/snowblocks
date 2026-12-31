@@ -140,6 +140,39 @@ async function writes({ open, is, type, press, ask }: Note) {
   assert.deepEqual(await ask.saved(), [], "opening writes nothing");
 }
 
+async function typesStars({ open, is, type, press }: Note) {
+  await open("");
+  await type("We pay **much**");
+  await is("We pay **much**", "bold when its last star is typed");
+  await type(" and soon");
+  await is("We pay **much** and soon", "and no more after it");
+  await open("");
+  await type("We pay **much**");
+  await press("Mod+z");
+  await is(String.raw`We pay \*\*much\*\*`, "one undo brings the letters back");
+  await press("Shift+Mod+z");
+  await is("We pay **much**", "and again");
+  await press("Mod+z");
+  await type(".");
+  await is(String.raw`We pay \*\*much\*\*.`, "they stay letters");
+  await open("");
+  await type("* **All of it**: 2 * 3 * 4, 2**3 ** 4** and *this*");
+  await press("Shift+Enter");
+  await type("**a *b* c** ***both*** ****");
+  await is(
+    String.raw`- **All of it**: 2 * 3 * 4, 2\*\*3 \*\* 4\*\* and \*this\*` +
+      "\n  " +
+      String.raw`**a \*b\* c** \*\*\*both\*\*\* \*\*\*\*`,
+    "in an item, and stars that are letters",
+  );
+  // Nothing goes over a break, in the editor as in the text.
+  await open("");
+  await type("**one");
+  await press("Shift+Enter");
+  await type("two**");
+  await is(String.raw`\*\*one` + "\n" + String.raw`two\*\*`, "two lines");
+}
+
 async function changesLines({ open, is, type, press }: Note) {
   await open("## Title\n\n- one\n- two");
   await press("Home", "Backspace");
@@ -524,7 +557,7 @@ async function writesALot({ open, press, type, ask }: Note) {
 }
 
 const checks = [
-  ...[writes, changesLines, ticksAndTurns, leaves, pastes, copies, takesIn],
+  ...[writes, typesStars, changesLines, ticksAndTurns, leaves, pastes, copies, takesIn],
   ...[mentions, withoutKeys, losesNothing, writesALot],
 ];
 

@@ -45,14 +45,14 @@ A line with nothing but spaces is empty.
 
 ### 2. What a line begins with
 
-A mark counts only at the very start of the line, with no space before it, and only if a space or the end of the line comes after it. All spaces after it belong to it. The first that fits counts:
+A mark counts only at the very start of the line, with no space before it, and only if a space or the end of the line comes after it. After a star it has to be a space. All spaces after it belong to it. The first that fits counts:
 
 | Mark | Kind |
 | --- | --- |
 | `#` or `##` | `heading` |
 | `###` | `subheading` |
-| `[ ]`, `[x]`, `[X]`, each also with `- ` before it (exactly one U+0020) | `tick`, done if it is not a space. The space in the box is U+0020 |
-| `-` or `•` | `bullet` |
+| `[ ]`, `[x]`, `[X]`, each also with `- ` or `* ` before it (exactly one U+0020) | `tick`, done if it is not a space. The space in the box is U+0020 |
+| `-`, `•` or `*` | `bullet` |
 | one or two digits, then `.` or `)` | `number`. Which number it is means nothing |
 
 Every other line has no mark. It
@@ -138,4 +138,4 @@ In an address, `(`, `)` and `\` always get one.
 - Putting an item into a numbered list changes the number of all items after it. Whoever compares two texts line by line should not count a different number as a change, and should write the numbers anew afterwards.
 - An address cannot be made letters. The backslash is gone before addresses are looked for.
 - A star in an address that stands in the letters is read as a star like any other. `write` puts a backslash before it.
-- `* ` and `+ ` begin no list. If they should one day, texts that have them as letters by then would change what they mean.
+- A list may come with `* `, as many programs and agents write it, and is saved with `- `. `+ ` begins no list. If it should one day, texts that have it as letters by then would change what they mean.

@@ -24,9 +24,13 @@ const joined = (words: Word[]) => words.map(({ text }) => text).join(" ");
 
 /** Said before a day, and left out of the title with it. */
 const leads = /^(?:by|on|due|until)$/i;
-/** After one of these the day belongs to the sentence, such as in "every Friday" or "for Friday". */
+/** After one of these the day belongs to the sentence too, such as in "slides for Friday". */
 const leans =
-  /^(?:a|about|after|an|and|around|at|before|between|each|every|for|from|last|next|not|of|or|other|past|since|than|that|the|this|till|to|with)$/i;
+  /^(?:about|after|around|at|before|between|each|every|for|from|of|than|the|till|to|with)$/i;
+/** After one of these it is another day, or none, such as in "since Friday" or "last Friday". */
+const denies = /^(?:a|an|and|last|next|not|or|other|past|since|that|this)$/i;
+/** What stands between two days. */
+const joins = /^(?:and|or|to|till|until|&|[-–—])$/i;
 /** Short names of weekdays that are words and names too, or a beginning that nobody means so. */
 const isUnclear = (said: string) =>
   /^[a-z]+$/i.test(said) &&
@@ -54,7 +58,15 @@ type Found = {
   /** From where to where it stands, with the words that lead to it. */
   from: number;
   to: number;
+  /** It belongs to the sentence, so its words stay in the title. */
+  stays?: boolean;
 };
+
+/** Whether a day ends here, before the word at this place. */
+const endsInDay = (words: Word[], at: number, now: Day) =>
+  words
+    .slice(Math.max(0, at - MOST), at)
+    .some((_, from, some) => !!readDay(joined(some.slice(from)).replace(/[,;:]$/, ""), now));
 
 /** The day that these words name and nothing else, with what leads to it in the words before. */
 function dayOf(words: Word[], from: number, to: number, { now, isNew }: Look) {
@@ -65,12 +77,15 @@ function dayOf(words: Word[], from: number, to: number, { now, isNew }: Look) {
   let first = from;
   while (first > 0 && leads.test(words[first - 1]!.text)) first -= 1;
   if (!isNew(words.slice(first, to))) return undefined;
-  const before = words[first - 1]?.text;
-  if (before && (leans.test(before) || isNamed(before, said))) return undefined;
-  // "Monday - Friday" is no single day.
-  if (/^[-–—]$/.test(before ?? "") && readDay(words[first - 2]?.text ?? "", now)) return undefined;
+  const before = words[first - 1]?.text ?? "";
+  if (denies.test(before) || isNamed(before, said)) return undefined;
+  // "Monday - Friday" and "from Monday until Friday" are no single day.
+  for (const at of [first - 1, first])
+    if (at < from && joins.test(words[at]?.text ?? "") && endsInDay(words, at, now))
+      return undefined;
   const lead = first < from ? words[from - 1]!.text.toLowerCase() : undefined;
-  return { day, said, first, lead, isApart: /[,;:]$/.test(before ?? "") };
+  const leaning = leans.test(before);
+  return { day, said, first, lead, leaning, isApart: /[,;:]$/.test(before) };
 }
 
 /** Whether another day follows, as in "on Monday and Tuesday". */
@@ -87,11 +102,15 @@ function atEnd(text: string, look: Look): Found | undefined {
     const found = dayOf(words, from, words.length, look);
     // The longest one counts, so "Tuesday next week" is not taken for "next week".
     if (!found) continue;
-    const { day, said, first, lead, isApart } = found;
+    const { day, said, first, lead, leaning, isApart } = found;
     const isClear = isUnclear(said)
       ? isApart || !!lead
       : !isNumber(said) || isApart || (!!lead && lead !== "by");
-    return isClear && first > 0 ? { day, from: words[first]!.from, to: text.length } : undefined;
+    // "Every Friday" is a day alone.
+    const isSaid = words.slice(0, first).some((word) => !leans.test(word.text));
+    return isClear && isSaid
+      ? { day, from: words[first]!.from, to: text.length, stays: leaning }
+      : undefined;
   }
   return undefined;
 }
@@ -107,7 +126,7 @@ function atStart(text: string, look: Look): Found | undefined {
     if (isBare && /^(?:is|was|will)$/i.test(words[1]!.text)) continue;
     const from = leads.test(words[0]!.text) && to > 1 ? 1 : 0;
     const found = dayOf(words, from, to, look);
-    if (!found || isNumber(found.said)) continue;
+    if (!found || found.leaning || isNumber(found.said)) continue;
     if (isUnclear(found.said) && !last.text.endsWith(":")) continue;
     if (!goesOn(words, to, look.now)) return { day: found.day, from: 0, to: last.to };
   }
@@ -121,7 +140,7 @@ function inside(text: string, look: Look): Found | undefined {
     if (!/^(?:on|by|until)$/i.test(words[from - 1]!.text)) continue;
     for (let to = Math.min(words.length - 1, from + MOST); to > from; to -= 1) {
       const found = dayOf(words, from, to, look);
-      if (!found || !found.first || isUnclear(found.said) || isNumber(found.said)) continue;
+      if (!found?.first || found.leaning || isUnclear(found.said) || isNumber(found.said)) continue;
       if (goesOn(words, to, look.now)) break;
       const last = words[to - 1]!;
       const end = /[,;:]$/.test(last.text) ? last.to - 1 : last.to;
@@ -154,6 +173,11 @@ function look(line: string, at: Look, was?: string): Read {
   if (whole.length < 2) return nothing;
   const read = (day: Day, rest: string): Read =>
     rest ? { title: begun(rest, was), day, rest } : nothing;
+  /** The day is no name of a record, though its words stay. */
+  const readWhole = ({ day, from }: Found): Read => ({
+    ...{ title: begun(withoutEnd(text), was), day },
+    rest: withoutEnd(text.slice(0, from)),
+  });
 
   const clock = time.exec(text);
   const said = clock ? text.slice(0, clock.index) : text;
@@ -161,10 +185,12 @@ function look(line: string, at: Look, was?: string): Read {
   if (readDay(joined(wordsOf(said)), at.now)) return nothing;
   if (clock) {
     const found = atEnd(said, at);
+    if (found?.stays) return readWhole(found);
     const title = found && withoutEnd(said.slice(0, found.from));
     if (title) return read(found.day, `${title} ${clock[1] ?? "at"} ${clock[2]!}`);
   }
   const end = atEnd(text, at);
+  if (end?.stays) return readWhole(end);
   if (end) return read(end.day, withoutEnd(text.slice(0, end.from)));
   const start = atStart(text, at);
   if (start) return read(start.day, withoutStart(text.slice(start.to)));
@@ -228,8 +254,13 @@ export function readChange(line: string, was: Said, now: Day): Read {
   if (was.title && text.startsWith(was.title)) {
     const behind = text.slice(was.title.length);
     if (was.day && !withoutStart(behind)) return { title: was.title, rest: was.title };
-    // Another day behind the same title. "x" stands for the title, whatever that ends in.
-    const other = /^[\s,;:]/.test(behind) && readLine(`x${behind}`, now);
+    // Another day behind the same title. "x" stands for the title, whatever that ends in, unless
+    // that leads to the day.
+    const last = wordsOf(was.title).at(-1)?.text ?? "";
+    const isLed =
+      /^\s/.test(behind) &&
+      [leans, denies, joins].some((lead) => lead.test(last) || isNamed(last, behind.trim()));
+    const other = !isLed && /^[\s,;:]/.test(behind) && readLine(`x${behind}`, now);
     if (other && other.day && other.rest === "x")
       return { title: was.title, day: other.day, rest: was.title };
   }

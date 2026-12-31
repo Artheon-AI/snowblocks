@@ -31,8 +31,8 @@ export const noLetters = /[\0-\u0008\u000e-\u001f\u007f]/g;
 const marks: { kind: Kind; pattern: RegExp }[] = [
   { kind: "heading", pattern: /^##?(?:[ \t]+|$)/ },
   { kind: "subheading", pattern: /^###(?:[ \t]+|$)/ },
-  { kind: "tick", pattern: /^(?:- )?\[([ xX])\](?:[ \t]+|$)/ },
-  { kind: "bullet", pattern: /^[-•](?:[ \t]+|$)/ },
+  { kind: "tick", pattern: /^(?:[-*] )?\[([ xX])\](?:[ \t]+|$)/ },
+  { kind: "bullet", pattern: /^(?:[-•](?:[ \t]+|$)|\*[ \t]+)/ },
   { kind: "number", pattern: /^[0-9]{1,2}[.)](?:[ \t]+|$)/ },
 ];
 /** What a line begins with, and how long that is. */

@@ -5,6 +5,7 @@ import { InputRule, inputRules } from "prosemirror-inputrules";
 import { keymap } from "prosemirror-keymap";
 import type { Node, NodeType } from "prosemirror-model";
 import { Plugin, TextSelection, type Command, type EditorState } from "prosemirror-state";
+import type { EditorView } from "prosemirror-view";
 
 import type { Kind } from "./format";
 import { marks, nodes } from "./schema";
@@ -109,6 +110,51 @@ const rules = starts.map(
     }),
 );
 
+/** What stands before the cursor in its line. A mention counts as one letter. */
+function lineBefore({ selection: { $from } }: EditorState) {
+  const before = $from.parent.textBetween(0, $from.parentOffset, null, (leaf) =>
+    leaf.type === nodes.break ? "\n" : "\ufffc",
+  );
+  return before.slice(before.lastIndexOf("\n") + 1);
+}
+/** "**word**", with no space inside at its ends. One star is a letter, as in "2 * 3 * 4". */
+const inStars = /(?<!\*)\*\*((?![\s*])(?:[^*]|\*(?!\*))*(?<![\s*]))\*\*$/;
+function embolden({ state, dispatch }: EditorView) {
+  const [all, words] = inStars.exec(lineBefore(state)) ?? [];
+  if (!all || !words || !state.selection.empty) return;
+  const to = state.selection.from;
+  const from = to - all.length;
+  // What comes next looks as the stars did.
+  const looks = state.storedMarks ?? state.selection.$from.marks();
+  const tr = closeHistory(state.tr).addMark(from, to, marks.bold.create());
+  dispatch(
+    tr
+      .delete(to - 2, to)
+      .delete(from, from + 2)
+      .setStoredMarks(looks),
+  );
+}
+/** The last star is typed first, so that one undo brings all the letters back. */
+const typedBold = new Plugin({
+  props: {
+    handleTextInput(view, from, to, text) {
+      if (view.composing || !text.endsWith("*")) return false;
+      view.dispatch(view.state.tr.insertText(text, from, to).scrollIntoView());
+      embolden(view);
+      return true;
+    },
+    handleDOMEvents: {
+      // A keyboard on the screen may write the star as a part of a word.
+      compositionend: (view, { data }) => {
+        if (data.endsWith("*"))
+          setTimeout(() => {
+            if (!view.isDestroyed && !view.composing) embolden(view);
+          });
+      },
+    },
+  },
+});
+
 /**
  * On an iPhone the editor lets the page do Enter, and reads afterwards what became of it. An empty
  * item and what was just switched off get lost that way, so it is done here before the page does it.
@@ -156,6 +202,7 @@ const { "Mod-Enter": _, ...others } = baseKeymap;
 export const editing = () => [
   phoneEnter(),
   inputRules({ rules }),
+  typedBold,
   keymap({
     Enter: enter,
     "Shift-Enter": breakLine,

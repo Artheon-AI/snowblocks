@@ -255,6 +255,9 @@ CREATE INDEX note_mentions_deal ON note_mentions (workspace_id, deal_id);
 CREATE INDEX note_mentions_member ON note_mentions (workspace_id, member_id);
 CREATE INDEX note_mentions_change ON note_mentions (workspace_id, revision);
 
+-- A cursor must still work after a restart and on another server of the same installation.
+ALTER TABLE installation ADD COLUMN history_key uuid NOT NULL DEFAULT gen_random_uuid();
+
 -- The entry can belong to any block. Each block gives its entries a key to their own table.
 -- The time is when it happened, even for an entry that arrived much later.
 CREATE TABLE timeline (
@@ -312,6 +315,10 @@ ALTER TABLE crm_settings ADD COLUMN made_tasks_at timestamptz;
 -- the values before and after. The others point ahead and have an empty list of changes.
 ALTER TABLE changed_records ADD COLUMN joined_into bigint CHECK (joined_into > revision),
     ADD FOREIGN KEY (workspace_id, joined_into) REFERENCES record_changes ON DELETE CASCADE;
+-- Find and count the keys first. Only the page itself needs the saved fields.
+DROP INDEX changed_records_by_record;
+CREATE INDEX changed_records_by_record ON changed_records (workspace_id, record_id, revision DESC, place)
+    INCLUDE (joined_into);
 CREATE INDEX changed_records_joined ON changed_records (workspace_id, joined_into, record_id)
     WHERE joined_into IS NOT NULL;
 

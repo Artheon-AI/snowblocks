@@ -29,6 +29,14 @@ const FIELDS: &[Description] = &[
 pub(super) struct Tasks;
 
 impl Kind for Tasks {
+    fn on_timeline(&self) -> Option<crate::records::OnTimeline> {
+        Some(crate::records::OnTimeline {
+            visible: "true",
+            by: "finished_by",
+            agent: None,
+        })
+    }
+
     fn name(&self) -> &'static str {
         "task"
     }

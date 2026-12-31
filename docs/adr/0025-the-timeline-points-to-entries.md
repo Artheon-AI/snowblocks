@@ -36,3 +36,30 @@ A company shows what happened with its contacts and deals. A contact can move to
 - The entries of a contact who moves on leave the company with them. What is about the company as well stays.
 - An entry that is saved late, with a time above the place where somebody reads, is seen when the page is opened again.
 - A new kind of entry says in its save what it points to and who may read it. The page needs a sentence for it.
+
+## Reading a large company
+
+A change is ordered by descending revision and then ascending place in the save. Pointers come before changes at the same instant, then sort by kind and ID. The cursor keeps both positions at database precision. Removing an entry leaves the boundary intact. A later completion above that boundary appears on a reload. The server signs the positions together with the record, selection, membership and the mark of the revision where the walk began.
+
+Count all matching changes in the index and keep the latest matching revision of each record. On a page of 25, a record cannot appear if 25 other records each have a newer change. Keep all records tied at the cutoff because place decides within a save. Only then take up to a page of keys per remaining record. In the large company below that reduced the final sort from 15,001 keys to 625. In 20 comparisons on the same database, the nineteenth execution fell from 27.0 to 15.6 ms.
+
+Look up each target in one query, apply the permission of the kind, and remove duplicate pointers before counting. One set of rows supplies the choices, the count for the selection and the page. Only the page needs the entries themselves. With stale statistics, asking for all targets with `ANY` led PostgreSQL to scan the primary key by kind. The pointer query took 173 ms. A lateral lookup per target used the target index even then and took 36 ms on the same data.
+
+On 31 December 2026 we measured the optimised server over HTTP with PostgreSQL 17 sharing two CPUs and 4 GB. The workspace had 100,000 contacts before the erase exercise, 20,000 companies, 25,000 deals, over a million changes and 517,000 pointers. One company gathered 500 contacts, 100 deals, 35,000 changes and 12,000 distinct entries. Of these, 4,000 reached it twice. Each page had 25 entries. We ran `VACUUM ANALYZE` before reading. Only the server restarted.
+
+Before limiting the records by revision, the nineteenth first page took 106.2 ms. In a repeat it took 104.6 ms even though all the queries in that group found their blocks in memory and wrote none. A forced checkpoint after four rounds did not make the next four faster. The cost followed first use of a connection. After a restart, seven other connections each parsed 20 statements. In three traces, parsing and binding averaged 19.1 ms on first use and 7.2 ms on reuse. We include these requests. There is no wait or warmup between the restarts and the page measurements.
+
+In the full `just speed` run, the measurements followed the concurrent load, imports into another workspace and the long history with 5,000 erased contacts. Times are milliseconds for 20 requests per row, with the host’s one-minute load before and after. The nineteenth must be within 100 ms in **each** group of ordinary pages. Every first response after a restart must be within 300 ms. Each save must finish within two seconds. We test both orders and then alternate the two pages.
+
+| Request | Median | 19th | Slowest | Load |
+| --- | ---: | ---: | ---: | --- |
+| First after restarting the server | 78.0 | 105.2 | 110.0 | 1.18–1.62 |
+| First page, round 1 | 58.5 | 87.2 | 87.5 | 1.62–1.62 |
+| Second page, round 1 | 52.3 | 68.7 | 77.9 | 1.62–1.62 |
+| Second page, round 2 | 48.5 | 63.6 | 67.0 | 1.62–1.57 |
+| First page, round 2 | 46.9 | 60.0 | 61.0 | 1.57–1.57 |
+| First page, alternating | 45.9 | 50.1 | 52.5 | 1.57–1.57 |
+| Second page, alternating | 46.6 | 55.2 | 64.0 | 1.57–1.57 |
+| Move 500 tasks | 170.7 | 206.4 | 229.4 | 1.57–1.53 |
+
+All the activity groups met their limits. The earlier concurrent load still missed its limits with both processors fully busy, as it did before these timeline changes.

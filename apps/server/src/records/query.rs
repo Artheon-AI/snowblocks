@@ -9,6 +9,7 @@ mod order;
 mod search;
 mod statement;
 mod sums;
+pub(super) mod timeline;
 
 use std::collections::BTreeSet;
 

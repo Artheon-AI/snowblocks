@@ -2,14 +2,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { kinds } from "../src/features/native-blocks/crm/kinds";
 import { createRecords } from "../src/sync/records/records";
-import type { About, Change, Requests } from "../src/sync/records/types";
+import type { About, Change, History, Requests } from "../src/sync/records/types";
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] }));
 afterEach(() => void vi.useRealTimers());
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 /** A page, and a server that says two entries at a time. */
-function page(about: About, count: number) {
+function page(about: About, count: number, extra: History["entries"] = []) {
   let life = "one";
   let entries: Change[] = [];
   const happens = (record_id: string, kind = "contact") => {
@@ -53,7 +53,7 @@ function page(about: About, count: number) {
       asked.push(cursor);
       const from = Number(cursor ?? 0);
       const answer = {
-        entries: entries.slice(from, from + 2),
+        entries: [...extra, ...entries.slice(from, from + 2)],
         linked: [{ kind: "contact", id: "ada", version: 1, name: `Ada ${life}` }],
         ...{ people: [], next: from + 2 < entries.length ? String(from + 2) : null },
       };
@@ -91,6 +91,17 @@ function page(about: About, count: number) {
     },
   };
 }
+
+test("entries the page cannot show never become the mark of a change", async () => {
+  const unknown = { entry: "future", id: "another" } as unknown as Change;
+  const p = page({ kind: "contact", id: "ada" }, 1, [
+    { entry: "pointer", kind: "note", id: "one", at: "2020-03-01T10:00:00Z" },
+    unknown,
+  ]);
+  await wait(0);
+  expect(p.shown()).toEqual([1]);
+  expect(p.records.point()).toMatchObject({ revision: 1, mark: "one-1" });
+});
 
 test("the older entries follow page by page up to the first one", async () => {
   const p = page({ kind: "contact", id: "ada" }, 5);

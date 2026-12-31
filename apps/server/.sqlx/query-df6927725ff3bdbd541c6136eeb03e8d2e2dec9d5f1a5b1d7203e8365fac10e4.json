@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH entries AS (\n            SELECT id, created_at AS at FROM notes WHERE $2 = 'note'\n                AND workspace_id = $1 AND id = ANY($3) AND trashed_at IS NULL\n            UNION ALL SELECT id, created_at FROM files WHERE $2 = 'file'\n                AND workspace_id = $1 AND id = ANY($3) AND trashed_at IS NULL\n            UNION ALL SELECT id, finished_at FROM tasks WHERE $2 = 'task'\n                AND workspace_id = $1 AND id = ANY($3) AND trashed_at IS NULL AND finished_at IS NOT NULL\n        ), links AS (\n            SELECT entry_id, company_id, contact_id, deal_id, true AS direct\n                FROM entry_about WHERE workspace_id = $1 AND entry_id = ANY($3)\n            UNION ALL SELECT note_id, company_id, contact_id, deal_id, false\n                FROM note_mentions WHERE $2 = 'note' AND workspace_id = $1\n                    AND note_id = ANY($3) AND gone_at IS NULL AND member_id IS NULL\n        ), wanted AS (\n            SELECT id, company_id, contact_id, deal_id, coalesce(company_id, contact_id, deal_id) AS target,\n                bool_or(direct) AS about, bool_or(NOT direct) AS mentioned, at\n            FROM entries JOIN links ON entry_id = id GROUP BY id, company_id, contact_id, deal_id, at\n        ), gone AS (\n            DELETE FROM timeline t WHERE t.workspace_id = $1 AND t.kind = $2\n                AND t.entry_id = ANY($3) AND NOT EXISTS\n                    (SELECT FROM wanted w WHERE w.id = t.entry_id AND w.target = t.target)\n        )\n        INSERT INTO timeline AS t (workspace_id, kind, entry_id, company_id, contact_id, deal_id,\n            about, mentioned, happened_at)\n        SELECT $1, $2, id, company_id, contact_id, deal_id, about, mentioned, at FROM wanted\n        ON CONFLICT (workspace_id, kind, entry_id, target) DO UPDATE SET\n            about = excluded.about, mentioned = excluded.mentioned, happened_at = excluded.happened_at\n        WHERE (t.about, t.mentioned, t.happened_at)\n            IS DISTINCT FROM (excluded.about, excluded.mentioned, excluded.happened_at)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df6927725ff3bdbd541c6136eeb03e8d2e2dec9d5f1a5b1d7203e8365fac10e4"
+}

@@ -195,6 +195,14 @@ const FIELDS: &[Description] = &[
 pub(super) struct Visits;
 
 impl Kind for Visits {
+    fn on_timeline(&self) -> Option<crate::records::OnTimeline> {
+        Some(crate::records::OnTimeline {
+            visible: "EXISTS (SELECT FROM visits v WHERE v.workspace_id = $1 AND v.id = p.entry_id AND v.added_by = $2)",
+            by: "added_by",
+            agent: None,
+        })
+    }
+
     fn name(&self) -> &'static str {
         "visit"
     }

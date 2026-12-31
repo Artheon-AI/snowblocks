@@ -71,6 +71,7 @@ The people and companies a workspace knows. People change them in the table of t
 - **A record is found** by its ID, the link of its page, its name, an email address, a domain or a number, for `record show`, `record history` and `record edit`. A name that fits several is refused with the ID and the address of each. Deleting, bringing back and erasing take IDs only.
 - **The answer to an agent about one record** has the link of its page.
 - **The history** tells who changed what and when, with the agent and its run if an agent did it. It is about one record, one run or the whole CRM, 25 changes at a time, and says which changes were taken back. Among everything a run is there once, with its last change and how many it made.
+- On a record, `record history ID` and `record_history` include notes, finished tasks and files. A company gathers them once from its current contacts and deals outside the trash. Choose one with `--show note`, `task`, `file` or `change` (the tool takes `show`). The answer has `available` for the whole record and `older` for this selection. Keep the same selection when passing the cursor back.
 - **The settings of the CRM** have the currency of the workspace, the switch **Create the company of a new contact** and the trash. Everyone sees them, and the Owner and Admins change them.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 - **Following:** a request that waits for changes hears of a changed record by its kind and ID.

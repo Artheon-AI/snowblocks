@@ -248,6 +248,10 @@ fn edited(
         let read = |value: &Option<Value>| {
             let value = value.as_ref();
             let of = of.ok_or(Invalid)?;
+            // Only undo supplies made fields. Restore its saved moment verbatim.
+            if made && matches!(of.is, Type::Moment) {
+                return Ok(value.map(|at| (place(of), Some(at.clone()))));
+            }
             value.map(|value| of.read(all, value)).transpose()
         };
         let read = read(&edit.saw).and_then(|saw| Ok((saw, read(&edit.want)?)));

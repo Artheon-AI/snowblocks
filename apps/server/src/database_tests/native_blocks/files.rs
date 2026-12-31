@@ -30,7 +30,7 @@ async fn files_are_known_but_adding_one_needs_an_upload() {
     assert_eq!(list["count"], 0);
 }
 
-async fn opened() -> (tempfile::TempDir, Office) {
+pub(in crate::database_tests) async fn opened() -> (tempfile::TempDir, Office) {
     let dir = tempfile::tempdir().unwrap();
     let config = ServerConfig::from_vars(|name| {
         (name == "SNOWBLOCKS_FILES").then(|| dir.path().to_str().unwrap().to_owned())
@@ -75,7 +75,7 @@ async fn transfer(
     office.router.clone().call(request).await.unwrap()
 }
 
-async fn upload(office: &Office, body: impl Into<Body>) -> Value {
+pub(in crate::database_tests) async fn upload(office: &Office, body: impl Into<Body>) -> Value {
     let reply = transfer(office, &office.business.owner, "upload", body.into(), None).await;
     assert_eq!(reply.status(), StatusCode::OK);
     let bytes = to_bytes(reply.into_body(), 8192).await.unwrap();

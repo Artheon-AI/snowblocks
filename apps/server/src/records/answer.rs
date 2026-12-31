@@ -87,9 +87,9 @@ impl Record {
 #[schema(as = RecordPerson)]
 pub(crate) struct Somebody {
     #[schema(value_type = String)]
-    account_id: Uuid,
+    pub(super) account_id: Uuid,
     #[serde(flatten)]
-    person: Named,
+    pub(super) person: Named,
     /// Whether they are no member any more.
     left: bool,
 }

@@ -16,7 +16,7 @@ export type ReplacedField = Schemas["ReplacedField"];
 export type Known = Map<string, string>;
 export type EditField = Schemas["EditField"];
 export type News = Schemas["RecordNews"];
-export type Change = Schemas["HistoryEntry"];
+export type Change = Exclude<Schemas["HistoryEntry"], { entry: "pointer" }>;
 export type ChangedOption = Schemas["ChangedOption"];
 /** Whoever did something. An agent did it for a person, and the server by itself has nobody. */
 export type By = Pick<Change, "person" | "agent">;

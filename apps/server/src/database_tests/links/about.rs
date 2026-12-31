@@ -418,3 +418,45 @@ async fn a_link_can_be_made_with_its_target_and_can_keep_it_from_undo() {
     assert!(diary.read(&about["id"]).await["trashed_at"].is_null());
     assert!(diary.read(visit).await["trashed_at"].is_string());
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn only_the_writer_of_a_private_visit_sees_it_on_the_company() {
+    let diary = Diary::open().await;
+    let office = &diary.office;
+    let asked = json!({"id":diary.lind,"limit":1});
+    let admin = &office.business.admin;
+    let before = office.ok(admin, "records/history", asked.clone()).await;
+    sqlx::query!(
+        "INSERT INTO timeline (workspace_id,kind,entry_id,company_id,about,mentioned,happened_at)
+        VALUES ($1,'visit',$2,$3,true,false,clock_timestamp())",
+        office.business.workspace,
+        serde_json::from_value::<uuid::Uuid>(diary.alone.clone()).unwrap(),
+        serde_json::from_value::<uuid::Uuid>(diary.lind.clone()).unwrap()
+    )
+    .execute(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    let after = office.ok(admin, "records/history", asked.clone()).await;
+    assert_eq!(before, after);
+    let allowed = office
+        .ok(&office.business.owner, "records/history", asked)
+        .await;
+    assert_eq!(allowed["entries"][0]["id"], diary.alone);
+    assert_eq!(
+        allowed["older"].as_i64().unwrap(),
+        before["older"].as_i64().unwrap() + 1
+    );
+    assert_eq!(allowed["available"], json!(["change", "visit"]));
+    let only = office
+        .ok(
+            admin,
+            "records/history",
+            json!({"id":diary.lind,"show":"visit"}),
+        )
+        .await;
+    assert_eq!(only["entries"], json!([]));
+    assert_eq!(only["available"], json!(["change"]));
+    assert_eq!(only["older"], 0);
+    assert!(only["next"].is_null());
+}

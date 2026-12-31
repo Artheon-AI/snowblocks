@@ -53,6 +53,14 @@ const BESIDE: &[Beside] = &[
 pub(super) struct Notes;
 
 impl Kind for Notes {
+    fn on_timeline(&self) -> Option<crate::records::OnTimeline> {
+        Some(crate::records::OnTimeline {
+            visible: "true",
+            by: "added_by",
+            agent: Some("added_with"),
+        })
+    }
+
     fn name(&self) -> &'static str {
         "note"
     }

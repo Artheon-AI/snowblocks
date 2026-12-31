@@ -145,12 +145,30 @@ pub(super) async fn answer(
     .await?;
     let ids: Vec<_> = rows.iter().map(|row| row.record_id).collect();
     let records = reading.records(kinds, &ids).await?;
+    // Only a conflict over the document itself needs its current text. Linked records
+    // always come from the same short rows as a list.
+    let documents: Vec<_> = rows
+        .iter()
+        .filter_map(|row| {
+            let kind = find(kinds, &row.kind)?;
+            let field = crate::records::field::find(kind.fields(), &row.field)?;
+            field.document.then_some(row.record_id)
+        })
+        .collect();
+    let whole = if documents.is_empty() {
+        Default::default()
+    } else {
+        reading.load(kinds, &documents, true).await?
+    };
     let of_options = rows.iter().filter(|row| row.kind == KEPT);
     let of_options: Vec<_> = of_options.map(|row| row.record_id).collect();
     let options = options::now(&mut reading.write, kinds, reading.workspace, &of_options).await?;
     let mut stayed = Vec::new();
     for row in rows {
-        let now = records.get(&row.record_id).and_then(|(_, record)| {
+        let current = whole
+            .get(&row.record_id)
+            .or_else(|| records.get(&row.record_id));
+        let now = current.and_then(|(_, record)| {
             let mut all = record.fields.iter();
             all.find(|(field, _)| field.name == row.field && field.key == row.key)
         });

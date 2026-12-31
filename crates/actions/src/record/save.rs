@@ -172,6 +172,23 @@ fn with_lost(names: &Names<'_>, (message, next): (&str, &str)) -> (String, Strin
     (message.to_owned(), next.replace("LOST", lost))
 }
 
+fn unknown_currency(field: Option<&Value>, problem: &Value) -> Option<(String, String)> {
+    let currency = &problem["want"]["currency"];
+    let known = field.map_or(&[][..], |field| all(&field["currencies"]));
+    if currency.is_string() && !known.contains(currency) {
+        return Some((
+            format!(
+                "This workspace has amounts in {} only, so nothing was saved.",
+                currencies(known)
+            ),
+            "Write the amount in one of its currencies. The Owner and Admins add another one with \
+             {crm edit}."
+                .to_owned(),
+        ));
+    }
+    None
+}
+
 /// Say what is in the way. The first problem says it best, and all of them are in the answer.
 fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, String)> {
     let field = names.field(text(&problem["kind"]), text(&problem["field"]));
@@ -207,23 +224,19 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, String)> {
             "Leave some of them out.".to_owned(),
         ));
     }
-    let currency = &problem["want"]["currency"];
-    let known = field.map_or(&[][..], |field| all(&field["currencies"]));
-    if is == "money" && currency.is_string() && !known.contains(currency) {
-        return Some((
-            format!(
-                "This workspace has amounts in {} only, so nothing was saved.",
-                currencies(known)
-            ),
-            "Write the amount in one of its currencies. The Owner and Admins add another one with \
-             {crm edit}."
-                .to_owned(),
-        ));
+    if is == "money"
+        && let Some(said) = unknown_currency(field, problem)
+    {
+        return Some(said);
     }
     if let Some(said) = about_the_end(problem) {
         return Some(with_lost(names, said));
     }
     let (message, next) = match (text(&problem["reason"]), is) {
+        ("comes_later", _) => (
+            "Adding files comes later.",
+            "Keep the file on this machine for now.",
+        ),
         ("changed", _) => (
             "Someone changed this meanwhile, so nothing was saved.",
             "The answer has both values. Look at the record again with {record show}, then decide.",

@@ -27,6 +27,18 @@ pub(super) fn lines(value: &Value, longest: usize) -> Result<Option<&str>, Inval
         Value::Null => return Ok(None),
         value => value.as_str().ok_or(Invalid)?.trim(),
     };
+    checked(text, longest)
+}
+
+/// Whitespace around a document can be significant.
+pub(super) fn document(value: &Value, longest: usize) -> Result<Option<&str>, Invalid> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    checked(value.as_str().ok_or(Invalid)?, longest)
+}
+
+fn checked(text: &str, longest: usize) -> Result<Option<&str>, Invalid> {
     let strange = |letter: char| letter.is_control() && !['\n', '\t'].contains(&letter);
     if text.chars().any(strange) || text.chars().count() > longest {
         return Err(Invalid);

@@ -14,6 +14,9 @@
 | [Blocks and personal layouts](blocks-and-layouts.md) | Adding, opening, editing and removing blocks, folders and order, live changes |
 | [Contacts and companies](contacts.md) | The table of the people a workspace knows, adding, editing and following them and their companies, conflicts, look-alikes, and who changed them |
 | [Deals](deals.md) | What the team hopes to sell, to whom and how far it is: adding, moving through the stages, roles, who was faster |
+| [Tasks](tasks.md) | Who has to do what, on which day and about whom |
+| [Notes](notes.md) | Write and find a note, with or without a title |
+| [Files](files.md) | File records and what they are about |
 | [Connecting the desktop app](desktop-connection.md) | Approving the app, its session, several instances |
 | [Snowblocks on this machine](this-machine.md) | Setting it up from the desktop app, starting at login, stopping and removing it |
 | [Agents](agents.md) | Letting a program work as its person, what it can do and what ends that |

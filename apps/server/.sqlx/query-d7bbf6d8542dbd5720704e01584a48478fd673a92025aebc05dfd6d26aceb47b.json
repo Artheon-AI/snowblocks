@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM entry_about a JOIN notes e ON e.workspace_id = a.workspace_id AND e.id = a.note_id WHERE a.workspace_id = $1 AND a.target = $2 AND e.trashed_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d7bbf6d8542dbd5720704e01584a48478fd673a92025aebc05dfd6d26aceb47b"
+}

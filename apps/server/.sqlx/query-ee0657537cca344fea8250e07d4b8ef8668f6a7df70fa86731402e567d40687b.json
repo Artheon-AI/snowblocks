@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tasks (workspace_id, id, version, title, due, owner, finished_at, finished_by,\n                added_by, added_with, own, trashed_at, search)\n            SELECT $1, g.id, g.version, g.title, g.due, g.owner, g.finished_at, g.finished_by,\n                g.added_by, g.added_with, g.own, g.trashed_at, fold(g.search)\n            FROM jsonb_to_recordset($2) AS g (id uuid, version bigint, title text, due date,\n                owner uuid, finished_at timestamptz, finished_by uuid, added_by uuid, added_with text,\n                own jsonb, trashed_at timestamptz, search text)\n            ON CONFLICT (workspace_id, id) DO UPDATE SET version = excluded.version,\n                title = excluded.title, due = excluded.due, owner = excluded.owner,\n                finished_at = excluded.finished_at, finished_by = excluded.finished_by,\n                own = excluded.own, trashed_at = excluded.trashed_at, search = excluded.search",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ee0657537cca344fea8250e07d4b8ef8668f6a7df70fa86731402e567d40687b"
+}

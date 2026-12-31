@@ -150,7 +150,10 @@ async fn this_version_of_the_protocol_and_the_one_before_work() {
     for said in [&about, &hello] {
         assert_eq!(said["capabilities"], json!({ "tools": {} }));
         let instructions = said["instructions"].as_str().unwrap();
-        assert!(instructions.starts_with("Snowblocks is "), "{instructions}");
+        assert!(
+            instructions.starts_with("Snowblocks holds "),
+            "{instructions}"
+        );
     }
 
     let now = send(&door, &access, NOW, "tools/list", json!({})).await;

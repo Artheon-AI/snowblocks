@@ -79,7 +79,7 @@ pub(crate) async fn read(
     let ids: Vec<_> = ids.iter().filter_map(|one| id(one)).collect();
     let mut reading = Reading::open(db, workspace, token).await?;
     let at = reading.workspace;
-    let mut records = reading.records(kinds, &ids).await?;
+    let mut records = reading.load(kinds, &ids, true).await?;
     if let Some(version) = input.version {
         roll_back(&mut reading.write, at, version, &mut records).await?;
     }

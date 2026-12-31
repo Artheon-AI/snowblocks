@@ -19,6 +19,8 @@ const PAGES: &[(&str, &str)] = &[
     ("contact", "crm-contacts"),
     ("company", "crm-companies"),
     ("deal", BOARD),
+    ("task", "crm-tasks"),
+    ("note", "crm-notes"),
 ];
 const BOARD: &str = "crm-deals";
 const CHANGES: &str = "crm-changes";

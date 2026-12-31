@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"links!\", count(*) FILTER (WHERE a.due IS DISTINCT FROM t.due\n            OR a.open IS DISTINCT FROM (t.finished_at IS NULL AND t.trashed_at IS NULL)) AS \"wrong!\"\n        FROM tasks t JOIN entry_about a ON a.workspace_id = t.workspace_id AND a.task_id = t.id\n        WHERE t.workspace_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "links!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "wrong!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "f38b4e27e81ed52e3ed9285bf5e29edb1b4ebecd868d1a0f484eb119e0b190d7"
+}

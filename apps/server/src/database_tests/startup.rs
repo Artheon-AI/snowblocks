@@ -100,8 +100,8 @@ async fn end_while_waiting(place: &Place, pool: &PgPool, event: &str) {
             sleep(Duration::from_millis(5)).await;
         }
     };
-    let (problem, ()) = tokio::join!(refused(place), cutting);
-    assert_eq!(problem, LOST);
+    let stopped = async { assert_eq!(refused(place).await, LOST) };
+    tokio::join!(stopped, cutting);
 }
 
 /// Start, and end the connection right before the file with this number is saved.
@@ -181,7 +181,7 @@ async fn a_later_migration_that_was_cut_off_loses_nothing() {
 
     place.migrations = with_later(
         "ALTER TABLE blocks ADD COLUMN note text NOT NULL DEFAULT 'from later';
-        CREATE TABLE notes (id bigint PRIMARY KEY)",
+        CREATE TABLE later_example (id bigint PRIMARY KEY)",
     );
     let version = place.migrations.iter().last().unwrap().version;
     cut_off(&place, &pool, version).await;

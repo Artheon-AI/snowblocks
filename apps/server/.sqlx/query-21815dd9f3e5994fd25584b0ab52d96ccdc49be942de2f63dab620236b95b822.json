@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT row AS \"row!: Json<Row>\" FROM notes n CROSS JOIN LATERAL note_row(n,$3) row\n        WHERE n.workspace_id = $1 AND n.id = ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row!: Json<Row>",
+        "type_info": "Json",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "21815dd9f3e5994fd25584b0ab52d96ccdc49be942de2f63dab620236b95b822"
+}

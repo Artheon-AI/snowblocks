@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT v.run AS \"run!\", v.record_id AS \"record!\", v.field AS \"field!\",\n                v.parts AS \"parts!: Json<Vec<Replaced>>\", moment(v.at) AS \"at!\", v.stands AS \"stands!\"\n            FROM run_values($1, $2, $3, $4, $5) v\n            WHERE v.what = 'edited' AND NOT v.hidden ORDER BY v.came",
+  "query": "SELECT v.run AS \"run!\", v.kind AS \"kind!\", v.record_id AS \"record!\", v.field AS \"field!\",\n                v.parts AS \"parts!: Json<Vec<Replaced>>\", moment(v.at) AS \"at!\", v.stands AS \"stands!\"\n            FROM run_values($1, $2, $3, $4, $5) v\n            WHERE v.what = 'edited' AND NOT v.hidden ORDER BY v.came",
   "describe": {
     "columns": [
       {
@@ -11,30 +11,36 @@
       },
       {
         "ordinal": 1,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
         "name": "record!",
         "type_info": "Uuid",
         "origin": "Expression"
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "field!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "parts!: Json<Vec<Replaced>>",
         "type_info": "Jsonb",
         "origin": "Expression"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "at!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "stands!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -55,8 +61,9 @@
       null,
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "0dfc6d5d3bcbe6ff74edae8883b60cb53e24597511bd5b364127f44de29b25f8"
+  "hash": "e811f70d99bebc41f4c07c74e3a338355ca2fc4440818406d3694b727e292e3d"
 }

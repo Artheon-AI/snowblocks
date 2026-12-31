@@ -129,10 +129,11 @@ export function readDay(text: string, now = today(), isPast = false): Day | unde
   }
   if (!said) return undefined;
   if (said === "today") return now;
-  if (said === "tomorrow") return at(1);
+  if (said === "tomorrow" || said === "tmr") return at(1);
   if (said === "yesterday") return at(-1);
-  if (said === "this week" || /^end of (the |this )?week$/.test(said)) return nextWeekday(5, false);
-  if (/^end of (the |this )?month$/.test(said))
+  if (said === "this week" || /^(the )?end of (the |this )?week$/.test(said))
+    return nextWeekday(5, false);
+  if (/^(the )?end of (the |this )?month$/.test(said))
     return addDays(made(thisYear, thisMonth + 1, 1), -1);
   if (said === "next week") return nextWeekday(1, false);
   if (said === "next month") return made(thisYear, thisMonth + 1, 1);

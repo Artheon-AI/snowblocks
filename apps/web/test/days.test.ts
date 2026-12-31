@@ -8,6 +8,7 @@ const now = "2026-12-16";
 test("a day is read however somebody writes it", () => {
   for (const [text, day] of [
     ["today", "2026-12-16"],
+    ["tmr", "2026-12-17"],
     ["Friday", "2026-12-18"],
     ["wed", "2026-12-23"],
     ["next Friday", "2026-12-25"],

@@ -351,7 +351,11 @@ export function CrmAround({
                           setTimeout(() => goOnHere(document.querySelector("[data-peek]")));
                           return false;
                         }
-                        return from instanceof HTMLElement && from.isConnected ? from : true;
+                        if (!(from instanceof HTMLElement) || !from.isConnected) return true;
+                        if (from.tabIndex >= 0) return from;
+                        // A line of a list has it itself, and not the first button in it.
+                        setTimeout(() => from.focus({ preventScroll: true }));
+                        return false;
                       }}
                       show={(kind, id) => {
                         setAdding(false);

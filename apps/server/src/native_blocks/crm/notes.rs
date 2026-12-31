@@ -8,7 +8,8 @@ use uuid::Uuid;
 
 use super::{ADDED_BY, ADDED_WITH, CREATED, about, entries};
 use crate::records::{
-    Around, Beside, Description, Field, Fields, Kind, Loaded, Pending, Row, Table, Type, said,
+    Around, Beside, Description, Elsewhere, Field, Fields, Kind, Loaded, Pending, Row, Table, Type,
+    said,
 };
 
 const FIELDS: &[Description] = &[
@@ -21,7 +22,10 @@ const FIELDS: &[Description] = &[
             lines: true,
         },
     )
-    .document(),
+    .document()
+    .elsewhere(Elsewhere::value(
+        "document_excerpt(r.workspace_id, r.excerpt)",
+    )),
     about::ABOUT,
     CREATED,
     ADDED_BY,

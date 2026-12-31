@@ -88,6 +88,18 @@ pub(crate) struct Saved {
     pub(crate) sums: Option<Sums>,
 }
 
+impl Saved {
+    pub(super) fn unchanged(records: Vec<SavedRecord>) -> Self {
+        Self {
+            revision: None,
+            mark: None,
+            sums: None,
+            records,
+            also: vec![],
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 pub(crate) struct SavedRecord {
     pub(crate) kind: String,

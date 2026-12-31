@@ -10,6 +10,10 @@ use crate::platform::{Failure, Write, digest};
 
 type Conflicts = Vec<Vec<LineConflict>>;
 
+fn text(value: Option<&Value>) -> &str {
+    value.and_then(Value::as_str).unwrap_or_default()
+}
+
 pub(super) fn merge(
     read: &mut [Read<'_>],
     found: &Found,
@@ -32,9 +36,6 @@ pub(super) fn merge(
             let now = record.fields.get(&edit.field);
             if now == edit.saw.as_ref() || now == edit.want.as_ref() {
                 continue;
-            }
-            fn text(value: Option<&Value>) -> &str {
-                value.and_then(Value::as_str).unwrap_or_default()
             }
             let (merged, conflicts) =
                 document::merge(text(edit.saw.as_ref()), text(now), text(edit.want.as_ref()));
@@ -70,10 +71,20 @@ fn request(input: &[SaveRecord]) -> Result<Vec<u8>, Failure> {
 pub(super) async fn remember(
     write: &mut Write,
     actor: &Actor,
-    operation: &str,
-    input: &[SaveRecord],
-    records: &[SavedRecord],
+    (operation, input): (&str, &[SaveRecord]),
+    records: &mut [SavedRecord],
+    replies: Option<Conflicts>,
+    empty: bool,
 ) -> Result<(), Failure> {
+    let Some(conflicts) = replies else {
+        return Ok(());
+    };
+    for (one, lines) in records.iter_mut().zip(conflicts) {
+        one.conflicts = lines;
+    }
+    if !empty && records.iter().all(|r| r.conflicts.is_empty()) {
+        return Ok(());
+    }
     let ids: Vec<_> = records.iter().map(|r| r.id).collect();
     let versions: Vec<_> = records.iter().map(|r| r.version).collect();
     let conflicts: Vec<_> = records.iter().map(|r| &r.conflicts).collect();

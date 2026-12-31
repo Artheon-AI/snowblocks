@@ -260,6 +260,16 @@ async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
         list("Linnea").await["records"][0]["excerpt"],
         "Meeting with Linnea"
     );
+    for (word, count) in [("**", 0), (&contact[..8], 0), ("Linnea", 1)] {
+        let hits = office
+            .ok(
+                owner,
+                "records/hits",
+                json!({"kind":"note","shown":["text"],"search":word}),
+            )
+            .await;
+        assert_eq!(hits["count"], count, "{word}");
+    }
     let more = format!("{canonical} now");
     office
         .save(
@@ -407,4 +417,34 @@ async fn an_erased_document_leaves_no_lines_in_a_repeated_answer() {
         office.post(owner, "records/save", request).await.1["error"],
         "operation_reused"
     );
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn remembering_a_conflict_does_not_keep_a_temporary_claim() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let contact = office.add(owner, json!({"first_name":"Tess"})).await;
+    let made = office
+        .save(owner, json!([{"kind":"note","add":{"text":"saved"}}]))
+        .await;
+    let id = &made["records"][0]["id"];
+    let email = "shared@x.example";
+    let saved = office
+        .save(
+            owner,
+            json!([
+                {"kind":"note","id":id,"edit":[{"field":"text","saw":"first","want":"mine"}]},
+                {"kind":"contact","id":contact,"edit":[{"field":"emails","saw":email,"want":null}]}
+            ]),
+        )
+        .await;
+    assert!(saved["revision"].is_null());
+    assert_eq!(saved["records"][0]["conflicts"][0]["want"], "mine");
+    assert!(
+        office.read(owner, &contact).await["emails"]
+            .as_array()
+            .is_none_or(Vec::is_empty)
+    );
+    office.add(owner, json!({"emails":[email]})).await;
 }

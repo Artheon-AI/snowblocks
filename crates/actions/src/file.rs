@@ -4,6 +4,37 @@ use crate::work::{MEMBERS, Place};
 use crate::{Action, Argument, Effect, Group, Kind, Need, Outcome, Problem, Refusal, Run, Work};
 use serde_json::{Value, json};
 
+/// A name from another person must be a single ordinary component on every system.
+/// Windows also treats device names with extensions as devices.
+pub fn download_name(name: &str) -> &str {
+    if name.is_empty()
+        || name.len() > 255
+        || name.ends_with(['.', ' '])
+        || name.contains(['/', '\\', ':', '<', '>', '"', '|', '?', '*'])
+        || name.chars().any(char::is_control)
+    {
+        return "download";
+    }
+    let stem = name.split_once('.').map_or(name, |(stem, _)| stem);
+    let stem = stem.trim_end_matches(' ').to_ascii_uppercase();
+    let port = stem
+        .strip_prefix("COM")
+        .or_else(|| stem.strip_prefix("LPT"));
+    if matches!(
+        stem.as_str(),
+        "CON" | "NUL" | "AUX" | "PRN" | "CONIN$" | "CONOUT$"
+    ) || port.is_some_and(|n| {
+        matches!(
+            n,
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+        )
+    }) {
+        "download"
+    } else {
+        name
+    }
+}
+
 const LOCAL: Run =
     Run::InATerminal("This takes a local path. Agents have no file transfer tool yet.");
 

@@ -6,9 +6,11 @@
     reason = "Tauri hands commands their state by value"
 )]
 
+use tauri::ipc::InvokeBody;
 use tauri::{AppHandle, Manager, State};
 
 use crate::connections::{Connection, Known};
+use crate::host::files::Failure;
 use crate::host::{Chosen, Forgotten, Host, HostError, Reply};
 use crate::machine::{Machine, OwnServer, Ready, Trouble};
 use crate::sign_in::{Outcome, Started};
@@ -63,6 +65,87 @@ pub(crate) async fn request(
     body: Option<String>,
 ) -> Result<Reply, HostError> {
     host.request(&connection, &method, &path, body).await
+}
+
+#[tauri::command]
+pub(crate) async fn send_file(
+    host: Shared<'_>,
+    webview: tauri::Webview,
+    request: tauri::ipc::Request<'_>,
+) -> Result<serde_json::Value, Failure> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(Failure::Blocked);
+    };
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .ok_or(Failure::Blocked)
+    };
+    let channel = header("snowblocks-progress")?
+        .parse::<tauri::ipc::JavaScriptChannelId>()
+        .map_err(|_| Failure::Blocked)?
+        .channel_on(webview);
+    let workspace =
+        serde_json::from_str(header("snowblocks-workspace")?).map_err(|_| Failure::Blocked)?;
+    host.send_file(
+        header("snowblocks-connection")?,
+        &workspace,
+        header("snowblocks-transfer")?,
+        bytes,
+        move |count| {
+            let _ = channel.send(count);
+        },
+    )
+    .await
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Fetch {
+    connection: String,
+    workspace: serde_json::Value,
+    file: String,
+    transfer: String,
+    name: Option<String>,
+}
+
+#[tauri::command]
+pub(crate) async fn fetch_file(
+    host: Shared<'_>,
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::InvokeResponseBody, Failure> {
+    let InvokeBody::Json(body) = request.body() else {
+        return Err(Failure::Blocked);
+    };
+    let fetch: Fetch = serde_json::from_value(body.clone()).map_err(|_| Failure::Blocked)?;
+    let save = match fetch.name {
+        None => None,
+        Some(name) => Some((
+            app.path().download_dir().map_err(|_| Failure::Storage)?,
+            name,
+        )),
+    };
+    host.fetch_file(
+        &fetch.connection,
+        &fetch.workspace,
+        &fetch.file,
+        &fetch.transfer,
+        save,
+    )
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn show_file(host: Shared<'_>, name: String) -> Result<(), Failure> {
+    host.show_file(name).await
+}
+
+#[tauri::command]
+pub(crate) fn stop_file(host: Shared<'_>, transfer: &str) {
+    host.stop_file(transfer);
 }
 
 #[tauri::command]
@@ -154,4 +237,22 @@ pub(crate) async fn get_update(updates: Newer<'_>) -> Result<Update, ()> {
 #[tauri::command]
 pub(crate) fn restart_to_update(app: AppHandle) {
     app.request_restart();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_download_cannot_name_an_address_a_request_or_a_folder() {
+        let fetch =
+            json!({"connection":"id","workspace":{},"file":"record","transfer":"id","name":null});
+        assert!(serde_json::from_value::<Fetch>(fetch.clone()).is_ok());
+        for key in ["path", "address", "method", "folder"] {
+            let mut other = fetch.clone();
+            other[key] = json!("elsewhere");
+            assert!(serde_json::from_value::<Fetch>(other).is_err());
+        }
+    }
 }

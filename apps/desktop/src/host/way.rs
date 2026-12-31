@@ -67,7 +67,6 @@ pub(super) fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way
             "list" | "ids" | "hits" | "read" | "save" | "history" | "fields" | "similar" | "undo"
             | "erase" | "mentions" | "run",
         ]
-        | ["workspaces", id, "files", "upload" | "download"]
         | ["workspaces", id, "records", "run", "keep"]
         | ["workspaces", id, "records", "options", "change"]
         | ["workspaces", id, "members", "role" | "remove"]
@@ -87,13 +86,6 @@ pub(super) fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way
     known.then_some(Way::SignedIn)
 }
 
-/// Transfers have no total deadline. The server stops an idle upload.
-pub(super) fn transfers(path: &str) -> bool {
-    path.strip_prefix("/api/workspaces/")
-        .and_then(|within| within.split_once('/'))
-        .is_some_and(|(_, what)| matches!(what, "files/upload" | "files/download"))
-}
-
 /// Erasing records, removing a stage with all of its deals or bringing it back, and deleting a
 /// workspace. Giving up on one early would undo it.
 pub(super) fn removes_much(path: &str) -> bool {
@@ -111,13 +103,6 @@ pub(super) fn removes_much(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn file_transfers_have_no_deadline() {
-        assert!(transfers("/api/workspaces/w1/files/upload"));
-        assert!(transfers("/api/workspaces/w1/files/download"));
-        assert!(!transfers("/api/workspaces/w1/records/save"));
-    }
 
     #[test]
     fn only_what_removes_much_takes_long() {

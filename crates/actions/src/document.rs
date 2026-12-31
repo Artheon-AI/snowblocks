@@ -147,15 +147,18 @@ pub fn words(blocks: &[Block]) -> Words {
     let mut excerpt = Vec::new();
     let mut left = 160;
     let mut part = String::new();
+    // A heading or an item has no full stop of its own, and here it stands beside the next line.
+    let mut is_open = false;
     for line in blocks.iter().flat_map(|b| &b.lines) {
         if !search.is_empty() {
             search.push(' ');
-            if left > 0 {
-                part.push(' ');
+            for c in if is_open { ". " } else { " " }.chars().take(left) {
+                part.push(c);
                 left -= 1;
             }
         }
         for piece in line {
+            is_open = piece.mention.is_some() || piece.text.ends_with(char::is_alphanumeric);
             if let Some(who) = &piece.mention {
                 search.push(' ');
                 if left > 0 {

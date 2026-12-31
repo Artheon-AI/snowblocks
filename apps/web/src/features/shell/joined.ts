@@ -1,14 +1,17 @@
+import { NotebookPen } from "lucide-react";
+
 import { later } from "@/components/later";
 import type { PartOfRecord } from "@/features/native-blocks/crm/around";
 import { kinds as ofCrm } from "@/features/native-blocks/crm/kinds";
 import { FileCount } from "@/features/native-blocks/files/file-count";
 import { LostFiles } from "@/features/native-blocks/files/lost-files";
+import { startNote } from "@/features/native-blocks/notes/fresh";
 import { NoteCount } from "@/features/native-blocks/notes/note-count";
 import { byLines } from "@/features/native-blocks/notes/together";
 import { byValue } from "@/sync/records/together";
 
 /** What a note says is written by several people at once, so it is put together and not replaced. */
-const writes = { title: byValue((title) => title.trim()), text: byLines };
+const writes = { title: byValue((title) => title.replace(/\s+/g, " ").trim()), text: byLines };
 /** What all records can say, with what a block knows about writing in its own. */
 export const kinds = ofCrm.map((kind) => (kind.name === "note" ? { ...kind, writes } : kind));
 
@@ -20,6 +23,9 @@ const FilesOfRecord = later<OfRecord>("files", async () => {
   return (await import("@/features/native-blocks/files/files-of-record")).FilesOfRecord;
 });
 export const partsOfRecord: PartOfRecord[] = [
-  { name: "Notes", Count: NoteCount, Shows: NotesOfRecord },
+  {
+    ...{ name: "Notes", Count: NoteCount, Shows: NotesOfRecord },
+    begins: { name: "Note", key: "c", icon: NotebookPen, begin: startNote },
+  },
   { name: "Files", Count: FileCount, Shows: FilesOfRecord, Everywhere: LostFiles },
 ];

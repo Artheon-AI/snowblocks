@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { NotSaved } from "@/features/native-blocks/notes/note";
+import { NotSaved } from "@/features/native-blocks/notes/not-saved";
 import { allLeft, forgetLeft, watchLeft } from "@/sync/records/writings";
 
 /**

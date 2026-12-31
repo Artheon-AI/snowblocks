@@ -330,6 +330,9 @@ export function createWriting({
      * letter, and without one it is gone once they leave it.
      */
     start(kind: string, on: string, adds: Adds) {
+      // One that they never came to see is nothing by now.
+      for (const { id, adds, viewers } of [...all.values()])
+        if (adds && !viewers && !isDirty(all.get(id)!)) all.delete(id);
       const one = begin(kind, crypto.randomUUID());
       const nothing = { base: "", saved: "", mine: "" };
       one.own = Object.fromEntries(fieldsOf(one).map(([field]) => [field, nothing]));
@@ -339,6 +342,15 @@ export function createWriting({
     },
     /** What a new one says beside its texts, until the server has it. */
     beside: (id: string) => all.get(id)?.adds,
+    /** Give up a new one that has no letter. False if there is more to it than that. */
+    drop(id: string) {
+      const one = all.get(id);
+      if (one) pull(one);
+      if (!one?.adds || isDirty(one)) return false;
+      all.delete(id);
+      told.tell("left");
+      return true;
+    },
     /** Say something else there. False once that is a change like any other. */
     say(id: string, adds: Adds) {
       const one = all.get(id);

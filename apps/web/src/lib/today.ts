@@ -30,3 +30,5 @@ function dayNow(zone: string) {
 
 /** Which day it is there. What shows it is drawn again once that day is over. */
 export const useToday = (zone: string): Day => useSyncExternalStore(watch, () => dayNow(zone));
+/** What the clock makes of a moment, such as "Just now". What shows it is drawn again once that differs. */
+export const useClock = (says: () => string) => useSyncExternalStore(watch, says);

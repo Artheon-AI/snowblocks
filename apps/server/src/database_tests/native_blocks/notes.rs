@@ -258,7 +258,7 @@ async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
     }
     assert_eq!(
         list("Linnea").await["records"][0]["excerpt"],
-        "Meeting with Linnea"
+        "Meeting. with Linnea"
     );
     for (word, count) in [("**", 0), (&contact[..8], 0), ("Linnea", 1)] {
         let hits = office
@@ -281,7 +281,7 @@ async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
     assert_eq!(list("Linnea").await["count"], 0);
     assert_eq!(
         list("Marigold").await["records"][0]["excerpt"],
-        "Meeting with Marigold now"
+        "Meeting. with Marigold now"
     );
     assert_eq!(
         office.read(owner, id).await["mentions"],
@@ -290,7 +290,7 @@ async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
     let history = office.history(owner, id).await;
     assert_eq!(
         history[0]["fields"][0]["before"]["excerpt"],
-        "Meeting with Marigold"
+        "Meeting. with Marigold"
     );
     office
         .save(owner, json!([{"kind":"contact","id":contact,"trash":true}]))
@@ -300,7 +300,7 @@ async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
     assert!(mention["trashed_at"].is_string());
     assert_eq!(
         list("Marigold").await["records"][0]["excerpt"],
-        "Meeting with Marigold now"
+        "Meeting. with Marigold now"
     );
     office
         .ok(
@@ -312,7 +312,7 @@ async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
     assert_eq!(list("Marigold").await["count"], 0);
     assert_eq!(
         list("meeting").await["records"][0]["excerpt"],
-        "Meeting with Removed contact now"
+        "Meeting. with Removed contact now"
     );
     assert_eq!(
         office.read(owner, id).await["mentions"],

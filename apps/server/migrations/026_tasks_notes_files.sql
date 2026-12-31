@@ -1,0 +1,326 @@
+-- The name is what a link, a search or the trash calls a record. The title is what somebody
+-- wrote, so an empty title and the title "Untitled" stay different.
+CREATE TABLE tasks (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    id uuid NOT NULL,
+    version bigint NOT NULL,
+    title text COLLATE neutral NOT NULL CHECK (char_length(title) BETWEEN 1 AND 400
+        AND title COLLATE "C" !~ '[[:cntrl:]]'),
+    name text COLLATE neutral GENERATED ALWAYS AS (title) STORED,
+    alike text COLLATE "C" GENERATED ALWAYS AS (plain(title)) STORED,
+    due date,
+    owner uuid REFERENCES accounts,
+    finished_at timestamptz,
+    finished_by uuid REFERENCES accounts,
+    own jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    added_by uuid REFERENCES accounts,
+    added_with text,
+    -- Only the first pass over the deals of a workspace has no person.
+    by_server boolean NOT NULL DEFAULT false,
+    trashed_at timestamptz,
+    search text COLLATE "C" NOT NULL,
+    PRIMARY KEY (workspace_id, id),
+    CHECK ((added_by IS NULL) = by_server AND (NOT by_server OR added_with IS NULL)),
+    CHECK ((finished_at IS NULL) = (finished_by IS NULL))
+);
+CREATE INDEX tasks_by_name ON tasks (workspace_id, name, id) WHERE trashed_at IS NULL;
+CREATE INDEX tasks_alike ON tasks (workspace_id, alike, id);
+CREATE INDEX tasks_searched ON tasks USING gin (search gin_trgm_ops);
+CREATE INDEX tasks_in_trash ON tasks (workspace_id, trashed_at, id) WHERE trashed_at IS NOT NULL;
+CREATE INDEX tasks_to_do ON tasks (workspace_id, due, created_at, id)
+    WHERE finished_at IS NULL AND trashed_at IS NULL;
+CREATE INDEX tasks_of_owner ON tasks (workspace_id, owner, due, created_at, id)
+    WHERE finished_at IS NULL AND trashed_at IS NULL;
+CREATE INDEX tasks_done ON tasks (workspace_id, finished_at DESC, id)
+    WHERE finished_at IS NOT NULL AND trashed_at IS NULL;
+
+CREATE TABLE notes (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    id uuid NOT NULL,
+    version bigint NOT NULL,
+    title text COLLATE neutral CHECK (char_length(title) BETWEEN 1 AND 400
+        AND title COLLATE "C" !~ '[[:cntrl:]]'),
+    name text COLLATE neutral GENERATED ALWAYS AS (coalesce(title, 'Untitled')) STORED,
+    alike text COLLATE "C" GENERATED ALWAYS AS (plain(coalesce(title, 'Untitled'))) STORED,
+    text text CHECK (char_length(text) <= 50000),
+    excerpt text GENERATED ALWAYS AS (left(text, 160)) STORED,
+    own jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    added_by uuid NOT NULL REFERENCES accounts,
+    added_with text,
+    trashed_at timestamptz,
+    search text COLLATE "C" NOT NULL,
+    PRIMARY KEY (workspace_id, id)
+);
+CREATE INDEX notes_by_name ON notes (workspace_id, name, id) WHERE trashed_at IS NULL;
+CREATE INDEX notes_alike ON notes (workspace_id, alike, id);
+CREATE INDEX notes_searched ON notes USING gin (search gin_trgm_ops);
+CREATE INDEX notes_in_trash ON notes (workspace_id, trashed_at, id) WHERE trashed_at IS NOT NULL;
+CREATE INDEX notes_by_time ON notes (workspace_id, created_at DESC, id) WHERE trashed_at IS NULL;
+
+-- Only the random ID ever names the bytes on disk. A content can exist before a record
+-- names it and after the last such record goes.
+CREATE TABLE file_contents (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    size bigint NOT NULL CHECK (size BETWEEN 0 AND 26214400),
+    media_type text NOT NULL,
+    sha256 bytea NOT NULL CHECK (octet_length(sha256) = 32),
+    sent_by uuid NOT NULL REFERENCES accounts,
+    sent_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    unused_since timestamptz DEFAULT clock_timestamp(),
+    PRIMARY KEY (workspace_id, id)
+);
+CREATE INDEX file_contents_unused ON file_contents (unused_since) WHERE unused_since IS NOT NULL;
+
+CREATE TABLE files (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    id uuid NOT NULL,
+    version bigint NOT NULL,
+    name text COLLATE neutral NOT NULL CHECK (char_length(name) BETWEEN 1 AND 255
+        AND name COLLATE "C" !~ '[[:cntrl:]]'),
+    alike text COLLATE "C" GENERATED ALWAYS AS (plain(name)) STORED,
+    content_id uuid NOT NULL,
+    own jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    added_by uuid NOT NULL REFERENCES accounts,
+    added_with text,
+    trashed_at timestamptz,
+    search text COLLATE "C" NOT NULL,
+    PRIMARY KEY (workspace_id, id),
+    FOREIGN KEY (workspace_id, content_id) REFERENCES file_contents
+);
+CREATE INDEX files_by_content ON files (workspace_id, content_id);
+CREATE INDEX files_by_name ON files (workspace_id, name, id) WHERE trashed_at IS NULL;
+CREATE INDEX files_alike ON files (workspace_id, alike, id);
+CREATE INDEX files_searched ON files USING gin (search gin_trgm_ops);
+CREATE INDEX files_in_trash ON files (workspace_id, trashed_at, id) WHERE trashed_at IS NOT NULL;
+
+-- A record ID belongs to one kind in its workspace (record_ids). Both ends have real keys.
+CREATE TABLE entry_about (
+    workspace_id uuid NOT NULL,
+    task_id uuid,
+    note_id uuid,
+    file_id uuid,
+    entry_id uuid GENERATED ALWAYS AS (coalesce(task_id, note_id, file_id)) STORED,
+    company_id uuid,
+    contact_id uuid,
+    deal_id uuid,
+    target uuid GENERATED ALWAYS AS (coalesce(company_id, contact_id, deal_id)) STORED,
+    -- Only for tasks. The save copies these here for the next step of a deal.
+    due date,
+    open boolean,
+    PRIMARY KEY (workspace_id, entry_id, target),
+    CHECK (num_nonnulls(task_id, note_id, file_id) = 1),
+    CHECK (num_nonnulls(company_id, contact_id, deal_id) = 1),
+    CHECK ((task_id IS NULL) = (open IS NULL) AND (task_id IS NOT NULL OR due IS NULL)),
+    FOREIGN KEY (workspace_id, task_id) REFERENCES tasks ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, note_id) REFERENCES notes ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, file_id) REFERENCES files ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, company_id) REFERENCES companies ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, contact_id) REFERENCES contacts ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, deal_id) REFERENCES deals ON DELETE CASCADE
+);
+CREATE INDEX entry_about_task ON entry_about (workspace_id, task_id);
+CREATE INDEX entry_about_note ON entry_about (workspace_id, note_id);
+CREATE INDEX entry_about_file ON entry_about (workspace_id, file_id);
+CREATE INDEX entry_about_company ON entry_about (workspace_id, company_id);
+CREATE INDEX entry_about_contact ON entry_about (workspace_id, contact_id);
+CREATE INDEX entry_about_deal ON entry_about (workspace_id, deal_id);
+CREATE INDEX entry_about_target ON entry_about (workspace_id, target, entry_id);
+CREATE INDEX next_steps ON entry_about (workspace_id, deal_id, due, task_id)
+    WHERE open AND deal_id IS NOT NULL;
+
+-- Only the search, filters and order leave out targets in the trash. The link stays.
+CREATE VIEW entry_subjects AS
+    SELECT a.workspace_id, a.entry_id, a.target, k.name, 'company' AS kind FROM entry_about a
+        JOIN companies k ON k.workspace_id = a.workspace_id AND k.id = a.company_id
+        WHERE k.trashed_at IS NULL
+    UNION ALL SELECT a.workspace_id, a.entry_id, a.target, coalesce(k.name, k.main_email), 'contact'
+        FROM entry_about a JOIN contacts k ON k.workspace_id = a.workspace_id AND k.id = a.contact_id
+        WHERE k.trashed_at IS NULL
+    UNION ALL SELECT a.workspace_id, a.entry_id, a.target, k.name, 'deal' FROM entry_about a
+        JOIN deals k ON k.workspace_id = a.workspace_id AND k.id = a.deal_id
+        WHERE k.trashed_at IS NULL;
+
+CREATE FUNCTION about_row(workspace uuid, entry uuid) RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 AS $$
+    SELECT json_agg(json_build_array(a.target, json_build_object('id', a.target, 'kind',
+        CASE WHEN a.company_id IS NOT NULL THEN 'company'
+             WHEN a.contact_id IS NOT NULL THEN 'contact' ELSE 'deal' END)))
+    FROM entry_about a WHERE a.workspace_id = workspace AND a.entry_id = entry
+$$;
+
+CREATE FUNCTION task_row(t tasks) RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 AS $$
+    SELECT json_build_object('id', t.id, 'version', t.version,
+        'trashed_at', moment(t.trashed_at), 'own', t.own, 'fields', json_build_object(
+            'title', t.title, 'due', day(t.due), 'owner', t.owner,
+            'finished_at', moment(t.finished_at), 'finished_by', t.finished_by,
+            'about', (SELECT * FROM about_row(t.workspace_id, t.id)),
+            'created_at', moment(t.created_at), 'added_by', t.added_by, 'added_with', t.added_with))
+$$;
+
+-- Lists and linked answers only ever ask for the short row.
+CREATE FUNCTION note_row(n notes, whole boolean DEFAULT false)
+RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 AS $$
+    SELECT json_build_object('id', n.id, 'version', n.version,
+        'trashed_at', moment(n.trashed_at), 'own', n.own, 'fields', json_build_object(
+            'title', n.title, 'text', CASE WHEN whole THEN n.text END,
+            'partial', CASE WHEN NOT whole THEN true END,
+            'excerpt', CASE WHEN NOT whole THEN n.excerpt END,
+            'about', (SELECT * FROM about_row(n.workspace_id, n.id)),
+            'created_at', moment(n.created_at), 'added_by', n.added_by, 'added_with', n.added_with))
+$$;
+
+CREATE FUNCTION file_row(f files) RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 AS $$
+    SELECT json_build_object('id', f.id, 'version', f.version,
+        'trashed_at', moment(f.trashed_at), 'own', f.own, 'fields', json_build_object(
+            'name', f.name, 'about', (SELECT * FROM about_row(f.workspace_id, f.id)),
+            'created_at', moment(f.created_at), 'added_by', f.added_by, 'added_with', f.added_with))
+$$;
+
+-- One occurrence per target in a change. Removing a mention keeps the change that brought it,
+-- so an undo or a move in one stretch of writing can bring back the same occurrence.
+CREATE TABLE note_mentions (
+    workspace_id uuid NOT NULL,
+    note_id uuid NOT NULL,
+    company_id uuid,
+    contact_id uuid,
+    deal_id uuid,
+    -- An account stays when its member leaves.
+    member_id uuid REFERENCES accounts,
+    target uuid GENERATED ALWAYS AS (coalesce(company_id, contact_id, deal_id, member_id)) STORED,
+    revision bigint NOT NULL,
+    gone_at timestamptz,
+    PRIMARY KEY (workspace_id, note_id, target, revision),
+    CHECK (num_nonnulls(company_id, contact_id, deal_id, member_id) = 1),
+    FOREIGN KEY (workspace_id, note_id) REFERENCES notes ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, company_id) REFERENCES companies ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, contact_id) REFERENCES contacts ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, deal_id) REFERENCES deals ON DELETE CASCADE,
+    -- The change says who named them and when.
+    FOREIGN KEY (workspace_id, revision) REFERENCES record_changes ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX note_mentions_present ON note_mentions (workspace_id, note_id, target)
+    WHERE gone_at IS NULL;
+CREATE INDEX note_mentions_company ON note_mentions (workspace_id, company_id);
+CREATE INDEX note_mentions_contact ON note_mentions (workspace_id, contact_id);
+CREATE INDEX note_mentions_deal ON note_mentions (workspace_id, deal_id);
+CREATE INDEX note_mentions_member ON note_mentions (workspace_id, member_id);
+CREATE INDEX note_mentions_change ON note_mentions (workspace_id, revision);
+
+-- The entry can belong to any block. Each block gives its entries a key to their own table.
+-- The time is when it happened, even for an entry that arrived much later.
+CREATE TABLE timeline (
+    workspace_id uuid NOT NULL,
+    kind text NOT NULL CHECK (kind <> ''),
+    entry_id uuid NOT NULL,
+    task_id uuid GENERATED ALWAYS AS (CASE WHEN kind = 'task' THEN entry_id END) STORED,
+    note_id uuid GENERATED ALWAYS AS (CASE WHEN kind = 'note' THEN entry_id END) STORED,
+    file_id uuid GENERATED ALWAYS AS (CASE WHEN kind = 'file' THEN entry_id END) STORED,
+    company_id uuid,
+    contact_id uuid,
+    deal_id uuid,
+    target uuid GENERATED ALWAYS AS (coalesce(company_id, contact_id, deal_id)) STORED,
+    about boolean NOT NULL,
+    mentioned boolean NOT NULL,
+    happened_at timestamptz NOT NULL,
+    PRIMARY KEY (workspace_id, kind, entry_id, target),
+    CHECK (num_nonnulls(company_id, contact_id, deal_id) = 1),
+    CHECK (about OR mentioned),
+    FOREIGN KEY (workspace_id, task_id) REFERENCES tasks ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, note_id) REFERENCES notes ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, file_id) REFERENCES files ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, company_id) REFERENCES companies ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, contact_id) REFERENCES contacts ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, deal_id) REFERENCES deals ON DELETE CASCADE
+);
+CREATE INDEX timeline_task ON timeline (workspace_id, task_id);
+CREATE INDEX timeline_note ON timeline (workspace_id, note_id);
+CREATE INDEX timeline_file ON timeline (workspace_id, file_id);
+CREATE INDEX timeline_company ON timeline (workspace_id, company_id);
+CREATE INDEX timeline_contact ON timeline (workspace_id, contact_id);
+CREATE INDEX timeline_deal ON timeline (workspace_id, deal_id);
+CREATE INDEX timeline_of_record ON timeline (workspace_id, target, happened_at DESC, kind, entry_id);
+
+-- One memory per stay, including when a later end replaces the task. An erase leaves the
+-- memory in place. The stay itself says whether the change that made it still counts.
+CREATE TABLE made_tasks (
+    workspace_id uuid NOT NULL,
+    deal_id uuid NOT NULL,
+    stay integer NOT NULL,
+    purpose text NOT NULL CHECK (purpose IN ('try_again', 'renew')),
+    made_for date NOT NULL,
+    task_id uuid,
+    due date NOT NULL,
+    owner uuid REFERENCES accounts,
+    title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 400),
+    PRIMARY KEY (workspace_id, deal_id, stay),
+    FOREIGN KEY (workspace_id, deal_id, stay) REFERENCES deal_stays ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, task_id) REFERENCES tasks ON DELETE SET NULL (task_id),
+    UNIQUE (workspace_id, task_id)
+);
+ALTER TABLE crm_settings ADD COLUMN made_tasks_at timestamptz;
+
+-- Older saves keep their marks, requests and revisions. Only the last of a stretch has
+-- the values before and after. The others point ahead and have an empty list of changes.
+ALTER TABLE changed_records ADD COLUMN joined_into bigint CHECK (joined_into > revision),
+    ADD FOREIGN KEY (workspace_id, joined_into) REFERENCES record_changes ON DELETE CASCADE;
+CREATE INDEX changed_records_joined ON changed_records (workspace_id, joined_into, record_id)
+    WHERE joined_into IS NOT NULL;
+
+-- A deleted workspace leaves its folder too, so neither ID can have a foreign key here.
+CREATE TABLE unknown_files (
+    workspace_id uuid NOT NULL,
+    content_id uuid NOT NULL,
+    first_seen date NOT NULL,
+    PRIMARY KEY (workspace_id, content_id)
+);
+
+-- A pass ends with its agent or membership. An upload keeps the intended links, a download
+-- names one file. Only a completed transfer uses the pass.
+ALTER TABLE memberships ADD UNIQUE (workspace_id, id, account_id);
+ALTER TABLE agents ADD UNIQUE (id, account_id);
+CREATE TABLE file_passes (
+    digest bytea PRIMARY KEY CHECK (octet_length(digest) = 32),
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    membership_id uuid NOT NULL,
+    account_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    FOREIGN KEY (workspace_id, membership_id, account_id)
+        REFERENCES memberships (workspace_id, id, account_id) ON DELETE CASCADE,
+    FOREIGN KEY (agent_id, account_id) REFERENCES agents (id, account_id) ON DELETE CASCADE,
+    direction text NOT NULL CHECK (direction IN ('upload', 'download')),
+    file_id uuid,
+    name text CHECK (char_length(name) BETWEEN 1 AND 255),
+    -- If erasing a record removed a link, the pass no longer names everything it should.
+    target_count integer NOT NULL DEFAULT 0 CHECK (target_count BETWEEN 0 AND 50),
+    expires_at timestamptz NOT NULL,
+    used_at timestamptz,
+    CHECK ((direction = 'download') = (file_id IS NOT NULL)),
+    CHECK ((direction = 'upload') = (name IS NOT NULL)),
+    FOREIGN KEY (workspace_id, file_id) REFERENCES files ON DELETE CASCADE,
+    UNIQUE (workspace_id, digest)
+);
+CREATE INDEX file_passes_file ON file_passes (workspace_id, file_id);
+CREATE INDEX file_passes_expires ON file_passes (expires_at);
+CREATE INDEX file_passes_agent ON file_passes (agent_id);
+CREATE INDEX file_passes_member ON file_passes (membership_id);
+
+CREATE TABLE file_pass_about (
+    workspace_id uuid NOT NULL,
+    digest bytea NOT NULL,
+    company_id uuid,
+    contact_id uuid,
+    deal_id uuid,
+    target uuid GENERATED ALWAYS AS (coalesce(company_id, contact_id, deal_id)) STORED,
+    PRIMARY KEY (workspace_id, digest, target),
+    CHECK (num_nonnulls(company_id, contact_id, deal_id) = 1),
+    FOREIGN KEY (workspace_id, digest) REFERENCES file_passes (workspace_id, digest) ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, company_id) REFERENCES companies ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, contact_id) REFERENCES contacts ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, deal_id) REFERENCES deals ON DELETE CASCADE
+);
+CREATE INDEX file_pass_about_company ON file_pass_about (workspace_id, company_id);
+CREATE INDEX file_pass_about_contact ON file_pass_about (workspace_id, contact_id);
+CREATE INDEX file_pass_about_deal ON file_pass_about (workspace_id, deal_id);

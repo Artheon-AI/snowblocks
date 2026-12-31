@@ -282,7 +282,7 @@ async fn every_link_to_a_record_has_an_index() {
         &pool,
         format!("SELECT string_agg(DISTINCT confrelid::regclass::text, ' ') {links}"),
     );
-    assert_eq!(known.await, "companies contacts deals");
+    assert_eq!(known.await, "companies contacts deals files notes tasks");
     let slow = format!(
         "SELECT coalesce(string_agg(conrelid::regclass || ' ' || conname, ', '), '') {links}
             AND NOT EXISTS (SELECT FROM pg_index i WHERE i.indrelid = c.conrelid

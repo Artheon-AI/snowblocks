@@ -4,7 +4,7 @@ import { EditorState, type Command } from "prosemirror-state";
 import { EditorView, type NodeView } from "prosemirror-view";
 import "prosemirror-view/style/prosemirror.css";
 
-import { atOnce, atEnd, editing, look, standing, tick, turn, type Standing } from "./editing";
+import { atOnce, atEnd, catchUp, editing, flush, look, standing, tick, turn, type Standing } from "./editing";
 import { nameIn, type NameOf } from "./names";
 import { clipboard } from "./paste";
 import { choices, type Choices } from "./choices";
@@ -134,13 +134,10 @@ export function edit(place: HTMLElement, wanted: Wanted) {
     view.focus();
     command(view.state, (tr) => view.dispatch(tr), view);
   };
-  /** Take in what was typed a moment ago. The editor looks at it only a little later. */
-  const flush = () =>
-    (view as unknown as { domObserver: { forceFlush: () => void } }).domObserver.forceFlush();
   return {
     /** What would be saved now. */
     text() {
-      if (!view.isDestroyed) flush();
+      if (!view.isDestroyed) flush(view);
       return writeDoc(view.state.doc);
     },
     /**
@@ -150,9 +147,8 @@ export function edit(place: HTMLElement, wanted: Wanted) {
      */
     take(text: string, isOwn = false) {
       if (view.composing) return false;
-      flush();
-      // The browser says a moment later where the cursor went. Ask now, or it would go back.
-      document.dispatchEvent(new Event("selectionchange"));
+      // The cursor would go back otherwise.
+      catchUp(view);
       const tr = takeIn(view.state, text);
       if (!tr) return true;
       if (isOwn) closeHistory(tr.setMeta("addToHistory", true));
@@ -186,7 +182,7 @@ export function edit(place: HTMLElement, wanted: Wanted) {
     /** Go on where the cursor was. */
     resume: () => view.focus(),
     end() {
-      flush();
+      flush(view);
       view.destroy();
     },
   };

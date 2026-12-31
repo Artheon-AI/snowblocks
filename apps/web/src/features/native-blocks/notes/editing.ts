@@ -159,6 +159,15 @@ const typedBold = new Plugin({
   },
 });
 
+/** Take in what was typed a moment ago. The editor looks at it only a little later. */
+export const flush = (view: EditorView) =>
+  (view as unknown as { domObserver: { forceFlush: () => void } }).domObserver.forceFlush();
+/** Know what was typed and where the cursor went, which the browser says only a moment later. */
+export function catchUp(view: EditorView) {
+  flush(view);
+  document.dispatchEvent(new Event("selectionchange"));
+}
+
 /**
  * On an iPhone the editor lets the page do Enter, and reads afterwards what became of it. An empty
  * item and what was just switched off get lost that way, so it is done here before the page does it.
@@ -173,6 +182,7 @@ function phoneEnter() {
           if (!command || !event.cancelable || view.composing) return false;
           event.preventDefault();
           done = Date.now();
+          catchUp(view);
           command(view.state, (tr) => view.dispatch(tr));
           return true;
         },

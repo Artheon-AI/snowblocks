@@ -189,6 +189,22 @@ async function changesLines({ open, is, type, press }: Note) {
   await is("x", "everything replaced, and the first line kept its kind or not");
 }
 
+/** The browser says a moment later where the cursor went, and Enter can come before that. */
+async function splitsAtTheCursor({ open, is, type, press, page }: Note) {
+  await open("## Title");
+  await press("ArrowLeft", "ArrowLeft");
+  await page.evaluate(() => {
+    const late = (event: Event) => event.isTrusted && event.stopImmediatePropagation();
+    document.addEventListener("selectionchange", late, true);
+    (globalThis as unknown as { inTime: () => void }).inTime = () =>
+      document.removeEventListener("selectionchange", late, true);
+  });
+  await press("End", "Enter");
+  await page.evaluate(() => (globalThis as unknown as { inTime: () => void }).inTime());
+  await type("under");
+  await is("## Title\n\nunder", "split where the cursor is");
+}
+
 async function ticksAndTurns({ open, is, press, ask, text, tap, tool, page }: Note) {
   await open("- [ ] one\n- [x] two");
   await page.getByRole("button", { name: "After it" }).focus();
@@ -557,7 +573,7 @@ async function writesALot({ open, press, type, ask }: Note) {
 }
 
 const checks = [
-  ...[writes, typesStars, changesLines, ticksAndTurns, leaves, pastes, copies, takesIn],
+  ...[writes, typesStars, changesLines, splitsAtTheCursor, ticksAndTurns, leaves, pastes, copies, takesIn],
   ...[mentions, withoutKeys, losesNothing, writesALot],
 ];
 

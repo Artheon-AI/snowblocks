@@ -17,7 +17,12 @@ type Worked = RecordData & { open_deals?: unknown };
 /** The order in which the ones that somebody means come first, and which of them are worked on. */
 const kinds: Record<
   RecordKind,
-  { sort?: Query["sort"]; isWorkedOn: (one: RecordData) => boolean }
+  {
+    sort?: Query["sort"];
+    isWorkedOn: (one: RecordData) => boolean;
+    /** Finds those alone, where no order brings them first. */
+    workedOn?: Query["where"];
+  }
 > = {
   // Empty is no open deal, and 0 is one without a value.
   company: {
@@ -28,7 +33,10 @@ const kinds: Record<
     sort: [{ field: "open_deals", descending: true }],
     isWorkedOn: (one) => (one as Worked).open_deals != null,
   },
-  deal: { isWorkedOn: (one) => !(one as Deal).closed },
+  deal: {
+    isWorkedOn: (one) => !(one as Deal).closed,
+    workedOn: [{ field: "closed", is: "empty" }],
+  },
 };
 
 /** Every record that a line with these words can be about. Nothing if the server did not say. */
@@ -44,7 +52,7 @@ export async function lookFor(
   const pairs = words.slice(1, 1 + MOST_PAIRS).map((word, at) => `${words[at]!} ${word}`);
   const found = await Promise.all(
     (Object.keys(kinds) as RecordKind[]).map(async (kind) => {
-      const { sort, isWorkedOn } = kinds[kind];
+      const { sort, isWorkedOn, workedOn } = kinds[kind];
       const query: Query = { kind, any, ...(sort && { sort }) };
       const first = await records.firstOf(query);
       if (!first) return undefined;
@@ -54,9 +62,7 @@ export async function lookFor(
         : await Promise.all([
             ...pairs.map((search) => records.firstOf({ kind, search, ...(sort && { sort }) })),
             // An open one can stand behind fifty that are over.
-            ...(kind === "deal"
-              ? [records.firstOf({ ...query, where: [{ field: "closed", is: "empty" }] })]
-              : []),
+            ...(workedOn ? [records.firstOf({ ...query, where: workedOn })] : []),
           ]);
       if (more.some((one) => !one)) return undefined;
       const rows = [first, ...more].flatMap((one) => one!.rows);

@@ -83,6 +83,10 @@ const fields: Field[] = [
   },
 ];
 const companyFields: Field[] = [
+  fields[0]!,
+  { ...about("description", "Description"), type: "text", longest: 2000, lines: true },
+  { ...about("domains", "Domains"), type: "domain", most: 20 },
+  { ...about("main_domain", "Main domain"), type: "main", of: "domains" },
   { ...about("location", "Location"), type: "text", longest: 200, lines: false },
 ];
 /** A deal as the server tells it. */

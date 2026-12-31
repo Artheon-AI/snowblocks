@@ -1,5 +1,13 @@
 import { CalendarDays, Plus, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+  useImperativeHandle,
+} from "react";
 
 import { NotAdded } from "@/features/native-blocks/crm/not-added";
 import { useLine } from "@/features/native-blocks/crm/lines";
@@ -72,6 +80,7 @@ export function AddTask({
   const { fields } = useFields(records, "task");
   const is = fields?.find(({ field }) => field === "about");
   const own = useRef<HTMLInputElement>(null);
+  useImperativeHandle(given, () => own.current!);
   const isTyped = !!text.trim();
   const read = readWith(text, chosen);
   const { record: found, isKnown } = useRecordIn(read, !!about || chosen.record !== undefined);
@@ -121,11 +130,7 @@ export function AddTask({
       >
         <Plus aria-hidden className="size-4 shrink-0 text-icon" />
         <input
-          ref={(node) => {
-            own.current = node;
-            if (typeof given === "function") given(node);
-            else if (given) given.current = node;
-          }}
+          ref={own}
           autoFocus={autoFocus}
           value={text}
           aria-label={label}

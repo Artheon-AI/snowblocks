@@ -362,6 +362,7 @@ export function CrmAround({
                   isOpen={crm.isAdding}
                   kind={about.kind}
                   known={about.known}
+                  toTasks={toTasks}
                   close={() => setAdding(false)}
                   // They go on in the one that opens beside the page.
                   finalFocus={() => {

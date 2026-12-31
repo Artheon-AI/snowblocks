@@ -69,7 +69,7 @@ it("adds five in a row by the keys alone, each with its record and its day", asy
   await expect.element(adding).toHaveValue("");
   await expect.element(adding).toHaveFocus();
   await expect.poll(() => p.adds.length).toBe(5);
-  expect(added(p).toSorted()).toEqual([
+  expect(added(p).toSorted(([a], [b]) => a!.localeCompare(b!))).toEqual([
     ["Call Beth", day(0), "beth", undefined],
     ["Halden pilot: next step", undefined, "pilot", undefined],
     ["Send proposal to Halden", day(1), "halden", undefined],

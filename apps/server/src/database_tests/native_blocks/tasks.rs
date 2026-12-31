@@ -126,7 +126,7 @@ async fn a_deal_and_its_next_step_are_one_change() {
 
     let saved = office.save(owner, both("Send the offer".into())).await;
     let step = office.read(owner, &task.to_string()).await;
-    assert_eq!(step["owner"], admin.context.actor.account_id.to_string());
+    assert_eq!(step["owner"], admin.context.actor.account_id.clone());
     assert_eq!(step["about"][0]["id"], deal.to_string());
     let read = office.read(owner, &deal.to_string()).await;
     assert_eq!(read["next_step"]["id"], task.to_string(), "{read}");

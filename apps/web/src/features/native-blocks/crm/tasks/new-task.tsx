@@ -3,7 +3,6 @@ import { useId, useRef, useState, type SubmitEvent } from "react";
 import { Alert, FormWindow } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
 import type { Adds } from "@/features/native-blocks/crm/add-record";
-import { useCrm } from "@/features/native-blocks/crm/around";
 import { Chosen, Line } from "@/features/native-blocks/crm/fields";
 import { useSending, whyNot } from "@/features/native-blocks/crm/sending";
 import { About } from "@/features/records/about";
@@ -21,9 +20,8 @@ import { recordNamed, useRecordIn } from "./names";
 type Wrong = { line?: string | undefined; all?: string | undefined };
 
 /** A new task from anywhere, about the record that was open, one that its line names, or nothing. */
-export function NewTask({ known, close, finalFocus }: Adds) {
+export function NewTask({ known, toTasks, close, finalFocus }: Adds) {
   const { records, me, zone, open } = useSource();
-  const { toTasks } = useCrm();
   const { tell } = useNotice();
   const today = useToday(zone);
   const { fields } = useFields(records, "task");

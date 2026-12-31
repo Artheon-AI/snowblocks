@@ -346,8 +346,8 @@ CREATE INDEX timeline_of_record ON timeline (workspace_id, target, happened_at D
 -- Which record caused an automatic change, and what the save answered about it.
 ALTER TABLE changed_records ADD COLUMN effect jsonb;
 
--- A replacement does not overwrite the task that came before it. Undo can
--- bring the earlier one back into force. The day survives erasure of the task.
+-- One row each time the server sets the day, so undo also restores the end
+-- the task stood for. That end survives even the erasure of the task.
 CREATE TABLE made_tasks (
     workspace_id uuid NOT NULL,
     deal_id uuid NOT NULL,
@@ -359,9 +359,9 @@ CREATE TABLE made_tasks (
     PRIMARY KEY (workspace_id, deal_id, stay, revision),
     FOREIGN KEY (workspace_id, deal_id, stay) REFERENCES deal_stays ON DELETE CASCADE,
     FOREIGN KEY (workspace_id, revision) REFERENCES record_changes ON DELETE CASCADE,
-    FOREIGN KEY (workspace_id, task_id) REFERENCES tasks ON DELETE SET NULL (task_id),
-    UNIQUE (workspace_id, task_id)
+    FOREIGN KEY (workspace_id, task_id) REFERENCES tasks ON DELETE SET NULL (task_id)
 );
+CREATE INDEX made_tasks_by_task ON made_tasks (workspace_id, task_id);
 CREATE INDEX made_tasks_by_change ON made_tasks (workspace_id, revision);
 
 -- The values the server supplied, only on the changes that supplied them.
@@ -381,7 +381,12 @@ CREATE TABLE made_task_values (
 );
 CREATE INDEX made_task_values_by_deal ON made_task_values (workspace_id, deal_id);
 CREATE INDEX made_task_values_by_change ON made_task_values (workspace_id, revision);
-ALTER TABLE crm_settings ADD COLUMN made_tasks_at timestamptz;
+-- Only the workspaces here at migration time need a pass. A new workspace
+-- has no settings row until its first change, and is done from the start.
+ALTER TABLE crm_settings ADD COLUMN made_tasks_at timestamptz,
+    ADD COLUMN made_tasks_through uuid;
+INSERT INTO crm_settings (workspace_id) SELECT id FROM workspaces ON CONFLICT DO NOTHING;
+ALTER TABLE crm_settings ALTER COLUMN made_tasks_at SET DEFAULT clock_timestamp();
 
 -- Older saves keep their marks, requests and revisions. Only the last of a stretch has
 -- the values before and after. The others point ahead and have an empty list of changes.

@@ -90,6 +90,9 @@ pub(super) async fn save_with(
 fn with_names(names: &Names<'_>, problems: &Value) -> Value {
     let translated = |one: &Value| {
         let mut said = one.clone();
+        if said["changed"].is_object() && said["changed"]["person"].is_null() {
+            said["changed"]["person"] = "Snowblocks".into();
+        }
         for part in ["saw", "want", "saved"] {
             said[part] = names.said(text(&one["kind"]), text(&one["field"]), &one[part]);
         }

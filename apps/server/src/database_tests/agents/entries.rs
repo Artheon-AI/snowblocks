@@ -347,3 +347,88 @@ async fn paused_closed_and_trashed_deals_agree_on_their_next_step() {
     let again = tool("task_finish", json!({"tasks":["Call"]})).await;
     assert_eq!(again["without_next_step"], json!([]));
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_terminal_and_tools_name_snowblocks_and_can_take_back_a_page() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let theirs = agent(&door, &business.admin).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, &business.owner).await;
+    let typed = async |line: &[&str]| server.typed(&business.owner.token, line).await;
+    let tool = async |name: &str, body: Value| call(&door, &theirs, name, body).await.0;
+    let mut ids = Vec::new();
+    for name in ["Pilot", "Trial"] {
+        let added = typed(&[
+            "record",
+            "add",
+            "deal",
+            &format!("name={name}"),
+            "new_company=Fir",
+            "stage=Won",
+        ])
+        .await;
+        assert!(added["change"].is_string(), "{added}");
+        ids.push(added["records"][0]["id"].as_str().unwrap().to_owned());
+    }
+    // As on an upgrade, both deals have a contract and neither has a task.
+    let pool = door.db.pool().unwrap();
+    sqlx::query!(
+        "UPDATE deals SET monthly=20,months=12,currency='EUR' WHERE workspace_id=$1",
+        business.workspace
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO crm_settings(workspace_id,made_tasks_at) VALUES ($1,NULL)",
+        business.workspace
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    // A person got to another deal first and deleted the result.
+    let won = typed(&[
+        "record",
+        "add",
+        "deal",
+        "name=Current",
+        "new_company=Fir",
+        "stage=Won",
+        "value=100/month for 12 months",
+    ])
+    .await;
+    assert!(won["change"].is_string(), "{won}");
+    let removed = typed(&["record", "remove", won["also"][0]["id"].as_str().unwrap()]).await;
+    assert!(removed["change"].is_string(), "{removed}");
+    crate::native_blocks::crm::make_missing(&door.db).await;
+    let list = typed(&["record", "list", "task"]).await;
+    assert_eq!(list["records"].as_array().unwrap().len(), 2, "{list}");
+    let shown = typed(&["record", "show", "Renew: Pilot"]).await;
+    assert_eq!(shown["record"]["added_by"], "Snowblocks", "{shown}");
+    let id = shown["record"]["id"].as_str().unwrap();
+    let seen = tool("record_show", json!({"record":id})).await;
+    assert_eq!(seen["record"]["added_by"], "Snowblocks");
+    let history = typed(&["record", "history", id]).await;
+    assert_eq!(history["entries"][0]["person"], "Snowblocks", "{history}");
+    let told = tool("record_history", json!({"record":id})).await;
+    assert_eq!(told["entries"][0]["person"], "Snowblocks");
+    let other = typed(&["record", "show", "Renew: Trial"]).await;
+    let other = other["record"]["id"].as_str().unwrap();
+    let edited = typed(&["record", "edit", other, "title=Call"]).await;
+    assert!(edited["change"].is_string());
+    let undo = tool("record_undo", json!({"id":told["entries"][0]["id"]})).await;
+    assert_eq!(undo["stayed_count"], 1, "{undo}");
+    let corrected = typed(&["record", "edit", &ids[1], "value=20/month for 13 months"]).await;
+    assert_eq!(corrected["also"][0]["id"], other, "{corrected}");
+    let corrected = typed(&["record", "edit", &ids[0], "value=20/month for 11 months"]).await;
+    assert_eq!(corrected["also"], json!([]), "{corrected}");
+    assert!(typed(&["record", "show", id]).await["record"]["trashed_at"].is_string());
+    assert_eq!(
+        typed(&["record", "show", other]).await["record"]["title"],
+        "Call"
+    );
+    tool("record_undo", json!({"id":undo["undo"]})).await;
+    assert!(typed(&["record", "show", id]).await["record"]["trashed_at"].is_null());
+}

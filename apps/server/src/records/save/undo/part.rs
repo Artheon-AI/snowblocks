@@ -177,7 +177,7 @@ async fn together(
         return Ok((Vec::new(), revisions));
     };
     let mut others = Vec::new();
-    if !source.kind.watches().is_empty() {
+    if source.kind.watches().is_some() {
         let ids = sqlx::query_scalar!(
             "SELECT DISTINCT record_id FROM changed_records WHERE workspace_id=$1
             AND revision=ANY($2) AND effect->>'source'=$3 ORDER BY record_id",

@@ -6,6 +6,7 @@ mod contacts;
 mod deals;
 mod entries;
 mod files;
+mod first;
 mod http;
 mod notes;
 mod order;
@@ -15,6 +16,9 @@ mod settings;
 mod stages;
 mod tasks;
 
+#[cfg(test)]
+pub(crate) use self::first::make_missing;
+pub(crate) use self::first::make_tasks;
 pub(crate) use self::http::routes;
 pub(crate) use self::rates::ask_daily;
 #[cfg(test)]

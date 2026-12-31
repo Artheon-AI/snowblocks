@@ -35,5 +35,8 @@ export function createKinds(kinds: Kind[], fields: ReadonlyMap<string, Field[]>)
       return those?.includes(column.replace(/\W.*$/s, "")) ? says : undefined;
     },
   };
-  return { of, answers };
+  /** Whether records of another kind say something of one of these, as a deal does of its tasks. */
+  const isSaidElsewhere = (those: { kind: string }[]) =>
+    kinds.some(({ follows = [] }) => those.some(({ kind }) => follows.includes(kind)));
+  return { of, isSaidElsewhere, answers };
 }

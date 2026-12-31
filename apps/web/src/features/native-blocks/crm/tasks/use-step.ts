@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { useCrm } from "@/features/native-blocks/crm/around";
+import { useCrm, type Crm } from "@/features/native-blocks/crm/around";
 import type { Deal } from "@/features/native-blocks/crm/deals";
 import { isPaused } from "@/features/native-blocks/crm/deals/days";
 import { readTask } from "@/features/native-blocks/crm/entries";
@@ -10,6 +10,7 @@ import type { Day } from "@/lib/days";
 import { useToday } from "@/lib/today";
 import { textsOf } from "@/sync/records/columns";
 import { emptyLine } from "@/sync/records/lines";
+import type { RecordsOfPage } from "@/sync/records/records";
 import { useCell, useSeen } from "@/sync/records/use-records";
 import type { TaskData } from "./tasks-of";
 
@@ -32,6 +33,27 @@ export function useStepLine(deal: string) {
     records.lines.watch,
     () => records.lines.all()[lineOf(deal)] ?? emptyLine,
   );
+}
+
+/**
+ * Which task somebody would change by the next step of a deal at this moment, without one where they
+ * would add it, and whether they can. What becomes of the last one has to be known for that.
+ */
+export function stepNow(
+  records: RecordsOfPage,
+  { questions, steps }: Pick<Crm, "questions" | "steps">,
+  id: string,
+): { opens: boolean; task?: string | undefined } {
+  const deal = records.seen(id) as Deal | undefined;
+  const added = steps.added(id);
+  if (!deal || deal.closed || deal.trashed_at) return { opens: false };
+  const its = added && (records.lines.all()[lineOf(id)] ?? emptyLine).sent;
+  const isAdding = its?.some(({ one, problem }) => one.id === added?.id && !problem);
+  if (isAdding || (added && added.saw === records.get(id) && !its?.length)) return { opens: false };
+  const [task] = textsOf(deal, "next_step");
+  const seen = task ? (records.seen(task) as TaskData | undefined) : undefined;
+  if (!task || questions.of(id)?.tasks.includes(task) || seen?.trashed_at) return { opens: true };
+  return { opens: !!seen && !seen.finished_at, task };
 }
 
 /** What a card and a cell say of the next step of a deal, so that both say the same. */

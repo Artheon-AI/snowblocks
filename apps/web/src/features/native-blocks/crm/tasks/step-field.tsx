@@ -8,6 +8,7 @@ import { afterPress } from "@/lib/after-press";
 import { isComposing } from "@/lib/keys";
 import type { Day } from "@/lib/days";
 import { useToday } from "@/lib/today";
+import { useWhenGone } from "@/lib/use-when-gone";
 import type { Line } from "@/sync/records/lines";
 import { newTask, readWith, type Chosen } from "./new-line";
 import { UnderstoodDay } from "./next-step";
@@ -50,7 +51,6 @@ function Field({
   const { steps } = useCrm();
   const input = useRef<HTMLInputElement>(null);
   const isOver = useRef(false);
-  const isHere = useRef(false);
   const leave = (isSaved: boolean) => {
     if (isOver.current) return;
     isOver.current = true;
@@ -60,14 +60,8 @@ function Field({
   };
   const latest = useRef(leave);
   useLayoutEffect(() => void (latest.current = leave));
-  useLayoutEffect(() => {
-    isHere.current = true;
-    return () => {
-      isHere.current = false;
-      // A line that goes while somebody types in it is left as well.
-      queueMicrotask(() => !isHere.current && latest.current(true));
-    };
-  }, []);
+  // A line that goes while somebody types in it is left as well.
+  useWhenGone(() => leave(true));
   useLayoutEffect(() => {
     input.current!.focus({ preventScroll: true });
     input.current!.select();
@@ -159,6 +153,9 @@ export function useNewStep(deal: string) {
       void save({
         ...{ operation: crypto.randomUUID(), called: title, one, text: line!.text },
         ...{ from: lineOf(deal), form: line?.form ?? chosen },
+      }).then(() => {
+        const { sent = [] } = records.lines.all()[lineOf(deal)] ?? {};
+        if (sent.some((it) => it.one.id === one.id && it.problem)) steps.notAdded(deal, one.id);
       });
       setText("");
       questions.answered(deal);

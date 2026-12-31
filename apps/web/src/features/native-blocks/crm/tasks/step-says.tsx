@@ -2,7 +2,7 @@ import { wholeDay } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import { DayOf } from "./task-day";
 import { Tick } from "./tick";
-import type { Step } from "./use-step";
+import { useStep, type Step } from "./use-step";
 
 /** An open deal without a next step says so, quietly. */
 export const NoStep = ({ className }: { className?: string }) => (
@@ -27,11 +27,14 @@ export const StepBox = ({
   step: { id, title, isDone, isNew },
   isStill,
   finished,
+  isInTable = false,
   className,
 }: {
   step: Step;
   isStill: boolean;
   finished?: (act: string) => void;
+  /** The table has one stop for the keyboard, and this is none. */
+  isInTable?: boolean;
   className?: string;
 }) =>
   isNew || (isStill && !isDone) ? (
@@ -40,5 +43,24 @@ export const StepBox = ({
       className={cn("size-4 shrink-0 rounded-full border border-hair-3", className)}
     />
   ) : (
-    <Tick key={id} {...{ id, title, isDone, finished }} {...(className && { className })} />
+    <Tick
+      key={id}
+      {...{ id, title, isDone, finished, isInTable }}
+      {...(className && { className })}
+    />
   );
+
+/** What a line of a deal says of its next step on the page of a company or a contact. */
+export function NextStepOf({ id, className }: { id: string; className: string }) {
+  const { step, hasEnded } = useStep(id);
+  return step && !hasEnded ? <span className={className}>{step.title}</span> : null;
+}
+/** The third row of a deal in the lines of a phone. */
+export function StepLine({ id }: { id: string }) {
+  const { step, isComing, hasEnded } = useStep(id);
+  return (
+    <span className="h-5 truncate text-text-2">
+      {!isComing && !hasEnded && (step?.title ?? "No next step")}
+    </span>
+  );
+}

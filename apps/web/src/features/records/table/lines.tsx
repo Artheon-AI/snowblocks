@@ -12,6 +12,7 @@ import type { At } from "@/sync/records/edits";
 import type { Query } from "@/sync/records/types";
 import { useAside, useCell, useOf, useShown } from "@/sync/records/use-records";
 import type { Shown, Sort } from "./layout";
+import type { OwnCell, OwnCells } from "./own-cell";
 import type { Ticks } from "./ticks";
 import type { RowsHeld } from "./use-rows-held";
 import { useRows } from "./use-rows";
@@ -27,6 +28,7 @@ export function Lines({
   query,
   rows,
   columns,
+  own,
   sort,
   ticks,
   start,
@@ -40,6 +42,8 @@ export function Lines({
   rows: RowsHeld;
   /** Those of the table. The first two that say something stand below the name. */
   columns: Shown[];
+  /** Those that the block shows in a way of its own. One of them has a row below the others. */
+  own?: OwnCells | undefined;
   sort: Sort[];
   /** Missing for whoever only reads. */
   ticks: Ticks | undefined;
@@ -71,12 +75,15 @@ export function Lines({
   const below = columns
     .slice(1)
     .map(({ name }) => name)
-    .filter((name) => name !== sorted && columnOf(name).is.type !== "email")
+    .filter((name) => name !== sorted && !own?.[name] && columnOf(name).is.type !== "email")
     .slice(0, 2);
+  const last = columns.find(({ name }) => name !== sorted && own?.[name]);
+  const Last = last && own![last.name]!.Line;
+  const tall = Last ? "h-21" : "h-16";
   const isPicking = !!ticks && ticks.ids.size > 0;
   return (
     <div ref={box} className="relative min-h-0 flex-1 overflow-y-auto pb-20">
-      <span ref={probe} aria-hidden className="invisible absolute h-16 w-0" />
+      <span ref={probe} aria-hidden className={cn("invisible absolute w-0", tall)} />
       <ul
         aria-label={many}
         inert={isReading}
@@ -90,11 +97,12 @@ export function Lines({
             aria-setsize={length}
             style={{ top: (from + index) * height }}
             className={cn(
-              "absolute inset-x-0 flex h-16 border-b border-hair",
+              "absolute inset-x-0 flex border-b border-hair",
+              tall,
               ticks?.ids.has(id) && "bg-(--wash-on)",
             )}
           >
-            <Line {...{ kind, id, query, sorted, below, ticks, isPicking }} />
+            <Line {...{ kind, id, query, sorted, below, Last, ticks, isPicking }} />
           </li>
         ))}
       </ul>
@@ -120,6 +128,7 @@ function Line({
   query,
   sorted,
   below,
+  Last,
   ticks,
   isPicking,
 }: {
@@ -129,6 +138,8 @@ function Line({
   /** The cell that says why it stands here. */
   sorted: string | undefined;
   below: string[];
+  /** What stands below that. */
+  Last: OwnCell["Line"] | undefined;
   ticks: Ticks | undefined;
   /** Some are ticked, and the next press ticks one more. */
   isPicking: boolean;
@@ -186,6 +197,7 @@ function Line({
                 <Says key={column} at={{ kind, id, column }} />
               ))}
             </span>
+            {Last && <Last id={id} />}
           </span>
         )}
       </button>

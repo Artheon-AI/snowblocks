@@ -117,7 +117,7 @@ export type Begins = {
   /** It is typed in the field with this `data-line`. Where that is in sight nobody goes elsewhere. */
   | { line: string }
 );
-type Crm = {
+export type Crm = {
   /** What stands on the page of a record after its own parts. */
   more: PartOfRecord[];
   /** Opens the window for a new one, which knows this already. Missing for whoever only reads. */

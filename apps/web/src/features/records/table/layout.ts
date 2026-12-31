@@ -78,5 +78,7 @@ export function sortWords(is: FieldType): [up: string, down: string] {
   if (isCounted(is)) return ["Smallest first", "Largest first"];
   if (type === "date" || type === "moment") return ["Earliest first", "Latest first"];
   if (type === "choice") return ["First to last", "Last to first"];
+  // Something to do stands by its day.
+  if (type === "link" && is.kind === "task") return ["Due soonest first", "Due latest first"];
   return ["A to Z", "Z to A"];
 }

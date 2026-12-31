@@ -109,9 +109,10 @@ export function tasksOn(
       !deal.trashed_at &&
       deal.name.toLowerCase().includes(search.toLowerCase()) &&
       where.every(({ field, is, value }) => {
-        const has = says(deal, field);
+        const said = says(deal, field) as string | { id: string } | undefined;
+        const has = typeof said === "object" ? said.id : said;
         if (is === "empty" || is === "filled") return !has === (is === "empty");
-        return [value].flat().includes(has as string) === (is === "is");
+        return [value].flat().includes(has!) === (is === "is");
       });
     const keyOf = (deal: RecordData, field: string) =>
       field === "next_step" ? (stepsOf(deal.id)[0]?.due ?? "~") : (says(deal, field) as string);

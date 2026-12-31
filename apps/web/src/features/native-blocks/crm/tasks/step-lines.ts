@@ -64,6 +64,10 @@ export function createStepLines() {
       added.set(deal, step);
       changed();
     },
+    /** It was not added after all. The line says why, and the deal has no such step. */
+    notAdded(deal: string, id: string) {
+      if (added.get(deal)?.id === id && added.delete(deal)) changed();
+    },
   };
 }
 export type StepLines = ReturnType<typeof createStepLines>;

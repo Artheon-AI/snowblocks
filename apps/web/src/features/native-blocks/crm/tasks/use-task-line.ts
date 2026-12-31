@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { readTask, textOfTask } from "@/features/native-blocks/crm/entries";
 import { useSource } from "@/features/records/source";
 import { useToday } from "@/lib/today";
+import { useWhenGone } from "@/lib/use-when-gone";
 import { useCell } from "@/sync/records/use-records";
 import { readChange, writeLine, type Said } from "./line";
 
@@ -19,7 +20,7 @@ export function useTaskLine(id: string) {
   const said = readTask(useCell(records, at).text);
   const [typed, setTyped] = useState<{ text: string; was: Said }>();
   // A line that goes while somebody types in it is left as well.
-  useEffect(() => () => records.leave({ kind: "task", id, column: "line" }), [records, id]);
+  useWhenGone(() => records.leave(at));
   const was = typed?.was ?? said;
   const text = typed?.text ?? writeLine(said, now);
   return {

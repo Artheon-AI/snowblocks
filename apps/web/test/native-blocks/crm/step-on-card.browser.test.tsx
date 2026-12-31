@@ -16,13 +16,7 @@ const day = (by: number) => addDays(today(), by);
 const uuid = (at: number) => `${String(at).padStart(8, "0")}-0000-4000-8000-000000000000`;
 const record = (kind: string, at: number, name: string, more: object = {}) =>
   ({ kind, id: uuid(at), version: 1, name, ...more }) as RecordData;
-const [halden, pilot, second, over, resting] = [1, 2, 3, 4, 5].map(uuid) as [
-  string,
-  string,
-  string,
-  string,
-  string,
-];
+const [halden, pilot, second] = [1, 2, 3].map(uuid) as [string, string, string];
 const deal = { stage: "new", owner: "felix", company: { id: halden } };
 const allRecords = () => [
   record("company", 1, "Halden"),
@@ -201,6 +195,17 @@ it("says why a step was not added, on its card, and gives the words back", async
   await press("{Enter}");
   await expect.element(button("Finish Call Beth")).toBeVisible();
   await expect.element(card("Pilot").getByRole("alert")).not.toBeInTheDocument();
+});
+
+it("shows nothing of a step that was not added, once somebody drops it", async () => {
+  const p = await open([]);
+  p.refuseNew({ problem: "forbidden", problems: [] } as never);
+  await none("Pilot").click();
+  await press("Call Beth{Enter}");
+  await card("Pilot").getByRole("button", { name: "Leave out Call Beth" }).click();
+  await expect.element(card("Pilot").getByRole("alert")).not.toBeInTheDocument();
+  await expect.element(none("Pilot")).toBeVisible();
+  await expect.element(card("Pilot").getByText("Call Beth")).not.toBeInTheDocument();
 });
 
 it("opens the line from the menu, also where the cards do not show the field", async () => {

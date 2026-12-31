@@ -44,6 +44,7 @@ impl<'a> Cards<'a> {
             conditions: self.conditions,
             any: self.any,
             trash: false,
+            by: None,
             board: OnBoard {
                 also: self.also,
                 among: self.among,

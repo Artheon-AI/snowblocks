@@ -72,6 +72,11 @@ const BESIDE: &[Beside] = &[
                         WHERE n.workspace_id = $1 AND ",
         search: "fold(a.name)",
     },
+    Beside {
+        kind: "note",
+        ids: "SELECT id FROM notes WHERE workspace_id = $1 AND added_with IS NOT NULL AND ",
+        search: "fold(added_with)",
+    },
 ];
 
 pub(super) struct Notes;
@@ -135,6 +140,24 @@ impl Kind for Notes {
             title => title,
         }
         .to_owned()
+    }
+
+    /// The other end of `AROUND`, for all of them.
+    fn subjects<'a>(&'a self, db: &'a mut PgConnection, workspace: Uuid) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async move {
+            let all = sqlx::query_scalar!(
+                r#"WITH shown AS MATERIALIZED (SELECT DISTINCT target, contact_id, deal_id
+                    FROM timeline WHERE workspace_id = $1 AND kind = 'note')
+                SELECT target AS "id!" FROM shown
+                UNION SELECT l.company_id FROM shown JOIN contacts c ON c.workspace_id = $1
+                    AND c.id = shown.contact_id AND c.trashed_at IS NULL
+                    JOIN contact_companies l ON l.workspace_id = $1 AND l.contact_id = c.id
+                UNION SELECT d.company FROM shown JOIN deals d ON d.workspace_id = $1
+                    AND d.id = shown.deal_id AND d.trashed_at IS NULL WHERE d.company IS NOT NULL"#,
+                workspace,
+            );
+            Ok(all.fetch_all(db).await?)
+        })
     }
 
     entries::table!("notes");

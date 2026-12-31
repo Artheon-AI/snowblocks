@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT fold(o.one) AS \"plain!\" FROM unnest($1::text[]) WITH ORDINALITY o (one, at)\n            ORDER BY o.at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "plain!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "979149d59b747a19162d7c8385f8baf75a5ede2847ddfe123677f5a40de6599c"
+}

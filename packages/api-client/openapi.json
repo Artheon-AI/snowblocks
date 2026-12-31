@@ -6662,6 +6662,93 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/subjects": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Finds whom the records of a kind can be about, first the ones that have some.",
+        "operationId": "findSubjects",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindSubjects"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The first 60, and how many of these have something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordSubjects"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/records/undo": {
       "post": {
         "tags": [
@@ -7347,6 +7434,27 @@
           "name": {
             "type": "string",
             "description": "The program says so, and nobody checked it."
+          }
+        }
+      },
+      "AllRecords": {
+        "type": "object",
+        "description": "The whole kind outside of the trash, from the same moment as the list beside it.",
+        "required": [
+          "count",
+          "writers"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "writers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordWriter"
+            },
+            "description": "Everybody who added one of them."
           }
         }
       },
@@ -10772,6 +10880,31 @@
         },
         "additionalProperties": false
       },
+      "FindSubjects": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "The kind that is about others, such as `note`."
+          },
+          "search": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Words that all have to be in what they are found by, as in a list.",
+            "maxLength": 200
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "Folder": {
         "type": "object",
         "required": [
@@ -11501,6 +11634,17 @@
             "description": "Of these one is enough, beside all of `where`. Both together are up to 20.",
             "maxItems": 20
           },
+          "by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordWriter",
+                "description": "Only what this one added, for a kind that says so of each of its records."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "by_day": {
             "type": "boolean",
             "description": "Whether to say how many are before today, today, later and without a day. Only for a list\nthat a day orders first, the earliest one at the top, so that these stand one after the other."
@@ -11529,6 +11673,14 @@
             "description": "How many records to give at once, from 1 to 50. Without it, 50. The count is always that of\nthe whole list.",
             "maximum": 50,
             "minimum": 1
+          },
+          "lines": {
+            "type": "boolean",
+            "description": "Whether to say what the line about a long text is, where that is not its first words: these\nwithout a greeting, or the words around what `search` looks for."
+          },
+          "overall": {
+            "type": "boolean",
+            "description": "Whether to say as well how many records the kind has outside of the trash and who added them,\nwhatever else this asks for."
           },
           "runs": {
             "type": "boolean",
@@ -12566,6 +12718,14 @@
             "maxItems": 100,
             "minItems": 1
           },
+          "lines": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What somebody looks for, or an empty text, to say what the line about a long text is, as in a\nlist.",
+            "maxLength": 200
+          },
           "runs": {
             "type": "boolean",
             "description": "Whether to say what agents changed on them, for the line on each."
@@ -13190,6 +13350,16 @@
             ],
             "description": "The workspace day, only when it decided what was shown or in which order."
           },
+          "lines": {
+            "type": "object",
+            "description": "The lines about these records, by their ID, if somebody asked for them. One is left out if\nits first words are the line.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "linked": {
             "type": "array",
             "items": {
@@ -13207,6 +13377,17 @@
               "null"
             ],
             "description": "Where to go on. None after the last one."
+          },
+          "overall": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AllRecords",
+                "description": "How many there are of the kind, and who added them, if somebody asked for it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "people": {
             "type": "array",
@@ -13473,6 +13654,52 @@
           "not_trashed"
         ]
       },
+      "RecordSubjects": {
+        "type": "object",
+        "required": [
+          "revision",
+          "mark",
+          "having",
+          "records",
+          "linked",
+          "people"
+        ],
+        "properties": {
+          "having": {
+            "type": "integer",
+            "description": "How many of these have something, a company also through its contacts and deals. They come\nfirst.",
+            "minimum": 0
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "The records that those link to."
+          },
+          "mark": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPerson"
+            },
+            "description": "Everybody whom the fields of the records name."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "Up to 60, the ones with something and the others each by name, whatever kind they are."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "RecordSums": {
         "type": "object",
         "description": "What all records of a list are worth together, in the currency of the workspace.",
@@ -13503,6 +13730,27 @@
           }
         }
       },
+      "RecordWriter": {
+        "type": "object",
+        "description": "Somebody who adds records: a person by themselves, or an agent for them.",
+        "required": [
+          "person"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the agent. None if they did it themselves."
+          },
+          "person": {
+            "type": "string",
+            "description": "The ID of their account."
+          }
+        },
+        "additionalProperties": false
+      },
       "Records": {
         "type": "object",
         "required": [
@@ -13513,6 +13761,16 @@
           "people"
         ],
         "properties": {
+          "lines": {
+            "type": "object",
+            "description": "The lines about these records, by their ID, as in a list.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "linked": {
             "type": "array",
             "items": {

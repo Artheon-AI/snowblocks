@@ -786,6 +786,16 @@ pub(crate) trait Kind: Sync {
         None
     }
 
+    /// The records that have one of this kind outside of the trash, which are those that a filter by
+    /// them would find something for. Only for a kind that is about others.
+    fn subjects<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async { Err(Failure::InvalidRequest) })
+    }
+
     /// Those of this kind that are or ever were about one of these people, each with that one, also
     /// in the trash. Somebody typed texts there that can name them.
     fn once_about<'a>(

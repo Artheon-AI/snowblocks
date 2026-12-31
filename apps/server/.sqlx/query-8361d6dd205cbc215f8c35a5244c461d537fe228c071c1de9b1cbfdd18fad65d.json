@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.id AS \"id!\" FROM unnest($1::uuid[], $2::text[]) o (id, name)\n        ORDER BY o.id = ANY($3) DESC, o.name COLLATE neutral, o.id LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8361d6dd205cbc215f8c35a5244c461d537fe228c071c1de9b1cbfdd18fad65d"
+}

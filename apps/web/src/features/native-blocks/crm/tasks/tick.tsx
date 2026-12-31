@@ -1,0 +1,37 @@
+import { Check } from "lucide-react";
+
+import { useSource } from "@/features/records/source";
+import { cn } from "@/lib/utils";
+
+/** The round box of a task. A press finishes it, or opens it again. */
+export function Tick({ id, title, isDone }: { id: string; title: string; isDone: boolean }) {
+  const { records, canEdit } = useSource();
+  const look = cn(
+    "relative grid size-4 shrink-0 place-items-center rounded-full border",
+    isDone ? "border-transparent bg-mark-green text-background" : "border-hair-3 text-transparent",
+  );
+  const sign = <Check aria-hidden className="size-2.5" strokeWidth={3} />;
+  if (!canEdit)
+    return (
+      <span role="img" aria-label={isDone ? "Done" : "Not done"} className={look}>
+        {sign}
+      </span>
+    );
+  const does = isDone ? "Reopen" : "Finish";
+  return (
+    <button
+      type="button"
+      title={does}
+      aria-label={`${does} ${title}`}
+      onClick={() => records.complete({ kind: "task", id }, !isDone)}
+      className={cn(
+        look,
+        // A finger needs more room than the box shows.
+        "after:absolute after:-inset-2 max-sm:after:-inset-3.5",
+        !isDone && "hover:border-mark-green hover:text-mark-green",
+      )}
+    >
+      {sign}
+    </button>
+  );
+}

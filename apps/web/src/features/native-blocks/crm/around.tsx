@@ -47,6 +47,7 @@ import { windows } from "./forms";
 import { allKinds, allOf } from "./kinds";
 import { KeepsLines } from "./lines";
 import { useRates } from "./settings-query";
+import { useTasksShown, type TasksShown } from "./tasks/tasks-shown";
 
 const wayOf = (from: Query | Way): Way => ("query" in from ? from : { query: from });
 /** Whether a table shows the very list that they opened a record from. */
@@ -105,6 +106,8 @@ type Crm = {
    */
   typed: RefObject<TypedDeal | undefined>;
   keepTyped: (now: TypedDeal | undefined) => void;
+  /** What the page with all tasks shows. */
+  tasks: TasksShown;
 };
 const none: PartOfRecord[] = [];
 const InCrm = createContext<Crm | null>(null);
@@ -251,6 +254,7 @@ export function CrmAround({
     typed.current = now;
     setHasTyped(!!now);
   }, []);
+  const tasks = useTasksShown(nav.tab.place === "crm-tasks");
   const { ask, ...asking } = useAsking();
   const manages = canEdit && managesTeam(people.workspace.role);
   const crm = useMemo<Crm>(
@@ -264,7 +268,7 @@ export function CrmAround({
       },
       follow,
       isAdding: isAdding && canEdit,
-      ...{ openedAt, typed, keepTyped, more },
+      ...{ openedAt, typed, keepTyped, more, tasks },
     }),
     [
       canEdit,
@@ -280,6 +284,7 @@ export function CrmAround({
       openedAt,
       keepTyped,
       more,
+      tasks,
     ],
   );
   const { ending, block } = useMemo(

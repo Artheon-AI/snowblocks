@@ -29,6 +29,15 @@ function Outcome({ act }: { act: Act }) {
         </>
       );
     }
+    case "finished":
+    case "reopened": {
+      const name = <NameOf id={what.id} missing={`An erased ${what.kind}`} />;
+      if (does === "undo" && !isAgain)
+        return `Undone: ${what.did === "finished" ? `finished a ${what.kind}` : `opened a ${what.kind} again`}`;
+      if (what.did === "reopened") return <>{name} is open again</>;
+      // Where it stands within a sentence it is one itself.
+      return state === "done" ? <>Done: {name}</> : <>{name} is done</>;
+    }
     case "trashed": {
       const all = `${what.ids.length.toLocaleString("en")} ${what.called}`;
       return isThere(act) ? `${all} are back` : `${all} are in the trash`;

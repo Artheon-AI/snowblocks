@@ -4,13 +4,13 @@ export const GAP = 8;
 export const EDGE = 1;
 /** So many cards say how high one is that nobody saw yet. */
 const ENOUGH = 5;
-const guess = 132;
+const card = 132;
 
 /**
- * How high the cards of a column are, as far as they were drawn. A card is as high as what it says,
- * so nobody knows it before.
+ * How high the cards of a column are, or the lines of a list, as far as they were drawn. Each is as
+ * high as what it says, so nobody knows it before. Until then it is a `guess`.
  */
-export function createHeights() {
+export function createHeights(guess = card) {
   let known = new Map<string, number>();
   /** Those whose record was there, so they say how high cards are here. */
   const read = new Map<string, number>();
@@ -21,7 +21,7 @@ export function createHeights() {
     return { of: (id: string) => heights.get(id) ?? other, usual: other };
   };
   let now = answer();
-  let changed = () => {};
+  const watching = new Set<() => void>();
   const watch = new ResizeObserver((entries) => {
     let isOther = false;
     for (const { target, borderBoxSize } of entries) {
@@ -39,13 +39,13 @@ export function createHeights() {
     }
     if (!isOther) return;
     now = answer();
-    changed();
+    watching.forEach((tell) => tell());
   });
   return {
     get: () => now,
     watch: (tell: () => void) => {
-      changed = tell;
-      return () => void (changed = () => {});
+      watching.add(tell);
+      return () => void watching.delete(tell);
     },
     observe: (card: HTMLElement) => {
       watch.observe(card);

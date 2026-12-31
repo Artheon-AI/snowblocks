@@ -6,7 +6,8 @@ A person lets a program such as Claude Code or Codex work as them, and it does a
 
 - **Connecting:** the program registers itself, opens a page in the browser, and gets an access for an hour that it renews.
 - **The page** names the instance, the account and where the access goes. It says that the program gave its name itself and that nobody checked it. **Allow** and **Don’t allow**. After **Allow** it says only that, because the program gets its access a moment later and Settings knows.
-- **Tools** at `/mcp`, made from the actions in `crates/actions`. Those that ask for a password, take a file or belong to one machine are no tools, nor are handing over and deleting a workspace and erasing a record. Each says why there. Each page here has the tool beside the command.
+- **Tools** at `/mcp`, made from the actions in `crates/actions`. Those that ask for a password, set a photo or workspace picture or belong to one machine are no tools, nor are handing over and deleting a workspace and erasing a record. Each says why there. Each page here has the tool beside the command.
+- **Files** through [file_add and file_get](files.md) take text directly and give a terminal command for everything else.
 - **Answers** in few words, with a link into the app. A refusal says what the person is here and what to do next.
 - **What it takes away:** its own access, a sign-in, the domain or a member.
 - **What it should ask first:** leaving a workspace, removing a member, sharing a personal block, inviting, a new link for an invitation, and a role. These are marked. That only helps in a program that respects the mark.

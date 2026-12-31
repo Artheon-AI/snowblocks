@@ -45,7 +45,8 @@ use uuid::Uuid;
 
 use self::arrange::{arrange, remembered, stood};
 use self::decide::fit;
-use self::enter::By;
+use self::enter::{Authority, By};
+pub(crate) use self::enter::{deliver, save};
 use self::found::There;
 use self::newcomers::newcomers;
 use self::read::{asked, read};
@@ -74,31 +75,26 @@ pub(super) use self::{
 /// The most records in one save. It then takes a few hundredths of a second.
 const MOST: usize = 500;
 
-pub(crate) async fn save(
+async fn apply(
     bytes: &crate::uploads::Store,
     db: &Database,
     kinds: Kinds,
     input: SaveRecords,
-    token: &str,
-    destination: &str,
+    mut authority: Authority<'_>,
 ) -> Result<Saved, Unsaved> {
-    let workspace = input.workspace.at(destination)?;
+    let workspace = &input.workspace;
     let data = &input.records;
     let asked = asked(kinds, data, MOST).filter(|_| valid_operation(&input.operation_id));
     let Some(asked) = asked else {
-        workspace.allows(db, token, Role::edits).await?;
+        if let Authority::Session(token) = authority {
+            workspace.allows(db, token, Role::edits).await?;
+        }
         return Err(Failure::InvalidRequest.into());
     };
-    let by = By::Person {
-        workspace: &workspace,
-        token,
-        agent: input.agent.as_deref(),
-        may: Role::edits,
-    };
-    let since = erase::revision(db, &workspace).await?;
+    let since = erase::revision(db, workspace).await?;
     let mut write = Write::in_line(db, &format!("records/{}", workspace.workspace_id)).await?;
-    let actor = by.enter(&mut write, &input.operation_id).await?;
     let operation = input.operation_id.as_str();
+    let actor = authority.enter(&mut write, bytes, &input).await?;
     if let Some(mut earlier) = earlier(&mut write, kinds, &actor, operation, data, &asked).await? {
         earlier.sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
         return Ok(earlier);
@@ -162,6 +158,7 @@ pub(crate) async fn save(
         writing = stretch.starts || stretch.previous.is_some();
         saved.joined = stretch.mark.map(|id| id.to_string());
         let beside = Beside {
+            reserved: authority.delivery(),
             stretch,
             arranged: remembered(&arranged)?,
             ..Beside::default()
@@ -221,6 +218,7 @@ async fn write_change(
     (operation, request): &(&str, Vec<u8>),
     done: &[Done],
     Beside {
+        reserved,
         arranged,
         options,
         undoes,
@@ -262,25 +260,17 @@ async fn write_change(
     // its calls at once are then in one run. After an undo it starts another one, or what it does
     // from then on would belong to what was taken back. Nor does it add to what its person kept, or
     // nobody would be told of it.
+    let run = match undoes {
+        _ if only_arranged => None,
+        Some(undo) => Some(undo.run),
+        None => actor.run(write, reserved).await?,
+    };
     let mark = sqlx::query_scalar!(
         r#"WITH change AS (INSERT INTO record_changes
                 (workspace_id, revision, operation_id, request, account_id, source, agent, undoes,
                     arranged, only_arranged, options, part_of, run)
             SELECT $1, $2, $3, $4, $5, $6, $7, $14, $18, $19, $20, nullif($21::bigint[], '{}'),
-                CASE WHEN $19 THEN NULL
-                WHEN $15::uuid IS NOT NULL THEN $15
-                WHEN $7::text IS NOT NULL THEN coalesce(
-                (SELECT CASE WHEN last.at > clock_timestamp() - interval '10 minutes'
-                        AND last.undoes IS NULL AND NOT EXISTS (SELECT FROM record_changes c
-                            JOIN record_changes u ON u.workspace_id = $1 AND u.undoes = c.revision
-                            WHERE c.workspace_id = $1 AND c.run = last.run)
-                        AND NOT EXISTS (SELECT FROM newest_runs n WHERE n.workspace_id = $1
-                            AND n.account_id = $5 AND n.run = last.run AND n.kept)
-                        THEN last.run END
-                    FROM (SELECT c.at, c.run, c.undoes FROM record_changes c
-                        WHERE c.workspace_id = $1 AND c.account_id = $5 AND c.source = $6
-                            AND c.agent = $7 AND NOT c.only_arranged ORDER BY c.revision DESC LIMIT 1) last),
-                gen_random_uuid()) END
+                $15
             RETURNING mark, run),
         -- An older run that goes on after another one began does not become the newest again.
         newest AS (INSERT INTO newest_runs AS n (workspace_id, account_id, run, began)
@@ -317,7 +307,7 @@ async fn write_change(
         &whats,
         &fields as &[Option<Value>],
         undoes.map(|one| one.revision),
-        undoes.map(|one| one.run),
+        run,
         &counted,
         &more,
         arranged,
@@ -338,6 +328,7 @@ async fn write_change(
 /// What a change has beside its records.
 #[derive(Default)]
 struct Beside<'a> {
+    reserved: Option<&'a crate::uploads::Delivery>,
     stretch: stretch::Stretch,
     /// The cards that it put in order, see `arrange.rs`.
     arranged: Option<Value>,

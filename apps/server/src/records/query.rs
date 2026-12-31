@@ -7,6 +7,7 @@
 mod condition;
 mod order;
 mod search;
+mod sparse;
 mod statement;
 mod sums;
 pub(super) mod timeline;
@@ -533,14 +534,20 @@ impl<'a> Query<'a> {
         limit: i64,
     ) -> Result<Statement, Failure> {
         let table = self.kind.table();
-        let mut all = self.found(workspace)?;
-        // Every save keeps how many there are, and only a part of them has to be counted.
-        if self.takes_all() && !self.trash {
-            all.sql("SELECT coalesce((SELECT c.count FROM record_counts c WHERE c.workspace_id = $1 AND c.kind = ");
-            all.bind(self.kind.name()).sql("), 0)");
+        let mut all = if from.is_none()
+            && let Some(sparse) = self.sparse(workspace, limit + 1)?
+        {
+            sparse
         } else {
-            all.sql("SELECT (SELECT count(*) FROM found)");
-        }
+            let mut all = self.found(workspace)?;
+            if self.takes_all() && !self.trash {
+                all.sql("SELECT ");
+                self.total(&mut all);
+            } else {
+                all.sql("SELECT (SELECT count(*) FROM found)");
+            }
+            all
+        };
         all.sql(", ARRAY(SELECT json_build_object('keys', ");
         self.keys(&mut all, "p");
         all.sql(", 'row', row) FROM (");

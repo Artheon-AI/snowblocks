@@ -141,6 +141,8 @@ CREATE INDEX entry_about_company ON entry_about (workspace_id, company_id);
 CREATE INDEX entry_about_contact ON entry_about (workspace_id, contact_id);
 CREATE INDEX entry_about_deal ON entry_about (workspace_id, deal_id);
 CREATE INDEX entry_about_target ON entry_about (workspace_id, target, entry_id);
+-- Count only deals that can have a next step, in the same order as their links.
+CREATE INDEX open_deals_by_id ON deals (workspace_id, id) WHERE trashed_at IS NULL AND closed IS NULL;
 CREATE INDEX next_steps ON entry_about (workspace_id, deal_id, due, task_created_at, task_id)
     WHERE open AND deal_id IS NOT NULL;
 

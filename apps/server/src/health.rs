@@ -84,5 +84,13 @@ pub async fn ready(config: &ServerConfig) -> Result<()> {
         answer.starts_with("HTTP/1.1 200 "),
         "Snowblocks is not ready: {body}"
     );
+    if let Ok(value) = serde_json::from_str::<serde_json::Value>(body)
+        && let Ok(problem) = serde_json::from_value::<crate::FileProblem>(value["files"].clone())
+    {
+        tracing::warn!(
+            "{}",
+            problem.instructions(config.runs_in == crate::config::RunsIn::Compose)
+        );
+    }
     Ok(())
 }

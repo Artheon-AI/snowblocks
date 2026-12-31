@@ -140,6 +140,7 @@ export async function recovery(a: Postgres, b: Postgres, browser: Browser) {
   a.start();
   assert.deepEqual(await readiness(), {
     status: "claimed",
+    files: "missing",
     instance_id: kept,
   });
   a.reset();

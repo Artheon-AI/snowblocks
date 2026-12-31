@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file_contents c SET unused_since=clock_timestamp()\n         WHERE workspace_id=$1 AND id=ANY($2) AND unused_since IS NULL\n           AND NOT EXISTS (SELECT FROM files WHERE workspace_id=$1 AND content_id=c.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "37afe08f19dc428b13a80387b329e17c22772c51194fc64bbb9e24af8cd81cdd"
+}

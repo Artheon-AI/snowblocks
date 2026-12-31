@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { readPasted } from "../../apps/web/src/lib/invitation.ts";
 import { contacts } from "./contacts.ts";
-import { readsFile } from "./files.ts";
+import { addsFile, readsFile } from "./files.ts";
 import { type List, output } from "./finish.ts";
 import { imageFile, images } from "./image.ts";
 import { address, connect } from "./internet.ts";
@@ -174,6 +174,24 @@ async function keepsItsData({ machine, from }: Place, ines: Account) {
   await signIn(machine, ines);
   const { cookies, workspace, file } = await hasATeam({ machine, from }, ines);
   const listed = await contacts(machine, cookies.ines, workspace);
+  const recover = "exec -T snowblocks snowblocks-server --go-on-without-files";
+  assert.match(await compose(machine, recover), /already belongs/);
+  const volume = (script: string) =>
+    ruled(
+      machine,
+      `docker run --rm --network none -v snowblocks_files:/files postgres:17-bookworm sh -ec 'cd /files; ${script}'`,
+    );
+  const at = String(workspace.workspace_id);
+  await volume(`mv .snowblocks .saved; mv ${at} .away`);
+  assert.equal((await visit(machine, "/api/readiness")).json()["files"], "empty");
+  const no = await machine.root(`cd /srv/snowblocks && docker compose ${recover} 2>&1`);
+  assert.notEqual(no.status, 0);
+  assert.match(no.output, /Missing here: 1/);
+  await volume("test ! -e .snowblocks");
+  assert.match(await compose(machine, recover + " --confirm go-on"), /Missing here: 1/);
+  await addsFile(machine, cookies.ines, workspace);
+  await volume(`cmp .snowblocks .saved; rm .saved; mv .away/* ${at}/; rmdir .away`);
+  await readsFile(machine, cookies.ines, workspace, file);
 
   const ids = () => compose(machine, "ps --quiet --no-trunc");
   const before = await ids();

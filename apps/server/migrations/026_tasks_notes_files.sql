@@ -62,6 +62,9 @@ CREATE INDEX notes_by_time ON notes (workspace_id, created_at DESC, id) WHERE tr
 
 -- Only the random ID ever names the bytes on disk. A content can exist before a record
 -- names it and after the last such record goes.
+-- A lost mount can leave an empty folder even before the first upload.
+ALTER TABLE installation ADD COLUMN files_marked boolean NOT NULL DEFAULT false;
+
 CREATE TABLE file_contents (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
     id uuid NOT NULL DEFAULT gen_random_uuid(),
@@ -101,7 +104,7 @@ CREATE TABLE files (
     PRIMARY KEY (workspace_id, id),
     FOREIGN KEY (workspace_id, content_id) REFERENCES file_contents
 );
-CREATE UNIQUE INDEX files_by_content ON files (workspace_id, content_id);
+CREATE INDEX files_by_content ON files (workspace_id, content_id);
 CREATE INDEX files_by_name ON files (workspace_id, name, id) WHERE trashed_at IS NULL;
 CREATE INDEX files_alike ON files (workspace_id, alike, id);
 CREATE INDEX files_searched ON files USING gin (search gin_trgm_ops);
@@ -426,7 +429,7 @@ CREATE INDEX changed_records_joined ON changed_records (workspace_id, joined_int
 CREATE TABLE unknown_files (
     workspace_id uuid NOT NULL,
     content_id uuid NOT NULL,
-    first_seen date NOT NULL,
+    first_seen timestamptz NOT NULL,
     PRIMARY KEY (workspace_id, content_id)
 );
 

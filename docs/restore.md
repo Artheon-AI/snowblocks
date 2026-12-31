@@ -20,6 +20,18 @@ Snowblocks has no backup or restore command yet. This is what whoever replaces t
 
 For an external database use its dump and the folder named by `SNOWBLOCKS_FILES`. For a backup from before Snowblocks supported files there is only the database.
 
+## If the folder of files is wrong
+
+Keep the hidden `.snowblocks` file with the folder when you move it. It says which instance owns the folder. Snowblocks writes it once, on first use of an empty folder with a database that has no files. After that, even a new empty folder can mean a missing disk. Never copy just the mark.
+
+The server stays ready. Records still work and people can open files that are there. Snowblocks takes no uploads and removes nothing from a missing, empty, unmarked, unreadable, foreign or read-only folder. See `snowblocks server status` and `snowblocks server logs`, or [the Compose commands](compose.md#if-files-are-unavailable). With less than 1 GB available to the server, including room reserved for uploads in progress, it refuses new files but still clears expired ones.
+
+1. Check the disk, mount, owner and permissions above. Bring the original folder back or restore it in full from a backup. Check that the service sees the mount. If necessary restart the service after mounting it.
+2. **Only if the files really are lost**, keep a copy of what remains and prepare a private replacement folder at the same path, mode `0700`, owned by the account above. Check that it is on the intended disk. A folder still used by another instance must stay with that instance.
+3. While Snowblocks runs, use `snowblocks server go-on-without-files`. For one person on a Mac use `SNOWBLOCKS_OWN_SERVER=ai.artheon.snowblocks.own snowblocks server go-on-without-files`. For Docker use `docker compose exec snowblocks snowblocks-server --go-on-without-files`.
+4. Read how many entries are in the folder, how many files the database names and how many are missing. Press Enter to cancel. Type `go-on` only if you mean to use this folder. In a script pass `--confirm go-on`. The command marks the folder, deletes nothing and leaves a correct mark alone. Marking another instance's folder takes it away from that instance. Normal cleanup resumes, so save any contents you need elsewhere first.
+5. Add and open a file. No restart is needed after marking. The old records stay. Opening one whose contents are gone says “This file is missing”.
+
 ## Go back to a copy of the database
 
 A copied data directory only starts with the same major version of PostgreSQL that made it. A dump also loads into a newer one. Either way, use a build of Snowblocks that is at least as new as the one that last ran on the copy. A newer build migrates the copy when it starts, and an older one refuses to start. A copy from before the first release cannot be used any more.
@@ -28,6 +40,10 @@ A copied data directory only starts with the same major version of PostgreSQL th
 2. **Replace the whole database**, every table together. See [Open the database while Snowblocks is stopped](#open-the-database-while-snowblocks-is-stopped). Blocks, layouts, records, positions and the changes behind them are only right with each other. If the one that you replace still opens, first ask it who changed their password since, as in step 3, and [who was erased since](#erase-again-who-was-erased-since). Once it is moved away, you would have to put it back for that.
 
    **Then put the matching folder of files in place.** Set the current one aside first and keep it. If you have only an update's database copy, leave the current folder in place. Files added since stay on disk without their records. A file erased since may already be gone. A version from before files ignores the folder. Leave it there for the next update.
+
+   The first time the restored database sees extra contents, a **15-day window** starts for those contents, even if they are years old. Save them elsewhere within that time. The server cannot recover their names or links. A copy made between an upload and its save can instead know it as an unfinished upload. Save that one within the first day of running. A removal already committed in the copy can finish immediately. A file already erased from the trash keeps its original 15-day deadline.
+
+   In ordinary use the 30 days in the trash come first. The next 15 days start only when the last record naming the contents is gone. Contents of a deleted workspace wait 15 days from the next inspection. Cleanup runs hourly. If the server warns about the folder, [check the mount and the copy](#if-the-folder-of-files-is-wrong) before accepting a replacement.
 
 3. **End every session and whatever else lets someone in** in the copy before you start Snowblocks. A copy brings back sessions that ended after it was made, a code for the first setup that someone may still have, and links to join or to set a new password that were used, replaced or cancelled since:
 

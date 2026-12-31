@@ -63,7 +63,13 @@ export async function refuses(
 
 const all = [
   ...["status", "start", "stop", "restart", "logs", "autostart", "autostart off", "setup-code"],
-  ...["update", "recover ines -", "uninstall --yes", "uninstall --delete-data"],
+  ...[
+    "update",
+    "go-on-without-files",
+    "recover ines -",
+    "uninstall --yes",
+    "uninstall --delete-data",
+  ],
 ];
 /** For anybody, because nobody can do anything about it by becoming an administrator. */
 export async function hasNoServer(place: Place) {
@@ -320,10 +326,77 @@ const accounts = (name: string) => `runuser -u snowblocks-database -- \\
   /opt/snowblocks/current/postgres/bin/pg_dump -h /run/snowblocks -U postgres --data-only --inserts \\
   -t accounts snowblocks | grep INSERT | grep -v "'${name}'" | sort`;
 
+/** Set aside the contents, as when a disk goes missing, without restarting the server. */
+export async function replacesFolder(
+  place: Place,
+  root: string,
+  change: (script: string) => Promise<string>,
+  team: Awaited<ReturnType<typeof hasATeam>>,
+) {
+  const { machine } = place;
+  const { workspace, cookies, file } = team;
+  const command = "go-on-without-files";
+  assert.match((await server(place, command)).message, /already belongs/);
+  const at = String(workspace.workspace_id);
+  await change(`set -e; cd ${root}; mv .snowblocks ../mark; mv ${at} ../away`);
+  assert.match((await server(place, "status")).said, /folder of files is empty/);
+  const refused = await server(place, command, { code: 2 });
+  assert.match(refused.message, /Missing here: 1/);
+  await change(`cd ${root} && test ! -e .snowblocks`);
+  const answer = await server(place, command + " --confirm go-on");
+  assert.match(answer.message, /Missing here: 1/);
+  await addsFile(machine, cookies.ines, workspace);
+  await change(
+    `set -e; cd ${root}; cmp .snowblocks ../mark; rm ../mark; mv ../away/* ${at}/; rmdir ../away`,
+  );
+  await readsFile(machine, cookies.ines, workspace, file);
+}
+
+/** A small disk exercises available space without filling the machine. */
+async function hasNoRoom(place: Place, team: Awaited<ReturnType<typeof hasATeam>>) {
+  const { machine } = place;
+  const { cookies, workspace, file } = team;
+  const data = "/var/lib/snowblocks";
+  await server(place, "stop");
+  await ruled(
+    machine,
+    `set -e; cd ${data}
+    cp -a files copy
+    mount -t tmpfs -o size=32m,mode=0700 tmpfs files
+    cp -a copy/. files/
+    chown snowblocks:snowblocks files`,
+  );
+  await server(place, "start");
+  assert.match((await server(place, "status")).said, /This server has no room for more files/);
+  const sent = await visit(
+    machine,
+    `/api/workspaces/${String(workspace.workspace_id)}/files/upload`,
+    {
+      cookie: cookies.ines,
+      body: { offer: randomUUID() },
+      upload: workspace,
+    },
+  );
+  assert.equal(sent.status, 503, sent.text);
+  assert.equal(sent.json()["error"], "no_room");
+  await readsFile(machine, cookies.ines, workspace, file);
+  await server(place, "stop");
+  await ruled(machine, `cd ${data} && diff -r copy files && umount files && rm -r copy`);
+  await server(place, "start");
+}
+
 /** One of several administrators gets in again, and nobody else notices. */
 async function recovers(place: Place, ines: Account, how: "typed" | "read") {
   const { machine } = place;
-  const { cookies, workspace, file } = await hasATeam(place, ines);
+  const team = await hasATeam(place, ines);
+  const { cookies, workspace, file } = team;
+  await replacesFolder(
+    place,
+    "/var/lib/snowblocks/files",
+    (script) => ruled(machine, script),
+    team,
+  );
+  if (machine.name === "debian-13") await hasNoRoom(place, team);
   const others = await ruled(machine, accounts("ines"));
   for (const name of ["noor", "tom"]) assert(others.includes(`'${name}'`), others);
 

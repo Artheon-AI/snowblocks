@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH gone AS (DELETE FROM file_contents c\n             WHERE unused_since IS NOT NULL AND (\n                (used_at IS NULL AND greatest(sent_at,to_timestamp($1::bigint)) <= statement_timestamp() - interval '24 hours')\n                OR (used_at IS NOT NULL AND unused_since <= statement_timestamp() - interval '360 hours'))\n             AND NOT EXISTS (SELECT FROM files WHERE workspace_id=c.workspace_id AND content_id=c.id)\n             RETURNING workspace_id, id)\n             INSERT INTO removed_files SELECT workspace_id, id FROM gone ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7e0c819b17cd92ff368b8860fc308a5cafb4f9102e0e7acd5f63ed211912e6ab"
+}

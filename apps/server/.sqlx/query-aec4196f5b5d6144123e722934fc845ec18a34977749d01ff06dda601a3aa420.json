@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO unknown_files (workspace_id,content_id,first_seen)\n         SELECT w,i,clock_timestamp() FROM unnest($1::uuid[], $2::uuid[]) AS found(w,i)\n         WHERE NOT EXISTS (SELECT FROM file_contents WHERE workspace_id=w AND id=i)\n           AND NOT EXISTS (SELECT FROM removed_files WHERE workspace_id=w AND content_id=i)\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aec4196f5b5d6144123e722934fc845ec18a34977749d01ff06dda601a3aa420"
+}

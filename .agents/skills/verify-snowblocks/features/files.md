@@ -45,6 +45,8 @@ Compare the bytes with `cmp README.md .data/Offer.md`. A second download to that
 
 ### The folder and its installation
 
+In a disposable checkout add a file and record its checksum. Move the folder aside, make an empty one there and check `just snowblocks dev doctor`. The server stays ready, an upload fails and a contact can still be added. Put back the original folder including its hidden mark, then download the file and compare the checksum. Never accept a replacement on somebody else's server.
+
 The checkout uses `.data/files` beside `.data/postgres`. Both go with `just fresh` or `just reset-db`. A standalone server without `SNOWBLOCKS_FILES` still serves records and refuses uploads.
 
 ### Files on a record and previews

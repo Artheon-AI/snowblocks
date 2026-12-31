@@ -62,6 +62,7 @@ pub use crate::agents::tool_for;
 pub use crate::config::{DEFAULT_WEB_PORT, ServerConfig};
 pub use crate::health::{HealthResponse, HealthStatus, ready};
 pub use crate::router::{openapi_document, openapi_json};
+pub use crate::uploads::{FileProblem, go_on_without_files};
 pub use snowblocks_local::{ConfigError, DEFAULT_HOST, DEFAULT_PORT};
 
 /// Names the source code that this was built from, see `build.rs`.
@@ -171,17 +172,25 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
     let versions = Versions::new(config);
     let (looks, bank) = (versions.clone(), Bank::new(config));
     let store = uploads::Store::new(config.files.clone());
-    let old_compose = config.runs_in == config::RunsIn::Compose && config.files.is_none();
+    let initial = store.clone();
+    let compose = config.runs_in == config::RunsIn::Compose;
+    let old_compose = compose && config.files.is_none();
     let database = Database::start(
         config.database_socket.clone(),
-        |pool| async move {
+        move |pool| async move {
+            if !old_compose {
+                // A stalled mount must not stop sign-in or other work.
+                let _ =
+                    tokio::time::timeout(std::time::Duration::from_secs(3), initial.start(&pool))
+                        .await;
+            }
             // `follow` tries again.
             let _ = address::learn(&pool, &known).await;
         },
         move |database| async move {
             tokio::join!(
                 accounts::tidy(database.clone()),
-                uploads::tidy(database.clone(), store, old_compose),
+                uploads::tidy(database.clone(), store, compose),
                 records::tidy(database.clone(), crm::KINDS),
                 platform::count_again(database.clone()),
                 address::follow(database.clone(), followed),

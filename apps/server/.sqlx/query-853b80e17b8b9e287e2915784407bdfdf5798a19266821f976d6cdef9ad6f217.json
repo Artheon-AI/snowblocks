@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM unknown_files u USING file_contents c\n             WHERE (c.workspace_id,c.id)=(u.workspace_id,u.content_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "853b80e17b8b9e287e2915784407bdfdf5798a19266821f976d6cdef9ad6f217"
+}

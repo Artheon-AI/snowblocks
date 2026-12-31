@@ -146,12 +146,12 @@ export async function checkGuards(database: Postgres) {
     };
     assert.equal((await post(url, "workspaces/create", body, first)).status, 401);
   }
-  assert.deepEqual(await read(first), { status: "session_ended", instance_id });
+  assert.deepEqual(await read(first), { status: "session_ended", files: "missing", instance_id });
   assert.equal((await post(url, "sessions", actor, first)).status, 401);
   assert.equal((await post(url, "sessions", otherActor, second)).status, 200);
   for (let i = 0; i < 7; i++) sessionCookie(await post(url, "sign-in", member));
   assert.equal(database.sql("SELECT count(*) FROM sessions WHERE expires_at<=now()"), "0");
-  assert.deepEqual(await read(first), { status: "session_ended", instance_id });
+  assert.deepEqual(await read(first), { status: "session_ended", files: "missing", instance_id });
   for (const username of ["FIR", "unknown"]) {
     const response = await post(url, "sign-in", {
       ...credentials,

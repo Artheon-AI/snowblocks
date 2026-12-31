@@ -25,6 +25,7 @@ export async function openPage(context: BrowserContext, origin: string, expected
   await page.goto(origin);
   assert.deepEqual(await (await ready).json(), {
     status: "setup_required",
+    files: "missing",
     instance_id: expectedId,
   });
   await page.getByText("Set up Snowblocks").waitFor();
@@ -120,13 +121,19 @@ export async function claimThroughApi(database: Postgres, other: string) {
   assert.match(result.account_id, /^[0-9a-f-]{36}$/);
   assert.deepEqual(result, {
     status: "resume_setup",
+    files: "missing",
     instance_id,
     account_id: result.account_id,
     ...unnamed("winter"),
   });
-  assert.deepEqual(await (await fetch(endpoint)).json(), { status: "claimed", instance_id });
+  assert.deepEqual(await (await fetch(endpoint)).json(), {
+    status: "claimed",
+    files: "missing",
+    instance_id,
+  });
   assert.deepEqual(await (await fetch(other + "/api/readiness", { headers })).json(), {
     status: "setup_required",
+    files: "missing",
     instance_id: await identity(other),
   });
   const second = sessionCookie(

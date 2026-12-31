@@ -2424,6 +2424,9 @@ export interface components {
             error: "no_file_folder";
         } | {
             /** @enum {string} */
+            error: "no_room";
+        } | {
+            /** @enum {string} */
             error: "no_updater";
         } | {
             /** @enum {string} */
@@ -2567,6 +2570,15 @@ export interface components {
             of: string;
             /** @enum {string} */
             type: "main";
+        };
+        /**
+         * @description The only information about the disk that goes into public readiness.
+         * @enum {string}
+         */
+        FileProblem: "missing" | "empty" | "unmarked" | "foreign" | "invalid" | "read_only" | "full";
+        FileWarning: {
+            advice: string;
+            reason: components["schemas"]["FileProblem"];
         };
         /** @description What a record has to say to be in the list. */
         FilterCondition: {
@@ -3213,19 +3225,23 @@ export interface components {
             workspace: components["schemas"]["WorkspaceContext"];
         };
         Readiness: {
+            files?: components["schemas"]["FileProblem"] | null;
             instance_id: string;
             /** @enum {string} */
             status: "setup_required";
         } | {
+            files?: components["schemas"]["FileProblem"] | null;
             instance_id: string;
             /** @enum {string} */
             status: "claimed";
         } | {
+            files?: components["schemas"]["FileProblem"] | null;
             instance_id: string;
             /** @enum {string} */
             status: "session_ended";
         } | {
             account_id: string;
+            files?: components["schemas"]["FileProblem"] | null;
             instance_id: string;
             name: string;
             /** @enum {string} */
@@ -3233,6 +3249,7 @@ export interface components {
             username: string;
         } | {
             account_id: string;
+            files?: components["schemas"]["FileProblem"] | null;
             instance_id: string;
             name: string;
             /** @enum {string} */
@@ -4102,6 +4119,7 @@ export interface components {
         VersionState: {
             /** @description Whether the server looks for a newer version once a day. */
             daily: boolean;
+            files?: components["schemas"]["FileWarning"] | null;
             last?: components["schemas"]["LastUpdate"] | null;
             newest?: components["schemas"]["NewerVersion"] | null;
             /**

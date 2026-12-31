@@ -141,21 +141,36 @@ impl From<Failure> for ClaimError {
 pub enum Readiness {
     SetupRequired {
         instance_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schema(required = false)]
+        files: Option<crate::FileProblem>,
     },
     Claimed {
         instance_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schema(required = false)]
+        files: Option<crate::FileProblem>,
     },
     SessionEnded {
         instance_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schema(required = false)]
+        files: Option<crate::FileProblem>,
     },
     SignedIn {
         instance_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schema(required = false)]
+        files: Option<crate::FileProblem>,
         account_id: String,
         username: String,
         name: String,
     },
     ResumeSetup {
         instance_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schema(required = false)]
+        files: Option<crate::FileProblem>,
         account_id: String,
         username: String,
         name: String,
@@ -177,7 +192,11 @@ pub enum Underneath {
     NeedsAttention,
 }
 
-pub(crate) async fn readiness(db: &Database, token: Option<&str>) -> Result<Readiness, Failure> {
+pub(crate) async fn readiness(
+    db: &Database,
+    token: Option<&str>,
+    files: Option<crate::FileProblem>,
+) -> Result<Readiness, Failure> {
     let instance_id = db.id().ok_or(Failure::Unavailable)?.to_owned();
     let found = sqlx::query!(
         r#"SELECT i.claimed AS "claimed!", a.id::text AS "account?", a.username AS "username?",
@@ -193,12 +212,13 @@ pub(crate) async fn readiness(db: &Database, token: Option<&str>) -> Result<Read
     .fetch_one(db.pool()?)
     .await?;
     if !found.claimed {
-        return Ok(Readiness::SetupRequired { instance_id });
+        return Ok(Readiness::SetupRequired { instance_id, files });
     }
     Ok(match (found.account, found.username, found.name) {
         (Some(account_id), Some(username), Some(name)) if found.resumes == Some(true) => {
             Readiness::ResumeSetup {
                 instance_id,
+                files,
                 account_id,
                 username,
                 name,
@@ -206,12 +226,13 @@ pub(crate) async fn readiness(db: &Database, token: Option<&str>) -> Result<Read
         }
         (Some(account_id), Some(username), Some(name)) => Readiness::SignedIn {
             instance_id,
+            files,
             account_id,
             username,
             name,
         },
-        _ if token.is_some() => Readiness::SessionEnded { instance_id },
-        _ => Readiness::Claimed { instance_id },
+        _ if token.is_some() => Readiness::SessionEnded { instance_id, files },
+        _ => Readiness::Claimed { instance_id, files },
     })
 }
 
@@ -273,7 +294,7 @@ pub(crate) async fn claim(db: &Database, input: Claim, device: &str) -> Result<S
     if begun.rows_affected() == 1 {
         return Ok(token);
     }
-    match readiness(db, None).await? {
+    match readiness(db, None, None).await? {
         Readiness::Claimed { .. } => Err(Claimed),
         _ => Err(InvalidCode),
     }

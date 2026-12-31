@@ -104,6 +104,24 @@ mod tests {
     use tokio::time::sleep;
     use tokio_util::io::ReaderStream;
 
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn no_space_during_a_write_gives_the_same_answer_as_a_full_disk() {
+        let mut disk = tokio::fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/full")
+            .await
+            .unwrap();
+        disk.set_max_buf_size(1);
+        let sent = into(
+            Body::from("a second byte"),
+            &mut disk,
+            Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(sent.err(), Some(Failure::NoRoom));
+    }
+
     #[tokio::test]
     async fn only_a_pause_ends_an_upload() {
         let idle = Duration::from_secs(1);

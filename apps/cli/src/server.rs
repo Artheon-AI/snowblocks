@@ -103,6 +103,12 @@ pub(crate) fn command(name: &str) -> Command {
                     .help("Leave it out to see how it is"),
             ),
             verb(
+                "go-on-without-files",
+                "Uses a replacement folder after the files of this instance were lost.",
+                "Check the mount and backups first. It says how many files are missing, then asks. \
+                 In a script confirm with NAME server go-on-without-files --confirm go-on.",
+            ),
+            verb(
                 "setup-code",
                 "Gives a new link for the first account, as long as there is none.",
                 "It works once, for 30 minutes. The link from before stops working.",
@@ -172,6 +178,28 @@ pub(crate) async fn run(
         "logs" => server.logs(),
         "autostart" => server.autostart(),
         "setup-code" => server.setup_code().await,
+        "go-on-without-files" => {
+            let confirmation = typed.get_one::<String>("confirm");
+            if confirmation.is_some_and(|word| word != "go-on") {
+                return Err(Problem::new(
+                    "not_confirmed",
+                    "Nothing was changed.",
+                    "Use --confirm go-on to accept this folder.",
+                ));
+            }
+            let mut args = vec![verb];
+            if confirmation.is_some() {
+                args.extend(["--confirm", "go-on"]);
+            }
+            server.rule(&args)?;
+            let message = snowblocks_setup::go_on_without_files(
+                system,
+                &server.plan,
+                asks,
+                confirmation.is_some(),
+            )?;
+            Ok(Outcome::Done(json!({"message":message})))
+        }
         "recover" => server.recover(),
         "uninstall" => remove(system, Some(&server.plan), typed, call, asks),
         _ => Err(Problem::new("usage", "This command does nothing.", "")),
@@ -270,6 +298,33 @@ impl Server<'_> {
         });
         let Some(trouble) = &status.trouble else {
             let mut answer = answer;
+            if let Some(why) = &status.files {
+                answer["files"] = why.as_str().into();
+                let advice = match why.as_str() {
+                    "full" => "This server has no room for more files. Free space on the disk.",
+                    "read_only" => {
+                        "The folder of files is read only. Give Snowblocks write access."
+                    }
+                    "missing" => {
+                        "The folder of files is missing or inaccessible. Check the mount and permissions."
+                    }
+                    "foreign" => {
+                        "The folder of files belongs to another instance. Restore the right folder."
+                    }
+                    "empty" => {
+                        "The folder of files is empty. Check the mount or restore the folder."
+                    }
+                    _ => "The folder of files has no readable mark. Restore the right folder.",
+                };
+                let path = self.system.layout().files();
+                let mut warning = format!("{advice} Check {}.", path.display());
+                if !matches!(why.as_str(), "full" | "read_only") {
+                    warning.push_str(
+                        " If the files are lost, see snowblocks server go-on-without-files --help.",
+                    );
+                }
+                answer["file_warning"] = warning.into();
+            }
             if status.has_account == Some(false) {
                 answer["next"] = "Nobody has an account yet. This gives the link for the first \
                                   one."
@@ -430,6 +485,7 @@ pub(crate) fn text(command: &str) -> Option<fn(&Value, &Here) -> Text> {
             let link = answer["link"].as_str().unwrap_or_default();
             setup::open_link(Text::default(), link, answer)
         },
+        "go-on-without-files" => |answer, _| Text::done(said(answer, "message")),
         "recover" => recovered,
         "uninstall" => removed,
         _ => return None,
@@ -462,6 +518,9 @@ fn runs(answer: &Value, here: &Here) -> Text {
     let mut text = Text::done(&format!("Snowblocks {version} runs at {address}"))
         .rows(&rows(services.map_or(&[], Vec::as_slice)))
         .line(starts(answer));
+    if let Some(warning) = answer["file_warning"].as_str() {
+        text = text.line(warning);
+    }
     if answer["reachable"] == false {
         let through = if answer["connect"] == "tailscale" {
             "Tailscale"

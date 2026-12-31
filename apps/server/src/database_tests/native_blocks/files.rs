@@ -1,4 +1,7 @@
 //! No file can be added without its content.
+mod expiry;
+mod folder;
+
 use axum::body::{Body, to_bytes};
 use axum::response::Response;
 use http::{Request, StatusCode, header};
@@ -6,7 +9,7 @@ use serde_json::{Value, json};
 use tower::Service;
 
 use super::super::{
-    Person, connect,
+    Person,
     records::{Office, saving},
 };
 use crate::ServerConfig;
@@ -36,7 +39,12 @@ pub(in crate::database_tests) async fn opened() -> (tempfile::TempDir, Office) {
         (name == "SNOWBLOCKS_FILES").then(|| dir.path().to_str().unwrap().to_owned())
     })
     .unwrap();
-    (dir, Office::configured(connect().await, config).await)
+    let db = Office::alone().await.db;
+    crate::uploads::Store::new(config.files.clone())
+        .start(db.pool().unwrap())
+        .await
+        .unwrap();
+    (dir, Office::configured(db, config).await)
 }
 
 async fn transfer(
@@ -215,14 +223,10 @@ async fn files_give_nothing_away_after_access_ends_or_in_another_workspace() {
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn files_that_have_no_record_expire_and_a_failed_removal_is_retried() {
-    let dir = tempfile::tempdir().unwrap();
-    let config = ServerConfig::from_vars(|name| {
-        (name == "SNOWBLOCKS_FILES").then(|| dir.path().to_str().unwrap().to_owned())
-    })
-    .unwrap();
-    let office = Office::configured(Office::alone().await.db, config).await;
+    let (dir, office) = opened().await;
     let owner = &office.business.owner;
     let store = crate::uploads::Store::new(Some(dir.path().to_owned()));
+    store.running_for_a_day();
     let expired = upload(&office, "old").await;
     let used = upload(&office, "used").await;
     let saved = office.save(owner, addition(&used)).await;

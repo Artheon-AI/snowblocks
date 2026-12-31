@@ -1,5 +1,10 @@
 //! An upload owns bytes, never a record. Only a save can claim it.
+mod dir;
+mod erase;
+mod expire;
+mod folder;
 mod http;
+mod operator;
 mod receive;
 mod store;
 
@@ -9,9 +14,14 @@ use std::time::Duration;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+pub(crate) use self::erase::{hold_contents, only_about, release_contents};
+pub use self::folder::FileProblem;
 pub(crate) use self::http::{routes, transfers};
+#[cfg(test)]
+pub(crate) use self::operator::choose;
+pub use self::operator::go_on_without_files;
 pub(crate) use self::store::Store;
-use crate::platform::{Database, Failure, Write};
+use crate::platform::{Database, Failure};
 
 impl Store {
     /// Called only inside the records transaction. A concurrent claim or expiry waits for
@@ -45,44 +55,10 @@ impl Store {
         }
         Ok(claimed)
     }
-
-    /// Keep a durable list of removals, including while the folder is unavailable.
-    pub(crate) async fn expire(&self, db: &Database) -> Result<(), Failure> {
-        let mut write = Write::begin(db).await?;
-        sqlx::query!(
-            "WITH gone AS (DELETE FROM file_contents
-                WHERE used_at IS NULL AND unused_since IS NOT NULL
-                    AND sent_at <= statement_timestamp() - interval '24 hours'
-                RETURNING workspace_id, id)
-            INSERT INTO removed_files SELECT workspace_id, id FROM gone"
-        )
-        .execute(write.db())
-        .await?;
-        write.finish().await?;
-
-        let pending = sqlx::query!("SELECT workspace_id, content_id FROM removed_files")
-            .fetch_all(db.pool()?)
-            .await?;
-        for row in pending {
-            let (workspace, id) = (row.workspace_id, row.content_id);
-            if self.remove(workspace, id).await.is_ok() {
-                let mut write = Write::begin(db).await?;
-                sqlx::query!(
-                    "DELETE FROM removed_files WHERE workspace_id = $1 AND content_id = $2",
-                    workspace,
-                    id
-                )
-                .execute(write.db())
-                .await?;
-                write.finish().await?;
-            }
-        }
-        Ok(())
-    }
 }
 
-pub(crate) async fn tidy(db: Database, store: Store, old_compose: bool) {
-    if old_compose {
+pub(crate) async fn tidy(db: Database, store: Store, compose: bool) {
+    if compose && store.path.is_none() {
         tracing::info!(
             "Snowblocks is running without files. In compose.yaml, under services.snowblocks, \
              add SNOWBLOCKS_FILES: /files to environment and - files:/files to volumes. \
@@ -91,11 +67,13 @@ pub(crate) async fn tidy(db: Database, store: Store, old_compose: bool) {
         return;
     }
     loop {
-        if store.clean_up().await.is_err() {
-            tracing::warn!(
-                "Files unavailable. Set SNOWBLOCKS_FILES to the folder of this instance."
-            );
-        } else if store.expire(&db).await.is_err() {
+        let problem = store.problem(db.id().unwrap_or_default()).await;
+        if let Some(why) = problem {
+            tracing::warn!(path = ?store.path, "{}", why.instructions(compose));
+        }
+        if matches!(problem, None | Some(folder::FileProblem::Full))
+            && store.expire(&db).await.is_err()
+        {
             tracing::warn!("Could not finish removing old uploads. Will try again.");
         }
         tokio::select! {

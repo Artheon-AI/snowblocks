@@ -70,7 +70,7 @@ it("wins a card that is dropped on Won, and asks why one is lost that is dropped
 
 it("brings the two ends to the lower edge of a board that is wider than the page", async () => {
   const p = await open({ deals });
-  document.querySelector<HTMLElement>(".w-300")!.style.width = "360px";
+  document.querySelector<HTMLElement>(".h-150")!.style.width = "360px";
   await expect.element(card("Ada")).toBeInTheDocument();
   await lift("Ada");
   const low = document.querySelectorAll("[data-low] [data-stage]");
@@ -81,7 +81,7 @@ it("brings the two ends to the lower edge of a board that is wider than the page
   expect(document.querySelector("[data-low]")).toBeNull();
   // They go on where they were, and not at the box at the far end.
   expect(document.activeElement!.getAttribute("aria-label")).toBe("Open Signed");
-  const scrolled = [...document.querySelectorAll(".w-300 *")].map((one) => one.scrollLeft);
+  const scrolled = [...document.querySelectorAll(".h-150 *")].map((one) => one.scrollLeft);
   expect(Math.max(...scrolled)).toBe(0);
 });
 

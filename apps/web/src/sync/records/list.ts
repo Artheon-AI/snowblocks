@@ -42,7 +42,7 @@ function sidesOf(ids: string[], days: Days) {
 export type Sums = components["schemas"]["RecordSums"];
 /** The same list has the same text, however somebody asks for it. */
 export function plainQuery(query: Query): Query {
-  const { kind, sort, where, any, search, shown, trash, by_day, count_only } = query;
+  const { kind, sort, where, any, search, shown, trash, by_day, count_only, limit } = query;
   const text = search?.trim();
   const by = (sort ?? []).map(({ field, descending }) => ({ field, descending: !!descending }));
   // By name alone is how it is without an order. Several can have the same one, or none.
@@ -57,6 +57,7 @@ export function plainQuery(query: Query): Query {
     ...(trash && { trash }),
     ...(by_day && { by_day }),
     ...(count_only && { count_only }),
+    ...(limit && { limit }),
   };
 }
 /** Why somebody holds a list, for the night in which its day ends. */
@@ -265,7 +266,8 @@ export function createList(
     const { count } = first;
     let found: Found = {
       ...{ ids: first.records.map((r) => r.id), count },
-      next: first.next ?? undefined,
+      // Nobody goes on from a few.
+      next: (!query.limit && first.next) || undefined,
       days: first.days ?? undefined,
       ...{ day: first.for_day ?? undefined, said: first.for_day ?? undefined },
     };

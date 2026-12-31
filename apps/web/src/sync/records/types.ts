@@ -410,6 +410,8 @@ export type Query = {
   by_day?: boolean;
   /** Only say how many there are. */
   count_only?: boolean;
+  /** Only so many of the first ones, up to 50, for a place that shows no more. The count is of all. */
+  limit?: number;
   /**
    * In the order of a board: one stage after the other, without what has ended. Without `sort` the
    * cards of a stage stay where people put them.

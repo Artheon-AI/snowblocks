@@ -15,20 +15,22 @@ import type { Named } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import { useOpenForm, useTypedForm } from "@/sync/unsaved";
 import { readLine } from "./line";
+import { useOwnerFor } from "./owner-for";
 import { recordNamed, useRecordIn } from "./names";
 
 type Wrong = { line?: string | undefined; all?: string | undefined };
 
 /** A new task from anywhere, about the record that was open, one that its line names, or nothing. */
 export function NewTask({ known, toTasks, close, finalFocus }: Adds) {
-  const { records, me, zone, open } = useSource();
+  const { records, zone, open } = useSource();
+  const ownerFor = useOwnerFor();
   const { tell } = useNotice();
   const today = useToday(zone);
   const { fields } = useFields(records, "task");
   const [text, setText] = useState("");
   /** The day on which they began to type it. */
   const [on, setOn] = useState(today);
-  const [owner, setOwner] = useState(me);
+  const [owner, setOwner] = useState(() => ownerFor(known?.records?.[0]));
   /** What the line names counts until somebody chooses. */
   const [chosen, setChosen] = useState<Named[] | undefined>(
     known?.records?.length ? known.records : undefined,

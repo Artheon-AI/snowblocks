@@ -97,7 +97,7 @@ As Nora open **Tasks** and press N.
 - **Not about Ada West** and **No date** take one off. **Add a contact, company or deal** and **Add a date** choose another one. Esc empties the line.
 - Press the title of a task. It is a field with "Call Ada West, Tomorrow", all of it selected. Enter and leaving it save both as one change, Esc leaves it as it was, and Ctrl+Z takes back both. Without the day in it the task has none.
 - Press the day for the small window: type a day, or choose one. Press the picture for the members. A task about nothing has a plus once somebody points at it or its line has the keyboard.
-- T opens **New task** on every page of the CRM, about the record that is open, beside the page, or on the card with the keyboard. **Task** under **New in CRM** and **New task** in Cmd+K open it empty or about that record. **Open** in the message leads to the record of the new task.
+- T opens **New task** on every page of the CRM without a record, about the card or the task with the keyboard. On a record it leads to the line of that record. A task about a deal begins with the owner of the deal. **Task** under **New in CRM** and **New task** in Cmd+K open it empty or about that record. **Open** in the message leads to the record of the new task.
 - With a record beside the page N opens that window too.
 - **New deal** has **Next step** as its last field. The deal and its step are one save: one line in Recent changes, one Undo, and the task belongs to the owner of the deal.
 
@@ -124,6 +124,17 @@ Tick two lines, or one and with Shift another one for all between them. The bar 
 - On a phone the boxes come with **Select several**, and the walk has no list.
 
 ### Tasks on a record
+
+As Nora open the pilot at Halden. **Next steps** in its overview has up to four open tasks and a line for the next one. A contact and a company call it **To do**. **All 6** leads to the tab **Tasks**, which has every open task, the line and what is done. The number at the tab is that of the open ones.
+
+- A company also has the tasks of its contacts and deals, each once and with that record at its line. A contact who leaves takes theirs along within seconds. In a terminal it is `just snowblocks record list task --where "around is Halden Robotics" -w Tidewell --as nora`.
+- **Task** at the top and T lead to the line, from another tab to **Tasks** first. With a record beside the page they are for that one. On a deal the task belongs to the owner of the deal, elsewhere to whoever types it.
+- D finishes the task that has the keyboard. J and K still go to the next record.
+- Finish the last open task of an open deal. The line asks **What comes next?** and has the cursor. Type a step, press Enter, then Shift+Tab and D, and it asks again.
+- Undo, or Ctrl+Z in the empty line, takes the question back with the finish. So does a step that Félix adds in a second browser, and what Nora typed stays.
+- Finish the last step on **Tasks**, on the company, in a table or for several at once. Nothing is asked there. The page of the deal asks when Nora opens it next. **Skip** while going through tasks is an answer too.
+- While somebody types elsewhere, or another record lies over the page, the line asks without taking the cursor.
+- In the side view and on a phone a line has no record at its end. In the trash a record shows its tasks and changes none. Mia sees no line, no button and no empty part.
 
 ### Next steps on cards and in tables
 

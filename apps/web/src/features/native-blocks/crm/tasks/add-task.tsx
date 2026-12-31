@@ -137,6 +137,7 @@ export function AddTask({
           placeholder={placeholder}
           autoComplete="off"
           enterKeyHint="done"
+          data-line="task"
           onChange={({ target: { value } }) =>
             // Whoever empties it begins anew.
             setText(value, value ? chosen : undefined)
@@ -153,7 +154,7 @@ export function AddTask({
               event.currentTarget.blur();
             }
           }}
-          className="h-(--line-h) min-w-40 flex-1 bg-transparent outline-none placeholder:text-text-3 max-sm:text-base"
+          className="h-(--line-h) min-w-40 scroll-my-16 flex-1 bg-transparent outline-none placeholder:text-text-3 max-sm:text-base"
         />
         {isTyped && (
           <span className="flex min-w-0 items-center gap-1 max-sm:pb-(--space-1-5)">

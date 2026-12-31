@@ -11520,6 +11520,16 @@
             "type": "string",
             "description": "Such as `contact`."
           },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many records to give at once, from 1 to 50. Without it, 50. The count is always that of\nthe whole list.",
+            "maximum": 50,
+            "minimum": 1
+          },
           "runs": {
             "type": "boolean",
             "description": "Whether to say what agents changed on them, for the line on each."

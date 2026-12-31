@@ -397,11 +397,14 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
   quiet();
   const opened = await done<{ opened: boolean }>(["open"], { env: { BROWSER: browser } });
   assert.partialDeepStrictEqual(opened, { address: client.url, opened: true });
-  for (let i = 0; !existsSync(browser + ".opened"); i++) {
+  // The file is there a moment before its line.
+  const link = () =>
+    existsSync(browser + ".opened") ? readFileSync(browser + ".opened", "utf8") : "";
+  for (let i = 0; !link().endsWith("\n"); i++) {
     assert(i < 100, "Nothing opened");
     await delay(50);
   }
-  assert.equal(readFileSync(browser + ".opened", "utf8"), client.url + "\n");
+  assert.equal(link(), client.url + "\n");
   const through = { BROWSER: undefined, SSH_TTY: "/dev/ttys001" };
   const far = await done<{ opened: boolean }>(["open", "--on", own.url], { env: through });
   assert.partialDeepStrictEqual(far, { address: own.url, opened: false });

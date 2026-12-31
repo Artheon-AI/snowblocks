@@ -77,6 +77,11 @@ pub(crate) struct ListRecords {
     /// Only say how many there are, without any of them.
     #[serde(default)]
     count_only: bool,
+    /// How many records to give at once, from 1 to 50. Without it, 50. The count is always that of
+    /// the whole list.
+    #[serde(default)]
+    #[schema(minimum = 1, maximum = 50)]
+    limit: Option<i64>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -230,7 +235,11 @@ pub(super) async fn list(
     } else {
         None
     };
-    let limit = if input.count_only { 0 } else { ROWS };
+    let limit = input.limit.unwrap_or(ROWS);
+    if !(1..=ROWS).contains(&limit) {
+        return Err(Failure::InvalidRequest);
+    }
+    let limit = if input.count_only { 0 } else { limit };
     let (listed, count) = query
         .rows(reading.write.db(), workspace, from.as_ref(), limit)
         .await?;

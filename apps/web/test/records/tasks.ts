@@ -40,6 +40,7 @@ export type Task = {
   added_by?: string | null;
   added_with?: string;
 };
+type OfCompany = RecordData & { company?: { id: string }; companies?: { id: string }[] };
 type Kept = Task & { version: number; created_at: string };
 
 /**
@@ -82,6 +83,13 @@ export function tasksOn(
   const given = ({ title, version, ...task }: Kept) =>
     ({ kind: "task", version, name: title, title, ...task }) as RecordData;
   const asked: string[] = [];
+  /** The records on whose page a task is: its own, and the companies of its contacts and deals. */
+  const around = ({ about = [] }: Task) =>
+    about.flatMap(({ id }) => {
+      const one = others.find((other) => other.id === id) as OfCompany | undefined;
+      const companies = one?.trashed_at ? [] : [one?.company, ...(one?.companies ?? [])];
+      return [id, ...companies.flatMap((company) => company?.id ?? [])];
+    });
   const before = new Map<string, Kept[]>();
   const answers = new Map<string, unknown>();
   /** What the history of a task says of what a colleague did. */
@@ -112,6 +120,7 @@ export function tasksOn(
     const fits = (task: Kept) =>
       !!task.trashed_at === !!trash &&
       where.every(({ field, is, value }) => {
+        if (field === "around") return around(task).includes(value as string);
         const says = (task as Record<string, unknown>)[field];
         return is === "empty" ? says == null : is === "filled" ? says != null : says === value;
       });
@@ -222,7 +231,10 @@ export function tasksOn(
       const found = order(query);
       asked.push(query.count_only ? "count" : "list");
       const dues = found.map(({ due }) => due);
-      const [shown, count] = [query.count_only ? [] : found.slice(0, 50), found.length];
+      const [shown, count] = [
+        query.count_only ? [] : found.slice(0, query.limit ?? 50),
+        found.length,
+      ];
       const linked = new Set(shown.flatMap(({ about = [] }) => about.map(({ id }) => id)));
       return answer({
         ...{ ...point(), count, records: shown.map(given), depends_on: [query.kind] },
@@ -305,6 +317,7 @@ export function tasksOn(
           was.map((task) => task.id),
           (task) => was.find((one) => one.id === task.id)!,
         );
+        before.set(operation, before.get(point().mark)!);
         answers.set(operation, {
           ...{ ...point(), undo: operation, change: operation, changes: 1, records: 1, left: 0 },
           ...{ stayed: [], stayed_count: 0, options: [], linked: [], people: [] },
@@ -331,6 +344,12 @@ export function tasksOn(
       const what = next.trashed_at ? "deleted" : "edited";
       const entry = { entry: "change", what, record_id: id, kind: "task", person: by, fields };
       histories.set(id, [entry, ...(histories.get(id) ?? [])]);
+    },
+    /** Somebody changes another record, such as the company of a contact. */
+    otherRecord(id: string, next: object) {
+      revision++;
+      const at = others.findIndex((one) => one.id === id);
+      others[at] = { ...others[at]!, ...next, version: others[at]!.version + 1 };
     },
     add(task: Task) {
       revision++;

@@ -2840,6 +2840,12 @@ export interface components {
             cursor?: string | null;
             /** @description Such as `contact`. */
             kind: string;
+            /**
+             * Format: int64
+             * @description How many records to give at once, from 1 to 50. Without it, 50. The count is always that of
+             *     the whole list.
+             */
+            limit?: number | null;
             /** @description Whether to say what agents changed on them, for the line on each. */
             runs?: boolean;
             /**

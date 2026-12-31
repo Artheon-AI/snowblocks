@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { useSource } from "@/features/records/source";
 import { useShown } from "@/sync/records/use-records";
-import { TaskLine, type Picking } from "./task-line";
+import { TaskLine, type OnRecord, type Picking } from "./task-line";
 import { useLines, type LineHeights } from "./use-lines";
 
 /** So many more are read before somebody gets there. */
@@ -34,13 +34,18 @@ export function TaskLines({
   group: { name, ids, count, reach },
   heights,
   kept,
-  ...picking
+  picking,
+  onRecord,
+  className,
 }: {
   group: Group;
   heights: LineHeights;
   kept: string | undefined;
-  picked: ReadonlySet<string>;
-} & Pick<Picking, "isPicking" | "pick">) {
+  /** On the page of all tasks somebody can tick several of them. */
+  picking?: ({ picked: ReadonlySet<string> } & Pick<Picking, "isPicking" | "pick">) | undefined;
+  onRecord?: OnRecord;
+  className?: string;
+}) {
   const { records } = useSource();
   const list = useRef<HTMLUListElement>(null);
   const { parts, from, to } = useLines(list, heights, { ids, count, kept });
@@ -48,16 +53,15 @@ export function TaskLines({
   const read = useRef(reach);
   useEffect(() => void (read.current = reach));
   useEffect(() => read.current(to), [to, ids]);
-  const { picked, isPicking, pick } = picking;
   return (
-    <ul ref={list} aria-label={name} className="border-t border-hair">
+    <ul ref={list} aria-label={name} className={className ?? "border-t border-hair"}>
       {parts.map((part) =>
         "id" in part ? (
           <Measured
             key={part.id}
-            {...{ heights }}
+            {...{ heights, onRecord }}
             id={part.id}
-            picking={{ isPicked: picked.has(part.id), isPicking, pick }}
+            picking={picking && { ...picking, isPicked: picking.picked.has(part.id) }}
           />
         ) : (
           <li key={`after ${part.after}`} aria-hidden style={{ height: part.space }} />
@@ -70,12 +74,16 @@ function Measured({
   id,
   heights,
   picking,
+  onRecord,
 }: {
   id: string;
   heights: LineHeights;
-  picking: Picking;
+  picking: Picking | undefined;
+  onRecord: OnRecord | undefined;
 }) {
   const line = useRef<HTMLLIElement>(null);
   useEffect(() => heights.observe(line.current!), [heights]);
-  return <TaskLine {...{ id, picking, line }} className="px-(--space-2)" />;
+  return (
+    <TaskLine {...{ id, picking, line }} {...onRecord} className={picking && "px-(--space-2)"} />
+  );
 }

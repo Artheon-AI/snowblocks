@@ -737,3 +737,125 @@ async fn history_names_who_assigned_a_task_to_whom_and_when() {
     assert_eq!(entry["record_id"], id);
     assert_eq!(entry["fields"][0]["after"], json!(admin.account));
 }
+
+/// How many open tasks stand with a record and what they are called, the earliest day first.
+async fn around(
+    office: &Office,
+    who: &super::super::Person,
+    id: &serde_json::Value,
+) -> (i64, Vec<String>) {
+    let list = json!({"kind":"task","sort":[{"field":"due"}],"where":[
+        {"field":"finished_at","is":"empty"},{"field":"around","is":"is","value":id}]});
+    let list = office.ok(who, "records/list", list).await;
+    let depends = list["depends_on"].as_array().unwrap();
+    for kind in ["company", "contact", "deal", "task"] {
+        assert!(depends.contains(&json!(kind)), "{depends:?}");
+    }
+    let names = list["records"].as_array().unwrap().iter();
+    let names = names.map(|one| one["name"].as_str().unwrap().to_owned());
+    (list["count"].as_i64().unwrap(), names.collect())
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_company_has_the_tasks_of_its_contacts_and_deals_once_each() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let viewer = &super::super::actions::joins(&office.db, &office.business, "viewer").await;
+    let named = |name: &str| json!({"kind":"company","add":{"name":name}});
+    let made = office
+        .save(owner, json!([named("Lind"), named("Berg")]))
+        .await;
+    let [company, other] = [0, 1].map(|at| &made["records"][at]["id"]);
+    let made = office
+        .save(
+            owner,
+            json!([
+                {"kind":"contact","add":{"first_name":"Nora","companies":[{"id":company}]}},
+                {"kind":"contact","add":{"first_name":"Emil","companies":[{"id":other}]}},
+                {"kind":"deal","add":{"name":"Harbour","company":company}},
+            ]),
+        )
+        .await;
+    let [nora, emil, deal] = [0, 1, 2].map(|at| &made["records"][at]["id"]);
+    let link = |kind: &str, id: &serde_json::Value| json!({"kind":kind,"id":id});
+    let task = |title: &str, day: i32, about: serde_json::Value| {
+        let due = format!("2027-01-0{day}");
+        json!({"kind":"task","add":{"title":title,"due":due,"about":about}})
+    };
+    let all = json!([
+        link("company", company),
+        link("contact", nora),
+        link("deal", deal)
+    ]);
+    let made = office
+        .save(
+            owner,
+            json!([
+                task("all", 1, all),
+                task("nora", 2, json!([link("contact", nora)])),
+                task("deal", 3, json!([link("deal", deal)])),
+                task("emil", 4, json!([link("contact", emil)])),
+                task("nobody", 5, json!([])),
+                task("done", 6, json!([link("contact", nora)])),
+                task("gone", 7, json!([link("company", company)])),
+            ]),
+        )
+        .await;
+    office
+        .save(
+            owner,
+            json!([
+                {"kind":"task","id":made["records"][5]["id"],"finish":true},
+            ]),
+        )
+        .await;
+    let trash = |kind: &str, id: &serde_json::Value| json!([{"kind":kind,"id":id,"trash":true}]);
+    office
+        .save(owner, trash("task", &made["records"][6]["id"]))
+        .await;
+    let says = |names: &[&str]| {
+        let count = i64::try_from(names.len()).unwrap();
+        (count, names.iter().map(|&one| one.to_owned()).collect())
+    };
+    for who in [owner, viewer] {
+        let its = around(&office, who, company).await;
+        assert_eq!(its, says(&["all", "nora", "deal"]));
+        assert_eq!(around(&office, who, nora).await, says(&["all", "nora"]));
+        assert_eq!(around(&office, who, deal).await, says(&["all", "deal"]));
+    }
+    // What is reached only through a record in the trash goes along, and comes back with it. The
+    // page of that record still has it.
+    let deleted = office.save(owner, trash("contact", nora)).await;
+    let its = around(&office, owner, company).await;
+    assert_eq!(its, says(&["all", "deal"]));
+    assert_eq!(around(&office, owner, nora).await, says(&["all", "nora"]));
+    undo(&office, owner, &deleted["mark"]).await;
+    // Whoever moves to another company takes theirs along, and so does a deal.
+    let moves = json!([
+        {"kind":"contact","id":nora,"edit":[
+            {"field":"companies","saw":{"id":company}}, {"field":"companies","want":{"id":other}}]},
+        {"kind":"deal","id":deal,"edit":[
+            {"field":"company","saw":{"id":company},"want":{"id":other}}]},
+    ]);
+    office.save(owner, moves).await;
+    assert_eq!(around(&office, owner, company).await, says(&["all"]));
+    let its = around(&office, owner, other).await;
+    assert_eq!(its, says(&["all", "nora", "deal", "emil"]));
+
+    // A page that shows only a few asks for no more, and goes on where they end.
+    let mut few = json!({"kind":"task","limit":2,"sort":[{"field":"due"}],
+        "where":[{"field":"around","is":"is","value":other}]});
+    let first = office.ok(owner, "records/list", few.clone()).await;
+    let ids = |list: &serde_json::Value| list["records"].as_array().unwrap().len();
+    assert_eq!((&first["count"], ids(&first)), (&json!(5), 2));
+    few["cursor"] = first["next"].clone();
+    let next = office.ok(owner, "records/list", few.clone()).await;
+    assert_eq!(next["records"][0]["name"], "deal");
+    few["cursor"] = json!(null);
+    for limit in [0, 51] {
+        few["limit"] = json!(limit);
+        let (status, _) = office.post(owner, "records/list", few.clone()).await;
+        assert_eq!(status, 400);
+    }
+}

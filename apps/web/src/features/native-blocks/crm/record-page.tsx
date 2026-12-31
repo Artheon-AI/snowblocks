@@ -1,4 +1,14 @@
-import { useEffect, useId, useLayoutEffect, useRef, type FC, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type FC,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
@@ -21,6 +31,7 @@ import { InTheTrash } from "./in-the-trash";
 import { useCrm } from "./around";
 import { allOf, recordKinds } from "./kinds";
 import { Overview } from "./overview";
+import { OnPage } from "./on-page";
 import { useKeys } from "./use-keys";
 
 /**
@@ -157,7 +168,7 @@ function Body({
   leave,
 }: About) {
   const { records, canEdit } = useSource();
-  const { more } = useCrm();
+  const { more, hasTaskLine } = useCrm();
   const { fields, failed } = useFields(records, kind);
   const isRead = useOf(records, id, () => !!records.get(id));
   const isTrashed = useOf(records, id, () => !!records.get(id)?.trashed_at);
@@ -171,8 +182,14 @@ function Body({
       ? more.flatMap(({ name: part, begins: one }) => {
           if (!one) return [];
           const begin = () => {
-            one.begin(records, { kind, id });
-            setPart(part);
+            if ("begin" in one) {
+              one.begin(records, { kind, id });
+              return setPart(part);
+            }
+            const line = () => box.current?.querySelector<HTMLElement>(`[data-line="${one.line}"]`);
+            // A phone shows its keyboard only for what happens at once.
+            if (!line()) flushSync(() => setPart(part));
+            line()?.focus();
           };
           return [{ ...one, begin }];
         })
@@ -181,6 +198,16 @@ function Body({
   useKeys(
     isCovered ? {} : Object.fromEntries(begins.map(({ key, begin }) => [key, begin])),
     under === "peek",
+  );
+  const toLine = useEffectEvent(() => begins.find((one) => "line" in one)?.begin());
+  const hasLine = !isCovered && begins.some((one) => "line" in one);
+  useLayoutEffect(
+    () => (hasLine ? hasTaskLine(() => toLine()) : undefined),
+    [hasLine, hasTaskLine],
+  );
+  const onPage = useMemo(
+    () => ({ isCovered, isPart, isInPeek: under === "peek" }),
+    [isCovered, isPart, under],
   );
   // However wide somebody makes it, a peek stays one column.
   const isNarrow = under === "peek" || width < 700;
@@ -214,9 +241,11 @@ function Body({
       { name: "Activity", shows: <Activity about={{ kind, id }} empty="Nothing here yet." /> },
       // The keys are for the page, and not for what is over it or under it.
       ...others[kind](id, under === "page" && !isCovered && !isPart, isTrashed),
-      ...(isTrashed ? [] : more).map(({ name, Count, Shows }) => ({
-        ...{ name, count: <Count id={id} />, shows: <Shows id={id} /> },
-      })),
+      ...more
+        .filter(({ isInTrash }) => !isTrashed || isInTrash)
+        .map(({ name, Count, Shows }) => ({
+          ...{ name, count: <Count id={id} />, shows: <Shows id={id} /> },
+        })),
     ];
     const open = parts.find(({ name }) => name === part) ?? parts[0]!;
     const Below = below[kind];
@@ -274,8 +303,10 @@ function Body({
     );
   };
   return (
-    <div ref={box} className="flex min-h-0 flex-1 flex-col">
-      {shows()}
-    </div>
+    <OnPage value={onPage}>
+      <div ref={box} className="flex min-h-0 flex-1 flex-col">
+        {shows()}
+      </div>
+    </OnPage>
   );
 }

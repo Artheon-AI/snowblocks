@@ -147,7 +147,7 @@ it("shows everybody who works at a company with their job title there", async ()
     ["D", "Dan Falk", "No job title"],
   ]);
   const query = { kind: "contact", where: [{ field: "companies", is: "is", value: "berg" }] };
-  expect(p.asked).toEqual([query]);
+  expect(p.asked.filter(({ kind }) => kind !== "task")).toEqual([query]);
   await page.getByRole("link", { name: /Bo Ek/ }).click();
   expect(p.opened).toEqual([{ place: "record-contact-bo" }]);
 });

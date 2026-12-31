@@ -34,7 +34,8 @@ export function createLineHeights() {
 }
 export type LineHeights = ReturnType<typeof createLineHeights>;
 
-const boxOf = (list: HTMLElement | null) => list?.closest<HTMLElement>("[data-keeps]");
+const boxOf = (list: HTMLElement | null) =>
+  list?.closest<HTMLElement>("[data-keeps], .page-scroll");
 
 /** The last of these places that is not below `height`. */
 function lineAt(tops: number[], height: number) {

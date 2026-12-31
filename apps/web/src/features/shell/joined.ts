@@ -1,8 +1,9 @@
-import { NotebookPen } from "lucide-react";
+import { NotebookPen, SquareCheck } from "lucide-react";
 
 import { later } from "@/components/later";
 import type { PartOfRecord } from "@/features/native-blocks/crm/around";
 import { kinds as ofCrm } from "@/features/native-blocks/crm/kinds";
+import { TaskCount, TasksOfRecord } from "@/features/native-blocks/crm/tasks/tasks-of-record";
 import { FileCount } from "@/features/native-blocks/files/file-count";
 import { LostFiles } from "@/features/native-blocks/files/lost-files";
 import { startNote } from "@/features/native-blocks/notes/fresh";
@@ -28,6 +29,10 @@ export const partsOfRecord: PartOfRecord[] = [
   {
     ...{ name: "Notes", Count: NoteCount, Shows: NotesOfRecord },
     begins: { name: "Note", key: "c", icon: NotebookPen, begin: startNote },
+  },
+  {
+    ...{ name: "Tasks", Count: TaskCount, Shows: TasksOfRecord, isInTrash: true },
+    begins: { name: "Task", key: "t", icon: SquareCheck, line: "task" },
   },
   { name: "Files", Count: FileCount, Shows: FilesOfRecord, Everywhere: LostFiles },
 ];

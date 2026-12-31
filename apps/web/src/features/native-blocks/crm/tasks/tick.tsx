@@ -4,7 +4,18 @@ import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
 
 /** The round box of a task. A press finishes it, or opens it again. */
-export function Tick({ id, title, isDone }: { id: string; title: string; isDone: boolean }) {
+export function Tick({
+  id,
+  title,
+  isDone,
+  finished,
+}: {
+  id: string;
+  title: string;
+  isDone: boolean;
+  /** Hears what finishing it is called. */
+  finished?: ((act: string) => void) | undefined;
+}) {
   const { records, canEdit } = useSource();
   const look = cn(
     "relative grid size-4 shrink-0 place-items-center rounded-full border",
@@ -23,7 +34,10 @@ export function Tick({ id, title, isDone }: { id: string; title: string; isDone:
       type="button"
       title={does}
       aria-label={`${does} ${title}`}
-      onClick={() => records.complete({ kind: "task", id }, !isDone)}
+      onClick={() => {
+        const act = records.complete({ kind: "task", id }, !isDone);
+        if (!isDone) finished?.(act);
+      }}
       className={cn(
         look,
         // A finger needs more room than the box shows.

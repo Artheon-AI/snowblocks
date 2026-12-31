@@ -198,7 +198,7 @@ CREATE VIEW entry_subjects AS
     SELECT a.workspace_id, a.entry_id, a.target, k.name, 'company' AS kind FROM entry_about a
         JOIN companies k ON k.workspace_id = a.workspace_id AND k.id = a.company_id
         WHERE k.trashed_at IS NULL
-    UNION ALL SELECT a.workspace_id, a.entry_id, a.target, coalesce(k.name, k.main_email), 'contact'
+    UNION ALL SELECT a.workspace_id, a.entry_id, a.target, coalesce(k.name, k.main_email, k.main_phone), 'contact'
         FROM entry_about a JOIN contacts k ON k.workspace_id = a.workspace_id AND k.id = a.contact_id
         WHERE k.trashed_at IS NULL
     UNION ALL SELECT a.workspace_id, a.entry_id, a.target, k.name, 'deal' FROM entry_about a
@@ -221,6 +221,56 @@ CREATE FUNCTION task_row(t tasks) RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 
             'created_at', moment(t.created_at), 'added_by', t.added_by, 'added_with', t.added_with))
 $$;
 
+-- One occurrence per target in a change. Removing a mention keeps the change that brought it,
+-- so an undo or a move in one stretch of writing can bring back the same occurrence.
+CREATE TABLE note_mentions (
+    workspace_id uuid NOT NULL,
+    note_id uuid NOT NULL,
+    company_id uuid,
+    contact_id uuid,
+    deal_id uuid,
+    -- An account stays when its member leaves.
+    member_id uuid REFERENCES accounts,
+    target uuid GENERATED ALWAYS AS (coalesce(company_id, contact_id, deal_id, member_id)) STORED,
+    revision bigint NOT NULL,
+    gone_at timestamptz,
+    gone_in bigint,
+    is_member boolean GENERATED ALWAYS AS (member_id IS NOT NULL) STORED,
+    PRIMARY KEY (workspace_id, note_id, target, is_member, revision),
+    CHECK ((gone_at IS NULL) = (gone_in IS NULL)),
+    CHECK (num_nonnulls(company_id, contact_id, deal_id, member_id) = 1),
+    FOREIGN KEY (workspace_id, note_id) REFERENCES notes ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, company_id) REFERENCES companies ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, contact_id) REFERENCES contacts ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, deal_id) REFERENCES deals ON DELETE CASCADE,
+    -- The change says who named them and when.
+    FOREIGN KEY (workspace_id, revision) REFERENCES record_changes ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX note_mentions_present ON note_mentions (workspace_id, note_id, target, is_member)
+    WHERE gone_at IS NULL;
+CREATE INDEX note_mentions_company ON note_mentions (workspace_id, company_id);
+CREATE INDEX note_mentions_contact ON note_mentions (workspace_id, contact_id);
+CREATE INDEX note_mentions_deal ON note_mentions (workspace_id, deal_id);
+CREATE INDEX note_mentions_member ON note_mentions (workspace_id, member_id);
+CREATE INDEX note_mentions_change ON note_mentions (workspace_id, revision);
+
+-- Search the name as it is today. No copy of it survives a rename.
+CREATE INDEX companies_named ON companies USING gin (fold(name) gin_trgm_ops);
+CREATE INDEX contacts_named ON contacts USING gin (fold(coalesce(name, main_email, main_phone)) gin_trgm_ops);
+CREATE INDEX deals_named ON deals USING gin (fold(name) gin_trgm_ops);
+CREATE INDEX accounts_named ON accounts USING gin (fold(name) gin_trgm_ops);
+CREATE INDEX notes_by_writer ON notes (workspace_id, added_by);
+CREATE VIEW mentioned_names AS
+    SELECT m.workspace_id, m.note_id, c.name FROM note_mentions m JOIN companies c
+        ON c.workspace_id=m.workspace_id AND c.id=m.company_id WHERE m.gone_at IS NULL
+    UNION ALL SELECT m.workspace_id, m.note_id, coalesce(c.name, c.main_email, c.main_phone)
+        FROM note_mentions m JOIN contacts c ON c.workspace_id=m.workspace_id AND c.id=m.contact_id
+        WHERE m.gone_at IS NULL
+    UNION ALL SELECT m.workspace_id, m.note_id, d.name FROM note_mentions m JOIN deals d
+        ON d.workspace_id=m.workspace_id AND d.id=m.deal_id WHERE m.gone_at IS NULL
+    UNION ALL SELECT m.workspace_id, m.note_id, a.name FROM note_mentions m JOIN accounts a
+        ON a.id=m.member_id WHERE m.gone_at IS NULL;
+
 -- Kind and ID are all that the document remembers. In particular a guessed
 -- account ID never names somebody outside this workspace.
 -- What is in the trash keeps its name, because it can come back. Only erasing takes it.
@@ -232,8 +282,9 @@ CREATE FUNCTION document_name(w uuid, target jsonb) RETURNS text LANGUAGE sql ST
             WHERE workspace_id = w AND id = (target->>'id')::uuid)
         WHEN 'deal' THEN (SELECT name FROM deals
             WHERE workspace_id = w AND id = (target->>'id')::uuid)
-        WHEN 'member' THEN (SELECT a.name FROM memberships m JOIN accounts a ON a.id = m.account_id
-            WHERE m.workspace_id = w AND m.account_id = (target->>'id')::uuid)
+        WHEN 'member' THEN (SELECT a.name FROM accounts a WHERE a.id IN (
+            SELECT m.member_id FROM note_mentions m WHERE m.workspace_id = w
+                AND m.member_id = ($2->>'id')::uuid))
         END, 'Removed ' || (target->>'mention'))
 $$;
 
@@ -275,36 +326,6 @@ CREATE FUNCTION file_row(f files) RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 
             'created_at', moment(f.created_at), 'added_by', f.added_by, 'added_with', f.added_with))
     FROM file_contents c WHERE c.workspace_id = f.workspace_id AND c.id = f.content_id
 $$;
-
--- One occurrence per target in a change. Removing a mention keeps the change that brought it,
--- so an undo or a move in one stretch of writing can bring back the same occurrence.
-CREATE TABLE note_mentions (
-    workspace_id uuid NOT NULL,
-    note_id uuid NOT NULL,
-    company_id uuid,
-    contact_id uuid,
-    deal_id uuid,
-    -- An account stays when its member leaves.
-    member_id uuid REFERENCES accounts,
-    target uuid GENERATED ALWAYS AS (coalesce(company_id, contact_id, deal_id, member_id)) STORED,
-    revision bigint NOT NULL,
-    gone_at timestamptz,
-    PRIMARY KEY (workspace_id, note_id, target, revision),
-    CHECK (num_nonnulls(company_id, contact_id, deal_id, member_id) = 1),
-    FOREIGN KEY (workspace_id, note_id) REFERENCES notes ON DELETE CASCADE,
-    FOREIGN KEY (workspace_id, company_id) REFERENCES companies ON DELETE CASCADE,
-    FOREIGN KEY (workspace_id, contact_id) REFERENCES contacts ON DELETE CASCADE,
-    FOREIGN KEY (workspace_id, deal_id) REFERENCES deals ON DELETE CASCADE,
-    -- The change says who named them and when.
-    FOREIGN KEY (workspace_id, revision) REFERENCES record_changes ON DELETE CASCADE
-);
-CREATE UNIQUE INDEX note_mentions_present ON note_mentions (workspace_id, note_id, target)
-    WHERE gone_at IS NULL;
-CREATE INDEX note_mentions_company ON note_mentions (workspace_id, company_id);
-CREATE INDEX note_mentions_contact ON note_mentions (workspace_id, contact_id);
-CREATE INDEX note_mentions_deal ON note_mentions (workspace_id, deal_id);
-CREATE INDEX note_mentions_member ON note_mentions (workspace_id, member_id);
-CREATE INDEX note_mentions_change ON note_mentions (workspace_id, revision);
 
 -- A cursor must still work after a restart and on another server of the same installation.
 ALTER TABLE installation ADD COLUMN history_key uuid NOT NULL DEFAULT gen_random_uuid();
@@ -466,6 +487,8 @@ CREATE TABLE save_replies (
     versions bigint[] NOT NULL,
     conflicts jsonb NOT NULL,
     without_next_step uuid[] NOT NULL,
+    -- Only when a merge gave a different answer from the edit in the request.
+    replaced jsonb,
     PRIMARY KEY (workspace_id, operation_id)
 );
 CREATE INDEX save_replies_records ON save_replies USING gin (records);
@@ -498,3 +521,34 @@ LANGUAGE sql STABLE AS $$
             THEN coalesce(array_agg(deal_id ORDER BY deal_id), '{}') END FROM affected
     ) END FROM direct_record_news(workspace, since, seen, kinds) n
 $$;
+
+-- A stretch has a stable key (its first revision). Each save points to its immediate
+-- successor. Only one row moves on each keystroke, however long the stretch.
+-- Zero is a change of links alone, which neither joins nor interrupts the writing.
+ALTER TABLE changed_records ADD COLUMN stretch bigint CHECK (stretch BETWEEN 0 AND revision);
+CREATE INDEX stretches ON changed_records (workspace_id, stretch, revision DESC) WHERE stretch > 0;
+
+CREATE FUNCTION last_save(w uuid, wanted bigint) RETURNS bigint LANGUAGE sql STABLE AS $$
+    SELECT coalesce((SELECT last.revision FROM changed_records r
+        JOIN changed_records last ON last.workspace_id=w AND last.stretch=r.stretch
+            AND last.stretch > 0 AND last.joined_into IS NULL
+        WHERE r.workspace_id=w AND r.revision=wanted AND r.joined_into IS NOT NULL), wanted)
+$$;
+
+CREATE OR REPLACE FUNCTION in_force(workspace uuid, wanted bigint) RETURNS boolean LANGUAGE plpgsql STABLE AS $$
+BEGIN
+    wanted := last_save(workspace, wanted);
+    RETURN NOT EXISTS (SELECT FROM record_changes u
+        WHERE u.workspace_id = workspace AND u.undoes = wanted
+            AND in_force(workspace, u.revision));
+END
+$$;
+
+-- The original 'added' remains the permanent reservation of this ID. For history
+-- and undo the last save represents the addition, with all the words still on it.
+CREATE VIEW record_versions AS
+    SELECT r.workspace_id, r.revision, r.place, r.record_id, r.kind, r.version, r.fields,
+        r.stretch, coalesce(first.what, r.what) AS what
+    FROM changed_records r LEFT JOIN changed_records first
+        ON first.workspace_id=r.workspace_id AND first.revision=r.stretch AND first.place=0
+    WHERE r.joined_into IS NULL;

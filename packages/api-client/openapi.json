@@ -13272,6 +13272,13 @@
           "kind": {
             "type": "string"
           },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A limit on this particular value, such as the room left for more text."
+          },
           "reason": {
             "$ref": "#/components/schemas/RecordProblemReason"
           },
@@ -13972,6 +13979,13 @@
               "type": "string"
             }
           },
+          "append": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Add Markdown after the current document, without replacing any lines."
+          },
           "edit": {
             "type": [
               "array",
@@ -14110,7 +14124,7 @@
             "items": {
               "$ref": "#/components/schemas/ReplacedField"
             },
-            "description": "What was there before, for each field that changed. Empty for a new record. For one that came\nback it is what it came back without."
+            "description": "What was there before, for each field that changed. Empty for an addition or append. For one that came\nback it is what it came back without."
           },
           "stood": {
             "oneOf": [
@@ -14151,6 +14165,13 @@
               "$ref": "#/components/schemas/SavedRecord"
             },
             "description": "New records that those brought along, such as the company of a new contact, and others that\nchanged because of them, such as a company that is a customer now. One that somebody named as\n`new` is missing here if it was there by then."
+          },
+          "joined": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first mark of the stretch that this save continued."
           },
           "mark": {
             "type": [
@@ -14922,6 +14943,13 @@
             "type": "integer",
             "format": "int64",
             "description": "How many there are in all."
+          },
+          "stretch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "If one mark took back a whole stretch, how many saves belonged to it."
           },
           "undo": {
             "type": "string",

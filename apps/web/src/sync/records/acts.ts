@@ -420,12 +420,12 @@ export function createActs({
   }
 
   /** That step was saved as this change, or changed nothing, or was refused. */
-  function ended(id: string, change?: string, follows?: Follows[]) {
+  function ended(id: string, change?: string, follows?: Follows[], joined?: string) {
     const what = done.all.find((step) => step.id === id)?.what;
     // What a cell says is seen there, but not what else is different because of it.
     if (change && what && follows?.some(({ fields }) => fields.length))
       begin({ id: change, does: "edit", what, state: "done", change, follows });
-    if (change) done = steps.saved(done, id, change);
+    if (change) done = steps.saved(done, id, change, joined);
     else if (!edits.refused(id)) done = steps.dropped(done, id);
     waiting.get(id)?.(change);
     waiting.delete(id);

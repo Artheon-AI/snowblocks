@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT r.record_id FROM changed_records r\n        JOIN record_changes c ON c.workspace_id = $1 AND c.revision = r.revision\n        WHERE r.workspace_id = $1 AND r.record_id = ANY($2) AND r.revision <> $3\n            -- A change of links can fall between the first and last save.\n            AND r.revision > coalesce((SELECT stretch FROM changed_records first\n                WHERE first.workspace_id=$1 AND first.revision=$3 AND first.stretch>0),$3)\n            AND r.joined_into IS NULL AND r.revision <> ALL($4) AND c.undoes IS NULL AND c.part_of IS NULL\n            AND in_force($1, r.revision)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "record_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "record_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "dd5f04c5f23036b74e48d266f498bf7cf07f5994eb07efe6c090ba8deefae41a"
+}

@@ -3,6 +3,8 @@
 mod asked;
 mod edit;
 mod history;
+pub(crate) mod note;
+mod show;
 pub(crate) mod task;
 mod written;
 
@@ -17,7 +19,8 @@ use self::asked::asked_about;
 pub(crate) use self::asked::{asked, dated};
 use self::edit::edited;
 use self::history::{history, undone};
-pub(crate) use self::written::typed;
+use self::show::shown;
+pub(crate) use self::written::{document, typed};
 use crate::ask::text;
 use crate::native_blocks::pipeline::option::numbers_of;
 use crate::output::Here;
@@ -381,48 +384,6 @@ fn listed(answer: &Value, here: &Here) -> Text {
         }
         None => list.next(&here.command("record show ID")),
     }
-}
-
-fn shown(answer: &Value, here: &Here) -> Text {
-    let record = &answer["record"];
-    let title = Text::title(name(record), &format!("version {}", record["version"]));
-    let labels = answer["labels"].as_array().into_iter().flatten();
-    let mut rows = Vec::new();
-    for one in labels {
-        let field = text(&one[0]);
-        // The title says it.
-        if matches!(field, "name" | "title") {
-            continue;
-        }
-        let value = match text(&record[field]) {
-            at if field == "created_at" => time(at),
-            _ => said_as(&record[field], &one[2]),
-        };
-        // It says nothing there, or only somebody in the trash, whom nobody is shown.
-        if value.is_empty() {
-            continue;
-        }
-        rows.push(Row::new(text(&one[1]), &value));
-    }
-    for who in record["mentions"].as_array().into_iter().flatten() {
-        let trash = if who["trashed_at"].is_null() {
-            ""
-        } else {
-            ", in the trash"
-        };
-        rows.push(Row::new(
-            text(&who["name"]),
-            &format!("{} {}{trash}", text(&who["kind"]), text(&who["id"])),
-        ));
-    }
-    if let Some(since) = record["trashed_at"].as_str() {
-        rows.push(Row::new("In the trash since", &time(since)));
-    }
-    let id = text(&record["id"]);
-    rows.push(Row::new("ID", id));
-    title
-        .rows(&rows)
-        .next(&here.command(&format!("record history {id}")))
 }
 
 /// What two records have in common.

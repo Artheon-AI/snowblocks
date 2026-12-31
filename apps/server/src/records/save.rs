@@ -31,6 +31,7 @@ mod read;
 mod repeated;
 mod request;
 mod store;
+mod stretch;
 mod undo;
 mod uploads;
 mod whose;
@@ -114,9 +115,11 @@ pub(crate) async fn save(
     uploads::claim(bytes, &mut write, &actor, data, &mut read, &mut problems).await?;
     let (mut found, follows) =
         follows::hold(&mut write, actor.workspace, kinds, &shape, &read).await?;
+    documents::append(&mut read, &found, &mut problems);
     problems.extend(erase::erased_since(&mut write, kinds, &actor, since, &read).await?);
     let finishing = completion::apply(&mut write, &actor, &mut read, &found).await?;
     let documents = documents::merge(&mut read[..asked.len()], &found, &mut problems);
+    documents::check(&mut write, actor.workspace, &mut read, &mut problems).await?;
     let beside = follows::beside(kinds, &found, all, &follows);
     read.extend(self::read::read(&beside, kinds, &shape, &actor)?.0);
     found.follows = follows;
@@ -133,7 +136,7 @@ pub(crate) async fn save(
     let from = follows::Cause::Named(asked.len());
     let changes = (&mut found, &mut done);
     follows::apply(&mut write, &actor, kinds, &shape, changes, from).await?;
-    let (mut records, also) = answers(&done, asked.len());
+    let (mut records, also) = answers(&done, &asked);
     let changes = done.iter().any(Done::changes);
     // A reply can commit even without a change. Also finish any temporary claims
     // on addresses of other records in the same save before committing it.
@@ -150,15 +153,14 @@ pub(crate) async fn save(
     // It may be somebody whom this save adds.
     whose(&mut write, actor.workspace, kinds, &mut records).await?;
     let mut saved = Saved::unchanged(records);
+    let mut writing = false;
     if !empty {
-        let touched: HashSet<_> = done
-            .iter()
-            .filter(|one| one.changes())
-            .map(|one| one.at)
-            .chain(arranged.iter().map(|one| one.at))
-            .collect();
-        let digest = requested(data, &touched)?;
+        let digest = requested(data, &done, &arranged)?;
+        let stretch = stretch::writing(&mut write, &actor, &done).await?;
+        writing = stretch.starts || stretch.previous.is_some();
+        saved.joined = stretch.mark.map(|id| id.to_string());
         let beside = Beside {
+            stretch,
             arranged: remembered(&arranged)?,
             ..Beside::default()
         };
@@ -170,9 +172,9 @@ pub(crate) async fn save(
         saved.without_next_step =
             completion::left(&mut write, actor.workspace, &asked, &done).await?;
     }
-    if remember {
+    if remember || writing {
         let request = (operation, input.records.as_slice());
-        repeated::remember(&mut write, &actor, request, &mut saved, documents).await?;
+        repeated::remember(&mut write, &actor, request, &mut saved, documents, writing).await?;
     }
     // Only now one that closed has the rate that it keeps.
     saved.sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
@@ -221,6 +223,7 @@ async fn write_change(
         options,
         undoes,
         part_of,
+        stretch,
     }: Beside<'_>,
 ) -> Result<(i64, Uuid), Failure> {
     // Every other save of this workspace waits from here on. So only the history comes behind it,
@@ -242,7 +245,8 @@ async fn write_change(
         versions.push(one.record.version);
         effects.push(one.effect.as_ref().map(|effect| serde_json::json!(effect)));
         whats.push(one.happens.name().to_owned());
-        let replaced = serde_json::to_value(&one.replaced).map_err(|_| Failure::Unavailable)?;
+        let replaced = serde_json::to_value(stretch.fields.as_ref().unwrap_or(&one.replaced))
+            .map_err(|_| Failure::Unavailable)?;
         let says = one.happens == Happens::Edited || !one.replaced.is_empty();
         fields.push(says.then_some(replaced));
     }
@@ -280,9 +284,12 @@ async fn write_change(
                 (SELECT FROM record_changes o WHERE o.workspace_id = $1 AND o.run = c.run)
             ON CONFLICT (workspace_id, account_id) DO UPDATE
                 SET run = excluded.run, began = excluded.began, kept = false),
+        joined AS (UPDATE changed_records SET joined_into=$2,
+                fields=CASE WHEN what='edited' THEN '[]'::jsonb END
+            WHERE workspace_id=$1 AND revision=$23),
         records AS (INSERT INTO changed_records
-                (workspace_id, revision, place, kind, record_id, version, what, fields, effect)
-            SELECT $1, $2, r.* FROM unnest($8::int[], $9::text[], $10::uuid[], $11::bigint[],
+                (workspace_id, revision, place, kind, record_id, version, what, fields, effect, stretch)
+            SELECT $1, $2, r.*, $24 FROM unnest($8::int[], $9::text[], $10::uuid[], $11::bigint[],
                 $12::text[], $13::jsonb[], $22::jsonb[]) AS r),
         fewer AS (UPDATE record_counts c SET count = c.count + m.more
             FROM unnest($16::text[], $17::bigint[]) AS m (kind, more)
@@ -313,6 +320,8 @@ async fn write_change(
         options,
         &part_of,
         &effects as &[Option<Value>],
+        stretch.previous,
+        stretch.first.or(stretch.starts.then_some(revision)),
     )
     .fetch_one(write.db())
     .await?;
@@ -324,6 +333,7 @@ async fn write_change(
 /// What a change has beside its records.
 #[derive(Default)]
 struct Beside<'a> {
+    stretch: stretch::Stretch,
     /// The cards that it put in order, see `arrange.rs`.
     arranged: Option<Value>,
     /// The options that it changed, see `options.rs`.
@@ -369,6 +379,7 @@ struct Asked<'a> {
 }
 
 enum Given<'a> {
+    Append(&'a str),
     Finish {
         finish: bool,
         at: &'static str,
@@ -717,9 +728,20 @@ impl Done {
     }
 }
 
-fn answers(done: &[Done], asked: usize) -> (Vec<SavedRecord>, Vec<SavedRecord>) {
-    let (records, also) = done.split_at(asked);
-    let records = records.iter().map(Done::answer).collect();
+fn answers(done: &[Done], asked: &[Asked]) -> (Vec<SavedRecord>, Vec<SavedRecord>) {
+    let (records, also) = done.split_at(asked.len());
+    let records = records
+        .iter()
+        .zip(asked)
+        .map(|(one, request)| {
+            let mut answer = one.answer();
+            // An append has no base to reconcile. Repeating it needs just the version.
+            if matches!(request.given, Given::Append(_)) {
+                answer.replaced.clear();
+            }
+            answer
+        })
+        .collect();
     // One that was only looked at has nothing to say.
     let also = also.iter().filter(|one| one.changes());
     (records, also.map(Done::answer).collect())

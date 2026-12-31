@@ -20,7 +20,18 @@ pub(super) fn asked(kinds: Kinds, records: &[SaveRecord], most: usize) -> Option
     let mut ids = HashSet::new();
     let all = records.iter().enumerate().map(|(at, record)| {
         let kind = find(kinds, &record.kind)?;
-        let (id, given) = if let Some(finish) = record.finish {
+        let (id, given) = if let Some(text) = &record.append {
+            if record.finish.is_some()
+                || record.add.is_some()
+                || record.edit.is_some()
+                || record.trash.is_some()
+                || record.place.is_some()
+                || !kind.fields().iter().any(|f| f.document)
+            {
+                return None;
+            }
+            (known_id(record.id.as_ref()?), Given::Append(text))
+        } else if let Some(finish) = record.finish {
             if record.add.is_some()
                 || record.edit.is_some()
                 || record.trash.is_some()
@@ -110,7 +121,7 @@ pub(super) fn read<'a>(
                 }
                 What::Add(added)
             }
-            Given::Finish { .. } => What::Change(Vec::new(), None),
+            Given::Append(_) | Given::Finish { .. } => What::Change(Vec::new(), None),
             Given::Change(edits, moves) => {
                 // What only the save says is in the history too, and an undo puts it back.
                 let made = one.yields == Yields::Everything;

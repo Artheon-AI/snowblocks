@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.revision AS \"revision!\", p.stretch AS \"stretch!\", start.mark, first.what,\n            p.fields AS \"fields?: Json<Vec<Replaced>>\"\n        FROM (SELECT * FROM changed_records WHERE workspace_id=$1 AND record_id=$2\n            AND stretch IS DISTINCT FROM 0 ORDER BY revision DESC LIMIT 1) p\n        JOIN record_changes last ON last.workspace_id=$1 AND last.revision=p.revision\n        JOIN record_changes start ON start.workspace_id=$1 AND start.revision=p.stretch\n        JOIN changed_records first ON first.workspace_id=$1 AND first.revision=p.stretch AND first.place=0\n        WHERE last.account_id=$3 AND last.request <> ''\n            -- An undo that spared this record has no changed_records row.\n            AND NOT EXISTS (SELECT FROM record_changes u WHERE u.workspace_id=$1 AND u.undoes=p.revision)\n            AND last.at > statement_timestamp() - interval '10 minutes'\n            AND start.at > statement_timestamp() - interval '1 hour'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stretch!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "stretch"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "mark",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "mark"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "what",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "what"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "fields?: Json<Vec<Replaced>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "fields"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "e7f24e1b12a745d1b1405242ff29657daff0f269905bb0e952a6dd37b0e8abc5"
+}

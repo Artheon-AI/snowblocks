@@ -194,6 +194,12 @@ fn unknown_currency(field: Option<&Value>, problem: &Value) -> Option<(String, S
 
 /// Say what is in the way. The first problem says it best, and all of them are in the answer.
 fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, String)> {
+    if let Some(message) = problem["message"].as_str() {
+        return Some((
+            message.to_owned(),
+            "Shorten the text and try again.".to_owned(),
+        ));
+    }
     let field = names.field(text(&problem["kind"]), text(&problem["field"]));
     let is = field.map_or("", |field| text(&field["type"]));
     if (text(&problem["reason"]), is) == ("missing", "link") {

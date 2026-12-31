@@ -213,8 +213,9 @@ mod tests {
         // Shorter descriptions and one introduction gave 140 back first.
         // Finishing and reopening tasks take 214. Shorter record descriptions and the
         // room above leave 58 more to allow, including how to give a day.
+        // Appending a note takes 124, and choosing a version adds 23.
         assert!(
-            tokens < 7_720,
+            tokens < 7_867,
             "The tools take some {tokens} tokens. Say it in fewer words, move what only a person \
              in a terminal needs to the help of the command, or raise this and say why."
         );
@@ -380,6 +381,7 @@ mod tests {
                 ("record_fields", true, None, false),
                 ("task_finish", false, Some(false), false),
                 ("task_reopen", false, Some(false), false),
+                ("note_append", false, Some(false), false),
                 ("pipeline_show", true, None, false),
                 ("pipeline_move", false, Some(false), false),
                 ("option_add", false, Some(false), false),

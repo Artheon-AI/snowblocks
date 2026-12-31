@@ -125,29 +125,50 @@ fn written(words: &[&str], signs: &[&'static str]) -> Result<Map<String, Value>,
 }
 
 // This syntax belongs only to a terminal. JSON and tool arguments are already values.
-fn document(value: &str) -> Result<String, Problem> {
-    let next = "Use text=@PATH for a file, text=- for a pipe or @@ for a literal @.";
-    match value.strip_prefix('@') {
-        Some(path) if path.starts_with('@') => Ok(path.into()),
-        Some(path) => std::fs::read_to_string(path).map_err(|why| {
-            Problem::new(
-                "no_input",
-                format!("Could not read {path} as text. {why}"),
-                next,
-            )
-        }),
+pub(crate) fn document(value: &str) -> Result<String, Problem> {
+    use std::io::Read;
+    let next = "Use @PATH for a file, - for a pipe or @@ for a literal @.";
+    let wrong = |message: &str| Problem::new("no_input", message, next);
+    let read = |input: &mut dyn Read| {
+        let mut bytes = Vec::new();
+        // Four bytes per character, an optional UTF-8 mark and one byte to detect overflow.
+        input
+            .take(200_004)
+            .read_to_end(&mut bytes)
+            .map_err(|why| wrong(&why.to_string()))?;
+        if bytes.len() > 200_003 {
+            return Err(wrong("Give at most 50,000 characters."));
+        }
+        let raw = String::from_utf8(bytes).map_err(|_| wrong("The text must be UTF-8."))?;
+        let words = raw
+            .strip_prefix('\u{feff}')
+            .unwrap_or(&raw)
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
+        if words.trim().is_empty() {
+            return Err(wrong("There is no text in the input."));
+        }
+        Ok(words)
+    };
+    let words = match value.strip_prefix('@') {
+        Some(path) if path.starts_with('@') => path.to_owned(),
+        Some(path) => {
+            let mut file = std::fs::File::open(path)
+                .map_err(|why| wrong(&format!("Could not read {path} as text. {why}")))?;
+            read(&mut file)?
+        }
         None if value == INPUT => {
             if io::stdin().is_terminal() {
-                return Err(Problem::new(
-                    "no_input",
-                    "There is nothing on standard input.",
-                    next,
-                ));
+                return Err(wrong("There is nothing on standard input."));
             }
-            input().map_err(|why| Problem::new("no_input", why, next))
+            read(&mut io::stdin().lock())?
         }
-        None => Ok(value.into()),
+        None => value.to_owned(),
+    };
+    if words.chars().count() > 50_000 {
+        return Err(wrong("Give at most 50,000 characters."));
     }
+    Ok(words)
 }
 
 /// Leave room for the directions to file add, even without fields.
@@ -236,6 +257,18 @@ mod tests {
         );
         for wrong in ["Nora", "=Nora"] {
             assert_eq!(read(&[wrong], false).unwrap_err().error, "usage");
+        }
+    }
+    #[test]
+    fn files_keep_their_words_and_reject_bad_input() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("words.txt");
+        let file = || document(&format!("@{}", path.display()));
+        std::fs::write(&path, "\u{feff}Chapter\r\n\r\nHello").unwrap();
+        assert_eq!(file().unwrap(), "Chapter\n\nHello");
+        for invalid in [vec![255], vec![], vec![b'a'; 50_001]] {
+            std::fs::write(&path, invalid).unwrap();
+            assert!(file().is_err());
         }
     }
 }

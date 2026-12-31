@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.revision FROM record_changes c WHERE c.workspace_id = $1 AND c.revision IN\n                (SELECT r.revision FROM changed_records r\n                    WHERE r.workspace_id = $1 AND r.record_id = ANY($2)\n                UNION ALL SELECT r.revision FROM changed_records r\n                    WHERE r.workspace_id = $1 AND r.record_id = ANY($3) AND (r.what = 'added' OR r.stretch > 0\n                        OR EXISTS (SELECT FROM jsonb_array_elements(r.fields) f\n                            WHERE f->>'field' = ANY($4))))\n            ORDER BY c.revision FOR NO KEY UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "revision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e685e791f4b12dc56c9e037f2ebcfa2c14ff3db8a077e2535e93899ea5be773e"
+}

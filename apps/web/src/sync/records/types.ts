@@ -283,7 +283,11 @@ export type OptionRefused = { problem: Problem } & Partial<
 >;
 /** What the engine asks the server for. Nothing comes back when it did not answer. */
 /** Saved as this version. In the lines of the conflicts it says what somebody else saved first. */
-type Wrote = Partial<RecordPoint> & { version: number; conflicts: Schemas["LineConflict"][] };
+type Wrote = Partial<RecordPoint> & {
+  joined?: string;
+  version: number;
+  conflicts: Schemas["LineConflict"][];
+};
 export type FieldProblem = { field?: string | undefined; problem: Problem };
 export type Writes = {
   /**

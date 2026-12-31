@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\",\n            c.account_id = $3 AS \"theirs!\", c.request AS \"request!\",\n            c.arranged AS \"arranged?: Json<Vec<Remembered>>\", r.place AS \"place?\",\n            r.kind AS \"kind?\", r.record_id AS \"id?\", r.version AS \"version?\", r.what AS \"what?\",\n            r.fields, r.effect AS \"effect?: Json<crate::records::Effect>\"\n        FROM record_changes c\n        -- One that only put cards in order changed no record.\n        LEFT JOIN changed_records r ON r.workspace_id = c.workspace_id AND r.revision = c.revision\n        WHERE c.workspace_id = $1 AND c.operation_id = $2 ORDER BY r.place",
+  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\",\n            c.account_id = $3 AS \"theirs!\", c.request AS \"request!\",\n            c.arranged AS \"arranged?: Json<Vec<Remembered>>\", r.place AS \"place?\",\n            r.kind AS \"kind?\", r.record_id AS \"id?\", r.version AS \"version?\", r.what AS \"what?\",\n            r.fields, r.stretch, (SELECT older.mark FROM record_changes older\n                WHERE older.workspace_id=$1 AND older.revision=r.stretch AND r.stretch<c.revision) AS joined, r.effect AS \"effect?: Json<crate::records::Effect>\"\n        FROM record_changes c\n        -- One that only put cards in order changed no record.\n        LEFT JOIN changed_records r ON r.workspace_id = c.workspace_id AND r.revision = c.revision\n        WHERE c.workspace_id = $1 AND c.operation_id = $2 ORDER BY r.place",
   "describe": {
     "columns": [
       {
@@ -121,6 +121,23 @@
       },
       {
         "ordinal": 11,
+        "name": "stretch",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "stretch"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "joined",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
         "name": "effect?: Json<crate::records::Effect>",
         "type_info": "Jsonb",
         "origin": {
@@ -150,8 +167,10 @@
       false,
       false,
       true,
+      true,
+      null,
       true
     ]
   },
-  "hash": "b1943d7569a5b7ea9a36307a5d1854260c6efa4a832568c55fd5e3474eb1a7ab"
+  "hash": "f06dc2159366128f1afac74eb216d67ddd3ba180cd02971195265bb3c790a0f4"
 }

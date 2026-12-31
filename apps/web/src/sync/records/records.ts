@@ -189,7 +189,7 @@ export function createRecords(
       return answer;
     },
     began: (operation, of) => acts.wrote(operation, of),
-    ended: (operation, mark) => acts.ended(operation, mark),
+    ended: (operation, mark, joined) => acts.ended(operation, mark, undefined, joined),
     spokeSince: (record, adds) => linking.add(record, adds),
   });
   const linking = createLinking({

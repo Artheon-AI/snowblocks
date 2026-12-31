@@ -1,70 +1,70 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT revision, place, kind, record_id, what, version, fields FROM changed_records\n        WHERE workspace_id = $1 AND revision = $2 AND place > $3::bigint ORDER BY place LIMIT $4",
+  "query": "SELECT r.revision AS \"revision!\",r.place AS \"place!\",r.kind AS \"kind!\",r.record_id AS \"record_id!\",r.what AS \"what!\",r.version AS \"version!\",r.fields\n            FROM unnest($2::bigint[],$3::int[]) k(revision,place) JOIN record_versions r\n                ON r.workspace_id=$1 AND r.revision=k.revision AND r.place=k.place\n            ORDER BY r.revision DESC,r.place",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "revision",
+        "name": "revision!",
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "changed_records",
+            "table": "record_versions",
             "name": "revision"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "place",
+        "name": "place!",
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "changed_records",
+            "table": "record_versions",
             "name": "place"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "kind",
+        "name": "kind!",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "changed_records",
+            "table": "record_versions",
             "name": "kind"
           }
         }
       },
       {
         "ordinal": 3,
-        "name": "record_id",
+        "name": "record_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "changed_records",
+            "table": "record_versions",
             "name": "record_id"
           }
         }
       },
       {
         "ordinal": 4,
-        "name": "what",
+        "name": "what!",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "changed_records",
+            "table": "record_versions",
             "name": "what"
           }
         }
       },
       {
         "ordinal": 5,
-        "name": "version",
+        "name": "version!",
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "changed_records",
+            "table": "record_versions",
             "name": "version"
           }
         }
@@ -75,7 +75,7 @@
         "type_info": "Jsonb",
         "origin": {
           "Table": {
-            "table": "changed_records",
+            "table": "record_versions",
             "name": "fields"
           }
         }
@@ -84,20 +84,19 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Int8",
-        "Int8",
-        "Int8"
+        "Int8Array",
+        "Int4Array"
       ]
     },
     "nullable": [
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "f618b175af68ef3d1aad624ce930ede4428e2c9ebeed65bc7baa0c0c7047592e"
+  "hash": "c7b0bb80f6a5d6a05882ccc6527e50e4e42861e258850fd30663c2b15b391cc8"
 }

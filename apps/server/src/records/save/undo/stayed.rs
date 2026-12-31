@@ -120,7 +120,11 @@ pub(super) async fn answer(
     run: Uuid,
 ) -> Result<Undone, Failure> {
     let counts = sqlx::query!(
-        r#"SELECT (SELECT count(*) FROM record_changes
+        r#"SELECT (SELECT count(*) FROM record_changes u JOIN changed_records r
+                ON r.workspace_id=$1 AND r.revision=u.undoes JOIN changed_records s
+                ON s.workspace_id=$1 AND s.stretch=r.stretch AND s.stretch>0
+                WHERE u.workspace_id=$1 AND u.run=$2) AS "saves!",
+            (SELECT count(*) FROM record_changes
                 WHERE workspace_id = $1 AND (run = $2 OR operation_id = $2::text)) AS "changes!",
             (SELECT count(*) FROM record_changes c JOIN changed_records r
                 ON r.workspace_id = $1 AND r.revision = c.revision
@@ -200,6 +204,16 @@ pub(super) async fn answer(
     linked.extend(records.values().map(|(kind, one)| Record::new(*kind, one)));
     Ok(Undone {
         undo: run,
+        stretch: (counts.saves > 1).then(|| {
+            if counts.stayed > 0 {
+                format!(
+                    "The undo covered a stretch of {} saves. Some changes stayed.",
+                    counts.saves
+                )
+            } else {
+                format!("This took back a stretch of {} saves.", counts.saves)
+            }
+        }),
         options: options_changed(reading, run).await?,
         changes: counts.changes,
         change: counts.change,

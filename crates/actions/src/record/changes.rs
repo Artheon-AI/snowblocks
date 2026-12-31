@@ -41,7 +41,7 @@ pub(super) async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
     if work.text("kind") == Some("file") {
         let mut why = crate::file::needs_upload();
         if work.is_agent() {
-            why.next = "Use file_add with name and about.".to_owned();
+            "Use file_add with name and about.".clone_into(&mut why.next);
         }
         return Err(why.into());
     }

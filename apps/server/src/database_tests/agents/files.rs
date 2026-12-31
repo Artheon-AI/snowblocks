@@ -248,17 +248,12 @@ async fn a_pass_is_a_digest_bound_to_a_direction_an_address_and_a_deadline() {
         .await
         .unwrap();
     assert_eq!(hash, crate::platform::digest(&token));
-    assert_eq!(
-        transfer(
-            &door,
-            "upload",
-            &hash.iter().map(|b| format!("{b:02x}")).collect::<String>(),
-            "bad"
-        )
-        .await
-        .status,
-        401
-    );
+    let mut encoded = String::new();
+    for byte in hash {
+        use std::fmt::Write;
+        write!(encoded, "{byte:02x}").unwrap();
+    }
+    assert_eq!(transfer(&door, "upload", &encoded, "bad").await.status, 401);
     assert!(!super::works(&door, super::HERE, &token).await);
     assert_eq!(
         door.native("/api/workspaces", &token, &super::actor(&team.admin))

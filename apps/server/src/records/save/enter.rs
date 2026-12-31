@@ -148,23 +148,29 @@ pub(super) enum Authority<'a> {
 }
 
 impl Authority<'_> {
+    pub(super) fn delivery(&self) -> Option<&crate::uploads::Delivery> {
+        match self {
+            Self::Session(_) => None,
+            Self::Delivery(delivery) => Some(delivery),
+        }
+    }
+
     pub(super) async fn enter(
         &mut self,
         write: &mut Write,
         bytes: &crate::uploads::Store,
-        workspace: &WorkspaceContext,
-        operation: &str,
-        agent: Option<&str>,
+        input: &SaveRecords,
     ) -> Result<Actor, Failure> {
+        let workspace = &input.workspace;
         match self {
             Authority::Session(token) => {
                 By::Person {
                     workspace,
                     token,
-                    agent,
+                    agent: input.agent.as_deref(),
                     may: Role::edits,
                 }
-                .enter(write, operation)
+                .enter(write, &input.operation_id)
                 .await
             }
             Authority::Delivery(delivery) => {

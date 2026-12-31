@@ -82,7 +82,7 @@ async fn apply(
     input: SaveRecords,
     mut authority: Authority<'_>,
 ) -> Result<Saved, Unsaved> {
-    let workspace = input.workspace;
+    let workspace = &input.workspace;
     let data = &input.records;
     let asked = asked(kinds, data, MOST).filter(|_| valid_operation(&input.operation_id));
     let Some(asked) = asked else {
@@ -91,18 +91,10 @@ async fn apply(
         }
         return Err(Failure::InvalidRequest.into());
     };
-    let since = erase::revision(db, &workspace).await?;
+    let since = erase::revision(db, workspace).await?;
     let mut write = Write::in_line(db, &format!("records/{}", workspace.workspace_id)).await?;
     let operation = input.operation_id.as_str();
-    let actor = authority
-        .enter(
-            &mut write,
-            bytes,
-            &workspace,
-            operation,
-            input.agent.as_deref(),
-        )
-        .await?;
+    let actor = authority.enter(&mut write, bytes, &input).await?;
     if let Some(mut earlier) = earlier(&mut write, kinds, &actor, operation, data, &asked).await? {
         earlier.sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
         return Ok(earlier);
@@ -165,12 +157,8 @@ async fn apply(
         let stretch = stretch::writing(&mut write, &actor, &done).await?;
         writing = stretch.starts || stretch.previous.is_some();
         saved.joined = stretch.mark.map(|id| id.to_string());
-        let reserved = match authority {
-            Authority::Session(_) => None,
-            Authority::Delivery(delivery) => Some(&*delivery),
-        };
         let beside = Beside {
-            reserved,
+            reserved: authority.delivery(),
             stretch,
             arranged: remembered(&arranged)?,
             ..Beside::default()

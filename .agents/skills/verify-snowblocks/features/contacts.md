@@ -99,7 +99,7 @@ The people and companies a workspace knows. People change them in the table of t
 
 ## Driving the table
 
-`just fresh` puts 97 contacts and 42 companies into Tidewell, and two of each into Oatfield Bakery. Most of them came with the [deals](deals.md#driving-it), on days of the past year. Nora added the five contacts and four companies of today, such as Zoë Lindgren and Nordlys. Félix and the agent of Nora changed some, so the history of Zoë has all three. Another contact, Jirka Dvořák, is in the trash.
+`just fresh` puts 99 contacts and 46 companies into Tidewell, and two of each into Oatfield Bakery. Most of them came with the [deals](deals.md#driving-it), on days of the past year. Nora added the five contacts and four companies of today, such as Zoë Lindgren and Nordlys. Félix and the agent of Nora changed some, so the history of Zoë has all three. Another contact, Jirka Dvořák, is in the trash.
 
 | Do | With |
 | --- | --- |

@@ -314,6 +314,16 @@ fn nothing(app: &App<'_>) -> Problem {
     )
 }
 
+/// Start a terminal sign-in without keeping it on disk. Give the link to the browser
+/// and keep the secret only until collecting the session.
+///
+/// # Errors
+/// Returns the refusal or connection problem of the sign-in request.
+pub async fn start_terminal(app: &App<'_>) -> Result<(String, String), Outcome> {
+    let request = ask(app).await??;
+    Ok((request.link, request.secret))
+}
+
 /// Ask for a link and a code, or say why the instance gives none.
 async fn ask(app: &App<'_>) -> Result<Result<Waiting, Outcome>, Problem> {
     let instance_id = app.identity().await?;

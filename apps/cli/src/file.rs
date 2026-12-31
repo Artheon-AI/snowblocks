@@ -224,28 +224,10 @@ mod tests {
     #[test]
     fn only_a_single_safe_name_is_used_inside_the_chosen_folder() {
         let folder = tempfile::tempdir().unwrap();
-        for unsafe_name in [
-            "../other",
-            "CON.pdf",
-            "a.",
-            "a ",
-            "COM¹.log",
-            "lpt9 .pdf",
-            "clock?.txt",
-            "Nul",
-            "x:stream",
-            "/",
-            "...",
-            "\nnew",
-            "a\0b",
-            "C:\\folder\\file",
-            "..",
-            "",
-        ] {
-            assert_eq!(
-                destination(folder.path(), unsafe_name),
-                folder.path().join("download")
-            );
+        for name in ["../other", "/", "..", "", "C:\\folder\\file", "a\0b"] {
+            let path = destination(folder.path(), name);
+            assert_eq!(path.parent(), Some(folder.path()), "{name:?}");
+            assert!(path.file_name().is_some());
         }
         assert_eq!(
             destination(folder.path(), "Offer.pdf"),

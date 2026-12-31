@@ -5,6 +5,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
+use snowblocks_actions::file::{download_name, with_suffix};
+
 use super::Failure;
 
 #[derive(Default)]
@@ -31,12 +33,15 @@ impl Downloads {
         mark(&part)?;
         part.as_file().sync_all()?;
         let identity = part.as_file().metadata()?;
-        let name = snowblocks_actions::file::download_name(name);
+        let name = download_name(name);
         for number in 0.. {
             if stopped() {
                 return Err(Failure::Stopped);
             }
-            let candidate = numbered(name, number);
+            let candidate = match number {
+                0 => name.clone(),
+                _ => with_suffix(&name, &format!(" ({number})")),
+            };
             let path = folder.join(&candidate);
             match part.persist_noclobber(&path) {
                 Ok(_) => {
@@ -84,25 +89,6 @@ impl Downloads {
     }
 }
 
-fn numbered(name: &str, number: u32) -> String {
-    if number == 0 {
-        return name.to_owned();
-    }
-    let suffix = format!(" ({number})");
-    let (stem, extension) = match name.rfind('.') {
-        None | Some(0) => (name, ""),
-        Some(i) => name.split_at(i),
-    };
-    let room = 255 - suffix.len();
-    let extension = if extension.len() < room {
-        extension
-    } else {
-        ""
-    };
-    let end = stem.floor_char_boundary(room - extension.len());
-    format!("{}{suffix}{extension}", &stem[..end])
-}
-
 #[cfg(target_os = "macos")]
 fn mark(part: &tempfile::NamedTempFile) -> io::Result<()> {
     use rustix::fs::{XattrFlags, fsetxattr};
@@ -133,14 +119,20 @@ pub(super) fn reveal(path: &Path) -> Result<(), Failure> {
     use std::process::Command;
 
     #[cfg(target_os = "macos")]
-    let status = Command::new("/usr/bin/open").arg("-R").arg(path).status()?;
+    let is_shown = Command::new("/usr/bin/open")
+        .arg("-R")
+        .arg(path)
+        .status()?
+        .success();
+    // It ends with 1 also when it worked.
     #[cfg(windows)]
-    let status = Command::new("explorer.exe")
+    let is_shown = Command::new("explorer.exe")
         .arg("/select,")
         .arg(path)
-        .status()?;
+        .status()
+        .is_ok();
     #[cfg(target_os = "linux")]
-    let status = {
+    let is_shown = {
         let uri = tauri::Url::from_file_path(path).map_err(|()| Failure::Storage)?;
         Command::new("dbus-send")
             .args([
@@ -154,8 +146,9 @@ pub(super) fn reveal(path: &Path) -> Result<(), Failure> {
             .arg("string:")
             .output()?
             .status
+            .success()
     };
-    status.success().then_some(()).ok_or(Failure::Storage)
+    is_shown.then_some(()).ok_or(Failure::Storage)
 }
 
 #[cfg(test)]
@@ -243,8 +236,11 @@ mod tests {
                 .save(folder.path(), name, b"ok", || false)
                 .unwrap()
         };
-        assert_eq!(save("../../x"), "download");
-        assert_eq!(save("CON.pdf"), "download (1)");
+        assert_eq!(save("../../x"), "_._.._x");
+        assert_eq!(save("CON.pdf"), "_CON.pdf");
+        assert_eq!(save("What next?.pdf"), "What next_.pdf");
+        assert_eq!(save("What next?.pdf"), "What next_ (1).pdf");
+        assert_eq!(save(".."), "download");
         let file = folder.path().join("download");
         assert_eq!(downloads.path("download").unwrap(), file);
         fs::write(folder.path().join("other"), b"mine").unwrap();

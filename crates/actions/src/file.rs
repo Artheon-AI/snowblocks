@@ -4,35 +4,69 @@ use crate::work::{MEMBERS, Place};
 use crate::{Action, Argument, Effect, Group, Kind, Need, Outcome, Problem, Refusal, Run, Work};
 use serde_json::{Value, json};
 
-/// A name from another person must be a single ordinary component on every system.
-/// Windows also treats device names with extensions as devices.
-pub fn download_name(name: &str) -> &str {
-    if name.is_empty()
-        || name.len() > 255
-        || name.ends_with(['.', ' '])
-        || name.contains(['/', '\\', ':', '<', '>', '"', '|', '?', '*'])
-        || name.chars().any(char::is_control)
-    {
-        return "download";
+/// So long a name can be, in bytes, on every system that we run on.
+const LONGEST: usize = 255;
+
+/// The name that a file from another person gets on this machine. It stays as close to theirs as
+/// every system allows, and is never a way to another folder, a device or a hidden file.
+#[must_use]
+pub fn download_name(name: &str) -> String {
+    let safe: String = name
+        .trim_end_matches(['.', ' '])
+        .chars()
+        .enumerate()
+        .map(|(at, sign)| match sign {
+            '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*' => '_',
+            // These turn the order around, so that a program can look like a picture.
+            '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => '_',
+            '.' if at == 0 => '_',
+            sign if sign.is_control() => '_',
+            sign => sign,
+        })
+        .collect();
+    if safe.chars().all(|sign| matches!(sign, '_' | '.' | ' ')) {
+        return "download".to_owned();
     }
-    let stem = name.split_once('.').map_or(name, |(stem, _)| stem);
+    let device = if is_device(&safe) { "_" } else { "" };
+    with_suffix(&format!("{device}{safe}"), "")
+}
+
+/// Windows takes these for devices, also with an ending.
+fn is_device(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or_default();
     let stem = stem.trim_end_matches(' ').to_ascii_uppercase();
     let port = stem
         .strip_prefix("COM")
         .or_else(|| stem.strip_prefix("LPT"));
-    if matches!(
-        stem.as_str(),
-        "CON" | "NUL" | "AUX" | "PRN" | "CONIN$" | "CONOUT$"
-    ) || port.is_some_and(|n| {
-        matches!(
-            n,
-            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-        )
-    }) {
-        "download"
+    matches!(&*stem, "CON" | "NUL" | "AUX" | "PRN" | "CONIN$" | "CONOUT$")
+        || port.is_some_and(|port| {
+            let mut signs = port.chars();
+            matches!(signs.next(), Some('1'..='9' | '¹' | '²' | '³')) && signs.next().is_none()
+        })
+}
+
+/// The name with this before its ending. One that gets too long loses the end of its words and
+/// keeps its ending, because that says what opens it.
+#[must_use]
+pub fn with_suffix(name: &str, suffix: &str) -> String {
+    let (words, ending) = match name.rfind('.') {
+        None | Some(0) => (name, ""),
+        Some(at) => name.split_at(at),
+    };
+    let room = LONGEST - suffix.len();
+    // So long, it is no ending.
+    let (words, ending) = if ending.len() < room / 2 {
+        (words, ending)
     } else {
-        name
-    }
+        (name, "")
+    };
+    let end = words.floor_char_boundary(room - ending.len());
+    let kept = if end < words.len() {
+        words[..end].trim_end_matches(['.', ' '])
+    } else {
+        words
+    };
+    format!("{kept}{suffix}{ending}")
 }
 
 const LOCAL: Run =
@@ -188,4 +222,55 @@ pub async fn attach(
     Ok(
         json!({"kind":"file","workspace":place.shown,"change":saved["mark"],"records":saved["records"]}),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_from_another_person_is_one_safe_name_and_keeps_its_ending() {
+        for (theirs, here) in [
+            ("Offer.pdf", "Offer.pdf"),
+            ("Nabídka č. 4.pdf", "Nabídka č. 4.pdf"),
+            ("What next?.pdf", "What next_.pdf"),
+            ("Q4: offer/terms.pdf", "Q4_ offer_terms.pdf"),
+            ("../../x", "_._.._x"),
+            ("C:\\folder\\file.txt", "C__folder_file.txt"),
+            ("x.txt:stream", "x.txt_stream"),
+            (".profile", "_profile"),
+            ("a\0b\nc", "a_b_c"),
+            ("offer\u{202e}fdp.exe", "offer_fdp.exe"),
+            ("offer.pdf. .", "offer.pdf"),
+            ("CON.pdf", "_CON.pdf"),
+            ("Nul", "_Nul"),
+            ("COM¹.log", "_COM¹.log"),
+            ("lpt9 .pdf", "_lpt9 .pdf"),
+            ("Contact.pdf", "Contact.pdf"),
+            ("COM10.log", "COM10.log"),
+            ("..", "download"),
+            ("...", "download"),
+            ("/", "download"),
+            ("", "download"),
+        ] {
+            assert_eq!(download_name(theirs), here, "{theirs:?}");
+        }
+    }
+
+    #[test]
+    fn a_long_name_loses_words_and_never_its_ending() {
+        let long = format!("{}.pdf", "見積".repeat(125));
+        for (suffix, name) in [
+            ("", download_name(&long)),
+            (" (12)", with_suffix(&long, " (12)")),
+        ] {
+            assert!(name.len() <= LONGEST && name.len() > LONGEST - 4, "{name}");
+            assert!(
+                name.ends_with(&format!("見{suffix}.pdf"))
+                    || name.ends_with(&format!("積{suffix}.pdf"))
+            );
+        }
+        let odd = format!("a.{}", "b".repeat(300));
+        assert_eq!(download_name(&odd).len(), LONGEST);
+    }
 }

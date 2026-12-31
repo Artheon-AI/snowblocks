@@ -62,6 +62,13 @@ To see one that does not get there, block `**/files/upload` in the browser and a
 
 ### Files in the desktop app
 
+Use the server of a checkout, because the one of `just desktop-trial` has no folder for files.
+
+- A file of 25 MB goes up with its progress and comes back the same.
+- **Download** says what it is called in Downloads. The same file again gets a number, and `What next?.pdf` becomes `What next_.pdf`.
+- **Show** selects it in the file manager. After it was moved or deleted there, the app says that it is not in Downloads any more.
+- On a Mac `xattr -p com.apple.quarantine` shows that it came from the internet.
+
 ### A missing, wrong or full folder
 
 ### Agent transfers

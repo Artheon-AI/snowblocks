@@ -4324,6 +4324,185 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/files/download": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Downloads a file with the access of the current membership.",
+        "operationId": "downloadFile",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Download"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/files/upload": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Sends the bytes of a file. The Snowblocks-Workspace header holds the usual `WorkspaceContext` as JSON.",
+        "operationId": "uploadFile",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "snowblocks-workspace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Uploaded"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/invitations": {
       "post": {
         "tags": [
@@ -8576,6 +8755,23 @@
           }
         }
       },
+      "Download": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "ID of the record, never the ID of an upload."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "Draft": {
         "type": "object",
         "required": [
@@ -9782,6 +9978,76 @@
                 "type": "string",
                 "enum": [
                   "picture_unavailable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "file_too_large"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "upload_idle"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "file_unavailable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "file_missing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "no_file_folder"
                 ]
               }
             }
@@ -12891,7 +13157,6 @@
       "RecordProblemReason": {
         "type": "string",
         "enum": [
-          "comes_later",
           "invalid",
           "removed",
           "too_many",
@@ -13617,6 +13882,13 @@
               "null"
             ],
             "description": "`true` puts it in the trash. It keeps everything that it says, and others can have its\naddresses. `false` brings it back, without those that somebody else has by then."
+          },
+          "upload": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ID returned by uploadFile, supplied once alongside add for a new file."
           }
         },
         "additionalProperties": false
@@ -14509,6 +14781,18 @@
           "compose",
           "nobody"
         ]
+      },
+      "Uploaded": {
+        "type": "object",
+        "required": [
+          "upload"
+        ],
+        "properties": {
+          "upload": {
+            "type": "string",
+            "description": "Give this ID to saveRecords as upload alongside add."
+          }
+        }
       },
       "VersionState": {
         "type": "object",

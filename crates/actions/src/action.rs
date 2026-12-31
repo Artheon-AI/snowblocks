@@ -10,13 +10,16 @@ use crate::native_blocks::{crm, pipeline};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::work::Work;
-use crate::{account, address, admin, agent, block, invite, member, record, version, workspace};
+use crate::{
+    account, address, admin, agent, block, file, invite, member, record, version, workspace,
+};
 
 /// In the order in which they are listed.
 pub const GROUPS: &[&Group] = &[
     &workspace::GROUP,
     &block::GROUP,
     &record::GROUP,
+    &file::GROUP,
     &pipeline::GROUP,
     &pipeline::option::GROUP,
     &crm::GROUP,

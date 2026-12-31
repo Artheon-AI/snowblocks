@@ -125,6 +125,11 @@ pub(crate) enum Failure {
     PictureChanged,
     /// No such picture, or none that whoever asks may see.
     PictureUnavailable,
+    FileTooLarge,
+    UploadIdle,
+    FileUnavailable,
+    FileMissing,
+    NoFileFolder,
     /// Nothing here can update this instance: its image comes from Docker Compose, or somebody
     /// built it.
     NoUpdater,
@@ -171,7 +176,8 @@ impl IntoResponse for Failure {
             | Self::InvalidPicture
             | Self::PictureTooManyPixels
             | Self::WrongPassword => StatusCode::UNPROCESSABLE_ENTITY,
-            Self::PictureTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::UploadIdle => StatusCode::REQUEST_TIMEOUT,
+            Self::PictureTooLarge | Self::FileTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Forbidden | Self::OptionsForAdmins => StatusCode::FORBIDDEN,
             Self::RateLimited | Self::TooManyToday | Self::Busy => StatusCode::TOO_MANY_REQUESTS,
             Self::AccessChanged
@@ -205,6 +211,8 @@ impl IntoResponse for Failure {
             | Self::ReleaseRefused
             | Self::InvitationLimit => StatusCode::CONFLICT,
             Self::BlockUnavailable
+            | Self::FileUnavailable
+            | Self::FileMissing
             | Self::PictureUnavailable
             | Self::ChangeUnknown
             | Self::OptionUnknown
@@ -221,7 +229,9 @@ impl IntoResponse for Failure {
             | Self::SignInUsed
             | Self::SignInRefused
             | Self::SignInExpired => StatusCode::GONE,
-            Self::Updating | Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::NoFileFolder | Self::Updating | Self::Unavailable => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
         };
         (status, Json(self)).into_response()
     }

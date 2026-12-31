@@ -1,9 +1,9 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -15,6 +15,7 @@ import { identify, isAlive, processes, type Owner } from "./postgres.ts";
 // The local instance of the checkout in the current folder: what runs, and starting over.
 
 const data = ".data/postgres";
+const files = ".data/files";
 /** A file for each supervisor, with the groups of processes it started. */
 const recorded = ".data/running";
 type Running = { supervisor: Owner; groups: Owner[] };
@@ -23,7 +24,9 @@ const realMark = path.join(data, "real-instance");
 
 /** Settings of an instance that people work with. The seed has the same list, in checkout.rs. */
 const realSetting = () =>
-  ["SNOWBLOCKS_DATABASE_SOCKET", "SNOWBLOCKS_PUBLIC_ORIGIN"].find((name) => process.env[name]);
+  ["SNOWBLOCKS_DATABASE_SOCKET", "SNOWBLOCKS_PUBLIC_ORIGIN", "SNOWBLOCKS_FILES"].find(
+    (name) => process.env[name],
+  );
 
 export function onlyForDevelopment() {
   const name = realSetting();
@@ -59,14 +62,27 @@ export function onlyWhileStopped() {
     );
 }
 
-/** Delete the database of this checkout, and nothing else. */
+function inCheckout(folder: string) {
+  if (lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink())
+    throw new Error(`${folder} leads out of this checkout. Nothing was deleted.`);
+}
+
+/** Only an instance that uses this checkout's own database gets its files too. */
+export function localFiles() {
+  inCheckout(".data");
+  inCheckout(files);
+  mkdirSync(files, { recursive: true, mode: 0o700 });
+  return path.resolve(files);
+}
+
+/** Check both paths before removing either one. */
 export function deleteDatabase() {
   onlyForDevelopment();
   onlyWhileStopped();
-  if (!existsSync(data)) return;
-  if (realpathSync(data) !== path.join(realpathSync("."), data))
-    throw new Error(`${data} leads out of this checkout. Nothing was deleted.`);
-  rmSync(data, { recursive: true });
+  inCheckout(".data");
+  inCheckout(data);
+  inCheckout(files);
+  for (const folder of [data, files]) if (existsSync(folder)) rmSync(folder, { recursive: true });
 }
 
 const fileOf = (pid: number) => path.join(recorded, `${String(pid)}.json`);
@@ -147,7 +163,7 @@ if (import.meta.main) {
     if (task === "reset") {
       deleteDatabase();
       console.log(
-        "Development database deleted. just fresh starts with a seeded one, and just dev with an empty one for just setup-code.",
+        "Development database and files deleted. just fresh starts with a seeded one, and just dev with an empty one for just setup-code.",
       );
     } else if (task === "stop") {
       console.log((await stopLocal()) ? "Stopped." : "Nothing runs in this checkout.");

@@ -233,10 +233,6 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, String)> {
         return Some(with_lost(names, said));
     }
     let (message, next) = match (text(&problem["reason"]), is) {
-        ("comes_later", _) => (
-            "Adding files comes later.",
-            "Keep the file on this machine for now.",
-        ),
         ("changed", _) => (
             "Someone changed this meanwhile, so nothing was saved.",
             "The answer has both values. Look at the record again with {record show}, then decide.",

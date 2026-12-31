@@ -31,6 +31,7 @@ mod repeated;
 mod request;
 mod store;
 mod undo;
+mod uploads;
 mod whose;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -70,6 +71,7 @@ pub(super) use self::{
 const MOST: usize = 500;
 
 pub(crate) async fn save(
+    bytes: &crate::uploads::Store,
     db: &Database,
     kinds: Kinds,
     input: SaveRecords,
@@ -77,7 +79,8 @@ pub(crate) async fn save(
     destination: &str,
 ) -> Result<Saved, Unsaved> {
     let workspace = input.workspace.at(destination)?;
-    let asked = asked(kinds, &input.records, MOST).filter(|_| valid_operation(&input.operation_id));
+    let data = &input.records;
+    let asked = asked(kinds, data, MOST).filter(|_| valid_operation(&input.operation_id));
     let Some(asked) = asked else {
         workspace.allows(db, token, Role::edits).await?;
         return Err(Failure::InvalidRequest.into());
@@ -92,22 +95,21 @@ pub(crate) async fn save(
     let mut write = Write::in_line(db, &format!("records/{}", workspace.workspace_id)).await?;
     let actor = by.enter(&mut write, &input.operation_id).await?;
     let operation = input.operation_id.as_str();
-    if let Some(mut earlier) =
-        earlier(&mut write, kinds, &actor, operation, &input.records, &asked).await?
-    {
+    if let Some(mut earlier) = earlier(&mut write, kinds, &actor, operation, data, &asked).await? {
         earlier.sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
         return Ok(earlier);
     }
     let sets = options::Sets::of(kinds, &asked);
     options::hold(&mut write, actor.workspace, &sets).await?;
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
-    let new = newcomers(&mut write, kinds, &shape, &actor, &input.records).await?;
+    let new = newcomers(&mut write, kinds, &shape, &actor, data).await?;
     let named = match &new {
         Some(new) => self::read::asked(kinds, &new.records, usize::MAX),
         None => None,
     };
     let all = named.as_deref().unwrap_or(&asked);
     let (mut read, mut problems) = read(all, kinds, &shape, &actor)?;
+    uploads::claim(bytes, &mut write, &actor, data, &mut read, &mut problems).await?;
     let (mut found, follows) =
         follows::hold(&mut write, actor.workspace, kinds, &shape, &read).await?;
     problems.extend(erase::erased_since(&mut write, kinds, &actor, since, &read).await?);
@@ -158,7 +160,7 @@ pub(crate) async fn save(
         .map(|one| one.at)
         .chain(arranged.iter().map(|one| one.at))
         .collect();
-    let request = requested(&input.records, &touched)?;
+    let request = requested(data, &touched)?;
     let beside = Beside {
         arranged: remembered(&arranged)?,
         ..Beside::default()

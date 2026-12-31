@@ -655,6 +655,7 @@ async fn an_agent_takes_back_a_long_run_in_short_answers() {
         .asks(json!({ "operation_id": "late", "records": changes }));
     let admin = &business.admin;
     crate::records::save(
+        &crate::uploads::Store::default(),
         &door.db,
         crate::native_blocks::crm::KINDS,
         request,

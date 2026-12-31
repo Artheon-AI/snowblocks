@@ -38,6 +38,9 @@ pub(super) fn records<'a>(work: &Work<'a>) -> Result<&'a [Value], Problem> {
 }
 
 pub(super) async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    if work.text("kind") == Some("file") {
+        return Err(crate::file::needs_upload().into());
+    }
     let given = records(work)?;
     let kind = work.text("kind").unwrap_or_default();
     let place = work.workspace().await?;
@@ -151,6 +154,9 @@ pub(super) fn without_made(names: &Names<'_>, record: &Value) -> Value {
     let mut said = names.record(record);
     if let Some(said) = said.as_object_mut() {
         let made = |key: &str| {
+            if kind == "file" && matches!(key, "size" | "media_type") {
+                return false;
+            }
             names
                 .field(kind, key)
                 .is_some_and(|one| one["made"] == true && one["type"] != "money")

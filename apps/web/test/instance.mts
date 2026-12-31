@@ -61,6 +61,7 @@ import { browserRun } from "./run.mts";
 import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mts";
 import { browserNames } from "./names.mts";
 import { checkPictures } from "./picture-commands.mts";
+import { checkFileCommands } from "./file-commands.mts";
 import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import { browserYourAgents } from "./your-agents.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
@@ -209,6 +210,7 @@ const withoutBrowser: Record<string, Journey | WithTwo> = {
   terminals: (a) => checkTerminals(a),
   "invitations-interrupted": (a) => checkInterruptedInvitations(a),
   "picture-commands": (a) => checkPictures(a),
+  "file-commands": (a) => checkFileCommands(a),
   "passwords-interrupted": (a) => checkInterruptedPasswords(a),
   snowblocks: (a) => checkSnowblocks(a),
   "agent-tools": (a) => checkAgentTools(a),

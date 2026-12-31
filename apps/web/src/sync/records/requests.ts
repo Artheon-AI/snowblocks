@@ -11,8 +11,9 @@ type Schemas = components["schemas"];
 const following = (also: Schemas["SavedRecord"][]): { follows?: Follows[] } =>
   also.length
     ? {
-        follows: also.map(({ kind, id, replaced, follows = [] }) => ({
+        follows: also.map(({ kind, id, replaced, follows = [], effect }) => ({
           ...{ kind, id, fields: [...replaced.map(({ field }) => field), ...follows] },
+          ...(effect && { effect }),
         })),
       }
     : {};

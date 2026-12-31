@@ -50,6 +50,7 @@ import { allKinds, allOf } from "./kinds";
 import { KeepsLines } from "./lines";
 import { useRates } from "./settings-query";
 import { createQuestions, type Questions } from "./tasks/questions";
+import { createStepLines, type StepLines } from "./tasks/step-lines";
 import { useTasksShown, type TasksShown } from "./tasks/tasks-shown";
 
 /** The windows that add a record. A page is there before their code is, which follows it at once. */
@@ -116,7 +117,7 @@ export type Begins = {
   /** It is typed in the field with this `data-line`. Where that is in sight nobody goes elsewhere. */
   | { line: string }
 );
-type Crm = {
+export type Crm = {
   /** What stands on the page of a record after its own parts. */
   more: PartOfRecord[];
   /** Opens the window for a new one, which knows this already. Missing for whoever only reads. */
@@ -146,6 +147,8 @@ type Crm = {
   toTasks: () => void;
   /** Deals of which somebody has to say what comes next. */
   questions: Questions;
+  /** The lines on the cards in which somebody says the next step. */
+  steps: StepLines;
   /** Leads to the line for a new task on the page of the record in front, if it has one. */
   toTaskLine: () => boolean;
   /** That page has one now, until the answer is called. */
@@ -313,6 +316,7 @@ export function CrmAround({
   const toTasks = useCallback(() => void latest.current.go("crm-tasks"), []);
   const questions = useMemo(() => createQuestions(records ?? nothingDone), [records]);
   useEffect(() => questions.follow(), [questions]);
+  const [steps] = useState(createStepLines);
   const taskLine = useRef<() => void>(undefined);
   const hasTaskLine = useCallback((go: () => void) => {
     taskLine.current = go;
@@ -339,7 +343,7 @@ export function CrmAround({
       follow,
       isAdding: isAdding && canEdit,
       ...{ openedAt, typed, keepTyped, more, tasks, toTasks },
-      ...{ questions, toTaskLine, hasTaskLine },
+      ...{ questions, steps, toTaskLine, hasTaskLine },
     }),
     [
       canEdit,
@@ -358,6 +362,7 @@ export function CrmAround({
       tasks,
       toTasks,
       questions,
+      steps,
       toTaskLine,
       hasTaskLine,
     ],

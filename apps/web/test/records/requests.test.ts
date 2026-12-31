@@ -20,3 +20,13 @@ it("says of new records what follows from them, also for one that came along", a
     ...{ kind: "company", id: "c1", fields: ["status"] },
   });
 });
+
+it("says of a move for what the server made something by itself", async () => {
+  const effect = { source: "deal", purpose: "try_again", what: "added", day: "2027-03-03" };
+  const made = { kind: "task", id: "t1", version: 1, replaced: [], effect };
+  const data = { ...{ revision: 7, mark: "m1", also: [made] }, records: [] };
+  const client = { POST: () => Promise.resolve({ data }) } as unknown as SnowblocksApiClient;
+  const context = { workspace_id: "w1" } as Parameters<typeof requestsOf>[1];
+  const answer = await requestsOf(client, context, () => undefined).put("o1", []);
+  expect(answer).toMatchObject({ follows: [{ kind: "task", id: "t1", effect }] });
+});

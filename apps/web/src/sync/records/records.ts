@@ -155,7 +155,7 @@ export function createRecords(
       told.tell("fields");
     },
   });
-  const { of: kindOf, answers } = createKinds(kinds, fields);
+  const { of: kindOf, isSaidElsewhere, answers } = createKinds(kinds, fields);
   const columns = new Map<string, { of: Field[] | undefined; column: Column | undefined }>();
   /** What a cell is about. Nothing as long as nobody knows the fields of its kind. */
   function column({ kind, column: name }: Pick<At, "kind" | "column">) {
@@ -286,9 +286,11 @@ export function createRecords(
   }
   /** This person added these. The lists of other records learn of it by the news. */
   function admit(those: Pick<Adding, "kind" | "id">[]) {
+    // Rows that say something of it stay for whoever added it, as after every other change.
+    if (isSaidElsewhere(those)) told.tell("made");
     lists.forEach((list) => list.added(those));
     boards.forEach((board) => board.refresh());
-    wake();
+    ask();
   }
   const uploads = createUploads({
     transfers,
@@ -299,8 +301,6 @@ export function createRecords(
 
   const finding = createFind({ store, requests });
 
-  /** Ask at once what changed. */
-  const wake = () => ask();
   /** The option that a record has in this field. */
   const optionOf = (record: RecordData, field: string) =>
     optionIn(record.kind, field, (record as Record<string, unknown>)[field]);
@@ -321,7 +321,8 @@ export function createRecords(
     return keep(boards, JSON.stringify(plain), () => createBoard(plain, { requests, store, day }));
   }
   return {
-    wake,
+    /** Ask at once what changed. */
+    wake: () => ask(),
     /** Whoever follows changes says how to ask at once. */
     follow(atOnce: () => void) {
       ask = atOnce;

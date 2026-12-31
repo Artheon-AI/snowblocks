@@ -17,6 +17,7 @@ import type { Query } from "@/sync/records/types";
 import { useCell, useColumn, useOf } from "@/sync/records/use-records";
 import { Plus } from "lucide-react";
 import { useCrm } from "@/features/native-blocks/crm/around";
+import { NextStepOf } from "@/features/native-blocks/crm/tasks/step-says";
 import { withRecord } from "./deal-draft";
 import { useDealsOf } from "./deals-of";
 
@@ -127,8 +128,13 @@ export function DealLine({ id, from }: { id: string; from: Query }) {
         <RecordMark kind="deal" name={name} className="size-7" />
         <span className="flex min-w-0 flex-1 flex-col">
           <NameOf id={id} className="truncate font-medium" />
-          <span className="flex min-w-0 text-text-2">
-            {stage && <Value is={stage.is} text={inStage} />}
+          <span className="flex min-w-0 items-center gap-2 text-text-2">
+            {stage && (
+              <span className="flex shrink-0">
+                <Value is={stage.is} text={inStage} />
+              </span>
+            )}
+            <NextStepOf {...{ id }} className="truncate text-text-3" />
           </span>
         </span>
         {name !== undefined && <span className="shrink-0 tabular-nums">{value}</span>}

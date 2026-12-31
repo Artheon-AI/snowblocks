@@ -53,7 +53,11 @@ export type RecordPerson = Schemas["RecordPerson"];
 /** Which record something is about. */
 export type Named = { kind: string; id: string };
 /** Another record that a save added or changed because of what it saved, and what changed there. */
-export type Follows = Named & { fields: string[] };
+export type Follows = Named & {
+  fields: string[];
+  /** For what the server made or changed it by itself, and the day that it says. */
+  effect?: Schemas["RecordEffect"];
+};
 /** What records are worth together, in the currency of the workspace. */
 export type Sums = Schemas["RecordSums"];
 /** What an undo did until now, over all requests with its ID. */

@@ -14,33 +14,16 @@ import { useLine } from "@/features/native-blocks/crm/lines";
 import { AddOne } from "@/features/records/about";
 import { RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
-import { dayLabel, wholeDay, type Day } from "@/lib/days";
+import { dayLabel, wholeDay } from "@/lib/days";
 import { isComposing } from "@/lib/keys";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import type { Sent } from "@/sync/records/lines";
-import type { Adding, Named } from "@/sync/records/types";
+import type { Named } from "@/sync/records/types";
 import { useFields, useOf, useShown } from "@/sync/records/use-records";
 import { DayPicker } from "./day-picker";
-import { readLine } from "./line";
 import { recordNamed, useRecordIn } from "./names";
-
-/** What somebody chose beside the words of the line, which counts more than they do. */
-type Chosen = {
-  /** The day on which they began to type. "Tomorrow" is the one after it, also past midnight. */
-  on: Day;
-  /** Null is nothing at all, whatever the words say. */
-  record?: Named | null;
-  day?: Day | null;
-};
-
-/** What a line says, with what was chosen by hand. */
-function readWith(text: string, { on, day }: Chosen) {
-  const read = readLine(text, on);
-  // A day that is not wanted stays in the words.
-  if (day === null) return { ...read, title: text.trim(), day: undefined };
-  return { ...read, day: day ?? read.day };
-}
+import { newTask, readWith, type Chosen } from "./new-line";
 
 const chip =
   "flex h-(--ctl-xs) min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-(--wash-on) pl-1.5 text-xs max-sm:h-9";
@@ -92,16 +75,7 @@ export function AddTask({
   function add() {
     if (!read.title) return;
     const links = about ? [about] : record ? [{ kind: record.kind, id: record.id }] : [];
-    const one = (links: Named[]): Adding => ({
-      ...{ kind: "task", id: crypto.randomUUID() },
-      add: {
-        title: read.title,
-        ...(read.day && { due: read.day }),
-        ...(owner !== undefined && { owner }),
-        ...(links.length && { about: links.map(({ kind, id }) => ({ kind, id })) }),
-      },
-    });
-    const task = one(links);
+    const task = newTask(read, { owner, about: links });
     // Whoever is quicker than the search gets what it finds, and never a guess.
     const isEarly = !about && !record && chosen.record === undefined && !isKnown;
     void save({

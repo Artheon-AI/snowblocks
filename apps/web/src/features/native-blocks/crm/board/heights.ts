@@ -4,7 +4,7 @@ export const GAP = 8;
 export const EDGE = 1;
 /** So many cards say how high one is that nobody saw yet. */
 const ENOUGH = 5;
-const card = 132;
+const card = 164;
 
 /**
  * How high the cards of a column are, or the lines of a list, as far as they were drawn. Each is as

@@ -1,8 +1,11 @@
 import { Button } from "@/components/ui/button";
 import { needsYou, Notice } from "@/features/records/notice";
 import { useSource, wordsOf } from "@/features/records/source";
+import { useToday } from "@/lib/today";
 import type { At } from "@/sync/records/edits";
 import { useCell } from "@/sync/records/use-records";
+import { readTask } from "./entries";
+import { writeLine } from "./tasks/line";
 
 /** The cells of a table that wait for their person. */
 export function NotSaved({
@@ -36,7 +39,10 @@ function Needing({ at, open }: { at: At; open: (() => void) | undefined }) {
   const { records } = source;
   const cell = useCell(records, at);
   const column = records.column(at)!;
-  const words = (text: string) => wordsOf(source, column.is, text);
+  const today = useToday(source.zone);
+  const isLine = at.kind === "task" && at.column === "line";
+  const words = (text: string) =>
+    isLine ? writeLine(readTask(text), today) : wordsOf(source, column.is, text);
   if (!needsYou(cell)) return null;
   const name = records.nameOf(at) || "No name";
   if (open)
@@ -52,7 +58,7 @@ function Needing({ at, open }: { at: At; open: (() => void) | undefined }) {
       <span className="wrap-anywhere">
         {name}, {column.label.toLowerCase()}: {words(cell.text)}
       </span>
-      <Notice {...{ at, cell, column }} done={() => {}} />
+      <Notice {...{ at, cell, column }} says={isLine ? words : undefined} done={() => {}} />
     </div>
   );
 }

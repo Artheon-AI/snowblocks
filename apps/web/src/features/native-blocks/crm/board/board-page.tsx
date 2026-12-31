@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useSource } from "@/features/records/source";
@@ -54,7 +54,10 @@ export function BoardPage({
   }, [stages, fields, by, turned]);
   // Whatever others do meanwhile, nothing moves under a card that somebody drags.
   const [isHeld, setHeld] = useState(false);
-  const lanes = useStill(nowLanes, isHeld);
+  const { typed, keepTyped, steps } = useCrm();
+  /** Somebody says a next step on a card, which stays where it is until they are done. */
+  const isSaying = useSyncExternalStore(steps.watch, () => !!steps.line());
+  const lanes = useStill(nowLanes, isHeld || isSaying);
   const failed = useStill(hasFailed, isHeld);
   const release = useRef<() => void>(undefined);
   const holds = (isHeld: boolean) => {
@@ -80,7 +83,6 @@ export function BoardPage({
   const isAll = open.every((one) => one.isWhole && one.ids.every((id) => ticked.has(id)));
   const needing = useNeeding(records);
   const isEmpty = useIsEmpty(looking, ever);
-  const { typed, keepTyped } = useCrm();
   /** The column in which they add one, and the one that they added last. */
   const [adding, setAdding] = useState<string>();
   const [added, setAdded] = useState<string>();

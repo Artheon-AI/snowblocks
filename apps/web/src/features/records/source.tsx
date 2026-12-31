@@ -48,6 +48,8 @@ export type OfBlock = {
   choose?: (ids: string[], at: Pick<At, "kind" | "column">, next: string) => boolean;
   /** What it says of something that somebody did, if the common words say too little. */
   words?: (act: Act) => ReactNode;
+  /** A second line of a message, for what else came of that. */
+  also?: (act: Act) => ReactNode;
   /** What the history says of the options of the team, and whether this person can change them. */
   options?: {
     say: (change: ChangedOption, records: number) => ReactNode;

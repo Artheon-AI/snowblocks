@@ -20,6 +20,7 @@ import { recordKinds } from "./kinds";
 import { Failed, Loading, Nothing } from "./list-states";
 import { NotSaved } from "./not-saved";
 import { PageBars } from "./page-bars";
+import { useOwnCells } from "./tasks/step-cell";
 import { widthOf } from "./tables";
 import { useIsEmpty, type Looking, type PageProps } from "./use-view";
 
@@ -36,6 +37,7 @@ export function TablePage({
   const { kind, isNarrow, columns, sort, query, conditions, begins, addOne, addFilter } = looking;
   const { asked, ask, arrange, search, hides, isChanged, wantsSearch } = looking;
   const { many } = recordKinds[kind];
+  const own = useOwnCells(kind);
   const rows = useRowsHeld(records, query);
   const { list, count, ids, failed, isReading } = rows;
   const { finds, found } = useFinds(
@@ -69,7 +71,7 @@ export function TablePage({
   // Also those of the other kind, which somebody opened over this table.
   const needing = useNeeding(records);
   const shared = {
-    ...{ kind, many, query, rows, columns, sort, start },
+    ...{ kind, many, query, rows, columns, own, sort, start },
     leave: (spot: Spot) => leave({ ...spot, ...(ticks.ids.size && { ticked: [...ticks.ids] }) }),
   };
   /** For the line under the last row, which adds one more. */

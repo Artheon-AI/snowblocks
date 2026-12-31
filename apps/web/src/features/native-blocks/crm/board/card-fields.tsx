@@ -8,7 +8,7 @@ import { useSource } from "@/features/records/source";
 import type { TableLayout } from "@/features/records/table/layout";
 import type { RecordKind } from "@/lib/place";
 import { useFields } from "@/sync/records/use-records";
-import { offeredOn, usual } from "./card-shows";
+import { choosing, offeredOn, usual } from "./card-shows";
 
 /**
  * Chooses what the cards of a board show. The names, and what is wrong with one, always stand
@@ -50,7 +50,7 @@ export function CardFields({
           value={all.filter((name) => (card ?? usual).includes(name))}
           most={Infinity}
           // In the order of the fields, so that every card reads the same.
-          pick={(chosen) => arrange({ card: all.filter((name) => chosen.includes(name)) })}
+          pick={(chosen) => arrange(choosing(all.filter((name) => chosen.includes(name))))}
         />
         {card && (
           <Button
@@ -60,7 +60,7 @@ export function CardFields({
             onClick={() => {
               // The button goes, and the list goes on with the keyboard.
               content.current?.querySelector("input")?.focus();
-              arrange({ card: undefined });
+              arrange(choosing(undefined));
             }}
           >
             Reset the fields

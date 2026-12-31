@@ -10,6 +10,7 @@ import type {
   Added,
   Adding,
   Field,
+  Follows,
   Putting,
   PutProblem,
   Query,
@@ -43,6 +44,10 @@ export const fields: Field[] = [
     ],
   },
   { ...about("value", "Value"), type: "money", currencies: ["EUR", "GBP"] },
+  {
+    ...{ ...about("next_step", "Next step", { made: true }), type: "link", kind: "task" },
+    operators: ["empty", "filled"],
+  },
   { ...about("expected_close", "Expected close"), type: "date" },
   { ...about("owner", "Owner"), type: "person" },
   { ...about("company", "Company"), type: "link", kind: "company", adds: "name" },
@@ -124,6 +129,8 @@ export async function open({
   members = [] as object[],
   /** What the server says to a save that adds something, if it does not add it. */
   refuses = (() => undefined) as (all: Adding[]) => Added | "silent" | undefined,
+  /** What the server does by itself because of a save of cards. */
+  brings = (() => []) as (all: Putting[]) => Follows[],
 } = {}) {
   const nobody = { linked, people: [] };
   const nothing = () => Promise.resolve(undefined);
@@ -183,7 +190,8 @@ export async function open({
     revision++;
     back.set(now().mark, before);
     const sums = sumsOf(deals.filter(({ id }) => all.some((one) => one.id === id)));
-    return { ...now(), records, ...(worth && { sums }) };
+    const follows = brings(all);
+    return { ...now(), records, ...(follows.length && { follows }), ...(worth && { sums }) };
   }
   /** The last list with an order of its own, which is that of the table. */
   let query: Query | undefined;

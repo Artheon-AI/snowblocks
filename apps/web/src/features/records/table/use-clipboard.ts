@@ -8,6 +8,7 @@ import { goneFrom, linkedFrom, wayOf, type Way } from "@/features/records/way";
 import { todayIn } from "@/lib/days";
 import { kindsOf, linesOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
+import type { OwnCell } from "./own-cell";
 import { copied, OWN, pasted, theOne } from "./clipboard";
 
 /** Copies from the selected cell of a table, and pastes into it, while the table has the keyboard. */
@@ -16,6 +17,8 @@ export function useClipboard(
   selected: At | undefined,
   /** Opens the cell, which says where its value is changed. */
   edit: () => void,
+  /** What the block shows there in place of the value. */
+  special: OwnCell | undefined,
 ) {
   const say = useSay();
   const refuse = (why: string) => say("Nothing was pasted", { why });
@@ -88,6 +91,7 @@ export function useClipboard(
     if (!canEdit) return "Viewers can look at records, and not change them.";
     if (way === "unread") return "This is still loading. Paste again.";
     if (goneFrom(records, cell.id)) return "This is in the trash.";
+    if (special) return special.takesNothing;
     if (way !== "elsewhere") return records.barred(cell) ?? `${label} cannot be changed.`;
     const borrows = records.borrows(cell);
     return borrows

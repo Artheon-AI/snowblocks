@@ -55,8 +55,9 @@ it("adds one deal after the other at the top of a column, by the keys alone", as
   await form.getByRole("option", { name: "New company “Fjell”" }).click();
   await expect.element(form.getByText("New", { exact: true })).toBeVisible();
   await userEvent.keyboard("{Enter}");
-  await expect.element(page.getByText("Fjell is on the board")).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  // The one before has its own message, which is still there.
+  const message = page.getByRole("dialog", { name: "Fjell is on the board" });
+  await expect.element(message.getByRole("button", { name: "Undo" })).toBeVisible();
   expect(p.adds.map(({ all }) => all.map(({ add }) => add))).toEqual([
     [
       {
@@ -176,7 +177,11 @@ it("keeps what is typed while somebody looks at another deal", async () => {
   await userEvent.keyboard("bo vik");
   await expect.poll(options).toEqual(["BBo Vik"]);
   await userEvent.keyboard("{Enter}Pilot{Tab}900 GBP");
-  await page.getByRole("article").first().click();
+  // Beside its next step, which takes a press of its own.
+  await page
+    .getByRole("article")
+    .first()
+    .click({ position: { x: 100, y: 16 } });
   await expect.element(page.getByRole("tab", { name: "Overview" })).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await page.getByRole("button", { name: "Add to Talks" }).click();

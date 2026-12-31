@@ -124,7 +124,7 @@ export const recordKinds: Record<RecordKind, AboutKind> = {
     board: "stage",
     shows: ["stage", "value", "expected_close", "owner", "company", "contacts"],
     above: [
-      ...["days_in_stage", "expected_value"],
+      ...["days_in_stage", "expected_value", "next_step"],
       ...["lost_before", "lost_before_because", "lost_before_note"],
     ],
     told: ["paused_until"],

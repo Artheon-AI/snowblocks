@@ -4,7 +4,7 @@ import { saidBy } from "./said-by";
 import { createActs } from "./acts";
 import type { Move } from "./moves";
 import { createBoard, plainBoard, type Board } from "./board";
-import { calledBy, cellOf, columnOf, textsOf } from "./columns";
+import { calledBy, columnOf, textsOf } from "./columns";
 import { createEdits, type At } from "./edits";
 import { createFind } from "./find";
 import { createHits, type Hits } from "./hits";
@@ -12,6 +12,7 @@ import { keep } from "./looked-at";
 import { createKinds } from "./kinds";
 import { createLines } from "./lines";
 import { createFields } from "./fields";
+import { createLinking } from "./linking";
 import { createList, plainQuery, type List } from "./list";
 import { newName } from "./newcomers";
 import { createRuns } from "./runs";
@@ -21,14 +22,13 @@ import { createTold } from "./told";
 import type { Undos } from "./undos";
 import { createUploads } from "./uploads";
 import { createWriting } from "./writing";
-import type { Adds, KeptWritings } from "./written";
+import type { KeptWritings } from "./written";
 import type {
   About,
   Adding,
   Column,
   Field,
   Kind,
-  Named,
   News,
   OwnRun,
   Query,
@@ -146,12 +146,10 @@ export function createRecords(
       changed(id);
     },
   });
-  /** What people chose for a new record while it was saved, until somebody knows its fields. */
-  let linking: { record: Named; adds: Adds }[] = [];
   const { fields, options, learn, ...learning } = createFields({
     ask: requests.fields,
     told() {
-      link();
+      linking.go();
       told.tell("fields");
     },
   });
@@ -192,23 +190,12 @@ export function createRecords(
     },
     began: (operation, of) => acts.wrote(operation, of),
     ended: (operation, mark) => acts.ended(operation, mark),
-    // What stands there now is saved as in any other cell, once somebody knows the fields.
-    spokeSince(record, adds) {
-      linking.push({ record, adds });
-      link();
-      if (linking.length) void learn(record.kind);
-    },
+    spokeSince: (record, adds) => linking.add(record, adds),
   });
-  function link() {
-    const ready = linking.filter(({ record }) => fields.has(record.kind));
-    linking = linking.filter((one) => !ready.includes(one));
-    for (const { record, adds } of ready)
-      for (const [field, those] of Object.entries(adds))
-        if (Array.isArray(those)) {
-          const ids = those.map(({ id }: Named) => id);
-          edits.set({ ...record, column: cellOf.all(field) }, ids.join("\n"));
-        }
-  }
+  const linking = createLinking({
+    ...{ knows: (kind) => fields.has(kind), learn: (kind) => void learn(kind) },
+    set: edits.set,
+  });
   /** What a move changes in a record, as far as the page can say. */
   function broughtBy(move: Omit<Move, "ids">, id: string) {
     const record = edits.seen(id);

@@ -82,6 +82,8 @@ function Writing({ id, on, gone, state, nameOf }: About & { state: Written; name
   const { writing } = records;
   const editor = useRef<NoteHandle>(null);
   const titled = useRef<HTMLTextAreaElement>(null);
+  /** They want to go on in the text, and the editor is still loading. */
+  const [isOnward, setOnward] = useState(false);
   const status = useId();
   const [length, setLength] = useState<number>();
   const title = useSyncExternalStore(
@@ -124,12 +126,16 @@ function Writing({ id, on, gone, state, nameOf }: About & { state: Written; name
           onChange={({ target }) =>
             writing.type(id, "title", target.value.replace(/\s*\n\s*/g, " "))
           }
-          onBlur={() => writing.leave(id)}
+          onBlur={() => {
+            setOnward(false);
+            writing.leave(id);
+          }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
             if (!event.metaKey && !event.ctrlKey) event.stopPropagation();
             if (event.key === "Enter") {
               event.preventDefault();
+              setOnward(!editor.current);
               editor.current?.focus();
             }
             if (event.key === "Escape") event.currentTarget.blur();
@@ -156,6 +162,7 @@ function Writing({ id, on, gone, state, nameOf }: About & { state: Written; name
         placeholder="Write what was said. Type @ to mention somebody."
         nameOf={nameOf}
         most={longestText}
+        hasFocus={isOnward}
         onChange={(text) => {
           setLength(undefined);
           writing.type(id, "text", text);

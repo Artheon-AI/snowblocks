@@ -298,7 +298,7 @@ it("says on the board what of a step is not saved, with the words that somebody 
   p.other("contract", { title: "Send the offer" });
   await press("{Enter}");
   const bar = page.getByRole("region", { name: "Not saved" });
-  await expect.element(bar).toHaveTextContent("Send the terms, Tomorrow");
+  await expect.poll(() => bar.element().textContent).toContain("Send the terms, Tomorrow");
   // The card keeps them too, with a mark.
   await expect.element(button("Send the terms")).toBeVisible();
   await expect.element(card("Pilot").getByText("Not saved")).toBeInTheDocument();

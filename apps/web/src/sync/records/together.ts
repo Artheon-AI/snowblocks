@@ -38,6 +38,10 @@ export type Together = {
   /** A save is done, and this is what the server has now, maybe with later changes in it. */
   answered: (own: Own, sent: Sent, saved: string, conflicts: Conflict[]) => Own;
   questions: (own: Own) => Question[];
+  /** Whether the server has what this person sees. */
+  isSaved: (own: Own) => boolean;
+  /** What only this person wrote, for when nothing else may be left. */
+  wrote: (own: Own) => string;
   /** Answer one of the questions, by its place among them. */
   choose: (own: Own, at: number, choice: Choice) => Own;
 };
@@ -61,6 +65,8 @@ export const byValue = (tidy: (text: string) => string): Together => {
     heard,
     answered: ({ mine }, { want }, saved) => heard({ base: want, saved, mine }, saved),
     questions: (own) => (isAsked(own) ? [{ line: 0, saved: own.saved, mine: own.mine }] : []),
+    isSaved: ({ saved, mine }) => tidy(mine) === saved,
+    wrote: ({ saved, mine }) => (tidy(mine) === saved ? "" : mine),
     choose: ({ saved, mine }, _, choice) => ({
       ...{ base: saved, saved },
       mine: choice === "saved" ? saved : mine,

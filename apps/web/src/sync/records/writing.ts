@@ -1,0 +1,496 @@
+import { retryAfter, type Store } from "./store";
+import { createTold } from "./told";
+import type { Choice, Own, Question, Sent, Together } from "./together";
+import type { FieldProblem, Problem, RecordData, Writes } from "./types";
+
+/** An editor that holds a text itself. */
+export type Hand = {
+  text: () => string;
+  /** False while it cannot, because somebody is in the middle of a letter. */
+  take: (text: string) => boolean;
+};
+type Sending = {
+  /** Asked again after a lost answer, it is the very same request. */
+  operation: string;
+  fields: Record<string, Sent>;
+};
+/** What is kept of a record that somebody writes in, until the server has all of it. */
+export type KeptWriting = {
+  kind: string;
+  id: string;
+  /** The version that `own` knows. */
+  version: number;
+  own: Record<string, Own>;
+  sent?: Sending | undefined;
+  /** Fields that were refused, as they were sent. They go again once they say something else. */
+  refused?: Record<string, { want: string; problem: Problem }> | undefined;
+  /** The database went back to a copy, so its person says which text counts. */
+  isRestored?: boolean | undefined;
+  /** Somebody erased the record. Only what this person wrote is left. */
+  isGone?: boolean | undefined;
+};
+/** Where that is, so that it is there again after a reload. */
+export type KeptWritings = {
+  all: () => KeptWriting[];
+  set: (writing: KeptWriting) => void;
+  delete: (id: string) => void;
+};
+type Writing = KeptWriting & {
+  viewers: number;
+  hands: Map<string, Hand>;
+  /** The request on its way. */
+  asking?: Sending | undefined;
+  /** It may have arrived before. */
+  isAgain?: boolean | undefined;
+  /** It is saved as this version, which is not read yet. */
+  answer?: { version: number; conflicts: Conflicts } | undefined;
+  /** What was saved last. The same again would change nothing. */
+  last?: string | undefined;
+  /** Why nothing of it can be saved now. */
+  stopped?: Problem | undefined;
+  /** Somebody else was first, so this version has to be read before anything is sent. */
+  least: number;
+  failures: number;
+  isSlow?: boolean | undefined;
+  /** To be saved once they rest. */
+  rest?: Timer;
+  retry?: Timer;
+  slow?: Timer;
+  takes?: Timer;
+  stores?: Timer;
+};
+type Timer = ReturnType<typeof setTimeout> | undefined;
+type Conflicts = Extract<Awaited<ReturnType<Writes["write"]>>, { version: number }>["conflicts"];
+
+/** What a page says about a text that somebody writes. */
+export type Written = {
+  isRead: boolean;
+  /** The server does not have all of it, and it takes longer than usual. */
+  isUnsaved: boolean;
+  /** Why nothing of it can be saved. */
+  problem?: Problem | undefined;
+  /** By the field. */
+  refused: Record<string, Problem>;
+  questions: Record<string, Question[]>;
+  isRestored: boolean;
+  isGone: boolean;
+};
+
+/** Whoever types saves after resting for so long. */
+const REST = 2_000;
+/** An answer that takes longer is late. */
+const SLOW = 2_000;
+/** How long what somebody typed is only in memory. */
+const STORE = 250;
+const says = (record: RecordData, field: string) =>
+  ((record as unknown as Record<string, unknown>)[field] as string | null | undefined) ?? "";
+const nothing: Written = {
+  ...{ isRead: false, isUnsaved: false, refused: {}, questions: {} },
+  ...{ isRestored: false, isGone: false },
+};
+const dirtyCount = (all: Iterable<Writing>, isDirty: (one: Writing) => boolean) =>
+  [...all].filter(isDirty).length;
+
+/**
+ * Records in which people write long texts together. They save themselves, and what others save
+ * comes in while somebody types. All of it is kept until the server has it, also after they left
+ * the page or reloaded it.
+ */
+export function createWriting({
+  store,
+  rules,
+  write,
+  kept,
+  counted,
+}: {
+  store: Store;
+  /** How the texts of a kind are put together, by the field. */
+  rules: (kind: string) => Record<string, Together>;
+  write: Writes["write"];
+  kept: KeptWritings;
+  /** Another number of them has something that is not known to be saved. */
+  counted: () => void;
+}) {
+  const told = createTold();
+  const all = new Map<string, Writing>();
+  const states = new Map<string, Written>();
+  let unsaved = 0;
+  let isOver = false;
+  const shown = () => [...all.keys()];
+  const show = () => (hide ??= store.show(shown, true));
+  let hide: (() => void) | undefined;
+
+  const fieldsOf = (one: Writing) => Object.entries(rules(one.kind));
+  const isDirty = (one: Writing) =>
+    !!one.sent ||
+    fieldsOf(one).some(([field, rule]) => one.own[field] && !rule.isSaved(one.own[field]));
+
+  /** Something about it is different now. */
+  function changed(one: Writing) {
+    // Whoever still looks at it hears of that, and nobody else needs it.
+    if (!one.viewers && !isDirty(one)) {
+      [one.rest, one.retry, one.slow, one.takes, one.stores].forEach(clearTimeout);
+      all.delete(one.id);
+      states.delete(one.id);
+    }
+    keepSoon(one);
+    const now = dirtyCount(all.values(), isDirty);
+    if (now !== unsaved) {
+      unsaved = now;
+      counted();
+    }
+    told.tell(one.id);
+  }
+  function keep(one: Writing) {
+    clearTimeout(one.stores);
+    one.stores = undefined;
+    if (isOver) return;
+    const { kind, id, version, own, sent, refused, isRestored, isGone } = one;
+    if (isDirty(one)) kept.set({ kind, id, version, own, sent, refused, isRestored, isGone });
+    else kept.delete(id);
+  }
+  function keepSoon(one: Writing) {
+    if (isDirty(one)) one.stores ??= setTimeout(() => keep(one), STORE);
+    else keep(one);
+  }
+  /** What stands in the editors now, which can be more than they told. */
+  function pull(one: Writing) {
+    for (const [field, hand] of one.hands) {
+      const own = one.own[field];
+      if (own) one.own = { ...one.own, [field]: { ...own, mine: hand.text() } };
+    }
+  }
+  /** Put other texts there. Nothing of it is done if an editor cannot take them now. */
+  function put(one: Writing, next: Record<string, Own>) {
+    for (const [field, hand] of one.hands) {
+      const [was, is] = [one.own[field]?.mine, next[field]?.mine];
+      if (is !== undefined && is !== was && !hand.take(is)) return false;
+    }
+    one.own = next;
+    return true;
+  }
+
+  /** Take in what the server has, once nothing is on its way that could be a part of it. */
+  function fold(one: Writing) {
+    if (store.isGone(one.id)) return gone(one);
+    const record = store.get(one.id);
+    if (!record || record.partial || one.isGone) return;
+    const { sent, answer } = one;
+    if (sent && !answer) return;
+    if (record.version < (answer?.version ?? one.version + 1)) return;
+    pull(one);
+    const next: Record<string, Own> = {};
+    for (const [field, rule] of fieldsOf(one)) {
+      const [saved, own] = [says(record, field), one.own[field]];
+      const mine = sent?.fields[field];
+      if (!own) next[field] = { base: saved, saved, mine: saved };
+      else if (one.isRestored) next[field] = { base: saved, saved, mine: own.mine };
+      else if (mine) {
+        const lines = answer!.conflicts.filter((line) => line.field === field);
+        next[field] = rule.answered(own, mine, saved, lines);
+      } else next[field] = own.saved === saved ? own : rule.heard(own, saved);
+    }
+    clearTimeout(one.takes);
+    if (!put(one, next)) {
+      one.takes = setTimeout(() => fold(one), STORE);
+      return;
+    }
+    one.version = record.version;
+    one.sent = one.answer = undefined;
+    one.stopped = record.trashed_at ? "trashed" : undefined;
+    if (one.isRestored) one.isRestored = isDirty(one);
+    changed(one);
+    onward(one);
+  }
+  /** The record is erased, and with it everything that others wrote. */
+  function gone(one: Writing) {
+    if (one.isGone) return;
+    pull(one);
+    const left = fieldsOf(one).flatMap(([field, rule]) => {
+      const own = one.own[field];
+      return own ? [[field, { base: "", saved: "", mine: rule.wrote(own) }] as const] : [];
+    });
+    one.own = Object.fromEntries(left);
+    one.sent = one.answer = one.refused = one.last = undefined;
+    [one.isGone, one.isRestored] = [true, false];
+    [one.rest, one.retry, one.takes].forEach(clearTimeout);
+    one.hands.clear();
+    changed(one);
+  }
+
+  /** Send what is left, unless they are typing. Then it goes with the rest. */
+  function onward(one: Writing) {
+    if (!one.rest) send(one);
+  }
+  /** Save it now, as far as nothing stands in the way. */
+  function send(one: Writing, isLast = false) {
+    clearTimeout(one.rest);
+    one.rest = undefined;
+    if (isOver) return;
+    if (one.sent) {
+      if (!one.asking && !one.answer) void ask(one, isLast);
+      return;
+    }
+    if (one.stopped || one.isRestored || one.isGone || one.version < one.least) return;
+    pull(one);
+    const fields: Record<string, Sent> = {};
+    for (const [field, rule] of fieldsOf(one)) {
+      const own = one.own[field];
+      const sending = own && rule.sending(own);
+      if (sending && one.refused?.[field]?.want !== sending.want) fields[field] = sending;
+    }
+    const what = JSON.stringify(fields);
+    if (!Object.keys(fields).length || one.last === what) return changed(one);
+    one.last = what;
+    one.sent = { operation: crypto.randomUUID(), fields };
+    one.isAgain = false;
+    changed(one);
+    void ask(one, isLast);
+  }
+  /** Ask for the save, or what became of it. */
+  async function ask(one: Writing, isLast = false) {
+    const sent = one.sent!;
+    clearTimeout(one.retry);
+    one.asking = sent;
+    // Before it leaves, or a reload could send the same text as another request.
+    keep(one);
+    clearTimeout(one.slow);
+    one.slow = setTimeout(() => {
+      one.isSlow = true;
+      changed(one);
+    }, SLOW);
+    const edit = Object.entries(sent.fields).map(([field, { saw, want }]) => ({
+      ...{ field, saw: saw || null, want: want || null },
+    }));
+    const answer = await write(sent.operation, one.kind, one.id, edit, isLast);
+    if (one.asking === sent) one.asking = undefined;
+    // It is erased, or another history counts by now.
+    if (isOver || one.sent !== sent) return;
+    clearTimeout(one.slow);
+    if (!answer || ("problems" in answer && one.isAgain && isAccess(answer.problems))) {
+      // Without access nobody says what became of the first one either.
+      one.isAgain = true;
+      one.retry = setTimeout(() => void ask(one), retryAfter(++one.failures));
+      return changed(one);
+    }
+    [one.failures, one.isSlow, one.isAgain] = [0, false, false];
+    if ("version" in answer) {
+      const { revision, mark, version, conflicts } = answer;
+      one.answer = { version, conflicts };
+      if (one.refused)
+        one.refused = without(one.refused, (field) => field in sent.fields && !!sent.fields[field]);
+      if (revision && mark) store.rely({ revision, mark });
+      changed(one);
+      fold(one);
+      if (one.answer) store.reread(one.id);
+      return;
+    }
+    refuse(one, sent, answer.problems);
+  }
+  function refuse(one: Writing, { fields }: Sending, problems: FieldProblem[]) {
+    one.sent = one.last = undefined;
+    const inFields = problems.filter(({ field }) => field && field in fields);
+    for (const { field, problem } of inFields)
+      if (problem === "changed") one.least = one.version + 1;
+      else one.refused = { ...one.refused, [field!]: { want: fields[field!]!.want, problem } };
+    if (!inFields.length) one.stopped = problems[0]!.problem;
+    changed(one);
+    store.reread(one.id);
+    fold(one);
+    if (inFields.length) onward(one);
+  }
+
+  function begin(kind: string, id: string): Writing {
+    const known = all.get(id);
+    if (known) return known;
+    const one = { kind, id, version: 0, own: {}, least: 0, failures: 0 };
+    const made: Writing = { ...one, viewers: 0, hands: new Map() };
+    all.set(id, made);
+    return made;
+  }
+  /** What was there before a reload. What was on its way then is asked about first. */
+  function load() {
+    for (const one of kept.all()) {
+      const made = Object.assign(begin(one.kind, one.id), one);
+      made.isAgain = !!made.sent;
+      if (made.sent) made.failures = 1;
+    }
+    if (!all.size) return;
+    unsaved = dirtyCount(all.values(), isDirty);
+    counted();
+    show();
+    all.forEach((one) => one.sent && void ask(one));
+  }
+
+  function look(id: string): Written {
+    const one = all.get(id);
+    if (!one) return nothing;
+    const questions = fieldsOf(one).flatMap(([field, rule]) => {
+      const own = one.own[field];
+      const asked = own && !one.isRestored && !one.isGone ? rule.questions(own) : [];
+      return asked.length ? [[field, asked] as const] : [];
+    });
+    // One that says something else by now waits only for its turn.
+    const refused = Object.entries(one.refused ?? {}).filter(([field, { want }]) => {
+      const own = one.own[field];
+      return own && rules(one.kind)[field]!.sending(own)?.want === want;
+    });
+    return {
+      isRead: !!one.version || !!one.isGone,
+      isUnsaved: isDirty(one) && (one.failures > 0 || !!one.isSlow || !!one.stopped),
+      problem: isDirty(one) ? one.stopped : undefined,
+      refused: Object.fromEntries(refused.map(([field, { problem }]) => [field, problem])),
+      questions: Object.fromEntries(questions),
+      ...{ isRestored: !!one.isRestored, isGone: !!one.isGone },
+    };
+  }
+
+  return {
+    load,
+    /** Somebody writes in this record until the returned function is called. */
+    open(kind: string, id: string) {
+      const one = begin(kind, id);
+      one.viewers++;
+      show();
+      store.load();
+      fold(one);
+      return () => {
+        pull(one);
+        one.viewers--;
+        if (isDirty(one)) send(one);
+        // The editor closes after this, and can still have a last letter.
+        queueMicrotask(() => changed(one));
+      };
+    },
+    /** This editor has the text of a field from now on. */
+    hold(id: string, field: string, hand: Hand) {
+      const one = all.get(id);
+      const own = one?.own[field];
+      if (!one || !own || one.isGone) return () => {};
+      if (hand.text() !== own.mine) hand.take(own.mine);
+      one.hands.set(field, hand);
+      return () => {
+        if (one.hands.get(field) === hand) one.hands.delete(field);
+      };
+    },
+    /** What this person sees in a field. */
+    text: (id: string, field: string) => all.get(id)?.own[field]?.mine,
+    type(id: string, field: string, text: string) {
+      const one = all.get(id);
+      const own = one?.own[field];
+      if (!one || !own || one.isGone || own.mine === text) return;
+      one.own = { ...one.own, [field]: { ...own, mine: text } };
+      one.last = undefined;
+      if (one.stopped !== "trashed") one.stopped = undefined;
+      clearTimeout(one.rest);
+      one.rest = setTimeout(() => send(one), REST);
+      changed(one);
+      // The last letters can come after they left.
+      if (!one.viewers) send(one);
+    },
+    /** They left a field. */
+    leave(id: string) {
+      const one = all.get(id);
+      if (one) send(one);
+    },
+    choose(id: string, field: string, at: number, choice: Choice) {
+      const one = all.get(id);
+      const own = one?.own[field];
+      if (!one || !own) return;
+      pull(one);
+      const next = rules(one.kind)[field]!.choose(one.own[field]!, at, choice);
+      if (!put(one, { ...one.own, [field]: next })) return;
+      one.last = undefined;
+      changed(one);
+      send(one);
+    },
+    /** Which of two whole texts counts after the database went back to a copy. */
+    chooseAll(id: string, choice: "saved" | "mine") {
+      const one = all.get(id);
+      if (!one) return;
+      pull(one);
+      const next = Object.entries(one.own).map(([field, { saved, mine }]) => {
+        return [field, { base: saved, saved, mine: choice === "saved" ? saved : mine }] as const;
+      });
+      if (!put(one, Object.fromEntries(next))) return;
+      one.isRestored = false;
+      changed(one);
+      send(one);
+    },
+    /** Give up everything that is not saved. */
+    discard(id: string) {
+      const one = all.get(id);
+      if (!one) return;
+      const next = Object.entries(one.own).map(([field, own]) => {
+        return [field, { base: own.saved, saved: own.saved, mine: own.saved }] as const;
+      });
+      if (!put(one, Object.fromEntries(next))) return;
+      one.sent = one.answer = one.refused = one.stopped = undefined;
+      changed(one);
+    },
+    /** The same as before while it says the same. */
+    state(id: string): Written {
+      const [now, last] = [look(id), states.get(id)];
+      if (last && JSON.stringify(last) === JSON.stringify(now)) return last;
+      if (all.has(id)) states.set(id, now);
+      return now;
+    },
+    watch: told.watch,
+    /** Another version of a record was read, or that there is none. */
+    read(id: string) {
+      const one = all.get(id);
+      if (one) fold(one);
+    },
+    /** The database went back to a copy. Nothing is sent before its person chose. */
+    restored() {
+      for (const one of all.values()) {
+        if (one.isGone) continue;
+        pull(one);
+        one.isRestored = isDirty(one);
+        one.sent = one.answer = one.refused = one.last = one.stopped = undefined;
+        [one.version, one.least, one.failures, one.isSlow] = [0, 0, 0, false];
+        [one.rest, one.retry, one.takes].forEach(clearTimeout);
+        one.rest = undefined;
+        changed(one);
+        fold(one);
+      }
+    },
+    /** The server answers again. */
+    askAgain() {
+      for (const one of all.values())
+        if (one.sent && one.failures && !one.asking && !one.answer) void ask(one);
+    },
+    /** The page goes out of sight, and maybe never comes back. */
+    flush() {
+      for (const one of [...all.values()]) {
+        pull(one);
+        send(one, true);
+        keep(one);
+      }
+    },
+    unsaved: () => unsaved,
+    /**
+     * Nothing is sent any more. Gives what this person wrote and the server does not have, which
+     * stays where it is kept only if they come back.
+     */
+    end(comesBack: boolean): KeptWriting[] {
+      const left = [...all.values()].filter((one) => {
+        pull(one);
+        return isDirty(one);
+      });
+      for (const one of all.values()) {
+        if (comesBack) keep(one);
+        else kept.delete(one.id);
+        [one.rest, one.retry, one.slow, one.takes, one.stores].forEach(clearTimeout);
+      }
+      isOver = true;
+      hide?.();
+      return left;
+    },
+  };
+}
+
+const isAccess = (problems: FieldProblem[]) =>
+  problems.some(({ problem }) => problem === "forbidden" || problem === "unauthorized");
+const without = <T>(all: Record<string, T>, isOut: (key: string) => boolean) =>
+  Object.fromEntries(Object.entries(all).filter(([key]) => !isOut(key)));

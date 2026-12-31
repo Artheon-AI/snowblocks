@@ -23,10 +23,15 @@ export function writeTogether(seed: number, takesAll: boolean) {
   const chance = chances(seed);
   const upTo = (most: number) => Math.floor(chance() * most);
   const pick = <One>(all: One[]) => all[upTo(all.length)]!;
-  const begin = write(read(pick(["", "one", "- one\n- two", "## Head\n\none\ntwo\n\n1. a\n2. b\n\nend"])));
+  const begin = write(
+    read(pick(["", "one", "- one\n- two", "## Head\n\none\ntwo\n\n1. a\n2. b\n\nend"])),
+  );
   let saved = begin;
   let version = 1;
-  const done = new Map<string, { version: number; conflicts: ReturnType<typeof mergeThere>["conflicts"] }>();
+  const done = new Map<
+    string,
+    { version: number; conflicts: ReturnType<typeof mergeThere>["conflicts"] }
+  >();
   type Writer = {
     name: string;
     own: Own;
@@ -51,7 +56,14 @@ export function writeTogether(seed: number, takesAll: boolean) {
     const how = chance();
     if (how < 0.55 && lines[at]) lines[at] += ` ${word}`;
     else if (how < 0.7 && lines[at]) lines[at] += `\n${word}`;
-    else lines.splice(at + (chance() < 0.5 ? 1 : 0), 0, "", `${pick(["", "- ", "1. ", "[ ] ", "## "])}${word}`, "");
+    else
+      lines.splice(
+        at + (chance() < 0.5 ? 1 : 0),
+        0,
+        "",
+        `${pick(["", "- ", "1. ", "[ ] ", "## "])}${word}`,
+        "",
+      );
     one.own = { ...one.own, mine: write(read(lines.join("\n"))) };
     log.push(`${one.name} types ${JSON.stringify(one.own.mine)}`);
   }
@@ -100,10 +112,15 @@ export function writeTogether(seed: number, takesAll: boolean) {
       const at = upTo(questions.length);
       const choice = takesAll ? "both" : pick<Choice>(["saved", "mine", "both"]);
       const { saved: theirs = "", mine = "" } = questions[at]!;
-      const [out, stays] = choice === "saved" ? [mine, theirs] : [choice === "mine" ? theirs : "", mine];
-      wordsIn(out).filter((word) => !wordsIn(stays).includes(word)).forEach((word) => gone.add(word));
+      const [out, stays] =
+        choice === "saved" ? [mine, theirs] : [choice === "mine" ? theirs : "", mine];
+      wordsIn(out)
+        .filter((word) => !wordsIn(stays).includes(word))
+        .forEach((word) => gone.add(word));
       if (choice === "both")
-        wordsIn(theirs).filter((word) => wordsIn(mine).includes(word)).forEach((word) => twice.add(word));
+        wordsIn(theirs)
+          .filter((word) => wordsIn(mine).includes(word))
+          .forEach((word) => twice.add(word));
       one.own = byLines.choose(one.own, at, choice);
       log.push(`${one.name} chooses ${choice}: ${JSON.stringify(one.own)}`);
     },
@@ -128,11 +145,13 @@ export function writeTogether(seed: number, takesAll: boolean) {
   }
   for (let round = 0; round < 40; round++)
     for (const one of writers) {
-      for (const what of [act.arrive, act.hear, act.news, act.send, act.arrive, act.hear]) what(one);
+      for (const what of [act.arrive, act.hear, act.news, act.send, act.arrive, act.hear])
+        what(one);
       while (byLines.questions(one.own).length) act.choose(one);
     }
   const there = wordsIn(saved);
-  for (const { own } of writers) if (own.mine !== saved) throw new Error(`seed ${seed}: not the same\n${log.join("\n")}`);
+  for (const { own } of writers)
+    if (own.mine !== saved) throw new Error(`seed ${seed}: not the same\n${log.join("\n")}`);
   for (const word of typed) {
     const times = there.filter((one) => one === word).length;
     if (gone.has(word) ? false : times === 0 || (times > 1 && !hasMoved && !twice.has(word)))

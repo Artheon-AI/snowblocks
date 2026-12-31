@@ -11,7 +11,10 @@ import { writeTogether } from "./write-together";
 const from = (text: string, mine = text): Own => ({ base: text, saved: text, mine });
 
 test("a line of mine and a line of theirs both count, and only mine is sent", () => {
-  const own = byLines.heard(from("one\n\ntwo\n\nthree", "one\n\ntwo\n\nthree mine"), "zero\n\none\n\ntwo!\n\nthree");
+  const own = byLines.heard(
+    from("one\n\ntwo\n\nthree", "one\n\ntwo\n\nthree mine"),
+    "zero\n\none\n\ntwo!\n\nthree",
+  );
   expect(own.mine).toBe("zero\n\none\n\ntwo!\n\nthree mine");
   expect(byLines.questions(own)).toEqual([]);
   expect(byLines.sending(own)).toMatchObject({
@@ -63,7 +66,12 @@ test("the server met somebody else first, and what I typed since goes on", () =>
   const before = from("a\n\nb", "a mine\n\nb");
   const sent = byLines.sending(before)!;
   const there = mergeThere(sent.saw, "a theirs\n\nb\n\nc", sent.want);
-  const own = byLines.answered({ ...before, mine: "a mine!\n\nb\n\nd" }, sent, there.text, there.conflicts);
+  const own = byLines.answered(
+    { ...before, mine: "a mine!\n\nb\n\nd" },
+    sent,
+    there.text,
+    there.conflicts,
+  );
   expect(own.mine).toBe("a mine!\n\nb\n\nc\n\nd");
   expect(byLines.questions(own)).toEqual([{ line: 0, saved: "a theirs", mine: "a mine!" }]);
   // The same for a line that I had taken out.
@@ -98,7 +106,11 @@ test("what I wrote is no news to me, and the same from both asks nothing", () =>
 test("a title is one value", () => {
   const title = byValue((text) => text.trim().replace(/\s+/g, " "));
   expect(title.sending(from("Call", "Call "))).toBeUndefined();
-  expect(title.sending(from("Call", "Call  me"))).toEqual({ saw: "Call", want: "Call me", base: "Call me" });
+  expect(title.sending(from("Call", "Call  me"))).toEqual({
+    saw: "Call",
+    want: "Call me",
+    base: "Call me",
+  });
   expect(title.heard(from("Call"), "Theirs").mine).toBe("Theirs");
   const own = title.heard(from("Call", "Mine"), "Theirs");
   expect(title.questions(own)).toHaveLength(1);
@@ -109,7 +121,9 @@ test("a title is one value", () => {
 
 test("with nobody else nothing changes, whatever the text is", () => {
   for (let seed = 0; seed < 1_500; seed++) {
-    const [text, mine] = [generate(seed), generate(seed + 90_000)].map((one) => write(one.blocks())) as [string, string];
+    const [text, mine] = [generate(seed), generate(seed + 90_000)].map((one) =>
+      write(one.blocks()),
+    ) as [string, string];
     const own = from(text, mine);
     expect(byLines.heard(own, text).mine, `${seed}`).toBe(mine);
     expect(byLines.sending(own)?.want ?? text, `${seed}`).toBe(mine);

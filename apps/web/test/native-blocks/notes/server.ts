@@ -7,13 +7,18 @@ const linesOf = (text: string) => (text ? text.split("\n") : []);
 /** What one side made of each line, counted as `merge.rs` counts it. The longest common part is found another way there. */
 function changes(base: string[], other: string[]) {
   const same = (i: number, j: number) => key(base[i]!) === key(other[j]!);
-  const best = Array.from({ length: base.length + 1 }, () => Array<number>(other.length + 1).fill(0));
+  const best = Array.from({ length: base.length + 1 }, () =>
+    Array<number>(other.length + 1).fill(0),
+  );
   for (let i = base.length - 1; i >= 0; i--)
     for (let j = other.length - 1; j >= 0; j--)
       best[i]![j] = same(i, j)
         ? best[i + 1]![j + 1]! + 1
         : Math.max(best[i + 1]![j]!, best[i]![j + 1]!);
-  const all = [...base.map((says) => ({ says, added: [] as string[] })), { added: [] as string[] }] as {
+  const all = [
+    ...base.map((says) => ({ says, added: [] as string[] })),
+    { added: [] as string[] },
+  ] as {
     says?: string | undefined;
     added: string[];
   }[];
@@ -25,7 +30,10 @@ function changes(base: string[], other: string[]) {
       continue;
     }
     const [from, fromOther] = [i, j];
-    while ((i < base.length || j < other.length) && !(i < base.length && j < other.length && same(i, j)))
+    while (
+      (i < base.length || j < other.length) &&
+      !(i < base.length && j < other.length && same(i, j))
+    )
       if (j >= other.length || (i < base.length && best[i + 1]![j]! >= best[i]![j + 1]!)) i++;
       else j++;
     const lines = other.slice(fromOther, j);
@@ -47,7 +55,10 @@ export function mergeThere(saw: string, saved: string, want: string) {
   for (const [at, a] of theirs.entries()) {
     const b = ours[at]!;
     result.push(...a.added);
-    if (a.added.map(key).join("\n") !== b.added.map(key).join("\n") || a.added.length !== b.added.length)
+    if (
+      a.added.map(key).join("\n") !== b.added.map(key).join("\n") ||
+      a.added.length !== b.added.length
+    )
       result.push(...b.added);
     const was = base[at];
     if (was === undefined) break;

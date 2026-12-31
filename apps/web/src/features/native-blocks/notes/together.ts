@@ -39,7 +39,8 @@ const tidied = (lines: Line[]) => write(read(joined(lines)));
 /** The number of an item follows from what stands before it, so another one is no change. */
 const keyOf = ({ text }: Line) => text.replace(/^\d{1,2}\.(?= |$)/, "1.");
 /** Its words, without what makes it an item, a task, a heading or a quote. */
-const saysOf = ({ text }: Line) => text.replace(/^ *(?:(?:-|\d{1,2}\.|\[[ x]\]|#{1,3}|>)(?: +|$))+/, "");
+const saysOf = ({ text }: Line) =>
+  text.replace(/^ *(?:(?:-|\d{1,2}\.|\[[ x]\]|#{1,3}|>)(?: +|$))+/, "");
 const isSame = (one: Line, other: Line) => keyOf(one) === keyOf(other);
 const areSame = (some: Line[], others: Line[]) =>
   some.length === others.length && some.every((one, at) => isSame(one, others[at]!));
@@ -226,5 +227,10 @@ export const byLines: Together = {
   answered: ({ mine }, sent, saved, conflicts) =>
     merge({ base: askedAgain(sent, conflicts), saved, mine }).own,
   questions: (own) => (own.base === own.saved ? [] : merge(own).questions),
+  isSaved: ({ saved, mine }) => mine === saved,
+  wrote({ saved, mine }) {
+    const theirs = linesOf(saved);
+    return tidied(linesOf(mine).filter((line) => !theirs.some((one) => isSame(one, line))));
+  },
   choose: (own, at, choice) => merge(own, { at, choice }).own,
 };

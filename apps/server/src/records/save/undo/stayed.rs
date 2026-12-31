@@ -204,16 +204,7 @@ pub(super) async fn answer(
     linked.extend(records.values().map(|(kind, one)| Record::new(*kind, one)));
     Ok(Undone {
         undo: run,
-        stretch: (counts.saves > 1).then(|| {
-            if counts.stayed > 0 {
-                format!(
-                    "The undo covered a stretch of {} saves. Some changes stayed.",
-                    counts.saves
-                )
-            } else {
-                format!("This took back a stretch of {} saves.", counts.saves)
-            }
-        }),
+        stretch: stretch(counts.saves, counts.stayed),
         options: options_changed(reading, run).await?,
         changes: counts.changes,
         change: counts.change,
@@ -226,6 +217,16 @@ pub(super) async fn answer(
         stayed,
         revision: reading.revision,
         mark: reading.mark.clone(),
+    })
+}
+
+fn stretch(saves: i64, stayed: i64) -> Option<String> {
+    (saves > 1).then(|| {
+        if stayed > 0 {
+            format!("The undo covered a stretch of {saves} saves. Some changes stayed.")
+        } else {
+            format!("This took back a stretch of {saves} saves.")
+        }
     })
 }
 

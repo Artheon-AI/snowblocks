@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.task_id AS \"id!\" FROM made_tasks m\n        WHERE m.workspace_id=$1 AND m.deal_id=ANY($2) AND m.task_id IS NOT NULL\n            AND m.stay=(SELECT s.number FROM deal_stays s WHERE s.workspace_id=$1\n                AND s.deal_id=m.deal_id AND s.counts ORDER BY s.number DESC LIMIT 1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "made_tasks",
+            "name": "task_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "ec0e94ae101d6de6d0b3b6ff120111031602d4a1996e2ce949f2054c2b320d36"
+}

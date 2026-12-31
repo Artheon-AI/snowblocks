@@ -343,23 +343,44 @@ CREATE INDEX timeline_contact ON timeline (workspace_id, contact_id);
 CREATE INDEX timeline_deal ON timeline (workspace_id, deal_id);
 CREATE INDEX timeline_of_record ON timeline (workspace_id, target, happened_at DESC, kind, entry_id);
 
--- One memory per stay, including when a later end replaces the task. An erase leaves the
--- memory in place. The stay itself says whether the change that made it still counts.
+-- Which record caused an automatic change, and what the save answered about it.
+ALTER TABLE changed_records ADD COLUMN effect jsonb;
+
+-- A replacement does not overwrite the task that came before it. Undo can
+-- bring the earlier one back into force. The day survives erasure of the task.
 CREATE TABLE made_tasks (
     workspace_id uuid NOT NULL,
     deal_id uuid NOT NULL,
     stay integer NOT NULL,
+    revision bigint NOT NULL,
     purpose text NOT NULL CHECK (purpose IN ('try_again', 'renew')),
     made_for date NOT NULL,
     task_id uuid,
-    due date NOT NULL,
-    owner uuid REFERENCES accounts,
-    title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 400),
-    PRIMARY KEY (workspace_id, deal_id, stay),
+    PRIMARY KEY (workspace_id, deal_id, stay, revision),
     FOREIGN KEY (workspace_id, deal_id, stay) REFERENCES deal_stays ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, revision) REFERENCES record_changes ON DELETE CASCADE,
     FOREIGN KEY (workspace_id, task_id) REFERENCES tasks ON DELETE SET NULL (task_id),
     UNIQUE (workspace_id, task_id)
 );
+CREATE INDEX made_tasks_by_change ON made_tasks (workspace_id, revision);
+
+-- The values the server supplied, only on the changes that supplied them.
+-- Removing the task also removes every copy of its title.
+CREATE TABLE made_task_values (
+    workspace_id uuid NOT NULL,
+    task_id uuid NOT NULL,
+    revision bigint NOT NULL,
+    due date,
+    owner uuid REFERENCES accounts,
+    title text CHECK (char_length(title) BETWEEN 1 AND 400),
+    deal_id uuid NOT NULL,
+    PRIMARY KEY (workspace_id, task_id, revision),
+    FOREIGN KEY (workspace_id, deal_id) REFERENCES deals ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, task_id) REFERENCES tasks ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, revision) REFERENCES record_changes ON DELETE CASCADE
+);
+CREATE INDEX made_task_values_by_deal ON made_task_values (workspace_id, deal_id);
+CREATE INDEX made_task_values_by_change ON made_task_values (workspace_id, revision);
 ALTER TABLE crm_settings ADD COLUMN made_tasks_at timestamptz;
 
 -- Older saves keep their marks, requests and revisions. Only the last of a stretch has

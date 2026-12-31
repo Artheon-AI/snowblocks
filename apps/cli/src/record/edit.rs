@@ -45,3 +45,22 @@ pub(super) fn edited(answer: &Value, here: &Here) -> Text {
     let done = also_changed(done, answer);
     done.next(&here.command(&next))
 }
+
+pub(super) fn consequence(done: Text, answer: &Value, one: &Value, what: &str) -> Text {
+    let name = name(one);
+    let id = text(&one["id"]);
+    let day = text(&one["effect"]["day"]);
+    let line = match what {
+        "deleted" => format!("Moved {name} to the trash"),
+        "finished" => format!("Finished {name}"),
+        "added" => format!("Added {name}, due {day}"),
+        "restored" => format!("Restored {name}, due {day}"),
+        _ => format!("Changed {name}"),
+    };
+    let done = done.line(&format!("{line} ({id})"));
+    if what == "edited" {
+        done.rows(&changes(answer, &one["replaced"]))
+    } else {
+        done
+    }
+}

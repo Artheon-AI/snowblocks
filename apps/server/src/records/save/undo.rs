@@ -33,6 +33,7 @@ use crate::records::gone::gone;
 use crate::records::history::is_none;
 use crate::records::kind::{Kind, Kinds, Undoing, find};
 use crate::records::options::ChangedOption;
+use crate::records::save::follows;
 use crate::records::shape::Shape;
 
 /// Each change is a save of its own, and a request may not take longer than twelve seconds.
@@ -344,7 +345,7 @@ async fn try_back(
         held = ahead.hold(&mut write, actor.workspace, &those).await?;
     }
     let workspace = actor.workspace;
-    let found = Found::with(&mut write, workspace, kinds, &shape, &read, &alone, held).await?;
+    let mut found = Found::with(&mut write, workspace, kinds, &shape, &read, &alone, held).await?;
     if said_by(&mut write, workspace, undoes.revision).await? != said {
         return Ok(false);
     }
@@ -383,10 +384,13 @@ async fn try_back(
     )
     .await?;
     still_so(&mut write, kinds, &actor, undoes, &mut read).await?;
-    let done = fit(&mut read, &found, &actor, Vec::new()).map_err(|_| Failure::Unavailable)?;
+    let mut done = fit(&mut read, &found, &actor, Vec::new()).map_err(|_| Failure::Unavailable)?;
     for (one, done) in read.iter_mut().zip(&done) {
         one.told(&done.record.fields);
     }
+    let from = follows::Cause::Undo;
+    let batch = (&mut found, &mut done);
+    follows::apply(&mut write, &actor, kinds, &shape, batch, from).await?;
     store(&mut write, actor.workspace, kinds, &found, &done).await?;
     read.extend(erased);
     keep(&mut write, actor.workspace, undoes, (&read, &returned)).await?;
@@ -558,6 +562,7 @@ async fn spare(
     found: &Found,
     read: &mut [Read<'_>],
 ) -> Result<(), Failure> {
+    stayed::later_deletions(write, actor.workspace, since, own, read).await?;
     let goes = |one: &Read<'_>| {
         let id = one.asked.id?;
         let there = found.records.get(&id)?.trashed_at.is_none();

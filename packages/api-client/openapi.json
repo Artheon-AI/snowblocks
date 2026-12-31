@@ -12778,6 +12778,32 @@
           }
         ]
       },
+      "RecordEffect": {
+        "type": "object",
+        "description": "A change caused by another record. The cause travels with the history for\nretries and taking back just one record of a run.",
+        "required": [
+          "source",
+          "purpose",
+          "what"
+        ],
+        "properties": {
+          "day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        }
+      },
       "RecordHistory": {
         "type": "object",
         "required": [
@@ -14050,6 +14076,17 @@
               "$ref": "#/components/schemas/LineConflict"
             },
             "description": "Both writers changed these lines of a document. The save succeeded. Keep the\nlocal choices until resolved. Everything else was merged. Use replaced.after\nas the new base (null is empty), or read this version if text did not change.\nRepeating the operation returns these same choices, even after later saves."
+          },
+          "effect": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordEffect",
+                "description": "What another record caused in this save."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "follows": {
             "type": "array",

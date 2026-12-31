@@ -1,0 +1,92 @@
+/* All that only a PDF needs is here and not in the classes of the page, which everybody loads at
+ * the start. */
+.pdf-well:focus-visible {
+  outline-offset: -2px;
+}
+/* White in the dark too, because the PDF chose its colours for that. The line around it is a shadow,
+ * because a border would make it narrower than its picture. */
+.pdf-paper {
+  position: relative;
+  flex-shrink: 0;
+  overflow: clip;
+  border-radius: var(--r-sm);
+  background: white;
+  color: rgb(0 0 0 / 0.6);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--sh-card);
+
+  & canvas {
+    width: 100%;
+    height: 100%;
+  }
+}
+.pdf-link {
+  position: absolute;
+
+  & > :is(a, button) {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--r-xs);
+    cursor: pointer;
+    &:hover {
+      background: rgb(0 0 0 / 0.05);
+    }
+    /* On white paper nobody sees the ring of the dark theme. */
+    &:focus-visible {
+      outline: 2px solid rgb(0 0 0 / 0.5);
+    }
+  }
+  /* Why the link did not open, under it and on a ground of its own. */
+  & > [role="alert"] {
+    position: absolute;
+    top: 100%;
+    z-index: 1;
+    width: max-content;
+    max-width: 16rem;
+    padding: 4px 8px;
+    border-radius: var(--r-md);
+    background: var(--popover);
+    box-shadow: var(--sh-pop);
+  }
+}
+
+/* The words of a page lie over its picture without being seen. The library gives each its place, its
+ * height, and how far to stretch it to be as wide as in the picture. */
+.pdf-words {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size, 1));
+
+  & :is(span, br) {
+    position: absolute;
+    color: transparent;
+    white-space: pre;
+    cursor: text;
+    transform-origin: 0% 0%;
+  }
+  & > :not(.markedContent),
+  & .markedContent span:not(.markedContent) {
+    font-size: calc(var(--text-scale-factor) * var(--font-height, 0px));
+    transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1))
+      scale(calc(1 / var(--min-font-size, 1)));
+  }
+  & .markedContent {
+    display: contents;
+  }
+  & ::selection {
+    background: oklch(70% 0.12 250 / 0.35);
+    color: transparent;
+  }
+  & br::selection {
+    background: transparent;
+  }
+}

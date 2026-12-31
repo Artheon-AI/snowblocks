@@ -8,6 +8,8 @@ import { tanstackRouterGenerator } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 
+import { pdfTables } from "./pdf-tables.ts";
+
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(currentDir, "../..");
 
@@ -63,7 +65,7 @@ export default defineConfig(({ mode, command }) => {
   );
 
   return {
-    plugins: [routes(command === "build"), react(), tailwindcss()],
+    plugins: [routes(command === "build"), react(), tailwindcss(), pdfTables()],
     resolve: {
       alias: {
         "@": path.resolve(currentDir, "src"),

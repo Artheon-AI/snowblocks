@@ -94,6 +94,7 @@ async function open(
       },
       list: nothing,
       stays: (id) => Promise.resolve(stays[id]),
+      subjects: () => Promise.resolve(undefined),
       save: () => Promise.resolve({ version: 2, revision: 2, mark: "two" }),
       read: () => Promise.resolve({ ...point, records: [ada, other, berg, ...others], ...nobody }),
       fields: () => Promise.resolve(fields),

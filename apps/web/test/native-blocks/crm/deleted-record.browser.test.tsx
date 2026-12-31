@@ -67,6 +67,7 @@ async function open({ canEdit = true } = {}) {
         option: nothing,
         mentions: nothing,
         stays: nothing,
+        subjects: nothing,
         put: nothing,
       },
       read: (ids) =>

@@ -64,6 +64,7 @@ async function open(
         option: nothing,
         mentions: nothing,
         stays: nothing,
+        subjects: nothing,
         put: nothing,
       },
       save: nothing,

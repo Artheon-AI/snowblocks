@@ -189,7 +189,7 @@ export function tasksOn(
   const requests: Requests = {
     ...{ hits: nothing, column: nothing, similar: nothing },
     ...{ option: nothing, put: nothing, run: nothing },
-    ...{ keepRun: nothing, mentions: nothing, stays: nothing, erase: nothing },
+    ...{ keepRun: nothing, mentions: nothing, stays: nothing, subjects: nothing, erase: nothing },
     board(query) {
       asked.push("board");
       const found = dealsOf({ ...query, kind: "deal" });

@@ -215,6 +215,8 @@ test("a note in the trash takes nothing, and all of it once it is back", async (
   // Its page shows no note any more, but still what they wrote in it.
   await p.leave();
   expect(p.writing.leftOn("contact-1")).toBe("note-1");
+  // The page with all notes has what is left of any of them.
+  expect([p.writing.leftOn(), p.writing.leftOn("contact-2")]).toEqual(["note-1", ""]);
   expect(p.writing.wrote("note-1", "text")).toBe("four");
   await s.other({ trashed_at: undefined });
   await wait(2_000);

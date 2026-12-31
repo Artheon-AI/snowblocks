@@ -41,6 +41,7 @@ it("finds a record again that moved far down, and looks for none that left the l
         option: nothing,
         mentions: nothing,
         stays: nothing,
+        subjects: nothing,
         put: nothing,
       },
       list: () =>

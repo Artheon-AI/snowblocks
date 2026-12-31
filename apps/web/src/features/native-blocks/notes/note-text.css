@@ -1,0 +1,125 @@
+/* How the text of a note looks, the same to read and to write. The editor has a list for each item,
+ * so what stands between two items of one kind is said twice. The size and the height of a line come
+ * from what is around it. */
+.note-text {
+  counter-reset: step;
+  color: var(--prose);
+  overflow-wrap: anywhere;
+  outline: none;
+
+  /* A list that is not numbered, and all other blocks, begin the numbers anew. */
+  & > :not(ol) {
+    counter-reset: step;
+  }
+  & > * + * {
+    margin-top: 0.5rem;
+  }
+  & :is(p, h2, h3, li) {
+    min-height: 1lh;
+    white-space: pre-wrap;
+  }
+  & :is(h2, h3, strong) {
+    color: var(--foreground);
+    font-weight: 600;
+  }
+  & h2 {
+    font-family: var(--ff-display);
+    font-size: 0.9375rem;
+    font-weight: var(--fw-title);
+    letter-spacing: var(--track-title);
+  }
+  & > * + h2 {
+    margin-top: var(--space-4);
+  }
+  & > * + h3 {
+    margin-top: var(--space-3);
+  }
+
+  & li {
+    position: relative;
+    padding-left: 1.375rem;
+
+    &::before {
+      position: absolute;
+      left: 0;
+    }
+  }
+  & li + li,
+  & > ol + ol,
+  & > ul[data-ticks] + ul[data-ticks],
+  & > ul:not([data-ticks]) + ul:not([data-ticks]) {
+    margin-top: 0.25rem;
+  }
+  & > ul:not([data-ticks]) > li::before {
+    top: 0.62em;
+    left: 0.5rem;
+    width: 0.25rem;
+    height: 0.25rem;
+    border-radius: 9999px;
+    background: var(--text-3);
+    content: "";
+  }
+  & > ol > li {
+    counter-increment: step;
+
+    &::before {
+      width: 1rem;
+      color: var(--text-3);
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      content: counter(step);
+    }
+  }
+
+  & > ul[data-ticks] > li {
+    &::before {
+      top: 0.22em;
+      display: grid;
+      place-items: center;
+      width: 0.875rem;
+      height: 0.875rem;
+      border: 1px solid var(--line-3);
+      border-radius: var(--r-sm);
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: default;
+      content: "" / "Not done";
+    }
+    &[data-done] {
+      color: var(--text-3);
+      text-decoration: line-through;
+
+      &::before {
+        border-color: transparent;
+        background: var(--mk-green);
+        color: var(--background);
+        content: "✓" / "Done";
+      }
+    }
+  }
+
+  & a {
+    border-radius: var(--r-sm);
+    color: var(--foreground);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, var(--foreground) 25%, transparent);
+    text-underline-offset: 3px;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration-color: var(--foreground);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+    }
+  }
+  & [data-mention] {
+    padding: 1px 0.25rem;
+    border-radius: var(--r-sm);
+    background: var(--wash-on);
+    color: var(--foreground);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+}

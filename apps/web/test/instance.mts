@@ -40,6 +40,7 @@ import { browserLogos } from "./logos.mts";
 import { checkAddressCommands } from "./address-commands.mts";
 import { checkLogin } from "./login.mts";
 import { browserLive, checkLive } from "./live.mts";
+import { browserNotes } from "./notes.mts";
 import { browserPdf } from "./pdf.mts";
 import { browserPending } from "./pending.mts";
 import { browserReconnect, browserRestarts, browserRestore, checkHistories } from "./recovery.mts";
@@ -141,6 +142,8 @@ const inBrowser: Record<string, Journey | WithTwo> = {
   "agents-browser": async (a, open) => browserAgents(a, await open()),
   // In all three browsers, because each draws letters in its own way.
   "pdf-browser": async (a, open) => browserPdf(a, await open()),
+  // In WebKit too, also as on a phone, because each has its own way to change a text.
+  "notes-browser": async (a, open) => browserNotes(a, await open()),
   "logos-browser": async (a, open) => browserLogos(a, await open()),
   cookies: async (a, open) => checkBrowserCookies(a, await open()),
   "helper-browser": async (a, open) => browserHelper(a, await open()),

@@ -119,7 +119,7 @@ it("never guesses whom a task is about, and says so when nobody could look", asy
   await adding.click();
   await press("Call Beth, today{Enter}Something else");
   const alert = page.getByRole("alert");
-  await expect.element(alert).toMatchTextContent(/Call Beth Could not look for whom it is about\./);
+  await expect.element(alert).toMatchTextContent(/Call Beth Could not find out what it is about\./);
   expect(p.adds).toEqual([]);
   // It does not take the place of what they type now.
   await expect.element(alert.getByRole("button", { name: "Edit" })).not.toBeInTheDocument();

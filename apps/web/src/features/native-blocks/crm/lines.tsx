@@ -119,7 +119,7 @@ export function KeepsLines({
       put(sent);
       if (it.ready) {
         const one = await it.ready();
-        if (!one) return fail("Could not look for whom it is about.");
+        if (!one) return fail("Could not find out what it is about.");
         it = { ...it, one, ready: undefined };
         sent = { ...sent, one, ready: undefined };
       }

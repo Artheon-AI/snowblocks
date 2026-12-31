@@ -72,7 +72,7 @@ export function NewTask({ known, toTasks, close, finalFocus }: Adds) {
       if (!read.title) return refuse("Type the task.");
       const links = await named();
       if (!links)
-        return setWrong({ all: "Could not look for whom it is about. Choose it, or try again." });
+        return setWrong({ all: "Could not find out what it is about. Choose it, or try again." });
       [first] = links;
       // Whoever tries again after a lost answer sends the same.
       if (!chosen) setChosen(links);

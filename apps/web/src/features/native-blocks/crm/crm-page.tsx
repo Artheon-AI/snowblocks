@@ -58,7 +58,7 @@ export function CrmPage({
 
 function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   const { canEdit, records } = useSource();
-  const { trail, isAdding, openedAt, add, tasks } = useCrm();
+  const { trail, isAdding, openedAt, add, tasks, toTaskLine } = useCrm();
   const undoLast = useUndoLast();
   useUndoKey(canEdit ? undoLast : undefined);
   const { active: tab } = nav;
@@ -120,6 +120,7 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
     return line === undefined ? undefined : (records.get(line) as TaskData | undefined)?.about?.[0];
   }
   function addTask() {
+    if (toTaskLine()) return;
     const about = inFront();
     // Nothing new is about what is in the trash.
     const isThere = about && !records.get(about.id)?.trashed_at && !records.isMissing(about.id);

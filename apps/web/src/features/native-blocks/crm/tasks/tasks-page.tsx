@@ -106,7 +106,10 @@ function AllTasks({
   // With a record beside it the keys are for that one, and the line below is not in front.
   const addOne = isBeside ? () => add?.("task") : () => line.current?.focus();
   useKeys({ n: canEdit ? addOne : undefined }, isBeside);
-  const lines = { heights, kept, picked, isPicking: isPicking || isSelecting, pick };
+  const lines = {
+    ...{ heights, kept },
+    picking: { picked, isPicking: isPicking || isSelecting, pick },
+  };
   /** What is late or due today, which somebody can go through. */
   const due = canEdit && days ? days.before + days.today : 0;
   useEffect(() => {
@@ -176,7 +179,7 @@ function AllTasks({
             )}
           </div>
           {canEdit && <AddTask input={line} className="mb-(--space-1-5) px-(--space-2)" />}
-          {canEdit && <LostTasks shown={ids} />}
+          {canEdit && <LostTasks shown={ids} className="px-(--space-2)" />}
           {open.count === undefined &&
             (open.failed ? (
               <Failed many="Tasks" retry={() => open.list.retry()} />

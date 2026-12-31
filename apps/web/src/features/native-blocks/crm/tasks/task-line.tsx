@@ -1,5 +1,5 @@
 import { Trash2 } from "lucide-react";
-import { useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { AddOne } from "@/features/records/about";
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { readTask } from "@/features/native-blocks/crm/entries";
 import { useCell, useColumn, useSeen } from "@/sync/records/use-records";
 import { EditTask } from "./edit-task";
-import { TaskAbout } from "./task-about";
+import { AboutElsewhere, TaskAbout } from "./task-about";
 import { TaskNotices } from "./task-notices";
 import { TaskDay } from "./task-day";
 import { AddedBy, OwnerButton, OwnerOf } from "./task-people";
@@ -25,7 +25,24 @@ export type Picking = {
   pick: ((id: string, isStretch: boolean) => void) | undefined;
 };
 
+/** What the page of a record gives its lines. */
+export type OnRecord = {
+  /** The record. The line does not say that one again. */
+  without?: string | undefined;
+  /** Hears that somebody finished it here, and what that is called. */
+  finished?: ((act: string) => void) | undefined;
+  /** Hears that somebody types in the line, and that they left it. */
+  editing?: ((is: boolean) => void) | undefined;
+};
+
 const row = "flex min-h-(--line-h) items-center gap-(--space-2-5)";
+/** A line of which nothing is known yet. */
+export const Coming = () => (
+  <div className={row}>
+    <span className="skeleton size-4 shrink-0 rounded-full" />
+    <span className="skeleton h-3 w-48 rounded-xs" />
+  </div>
+);
 /** All that a task is about, as one cell. */
 const aboutOf = (id: string) => ({ kind: "task", id, column: "about*" });
 
@@ -37,21 +54,26 @@ const aboutOf = (id: string) => ({ kind: "task", id, column: "about*" });
 export function TaskLine({
   id,
   without,
+  finished: hears,
+  editing: tells,
   picking,
   className,
   line,
 }: {
   id: string;
-  /** The record whose page this is. The line does not say that one again. */
-  without?: string | undefined;
-  /** On the page of all tasks. There a line has the keyboard as well. */
+  /** On the page of all tasks. */
   picking?: Picking | undefined;
   className?: string | undefined;
   line?: Ref<HTMLLIElement> | undefined;
-}) {
+} & OnRecord) {
   const { records, canEdit } = useSource();
   const task = useSeen(records, id) as TaskData | undefined;
   const [isEditing, setEditing] = useState(false);
+  useEffect(() => {
+    if (!isEditing || !tells) return;
+    tells(true);
+    return () => tells(false);
+  }, [isEditing, tells]);
   /** Whoever left the field with a key goes on from the title. */
   const [isBack, setBack] = useState(false);
   const named = useRef<HTMLButtonElement>(null);
@@ -62,7 +84,7 @@ export function TaskLine({
     ref: line,
     "data-id": id,
     ...(task && { "data-read": "" }),
-    ...(picking && { "data-task": id, "data-spot": id, tabIndex: -1 }),
+    ...{ "data-task": id, "data-spot": id, tabIndex: -1 },
   };
   const look = cn(
     "group/task relative border-b border-hair -outline-offset-2 hover:bg-(--wash-hover) focus-visible:bg-(--wash-hover)",
@@ -72,10 +94,7 @@ export function TaskLine({
   if (!task)
     return (
       <li {...own} aria-label="Loading…" className={look}>
-        <div className={row}>
-          <span className="skeleton size-4 shrink-0 rounded-full" />
-          <span className="skeleton h-3 w-48 rounded-xs" />
-        </div>
+        <Coming />
       </li>
     );
   const { owner, finished_at: finished, added_by: by, added_with: agent } = task;
@@ -84,10 +103,10 @@ export function TaskLine({
     : { title: task.title, day: task.due ?? undefined };
   const { day: due } = said;
   const title = said.title || "No name";
-  const about = (task.about ?? []).filter((one) => one.id !== without);
+  const about = task.about ?? [];
   const { isPicked = false, isPicking = false, pick } = picking ?? {};
   return (
-    <li {...own} {...(picking && { "aria-label": title })} className={look}>
+    <li {...own} aria-label={title} className={look}>
       <div className={row}>
         {pick && (
           <span
@@ -106,7 +125,7 @@ export function TaskLine({
             />
           </span>
         )}
-        <Tick {...{ id, title }} isDone={!!finished} />
+        <Tick {...{ id, title }} isDone={!!finished} finished={hears} />
         {isEditing ? (
           <EditTask
             {...{ id }}
@@ -149,9 +168,12 @@ export function TaskLine({
                   {title}
                 </span>
               )}
-              {about.length > 0 && (
-                <TaskAbout about={about} {...(!picking && { className: "@max-lg:hidden" })} />
-              )}
+              {about.length > 0 &&
+                (without === undefined ? (
+                  <TaskAbout about={about} />
+                ) : (
+                  <AboutElsewhere {...{ about, without }} />
+                ))}
             </span>
             <AddedBy {...{ by, agent }} />
             {canEdit &&

@@ -49,6 +49,7 @@ import type { NewOneProps } from "./forms";
 import { allKinds, allOf } from "./kinds";
 import { KeepsLines } from "./lines";
 import { useRates } from "./settings-query";
+import { createQuestions, type Questions } from "./tasks/questions";
 import { useTasksShown, type TasksShown } from "./tasks/tasks-shown";
 
 /** The windows that add a record. A page is there before their code is, which follows it at once. */
@@ -98,6 +99,8 @@ export type PartOfRecord = {
   name: string;
   Count: FC<{ id: string }>;
   Shows: FC<{ id: string }>;
+  /** It is there for a record in the trash as well. */
+  isInTrash?: boolean;
   /** What it says wherever somebody is. */
   Everywhere?: FC;
   /** Begins a new one from the top of the page, with a button and a key. Then the part opens. */
@@ -108,8 +111,11 @@ export type Begins = {
   name: string;
   key: string;
   icon: LucideIcon;
-  begin: (records: RecordsOfPage, about: Named) => void;
-};
+} & (
+  | { begin: (records: RecordsOfPage, about: Named) => void }
+  /** It is typed in the field with this `data-line`. Where that is in sight nobody goes elsewhere. */
+  | { line: string }
+);
 type Crm = {
   /** What stands on the page of a record after its own parts. */
   more: PartOfRecord[];
@@ -138,8 +144,16 @@ type Crm = {
   tasks: TasksShown;
   /** Leads to that page. */
   toTasks: () => void;
+  /** Deals of which somebody has to say what comes next. */
+  questions: Questions;
+  /** Leads to the line for a new task on the page of the record in front, if it has one. */
+  toTaskLine: () => boolean;
+  /** That page has one now, until the answer is called. */
+  hasTaskLine: (go: () => void) => () => void;
 };
 const none: PartOfRecord[] = [];
+/** Nobody did anything before the records are there. */
+const nothingDone = { acts: () => [], watchActs: () => () => {} };
 const InCrm = createContext<Crm | null>(null);
 export function useCrm() {
   const crm = use(InCrm);
@@ -297,6 +311,20 @@ export function CrmAround({
   }, []);
   const tasks = useTasksShown(nav.tab.place === "crm-tasks");
   const toTasks = useCallback(() => void latest.current.go("crm-tasks"), []);
+  const questions = useMemo(() => createQuestions(records ?? nothingDone), [records]);
+  useEffect(() => questions.follow(), [questions]);
+  const taskLine = useRef<() => void>(undefined);
+  const hasTaskLine = useCallback((go: () => void) => {
+    taskLine.current = go;
+    return () => {
+      if (taskLine.current === go) taskLine.current = undefined;
+    };
+  }, []);
+  const toTaskLine = useCallback(() => {
+    const { current: go } = taskLine;
+    go?.();
+    return !!go;
+  }, []);
   const { ask, ...asking } = useAsking();
   const manages = canEdit && managesTeam(people.workspace.role);
   const crm = useMemo<Crm>(
@@ -311,6 +339,7 @@ export function CrmAround({
       follow,
       isAdding: isAdding && canEdit,
       ...{ openedAt, typed, keepTyped, more, tasks, toTasks },
+      ...{ questions, toTaskLine, hasTaskLine },
     }),
     [
       canEdit,
@@ -328,6 +357,9 @@ export function CrmAround({
       more,
       tasks,
       toTasks,
+      questions,
+      toTaskLine,
+      hasTaskLine,
     ],
   );
   const { ending, block } = useMemo(

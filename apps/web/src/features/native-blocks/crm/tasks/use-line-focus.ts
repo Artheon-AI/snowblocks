@@ -49,7 +49,7 @@ export function useLineFocus(
         last.slice(0, Math.max(0, at)).findLast((one) => there.has(one)));
     const line = isTouch.current ? undefined : lineOf(box.current, next);
     had.current = undefined;
-    (line ?? box.current?.closest<HTMLElement>("[data-holds]"))?.focus({
+    (line ?? box.current?.closest<HTMLElement>("[data-holds], [data-peek]"))?.focus({
       preventScroll: !line,
     });
   });

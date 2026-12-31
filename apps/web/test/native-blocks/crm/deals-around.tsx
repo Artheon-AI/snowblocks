@@ -1,21 +1,8 @@
-import { StrictMode, useState } from "react";
+import { StrictMode } from "react";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { CrmPage } from "@/features/native-blocks/crm/crm-page";
 import { kinds } from "@/features/native-blocks/crm/kinds";
-import type { TableLayout } from "@/features/records/table/layout";
-import { createViews } from "@/features/records/table/views";
-import {
-  activeTab,
-  lastOf,
-  move,
-  newTab,
-  updateTab,
-  visit,
-  type Tabs,
-} from "@/features/tabs/model";
-import type { Navigation } from "@/features/tabs/use-navigation";
 import { today } from "@/lib/days";
 import type { Place } from "@/lib/place";
 import { createRecords } from "@/sync/records/records";
@@ -31,7 +18,7 @@ import type {
 import "@/styles/globals.css";
 import { taskFields } from "../../records/tasks";
 import { contactFields, role } from "./contact-fields";
-import { InCrm } from "./in-crm";
+import { OneTab, type Seen } from "./one-tab";
 
 const about = (field: string, name: string, more: Partial<Field> = {}) => ({
   ...{ field, name, needed: false, made: false, operators: [] },
@@ -325,48 +312,12 @@ export async function open({
     { restored: () => {}, unsaved: () => {} },
   );
   await Promise.all(["deal", "company", "contact"].map(records.learn));
-  const views = createViews();
-  const start = newTab(place);
-  const seen: { place?: Place; tables?: Record<string, TableLayout> } = {};
-  function Page() {
-    const [layout, show] = useState<Tabs>({ tabs: [start], active: start.id });
-    const [tables, setTables] = useState<Record<string, TableLayout>>({});
-    const [headEnd, setHeadEnd] = useState<HTMLElement | null>(null);
-    const [side, setSide] = useState<HTMLElement | null>(null);
-    const tab = activeTab(layout);
-    Object.assign(seen, { place: tab.place, tables });
-    const to = (next: Tabs) => {
-      show(next);
-      return activeTab(next);
-    };
-    const nav = {
-      ...{ ...layout, tab, tables },
-      arrange: (key: string, change: TableLayout) =>
-        setTables((all) => ({ ...all, [key]: { ...all[key], ...change } })),
-      go: (page: Place) => to(visit(layout, { place: lastOf(tab, page), isOpened: true })),
-      beside: (peek: Place, over = tab.place) => to(visit(layout, { place: over, peek })),
-      closePeek: () => void to(visit(layout, { place: tab.place })),
-      leave: () => void to(updateTab(layout, move(tab, "back", 1))),
-    } as unknown as Navigation;
-    const shown = { nav, records, views, headEnd, side, covered: false, trash: () => {} };
-    return (
-      <InCrm {...{ records, nav, views, canEdit, members }}>
-        <header ref={setHeadEnd} />
-        <button onClick={() => nav.go("crm-deals")}>Deals</button>
-        <div className="flex h-150 w-300">
-          <div className="flex min-w-0 flex-1 flex-col">
-            <CrmPage {...shown} />
-          </div>
-          <div ref={setSide} className="contents" />
-        </div>
-      </InCrm>
-    );
-  }
+  const seen: Seen = {};
   await page.viewport(1300, 700);
   // As in the app, where React does everything twice while it is developed.
   await render(
     <StrictMode>
-      <Page />
+      <OneTab {...{ records, place, canEdit, members, seen }} />
     </StrictMode>,
   );
   return {

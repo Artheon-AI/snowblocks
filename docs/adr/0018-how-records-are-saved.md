@@ -80,7 +80,7 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 ### Somebody leaves
 
-**Their access ends first, and then their records go to somebody else.** Whoever removes a member chooses who gets their records and open tasks. Handing over takes many saves of up to 500 records, all by the person who removed them. If it breaks off, it goes on from there, and it can be done later too. If it came first, the person could work on and take new records meanwhile. Without a choice everything stays with whoever left, marked as such. An undo gives nothing back to somebody who is not a member any more. It says so, and the records can be handed on again. The accounts know nothing of the kinds of records: each kind says which of its fields goes over.
+**Their access ends first, and then their records go to somebody else.** Whoever removes a member chooses who gets their records and open tasks. Handing over takes many saves of up to 500 records, all by the person who removed them. If it breaks off, it goes on from there, and it can be done later too. If it came first, the person could work on and take new records meanwhile. Without a choice everything stays with whoever left, marked as such. An undo gives nothing back to somebody who is not a member any more. It says so, and the records can be handed on again. The accounts know nothing of the kinds of records: each kind says which of its fields goes over. Closed deals go too, and [past results count for the current owner](0023-stages-stays-and-endings.md#consequences).
 
 ### Trash and erasing
 

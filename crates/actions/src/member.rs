@@ -2,12 +2,12 @@
 use serde_json::{Value, json};
 
 use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
-use crate::client::Risk;
+mod removal;
 use crate::lookup::one;
 use crate::outcome::{Outcome, Problem};
 use crate::person::called;
-use crate::text;
 use crate::work::{MEMBERS, Work};
+use removal::remove;
 
 const MANAGERS: &str = "The Owner can change and remove everyone else in a workspace. Admins can \
                         do that with Editors and Viewers.";
@@ -26,7 +26,14 @@ pub const GROUP: Group = Group {
     name: "member",
     about: "Lists the members of a workspace, changes their roles and removes them.",
     actions: &[LIST, ROLE, REMOVE],
-    refusals: &[CHANGED],
+    refusals: &[
+        CHANGED,
+        Refusal {
+            reason: "recipient_unavailable",
+            message: "The new owner must be another member who can edit records.",
+            next: "Choose an Owner, Admin or Editor with {member list}.",
+        },
+    ],
 };
 
 pub const LIST: Action = Action {
@@ -34,9 +41,13 @@ pub const LIST: Action = Action {
     about: "Lists who belongs to a workspace.",
     more: "In JSON, assignable_roles are the roles that you can give someone. Without any, you \
            cannot change or remove them.",
-    arguments: &[],
+    arguments: &[Argument::text(
+        "records_of",
+        "MEMBER",
+        "Count what they can hand over (managers only)",
+    )],
     in_workspace: true,
-    operations: &["listMembers"],
+    operations: &["listMembers", "countAssigned"],
     effect: Effect::Reads,
     who: MEMBERS,
     look: None,
@@ -61,10 +72,17 @@ pub const REMOVE: Action = Action {
     about: "Removes a member from a workspace.",
     more: "They lose access at once, and need a new invitation to come back. Their rail and their \
            personal blocks there are deleted. Their account and the blocks that everyone has \
-           stay.",
-    arguments: &[MEMBER],
+           stay. Records and open tasks stay with them unless you give {records_to}. Repeat to resume.",
+    arguments: &[
+        MEMBER,
+        Argument::text(
+            "records_to",
+            "MEMBER",
+            "New owner by username, ID or me. No Viewers",
+        ),
+    ],
     in_workspace: true,
-    operations: &["removeMember"],
+    operations: &["removeMember", "handOverRecords"],
     effect: Effect::CannotBeUndone,
     who: MANAGERS,
     look: Some("member list"),
@@ -96,6 +114,13 @@ pub(crate) fn others(team: &Value) -> Vec<String> {
 async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let team = work.find("listMembers", &place).await?;
+    if let Some(wanted) = work.text("records_of") {
+        work.only(&["owner", "admin"], &place, MANAGERS)?;
+        let assigned = removal::count(work, &place, &team, wanted, true).await?;
+        return Ok(
+            json!({"workspace":place.shown,"person":assigned["person"],"counts":assigned["counts"]}),
+        );
+    }
     Ok(json!({ "workspace": place.shown, "members": team }))
 }
 
@@ -123,36 +148,4 @@ async fn change(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "member": shown(&member, &to),
         "was": { "role": member["role"] },
     }))
-}
-
-async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let place = work.workspace().await?;
-    let team = work.find("listMembers", &place).await?;
-    let member = named(&team, work)?;
-    let name = text(&member["username"]);
-    if !work.confirms(name) {
-        // The instance says whom this person manages.
-        if member["assignable_roles"]
-            .as_array()
-            .is_none_or(Vec::is_empty)
-        {
-            work.only(&[], &place, MANAGERS)?;
-        }
-        work.ask(&Risk {
-            happens: format!(
-                "{} loses access to {} at once. Their account stays, and they need a new \
-                 invitation to come back.",
-                called(&member),
-                text(&place.shown["name"])
-            ),
-            name,
-            command: "member remove",
-            what: &[name],
-        })?;
-    }
-    let values = json!({
-        "workspace": place.context, "membership_id": member["membership_id"],
-    });
-    work.call("removeMember", values).await?;
-    Ok(json!({ "workspace": place.shown, "removed": shown(&member, &member["role"]) }))
 }

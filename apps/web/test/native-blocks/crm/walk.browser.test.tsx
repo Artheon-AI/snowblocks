@@ -107,8 +107,9 @@ it("goes through a day with the keys alone", async () => {
 it("brings a finished task back into the count, with its question, when that is undone", async () => {
   await begin();
   await press("d");
-  await expect.element(step).toBeVisible();
-  await button("Undo").click();
+  await expect.element(step).toHaveFocus();
+  // The cursor is in an empty line, so there is nothing else to take back.
+  await press("{Control>}z{/Control}");
   await expect.element(step).not.toBeInTheDocument();
   await expect.element(button("Done")).toBeVisible();
   await expect.element(text("1 of 4")).toBeVisible();

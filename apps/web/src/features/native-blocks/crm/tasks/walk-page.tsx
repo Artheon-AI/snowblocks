@@ -1,15 +1,17 @@
 import { ArrowLeft, CalendarClock, Check, ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useCrm } from "@/features/native-blocks/crm/around";
 import { RecordPage } from "@/features/native-blocks/crm/record-page";
 import { useKeys } from "@/features/native-blocks/crm/use-keys";
 import { About, type Link } from "@/features/records/about";
+import { useUndoLast } from "@/features/records/messages";
 import type { RunShown } from "@/features/records/run-line";
 import { useSource } from "@/features/records/source";
 import { addDays, readDay, todayIn, type Day } from "@/lib/days";
 import { goOnHere, useHeldFocus } from "@/lib/focus";
+import { isUndoKey } from "@/lib/keys";
 import { useNarrow } from "@/lib/narrow";
 import type { RecordKind } from "@/lib/place";
 import type { Named } from "@/sync/records/types";
@@ -390,8 +392,22 @@ function NextStep({
   /** They said it, or go on without one. */
   on: () => void;
 }) {
+  const undoLast = useUndoLast();
+  function onKeyDown(event: KeyboardEvent) {
+    const { target } = event;
+    // The cursor came here by itself. As long as nothing is typed, they mean the finish.
+    const isEmpty = target instanceof HTMLInputElement && !target.value;
+    if (!isEmpty || !isUndoKey(event.nativeEvent) || event.repeat) return;
+    event.preventDefault();
+    undoLast();
+  }
   return (
-    <div className="flex flex-col rounded-lg border border-hair-2 bg-card px-(--space-3) pt-(--space-2-5) shadow-(--sh-card)">
+    <div
+      role="group"
+      aria-label="Next step"
+      {...{ onKeyDown }}
+      className="flex flex-col rounded-lg border border-hair-2 bg-card px-(--space-3) pt-(--space-2-5) shadow-(--sh-card)"
+    >
       <p className="font-medium">What is the next step?</p>
       <AddTask
         about={deal}

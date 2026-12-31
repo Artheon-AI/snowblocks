@@ -193,7 +193,7 @@ pub(super) fn text(answer: &Value, _: &Here) -> Text {
     Text::done(&format!("Snowblocks {version} runs, with all data."))
         .line(&format!("Nobody could use it for {}.", time(away)))
         .line(&format!(
-            "A copy of the data as it was in {} stays on this machine for {} days. It is only for \
+            "A copy of the database from {} stays here for {} days. It is only for \
              undoing this update.",
             said(answer, "from"),
             answer["copy_days"]
@@ -238,8 +238,8 @@ mod tests {
 
   Nobody could use it for 1 minute and 14 seconds.
 
-  A copy of the data as it was in 0.1.0 stays on this machine for 14 days. It is
-  only for undoing this update.
+  A copy of the database from 0.1.0 stays here for 14 days. It is only for
+  undoing this update.
 
 "
         );

@@ -319,6 +319,10 @@ impl System for Linux {
         fs::create_dir_all(self.layout.web()).map_err(failed)?;
         self.hand_over(&self.layout.web(), Who::Web)
             .map_err(failed)?;
+        if crate::files::prepare_files(&self.layout).map_err(failed)? {
+            self.hand_over(&self.layout.files(), Who::Server)
+                .map_err(failed)?;
+        }
         let database = self.layout.database();
         // From an installation that was removed, whose user had another number.
         if database.exists() {

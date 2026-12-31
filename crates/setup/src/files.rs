@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 use rustix::fs::OFlags;
 
 use crate::plan::{Connect, Plan};
-use crate::system::{System, Who};
+use crate::system::{Layout, System, Who};
 
 /// Their names in the folder of the settings.
-pub(crate) const OURS: [&str; 5] = [CADDY, RULES, MAP, ROUTE, UPDATE];
+pub(crate) const OURS: [&str; 6] = [CADDY, RULES, MAP, ROUTE, UPDATE, FILES_READY];
+const FILES_READY: &str = "files-ready";
 pub(crate) const CADDY: &str = "Caddyfile";
 pub(crate) const RULES: &str = "postgres-access.conf";
 pub(crate) const MAP: &str = "postgres-accounts.conf";
@@ -21,6 +22,22 @@ pub(crate) const ROUTE: &str = "tailscale.json";
 pub(crate) const UPDATE: &str = "update.json";
 
 const HEAD: &str = "# Written by snowblocks setup, which replaces what you change here.\n";
+
+/// Setup and the first update from a version without files make the folder once.
+/// Later its absence may mean a missing disk. Keep serving everything else.
+pub(crate) fn prepare_files(layout: &Layout) -> io::Result<bool> {
+    let files = layout.files();
+    let ready = layout.setting(FILES_READY);
+    if !files.try_exists()? {
+        if ready.try_exists()? {
+            return Ok(false);
+        }
+        fs::create_dir(&files)?;
+        sync_folder(&layout.data)?;
+    }
+    write(&ready, "")?;
+    Ok(true)
+}
 
 /// Who may connect to PostgreSQL. It asks the system who somebody is, so there is no password. The
 /// map is there because an account of the system can have another name than the one in PostgreSQL.
@@ -189,6 +206,34 @@ pub(crate) fn made_by(data: &Path) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setup_makes_the_folder_once_even_on_an_earlier_installation() {
+        let place = std::env::temp_dir().join(format!("snowblocks-files-{}", std::process::id()));
+        let layout = Layout {
+            programs: place.join("programs"),
+            data: place.join("data"),
+            settings: place.join("settings"),
+            socket: place.join("run"),
+            whole: None,
+        };
+        fs::create_dir_all(layout.database()).unwrap();
+        fs::create_dir_all(&layout.settings).unwrap();
+        assert!(prepare_files(&layout).unwrap());
+        fs::write(layout.files().join("offer"), "terms").unwrap();
+        assert!(prepare_files(&layout).unwrap());
+        let disk = place.join("disk");
+        fs::rename(layout.files(), &disk).unwrap();
+        assert!(!prepare_files(&layout).unwrap());
+        assert!(!layout.files().exists());
+        fs::rename(disk, layout.files()).unwrap();
+        assert!(prepare_files(&layout).unwrap());
+        assert_eq!(
+            fs::read_to_string(layout.files().join("offer")).unwrap(),
+            "terms"
+        );
+        fs::remove_dir_all(place).unwrap();
+    }
 
     #[test]
     fn a_database_tells_only_which_postgresql_made_it() {

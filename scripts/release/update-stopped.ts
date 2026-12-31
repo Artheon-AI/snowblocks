@@ -378,7 +378,7 @@ export async function isRemovedHalfway(used: Used) {
   const gone = await place.machine.run(command("uninstall --yes"), "script");
   assert.equal(gone.status, 0, gone.output);
   const left = "ls /var/lib/snowblocks; stat -c %i /var/lib/snowblocks/postgres/PG_VERSION";
-  assert.equal(await rule(left), `postgres\nweb\n${copied}`);
+  assert.equal(await rule(left), `files\npostgres\nweb\n${copied}`);
   const units =
     "systemctl list-unit-files --no-legend 'snowblocks*'; ls -d /opt/snowblocks /etc/snowblocks 2>/dev/null; :";
   assert.equal(await rule(units), "");

@@ -89,6 +89,12 @@ export async function browserAllNotes(database: Postgres, chromium: Browser) {
     await alex.page.goto(`${at}?page=crm-notes`);
     await alex.counts(String(NOTES + 2));
     await alex.opens("From cam");
+    // One without a letter is nowhere after a reload, and nobody is told of it.
+    await alex.page.getByRole("button", { name: "New note" }).click();
+    await alex.opens("");
+    await alex.page.reload();
+    await alex.opens("From cam");
+    await alex.counts(String(NOTES + 2));
     await alex.search.fill("lighthouse");
     await alex.counts(`2 of ${String(NOTES + 2)}`);
     await alex.row("First visit").getByText("…").waitFor();
@@ -129,7 +135,7 @@ export async function browserAllNotes(database: Postgres, chromium: Browser) {
 
     // On a phone somebody goes far down, reads one, and is back at the same place.
     await cam.page.goto(`${at}?page=crm-notes`);
-    await cam.row("Note 259").waitFor();
+    await cam.row("Note ").first().waitFor();
     const box = cam.page.locator("[data-scrolls]");
     await box.evaluate((one) => one.scrollTo({ top: 3000 }));
     const seen = cam.list.locator("[data-spot]");

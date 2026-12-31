@@ -27,6 +27,7 @@ pub mod agent;
 pub mod amount;
 pub mod block;
 pub mod client;
+pub mod document;
 pub mod invite;
 pub mod link;
 pub mod lookup;

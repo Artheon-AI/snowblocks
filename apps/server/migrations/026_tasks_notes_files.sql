@@ -324,3 +324,17 @@ CREATE TABLE file_pass_about (
 CREATE INDEX file_pass_about_company ON file_pass_about (workspace_id, company_id);
 CREATE INDEX file_pass_about_contact ON file_pass_about (workspace_id, contact_id);
 CREATE INDEX file_pass_about_deal ON file_pass_about (workspace_id, deal_id);
+
+-- A save can have a disputed line even when nothing changed. Keep just what
+-- the history cannot tell us, never a second copy of the whole document.
+CREATE TABLE document_replies (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    operation_id text NOT NULL,
+    account_id uuid NOT NULL REFERENCES accounts,
+    request bytea NOT NULL,
+    records uuid[] NOT NULL,
+    versions bigint[] NOT NULL,
+    conflicts jsonb NOT NULL,
+    PRIMARY KEY (workspace_id, operation_id)
+);
+CREATE INDEX document_replies_records ON document_replies USING gin (records);

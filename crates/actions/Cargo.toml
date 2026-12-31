@@ -9,6 +9,8 @@ version.workspace = true
 # Neither the command line nor the server, because both run the actions.
 [dependencies]
 getrandom.workspace = true
+imara-diff.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 snowblocks-local.workspace = true
 strsim.workspace = true

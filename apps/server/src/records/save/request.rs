@@ -96,6 +96,12 @@ pub(crate) struct SavedRecord {
     /// What was there before, for each field that changed. Empty for a new record. For one that came
     /// back it is what it came back without.
     pub(crate) replaced: Vec<Replaced>,
+    /// Both writers changed these lines of a document. The save succeeded. Keep the
+    /// local choices until resolved. Everything else was merged. Use replaced.after
+    /// as the new base (null is empty), or read this version if text did not change.
+    /// Repeating the operation returns these same choices, even after later saves.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) conflicts: Vec<LineConflict>,
     /// The fields that a new record says something in because of another one in the save, such as the
     /// status of a company whose deal is won. An answer that is given again leaves it out.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -108,6 +114,22 @@ pub(crate) struct SavedRecord {
     /// in order meanwhile stays.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) stood: Option<Place>,
+}
+
+/// One unresolved line in the written Markdown. Send the chosen text in another
+/// edit with the merged text as saw and a fresh operation ID.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+pub(crate) struct LineConflict {
+    pub(crate) field: String,
+    /// Zero-based index among nonempty lines in the merged text. For a deletion
+    /// this is the gap before that line (the line count means the end).
+    pub(crate) line: usize,
+    /// Original line from the base text.
+    pub(crate) saw: String,
+    /// First writer's line, retained in the document. Null if they deleted it.
+    pub(crate) saved: Option<String>,
+    /// This writer's proposed line. Null if they deleted it.
+    pub(crate) want: Option<String>,
 }
 
 /// An address that somebody else has now.

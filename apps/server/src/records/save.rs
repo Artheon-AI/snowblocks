@@ -19,6 +19,7 @@ mod ahead;
 mod arrange;
 mod brings;
 mod decide;
+mod documents;
 mod enter;
 mod erase;
 mod follows;
@@ -110,6 +111,7 @@ pub(crate) async fn save(
     let (mut found, follows) =
         follows::hold(&mut write, actor.workspace, kinds, &shape, &read).await?;
     problems.extend(erase::erased_since(&mut write, kinds, &actor, since, &read).await?);
+    let documents = documents::merge(&mut read[..asked.len()], &found, &mut problems);
     let beside = follows::beside(kinds, &found, all, &follows);
     read.extend(self::read::read(&beside, kinds, &shape, &actor)?.0);
     found.follows = follows;
@@ -133,12 +135,22 @@ pub(crate) async fn save(
         store(&mut write, actor.workspace, kinds, &found, &done).await?;
     }
     let arranged = arrange(&mut write, actor.workspace, all, &done).await?;
+    if let Some(conflicts) = documents {
+        for (one, lines) in records.iter_mut().zip(conflicts) {
+            one.conflicts = lines;
+        }
+        if !changes && arranged.is_empty() || records.iter().any(|r| !r.conflicts.is_empty()) {
+            documents::remember(&mut write, &actor, operation, &input.records, &records).await?;
+        }
+    }
     if !changes && arranged.is_empty() {
         whose(&mut write, actor.workspace, kinds, &mut records).await?;
+        let sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
+        write.finish().await?;
         return Ok(Saved {
             revision: None,
             mark: None,
-            sums: worth(&mut write, actor.workspace, &asked, input.worth).await?,
+            sums,
             records,
             also,
         });
@@ -740,6 +752,7 @@ impl Done {
                 Vec::new()
             },
             replaced: self.replaced.clone(),
+            conflicts: Vec::new(),
             follows: self.follows.clone(),
             stood: None,
         }

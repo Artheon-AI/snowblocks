@@ -31,6 +31,22 @@ The list says **Untitled** and shows the first words. Only the direct read has `
 
 ### Formatting, merging and stretches of writing
 
+To try two writers on one text, use a fresh title and keep the first version.
+
+```sh
+VISIT=$(mktemp)
+printf '# Visit\r\n\r\n[ ] Call\r\nSend a letter\r\n' > "$VISIT"
+NOTE=$(just snowblocks record add note "Planning the visit" text=@"$VISIT" -w Tidewell --as nora | jq -r '.records[0].id')
+rm "$VISIT"
+printf '## Visit\n\n- [x] Call\n\nSend a letter' | just snowblocks record edit "$NOTE" --version 1 text=- -w Tidewell --as felix
+printf '## Morning visit\n\n- [ ] Call\n\nSend a letter' | just snowblocks record edit "$NOTE" --version 1 text=- -w Tidewell --as nora
+just snowblocks record show "$NOTE" -w Tidewell --as felix
+```
+
+Look for **Morning visit** and the tick. Repeat from version 1 with another heading and change the last line too. The new last line stays. The answer has the heading under `conflicts`, with `saw`, `saved` and `want`. The current version lets you choose a heading with another edit.
+
+Without `--version` a text edit is refused. A missing file is refused too. `text=@@someone` writes **@someone**. In the tools, give the text itself, even when it begins with @.
+
 ### Writing together
 
 ### Notes on a record

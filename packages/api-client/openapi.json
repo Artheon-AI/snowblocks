@@ -11029,6 +11029,43 @@
         ],
         "description": "A block by its ID, or a folder of blocks."
       },
+      "LineConflict": {
+        "type": "object",
+        "description": "One unresolved line in the written Markdown. Send the chosen text in another\nedit with the merged text as saw and a fresh operation ID.",
+        "required": [
+          "field",
+          "line",
+          "saw"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "description": "Zero-based index among nonempty lines in the merged text. For a deletion\nthis is the gap before that line (the line count means the end).",
+            "minimum": 0
+          },
+          "saved": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "First writer's line, retained in the document. Null if they deleted it."
+          },
+          "saw": {
+            "type": "string",
+            "description": "Original line from the base text."
+          },
+          "want": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "This writer's proposed line. Null if they deleted it."
+          }
+        }
+      },
       "LinksTo": {
         "type": "object",
         "required": [
@@ -12341,7 +12378,7 @@
       },
       "Record": {
         "type": "object",
-        "description": "A record as it is saved. Beside these it has the fields of its kind that say something. One that\nit can have several of is a list.",
+        "description": "A record as it is saved. Beside these it has the fields of its kind that say something. One that\nit can have several of is a list. A full document also has mentions when it names\nothers, one {kind, id, name} per target with the name visible today. Summaries\nhave partial set to true and only the excerpt, with those names filled in.",
         "required": [
           "kind",
           "id",
@@ -13628,6 +13665,13 @@
           "replaced"
         ],
         "properties": {
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineConflict"
+            },
+            "description": "Both writers changed these lines of a document. The save succeeded. Keep the\nlocal choices until resolved. Everything else was merged. Use replaced.after\nas the new base (null is empty), or read this version if text did not change.\nRepeating the operation returns these same choices, even after later saves."
+          },
           "follows": {
             "type": "array",
             "items": {

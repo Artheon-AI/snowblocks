@@ -36,3 +36,28 @@ A company shows what happened with its contacts and deals. A contact can move to
 - The entries of a contact who moves on leave the company with them. What is about the company as well stays.
 - An entry that is saved late, with a time above the place where somebody reads, is seen when the page is opened again.
 - A new kind of entry says in its save what it points to and who may read it. The page needs a sentence for it.
+
+## Reading a large company
+
+A change is ordered by descending revision and then ascending place in the save. Pointers come before changes at the same instant, then sort by kind and ID. The cursor keeps both positions at database precision. Removing an entry leaves the boundary intact. A later completion above that boundary appears on a reload. The server signs the positions together with the record, selection, membership and the mark of the revision where the walk began.
+
+Count the changes in the index. Only the first page of keys from each current record can reach the result. For pointers, look up each target in one query, apply the permission of the kind, and remove duplicates before counting. One set of rows supplies the choices, the count for the selection and the page. Only the page needs the entries themselves.
+
+On 31 December 2026 we measured the optimised server over HTTP with PostgreSQL 17 sharing two CPUs and 4 GB. The workspace had 100,000 contacts before the erase exercise, 20,000 companies, 25,000 deals, over a million changes and 517,000 pointers. One company gathered 500 contacts, 100 deals, 35,000 changes and 12,000 distinct entries. Of these, 4,000 reached it twice. Each page had 25 entries. We ran `VACUUM ANALYZE` before reading. Only the server restarted.
+
+Times in ms for 20 requests each, with the host’s one-minute load before and after.
+
+| Work before the measurement | Request | 19th | Slowest | Load |
+| --- | --- | ---: | ---: | --- |
+| Full `just speed` | First after a server restart | 114.6 | 119.2 | 1.41–1.79 |
+| Full | First page | 106.2 | 108.9 | 1.79–1.73 |
+| Full | Second page | 85.7 | 91.1 | 1.73–1.73 |
+| Full | Move 500 finished tasks | 229.6 | 268.5 | 1.73–1.67 |
+| `just speed --activity` | First after a server restart | 98.1 | 99.6 | 1.07–1.88 |
+| Activity alone | First page | 78.4 | 80.7 | 1.88–1.81 |
+| Activity alone | Second page | 76.8 | 77.4 | 1.81–1.81 |
+| Activity alone | Move 500 finished tasks | 221.4 | 241.4 | 1.81–2.07 |
+
+The first page missed the 100 ms limit in the full run. The separate run met it. The first request after a server restart stayed within 300 ms in both. The full run followed an import into another workspace and the long-history exercise, including 5,000 erased contacts.
+
+With stale statistics, asking for all targets with `ANY` led PostgreSQL to scan the primary key by kind. The pointer query took 173 ms. A lateral lookup per target used the target index even then and took 36 ms on the same data. The history query counted and sorted all 35,000 keys in a window at first. Counting separately and limiting each record reduced its mean execution time from 27 to 21 ms. Parsing the cursor time once and counting by kind together also saved work on the next page.

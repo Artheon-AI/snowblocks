@@ -1,7 +1,7 @@
 // Feed both the meaning and the written form to the Rust test, one text per line.
-import { read } from "../apps/web/src/features/native-blocks/notes/read";
-import { write } from "../apps/web/src/features/native-blocks/notes/write";
-import { generate } from "../apps/web/test/native-blocks/notes/generated";
+import { read } from "@/features/native-blocks/notes/read";
+import { write } from "@/features/native-blocks/notes/write";
+import { generate } from "./generated";
 
 function example(text: string) {
   const means = read(text);

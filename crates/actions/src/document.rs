@@ -215,7 +215,7 @@ mod tests {
     #[test]
     fn reads_generated_texts_as_the_page_does() {
         let page = Command::new("bun")
-            .arg("../../scripts/generated-notes.ts")
+            .arg("../../apps/web/test/native-blocks/notes/for-server.ts")
             .output()
             .unwrap();
         assert!(

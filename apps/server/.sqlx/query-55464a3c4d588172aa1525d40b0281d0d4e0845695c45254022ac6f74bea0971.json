@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT EXISTS (SELECT FROM record_changes\n                WHERE workspace_id = $1 AND run = $2) AS \"is_run!\",\n            (SELECT revision FROM record_changes WHERE workspace_id = $1 AND mark = $2\n                AND NOT only_arranged) AS change",
+  "query": "SELECT EXISTS (SELECT FROM record_changes\n                WHERE workspace_id = $1 AND run = $2) AS \"is_run!\",\n            (SELECT last_save($1,revision) FROM record_changes WHERE workspace_id = $1 AND mark = $2\n                AND NOT only_arranged) AS change",
   "describe": {
     "columns": [
       {
@@ -27,5 +27,5 @@
       null
     ]
   },
-  "hash": "494e9df3576072944e7a9453f2e1154da2522f86ef3366692cbe0e6d951d1828"
+  "hash": "55464a3c4d588172aa1525d40b0281d0d4e0845695c45254022ac6f74bea0971"
 }

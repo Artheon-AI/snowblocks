@@ -167,15 +167,19 @@ async fn roll_back(
 ) -> Result<(), Failure> {
     let ids: Vec<_> = records.keys().copied().collect();
     let changes = sqlx::query!(
-        r#"SELECT r.record_id, r.version, r.what, r.fields, CASE r.what WHEN 'restored' THEN
+        r#"SELECT r.record_id, r.version, r.what, r.fields,
+            (r.joined_into IS NOT NULL OR (r.stretch IS NOT DISTINCT FROM 0 AND EXISTS (
+                SELECT FROM changed_records earlier WHERE earlier.workspace_id=$1
+                    AND earlier.record_id=r.record_id AND earlier.revision<r.revision
+                    AND earlier.joined_into>r.revision))) AS "intermediate!",
+            CASE r.what WHEN 'restored' THEN
             (SELECT moment(c.at) FROM changed_records d JOIN record_changes c
                 ON c.workspace_id = $1 AND c.revision = d.revision
                 WHERE d.workspace_id = $1 AND d.record_id = r.record_id
                     AND d.revision < r.revision AND d.what = 'deleted'
                 ORDER BY d.revision DESC LIMIT 1) END AS trashed_at
         FROM changed_records r
-        WHERE r.workspace_id = $1 AND r.record_id = ANY($2) AND r.version > $3
-            AND r.what <> 'added'
+        WHERE r.workspace_id = $1 AND r.record_id = ANY($2) AND r.version >= $3
         ORDER BY r.revision DESC"#,
         workspace,
         &ids,
@@ -184,6 +188,14 @@ async fn roll_back(
     .fetch_all(reading.db())
     .await?;
     for change in changes {
+        if change.version == version {
+            // Using the words at either end as the base of an edit made in the middle
+            // could silently replace lines its writer never saw.
+            if change.intermediate {
+                records.remove(&change.record_id);
+            }
+            continue;
+        }
         let Some((kind, record)) = records.get_mut(&change.record_id) else {
             continue;
         };

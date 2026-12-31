@@ -3473,6 +3473,8 @@ export interface components {
             /** @description None for a new record without an ID of its own. */
             id?: string | null;
             kind: string;
+            /** @description A limit on this particular value, such as the room left for more text. */
+            message?: string | null;
             reason: components["schemas"]["RecordProblemReason"];
             /** @description What the field says now, if somebody changed it. */
             saved?: unknown;
@@ -3720,6 +3722,8 @@ export interface components {
             add?: {
                 [key: string]: unknown;
             } | null;
+            /** @description Add Markdown after the current document, without replacing any lines. */
+            append?: string | null;
             edit?: components["schemas"]["EditField"][] | null;
             /** @description Finish an open record, or reopen a finished one. The server supplies the time and person. */
             finish?: boolean | null;
@@ -3769,7 +3773,7 @@ export interface components {
             id: string;
             kind: string;
             /**
-             * @description What was there before, for each field that changed. Empty for a new record. For one that came
+             * @description What was there before, for each field that changed. Empty for an addition or append. For one that came
              *     back it is what it came back without.
              */
             replaced: components["schemas"]["ReplacedField"][];
@@ -3790,6 +3794,8 @@ export interface components {
              *     `new` is missing here if it was there by then.
              */
             also: components["schemas"]["SavedRecord"][];
+            /** @description The first mark of the stretch that this save continued. */
+            joined?: string | null;
             /** @description Names this revision in this history. */
             mark?: string | null;
             /** @description In the order in which they were sent. */
@@ -4069,6 +4075,8 @@ export interface components {
              * @description How many there are in all.
              */
             stayed_count: number;
+            /** @description If one mark took back a whole stretch, how many saves belonged to it. */
+            stretch?: string | null;
             /** @description The ID of this undo. */
             undo: string;
         };

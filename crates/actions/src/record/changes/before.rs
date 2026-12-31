@@ -85,6 +85,14 @@ pub(super) async fn decided_from(
         for ids in ids.chunks(PART) {
             let found = read(work, place, ids, version).await?;
             names.learn(&found);
+            if version.is_some() && all(&found["records"]).len() != ids.len() {
+                return Err(Problem::new(
+                    "no_version",
+                    "This version is unavailable, so nothing was saved.",
+                    work.said("Read the current version with {record show}."),
+                )
+                .into());
+            }
             for one in all(&found["records"]) {
                 // The instance gives the last one before it, and nobody can have read this one.
                 if version.is_some_and(|version| one["version"].as_u64() < Some(version)) {

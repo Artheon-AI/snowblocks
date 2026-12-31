@@ -26,7 +26,7 @@ impl Forgets {
     pub(super) async fn forget(&self, write: &mut Write, workspace: Uuid) -> Result<(), Failure> {
         // The operation stays used. Nothing it could say about them survives.
         sqlx::query!(
-            "UPDATE save_replies SET request = '', conflicts = '[]', without_next_step = '{}'
+            "UPDATE save_replies SET request = '', replaced = NULL, conflicts = '[]', without_next_step = '{}'
             WHERE workspace_id = $1 AND operation_id IN (
                 SELECT operation_id FROM save_replies
                 WHERE workspace_id = $1 AND (records && ($2::uuid[] || $3::uuid[]) OR without_next_step && $2)
@@ -43,7 +43,7 @@ impl Forgets {
                 (SELECT r.revision FROM changed_records r
                     WHERE r.workspace_id = $1 AND r.record_id = ANY($2)
                 UNION ALL SELECT r.revision FROM changed_records r
-                    WHERE r.workspace_id = $1 AND r.record_id = ANY($3) AND (r.what = 'added'
+                    WHERE r.workspace_id = $1 AND r.record_id = ANY($3) AND (r.what = 'added' OR r.stretch > 0
                         OR EXISTS (SELECT FROM jsonb_array_elements(r.fields) f
                             WHERE f->>'field' = ANY($4))))
             ORDER BY c.revision FOR NO KEY UPDATE",

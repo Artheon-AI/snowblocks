@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH wanted AS (\n            SELECT * FROM jsonb_to_recordset($3) AS p(mention text,id uuid)\n        ), local_members AS MATERIALIZED (\n            SELECT id,account_id FROM memberships WHERE workspace_id=$1\n                AND EXISTS (SELECT FROM wanted WHERE mention='member')\n        ), named_companies AS (\n            SELECT id FROM companies WHERE workspace_id=$1\n                AND id IN (SELECT id FROM wanted WHERE mention='company') ORDER BY id FOR KEY SHARE\n        ), named_contacts AS (\n            SELECT id FROM contacts WHERE workspace_id=$1\n                AND id IN (SELECT id FROM wanted WHERE mention='contact') ORDER BY id FOR KEY SHARE\n        ), named_deals AS (\n            SELECT id FROM deals WHERE workspace_id=$1\n                AND id IN (SELECT id FROM wanted WHERE mention='deal') ORDER BY id FOR KEY SHARE\n        ), named_members AS (\n            SELECT account_id FROM memberships WHERE workspace_id=$1 AND id IN (\n                SELECT m.id FROM local_members m JOIN wanted p ON p.mention='member' AND p.id=m.account_id)\n            ORDER BY account_id FOR KEY SHARE\n        )\n        SELECT 'company' AS \"kind!\",id AS \"target!\" FROM named_companies\n        UNION ALL SELECT 'contact',id FROM named_contacts\n        UNION ALL SELECT 'deal',id FROM named_deals\n        UNION ALL SELECT 'member',account_id FROM named_members\n        -- A member who has left keeps their name on existing mentions.\n        UNION ALL SELECT 'member',member_id FROM note_mentions\n            WHERE workspace_id=$1 AND note_id=$2 AND member_id IS NOT NULL AND gone_at IS NULL\n        -- A reference already on this document keeps its Removed label after erasure.\n        UNION ALL SELECT p.mention,p.id FROM wanted p JOIN notes n ON n.workspace_id=$1 AND n.id=$2\n            WHERE p.mention <> 'member' AND n.mentions @> jsonb_build_array(to_jsonb(p))\n        -- What an undo puts back was checked when somebody wrote it. Whoever was erased or left\n        -- since stays a mention.\n        UNION ALL SELECT mention,id FROM wanted WHERE $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "target!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "60481ba793c8dbcf7837ba357de0d2baaea8a8afc1396bffba0760bdf00df7ef"
+}

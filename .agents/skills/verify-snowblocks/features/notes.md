@@ -18,6 +18,10 @@ In a browser open a contact, company or deal and choose the tab **Notes**. In a 
 
 Use the [commands and tools of all records](contacts.md#commands-and-tools).
 
+| Command | Tool |
+| --- | --- |
+| `note append` | `note_append` |
+
 ## Driving it
 
 ```sh
@@ -77,6 +81,21 @@ It is on the page of Marta Queirós and on the page of the company where she wor
 To see that no word gets lost, type a title and a text and leave within a second: another tab, the arrow, **J**, Escape in the side view, a reload. The note is there once with every word. A Viewer has the same tab without the editor, the buttons and the key.
 
 ### Mentions and earlier versions
+
+`note append NOTE TEXT` and the tool `note_append` add a paragraph or continue a list. A person in a terminal can give `@PATH` or pipe UTF-8 text with `-`. A tool always takes the text itself.
+
+```sh
+CONTACT=$(just snowblocks record show "Marta Queirós" -w Tidewell --as nora | jq -r '.record.id')
+NOTE=$(just snowblocks record add note "The next visit" text="Meet by the door" -w Tidewell --as nora | jq -r '.records[0].id')
+just snowblocks note append "$NOTE" "Ask @[contact:$CONTACT]" -w Tidewell --as nora
+printf '1. Bring a map\n2. Call ahead' | just snowblocks note append "$NOTE" - -w Tidewell --as felix
+just snowblocks record history "$NOTE" -w Tidewell --as felix
+just snowblocks record show "$NOTE" --version 2 -w Tidewell --as felix
+```
+
+Look for the note in Marta's **Notes** and in the answer to `record history` for her, without adding her to About. Search for her current name. The mention keeps her ID when she changes her name. A note accepts up to 200 mentions. An unknown ID stays ordinary text.
+
+The first two saves make one version. A different writer, an agent, an undo, ten minutes of rest or an hour of writing ends a stretch. About has its own entry. Use the version at the end of a stretch with `record show --version` or the `version` argument of `record_show`. There is no separate copy of the words between saves. Undo with any mark of the stretch takes it back together and says how many saves it covered.
 
 ### The notes list
 

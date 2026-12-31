@@ -484,26 +484,15 @@ async fn about_and_mentions_leave_each_other_alone() {
     let contact = Uuid::new_v4();
     let note = Uuid::new_v4();
     let link = json!({"kind":"contact","id":contact});
-    let given = save(
+    let text = format!("@[contact:{contact}]");
+    save(
         &office,
         json!([
             {"kind":"contact","id":contact,"add":{"first_name":"Ada"}},
-            {"kind":"note","id":note,"add":{"title":"Arrive","about":[link]}}
+            {"kind":"note","id":note,"add":{"title":"Arrive","text":text,"about":[link]}}
         ]),
     )
     .await;
-    let pool = office.db.pool().unwrap();
-    let workspace = office.business.workspace;
-    sqlx::query!(
-        "INSERT INTO note_mentions (workspace_id,note_id,contact_id,revision) VALUES ($1,$2,$3,$4)",
-        workspace,
-        note,
-        contact,
-        given["revision"].as_i64().unwrap()
-    )
-    .execute(pool)
-    .await
-    .unwrap();
     let revise = async |saw: &str, want: &str| {
         let title = json!({"field":"title","saw":saw,"want":want});
         save(&office, json!([{"kind":"note","id":note,"edit":[title]}])).await
@@ -516,14 +505,11 @@ async fn about_and_mentions_leave_each_other_alone() {
     .await;
     shown(&office, contact, &[note]).await;
     back(&office, &removed).await;
-    sqlx::query!(
-        "UPDATE note_mentions SET gone_at = clock_timestamp() WHERE workspace_id=$1 AND note_id=$2",
-        workspace,
-        note
+    save(
+        &office,
+        json!([{"kind":"note","id":note,"edit":[{"field":"text","saw":text}]}]),
     )
-    .execute(pool)
-    .await
-    .unwrap();
+    .await;
     revise("Arrived", "Left").await;
     shown(&office, contact, &[note]).await;
 }
@@ -717,6 +703,7 @@ async fn joined_revisions_leave_one_change_and_do_not_move_a_note() {
         json!([{"id":id,"kind":"note","add":{"title":"First","about":[link]}}]),
     )
     .await;
+    office.wait(10).await;
     let before = office.history(owner, &contact).await;
     let edit = async |saw: &str, want: &str| {
         save(
@@ -725,15 +712,8 @@ async fn joined_revisions_leave_one_change_and_do_not_move_a_note() {
         )
         .await
     };
-    let first = edit("First", "Second").await;
+    edit("First", "Second").await;
     let last = edit("Second", "Third").await;
-    office
-        .join_writing(
-            id,
-            first["revision"].as_i64().unwrap(),
-            last["revision"].as_i64().unwrap(),
-        )
-        .await;
     pointers(&office).await;
     assert_eq!(before, office.history(owner, &contact).await);
     let history = office.history(owner, &id.to_string()).await;

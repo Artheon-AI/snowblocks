@@ -4,7 +4,7 @@ use serde_json::{Map, Value};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::Loaded;
+use super::{Field, Loaded, Replaced, says};
 use crate::records::EditField;
 
 /// A change caused by another record. The cause travels with the history for
@@ -40,4 +40,42 @@ pub(crate) struct Following {
 pub(crate) struct Settled<'a> {
     pub(crate) before: Option<&'a Loaded>,
     pub(crate) after: &'a Loaded,
+}
+
+/// A change that the history has, as a kind follows it.
+pub(crate) struct Change<'a> {
+    pub(crate) caused: bool,
+    pub(crate) revision: i64,
+    /// Whether it takes back another change or a part of one. `undone_by` in the migration has which.
+    pub(crate) takes_back: bool,
+    /// Those of the kind that it changed, with what it replaced.
+    pub(in crate::records) records: Vec<(&'a Loaded, &'a [Replaced])>,
+}
+
+impl<'a> Change<'a> {
+    /// The new records and those of which this field says something else since, with what it says.
+    pub(crate) fn says(&self, field: &'a Field) -> impl Iterator<Item = (Uuid, &'a Value)> {
+        says(&self.records, field)
+    }
+
+    /// Those that say anything in this field, whether that is new or not.
+    pub(crate) fn with(&self, field: &'a Field) -> impl Iterator<Item = Uuid> {
+        let all = self.records.iter();
+        all.filter(|(record, _)| record.fields.contains_key(field))
+            .map(|(record, _)| record.id)
+    }
+
+    /// Those that were there before, with what this field said and says.
+    pub(crate) fn turned(
+        &self,
+        field: &'a Field,
+    ) -> impl Iterator<Item = (Uuid, Option<&'a Value>, Option<&'a Value>)> {
+        let all = self.records.iter().filter(|(record, _)| record.version > 1);
+        all.map(|(record, replaced)| {
+            let now = record.fields.get(field);
+            let one = replaced.iter().find(|one| one.field == field.name);
+            let was = one.map_or(now, |one| one.before.as_ref());
+            (record.id, was, now)
+        })
+    }
 }

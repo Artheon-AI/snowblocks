@@ -422,6 +422,26 @@ mod tests {
     }
 
     #[test]
+    fn words_for_a_note_can_begin_with_a_list() {
+        let line = [
+            "snowblocks",
+            "note",
+            "append",
+            "Visit",
+            "- Ask Ada",
+            "-w",
+            "Tidewell",
+        ];
+        let typed = crate::command(crate::Program::words(&crate::Released), &[])
+            .try_get_matches_from(line)
+            .unwrap();
+        let (_, note) = typed.subcommand().unwrap();
+        let (_, append) = note.subcommand().unwrap();
+        assert_eq!(append.get_one::<String>("text").unwrap(), "- Ask Ada");
+        assert_eq!(append.get_one::<String>("workspace").unwrap(), "Tidewell");
+    }
+
+    #[test]
     fn a_group_lists_its_commands_and_guesses_none() {
         let words = crate::Program::words(&crate::Released);
         let next = |line: &[&str]| next(words, line);

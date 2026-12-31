@@ -262,8 +262,8 @@ async fn changes(
         keys.iter().map(|key| (key.revision, key.place)).unzip();
     let rows = sqlx::query_as!(
         Row,
-        r#"SELECT r.revision,r.place,r.kind,r.record_id,r.what,r.version,r.fields
-            FROM unnest($2::bigint[],$3::int[]) k(revision,place) JOIN changed_records r
+        r#"SELECT r.revision AS "revision!",r.place AS "place!",r.kind AS "kind!",r.record_id AS "record_id!",r.what AS "what!",r.version AS "version!",r.fields
+            FROM unnest($2::bigint[],$3::int[]) k(revision,place) JOIN record_versions r
                 ON r.workspace_id=$1 AND r.revision=k.revision AND r.place=k.place
             ORDER BY r.revision DESC,r.place"#,
         reading.workspace,

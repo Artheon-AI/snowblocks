@@ -239,7 +239,9 @@ pub(super) async fn history(
             let until = more.unwrap_or(reading.revision);
             let revisions = sqlx::query_scalar!(
                 "SELECT revision FROM record_changes c WHERE workspace_id = $1 AND revision < $2
-                    AND revision <= $3 AND NOT c.only_arranged AND NOT EXISTS (SELECT FROM record_changes later
+                    AND revision <= $3 AND NOT c.only_arranged AND NOT EXISTS (SELECT FROM changed_records r
+                        WHERE r.workspace_id=$1 AND r.revision=c.revision AND r.joined_into IS NOT NULL)
+                    AND NOT EXISTS (SELECT FROM record_changes later
                         WHERE later.workspace_id = $1 AND later.run = c.run
                             AND later.revision > c.revision AND later.revision <= $3)
                 ORDER BY revision DESC LIMIT $4",
@@ -278,7 +280,7 @@ async fn about(reading: &mut Reading, text: &str) -> Result<About, Failure> {
     let found = sqlx::query!(
         r#"SELECT EXISTS (SELECT FROM record_changes
                 WHERE workspace_id = $1 AND run = $2) AS "is_run!",
-            (SELECT revision FROM record_changes WHERE workspace_id = $1 AND mark = $2
+            (SELECT last_save($1,revision) FROM record_changes WHERE workspace_id = $1 AND mark = $2
                 AND NOT only_arranged) AS change"#,
         reading.workspace,
         wanted,
@@ -421,8 +423,8 @@ async fn one_change(
 ) -> Result<History, Failure> {
     let rows = sqlx::query_as!(
         Row,
-        "SELECT revision, place, kind, record_id, what, version, fields FROM changed_records
-        WHERE workspace_id = $1 AND revision = $2 AND place > $3::bigint ORDER BY place LIMIT $4",
+        r#"SELECT revision AS "revision!", place AS "place!", kind AS "kind!", record_id AS "record_id!", what AS "what!", version AS "version!", fields FROM record_versions
+        WHERE workspace_id = $1 AND revision = $2 AND place > $3::bigint ORDER BY place LIMIT $4"#,
         reading.workspace,
         revision,
         place,
@@ -487,7 +489,7 @@ async fn changes(
             first.record_id AS "record_id!", first.what AS "what!", first.version AS "version!",
             first.fields
         FROM unnest($2::bigint[]) AS g (revision)
-        CROSS JOIN LATERAL (SELECT * FROM changed_records r
+        CROSS JOIN LATERAL (SELECT * FROM record_versions r
             WHERE r.workspace_id = $1 AND r.revision = g.revision ORDER BY r.place LIMIT $3) first"#,
         reading.workspace,
         &revisions,

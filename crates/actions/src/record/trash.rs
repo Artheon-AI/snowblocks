@@ -112,6 +112,9 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "records": undone["records"], "options": options, "left": undone["left"], "stayed": stayed,
         "stayed_count": undone["stayed_count"], "next": next, "labels": labels,
     });
+    if undone["stretch"].is_string() {
+        said["stretch"] = undone["stretch"].clone();
+    }
     // How many more changes there were of which nothing is left.
     if undone["erased"].as_i64() > Some(0) {
         said["erased"] = undone["erased"].clone();

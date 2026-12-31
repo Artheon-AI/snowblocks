@@ -8,6 +8,7 @@ mod condition;
 mod days;
 pub(crate) mod find;
 pub(crate) mod names;
+pub mod note;
 mod page;
 mod save;
 pub mod task;
@@ -110,12 +111,15 @@ pub const SHOW: Action = Action {
     name: "show",
     about: "Shows one record with its version.",
     more: "",
-    arguments: &[Argument::text(
-        "record",
-        "ID",
-        "Its ID, link, name, email address, domain or number",
-    )
-    .needed(Need::Required)],
+    arguments: &[
+        Argument::text(
+            "record",
+            "ID",
+            "Its ID, link, name, email address, domain or number",
+        )
+        .needed(Need::Required),
+        Argument::new("version", "NUMBER", Kind::Number, "From history"),
+    ],
     in_workspace: true,
     operations: &["readRecords"],
     effect: Effect::Reads,
@@ -397,8 +401,19 @@ async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let given = work.text("record").unwrap_or_default();
     let (id, kind) = find::found(work, &place, KINDS, given).await?;
-    let found = read(work, &place, &[&id.into()], None).await?;
+    let version = work.given("version").as_u64();
+    let found = read(work, &place, &[&id.into()], version).await?;
     let record = all(&found["records"]).first();
+    if let Some(version) = version
+        && record.and_then(|r| r["version"].as_u64()) != Some(version)
+    {
+        return Err(Problem::new(
+            "no_version",
+            "This version is unavailable.",
+            work.said("Choose a version from {record history}."),
+        )
+        .into());
+    }
     let record = record.filter(|one| kind.is_none_or(|kind| one["kind"] == *kind));
     let record = record.ok_or_else(|| nowhere(work))?;
     let mut names = Names::new(&place);

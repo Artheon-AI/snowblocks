@@ -86,6 +86,7 @@ pub(super) async fn newcomers(
                     place: None,
                     upload: None,
                     finish: None,
+                    append: None,
                     kind: kind.name().to_owned(),
                     id: Some(id.to_string()),
                     add: Some(add),

@@ -61,7 +61,9 @@ export function readDays(operators: Operator[], text: string, now: Day): Line[] 
     .toLowerCase()
     .replace(orEmpty, "")
     .replace(/^is\s+/, "")
-    .replace(/\s+/g, " ");
+    .replace(/\s+/g, " ")
+    // The server knows only the whole word.
+    .replace(/\btmr$/, "tomorrow");
   if (!said) return [];
   // "In the" is on its way to so many days.
   const usual = (isAhead ? [next(30), last(30), ago(30)] : [ago(30), last(30)]).filter(

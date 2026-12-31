@@ -249,9 +249,9 @@ it("shows on its cards what somebody chooses, in this tab and in no other", asyn
     await page.getByRole("option", { name, exact: true }).click();
   await expect.element(pilot.getByText("New business")).toBeVisible();
   expect(pilot.getByText(/€900|^Closes/).query()).toBeNull();
-  const chosen = ["owner", "contacts", "type", "days_in_stage"];
-  expect(p.now.tables).toEqual({ "deal/pipeline": { card: chosen } });
-  for (const name of ["Owner", "Contacts", "Type", "Days in stage"])
+  const chosen = ["next_step", "owner", "contacts", "type", "days_in_stage"];
+  expect(p.now.tables).toEqual({ "deal/pipeline": { card: chosen, cardOf: 1 } });
+  for (const name of ["Next step", "Owner", "Contacts", "Type", "Days in stage"])
     await page.getByRole("option", { name, exact: true }).click();
   // What is wrong stays, whatever somebody chose.
   await expect.element(pilot.getByText("Paused until 1 Mar 2090")).toBeVisible();

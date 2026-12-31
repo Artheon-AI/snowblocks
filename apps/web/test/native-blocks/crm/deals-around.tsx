@@ -43,6 +43,10 @@ export const fields: Field[] = [
     ],
   },
   { ...about("value", "Value"), type: "money", currencies: ["EUR", "GBP"] },
+  {
+    ...{ ...about("next_step", "Next step", { made: true }), type: "link", kind: "task" },
+    operators: ["empty", "filled"],
+  },
   { ...about("expected_close", "Expected close"), type: "date" },
   { ...about("owner", "Owner"), type: "person" },
   { ...about("company", "Company"), type: "link", kind: "company", adds: "name" },

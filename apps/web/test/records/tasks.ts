@@ -82,6 +82,53 @@ export function tasksOn(
   const point = () => ({ revision, mark: `mark-${String(revision)}` });
   const given = ({ title, version, ...task }: Kept) =>
     ({ kind: "task", version, name: title, title, ...task }) as RecordData;
+  /** The open tasks of a deal, the earliest day first. */
+  const stepsOf = (deal: string) =>
+    [...all.values()]
+      .filter(({ about = [], finished_at, trashed_at }) => {
+        return !finished_at && !trashed_at && about.some(({ id }) => id === deal);
+      })
+      .sort((one, other) =>
+        `${one.due ?? "~"} ${one.created_at}` < `${other.due ?? "~"} ${other.created_at}` ? -1 : 1,
+      );
+  /** As the server says it: an open deal says its next step as well. */
+  function told(record: RecordData): RecordData {
+    if (record.kind !== "deal" || (record as { closed?: string }).closed) return record;
+    const [step] = stepsOf(record.id);
+    return step ? ({ ...record, next_step: { id: step.id } } as RecordData) : record;
+  }
+  const says = (deal: RecordData, field: string) =>
+    field === "next_step"
+      ? stepsOf(deal.id)[0]
+      : (deal as unknown as Record<string, string | undefined>)[field];
+  /** The deals that fit, in the order that a list or a board asks for. */
+  function dealsOf({ kind, where = [], sort = [], search = "" }: Query) {
+    if (kind !== undefined && kind !== "deal") return [];
+    const fits = (deal: RecordData) =>
+      deal.kind === "deal" &&
+      !deal.trashed_at &&
+      deal.name.toLowerCase().includes(search.toLowerCase()) &&
+      where.every(({ field, is, value }) => {
+        const has = says(deal, field);
+        if (is === "empty" || is === "filled") return !has === (is === "empty");
+        return [value].flat().includes(has as string) === (is === "is");
+      });
+    const keyOf = (deal: RecordData, field: string) =>
+      field === "next_step" ? (stepsOf(deal.id)[0]?.due ?? "~") : (says(deal, field) as string);
+    return others.filter(fits).sort((one, other) => {
+      for (const { field, descending } of sort) {
+        const [a, b] = [keyOf(one, field), keyOf(other, field)];
+        if (a !== b) return b === undefined || b === "~" || a < b !== descending ? -1 : 1;
+      }
+      return 0;
+    });
+  }
+  const sums = { currency: "EUR", total: "0", expected: "0", without_rate: 0 };
+  /** The tasks that these deals say as their next step, which come along with them. */
+  const linkedTo = (deals: RecordData[]) => [
+    ...others.map(told),
+    ...deals.flatMap(({ id }) => stepsOf(id).slice(0, 1).map(given)),
+  ];
   const asked: string[] = [];
   /** The records on whose page a task is: its own, and the companies of its contacts and deals. */
   const around = ({ about = [] }: Task) =>
@@ -139,9 +186,26 @@ export function tasksOn(
   }
   const nothing = () => Promise.resolve(undefined);
   const requests: Requests = {
-    ...{ hits: nothing, board: nothing, column: nothing, similar: nothing },
+    ...{ hits: nothing, column: nothing, similar: nothing },
     ...{ option: nothing, put: nothing, run: nothing },
     ...{ keepRun: nothing, mentions: nothing, stays: nothing, erase: nothing },
+    board(query) {
+      asked.push("board");
+      const found = dealsOf({ ...query, kind: "deal" });
+      const stages = ["new", "talks", "won", "lost"].map((stage) => {
+        const ids = found.filter((deal) => says(deal, "stage") === stage).map(({ id }) => id);
+        const isEnd = stage === "won" || stage === "lost";
+        return {
+          ...{ stage, count: ids.length, ids, sums, next: null },
+          ...(isEnd && { ended: { all: ids.length, month: { count: ids.length, sums } } }),
+        };
+      });
+      return answer({
+        ...{ ...point(), linked: linkedTo(found), people: people as [], worth: {} },
+        ...{ stages, records: found.map(told), lost_because: [], depends_on: ["deal"] },
+        for_day: today,
+      } as never);
+    },
     history: ({ id }) =>
       answer({
         entries: (id && histories.get(id)) || [],
@@ -211,6 +275,14 @@ export function tasksOn(
       return answer(answers.get(operation) as Added);
     },
     list(query) {
+      if (query.kind === "deal" && !query.any) {
+        asked.push("list deals");
+        const found = dealsOf(query);
+        return answer({
+          ...{ ...point(), records: found.map(told), count: found.length, next: null, sums },
+          ...{ linked: linkedTo(found), people: people as [], worth: {}, depends_on: ["deal"] },
+        } as never);
+      }
       if (query.kind !== "task") {
         asked.push(`find ${query.kind}`);
         const has = (name: string, text: unknown) =>
@@ -238,7 +310,7 @@ export function tasksOn(
       const linked = new Set(shown.flatMap(({ about = [] }) => about.map(({ id }) => id)));
       return answer({
         ...{ ...point(), count, records: shown.map(given), depends_on: [query.kind] },
-        ...{ linked: others.filter(({ id }) => linked.has(id)), people: people as [] },
+        ...{ linked: others.filter(({ id }) => linked.has(id)).map(told), people: people as [] },
         next: count > shown.length && shown.length ? String(shown.length) : null,
         ...(query.by_day && {
           for_day: today,
@@ -264,10 +336,10 @@ export function tasksOn(
     },
     read(ids) {
       asked.push("read");
-      const records = [...[...all.values()].map(given), ...others];
+      const records = [...[...all.values()].map(given), ...others.map(told)];
       return answer({
         ...{ ...point(), records: records.filter(({ id }) => ids.includes(id)) },
-        ...{ linked: others, people: people as [] },
+        ...{ linked: others.map(told), people: people as [] },
       });
     },
     move(operation, records, to) {

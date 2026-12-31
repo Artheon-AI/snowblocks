@@ -21,6 +21,8 @@ export type TableLayout = {
   turned?: string[] | undefined;
   /** The fields that a card of the board shows. None is a choice as well. */
   card?: string[] | undefined;
+  /** Which usual fields they knew when they chose that. It grows with each one that is new. */
+  cardOf?: number | undefined;
 };
 /** How wide a column can be. */
 export const narrowest = 72;
@@ -35,7 +37,7 @@ export function readLayouts(saved: unknown): Record<string, TableLayout> {
   return Object.fromEntries(all.map(([kind, one]) => [kind, readLayout(one)]));
 }
 function readLayout(saved: TableLayout | null): TableLayout {
-  const { columns, sort, board, turned, card } = saved ?? {};
+  const { columns, sort, board, turned, card, cardOf } = saved ?? {};
   const texts = (all: unknown) =>
     Array.isArray(all) ? all.filter((one): one is string => typeof one === "string") : [];
   const stages = texts(turned);
@@ -60,7 +62,10 @@ function readLayout(saved: TableLayout | null): TableLayout {
     ...((by.length || Array.isArray(sort)) && { sort: by }),
     ...(typeof board === "boolean" && { board }),
     ...(stages.length && { turned: stages }),
-    ...(Array.isArray(card) && { card: texts(card) }),
+    ...(Array.isArray(card) && {
+      card: texts(card),
+      ...(typeof cardOf === "number" && { cardOf }),
+    }),
   };
 }
 

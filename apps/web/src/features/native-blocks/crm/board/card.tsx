@@ -29,6 +29,7 @@ import type { Deal } from "@/features/native-blocks/crm/deals";
 import { isPaused as isPausedOn } from "@/features/native-blocks/crm/deals/days";
 import { useRest } from "@/features/native-blocks/crm/deals/use-ending";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
+import { CardStep } from "@/features/native-blocks/crm/tasks/card-step";
 import { CardContextMenu, CardMenu } from "./card-menu";
 import { namesOf } from "./card-names";
 import { linesOf } from "./card-shows";
@@ -168,27 +169,31 @@ function Content(props: Props & { isCopy?: boolean }) {
         </dl>
       )}
       {!hasEnded && before && <LostBefore {...{ deal }} />}
-      {isPaused && (
-        <p className="relative flex min-h-6 items-center gap-2 text-text-2">
-          <Pause aria-hidden className="mx-[3px] size-3.5 shrink-0 text-icon" />
-          <span className="truncate">Paused until {dayInside(until!, today)}</span>
-          {canEdit && !isCopy && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className={cn(
-                "absolute -right-1.5 bg-card group-data-on/card:bg-(--card-hover) group-data-ticked/card:bg-(--card-hover) max-sm:static max-sm:-mr-1.5 max-sm:ml-auto max-sm:bg-transparent max-sm:opacity-100 pointer-coarse:static pointer-coarse:-mr-1.5 pointer-coarse:ml-auto pointer-coarse:bg-transparent pointer-coarse:opacity-100",
-                isOnlyHere,
+      {!hasEnded && (
+        <CardStep {...{ id, isCopy }} name={deal.name} isShown={shows.includes("next_step")}>
+          {isPaused && (
+            <p className="relative flex min-h-6 items-center gap-2 text-text-2">
+              <Pause aria-hidden className="mx-[3px] size-3.5 shrink-0 text-icon" />
+              <span className="truncate">Paused until {dayInside(until!, today)}</span>
+              {canEdit && !isCopy && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className={cn(
+                    "absolute -right-1.5 bg-card group-data-on/card:bg-(--card-hover) group-data-ticked/card:bg-(--card-hover) max-sm:static max-sm:-mr-1.5 max-sm:ml-auto max-sm:bg-transparent max-sm:opacity-100 pointer-coarse:static pointer-coarse:-mr-1.5 pointer-coarse:ml-auto pointer-coarse:bg-transparent pointer-coarse:opacity-100",
+                    isOnlyHere,
+                  )}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void rest(id, "");
+                  }}
+                >
+                  Resume
+                </Button>
               )}
-              onClick={(event) => {
-                event.stopPropagation();
-                void rest(id, "");
-              }}
-            >
-              Resume
-            </Button>
+            </p>
           )}
-        </p>
+        </CardStep>
       )}
       {hasEnded ? <Ended {...{ deal, stage }} /> : <Foot {...{ kind, id, deal, stage, shows }} />}
     </div>

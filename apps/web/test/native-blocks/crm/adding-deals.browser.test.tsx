@@ -176,7 +176,11 @@ it("keeps what is typed while somebody looks at another deal", async () => {
   await userEvent.keyboard("bo vik");
   await expect.poll(options).toEqual(["BBo Vik"]);
   await userEvent.keyboard("{Enter}Pilot{Tab}900 GBP");
-  await page.getByRole("article").first().click();
+  // Beside its next step, which takes a press of its own.
+  await page
+    .getByRole("article")
+    .first()
+    .click({ position: { x: 100, y: 16 } });
   await expect.element(page.getByRole("tab", { name: "Overview" })).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await page.getByRole("button", { name: "Add to Talks" }).click();

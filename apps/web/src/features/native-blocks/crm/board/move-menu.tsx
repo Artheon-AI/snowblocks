@@ -1,14 +1,25 @@
-import { ArrowRight, CircleCheck, CircleX, Pause, Play, Trash2, UserRound } from "lucide-react";
+import {
+  ArrowRight,
+  CircleCheck,
+  CircleX,
+  ListPlus,
+  Pause,
+  Play,
+  Trash2,
+  UserRound,
+} from "lucide-react";
 import { createContext, use } from "react";
 
 import { MenuItem, MenuRule, menuSurface, Submenu } from "@/components/menu";
 import { calledAmong, PersonPicture } from "@/components/person";
 import { useSource } from "@/features/records/source";
 import { Dot } from "@/features/records/value";
+import { useCrm } from "@/features/native-blocks/crm/around";
 import { isPaused } from "@/features/native-blocks/crm/deals/days";
 import { dealOf } from "@/features/native-blocks/crm/deals/ending";
 import { useEnding, useRest } from "@/features/native-blocks/crm/deals/use-ending";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
+import { useStep } from "@/features/native-blocks/crm/tasks/use-step";
 import type { RecordKind } from "@/lib/place";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
@@ -46,6 +57,18 @@ export const RestItem = ({
     </MenuItem>
   );
 
+/** Opens the line with the next step on the card. The menu hands it the keyboard. */
+function StepItem({ id }: { id: string }) {
+  const { steps } = useCrm();
+  const { step, canSay } = useStep(id);
+  if (!canSay || step?.isNew || step?.isDone) return null;
+  return (
+    <MenuItem onClick={() => steps.open({ deal: id, ...(step && { task: step.id }) })}>
+      <ListPlus aria-hidden /> {step ? "Change the next step" : "Add the next step"}
+    </MenuItem>
+  );
+}
+
 /** What a menu of a card changes: its column, its owner, or that it is there at all. */
 export function ChangeItems({ kind, id }: { kind: RecordKind; id: string }) {
   const changing = use(Changes);
@@ -69,6 +92,7 @@ export function ChangeItems({ kind, id }: { kind: RecordKind; id: string }) {
   return (
     <>
       <MenuRule />
+      {isOpen && ids.length === 1 && <StepItem {...{ id }} />}
       {goals.length > 0 && (
         <Submenu
           label="Move to"

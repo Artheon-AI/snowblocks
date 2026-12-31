@@ -9,17 +9,20 @@ export function Tick({
   title,
   isDone,
   finished,
+  className,
 }: {
   id: string;
   title: string;
   isDone: boolean;
   /** Hears what finishing it is called. */
   finished?: ((act: string) => void) | undefined;
+  className?: string;
 }) {
   const { records, canEdit } = useSource();
   const look = cn(
     "relative grid size-4 shrink-0 place-items-center rounded-full border",
     isDone ? "border-transparent bg-mark-green text-background" : "border-hair-3 text-transparent",
+    className,
   );
   const sign = <Check aria-hidden className="size-2.5" strokeWidth={3} />;
   if (!canEdit)
@@ -39,10 +42,10 @@ export function Tick({
         if (!isDone) finished?.(act);
       }}
       className={cn(
-        look,
         // A finger needs more room than the box shows.
-        "after:absolute after:-inset-2 max-sm:after:-inset-3.5",
+        "after:absolute after:-inset-2 max-sm:after:-inset-3.75",
         !isDone && "hover:border-mark-green hover:text-mark-green",
+        look,
       )}
     >
       {sign}

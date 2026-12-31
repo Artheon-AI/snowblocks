@@ -9,6 +9,7 @@ import { OpenItems } from "@/features/records/open-items";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { Query } from "@/sync/records/types";
+import { fieldOn } from "@/features/native-blocks/crm/tasks/step-field";
 import { ChangeItems } from "./move-menu";
 
 type Of = {
@@ -18,8 +19,8 @@ type Of = {
   from: Query;
 };
 const surface = cn(menuSurface, "w-52 outline-none");
-/** The keys go on from the card, whatever opened the menu. */
-const toCard = (id: string) => () => document.getElementById(`card-${id}`);
+/** The keys go on from the card, whatever opened the menu, or in the line that it opened there. */
+const toCard = (id: string) => () => fieldOn(id) ?? document.getElementById(`card-${id}`);
 
 /** What can be done with a card, behind its three dots and under a right press alike. */
 const CardItems = ({ kind, id, from }: Of) => (

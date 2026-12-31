@@ -3,10 +3,13 @@ import { CalendarDays } from "lucide-react";
 import { wholeDay, type Day } from "@/lib/days";
 import type { Adding, Named } from "@/sync/records/types";
 import { readLine } from "./line";
+import { newTask } from "./new-line";
 
 /** The day that a line names, in full, so that "Friday" cannot be the wrong one. */
-export function Understood({ line, on }: { line: string; on: Day }) {
-  const { day } = readLine(line, on);
+export const Understood = ({ line, on }: { line: string; on: Day }) => (
+  <UnderstoodDay day={readLine(line, on).day} />
+);
+export function UnderstoodDay({ day }: { day: Day | undefined }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-xs">
       <CalendarDays aria-hidden className="size-3.5 shrink-0 text-icon" />
@@ -19,12 +22,6 @@ export function Understood({ line, on }: { line: string; on: Day }) {
 
 /** The task that a line about this record makes, for whoever has the record. None for an empty one. */
 export function stepOf(line: string, on: Day, about: Named, owner: string): Adding[] {
-  const { title, day } = readLine(line, on);
-  if (!title) return [];
-  return [
-    {
-      ...{ kind: "task", id: crypto.randomUUID() },
-      add: { title, ...(day && { due: day }), owner: owner || null, about: [about] },
-    },
-  ];
+  const read = readLine(line, on);
+  return read.title ? [newTask(read, { owner: owner || null, about: [about] })] : [];
 }

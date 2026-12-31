@@ -21,6 +21,7 @@ import type { RecordKind } from "@/lib/place";
 import type { Query } from "@/sync/records/types";
 import { useLists } from "@/sync/records/use-records";
 import { useCrm } from "./around";
+import { chosenOf } from "./board/card-shows";
 import { filtersOf } from "./deal-views";
 import { draftFor } from "./draft";
 import { recordKinds } from "./kinds";
@@ -153,7 +154,7 @@ export function useView({ kind, view: name, layout = {}, arrange, asked, ask }: 
     changeChips: (next: Filter[]) => ask({ filters: [...filters.filter(isHidden), ...next] }),
     turned: layout.turned ?? [],
     /** What a card of the board shows, once they chose it. */
-    card: layout.card,
+    card: chosenOf(layout),
     /** From the first letter of another search on, what is there is that of the last one. */
     isTyping: hides && search !== asked.search,
     /** They look for something else than the view does. */

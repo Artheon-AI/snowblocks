@@ -853,7 +853,7 @@ export async function checkApart(here: Postgres, there: Postgres, browser: Brows
     LEFT JOIN earlier_members actor ON actor.account_id = s.account_id
       AND actor.workspace_id::text = intended_workspace AND actor.id::text = intended_membership`;
   const gossip = (db: Postgres) => {
-    const news = "record_news(uuid,bigint,jsonb,text[])";
+    const news = "direct_record_news(uuid,bigint,jsonb,text[])";
     const said = db.sql(`SELECT pg_get_functiondef('${news}'::regprocedure)`);
     const careless = said.replace(
       "FROM changed_records WHERE workspace_id = workspace",

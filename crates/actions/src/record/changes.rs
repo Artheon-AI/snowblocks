@@ -590,18 +590,12 @@ fn one_of<'a>(
 ) -> Result<&'a Value, Problem> {
     let is = text(&field["type"]);
     let fits: Vec<_> = if is == "link" {
-        let parts = [
-            &wanted["id"],
-            &wanted[text(&field["kind"])],
-            &wanted["name"],
-        ];
-        let wanted = wanted
-            .as_str()
-            .or_else(|| parts.into_iter().find_map(Value::as_str));
-        let wanted = wanted.unwrap_or_default().trim().to_lowercase();
+        let kind = wanted.get("kind").filter(|_| field["kinds"].is_array());
+        let wanted = super::names::wanted(text(&field["kind"]), wanted).to_lowercase();
         let called = |one: &&Value| {
-            let name = names.name_of(&one["id"]);
-            text(&one["id"]) == wanted || text(&name["name"]).to_lowercase() == wanted
+            let name = names.name_of(one);
+            kind.is_none_or(|kind| one["kind"] == *kind)
+                && (text(&one["id"]) == wanted || text(&name["name"]).to_lowercase() == wanted)
         };
         has.iter().filter(called).collect()
     } else {
@@ -637,7 +631,7 @@ fn one_of<'a>(
         fits
     };
     let choice = |one: &&Value| match is {
-        "link" => names.name_of(&one["id"]),
+        "link" => names.name_of(one),
         _ => json!({ "name": one }),
     };
     let next = "Give one of these, or look at the record again.";

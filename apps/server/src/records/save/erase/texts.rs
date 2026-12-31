@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::platform::{Failure, Write};
 use crate::records::field::{Description, Type};
-use crate::records::kind::{Fields, Kind, Note};
+use crate::records::kind::{Fields, KeptText, Kind};
 use crate::records::traces::Traces;
 
 /// Whoever is erased, by their ID, and what a text says in their place.
@@ -62,7 +62,7 @@ impl People {
 
     /// The same for what the kind keeps beside the fields. Nobody can correct that, so a first or a
     /// last name alone goes out of it as well.
-    pub(super) async fn leave_notes(
+    pub(super) async fn leave_texts(
         &self,
         write: &mut Write,
         workspace: Uuid,
@@ -70,10 +70,10 @@ impl People {
         about: &About,
     ) -> Result<(), Failure> {
         let these: Vec<_> = about.keys().copied().collect();
-        let kept = kind.notes(write.db(), workspace, &these).await?;
+        let kept = kind.texts(write.db(), workspace, &these).await?;
         let texts = kept.into_iter().filter_map(|one| {
             let text = self.without(&one.text, about.get(&one.record)?, true)?;
-            Some(Note { text, ..one })
+            Some(KeptText { text, ..one })
         });
         let texts: Vec<_> = texts.collect();
         if !texts.is_empty() {

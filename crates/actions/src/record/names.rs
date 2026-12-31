@@ -32,7 +32,7 @@ pub(crate) struct Names<'p> {
 }
 
 /// Which records have a name.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Called {
     /// By this very name, or by an address of theirs.
     exactly: Vec<Value>,
@@ -208,7 +208,12 @@ impl<'p> Names<'p> {
             "link" => self.link(work, field, given).await,
             "main" if self.is_link(&field["of"]) => {
                 let link = self.link_behind(&field["of"]).clone();
-                self.other(work, &link, given).await
+                let mut other = self.other(work, &link, given).await?;
+                Ok(if link["kinds"].is_array() {
+                    other
+                } else {
+                    other["id"].take()
+                })
             }
             "money" => Ok(money(field, given)?),
             // A terminal has only texts.
@@ -259,8 +264,9 @@ impl<'p> Names<'p> {
         given: &Value,
     ) -> Result<Value, Outcome> {
         carries(field, given)?;
-        let id = self.other(work, field, given).await?;
-        Ok(says(field, given, json!({ "id": id }))?)
+        let link = self.other(work, field, given).await?;
+        let link = says(field, given, link)?;
+        Ok(link)
     }
 
     /// The same to somebody whom nobody has yet. Whoever has this very name by now is meant.
@@ -290,32 +296,67 @@ impl<'p> Names<'p> {
         Ok(says(field, given, link)?)
     }
 
-    /// The ID of another record that was given by its name or its ID.
+    /// Match each kind by its own rules before choosing between them. A condition needs
+    /// only the ID, a write needs its kind too.
     async fn other(
         &mut self,
         work: &mut Work<'_>,
-        link: &Value,
+        field: &Value,
         given: &Value,
     ) -> Result<Value, Outcome> {
-        let kind = text(&link["kind"]);
+        let kind = text(&field["kind"]);
         let wanted = wanted(kind, given);
+        let several = field["kinds"].is_array();
+        let kinds = field["kinds"]
+            .as_array()
+            .map_or_else(|| std::slice::from_ref(&field["kind"]), Vec::as_slice);
+        let accepts =
+            |kind: &Value| !several || given.get("kind").is_none_or(|named| named == kind);
         if is_id(wanted) {
-            return Ok(wanted.into());
-        }
-        let called = self.called(work, kind, wanted).await?;
-        // Without its legal form a name can still be the only one.
-        let fits = if called.exactly.is_empty() {
-            called.like
-        } else {
-            called.exactly
-        };
-        match &fits[..] {
-            [only] => Ok(only["id"].clone()),
-            [] => {
-                let adds = link["adds"].as_str().filter(|_| !self.only_asks);
-                Err(nobody(work, kind, wanted, &called.closest, adds).into())
+            let id = Value::from(wanted);
+            if !several || self.only_asks {
+                return Ok(json!({ "id": id }));
             }
-            several => Err(ambiguous(kind, wanted, several).into()),
+            if self.record_of(&id).is_none() {
+                let found = super::read(work, self.place, &[&id], None).await?;
+                self.learn(&found);
+            }
+            let record = self.record_of(&id).filter(|one| {
+                accepts(&one["kind"]) && kinds.contains(&one["kind"]) && one["trashed_at"].is_null()
+            });
+            let one = record.ok_or_else(|| super::nowhere(work))?;
+            return Ok(json!({ "kind": one["kind"], "id": id }));
+        }
+        let mut fits = Vec::new();
+        let mut closest = Vec::new();
+        for kind in kinds.iter().filter(|kind| accepts(kind)) {
+            let called = self.called(work, text(kind), wanted).await?;
+            // Without its legal form a name can still be the only one.
+            fits.extend(if called.exactly.is_empty() {
+                called.like
+            } else {
+                called.exactly
+            });
+            closest.extend(called.closest);
+        }
+        match &fits[..] {
+            [one] if several => Ok(json!({ "kind": one["kind"], "id": one["id"] })),
+            [one] => Ok(json!({ "id": one["id"] })),
+            [] => {
+                let adds = field["adds"].as_str().filter(|_| !self.only_asks);
+                Err(nobody(work, kind, wanted, &closest, adds).into())
+            }
+            many if several => {
+                let choices = many.iter().map(|one| {
+                    json!({
+                        "id": one["id"], "name": one["name"], "about": one["kind"]
+                    })
+                });
+                Err(ambiguous(kind, wanted, many)
+                    .with("choices", choices.collect())
+                    .into())
+            }
+            many => Err(ambiguous(kind, wanted, many).into()),
         }
     }
 
@@ -388,7 +429,7 @@ impl<'p> Names<'p> {
 
     /// Whether another record links to this one without anybody seeing it.
     pub(super) fn is_trashed(&self, id: &Value) -> bool {
-        self.record_of(id)
+        self.record_of(id.get("id").unwrap_or(id))
             .is_some_and(|one| one["trashed_at"].is_string())
     }
 
@@ -397,8 +438,13 @@ impl<'p> Names<'p> {
         if let Some(new) = id["new"].as_str() {
             return json!({ "name": new });
         }
+        let kind = id.get("kind");
         let id = id.get("id").unwrap_or(id);
-        json!({ "id": id, "name": self.record_of(id).map(called) })
+        let mut one = json!({ "id": id, "name": self.record_of(id).map(called) });
+        if let Some(kind) = kind {
+            one["kind"] = kind.clone();
+        }
+        one
     }
 
     /// For how many days a record was in each stage before the present one, in their order.
@@ -475,7 +521,7 @@ pub fn called(record: &Value) -> &str {
 }
 
 /// The name or the ID in what somebody gave for a link.
-fn wanted<'a>(kind: &str, given: &'a Value) -> &'a str {
+pub(super) fn wanted<'a>(kind: &str, given: &'a Value) -> &'a str {
     let parts = [&given["id"], &given[kind], &given["name"]];
     let wanted = given.as_str();
     let wanted = wanted.or_else(|| parts.into_iter().find_map(Value::as_str));
@@ -567,6 +613,7 @@ fn carries(field: &Value, given: &Value) -> Result<(), Problem> {
     let known = |key: &str| {
         // An answer gives them like this, and it can be sent back.
         ["id", "name", "place", kind].contains(&key)
+            || key == "kind" && field["kinds"].is_array()
             || parts.iter().any(|part| part["called"] == key)
     };
     let mut keys = given.as_object().into_iter().flat_map(Map::keys);

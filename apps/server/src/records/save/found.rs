@@ -109,15 +109,17 @@ async fn linked(
     kinds: Kinds,
     read: &[Read<'_>],
     records: &HashMap<Uuid, Loaded>,
-) -> Result<HashMap<Uuid, There>, Failure> {
+) -> Result<HashMap<(&'static str, Uuid), There>, Failure> {
     let mut wanted: HashMap<&'static str, HashSet<Uuid>> = HashMap::new();
     for one in read {
         let own = one.asked.id.filter(|_| one.borrows());
         let own = own.and_then(|id| records.get(&id)).into_iter();
         for (field, value) in one.values().chain(own.flat_map(|one| &one.fields)) {
             let link = described(one.fields, &field.name).and_then(Description::link);
-            if let (Some(link), Some(id)) = (link, id_in(value)) {
-                wanted.entry(link.kind).or_default().insert(id);
+            if let (Some(target), Some(id)) =
+                (link.and_then(|link| link.target(value)), id_in(value))
+            {
+                wanted.entry(target).or_default().insert(id);
             }
         }
     }
@@ -128,7 +130,10 @@ async fn linked(
         let loaded = kind.load(write.db(), workspace, &ids).await?.into_iter();
         there.extend(loaded.map(|record| {
             let trashed = record.trashed_at.is_some();
-            (record.id, There::new(kind, &record.fields, trashed))
+            (
+                (kind.name(), record.id),
+                There::new(kind, &record.fields, trashed),
+            )
         }));
     }
     Ok(there)

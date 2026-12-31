@@ -163,10 +163,11 @@ impl Reading {
         let mut wanted: HashMap<&'static str, HashSet<Uuid>> = HashMap::new();
         for &(kind, field, value) in values {
             let link = described(kind.fields(), field).and_then(Description::link);
-            if let (Some(link), Some(id)) = (link, id_in(value))
+            if let (Some(target), Some(id)) =
+                (link.and_then(|link| link.target(value)), id_in(value))
                 && !known.contains(&id)
             {
-                wanted.entry(link.kind).or_default().insert(id);
+                wanted.entry(target).or_default().insert(id);
             }
         }
         let mut linked = Vec::new();

@@ -1,5 +1,6 @@
 //! What every kind gets from the description of its links, with a kind that only the tests have:
 //! one link in a column, and several in an order, both with an option on them.
+mod about;
 mod visits;
 
 use serde_json::{Value, json};
@@ -10,7 +11,7 @@ use super::records::Office;
 use crate::native_blocks::crm::KINDS as OURS;
 use crate::records::Kinds;
 
-const KINDS: Kinds = &[OURS[0], OURS[1], &Visits];
+const KINDS: Kinds = &[OURS[0], OURS[1], OURS[2], &Visits];
 
 fn to(company: &Value, purpose: &Value) -> Value {
     json!({ "id": company, "purpose": purpose })

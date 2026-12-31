@@ -333,13 +333,20 @@ impl<'a> Query<'a> {
             .asked()
             .chain(self.cells().map(|cell| cell.field))
             .chain(self.order.iter().map(|by| by.field));
-        let mut kinds: Vec<_> = fields
-            .filter_map(|field| match field.stored {
-                Stored::Elsewhere(at) => at.reads,
-                _ => None,
-            })
-            .chain([self.kind.name()])
-            .collect();
+        let mut kinds = vec![self.kind.name()];
+        for field in fields {
+            if let Stored::Elsewhere(at) = field.stored {
+                kinds.extend(at.reads);
+            }
+            // A link and its parts lose the value from view when the other end goes to the trash.
+            let name = field
+                .key
+                .split_once('.')
+                .map_or(&*field.key, |(name, _)| name);
+            if let Some(link) = described(self.kind.fields(), name).and_then(Description::link) {
+                kinds.extend(link.kinds());
+            }
+        }
         if !self.words.is_empty() {
             kinds.extend(self.kind.table().beside.iter().map(|one| one.kind));
         }

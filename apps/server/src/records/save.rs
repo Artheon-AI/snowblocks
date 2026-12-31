@@ -161,7 +161,7 @@ pub(crate) async fn save(
         ..Beside::default()
     };
     let request = (operation, request);
-    let (revision, mark) = note(&mut write, &actor, &request, &done, beside).await?;
+    let (revision, mark) = write_change(&mut write, &actor, &request, &done, beside).await?;
     // Only now one that closed has the rate that it keeps.
     let sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
     write.finish().await?;
@@ -196,14 +196,14 @@ async fn record(
     done: &[Done],
     beside: Beside<'_>,
 ) -> Result<(i64, Uuid), Failure> {
-    let noted = note(&mut write, actor, request, done, beside).await?;
+    let written = write_change(&mut write, actor, request, done, beside).await?;
     // Every statement succeeded, so the transaction still works.
     write.finish().await?;
-    Ok(noted)
+    Ok(written)
 }
 
 /// The same without the commit.
-async fn note(
+async fn write_change(
     write: &mut Write,
     actor: &Actor,
     (operation, request): &(&str, Vec<u8>),
@@ -570,7 +570,7 @@ struct Found {
     /// The IDs of new records that were used before.
     used: HashSet<Uuid>,
     /// Those of the records that the save links to and that are there.
-    linked: HashMap<Uuid, There>,
+    linked: HashMap<(&'static str, Uuid), There>,
     /// Those of the people that the save names and that are members.
     members: HashSet<Uuid>,
     /// The kinds that a new record may bring along here.

@@ -95,8 +95,9 @@ async function closeKept(visiting: Visiting, w: World) {
 }
 /**
  * After this long without an answer from the device or the instance, the page reads the whole
- * list itself (`within` in `sync/reopen.ts`). A busy computer can take longer. Here the page waits
- * for the answer, so that a list that is read again has another reason. Runs there.
+ * list itself (`within` in `sync/reopen.ts`). A page that gave up on the device keeps nothing there
+ * either. A busy computer can take longer. Here the page waits for the answer, so that a list that
+ * is read again, or is not kept, has another reason. Runs there.
  */
 function waitForAnswers() {
   const start = globalThis.setTimeout;
@@ -110,7 +111,8 @@ function waitForAnswers() {
  */
 async function reopen(context: BrowserContext, link: string, hold?: RegExp) {
   const page = await context.newPage();
-  page.setDefaultTimeout(7000);
+  // It waits for a busy computer, so whoever waits for it gives it more time.
+  page.setDefaultTimeout(15_000);
   const frames = await record(page);
   const held = hold && (await holdBack(page, hold));
   if (!hold) await page.addInitScript(waitForAnswers);
@@ -159,7 +161,12 @@ async function views(page: Page, link: string, blocks: string[]) {
 
 /** A closed workspace is opened again, after everything that can happen meanwhile. */
 export async function browserReopen(database: Postgres, browser: Browser) {
-  const { running, world, start } = await workspaces(database, browser, "reopen-browser");
+  const { running, world, start } = await workspaces(
+    database,
+    browser,
+    "reopen-browser",
+    waitForAnswers,
+  );
   /** The same person on another device. */
   const elsewhere = async (username: string, w: World) =>
     (await signIn(running.url, w.alex.context.actor.instance_id, username)).enter(w.name);

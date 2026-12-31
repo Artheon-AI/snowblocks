@@ -8,6 +8,7 @@ use super::condition::is_day;
 use super::names::{Names, all, offered};
 use super::read;
 use crate::outcome::Outcome;
+use crate::person;
 use crate::text;
 use crate::work::{Place, Work};
 
@@ -91,7 +92,7 @@ fn with_names(names: &Names<'_>, problems: &Value) -> Value {
     let translated = |one: &Value| {
         let mut said = one.clone();
         if said["changed"].is_object() && said["changed"]["person"].is_null() {
-            said["changed"]["person"] = "Snowblocks".into();
+            said["changed"]["person"] = person::snowblocks();
         }
         for part in ["saw", "want", "saved"] {
             said[part] = names.said(text(&one["kind"]), text(&one["field"]), &one[part]);

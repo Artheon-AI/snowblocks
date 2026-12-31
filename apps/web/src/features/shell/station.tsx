@@ -179,9 +179,8 @@ export default function Station({
     if (reviewed?.state === "refused") list.discard(reviewed.id);
     renaming.leave();
   }
-  /** What they are in decides which page of the settings opens first. */
-  const own: SettingsPage = section?.section === crm ? "CRM" : "You";
-  function settings(next: SettingsPage = own, control = document.activeElement) {
+  /** They open at the account, wherever somebody is. Only what names a page leads there. */
+  function settings(next: SettingsPage = "You", control = document.activeElement) {
     openedBy(control);
     setSettingsPage(next);
     open("settings");
@@ -273,7 +272,7 @@ export default function Station({
   const rail = {
     nav,
     pick,
-    settings: (from: Element | null) => settings(own, from),
+    settings: (from: Element | null) => settings("You", from),
     list,
     arrange,
     add: () => add(),

@@ -1,0 +1,36 @@
+import { calledBy } from "./columns";
+import { plainQuery } from "./list";
+import type { Store } from "./store";
+import type { Requests } from "./types";
+
+/** The server reads no longer search. */
+const LONGEST = 200;
+
+/** The search for a choice of a record, such as of the company that somebody works at. */
+export function createFind({ store, requests }: { store: Store; requests: Requests }) {
+  /** The records of a kind that a search for this text finds, for a choice of one. */
+  async function find(kind: string, text: string) {
+    const began = store.history();
+    const list = await requests.list(plainQuery({ kind, search: text.slice(0, LONGEST) }));
+    // What was so before the database went back to a copy says nothing of it now.
+    if (!list || began !== store.history()) return undefined;
+    store.take(list);
+    const found = list.records;
+    const isAll = list.count <= found.length;
+    // Whoever is called exactly like this can be further down.
+    const similar =
+      isAll || !text ? { similar: [] } : await requests.similar(kind, text.slice(0, LONGEST));
+    if (!similar) return undefined;
+    // Nobody chooses one in the trash.
+    const called = similar.similar.flatMap(({ records }) =>
+      records.filter(({ trashed_at }) => !trashed_at).map(({ id }) => id),
+    );
+    const missing = called.filter((id) => !found.some((record) => record.id === id));
+    const others = missing.length ? await requests.read(missing) : undefined;
+    if ((missing.length && !others) || began !== store.history()) return undefined;
+    if (others) store.take(others);
+    const records = [...found, ...(others?.records ?? [])];
+    return { found: records.map((one) => ({ id: one.id, name: calledBy(one) })), isAll };
+  }
+  return { find };
+}

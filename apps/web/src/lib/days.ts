@@ -155,6 +155,13 @@ export function readDay(text: string, now = today(), isPast = false): Day | unde
       return at(-((placeInWeek(now) - ((place + 6) % 7) + 7) % 7 || 7));
     if (place >= 0) return nextWeekday(place, !!inWeek[1]);
   }
+  const inThis = /^this ([a-z]{3,6}day)$/.exec(said);
+  if (inThis) {
+    const place = weekdays.findIndex((name) => name.toLowerCase() === inThis[1]);
+    const ahead = ((place + 6) % 7) - placeInWeek(now);
+    // Nobody plans for one that is over, or looks back at one that is still to come.
+    return place < 0 || (isPast ? ahead > 0 : ahead < 0) ? undefined : at(ahead);
+  }
   if (isDay(said)) return said;
   const dotted = /^(\d{1,2})[./]\s?(\d{1,2})(?:[./]\s?(\d{4})?)?$/.exec(said);
   if (dotted) return build(Number(dotted[1]), Number(dotted[2]), dotted[3]);

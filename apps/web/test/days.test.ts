@@ -12,6 +12,9 @@ test("a day is read however somebody writes it", () => {
     ["Friday", "2026-12-18"],
     ["wed", "2026-12-23"],
     ["next Friday", "2026-12-25"],
+    ["this Friday", "2026-12-18"],
+    ["this Sunday", "2026-12-20"],
+    ["this Wednesday", "2026-12-16"],
     ["next week", "2026-12-21"],
     ["tue next week", "2026-12-22"],
     ["in two weeks", "2026-12-30"],
@@ -32,6 +35,8 @@ test("a day is read however somebody writes it", () => {
 test("a day is the last one of its name where none lies ahead", () => {
   for (const [text, day] of [
     ["Friday", "2026-12-11"],
+    ["this Monday", "2026-12-14"],
+    ["this Friday", undefined],
     ["wed", "2026-12-09"],
     ["1 Nov", "2026-11-01"],
     ["20 Jan", "2026-01-20"],

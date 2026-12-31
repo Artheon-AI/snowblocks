@@ -174,7 +174,7 @@ pub(super) async fn answer(
         let option = options.get(&row.record_id);
         let because =
             serde_json::from_value(row.because.into()).map_err(|_| Failure::Unavailable)?;
-        let why = reason(current, &because);
+        let why = reason(current, because);
         stayed.push(Stayed {
             now: match option {
                 Some((_, option)) => option.said(&row.field),
@@ -228,9 +228,9 @@ fn document(kinds: Kinds, kind: &str, field: &str) -> bool {
         .is_some_and(|field| field.document)
 }
 
-fn reason(current: Option<&(&dyn Kind, Loaded)>, because: &Stays) -> Option<String> {
+fn reason(current: Option<&(&dyn Kind, Loaded)>, because: Stays) -> Option<String> {
     let (kind, record) = current?;
-    let person = kind.person().filter(|_| *because == Stays::About)?;
+    let person = kind.person().filter(|_| because == Stays::About)?;
     Some(format!(
         "{} stayed. {}",
         kind.title(&record.fields),

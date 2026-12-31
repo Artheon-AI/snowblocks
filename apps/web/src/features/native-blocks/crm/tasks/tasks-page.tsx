@@ -9,6 +9,9 @@ import { useHold } from "@/features/records/table/use-rows-held";
 import { useChangingList, useFields } from "@/sync/records/use-records";
 import { useCrm } from "@/features/native-blocks/crm/around";
 import { Failed, Loading } from "@/features/native-blocks/crm/list-states";
+import { useKeys } from "@/features/native-blocks/crm/use-keys";
+import { AddTask } from "./add-task";
+import { LostTasks } from "./lost-tasks";
 import { GroupHead, TaskLines, type Group } from "./task-group";
 import { countOf, doneTasks, openTasks } from "./tasks-of";
 import { useLineFocus } from "./use-line-focus";
@@ -26,7 +29,9 @@ export function TasksPage({
   isBeside: boolean;
 }) {
   const { records, me, canEdit } = useSource();
-  const { whose, choose, hasDone, showDone, ticked } = useCrm().tasks;
+  const { add, tasks: shown } = useCrm();
+  const { whose, choose, hasDone, showDone, ticked } = shown;
+  const line = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [heights] = useState(createLineHeights);
   // Whoever finishes a task sees it at once, and for that its fields have to be known.
@@ -81,6 +86,9 @@ export function TasksPage({
     go: (id) => focus.go(id),
     clear: isPicking ? ticks.clear : undefined,
   });
+  // With a record beside it the keys are for that one, and the line below is not in front.
+  const addOne = isBeside ? () => add?.("task") : () => line.current?.focus();
+  useKeys({ n: canEdit ? addOne : undefined }, isBeside);
   const lines = { heights, kept, picked, isPicking, pick };
   const isEmpty = open.count === 0;
   return (
@@ -108,6 +116,8 @@ export function TasksPage({
               ]}
             />
           </div>
+          {canEdit && <AddTask input={line} className="mb-(--space-1-5) px-(--space-2)" />}
+          {canEdit && <LostTasks shown={ids} />}
           {open.count === undefined &&
             (open.failed ? (
               <Failed many="Tasks" retry={() => open.list.retry()} />

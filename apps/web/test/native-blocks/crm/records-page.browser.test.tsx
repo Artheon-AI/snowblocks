@@ -149,6 +149,7 @@ async function open({
               known={undefined}
               finalFocus={() => false}
               show={() => {}}
+              toTasks={() => {}}
               close={() => {}}
             />
           </Dialog.Portal>

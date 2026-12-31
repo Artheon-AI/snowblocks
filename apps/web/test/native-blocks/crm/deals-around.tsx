@@ -29,6 +29,7 @@ import type {
   RecordData,
 } from "@/sync/records/types";
 import "@/styles/globals.css";
+import { taskFields } from "../../records/tasks";
 import { contactFields, role } from "./contact-fields";
 import { InCrm } from "./in-crm";
 
@@ -82,6 +83,10 @@ const fields: Field[] = [
   },
 ];
 const companyFields: Field[] = [
+  fields[0]!,
+  { ...about("description", "Description"), type: "text", longest: 2000, lines: true },
+  { ...about("domains", "Domains"), type: "domain", most: 20 },
+  { ...about("main_domain", "Main domain"), type: "main", of: "domains" },
   { ...about("location", "Location"), type: "text", longest: 200, lines: false },
 ];
 /** A deal as the server tells it. */
@@ -228,7 +233,8 @@ export async function open({
           const { id } = (add["company"] ?? {}) as { id?: string };
           return id ? [{ kind: "company", id, fields: ["status"] }] : [];
         });
-        deals = [...made.map((one) => ({ stage: "new", ...one }) as Told), ...deals];
+        const told = made.filter(({ kind }) => kind !== "task");
+        deals = [...told.map((one) => ({ stage: "new", ...one }) as Told), ...deals];
         revision++;
         return Promise.resolve({ also: [], follows, ...now() });
       },
@@ -279,10 +285,11 @@ export async function open({
         if (asked.sort) query = asked;
         const search = (asked.search ?? "").toLowerCase();
         const others = linked.filter(
-          ({ kind, name }) =>
-            kind === asked.kind &&
-            asked.search !== undefined &&
-            name.toLowerCase().includes(search),
+          (one) =>
+            one.kind === asked.kind &&
+            (asked.search !== undefined || !!asked.any) &&
+            one.name.toLowerCase().includes(search) &&
+            (!asked.any || asked.any.some((any) => fits(one, any))),
         );
         const found = [...others, ...deals].filter(
           (deal) =>
@@ -310,7 +317,9 @@ export async function open({
       history: () => Promise.resolve({ entries: [], ...nobody }),
       fields: (kind) =>
         Promise.resolve(
-          { deal: fields, contact: contactFields, company: companyFields }[kind as "deal"] ?? [],
+          {
+            ...{ deal: fields, contact: contactFields, company: companyFields, task: taskFields },
+          }[kind as "deal"] ?? [],
         ),
     },
     { restored: () => {}, unsaved: () => {} },

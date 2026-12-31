@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-import { left } from "@/lib/keys";
+import { isTyping, left } from "@/lib/keys";
 
 type Shortcuts = {
   /** While a window is open the keys are for that. Nothing is for a workspace being left. */
@@ -20,7 +20,7 @@ export function useShortcuts({ off, search, settings, step, home }: Shortcuts) {
         event.defaultPrevented ||
         event.isComposing ||
         document.querySelector(`${left}, [role="menu"], [role="alertdialog"]`) ||
-        event.target instanceof HTMLInputElement
+        (event.target instanceof HTMLInputElement && isTyping(event))
       )
         return;
       const key = event.key.toLowerCase();

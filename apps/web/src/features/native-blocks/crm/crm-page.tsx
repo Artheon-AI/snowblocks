@@ -28,7 +28,8 @@ import { RecordsPage } from "./records-page";
 import { Stepper } from "./stepper";
 import { TasksPage } from "./tasks/tasks-page";
 import { lastLine } from "./tasks/use-line-focus";
-import { useLeaveKey, useUndoKey } from "./use-keys";
+import { useKeys, useLeaveKey, useUndoKey } from "./use-keys";
+import type { TaskData } from "./tasks/tasks-of";
 import { ViewTabs } from "./view-tabs";
 
 type Props = {
@@ -55,8 +56,8 @@ export function CrmPage({
 }
 
 function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
-  const { canEdit } = useSource();
-  const { trail, isAdding, openedAt } = useCrm();
+  const { canEdit, records } = useSource();
+  const { trail, isAdding, openedAt, add } = useCrm();
   const undoLast = useUndoLast();
   useUndoKey(canEdit ? undoLast : undefined);
   const { active: tab } = nav;
@@ -103,6 +104,23 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   const toAll = record && (() => void nav.go(allOf(record.kind).page));
   const leave = record && (() => nav.leave(allOf(record.kind).page));
   useLeaveKey(peek || isAway ? undefined : leave);
+  /** The record in front, or the one that the card or the line with the keyboard is about. */
+  function inFront() {
+    const there = open ?? record;
+    if (there) return there;
+    const { activeElement } = document;
+    const card = activeElement?.closest('[id^="card-"]')?.id.slice("card-".length);
+    if (card) return { kind: "deal", id: card };
+    const line = activeElement?.closest<HTMLElement>("[data-task]")?.dataset["task"];
+    return line === undefined ? undefined : (records.get(line) as TaskData | undefined)?.about?.[0];
+  }
+  function addTask() {
+    const about = inFront();
+    // Nothing new is about what is in the trash.
+    const isThere = about && !records.get(about.id)?.trashed_at && !records.isMissing(about.id);
+    add?.("task", isThere ? { records: [{ kind: about.kind, id: about.id }] } : undefined);
+  }
+  useKeys({ t: add && !isAway ? addTask : undefined }, !!peek);
   return (
     <>
       <div

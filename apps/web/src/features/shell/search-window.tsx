@@ -123,7 +123,7 @@ export function SearchWindow({
                         {label}
                       </p>
                     )}
-                    {group.map(({ id, title, note, kind, icon, run }) => (
+                    {group.map(({ id, title, note, kind, key, icon, run }) => (
                       <button
                         type="button"
                         tabIndex={-1}
@@ -144,7 +144,7 @@ export function SearchWindow({
                           <span className="max-w-1/2 shrink-0 truncate text-text-2">{note}</span>
                         )}
                         <span className="ml-auto shrink-0 pl-2 text-xs text-text-2 max-sm:hidden">
-                          {kind}
+                          {key ? <Keys keys={[key]} /> : kind}
                         </span>
                       </button>
                     ))}

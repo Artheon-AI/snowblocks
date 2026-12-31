@@ -384,7 +384,7 @@ it("reads all of a note before it shows its text, and shows what it is about", a
   ]);
 });
 
-it("offers none of them for a new one yet", async () => {
+it("offers a task for a new one, with its key, and no note or file yet", async () => {
   await open();
   await button("New in CRM").click();
   await expect
@@ -394,5 +394,5 @@ it("offers none of them for a new one yet", async () => {
         .elements()
         .map((one) => one.textContent?.trim()),
     )
-    .toEqual(["Company", "Contact", "Deal"]);
+    .toEqual(["Company", "Contact", "Deal", "TaskT"]);
 });

@@ -14,7 +14,7 @@ const has = {
   company: ["table", "page", "window"],
   contact: ["table", "page", "window"],
   deal: ["table", "page", "window"],
-  task: [],
+  task: ["window"],
   note: [],
   file: [],
 } as const satisfies Record<string, readonly Has[]>;

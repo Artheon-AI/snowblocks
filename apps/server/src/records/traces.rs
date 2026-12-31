@@ -124,20 +124,30 @@ impl Traces {
         Some(says)
     }
 
+    pub(super) fn uncertain(&self, text: &str) -> Vec<Range<usize>> {
+        let sure = self.find(text, false);
+        self.find(text, true)
+            .into_iter()
+            .filter(|range| {
+                sure.binary_search_by_key(&range.start, |r| r.start)
+                    .is_err()
+            })
+            .collect()
+    }
+
     /// What in this text may name them, and only a person can tell: each once, as it is typed there.
     pub(super) fn alone(&self, text: &str) -> Vec<String> {
-        let sure = self.find(text, false);
         let mut all: Vec<String> = Vec::new();
-        for place in self.find(text, true) {
+        for place in self.uncertain(text) {
             let word = &text[place.clone()];
-            if !sure.contains(&place) && !all.iter().any(|one| one == word) {
+            if !all.iter().any(|one| one == word) {
                 all.push(word.to_owned());
             }
         }
         all
     }
 
-    fn find(&self, text: &str, alone: bool) -> Vec<Range<usize>> {
+    pub(super) fn find(&self, text: &str, alone: bool) -> Vec<Range<usize>> {
         let text = folded(text);
         let (mut all, mut at) = (Vec::new(), 0);
         while at < text.len() {

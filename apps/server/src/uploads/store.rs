@@ -23,6 +23,7 @@ use crate::platform::Failure;
 pub(crate) struct Store {
     pub(super) first: Arc<tokio::sync::OnceCell<i64>>,
     pub(super) path: Option<Arc<Path>>,
+    pub(super) removals: Arc<tokio::sync::Mutex<()>>,
     /// Whoever looks at the folder for `problem`.
     looks: Arc<tokio::sync::Mutex<()>>,
     #[cfg(test)]
@@ -35,6 +36,7 @@ impl Store {
             first: Arc::default(),
             path: folder.map(Into::into),
             looks: Arc::default(),
+            removals: Arc::default(),
             #[cfg(test)]
             free: None,
         }

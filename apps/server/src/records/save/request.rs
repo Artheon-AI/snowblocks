@@ -8,7 +8,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::whose::lost;
-use super::{Done, Happens};
+use super::{Asked, Done, Given, Happens};
 use crate::accounts::Named;
 use crate::platform::{Failure, WorkspaceContext};
 use crate::records::kind::Place;
@@ -36,6 +36,9 @@ pub struct SaveRecords {
 pub struct SaveRecord {
     /// Such as `contact`.
     pub kind: String,
+    /// Version on which this edit began. An intervening erase requires a fresh read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i64>,
     /// Which one to edit. For a new record it can be left out, or a client chooses a random UUID.
     /// It is never used again.
     pub id: Option<String>,
@@ -68,7 +71,7 @@ pub struct SaveRecord {
 
 /// Another value for one field. Of a field that a record has several of, such as `emails`, it is
 /// about one: without `saw` it is added, and without `want` it is removed.
-#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EditField {
     pub field: String,
@@ -316,4 +319,23 @@ impl Done {
             stood: None,
         }
     }
+}
+
+pub(super) fn answers(done: &[Done], asked: &[Asked]) -> (Vec<SavedRecord>, Vec<SavedRecord>) {
+    let (records, also) = done.split_at(asked.len());
+    let records = records
+        .iter()
+        .zip(asked)
+        .map(|(one, request)| {
+            let mut answer = one.answer();
+            // An append has no base to reconcile. Repeating it needs just the version.
+            if matches!(request.given, Given::Append(_)) {
+                answer.replaced.clear();
+            }
+            answer
+        })
+        .collect();
+    // One that was only looked at has nothing to say.
+    let also = also.iter().filter(|one| one.changes());
+    (records, also.map(Done::answer).collect())
 }

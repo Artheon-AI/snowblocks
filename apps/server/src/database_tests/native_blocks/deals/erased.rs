@@ -585,3 +585,51 @@ async fn nobody_comes_back_while_others_go_on_with_their_deals() {
         assert!(worked > ERASED, "{what}: {did:?}");
     }
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_shared_reminder_keeps_the_deal_words_but_forgets_the_person() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let zoe = Zoe::new(office).await;
+    let berg = company(office, "Berg").await;
+    let deal = add(
+        office,
+        json!({"name":format!("Berg with {}",zoe.name),"contacts":[{"id":zoe.id}]}),
+    )
+    .await;
+    let lost=sales.sets("deal",&deal,json!({
+        "stage":sales.stages.id("Lost"),"lost_because":sales.reasons.id("Price"),"try_again_on":"2030-03-03"
+    })).await;
+    let task = lost["also"][0]["id"].as_str().unwrap();
+    office
+        .save(
+            owner,
+            edit(
+                "task",
+                task,
+                json!([{"field":"about","want":{"id":berg,"kind":"company"}}]),
+            ),
+        )
+        .await;
+    assert_eq!(sales.read(task).await["about"].as_array().unwrap().len(), 2);
+    assert!(
+        zoe.places(office)
+            .await
+            .iter()
+            .any(|name| name == "made_task_values")
+    );
+    trash(office, "deal", &deal, true).await;
+    trash(office, "contact", &zoe.id, true).await;
+    erase(office, &zoe.id).await;
+    assert_eq!(zoe.places(office).await, Vec::<String>::new());
+    assert_eq!(
+        sales.read(task).await["title"],
+        "Try Berg with Removed contact again"
+    );
+    erase(office, &deal).await;
+    let kept = sales.read(task).await;
+    assert_eq!(kept["title"], "Try Berg with Removed contact again");
+    assert_eq!(kept["about"][0]["id"], berg);
+    office.check_task_links(1).await;
+}

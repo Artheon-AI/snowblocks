@@ -425,7 +425,7 @@ async fn nothing_is_left_of_what_was_erased() {
     ]);
     let edited = office.save(owner, edits).await;
     assert_eq!(edited["revision"], 7, "{edited}");
-    let [task, note, kept] = entries_about(&office, word, id, company, deal).await;
+    let [task, note, kept] = entries_about(&office, word, id, company, deal, other).await;
     let all = json!([id, company, deal, task, note]);
     let (status, answer) = office
         .post(
@@ -471,7 +471,8 @@ async fn nothing_is_left_of_what_was_erased() {
 
     let kept = office.read(owner, kept.as_str().unwrap()).await;
     assert_eq!(kept["text"], "Kept");
-    assert!(kept.get("about").is_none());
+    assert_eq!(kept["about"][0]["id"], *other);
+    assert_eq!(kept["about"].as_array().unwrap().len(), 1);
 
     only_history_stays(&office, id, nora, adding).await;
 
@@ -587,7 +588,11 @@ async fn the_server_erases_what_was_in_the_trash_for_30_days() {
         .save(owner, json!([trash("company", &last["id"])]))
         .await;
 
-    let tidying = tokio::spawn(tidy(office.db.clone(), KINDS));
+    let tidying = tokio::spawn(tidy(
+        office.db.clone(),
+        KINDS,
+        crate::uploads::Store::default(),
+    ));
     let left = || async {
         sqlx::query_scalar!(
             r#"SELECT (SELECT count(*) FROM contacts WHERE workspace_id = $1)
@@ -711,7 +716,11 @@ async fn the_count_of_a_list_stays_true_in_every_way_a_record_comes_and_goes() {
     let ed = &more["records"][0]["id"];
     office.save(owner, json!([trash("contact", ed)])).await;
     days_ago(&office, 31).await;
-    let tidying = tokio::spawn(tidy(office.db.clone(), KINDS));
+    let tidying = tokio::spawn(tidy(
+        office.db.clone(),
+        KINDS,
+        crate::uploads::Store::default(),
+    ));
     let started = Instant::now();
     while !office
         .ok(owner, "records/read", json!({ "ids": [ed] }))
@@ -734,6 +743,7 @@ async fn entries_about(
     id: &Value,
     company: &Value,
     deal: &Value,
+    other: &Value,
 ) -> [Value; 3] {
     let owner = &office.business.owner;
     let about = json!([{"kind":"contact","id":id},{"kind":"company","id":company},{"kind":"deal","id":deal}]);
@@ -743,7 +753,7 @@ async fn entries_about(
             json!([
                 {"kind":"task", "add":{"title":word,"about":about}},
                 {"kind":"note", "add":{"title":word,"text":word,"about":about}},
-                {"kind":"note", "add":{"text":"Kept","about":about}}
+                {"kind":"note", "add":{"text":"Kept","about":[{"kind":"contact","id":id},{"kind":"company","id":other}]}}
             ]),
         )
         .await;
@@ -769,3 +779,5 @@ async fn only_history_stays(office: &Office, id: &Value, mut nora: Value, adding
         (StatusCode::CONFLICT, &"operation_reused".into())
     );
 }
+
+mod entries;

@@ -530,7 +530,8 @@ pub(super) async fn texts(
     .await?;
     let notes = rows.into_iter().map(|row| KeptText {
         record: row.deal_id,
-        number: row.number,
+        number: row.number.into(),
+        field: None,
         text: row.note,
     });
     Ok(notes.collect())
@@ -546,7 +547,7 @@ pub(super) async fn rewrite(
     let texts: Vec<_> = notes.iter().map(|one| one.text.clone()).collect();
     sqlx::query!(
         "UPDATE deal_endings e SET lost_note = n.note
-        FROM unnest($2::uuid[], $3::int[], $4::text[]) AS n (deal, number, note)
+        FROM unnest($2::uuid[], $3::bigint[], $4::text[]) AS n (deal, number, note)
         WHERE e.workspace_id = $1 AND e.deal_id = n.deal AND e.number = n.number",
         workspace,
         &deals,

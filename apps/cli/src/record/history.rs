@@ -192,6 +192,11 @@ pub(super) fn undone(answer: &Value, here: &Here) -> Text {
 
 /// What an undo left as it is, and why.
 fn stays(answer: &Value, one: &Value) -> Row {
+    if one["because"] == "about" {
+        let name = text(&one["name"]);
+        let why = text(&one["why"]);
+        return Row::new(name, why.strip_prefix(name).unwrap_or(why).trim_start());
+    }
     // An option says why itself.
     if one["because"] != "holds"
         && let Some(why) = one["why"].as_str()
@@ -428,6 +433,7 @@ mod tests {
             one("holds", json!({ "field": "status", "label": "Status", "want": "Prospect",
                 "now": "Customer", "why": "another deal of this company is won" })),
             one("linked", json!({})),
+            one("about",json!({"why":"Ina stayed. A note, a task or a file is about them since."})),
             one("erased", json!({ "name": null })),
         ] });
         assert_eq!(
@@ -442,9 +448,10 @@ mod tests {
   Ina, Status           stays Customer, because another deal of this company is
                         won
   Ina                   others are linked to it since
+  Ina                   stayed. A note, a task or a file is about them since.
   c1                    was erased
 
-  And 5 more
+  And 4 more
 
   Next: snowblocks record undo u1
 

@@ -316,6 +316,9 @@ pub(crate) async fn changed(
         let edits = edited(work, &mut names, before, one).await;
         let edits = edits.map_err(|outcome| about(outcome, at, given))?;
         let mut change = json!({ "kind": before["kind"], "id": before["id"], "edit": edits });
+        if let Some(version) = one["version"].as_u64() {
+            change["version"] = version.into();
+        }
         if let Some(beside) = beside {
             change["place"] = beside.clone();
         }

@@ -16,8 +16,16 @@ use crate::work::Work;
 
 /// So many of those that go are named before somebody confirms it.
 const MOST_NAMED: usize = 5;
-/// So many texts are named that somebody may want to correct before.
-const MOST_MENTIONED: usize = 10;
+
+fn reason(said: &mut Value, one: &Value) {
+    said["because"] = one["because"].clone();
+    if let Some(why) = one["why"].as_str() {
+        said["why"] = why.into();
+    }
+    if one["because"] == "holds" {
+        said["why"] = STILL_WON.into();
+    }
+}
 
 pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
@@ -91,10 +99,7 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
         for part in ["want", "now"] {
             said[part] = names.said(kind, field, &one[part]);
         }
-        said["because"] = one["because"].clone();
-        if one["because"] == "holds" {
-            said["why"] = STILL_WON.into();
-        }
+        reason(&mut said, one);
         said["has"] = one["has"].clone();
         said
     });
@@ -209,33 +214,57 @@ pub(super) async fn erase(work: &mut Work<'_>) -> Result<Value, Outcome> {
 
 /// The texts that keep a first or a last name, because only a person can tell whose it is.
 fn mentioned(found: &Value) -> String {
-    let listed = all(&found["mentions"]).iter().take(MOST_MENTIONED);
-    let mut says: Vec<_> = listed
-        .map(|one| {
-            let words: Vec<_> = all(&one["words"]).iter().map(text).collect();
-            let name = match text(&one["name"]) {
-                "" => text(&one["id"]),
-                name => name,
-            };
+    let mut says = Vec::new();
+    if let Some(along) = found["along"].as_object() {
+        for (kind, number) in along {
+            let count = number.as_u64().unwrap_or_default();
+            if count != 0 {
+                let (plural, verb) = if count == 1 {
+                    ("", "goes")
+                } else {
+                    ("s", "go")
+                };
+                says.push(format!("{count} {kind}{plural} {verb} with it."));
+            }
+        }
+    }
+    let shared = all(&found["shared"]);
+    if !shared.is_empty() {
+        let names = shared
+            .iter()
+            .map(|one| text(&one["name"]))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let count = shared.len();
+        let what = if count == 1 {
+            "file is also about others and stays. Look into it."
+        } else {
+            "files are also about others and stay. Look into them."
+        };
+        says.push(format!("{count} {what} {names}"));
+    }
+    let listed = all(&found["mentions"]);
+    if !listed.is_empty() {
+        says.push("A first or a last name alone stays, so look at these before:".to_owned());
+        for one in listed {
             let (kind, field) = (text(&one["kind"]), text(&one["field"]));
-            format!(
-                "the {field} of the {kind} \"{name}\" ({})",
-                words.join(", ")
-            )
-        })
-        .collect();
+            let (name, id) = (text(&one["name"]), text(&one["id"]));
+            let passage = text(&one["text"]);
+            says.push(format!(
+                "the {field} of the {kind} \"{name}\" ({id}) — {passage}"
+            ));
+        }
+        let count = found["count"].as_u64().unwrap_or_default();
+        let more = count.saturating_sub(listed.len() as u64);
+        if more > 0 {
+            says.push(format!("{more} more"));
+        }
+    }
     if says.is_empty() {
-        return String::new();
+        String::new()
+    } else {
+        format!("\n{}", says.join("\n"))
     }
-    let count = found["count"].as_u64().unwrap_or_default();
-    let more = count.saturating_sub(says.len() as u64);
-    if more > 0 {
-        says.push(format!("{more} more"));
-    }
-    format!(
-        " A first or a last name alone stays, so look at these before: {}.",
-        says.join(", ")
-    )
 }
 
 /// The IDs that were given, each once. Whatever moves here is meant by nothing else, because a name

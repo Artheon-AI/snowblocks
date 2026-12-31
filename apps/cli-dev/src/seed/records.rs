@@ -103,6 +103,7 @@ pub(super) fn record(kind: &str, id: Option<&str>, fields: &Value) -> SaveRecord
         upload: None,
         finish: None,
         append: None,
+        version: None,
     }
 }
 
@@ -135,6 +136,7 @@ pub(super) fn edited(kind: &str, id: &str, fields: Vec<EditField>) -> SaveRecord
         upload: None,
         finish: None,
         append: None,
+        version: None,
     }
 }
 
@@ -157,6 +159,7 @@ fn deleted(id: &str) -> SaveRecord {
         upload: None,
         finish: None,
         append: None,
+        version: None,
     }
 }
 

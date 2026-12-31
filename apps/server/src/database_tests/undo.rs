@@ -695,3 +695,69 @@ async fn whoever_waits_hears_of_an_undo_that_put_nothing_back() {
     assert_eq!(news["revision"], undone["revision"], "{news}");
     assert_eq!((&news["changed"], &news["many"]), (&json!([]), &json!([])));
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn undo_respects_what_others_wrote_even_in_the_trash() {
+    let office = Office::open().await;
+    let (owner, admin) = (&office.business.owner, &office.business.admin);
+    at_a_terminal(&office, owner).await;
+    for how in ["other", "trashed", "same run", "same save", "changed"] {
+        let id = Uuid::new_v4().to_string();
+        let person =
+            json!({"kind":"contact","id":id,"add":{"first_name":"Jana","last_name":"Nováková"}});
+        let note =
+            json!({"kind":"note","add":{"text":"First","about":[{"kind":"contact","id":id}]}});
+        let saved = if how == "same save" {
+            agent(&office, owner, json!([person, note])).await["records"][1].clone()
+        } else {
+            agent(&office, owner, json!([person])).await;
+            if matches!(how, "other" | "trashed") {
+                office.save(admin, json!([note])).await["records"][0].clone()
+            } else {
+                agent(&office, owner, json!([note])).await["records"][0].clone()
+            }
+        };
+        let entry = &saved["id"];
+        if how == "trashed" {
+            office
+                .save(admin, json!([{"kind":"note","id":entry,"trash":true}]))
+                .await;
+        } else if how == "changed" {
+            office
+                .save(admin, json!([{"kind":"note","id":entry,"append":"Second"}]))
+                .await;
+        }
+        let run = office
+            .history(owner, &id)
+            .await
+            .into_iter()
+            .find(|row| row["what"] == "added")
+            .unwrap()["run"]
+            .clone();
+        let result = undo(&office, owner, &run).await;
+        let goes = matches!(how, "same run" | "same save");
+        assert_eq!(
+            office.read(owner, &id).await["trashed_at"].is_string(),
+            goes,
+            "{how}: {result}"
+        );
+        assert_eq!(
+            office.read(owner, entry.as_str().unwrap()).await["trashed_at"].is_string(),
+            goes || how == "trashed"
+        );
+        if !goes {
+            let stayed = result["stayed"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|one| one["id"] == id)
+                .unwrap();
+            assert_eq!(stayed["because"], "about", "{how}: {result}");
+            assert_eq!(
+                stayed["why"],
+                "Jana Nováková stayed. A note, a task or a file is about them since."
+            );
+        }
+    }
+}

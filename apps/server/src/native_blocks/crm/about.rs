@@ -172,17 +172,66 @@ pub(super) async fn let_go(
         .collect())
 }
 
+/// Earlier links and withdrawn mentions count for words only. A task made for
+/// a deal can also have inherited the name of one of its contacts.
+pub(super) async fn once_about(
+    db: &mut PgConnection,
+    workspace: Uuid,
+    kind: &str,
+    people: &[Uuid],
+) -> Result<Vec<(Uuid, Uuid)>, Failure> {
+    let ids: Vec<_> = people.iter().map(Uuid::to_string).collect();
+    let rows = sqlx::query!(
+        r#"SELECT entry_id AS "entry!", contact_id AS "person!" FROM entry_about
+        WHERE workspace_id=$1 AND contact_id=ANY($2)
+          AND CASE $3 WHEN 'note' THEN note_id WHEN 'task' THEN task_id ELSE file_id END IS NOT NULL
+        UNION SELECT note_id,contact_id FROM note_mentions
+          WHERE $3='note' AND workspace_id=$1 AND contact_id=ANY($2)
+        UNION SELECT r.record_id,(f->'before'->>'id')::uuid FROM changed_records r,
+            jsonb_array_elements(r.fields) f
+          WHERE r.workspace_id=$1 AND r.kind=$3 AND r.fields @> '[{"field":"about"}]'
+            AND f->>'field'='about' AND f->'before'->>'id'=ANY($4)
+        UNION SELECT v.task_id, d.person FROM made_task_values v JOIN (
+            SELECT deal_id,contact_id AS person FROM deal_contacts
+            WHERE workspace_id=$1 AND contact_id=ANY($2)
+            UNION SELECT r.record_id,(f->'before'->>'id')::uuid FROM changed_records r,
+                jsonb_array_elements(r.fields) f
+            WHERE r.workspace_id=$1 AND r.kind='deal' AND r.fields @> '[{"field":"contacts"}]'
+                AND f->>'field'='contacts' AND f->'before'->>'id'=ANY($4)
+        ) d ON d.deal_id=v.deal_id WHERE $3='task' AND v.workspace_id=$1"#,
+        workspace,
+        people,
+        kind,
+        &ids
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|one| (one.entry, one.person))
+        .collect())
+}
+
 /// These statements differ only in the table and the key that points to it. Keep them
 /// literal so SQLx checks each of them.
 macro_rules! links {
     ($table:literal, $key:literal) => {
+        fn about(&self) -> Option<&'static str> {
+            Some("about")
+        }
+
+        fn once_about<'a>(&'a self, db: &'a mut PgConnection, workspace: Uuid, people: &'a [Uuid])
+            -> Pending<'a, Vec<(Uuid, Uuid)>> {
+            Box::pin(about::once_about(db,workspace,self.name(),people))
+        }
+
         fn linked_to<'a>(&'a self, db: &'a mut PgConnection, workspace: Uuid, these: &'a [Uuid])
             -> Pending<'a, Vec<(Uuid, Uuid)>> {
             Box::pin(async move {
                 let rows = sqlx::query!(
                     "SELECT e.id, a.target AS \"target!\" FROM entry_about a JOIN " + $table +
                     " e ON e.workspace_id = a.workspace_id AND e.id = a." + $key +
-                    " WHERE a.workspace_id = $1 AND a.target = ANY($2) AND e.trashed_at IS NULL",
+                    " WHERE a.workspace_id = $1 AND a.target = ANY($2) AND (e.trashed_at IS NULL OR a.contact_id IS NOT NULL)",
                     workspace, these,
                 ).fetch_all(db).await?;
                 Ok(rows.into_iter().map(|one| (one.id, one.target)).collect())

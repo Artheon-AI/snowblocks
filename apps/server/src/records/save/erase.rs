@@ -2,7 +2,7 @@
 //! by the Owner or an Admin, or by the server once they have been there for 30 days.
 //!
 //! What stays is that there was a record with this ID, when it changed and who did that. The ID can
-//! then never be used again. A record that was about somebody stays as well, and no longer names them.
+//! then never be used again. A shared record stays as well, and no longer names them.
 mod forget;
 mod meanwhile;
 mod texts;
@@ -58,6 +58,7 @@ pub(crate) struct Erased {
 }
 
 pub(crate) async fn erase(
+    store: &crate::uploads::Store,
     db: &Database,
     kinds: Kinds,
     input: EraseRecords,
@@ -97,7 +98,7 @@ pub(crate) async fn erase(
     // A company with 20,000 contacts takes almost three seconds. Until the revision at the end only
     // whoever changes one of these waits.
     write.extend().await?;
-    let done = wipe(&mut write, actor.workspace, kinds, &ids).await?;
+    let done = wipe(&mut write, actor.workspace, kinds, &ids, true).await?;
     let missing: Vec<_> = ids
         .iter()
         .enumerate()
@@ -111,11 +112,34 @@ pub(crate) async fn erase(
         return Err(refused(&mut write, actor.workspace, &missing).await?);
     }
     let (revision, mark) = record(write, &actor, &operation, &done, Beside::default()).await?;
+    remove_contents(db, store, &done);
     Ok(Erased {
         revision,
         mark: mark.to_string(),
         ids,
     })
+}
+
+/// The queue is durable. A slow or absent mount never holds a transaction or an answer.
+fn remove_contents(db: &Database, store: &crate::uploads::Store, done: &[Done]) {
+    if done
+        .iter()
+        .any(|one| one.happens == Happens::Erased && one.kind.needs_upload())
+    {
+        store.remove_after_commit(db);
+    }
+}
+
+pub(in crate::records) fn only_about(record: &Loaded, field: &str, gone: &HashSet<Uuid>) -> bool {
+    let mut links = record
+        .fields
+        .iter()
+        .filter(|(of, _)| of.name == field)
+        .peekable();
+    links.peek().is_some()
+        && links.all(|(_, link)| {
+            crate::records::field::id_in(link).is_some_and(|id| gone.contains(&id))
+        })
 }
 
 /// The change that this operation made before.
@@ -197,6 +221,7 @@ async fn wipe(
     workspace: Uuid,
     kinds: Kinds,
     ids: &[Uuid],
+    immediate: bool,
 ) -> Result<Vec<Done>, Failure> {
     let shape = Shape::read(write.db(), kinds, workspace).await?;
     let (mut held, mut done) = (Vec::new(), Vec::new());
@@ -220,20 +245,23 @@ async fn wipe(
         kind.lock(write.db(), workspace, &all).await?;
         let mut these = kind.load(write.db(), workspace, ids).await?;
         these.retain(|one| one.trashed_at.is_some());
-        if kind.needs_upload() && !left.is_empty() {
-            // Look at the links again after waiting for the records. Something
-            // that still belongs to somebody else loses only the link.
-            let alone =
-                crate::uploads::only_about(write.db(), workspace, &left, &forgets.gone).await?;
-            let extra: Vec<_> = alone
-                .into_iter()
-                .filter(|id| !these.iter().any(|r| r.id == *id))
-                .collect();
-            these.extend(kind.load(write.db(), workspace, &extra).await?);
-            left.retain(|id| !these.iter().any(|r| r.id == *id));
+        if let Some(field) = kind.about()
+            && !left.is_empty()
+        {
+            // Read the links again after waiting. A second erase may now own the last
+            // link, or somebody may have added another one, or taken them all away.
+            let gone: HashSet<_> = forgets.gone.iter().copied().collect();
+            let linked = kind.summary(write.db(), workspace, &left).await?;
+            these.extend(
+                linked
+                    .into_iter()
+                    .filter(|one| !ids.contains(&one.id) && only_about(one, field, &gone)),
+            );
         }
-        let erased: Vec<_> = these.iter().map(|one| one.id).collect();
-        about.retain(|id, _| !erased.contains(id));
+        let removed: HashSet<_> = these.iter().map(|one| one.id).collect();
+        left.retain(|id| !removed.contains(id));
+        about.retain(|id, _| !removed.contains(id));
+        let erased: Vec<_> = removed.into_iter().collect();
         if let Some(person) = kind.person() {
             let who = (*kind, &person);
             let known = known(write.db(), workspace, who, shape.of(*kind), &these).await?;
@@ -241,7 +269,7 @@ async fn wipe(
             people.instead = person.instead;
         }
         if !about.is_empty() {
-            forgets.texts(&about, shape.of(*kind));
+            forgets.texts(&about, shape.of(*kind), kind.about().is_some());
         }
         forgets.gone.extend_from_slice(&erased);
         held.push(Held {
@@ -276,6 +304,26 @@ async fn wipe(
         }
         said.push(was);
     }
+    remove(write, workspace, &held, immediate).await?;
+    for (one, was) in held.iter().zip(said) {
+        done.extend(others(write, workspace, one, was, (&shape, &people)).await?);
+    }
+    for (at, one) in done.iter_mut().enumerate() {
+        one.at = at;
+    }
+    if !forgets.gone.is_empty() {
+        forgets.forget(write, workspace, &people.ids()).await?;
+    }
+    Ok(done)
+}
+
+/// Remove dependants before the records they depended on.
+async fn remove(
+    write: &mut Write,
+    workspace: Uuid,
+    held: &[Held],
+    immediate: bool,
+) -> Result<(), Failure> {
     for one in held.iter().rev() {
         if !one.erased.is_empty() {
             let contents = if one.kind.needs_upload() {
@@ -285,20 +333,12 @@ async fn wipe(
             };
             one.kind.erase(write.db(), workspace, &one.erased).await?;
             if !contents.is_empty() {
-                crate::uploads::release_contents(write.db(), workspace, &contents, false).await?;
+                crate::uploads::release_contents(write.db(), workspace, &contents, immediate)
+                    .await?;
             }
         }
     }
-    for (one, was) in held.iter().zip(said) {
-        done.extend(others(write, workspace, one, was, (&shape, &people)).await?);
-    }
-    for (at, one) in done.iter_mut().enumerate() {
-        one.at = at;
-    }
-    if !forgets.gone.is_empty() {
-        forgets.forget(write, workspace).await?;
-    }
-    Ok(done)
+    Ok(())
 }
 
 /// Write down what others said of them, and take their name out of what others say. Whoever had one of
@@ -325,7 +365,12 @@ async fn others(
         let mut before = record.fields.clone();
         before.extend(was.remove(&record.id).unwrap_or_default());
         let who = about.get(&record.id).map_or(&[][..], Vec::as_slice);
-        let changed = people.leave(shape.of(*kind), &mut record.fields, who);
+        let changed = people.leave(
+            shape.of(*kind),
+            &mut record.fields,
+            who,
+            kind.needs_upload(),
+        );
         settle(kind.fields(), &before, &mut record.fields);
         let mut replaced = difference(&before, &record.fields);
         let is_main = |field: &str| {
@@ -339,8 +384,15 @@ async fn others(
                 one.before = None;
             }
         }
-        if replaced.is_empty() {
+        // An erased mention changes the rendered text even when its ID stays.
+        let entry = kind.about().is_some() && !who.is_empty();
+        if replaced.is_empty() && !entry {
             continue;
+        }
+        if entry {
+            // Earlier versions have the cleaned text too. Rolling back over this
+            // revision must not empty it or insert an unredacted value.
+            replaced.retain(|one| !changed.contains(&one.field));
         }
         record.version += 1;
         done.push(Done {
@@ -360,15 +412,18 @@ async fn others(
     }
     if !about.is_empty() {
         people.leave_texts(write, workspace, *kind, about).await?;
+        if kind.about().is_some() {
+            forget::history(write, workspace, *kind, shape.of(*kind), people, about).await?;
+        }
     }
     Ok(done)
 }
 
 /// Erase what has been in the trash for 30 days, until the server stops.
-pub(crate) async fn tidy(db: Database, kinds: Kinds) {
+pub(crate) async fn tidy(db: Database, kinds: Kinds, store: crate::uploads::Store) {
     loop {
         // The next round comes to what this one could not do.
-        let _ = empty(&db, kinds).await;
+        let _ = empty(&db, kinds, &store).await;
         tokio::select! {
             () = sleep(TIDY) => {}
             () = db.live.stopped() => return,
@@ -377,7 +432,7 @@ pub(crate) async fn tidy(db: Database, kinds: Kinds) {
 }
 
 /// One workspace after another, and many records at a time. Nobody waits for all of them.
-async fn empty(db: &Database, kinds: Kinds) -> Result<(), Failure> {
+async fn empty(db: &Database, kinds: Kinds, store: &crate::uploads::Store) -> Result<(), Failure> {
     for kind in kinds {
         let (mut except, mut most) = (Vec::new(), MOST);
         loop {
@@ -389,7 +444,7 @@ async fn empty(db: &Database, kinds: Kinds) -> Result<(), Failure> {
                 break;
             };
             due.retain(|(of, ..)| *of == workspace);
-            match erase_due(db, kinds, *kind, workspace, &due).await {
+            match erase_due(db, kinds, *kind, workspace, &due, store).await {
                 Ok(()) => most = MOST,
                 // Such as a company with very many contacts. Less at once takes less time.
                 Err(_) if most > 1 => most = most.min(due.len()).div_ceil(2),
@@ -409,6 +464,7 @@ async fn erase_due(
     kind: &'static dyn Kind,
     workspace: Uuid,
     due: &[(Uuid, Uuid, String)],
+    store: &crate::uploads::Store,
 ) -> Result<(), Failure> {
     let mut write = Write::in_line(db, &format!("records/{workspace}")).await?;
     let operation = new_id().ok_or(Failure::Unavailable)?.to_string();
@@ -428,10 +484,32 @@ async fn erase_due(
             ids.push(record.id);
         }
     }
-    let done = wipe(&mut write, workspace, kinds, &ids).await?;
+    // Undoing an addition keeps the usual grace period for its bytes.
+    // Handle those together. The next pass picks up ordinary deletions.
+    let undone = sqlx::query_scalar!(
+        r#"SELECT record_id AS "record_id!" FROM (
+            SELECT DISTINCT ON (r.record_id) r.record_id,c.undoes,c.part_of
+            FROM changed_records r JOIN record_changes c
+                ON c.workspace_id=r.workspace_id AND c.revision=r.revision
+            WHERE r.workspace_id=$1 AND r.record_id=ANY($2) AND r.what='deleted'
+            ORDER BY r.record_id,r.revision DESC
+        ) d WHERE undoes IS NOT NULL OR part_of IS NOT NULL"#,
+        workspace,
+        &ids
+    )
+    .fetch_all(write.db())
+    .await?;
+    let immediate = undone.is_empty();
+    if !immediate {
+        ids = undone;
+    }
+    let done = wipe(&mut write, workspace, kinds, &ids, immediate).await?;
     if !done.is_empty() {
         let operation = (&*operation, Vec::new());
         record(write, &actor, &operation, &done, Beside::default()).await?;
+        if immediate {
+            remove_contents(db, store, &done);
+        }
     }
     Ok(())
 }

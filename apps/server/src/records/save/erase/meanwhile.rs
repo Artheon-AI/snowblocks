@@ -29,22 +29,10 @@ pub(in crate::records::save) async fn erased_since(
     actor: &Actor,
     since: i64,
     read: &[Read<'_>],
+    data: &[super::super::SaveRecord],
+    found: &super::super::Found,
 ) -> Result<Vec<Problem>, Failure> {
-    let mut texts = Vec::new();
-    for one in read {
-        let (What::Change(edits, _), Some(id)) = (&one.what, one.asked.id) else {
-            continue;
-        };
-        for edit in edits.iter().filter(|edit| edit.want.is_some()) {
-            let typed = described(one.fields, &edit.field.name).is_some_and(Description::is_typed);
-            if typed && edit.saw != edit.want {
-                texts.push((one, id, &edit.field, edit));
-            }
-        }
-    }
-    if texts.is_empty() {
-        return Ok(Vec::new());
-    }
+    let mut problems = Vec::new();
     let erased = sqlx::query!(
         "SELECT kind, record_id FROM changed_records
         WHERE workspace_id = $1 AND revision > $2 AND what = 'erased'",
@@ -56,8 +44,70 @@ pub(in crate::records::save) async fn erased_since(
     let is_person = |kind: &str| find(kinds, kind).is_some_and(|kind| kind.person().is_some());
     let erased = erased.into_iter().filter(|one| is_person(&one.kind));
     let erased: Vec<Uuid> = erased.map(|one| one.record_id).collect();
-    let mut problems = Vec::new();
-    if erased.is_empty() {
+    if !erased.is_empty() {
+        for one in read {
+            if super::super::found::subjects(one)
+                .iter()
+                .any(|(_, id)| erased.contains(id))
+            {
+                problems.push(one.asked.problem(Reason::Erased));
+            }
+        }
+    }
+    let mut texts = Vec::new();
+    for one in read {
+        let (What::Change(edits, _), Some(id)) = (&one.what, one.asked.id) else {
+            continue;
+        };
+        for edit in edits {
+            let typed = described(one.fields, &edit.field.name).is_some_and(Description::is_typed);
+            if typed && edit.saw != edit.want {
+                texts.push((one, id, &edit.field, edit));
+            }
+        }
+    }
+    if texts.is_empty() {
+        return Ok(problems);
+    }
+    // A withdrawn mention no longer has a row after the erase. Its entry
+    // has a version in that revision, even if its raw text did not change.
+    let ids: Vec<_> = texts.iter().map(|(_, id, ..)| *id).collect();
+    let touched = sqlx::query!(
+        "SELECT DISTINCT ON (r.record_id) r.record_id, r.version, r.revision
+        FROM changed_records r
+        WHERE r.workspace_id=$1 AND r.record_id=ANY($2) AND EXISTS (
+            SELECT FROM changed_records e WHERE e.workspace_id=$1
+                AND e.revision=r.revision AND e.what='erased')
+        ORDER BY r.record_id, r.revision DESC",
+        actor.workspace,
+        &ids
+    )
+    .fetch_all(write.db())
+    .await?;
+    texts.retain(|(one, id, field, edit)| {
+        let version = data.get(one.asked.at).and_then(|input| input.version);
+        let entry = one.asked.kind.about().is_some();
+        let current = found
+            .records
+            .get(id)
+            .and_then(|record| record.fields.get(field));
+        let stale = touched.iter().any(|r| {
+            r.record_id == *id
+                && (r.revision > since
+                    || version.map_or(entry && current != edit.saw.as_ref(), |version| {
+                        version < r.version
+                    }))
+        });
+        if stale {
+            problems.push(Problem {
+                field: Some(field.name.to_string()),
+                want: edit.want.clone(),
+                ..one.asked.problem(Reason::Erased)
+            });
+        }
+        !stale
+    });
+    if texts.is_empty() || erased.is_empty() {
         return Ok(problems);
     }
     for kind in kinds {

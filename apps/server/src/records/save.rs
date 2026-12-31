@@ -4,7 +4,7 @@
 //! Unlike a turn it lets others change the same workspace. Its locks are always taken in this
 //! order: the workspace (only against deletion), the operation, its currencies (only against whoever
 //! changes them), session, membership, whoever sets an option or changes one (`save/options.rs`), whoever adds a record or looks
-//! for the name of a new one (`save/newcomers.rs`), the records by kind and ID,
+//! for the name of a new one (`save/newcomers.rs`), the records by kind and ID (including people named by new links or mentions),
 //! what identifies somebody by its text, the records that a new link leads to (only against their
 //! deletion), the orders on a board by the ID of the column (`save/arrange.rs`), and last the revision, which every other save of the workspace waits for. The IDs of
 //! the records are known before the first of them is locked. Nothing else writes to the history.
@@ -58,11 +58,12 @@ use super::query::{Sums, together};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, Role, Write, valid_operation};
 
+pub(super) use self::erase::only_about;
 pub(crate) use self::erase::{EraseRecords, Erased, erase, tidy};
 pub(crate) use self::follows::make_for_existing;
 pub(crate) use self::options::change as change_option;
 pub use self::request::{EditField, SaveRecord, SaveRecords};
-pub(crate) use self::request::{Holder, Problem, Reason, Replaced, Saved, SavedRecord, Unsaved};
+pub(crate) use self::request::{Holder, Problem, Reason, Replaced, Saved, Unsaved};
 pub(crate) use self::undo::{UndoRecords, Undone, undo};
 pub(super) use self::{
     brings::{Whom, join_domain, whom, whom_it_brings},
@@ -116,7 +117,8 @@ pub(crate) async fn save(
     let (mut found, follows) =
         follows::hold(&mut write, actor.workspace, kinds, &shape, &read).await?;
     documents::append(&mut read, &found, &mut problems);
-    problems.extend(erase::erased_since(&mut write, kinds, &actor, since, &read).await?);
+    problems
+        .extend(erase::erased_since(&mut write, kinds, &actor, since, &read, data, &found).await?);
     let finishing = completion::apply(&mut write, &actor, &mut read, &found).await?;
     let documents = documents::merge(&mut read[..asked.len()], &found, &mut problems);
     documents::check(&mut write, actor.workspace, &mut read, &mut problems).await?;
@@ -136,7 +138,7 @@ pub(crate) async fn save(
     let from = follows::Cause::Named(asked.len());
     let changes = (&mut found, &mut done);
     follows::apply(&mut write, &actor, kinds, &shape, changes, from).await?;
-    let (mut records, also) = answers(&done, &asked);
+    let (mut records, also) = request::answers(&done, &asked);
     let changes = done.iter().any(Done::changes);
     // A reply can commit even without a change. Also finish any temporary claims
     // on addresses of other records in the same save before committing it.
@@ -238,7 +240,10 @@ async fn write_change(
     let (mut places, mut kinds, mut ids) = (Vec::new(), Vec::new(), Vec::new());
     let mut effects = Vec::new();
     let (mut versions, mut whats, mut fields) = (Vec::new(), Vec::new(), Vec::new());
-    for one in done.iter().filter(|one| one.changes()) {
+    // An erase can change what a mention says without changing its ID. It
+    // needs a version and news too, even though no old words may be recorded.
+    let erasing = done.iter().any(|one| one.happens == Happens::Erased);
+    for one in done.iter().filter(|one| erasing || one.changes()) {
         places.push(i32::try_from(one.at).map_err(|_| Failure::InvalidRequest)?);
         kinds.push(one.kind.name().to_owned());
         ids.push(one.record.id);
@@ -472,6 +477,8 @@ enum Stays {
     Trashed,
     /// The record was erased.
     Erased,
+    /// An entry that still needs this person.
+    About,
     /// Others are linked to the record since.
     Linked,
     /// Something else brings it about as well, and that still holds.
@@ -726,23 +733,4 @@ impl Done {
             self.record.trashed_at.as_ref(),
         )
     }
-}
-
-fn answers(done: &[Done], asked: &[Asked]) -> (Vec<SavedRecord>, Vec<SavedRecord>) {
-    let (records, also) = done.split_at(asked.len());
-    let records = records
-        .iter()
-        .zip(asked)
-        .map(|(one, request)| {
-            let mut answer = one.answer();
-            // An append has no base to reconcile. Repeating it needs just the version.
-            if matches!(request.given, Given::Append(_)) {
-                answer.replaced.clear();
-            }
-            answer
-        })
-        .collect();
-    // One that was only looked at has nothing to say.
-    let also = also.iter().filter(|one| one.changes());
-    (records, also.map(Done::answer).collect())
 }

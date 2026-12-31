@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT l.record AS \"record!\", l.by AS \"source!\" FROM unnest($2::uuid[], $3::uuid[]) AS l (by, record)\n        JOIN changed_records r ON r.workspace_id = $1 AND r.record_id = l.by AND r.revision >= $4\n        -- Earlier saves of this very undo already put their additions in the trash.\n        WHERE NOT EXISTS (SELECT FROM changed_records a\n            JOIN record_changes u ON u.workspace_id=$1 AND u.undoes=a.revision AND u.run=$5\n            JOIN changed_records d ON d.workspace_id=$1 AND d.revision=u.revision\n                AND d.record_id=a.record_id AND d.what='deleted'\n            WHERE a.workspace_id=$1 AND a.record_id=l.by AND a.what='added' AND in_force($1,u.revision))\n        AND (r.what = 'added' OR r.fields @> jsonb_build_array(\n            jsonb_build_object('after', jsonb_build_object('id', l.record))))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "record!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "source!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "817d86a524f91b58b34e342ad77b5a0465cafe09a8b818299d2f103896fa0eae"
+}

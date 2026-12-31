@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE files SET trashed_at=now()-interval '31 days' WHERE workspace_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9a6987dd3d360625868c9d410c7bf4326fc7f21e0dc114ab5ef07c83f7d6dbd1"
+}

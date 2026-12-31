@@ -392,7 +392,7 @@ async fn try_back(
         &mut write,
         kinds,
         &actor,
-        (undoes.revision, &[]),
+        (undoes.revision, &[], undoes.run),
         &found,
         &mut read,
     )

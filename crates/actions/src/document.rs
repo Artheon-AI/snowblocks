@@ -2,6 +2,8 @@
 mod address;
 mod line;
 mod merge;
+mod redact;
+pub use redact::redact;
 mod write;
 pub use merge::{Conflict, merge};
 use serde::Serialize;

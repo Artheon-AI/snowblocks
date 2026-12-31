@@ -247,14 +247,13 @@ async fn take_back(
     if !found.records.contains_key(&source.id) {
         return Ok(true);
     }
-    // Only the texts of a record go out of its history while it stays, and never come into it.
+    // Erasure can also replace a value without removing the field.
     let (now, _) = together(&mut write, kinds, actor, of, about).await?;
-    let wants = |of: &Back| of.edits.iter().filter(|edit| edit.want.is_some()).count();
     if now.len() != back.len()
         || now
             .iter()
             .zip(&back)
-            .any(|(now, was)| now.id != was.id || wants(now) < wants(was))
+            .any(|(now, was)| now.id != was.id || now.edits != was.edits)
     {
         return Ok(false);
     }
@@ -263,7 +262,7 @@ async fn take_back(
         &mut write,
         kinds,
         actor,
-        (since, &revisions),
+        (since, &revisions, undoes.run),
         &found,
         &mut read,
     )

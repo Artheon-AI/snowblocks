@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE save_replies SET request = '', replaced = NULL, conflicts = '[]', without_next_step = '{}'\n            WHERE workspace_id = $1 AND operation_id IN (\n                SELECT operation_id FROM save_replies\n                WHERE workspace_id = $1 AND (records && ($2::uuid[] || $3::uuid[]) OR without_next_step && $2\n                    OR conflicts::text LIKE ANY($4) OR replaced::text LIKE ANY($4))\n                ORDER BY operation_id FOR NO KEY UPDATE) RETURNING operation_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "operation_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "save_replies",
+            "name": "operation_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9ba843acccb832706105b6f4e1e3925e849442914507af93dde09529e1bb2d05"
+}

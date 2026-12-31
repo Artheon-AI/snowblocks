@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::{ADDED_BY, ADDED_WITH, CREATED, about, entries};
 use crate::records::{
-    Around, Description, Field, Fields, Kind, Loaded, Pending, Row, Table, Type, said,
+    Around, Description, Field, Fields, KeptText, Kind, Loaded, Pending, Row, Table, Type, said,
 };
 
 const FIELDS: &[Description] = &[
@@ -137,6 +137,54 @@ impl Kind for Tasks {
         change: &'a crate::records::Change<'a>,
     ) -> Pending<'a, ()> {
         Box::pin(super::deals::reminders::remember(db, workspace, change))
+    }
+
+    fn texts<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        these: &'a [Uuid],
+    ) -> Pending<'a, Vec<KeptText>> {
+        Box::pin(async move {
+            let rows = sqlx::query!(
+                r#"SELECT task_id, revision, title AS "title!" FROM made_task_values
+                WHERE workspace_id=$1 AND task_id=ANY($2) AND title IS NOT NULL"#,
+                workspace,
+                these
+            )
+            .fetch_all(db)
+            .await?;
+            Ok(rows
+                .into_iter()
+                .map(|one| KeptText {
+                    record: one.task_id,
+                    number: one.revision,
+                    text: one.title,
+                    field: Some(&FIELDS[0]),
+                })
+                .collect())
+        })
+    }
+
+    fn rewrite<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        texts: &'a [KeptText],
+    ) -> Pending<'a, ()> {
+        Box::pin(async move {
+            let rows:Value=texts.iter().map(|one|serde_json::json!({"id":one.record,"revision":one.number,"title":one.text})).collect();
+            sqlx::query!(
+                "UPDATE made_task_values v SET title=g.title FROM jsonb_to_recordset($2)
+                    AS g(id uuid,revision bigint,title text)
+                WHERE v.workspace_id=$1 AND v.task_id=g.id AND v.revision=g.revision",
+                workspace,
+                rows
+            )
+            .execute(db)
+            .await?;
+            Ok(())
+        })
     }
 
     fn write<'a>(

@@ -381,6 +381,8 @@ pub(crate) struct Follows {
 pub(crate) struct Person {
     pub(crate) first: Field,
     pub(crate) last: Field,
+    /// Why an undo did not take this person away.
+    pub(crate) kept_by_entries: &'static str,
     /// What a text says in the place of somebody who was erased.
     pub(crate) instead: &'static str,
 }
@@ -389,7 +391,9 @@ pub(crate) struct Person {
 pub(crate) struct KeptText {
     pub(crate) record: Uuid,
     /// Which one of that record.
-    pub(crate) number: i32,
+    pub(crate) number: i64,
+    /// The original title, if the kind keeps a copy of it.
+    pub(crate) field: Option<&'static Description>,
     pub(crate) text: String,
 }
 
@@ -725,7 +729,13 @@ pub(crate) trait Kind: Sync {
         limit: i64,
     ) -> Pending<'a, Vec<(Uuid, Uuid, String)>>;
 
-    /// Those of this kind outside the trash that link to one of `these`, each with that one. Empty
+    /// The links that decide whether a record goes along when all of its subjects go.
+    fn about(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Those of this kind that keep a link on undo. Includes entries in the trash
+    /// about a person. Each links to one of `these`, each with that one. Empty
     /// for a kind without links.
     fn linked_to<'a>(
         &'a self,

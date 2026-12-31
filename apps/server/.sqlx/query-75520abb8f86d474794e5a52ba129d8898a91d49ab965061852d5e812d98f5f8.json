@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE deal_endings e SET lost_note = n.note\n        FROM unnest($2::uuid[], $3::bigint[], $4::text[]) AS n (deal, number, note)\n        WHERE e.workspace_id = $1 AND e.deal_id = n.deal AND e.number = n.number",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8Array",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "75520abb8f86d474794e5a52ba129d8898a91d49ab965061852d5e812d98f5f8"
+}

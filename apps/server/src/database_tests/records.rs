@@ -46,14 +46,32 @@ impl Office {
         }
     }
 
-    /// The same with other kinds of records, and only the routes for those.
+    /// The same with other kinds of records, including in the news.
     pub(super) async fn with(kinds: Kinds) -> Self {
-        let office = Self::open().await;
-        let routes = routes().merge(person_routes()).layer(Extension(kinds));
+        // Creating foreign keys to the other kinds must not block concurrent writers.
+        let office = Self::alone().await;
+        let routes = routes()
+            .merge(person_routes())
+            .merge(crate::blocks::routes())
+            .layer(Extension(kinds));
+        let router: Router = routes.with_state(office.db.clone()).into();
         Self {
-            router: routes.with_state(office.db.clone()).into(),
+            router: router.fallback_service(office.router),
             ..office
         }
+    }
+
+    /// Run an action through this office's routes, also for a kind that only the tests have.
+    pub(super) fn acting(&self, who: &Person) -> crate::actions::Inside {
+        let mut headers = http::HeaderMap::new();
+        headers.insert(header::HOST, "127.0.0.1:4010".parse().unwrap());
+        headers.insert(
+            header::AUTHORIZATION,
+            format!("Bearer {}", who.token).parse().unwrap(),
+        );
+        let document = serde_json::to_value(crate::router::openapi_document()).unwrap();
+        let operations = snowblocks_actions::operations(&document);
+        crate::actions::Inside::new(self.router.clone(), operations.into(), &headers)
     }
 
     /// `more` is what a request says beside who asks for which workspace.

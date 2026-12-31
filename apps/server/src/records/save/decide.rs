@@ -350,7 +350,9 @@ fn drafts<'a>(read: &'a [Read<'a>], found: &Found, problems: &mut Vec<Problem>) 
 /// trash after this save, so nobody is called like them.
 fn names(found: &Found, drafts: &[Draft<'_>], problems: &[Problem]) -> HashMap<Uuid, String> {
     let there = found.linked.iter().filter(|(_, one)| !one.trashed);
-    let mut names: HashMap<_, _> = there.map(|(id, one)| (*id, one.name.clone())).collect();
+    let mut names: HashMap<_, _> = there
+        .map(|((_, id), one)| (*id, one.name.clone()))
+        .collect();
     for one in drafts {
         let asked = one.read.asked;
         // Of one that is refused itself nobody knows what it would be called.
@@ -380,14 +382,17 @@ fn missing(found: &Found, drafts: &[Draft<'_>], problems: &mut Vec<Problem>) {
             }
             let of = described(draft.read.fields, &field.name).map(|of| &of.is);
             let there = match (of, id_in(value)) {
-                (Some(Type::Link(link)), Some(id)) => match found.linked.get(&id) {
-                    // An undo puts back also what nobody is shown until the other one comes back.
-                    Some(there) => {
-                        let gone = there.trashed || gone.contains(&id);
-                        asked.yields == Yields::Everything || asked.replaces || !gone
+                (Some(Type::Link(link)), Some(id)) => link.target(value).is_some_and(|kind| {
+                    let target = (kind, id);
+                    match found.linked.get(&target) {
+                        // An undo puts back also what nobody is shown until the other one comes back.
+                        Some(there) => {
+                            let gone = there.trashed || gone.contains(&id);
+                            asked.yields == Yields::Everything || asked.replaces || !gone
+                        }
+                        None => new.contains(&target),
                     }
-                    None => new.contains(&(link.kind, id)),
-                },
+                }),
                 (Some(Type::Person), Some(id)) => found.members.contains(&id),
                 _ => true,
             };

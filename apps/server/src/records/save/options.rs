@@ -89,7 +89,11 @@ fn names(
         let parts = parts.filter(|part| can_change(kinds, &part.is.is));
         these.extend(parts.filter_map(|part| id(value[part.key()].as_str()?)));
         // It adds another record, which can begin with an option.
-        value["new"].is_null() || find(kinds, link.kind).is_none_or(|kind| kind.lists().is_empty())
+        value["new"].is_null()
+            || link
+                .target(value)
+                .and_then(|kind| find(kinds, kind))
+                .is_none_or(|kind| kind.lists().is_empty())
     })
 }
 

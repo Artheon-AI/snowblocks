@@ -510,6 +510,9 @@ impl Type {
     /// How a main one names this value.
     pub(super) fn called(&self, value: &Value) -> Value {
         match self {
+            Self::Link(link) if link.only().is_none() => {
+                serde_json::json!({ "kind": value["kind"], "id": value["id"] })
+            }
             Self::Link(_) => value["id"].clone(),
             _ => value.clone(),
         }

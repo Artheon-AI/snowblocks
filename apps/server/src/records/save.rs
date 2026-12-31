@@ -570,7 +570,7 @@ struct Found {
     /// The IDs of new records that were used before.
     used: HashSet<Uuid>,
     /// Those of the records that the save links to and that are there.
-    linked: HashMap<Uuid, There>,
+    linked: HashMap<(&'static str, Uuid), There>,
     /// Those of the people that the save names and that are members.
     members: HashSet<Uuid>,
     /// The kinds that a new record may bring along here.

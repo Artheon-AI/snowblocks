@@ -2,7 +2,9 @@
 //! the link says where it leads, what it says about both ends, and whether several have an order.
 //!
 //! Its value is an object with the `id` of the other record, and beside it each part that says
-//! something, such as `role`. Those in an order have a `place` as well.
+//! something, such as `role`. Those in an order have a `place` as well. If the field can lead to
+//! several kinds, each value also names its `kind`. IDs are unique across kinds in a workspace, so
+//! the ID alone still finds the value in an edit, the history and a filter.
 use std::borrow::Cow;
 
 use serde_json::{Map, Value};
@@ -12,12 +14,13 @@ use super::{Description, Read, Type};
 use crate::records::kind::{Field, Fields, Invalid};
 
 const ID: &str = "id";
+const KIND: &str = "kind";
 const PLACE: &str = "place";
 
 #[derive(Clone, Debug)]
 pub(crate) struct Link {
-    /// The kind of record that it leads to.
-    pub(crate) kind: &'static str,
+    first: &'static str,
+    others: &'static [&'static str],
     /// What it says about both ends. A list sorts and filters by each like by a field.
     pub(crate) parts: Cow<'static, [Part]>,
     /// Whether several stay in the order in which they were added.
@@ -49,12 +52,38 @@ impl Part {
 
 impl Link {
     pub(crate) const fn to(kind: &'static str, parts: &'static [Part]) -> Self {
+        Self::to_any(kind, &[], parts)
+    }
+
+    pub(crate) const fn to_any(
+        first: &'static str,
+        others: &'static [&'static str],
+        parts: &'static [Part],
+    ) -> Self {
         Self {
-            kind,
+            first,
+            others,
             parts: Cow::Borrowed(parts),
             ordered: false,
             adds: None,
         }
+    }
+
+    pub(in crate::records) fn kinds(&self) -> impl Iterator<Item = &'static str> {
+        std::iter::once(self.first).chain(self.others.iter().copied())
+    }
+
+    /// The only possible kind, if the value need not say it.
+    pub(in crate::records) fn only(&self) -> Option<&'static str> {
+        self.others.is_empty().then_some(self.first)
+    }
+
+    /// Always take the kind from the description, even when the value chooses it.
+    pub(in crate::records) fn target(&self, value: &Value) -> Option<&'static str> {
+        self.only().or_else(|| {
+            let named = value[KIND].as_str()?;
+            self.kinds().find(|&kind| kind == named)
+        })
     }
 
     /// Whoever writes a name under this word adds the other record in the same save.
@@ -69,7 +98,7 @@ impl Link {
         self
     }
 
-    /// A link is found by where it leads. The ID can stand alone.
+    /// A link is found by where it leads. The ID can stand alone for a single kind.
     pub(super) fn read(&self, value: &Value) -> Result<Option<Read>, Invalid> {
         let said = match value {
             Value::Null => return Ok(None),
@@ -79,7 +108,13 @@ impl Link {
         };
         let to = id_in(value).ok_or(Invalid)?.to_string();
         let mut link = Map::from_iter([(ID.to_owned(), to.clone().into())]);
-        for (key, value) in said.into_iter().flatten().filter(|(key, _)| *key != ID) {
+        if self.only().is_none() {
+            link.insert(KIND.to_owned(), self.target(value).ok_or(Invalid)?.into());
+        }
+        for (key, value) in said.into_iter().flatten() {
+            if key == ID || (key == KIND && self.only().is_none()) {
+                continue;
+            }
             let read = if self.ordered && key == PLACE {
                 Type::Count.read(&[], value)?
             } else {
@@ -118,7 +153,8 @@ impl Link {
         }
     }
 
-    /// The columns of a record that has this link once: the ID in that of the field, and each part.
+    /// For a field with one link, write the ID in the field's column or the selected kind's
+    /// column. The other kinds are absent, so jsonb_to_recordset leaves their columns null.
     pub(in crate::records) fn columns(
         &self,
         field: &Field,
@@ -126,9 +162,11 @@ impl Link {
     ) -> impl Iterator<Item = (String, Value)> {
         let parts = self.parts.iter();
         let parts = parts.map(|part| (part.is.key.to_string(), link[part.key()].clone()));
-        [(field.name.to_string(), link[ID].clone())]
-            .into_iter()
-            .chain(parts)
+        let column = match self.target(link) {
+            Some(kind) if self.only().is_none() => format!("{}.{kind}", field.name),
+            _ => field.name.to_string(),
+        };
+        std::iter::once((column, link[ID].clone())).chain(parts)
     }
 }
 
@@ -181,6 +219,29 @@ mod tests {
         assert_eq!(read(&plain, &HERE.into()), Ok(json!({ "id": HERE })));
         let role = json!({ "id": HERE, "role": "Adviser" });
         assert_eq!(read(&plain, &role), Err(Invalid));
+    }
+
+    #[test]
+    fn one_link_uses_the_column_of_its_kind() {
+        let link = Link::to_any("person", &["place"], PARTS);
+        let field = Field::once("people");
+        let value = json!({ "kind": "place", "id": HERE, "role": "Host" });
+        let columns: Map<_, _> = link.columns(&field, &value).collect();
+        assert_eq!(
+            Value::Object(columns),
+            json!({ "people.place": HERE, "people.role": "Host" })
+        );
+    }
+
+    #[test]
+    fn the_main_link_keeps_its_kind_without_its_parts() {
+        let link = Link::to_any("person", &["place"], PARTS);
+        let fields = [Description::new("people", "People", Type::Link(link)).several(3)];
+        let main = Type::MainOf("people");
+        let value = json!({ "kind": "place", "id": HERE, "role": "Host" });
+        let read = main.read(&fields, &value).unwrap().unwrap();
+        assert_eq!(read.value, json!({ "kind": "place", "id": HERE }));
+        assert_eq!(main.read(&fields, &read.value).unwrap(), Some(read));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { notifyManager, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { worksIn, type Work } from "./work";
@@ -17,7 +17,9 @@ const unfinishedIn = (cache: QueryClient): Unfinished =>
 export function useUnfinished(caches: QueryClient[]) {
   const text = useSyncExternalStore(
     (changed: () => void) => {
-      const ends = caches.map((cache) => cache.getQueryCache().subscribe(changed));
+      // A picture is added to the cache while it is drawn, and nothing else may be drawn just then.
+      const later = notifyManager.batchCalls(changed);
+      const ends = caches.map((cache) => cache.getQueryCache().subscribe(later));
       return () => ends.forEach((end) => end());
     },
     () => JSON.stringify(caches.map(unfinishedIn)),

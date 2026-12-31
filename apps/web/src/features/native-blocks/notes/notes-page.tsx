@@ -153,7 +153,7 @@ function Notes({ nav, isBeside, part, setPart, kept }: NotesPageProps & { kept: 
         <div
           data-keeps="note"
           className={cn(
-            "relative min-w-0 flex-1 overflow-y-auto px-(--space-8) max-sm:px-4",
+            "relative min-w-0 flex-1 scroll-pt-14 overflow-y-auto px-(--space-8) max-sm:px-4",
             "py-(--space-6) max-sm:py-(--space-3)",
           )}
         >

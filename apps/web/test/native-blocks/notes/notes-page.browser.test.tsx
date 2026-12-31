@@ -295,6 +295,10 @@ it("leaves the note that somebody writes in open, whatever others do", async () 
   await expect.element(page.getByText(/^This note is in the trash/)).toBeVisible();
   const left = page.getByRole("region", { name: "What you wrote in a note in the trash" });
   await expect.element(left.or(page.getByRole("group", { name: /What you wrote/ }))).toBeVisible();
+  // They may not have seen it yet, and what they go on typing is no key of the page.
+  await userEvent.keyboard("n");
+  expect(p.seen.place).toBe(notePlace(uuid(2)));
+  await expect.poll(rows).toEqual(["From Mia", "First call", "Visit"]);
   // It has its place also once they go on.
   await button(/^Visit/).click();
   await expect.element(title).toHaveValue("Visit");

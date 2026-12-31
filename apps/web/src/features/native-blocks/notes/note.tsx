@@ -192,8 +192,8 @@ function Writing({
         {(tools, text) => (
           <>
             {isLarge && (
-              // It stays over a long text, and so over the keyboard of a phone.
-              <div className="sticky top-0 z-10 -ml-1 min-h-(--ctl-xs) bg-panel py-1 max-sm:min-h-9">
+              // It stays over a long text, and so over the keyboard of a phone. No line shows above it.
+              <div className="sticky -top-(--space-6) z-10 max-sm:-top-(--space-3) -ml-1 min-h-(--ctl-xs) bg-panel py-1 max-sm:min-h-9">
                 {tools}
               </div>
             )}

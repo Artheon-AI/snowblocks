@@ -1,9 +1,18 @@
 import { Trash2 } from "lucide-react";
-import { useCallback, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { RestoreButton } from "@/features/records/erase";
 import { Fixed, useSource } from "@/features/records/source";
 import { daysLeft } from "@/lib/dates";
+import { continueHere } from "@/lib/focus";
+import { isTyping } from "@/lib/keys";
 import { useClock } from "@/lib/today";
 import { useOf } from "@/sync/records/use-records";
 import { LeftNote } from "./not-saved";
@@ -20,27 +29,61 @@ export function OpenNote({ id, on, gone }: { id: string; on: string; gone: () =>
   );
   // A link can have the ID of something else.
   const isNone = useOf(records, id, () => records.isGone("note", id));
+  /** The cursor is in the title or the text. */
+  const isWriting = useRef(false);
   const trashedAt = useOf(records, id, () => records.get(id)?.trashed_at ?? undefined);
   if ((isNone && !isUnborn) || isGone)
     return (
-      <div className="flex flex-col gap-(--space-3)">
+      <Ended wasWriting={isWriting}>
         <p role="status" className="text-text-2">
           This note is not here any more, or it never was.
         </p>
         {isLeft && <LeftNote id={id} />}
-      </div>
+      </Ended>
     );
   if (trashedAt)
     return (
-      <div className="flex flex-col gap-(--space-4)">
+      <Ended key="trash" wasWriting={isWriting}>
         <InTrash {...{ id, trashedAt }} />
         {isLeft && <LeftNote id={id} />}
         <Fixed when>
           <Note {...{ id, on, gone }} isLarge />
         </Fixed>
-      </div>
+      </Ended>
     );
-  return <Note {...{ id, on, gone }} isLarge />;
+  return (
+    <div
+      onFocus={({ nativeEvent }) => (isWriting.current = isTyping(nativeEvent))}
+      onBlur={() => (isWriting.current = false)}
+    >
+      <Note {...{ id, on, gone }} isLarge />
+    </div>
+  );
+}
+
+/**
+ * Nobody can write in it any more. Whoever just did may still be typing, so the keyboard stays
+ * here, and their letters are no keys of the page.
+ */
+function Ended({ wasWriting, children }: { wasWriting: RefObject<boolean>; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (wasWriting.current) continueHere(box.current);
+    wasWriting.current = false;
+  }, [wasWriting]);
+  return (
+    <div
+      ref={box}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        const isLetter = event.key.length === 1 && !event.metaKey && !event.ctrlKey;
+        if (isLetter && event.target === event.currentTarget) event.stopPropagation();
+      }}
+      className="flex flex-col gap-(--space-4) outline-none"
+    >
+      {children}
+    </div>
+  );
 }
 
 /** Over a deleted note: how long it stays, and the way back. */

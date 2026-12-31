@@ -40,10 +40,13 @@ pub(super) async fn targets(
         UNION ALL SELECT 'member',account_id FROM named_members
         -- A member who has left keeps their name on existing mentions.
         UNION ALL SELECT 'member',member_id FROM note_mentions
-            WHERE workspace_id=$1 AND note_id=$2 AND member_id IS NOT NULL AND ($4 OR gone_at IS NULL)
+            WHERE workspace_id=$1 AND note_id=$2 AND member_id IS NOT NULL AND gone_at IS NULL
         -- A reference already on this document keeps its Removed label after erasure.
         UNION ALL SELECT p.mention,p.id FROM wanted p JOIN notes n ON n.workspace_id=$1 AND n.id=$2
-            WHERE p.mention <> 'member' AND n.mentions @> jsonb_build_array(to_jsonb(p))"#,
+            WHERE p.mention <> 'member' AND n.mentions @> jsonb_build_array(to_jsonb(p))
+        -- What an undo puts back was checked when somebody wrote it. Whoever was erased or left
+        -- since stays a mention.
+        UNION ALL SELECT mention,id FROM wanted WHERE $4"#,
         workspace,note,proposed,restoring
     ).fetch_all(db).await?;
     Ok(rows.into_iter().map(|row| (row.kind, row.target)).collect())

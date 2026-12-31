@@ -114,6 +114,38 @@ async fn a_member_who_left_can_still_be_read_but_not_named_elsewhere() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+async fn an_undo_brings_back_the_mention_of_somebody_who_was_erased_or_left_since() {
+    let office = Office::open().await;
+    let (owner, admin) = (&office.business.owner, &office.business.admin);
+    let contact = office.add(owner, json!({"first_name":"Ada"})).await;
+    let text = format!("@[contact:{contact}] and @[member:{}]", admin.account);
+    let made = office
+        .save(owner, json!([{"kind":"note","add":{"text":text}}]))
+        .await;
+    let id = made["records"][0]["id"].as_str().unwrap();
+    office.wait(11).await;
+    let edit = json!([{"field":"text","saw":text,"want":"Nobody"}]);
+    let cut = office
+        .save(owner, json!([{"kind":"note","id":id,"edit":edit}]))
+        .await;
+    office
+        .save(owner, json!([{"kind":"contact","id":contact,"trash":true}]))
+        .await;
+    let gone = json!({"ids":[contact],"operation_id":Uuid::new_v4()});
+    office.ok(owner, "records/erase", gone).await;
+    sqlx::query!("DELETE FROM memberships WHERE id = $1", admin.membership)
+        .execute(office.db.pool().unwrap())
+        .await
+        .unwrap();
+    undo(&office, owner, &cut["mark"]).await;
+    let back = office.read(owner, id).await;
+    assert_eq!(back["text"], text);
+    assert_eq!(back["mentions"][0]["name"], "Removed contact");
+    assert_ne!(back["mentions"][1]["name"], "Removed member");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
 async fn references_follow_the_merged_lines_including_an_append() {
     let office = Office::open().await;
     let (writer, other) = (&office.business.owner, &office.business.admin);

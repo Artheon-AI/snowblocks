@@ -294,7 +294,8 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
             Need::Without(other) => arg.required_unless_present(other),
         };
         if places.contains(&name) {
-            arg
+            // A list in Markdown begins like an option. A known option still counts as one.
+            arg.allow_hyphen_values(name == "text")
         } else {
             arg.long(name.replace('_', "-"))
         }

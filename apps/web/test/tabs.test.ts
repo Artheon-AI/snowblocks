@@ -1,3 +1,4 @@
+import { notePlace, pageOf, recordIn, type Place } from "@/lib/place";
 import { beforeEach, expect, it } from "vitest";
 
 import {
@@ -180,4 +181,15 @@ it("leads to the view of a page that somebody had open last in this tab", () => 
   const lost = visit(home, { place: "crm-deals-lost" });
   expect(lastOf(activeTab(visit(lost, { place: "home" })), "crm-deals")).toBe("crm-deals-lost");
   expect(lastOf(newTab("home"), "crm-deals")).toBe("crm-deals");
+  // A note is no view, so whoever goes to all of them again does not land in one.
+  const note = notePlace("0b9d7c1e-1111-4222-8333-444455556666");
+  const read = visit(way, { place: note });
+  expect(lastOf(activeTab(visit(read, { place: "home" })), "crm-notes")).toBe("crm-notes");
+});
+
+it("keeps the page with all notes by the note that is open there", () => {
+  const note = "record-note-0b9d7c1e-1111-4222-8333-444455556666";
+  const all = [tab("a", note), tab("b", "crm-notes"), tab("c", "record-note-nora")];
+  expect(opened(all, "a")).toEqual({ places: [note, "crm-notes"], active: "a" });
+  expect([pageOf(note as Place), recordIn(note)]).toEqual(["crm-notes", undefined]);
 });

@@ -26,10 +26,17 @@ function deletedBy(acts: Act[]) {
  */
 export function useNotesOf(id: string) {
   const { records } = useSource();
-  const { writing } = records;
   const where = [{ field: "around", is: "is" as const, value: id }];
-  const sort = [{ field: "created_at", descending: true }];
-  const found = useList(records, { kind: "note", where, sort }, true);
+  return useOwn(useList(records, { kind: "note", where, sort: newest }, true), id);
+}
+export const newest = [{ field: "created_at", descending: true }];
+/** A list with what this person began on the page `id` and without what they delete. */
+export function useOwn(
+  found: Pick<ReturnType<typeof useList>, "list" | "failed" | "ids" | "count">,
+  id: string,
+) {
+  const { records } = useSource();
+  const { writing } = records;
   const begun = useSyncExternalStore(writing.watchLeft, () => writing.newOn(id));
   const written = useSyncExternalStore(writing.watchLeft, () => writing.newOn(id, true));
   const acts = useActs(records);
@@ -40,10 +47,9 @@ export function useNotesOf(id: string) {
     const newIn = (all: string) =>
       all.split(" ").filter((one) => one && !listed.has(one) && !gone.has(one));
     const ids = found.ids.filter((one) => !gone.has(one));
-    const count =
-      found.count === undefined
-        ? undefined
-        : found.count - (found.ids.length - ids.length) + newIn(written).length;
-    return { list: found.list, failed: found.failed, ids, count, own: newIn(begun) };
+    /** By how many it is another number than that of the server. */
+    const more = newIn(written).length - (found.ids.length - ids.length);
+    const count = found.count === undefined ? undefined : found.count + more;
+    return { list: found.list, failed: found.failed, ids, count, more, own: newIn(begun), gone };
   }, [found.list, found.failed, found.ids, found.count, begun, written, acts]);
 }

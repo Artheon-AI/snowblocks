@@ -35,23 +35,23 @@ import {
 import { oneOf } from "./changes";
 import { partOfEditor, type EditorProps } from "./leaving";
 import { useSay } from "./messages";
-import { KindLooks, NewMark, RecordMark } from "./record-mark";
+import { type KindLook, KindLooks, NewMark, RecordMark } from "./record-mark";
 import { isTrashed, useShown, useSource, wordsOf, type Source } from "./source";
 import { Dot, isStatus, MarkOf, Value } from "./value";
 
 /** So long nobody types before records are looked for. */
-const PAUSE = 150;
+export const PAUSE = 150;
 
 /** Of a record it says the kind, because one that just changed can be unknown here for a moment. */
 export type Offered = Item & { kind?: string };
-type Offer = {
+export type Offer = {
   items: Offered[];
   /** Below the list: that it is not all, or not there. */
   status?: string | undefined;
 };
 
 /** Whether a name has every word that somebody typed, however they write its letters. */
-function fits(name: string, text: string) {
+export function fits(name: string, text: string) {
   const plain = (it: string) => it.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
   return plain(text)
     .split(/\s+/)
@@ -133,16 +133,12 @@ export function useOffer(
     // The last answer stays until the next one is here. Enter must not choose a record from it
     // that is not what they typed.
     const isLast = answer.text !== text;
-    /** Of several kinds it says which one, and of somebody where they work. */
-    const among = (kind: string, id: string) =>
-      (looks[kind]?.isPerson && noteOf(source, kind, id)) ||
-      `${kind[0]!.toUpperCase()}${kind.slice(1)}`;
     const items: Offered[] = found.found
       .filter(({ id, name }) => !taken.includes(id) && (!isLast || fits(name, text)))
       .map(({ id, kind, name }) => ({
         ...{ value: id, label: name || "No name", kind },
         mark: <RecordMark kind={kind} name={name || "No name"} />,
-        note: severalKinds ? among(kind, id) : noteOf(source, kind, id),
+        note: severalKinds ? among(source, looks, kind, id) : noteOf(source, kind, id),
       }));
     const chosen = now === undefined ? undefined : newName(now);
     if (chosen !== undefined && fits(chosen, text))
@@ -153,6 +149,10 @@ export function useOffer(
     return { items, status: found.isAll ? undefined : "Type to find another one." };
   }, [source, looks, severalKinds, is, kind, members, people, answer, taken, text, now]);
 }
+/** Of several kinds it says which one, and of somebody where they work. */
+export const among = (source: Source, looks: Record<string, KindLook>, kind: string, id: string) =>
+  (looks[kind]?.isPerson && noteOf(source, kind, id)) ||
+  `${kind[0]!.toUpperCase()}${kind.slice(1)}`;
 /** What tells one record from another one with the same name, such as where a contact works. */
 function noteOf(source: Parameters<typeof wordsOf>[0], kind: string, id: string) {
   const { records } = source;

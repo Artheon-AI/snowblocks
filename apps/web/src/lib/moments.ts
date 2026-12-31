@@ -1,9 +1,19 @@
-import { dayIn, dayLabel, daysSince, todayIn, wholeDay } from "./days";
+import {
+  dayIn,
+  dayLabel,
+  daysBetween,
+  daysSince,
+  monthName,
+  shortDay,
+  todayIn,
+  wholeDay,
+  type Day,
+} from "./days";
 
 /** What people say of a moment in the time zone of their workspace. */
 const clocks = new Map<string, Intl.DateTimeFormat>();
 /** "14:31" */
-function clockIn(at: string, timeZone: string) {
+export function clockIn(at: string, timeZone: string) {
   const known = clocks.get(timeZone);
   const clock =
     known ?? new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" });
@@ -25,6 +35,21 @@ export function whenIn(at: string, zone: string) {
   if (Date.now() - Date.parse(at) < 60_000) return "Just now";
   const [day, today] = [dayIn(new Date(at), zone), todayIn(zone)];
   return day >= today ? clockIn(at, zone) : dayLabel(day, today);
+}
+/** Under which heading a moment stands in a long list, the newest first. */
+export function periodIn(at: string, zone: string, today: Day) {
+  const day = dayIn(new Date(at), zone);
+  const days = daysBetween(day, today);
+  if (days < 1) return "Today";
+  if (days < 2) return "Yesterday";
+  if (days < 7) return "This week";
+  if (days < 14) return "Last week";
+  return day.slice(0, 4) === today.slice(0, 4) ? monthName(day).slice(0, -5) : monthName(day);
+}
+/** Under such a heading: "08:20" today and yesterday, and the day of anything before that. */
+export function timeIn(at: string, zone: string, today: Day) {
+  const day = dayIn(new Date(at), zone);
+  return daysBetween(day, today) < 2 ? clockIn(at, zone) : shortDay(day, today);
 }
 /** "Wednesday 16 December 2026, 08:20" */
 export const wholeMoment = (at: string, zone: string) =>

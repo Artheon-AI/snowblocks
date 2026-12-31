@@ -10,7 +10,7 @@ import { conditionsOf } from "@/features/records/table/condition";
 import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
-import { useChangingList, useFields, useLists } from "@/sync/records/use-records";
+import { useChangingList, useFields, useList, useLists } from "@/sync/records/use-records";
 import { useCrm } from "./around";
 import { filtersOf } from "./deal-views";
 import { allKinds, recordKinds } from "./kinds";
@@ -144,6 +144,7 @@ export function More({
 export function CountOf({ records, place }: { records: RecordsOfPage; place: Place }) {
   const kind = listedOn(place);
   if (place === "crm-tasks") return <OwnTasks records={records} />;
+  if (place === "crm-notes") return <AllNotes records={records} />;
   return kind ? <Count {...{ records, kind }} /> : null;
 }
 function Count({ records, kind }: { records: RecordsOfPage; kind: RecordKind }) {
@@ -164,6 +165,11 @@ function OwnTasks({ records }: { records: RecordsOfPage }) {
   const own = openTasks(me);
   const isThere = isOpen && whose === "mine";
   const { count = 0 } = useChangingList(records, isThere ? own : countOf(own));
+  return count ? <Figure of={count} /> : null;
+}
+/** The notes of everyone. */
+function AllNotes({ records }: { records: RecordsOfPage }) {
+  const { count } = useList(records, countOf({ kind: "note" }));
   return count ? <Figure of={count} /> : null;
 }
 const Figure = ({ of }: { of: number }) => (

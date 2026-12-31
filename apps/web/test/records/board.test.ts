@@ -198,6 +198,9 @@ test("cards of a new day come once no pointer is about to press one, and those o
   board.takeOut(["c"]);
   expect(board.turn({ rest: () => false, ...away })).toBe(false);
   expect(ids()).toEqual([["b", "a"], ["w"]]);
+  // So it still says how many were won in January.
+  expect(board.get().day).toBe("2027-01-31");
   expect(board.turn({ rest: () => true, ...away })).toBe(true);
   expect(ids()).toEqual([["b", "a"], []]);
+  expect(board.get().day).toBe("2027-02-01");
 });

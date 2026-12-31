@@ -39,7 +39,7 @@ export function BoardPage({
   const { kind, view, query, sort, isNarrow, asked, ask, arrange, turned, card, search } = looking;
   const { many, board: by } = recordKinds[kind];
   const { fields } = useFields(records, kind);
-  const { board, stages, failed: hasFailed, isReading } = useBoard(records, query);
+  const { board, stages, day, failed: hasFailed, isReading } = useBoard(records, query);
   const nowLanes = useMemo(() => {
     const field = fields?.find((one) => one.field === by);
     const options = field?.type === "choice" ? field.options : [];
@@ -85,6 +85,7 @@ export function BoardPage({
   const [adding, setAdding] = useState<string>();
   const [added, setAdded] = useState<string>();
   const addsIn = canEdit ? lanes?.find((lane) => lane.stage === adding && lane.isOpen) : undefined;
+  // What was won is counted for a day, and a month can be over before there is a newer number.
   const today = useToday(zone);
   const hands = useRef<Hands>(null);
   const toBoard = () => hands.current?.toFirst();
@@ -205,7 +206,7 @@ export function BoardPage({
             }
             shows={card ?? usual}
             label={view?.name ?? many}
-            month={monthName(today).split(" ")[0]!}
+            month={monthName(day ?? today).split(" ")[0]!}
             leave={leaveIt}
             hasSide={!isNarrow}
             ticked={ticked}

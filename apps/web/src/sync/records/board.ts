@@ -28,6 +28,8 @@ export type Stage = {
 export type Boarded = {
   /** Missing until the first answer. */
   stages?: Stage[];
+  /** The day for which it stands so, such as for what was won this month. */
+  day?: Day | undefined;
   /** The last request for it was not answered. */
   failed: boolean;
 };
@@ -163,7 +165,7 @@ export function createBoard(
   function set(next: Column[] | undefined, failed: boolean) {
     columns = next;
     const shown = next && moves.reduce<Stage[]>(withMoved, next);
-    now = { ...(shown && { stages: shown }), failed };
+    now = { ...(shown && { stages: shown }), day: shownFor, failed };
     const open = shown?.filter(({ ended }) => !ended);
     inOrder = open
       ? {

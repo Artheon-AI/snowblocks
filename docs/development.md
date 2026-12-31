@@ -15,7 +15,7 @@ PostgreSQL has to include `initdb` and `pg_ctl`, which the client library alone 
 
 `eval "$(mise env -s bash)"` works for one terminal, so repeat it in each new one. If you manage the tools yourself, run `SNOWBLOCKS_SKIP_MISE=1 just setup`, which says what does not fit.
 
-Journeys in a browser need `bun run --cwd apps/web playwright install chromium webkit`. On Linux, add `--with-deps` if system libraries are missing.
+Journeys in a browser need `bun run --cwd apps/web playwright install chromium firefox webkit`. On Linux, add `--with-deps` if system libraries are missing.
 
 The desktop app needs nothing more on macOS. On Debian or Ubuntu:
 

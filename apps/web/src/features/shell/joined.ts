@@ -17,6 +17,8 @@ export const kinds = ofCrm.map((kind) => (kind.name === "note" ? { ...kind, writ
 
 type OfRecord = { id: string };
 const NotesOfRecord = later<OfRecord>("notes", async () => {
+  // It shows what was not saved once their access ends, and nobody can count on a connection then.
+  import("./left-notes").catch(() => {});
   return (await import("@/features/native-blocks/notes/notes-of-record")).NotesOfRecord;
 });
 const FilesOfRecord = later<OfRecord>("files", async () => {

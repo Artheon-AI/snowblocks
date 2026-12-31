@@ -394,13 +394,13 @@ export function createActs({
     /** How many of them are not known to be saved. */
     unfinished: () => all.filter((act) => !isOver(act)).length,
     /** Finish something that can be done, or open it again. Gives the ID of that. */
-    complete(record: Named, isDone: boolean) {
+    complete: (record: Named, isDone: boolean) => {
       const id = crypto.randomUUID();
       void complete(id, [record], { did: isDone ? "finished" : "reopened", ...record });
       return id;
     },
     /** Finish up to `MOST_AT_ONCE` of a kind as one change. Those that are done stay as they are. */
-    completeAll(records: Named[]) {
+    completeAll: (records: Named[]) => {
       const id = crypto.randomUUID();
       const [first] = records;
       const ids = records.map((record) => record.id);

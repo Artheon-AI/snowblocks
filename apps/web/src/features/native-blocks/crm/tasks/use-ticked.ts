@@ -89,7 +89,7 @@ export function useTicked({
       latest.current.toggle(id, isStretch);
     },
     /** Does this with all of them as one change. They are not ticked while that is on its way. */
-    send(does: (ids: string[]) => string | undefined) {
+    send: (does: (ids: string[]) => string | undefined) => {
       const those = [...picked];
       const act = does(those);
       sentRef.current = act === undefined ? undefined : { act, ids: those };

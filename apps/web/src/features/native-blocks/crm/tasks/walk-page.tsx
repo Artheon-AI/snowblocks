@@ -246,7 +246,7 @@ function useWalkSteps({
     ...{ isDone, ask, go: () => go(at + 1) },
     /** Nothing is left to finish where it is deleted, and it is asked for the next step first. */
     canFinish: !!task && standing !== "deleted" && !ask,
-    finish() {
+    finish: () => {
       if (id === undefined || !task || isWaiting) return;
       if (isDone) return go(at + 1);
       const by = records.complete({ kind: "task", id }, true);
@@ -254,13 +254,13 @@ function useWalkSteps({
       setWaits(id);
       change({ finishing: { ...finishing, [id]: by } });
     },
-    postpone(day: Day) {
+    postpone: (day: Day) => {
       if (id === undefined || isWaiting) return;
       records.editAll([id], { kind: "task", column: "due" }, day, true);
       change({ moved: { ...walk.moved, [id]: day } }, at + 1);
     },
     /** They said the next step of the deal, or skipped it. */
-    answered() {
+    answered: () => {
       const { [id!]: _, ...left } = asks;
       change({ asks: left }, at + 1);
     },

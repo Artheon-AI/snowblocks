@@ -56,7 +56,7 @@ export function requestsOf(
       if (answer.data) {
         const { records, revision, mark, without_next_step: leaves = [] } = answer.data;
         const taken = records.flatMap((record) => record.taken ?? []);
-        const saved = records.map(({ id, version, replaced = [] }) => ({
+        const saved = records.map(({ id, version, replaced }) => ({
           ...{ id, version, isChanged: replaced.length > 0 },
         }));
         return { taken, saved, leaves, ...(revision && mark && { revision, mark }) };

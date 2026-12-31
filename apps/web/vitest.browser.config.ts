@@ -16,6 +16,16 @@ export default defineConfig({
       "@catalog": path.resolve(currentDir, "../../catalog"),
     },
   },
+  // The app loads these only when somebody writes or opens a file. If Vite finds one of them while
+  // the tests run, it reloads their pages, and what they load at that moment never arrives.
+  optimizeDeps: {
+    include: [
+      "pdfjs-dist/legacy/build/pdf.mjs",
+      ...["commands", "history", "inputrules", "keymap", "model", "state", "view"].map(
+        (part) => `prosemirror-${part}`,
+      ),
+    ],
+  },
   test: {
     include: ["test/**/*.browser.test.{ts,tsx}"],
     // A test that runs out of time goes on typing into the next one, which then fails as well.

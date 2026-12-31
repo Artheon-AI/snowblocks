@@ -482,6 +482,8 @@ export async function visit(
   workspace: string,
   username: string,
   viewport: { width: number; height: number },
+  /** Runs in the page before anything of the app does. */
+  first?: () => void,
 ) {
   const phone = viewport.width < 640;
   const context = await browser.newContext({
@@ -492,6 +494,7 @@ export async function visit(
   });
   const page = await context.newPage();
   page.setDefaultTimeout(7000);
+  if (first) await page.addInitScript(first);
   await page.goto(address);
   const signInButton = page.getByRole("button", { name: "Sign in", exact: true });
   await page.getByLabel("Username").fill(username);

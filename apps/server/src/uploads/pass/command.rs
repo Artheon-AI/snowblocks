@@ -36,7 +36,11 @@ pub(super) fn commands(
     } else {
         (
             "download",
-            format!(r#"--fail --no-clobber --remove-on-error -o "./{local}""#),
+            // A name that is taken gets a number. Without the word of curl an agent would
+            // go on and read the file that was there before.
+            format!(
+                r#"--fail --no-clobber --remove-on-error -w "%{{filename_effective}}" -o "./{local}""#
+            ),
         )
     };
     let args = format!(
@@ -48,7 +52,7 @@ pub(super) fn commands(
     let what = if upload {
         "Put the intended file under the local name first."
     } else {
-        "Download the whole file."
+        "Download the whole file. It prints the path it saved to: read that one."
     };
     reply["next"] = format!(
         "{what} Run sh on macOS or Linux, powershell on Windows. Private, once within ten minutes. \
@@ -111,7 +115,7 @@ mod tests {
                 let arguments = String::from_utf8(result.stdout).unwrap();
                 let args: Vec<_> = arguments.lines().collect();
                 assert_eq!(args[5], format!("Authorization: Bearer {token}"));
-                assert_eq!(args.len(), if upload { 10 } else { 12 });
+                assert_eq!(args.len(), if upload { 10 } else { 14 });
                 assert_eq!(args[args.len() - 2], format!("./{local}"));
                 assert_eq!(
                     args[args.len() - 1],

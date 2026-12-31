@@ -31,7 +31,19 @@ async function writer(
   await before?.(page);
   await page.goto(address);
   const open = async () => {
-    await page.getByRole("tab", { name: /^Notes/ }).click();
+    const notes = page.getByRole("tab", { name: /^Notes/ });
+    const isOpen = async () => {
+      const part = page.locator("#sheet").getByRole("tab", { selected: true });
+      return (await part.innerText()).startsWith("Notes");
+    };
+    if (view !== phone) await notes.click();
+    else if (!(await isOpen())) {
+      // There is no room for them in the row. They leave it once their number is there, and the
+      // button moves with that.
+      await notes.waitFor({ state: "detached" });
+      await button(/ more tabs$/).click();
+      await page.getByRole("menuitem", { name: /^Notes/ }).click();
+    }
     await text.waitFor();
   };
   const text = page.getByRole("textbox", { name: "Note", exact: true });

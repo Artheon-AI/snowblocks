@@ -68,7 +68,11 @@ async fn the_day_and_open_on_each_link_follow_every_save() {
         )
         .await;
     copies(&office, 2).await;
-    assert_eq!(office.read(owner, id).await["about"], json!([about[1]]));
+    let left = &office.read(owner, id).await["about"];
+    assert_eq!(
+        (left.as_array().unwrap().len(), &left[0]["id"]),
+        (1, &about[1]["id"])
+    );
     assert_eq!(
         office.history(owner, id).await[0]["fields"][0]["field"],
         "about"
@@ -331,6 +335,61 @@ async fn a_list_by_day_says_how_many_are_late_due_today_later_and_without_a_day(
     }
 }
 
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn what_a_task_is_about_stays_in_the_order_in_which_it_was_added() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let named = |name: &str| json!({"kind":"company","add":{"name":name}});
+    let made = office
+        .save(owner, json!([named("Ash"), named("Birch"), named("Cedar")]))
+        .await;
+    let mut links: Vec<_> = made["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| json!({"kind":"company","id":one["id"]}))
+        .collect();
+    // The ID may not decide it.
+    links.sort_by_key(|one| std::cmp::Reverse(one["id"].to_string()));
+    let task = |about| json!({"kind":"task","add":{"title":"Call","about":about}});
+    let made = office
+        .save(owner, json!([task(&links[..]), task(&links[1..])]))
+        .await;
+    let id = made["records"][0]["id"].as_str().unwrap();
+    let order = async || {
+        let task = office.read(owner, id).await;
+        let about = task["about"].as_array().unwrap().iter();
+        about.map(|one| one["id"].clone()).collect::<Vec<_>>()
+    };
+    let ids = |all: [usize; 3]| all.map(|at| links[at]["id"].clone()).to_vec();
+    assert_eq!(order().await, ids([0, 1, 2]));
+
+    let edit = |edit| json!([{"kind":"task","id":id,"edit":[edit]}]);
+    let first = &links[0];
+    let taken = office
+        .save(owner, edit(json!({"field":"about","saw":first})))
+        .await;
+    assert_eq!(order().await, ids([0, 1, 2])[1..]);
+    undo(&office, owner, &taken["mark"]).await;
+    assert_eq!(order().await, ids([0, 1, 2]));
+    office
+        .save(owner, edit(json!({"field":"about","saw":first})))
+        .await;
+    office
+        .save(owner, edit(json!({"field":"about","want":first})))
+        .await;
+    assert_eq!(order().await, ids([1, 2, 0]));
+
+    // Erasing the first one leaves the others as they were.
+    let gone = &links[1]["id"];
+    office
+        .save(owner, json!([{"kind":"company","id":gone,"trash":true}]))
+        .await;
+    erase(&office, gone.clone()).await;
+    assert_eq!(order().await, ids([2, 0, 1])[..2]);
+}
+
 /// Both sides have exactly one counterpart in this fixture, including while the
 /// other request is still in flight. A missing link is as bad as a stale one.
 async fn paired(office: &Office) {
@@ -401,7 +460,7 @@ async fn task_links_during_races_and_after_taking_changes_back() {
     };
     for byte in (0..3).flat_map(|_| *Uuid::new_v4().as_bytes()) {
         let before = office.read(owner, id).await;
-        let to = usize::from(before["about"][0] == about(0));
+        let to = usize::from(before["about"][0]["id"] == about(0)["id"]);
         let due = &before["due"];
         let new = if due.is_null() {
             json!("2030-07-07")
@@ -428,7 +487,7 @@ async fn task_links_during_races_and_after_taking_changes_back() {
         }
     }
     save(trash(false)).await;
-    if office.read(owner, id).await["about"][0] == about(0) {
+    if office.read(owner, id).await["about"][0]["id"] == about(0)["id"] {
         save(move_to(1)).await;
     }
     let target = office.read(owner, id).await["about"][0]["id"].clone();

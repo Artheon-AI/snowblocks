@@ -42,7 +42,7 @@ async fn renew_a_calendar_month_before_the_end_including_short_months() {
     let now = sales.read(task).await;
     assert_eq!(now["name"], "Renew: Berg");
     assert_eq!(now["due"], "2036-02-29");
-    assert_eq!(now["about"], json!([{"id":id,"kind":"deal"}]));
+    assert_eq!(now["about"], json!([{"id":id,"kind":"deal","place":1}]));
     let back = undo(&sales.office, &win["mark"]).await;
     assert!(sales.read(task).await["trashed_at"].is_string());
     undo(&sales.office, &back["undo"]).await;

@@ -263,7 +263,7 @@ it("stays with Escape where nothing is behind the page, or while it connects", a
   await screen.findByRole("heading", { name: "Where should Snowblocks run?" });
 });
 
-it("closes the question about stopping this machine with Escape", async () => {
+it("cancels a stop and warns what deleting the data on this machine would remove", async () => {
   const own = "http://127.0.0.1:7669";
   known = [{ id: "own", address: own, instance: instance_id }];
   current = "own";
@@ -282,6 +282,11 @@ it("closes the question about stopping this machine with Escape", async () => {
   // The settings under it stay.
   await screen.findByRole("heading", { name: "On this machine" });
   expect(made("stop_machine")).toEqual([]);
+  await user.click(await button("Remove"));
+  const deletion = await screen.findByRole("checkbox", {
+    name: /all workspaces, accounts and files/,
+  });
+  expect(deletion.getAttribute("aria-checked")).toBe("false");
 });
 
 const one = "Invitation or address";

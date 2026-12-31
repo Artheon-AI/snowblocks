@@ -132,7 +132,7 @@ export function RemoveQuestion({
               className="mt-0.5"
             />
             <span className="text-pretty">
-              Also delete all workspaces and accounts on it. This can’t be undone.
+              Also delete all workspaces, accounts and files on it. This can’t be undone.
             </span>
           </label>
         </>

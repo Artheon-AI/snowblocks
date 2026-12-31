@@ -15,7 +15,7 @@ use crate::platform::{Database, Failure, WorkspaceContext, Write, digest, id};
 
 /// A record as it is saved. Beside these it has the fields of its kind that say something. One that
 /// it can have several of is a list. A full document also has mentions when it names
-/// others, one {kind, id, name} per target with the name visible today, and trashed_at
+/// others, one {kind, id, name} per target with the name visible today, and `trashed_at`
 /// while it is in the trash. An erased one is called such as Removed contact. Summaries
 /// have partial set to true and only the excerpt, with those names filled in.
 #[derive(Debug, Serialize, ToSchema)]

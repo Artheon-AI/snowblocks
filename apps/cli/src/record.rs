@@ -401,9 +401,14 @@ fn shown(answer: &Value, here: &Here) -> Text {
         rows.push(Row::new(text(&one[1]), &value));
     }
     for who in record["mentions"].as_array().into_iter().flatten() {
+        let trash = if who["trashed_at"].is_null() {
+            ""
+        } else {
+            ", in the trash"
+        };
         rows.push(Row::new(
             text(&who["name"]),
-            &format!("{} {}", text(&who["kind"]), text(&who["id"])),
+            &format!("{} {}{trash}", text(&who["kind"]), text(&who["id"])),
         ));
     }
     if let Some(since) = record["trashed_at"].as_str() {

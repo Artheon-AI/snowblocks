@@ -473,6 +473,8 @@ impl<'p> Names<'p> {
                 self.is_link(&field["of"]).then_some(value)
             };
             let value = match value {
+                // The text still names them, and says itself which are in the trash.
+                Value::Array(_) if key == "mentions" => value.clone(),
                 Value::Array(all) => {
                     let seen = all.iter().filter(|one| !self.is_trashed(&one["id"]));
                     seen.map(|one| self.said(kind, key, one)).collect()
@@ -696,6 +698,9 @@ mod tests {
         assert_eq!(visit("p1")["host"], nora);
         // Nobody is shown one in the trash.
         assert_eq!(visit("p2")["host"], Value::Null);
+        let mentions = json!([{ "id": "p2", "name": "Omar", "trashed_at": "2030-01-31" }]);
+        let note = names.record(&json!({ "kind": "visit", "mentions": mentions }));
+        assert_eq!(note["mentions"], mentions, "A text names them all the same");
         let guests = &names.fields("visit")[0];
         assert!(
             carries(guests, &speaker).is_ok(),

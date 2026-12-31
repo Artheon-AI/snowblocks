@@ -30,7 +30,7 @@ export function createStore({
   met,
   runs,
 }: {
-  read: (ids: string[]) => Promise<Records | undefined>;
+  read: (ids: string[], isShort: boolean) => Promise<Records | undefined>;
   /** The records that this one links to. */
   links: (record: RecordData) => string[];
   /** The fields that a kind says only in an answer about the record itself. */
@@ -205,15 +205,18 @@ export function createStore({
       const wanted = readInFull();
       const isShort = (id: string) => wanted.has(id) && !!held.get(id)?.record?.partial;
       const old = [...inSight()].filter((id) => !loading.has(id) && (isOld(id) || isShort(id)));
-      for (let from = 0; from < old.length && lanes < LANES; from += BATCH)
-        void ask(old.slice(from, from + BATCH));
+      for (const isWhole of [true, false]) {
+        const those = old.filter((id) => wanted.has(id) === isWhole);
+        for (let from = 0; from < those.length && lanes < LANES; from += BATCH)
+          void ask(those.slice(from, from + BATCH), !isWhole);
+      }
     });
   }
-  async function ask(ids: string[]) {
+  async function ask(ids: string[], isShort: boolean) {
     const [began, mine, told] = [history, loading, point?.revision ?? 0];
     ids.forEach((id) => (mine.add(id), again.delete(id)));
     lanes++;
-    const answer = await read(ids);
+    const answer = await read(ids, isShort);
     lanes--;
     ids.forEach((id) => mine.delete(id));
     if (began !== history) return load();

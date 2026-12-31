@@ -310,7 +310,8 @@ export type Requests = {
   /** In which of the cells that a table shows the search stands. */
   hits: (query: Query, cursor?: string) => Promise<Schemas["RecordHits"] | undefined>;
   /** Up to 100 at a time. */
-  read: (ids: string[]) => Promise<Records | undefined>;
+  /** `isShort` is for whoever needs only the first words of a long text. */
+  read: (ids: string[], isShort?: boolean) => Promise<Records | undefined>;
   save: (
     operation: string,
     kind: string,

@@ -26,6 +26,7 @@ type Wanted = {
   nameOf: NameOf;
   most: number;
   onChange: (text: string) => void;
+  /** They left it or ticked a box, so it is to be saved now. */
   onLeave: () => void;
   onTooLong: (length: number) => void;
   onShown: (shown: Shown) => void;

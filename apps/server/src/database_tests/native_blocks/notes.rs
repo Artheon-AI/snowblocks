@@ -30,6 +30,10 @@ async fn only_the_open_record_has_the_whole_text() {
     assert_eq!(first["partial"], true);
     assert_eq!(first["excerpt"], "ř".repeat(160));
     assert!(first.get("text").is_none());
+    // Whoever only looks at a line gets the same by its ID.
+    let line = json!({"ids":[first["id"]],"short":true});
+    let line = office.ok(owner, "records/read", line).await;
+    assert_eq!(line["records"][0], *first);
     let changed = office
         .save(
             owner,
@@ -484,15 +488,15 @@ async fn a_company_has_the_notes_of_its_contacts_and_deals_once_each() {
     let made = office
         .save(owner, json!([{"kind":"company","add":{"name":"Lind"}},{"kind":"company","add":{"name":"Berg"}}]))
         .await;
-    let (lind, berg) = (&made["records"][0]["id"], &made["records"][1]["id"]);
+    let (company, other) = (&made["records"][0]["id"], &made["records"][1]["id"]);
     let at = |id| json!([{ "id": id }]);
     let made = office
         .save(
             owner,
             json!([
-                {"kind":"contact","add":{"first_name":"Nora","companies":at(lind)}},
-                {"kind":"contact","add":{"first_name":"Emil","companies":at(berg)}},
-                {"kind":"deal","add":{"name":"Harbour","company":lind}},
+                {"kind":"contact","add":{"first_name":"Nora","companies":at(company)}},
+                {"kind":"contact","add":{"first_name":"Emil","companies":at(other)}},
+                {"kind":"deal","add":{"name":"Harbour","company":company}},
             ]),
         )
         .await;
@@ -507,7 +511,7 @@ async fn a_company_has_the_notes_of_its_contacts_and_deals_once_each() {
                 note(
                     "1 all",
                     json!([
-                        link("company", lind),
+                        link("company", company),
                         link("contact", nora),
                         link("deal", deal)
                     ])
@@ -516,11 +520,11 @@ async fn a_company_has_the_notes_of_its_contacts_and_deals_once_each() {
                 note("3 deal", json!([link("deal", deal)])),
                 note("4 emil", json!([link("contact", emil)])),
                 note("5 nobody", json!([])),
-                note("6 gone", json!([link("company", lind)])),
+                note("6 gone", json!([link("company", company)])),
             ]),
         )
         .await;
-    let gone = around(&office, owner, lind).await;
+    let gone = around(&office, owner, company).await;
     assert_eq!(gone.0, 4, "{gone:?}");
     let trash = |kind: &str, id: &Value, trash: bool| json!([{"kind":kind,"id":id,"trash":trash}]);
     let found = json!({"kind":"note","search":"gone"});
@@ -530,7 +534,7 @@ async fn a_company_has_the_notes_of_its_contacts_and_deals_once_each() {
         .await;
     for who in [owner, viewer] {
         let all = ["1 all", "2 nora", "3 deal"].map(str::to_owned).to_vec();
-        assert_eq!(around(&office, who, lind).await, (3, all));
+        assert_eq!(around(&office, who, company).await, (3, all));
         // Nobody else gathers: a contact and a deal have what is about themselves.
         let own = ["1 all", "2 nora"].map(str::to_owned).to_vec();
         assert_eq!(around(&office, who, nora).await, (2, own));
@@ -540,15 +544,15 @@ async fn a_company_has_the_notes_of_its_contacts_and_deals_once_each() {
     // What is reached only through a record in the trash goes along, and comes back with it.
     let deleted = office.save(owner, trash("contact", nora, true)).await;
     let left = ["1 all", "3 deal"].map(str::to_owned).to_vec();
-    assert_eq!(around(&office, owner, lind).await, (2, left));
+    assert_eq!(around(&office, owner, company).await, (2, left));
     undo(&office, owner, &deleted["mark"]).await;
-    assert_eq!(around(&office, owner, lind).await.0, 3);
+    assert_eq!(around(&office, owner, company).await.0, 3);
     // Whoever moves to another company takes theirs along.
     let moves = json!([{"kind":"contact","id":nora,"edit":[
-        {"field":"companies","saw":{"id":lind}}, {"field":"companies","want":{"id":berg}}]}]);
+        {"field":"companies","saw":{"id":company}}, {"field":"companies","want":{"id":other}}]}]);
     office.save(owner, moves).await;
-    assert_eq!(around(&office, owner, lind).await.0, 2);
-    let berg = around(&office, owner, berg).await;
+    assert_eq!(around(&office, owner, company).await.0, 2);
+    let other = around(&office, owner, other).await;
     let theirs = ["1 all", "2 nora", "4 emil"].map(str::to_owned).to_vec();
-    assert_eq!(berg, (3, theirs));
+    assert_eq!(other, (3, theirs));
 }

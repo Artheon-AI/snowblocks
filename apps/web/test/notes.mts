@@ -196,7 +196,7 @@ async function ticksAndTurns({ open, is, press, ask, text, tap, tool, page }: No
   await tap({ position: { x: 8, y: 10 } });
   await is("- [x] one\n- [x] two", "a press on the box");
   assert.equal(await text.evaluate((element) => element === document.activeElement), false);
-  assert.equal(await ask.left(), left);
+  assert.equal(await ask.left(), left + 1, "a tick is saved at once");
   await tap({ position: { x: 60, y: 10 } });
   await is("- [x] one\n- [x] two", "a press on the words only puts the cursor there");
   await press("Mod+Enter");

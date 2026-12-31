@@ -3180,6 +3180,8 @@ export interface components {
             ids: string[];
             /** @description Whether to say what agents changed on them, for the line on each. */
             runs?: boolean;
+            /** @description Whether the first words of a long text are enough, as in a list. Not together with a version. */
+            short?: boolean;
             /** @description Whether to say what goes on without those that are in the trash. */
             stays?: boolean;
             /**

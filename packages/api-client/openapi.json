@@ -12471,6 +12471,10 @@
             "type": "boolean",
             "description": "Whether to say what agents changed on them, for the line on each."
           },
+          "short": {
+            "type": "boolean",
+            "description": "Whether the first words of a long text are enough, as in a list. Not together with a version."
+          },
           "stays": {
             "type": "boolean",
             "description": "Whether to say what goes on without those that are in the trash."

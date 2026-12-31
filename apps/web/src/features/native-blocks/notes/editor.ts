@@ -4,7 +4,18 @@ import { EditorState, type Command } from "prosemirror-state";
 import { EditorView, type NodeView } from "prosemirror-view";
 import "prosemirror-view/style/prosemirror.css";
 
-import { atOnce, atEnd, catchUp, editing, flush, look, standing, tick, turn, type Standing } from "./editing";
+import {
+  atOnce,
+  atEnd,
+  catchUp,
+  editing,
+  flush,
+  look,
+  standing,
+  tick,
+  turn,
+  type Standing,
+} from "./editing";
 import { nameIn, type NameOf } from "./names";
 import { clipboard } from "./paste";
 import { choices, type Choices } from "./choices";

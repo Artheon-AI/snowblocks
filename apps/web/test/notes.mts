@@ -573,7 +573,17 @@ async function writesALot({ open, press, type, ask }: Note) {
 }
 
 const checks = [
-  ...[writes, typesStars, changesLines, splitsAtTheCursor, ticksAndTurns, leaves, pastes, copies, takesIn],
+  ...[
+    writes,
+    typesStars,
+    changesLines,
+    splitsAtTheCursor,
+    ticksAndTurns,
+    leaves,
+    pastes,
+    copies,
+    takesIn,
+  ],
   ...[mentions, withoutKeys, losesNothing, writesALot],
 ];
 

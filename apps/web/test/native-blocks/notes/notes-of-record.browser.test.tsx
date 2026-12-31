@@ -197,7 +197,7 @@ it("deletes a note with what was just typed in it", async () => {
   // The next one stays a closed line.
   await expect.element(button(/^Untitled/)).toBeVisible();
   expect(p.wrote).toEqual([
-    { edit: [{ field: "title", saw: "First call", want: "First call again" }] },
+    { version: 1, edit: [{ field: "title", saw: "First call", want: "First call again" }] },
   ]);
 });
 

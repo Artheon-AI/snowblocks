@@ -52,7 +52,7 @@ Without `--version` a text edit is refused. A missing file is refused too. `text
 
 Give two people a browser of their own and open the notes of the same record. The text is the textbox **Note**, and what one types stands with the other about two seconds after they rest. Nothing says that it was saved.
 
-Take the connection from one of them and type. **Not saved yet** stands above the text until the connection is back. Let both change the same line meanwhile. The one who was away then has **Use saved**, **Keep mine** and **Keep both** at that line, and can go on typing. Reload before you choose: the question is still there. Choose, and read the note with `record show`.
+Take the connection from one of them and type. **Not saved yet** stands below the text until the connection is back. Let both change the same line meanwhile. The one who was away then has **Use saved**, **Keep mine** and **Keep both** at that line, and can go on typing. Reload before you choose: the question is still there. Choose, and read the note with `record show`.
 
 For an agent beside somebody who types, add a line above theirs with `record edit`. It comes in and the cursor stays in its word. **⌘Z** or **Ctrl+Z** takes back only what they typed themselves.
 

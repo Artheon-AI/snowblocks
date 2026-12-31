@@ -403,9 +403,13 @@ async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let mut names = Names::new(&place);
     names.learn(&found);
     names.describe(work, text(&record["kind"])).await?;
+    let mut shown = names.record(record);
+    if record["kind"] == "task" && record["added_by"].is_null() {
+        shown["added_by"] = "Snowblocks".into();
+    }
     Ok(json!({
         "workspace": place.shown,
-        "record": names.record(record),
+        "record": shown,
         "labels": names.labels(text(&record["kind"])),
     }))
 }
@@ -458,6 +462,9 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
     }
     let mut own_kind = told["kind"].take();
     for entry in entries.as_array_mut().into_iter().flatten() {
+        if entry["source"] == "server" && entry["person"].is_null() {
+            entry["person"] = "Snowblocks".into();
+        }
         if entry["entry"] == "pointer" {
             entry["name"] = names.name_of(&entry["id"])["name"].take();
             continue;

@@ -150,6 +150,7 @@ impl Read<'_> {
 
 pub(super) enum Cause {
     Named(usize),
+    First,
     Undo,
 }
 
@@ -165,18 +166,21 @@ pub(super) async fn apply(
 ) -> Result<(), Failure> {
     let named = match from {
         Cause::Named(count) => count,
-        Cause::Undo => done.len(),
+        Cause::First | Cause::Undo => done.len(),
     };
     let mut effects = Vec::new();
-    for kind in kinds.iter().filter(|kind| !kind.watches().is_empty()) {
+    for kind in kinds {
+        let Some(watches) = kind.watches() else {
+            continue;
+        };
         let own = done[..named].iter().filter(|one| {
             one.kind.name() == kind.name()
                 && one.record.trashed_at.is_none()
-                && (one.happens == super::Happens::Added
-                    || one
-                        .replaced
-                        .iter()
-                        .any(|field| kind.watches().contains(&field.field.as_str())))
+                && (matches!(from, Cause::First)
+                    || one.happens == super::Happens::Added
+                    || one.replaced.iter().any(|field| {
+                        watches(&field.field, field.before.as_ref(), field.after.as_ref())
+                    }))
         });
         let settled: Vec<_> = own
             .map(|one| Settled {
@@ -302,4 +306,66 @@ fn intentions(
         });
     }
     Ok(extra)
+}
+
+/// Apply a new rule to a page of existing records. The caller locks the
+/// sources in order and advances its cursor inside this very save. Only
+/// what follows changes, so undo leaves the sources alone.
+pub(crate) async fn make_for_existing(
+    db: &crate::platform::Database,
+    workspace: Uuid,
+    kinds: Kinds,
+    kind: &'static dyn Kind,
+    page: impl AsyncFnOnce(&mut sqlx::PgConnection) -> Result<(Vec<Uuid>, bool), Failure>,
+) -> Result<bool, Failure> {
+    let mut write = Write::in_line(db, &format!("records/{workspace}")).await?;
+    let operation = super::read::new_id()
+        .ok_or(Failure::Unavailable)?
+        .to_string();
+    let actor = super::By::Server { workspace }
+        .enter(&mut write, &operation)
+        .await?;
+    let (ids, more) = page(write.db()).await?;
+    if !ids.is_empty() {
+        let shape = Shape::read(write.db(), kinds, workspace).await?;
+        let mut found =
+            Found::hold(&mut write, workspace, kinds, &shape, &[], &BTreeSet::new()).await?;
+        let mut done: Vec<_> = kind
+            .load(write.db(), workspace, &ids)
+            .await?
+            .into_iter()
+            .enumerate()
+            .map(|(at, record)| super::Done {
+                at,
+                kind,
+                record,
+                happens: super::Happens::Nothing,
+                replaced: Vec::new(),
+                follows: Vec::new(),
+                effect: None,
+            })
+            .collect();
+        apply(
+            &mut write,
+            &actor,
+            kinds,
+            &shape,
+            (&mut found, &mut done),
+            Cause::First,
+        )
+        .await?;
+        if done.iter().any(super::Done::changes) {
+            super::store(&mut write, workspace, kinds, &found, &done).await?;
+            super::write_change(
+                &mut write,
+                &actor,
+                &(&operation, Vec::new()),
+                &done,
+                super::Beside::default(),
+            )
+            .await?;
+        }
+    }
+    write.finish().await?;
+    Ok(more)
 }

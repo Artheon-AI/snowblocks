@@ -7,6 +7,7 @@ mod options;
 mod pipeline;
 mod rates;
 mod reminders;
+mod renewals;
 mod taken_back;
 mod undone_options;
 mod undone_parts;

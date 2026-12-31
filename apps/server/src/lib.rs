@@ -186,6 +186,7 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
                 platform::count_again(database.clone()),
                 address::follow(database.clone(), followed),
                 versions::look_daily(database.clone(), looks),
+                crm::make_tasks(database.clone()),
                 crm::ask_daily(database, bank)
             );
         },

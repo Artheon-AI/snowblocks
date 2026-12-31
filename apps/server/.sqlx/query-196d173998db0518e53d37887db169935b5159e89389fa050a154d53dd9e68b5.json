@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH made AS (SELECT r.record_id AS id, (r.effect->>'source')::uuid AS deal,\n            r.effect->>'purpose' AS purpose,\n            r.what='added' AS added, r.fields\n            FROM changed_records r WHERE r.workspace_id=$1 AND r.revision=$2 AND r.effect IS NOT NULL),\n        kept AS (INSERT INTO made_tasks (workspace_id,deal_id,stay,revision,purpose,made_for,task_id)\n            SELECT $1,m.deal,s.number,$2,m.purpose,coalesce(d.try_again_on,\n                runs_until(d.closed,d.monthly,d.months)),m.id\n            FROM made m JOIN deals d ON d.workspace_id=$1 AND d.id=m.deal\n            CROSS JOIN LATERAL (SELECT number FROM deal_stays s WHERE s.workspace_id=$1\n                AND s.deal_id=m.deal AND s.counts ORDER BY number DESC LIMIT 1) s\n            WHERE m.added OR m.fields @> '[{\"field\":\"due\"}]')\n        INSERT INTO made_task_values (workspace_id,task_id,revision,due,owner,title,deal_id)\n        SELECT $1,m.id,$2,\n            CASE WHEN m.added OR m.fields @> '[{\"field\":\"due\"}]' THEN t.due END,\n            CASE WHEN m.added OR m.fields @> '[{\"field\":\"owner\"}]' THEN t.owner END,\n            CASE WHEN m.added OR m.fields @> '[{\"field\":\"title\"}]' THEN t.title END, m.deal\n        FROM made m JOIN tasks t ON t.workspace_id=$1 AND t.id=m.id\n        WHERE m.added OR EXISTS (SELECT FROM jsonb_array_elements(m.fields) f\n            WHERE f->>'field' IN ('due','title','owner'))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "196d173998db0518e53d37887db169935b5159e89389fa050a154d53dd9e68b5"
+}

@@ -68,7 +68,7 @@ impl Found {
                 let loaded = kind.load(write.db(), workspace, &ids).await?;
                 records.extend(loaded.into_iter().map(|record| (record.id, record)));
             }
-            if !kind.watches().is_empty() {
+            if let Some(watches) = kind.watches() {
                 let current: Vec<_> = read
                     .iter()
                     .filter_map(|one| {
@@ -82,8 +82,9 @@ impl Found {
                         edits
                             .iter()
                             .any(|edit| {
-                                kind.watches().contains(&&*edit.field.name)
-                                    && edit.want.as_ref() != record.fields.get(&edit.field)
+                                let before = record.fields.get(&edit.field);
+                                let after = edit.want.as_ref();
+                                before != after && watches(&edit.field.name, before, after)
                             })
                             .then_some(record)
                     })

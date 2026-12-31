@@ -58,6 +58,7 @@ use super::shape::Shape;
 use crate::platform::{Database, Failure, Role, Write, valid_operation};
 
 pub(crate) use self::erase::{EraseRecords, Erased, erase, tidy};
+pub(crate) use self::follows::make_for_existing;
 pub(crate) use self::options::change as change_option;
 pub use self::request::{EditField, SaveRecord, SaveRecords};
 pub(crate) use self::request::{Holder, Problem, Reason, Replaced, Saved, SavedRecord, Unsaved};

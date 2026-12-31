@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE deals SET monthly=20,months=12,currency='EUR' WHERE workspace_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "130f6c9796d53df6b00501187e728977055bea1a6364e864af7ff5cb4dc08c62"
+}

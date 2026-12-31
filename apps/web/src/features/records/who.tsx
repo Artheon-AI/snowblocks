@@ -1,5 +1,6 @@
 import { Bot } from "lucide-react";
 
+import { OwnMark } from "@/components/own-mark";
 import { calledAmong, PersonPicture, type People } from "@/components/person";
 import { cn } from "@/lib/utils";
 import type { By } from "@/sync/records/types";
@@ -43,7 +44,7 @@ export function Doer({ entry, kind }: { entry: By; kind: string | undefined }) {
     </span>
   );
 }
-/** Their picture, or the sign of an agent. */
+/** Their picture, the sign of an agent, or our own where nobody did it. */
 export function Face({ entry: { person, agent }, className }: { entry: By; className?: string }) {
   const { members } = useSource();
   if (!person || agent)
@@ -55,7 +56,7 @@ export function Face({ entry: { person, agent }, className }: { entry: By; class
           className,
         )}
       >
-        <Bot className="size-3" />
+        {person ? <Bot className="size-3" /> : <OwnMark className="size-2.5" />}
       </span>
     );
   const member = [...(members?.values() ?? [])].find(

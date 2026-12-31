@@ -1,9 +1,6 @@
-import { Bot } from "lucide-react";
-
-import { OwnMark } from "@/components/own-mark";
 import { calledAmong, PersonPicture } from "@/components/person";
 import { personIn, useSource } from "@/features/records/source";
-import { whoIs } from "@/features/records/who";
+import { Face, whoIs } from "@/features/records/who";
 import { cn } from "@/lib/utils";
 
 /** Whose task it is: their picture, or an empty round mark. The tooltip has the name. */
@@ -47,15 +44,11 @@ export function AddedBy({
   const person = by ? personIn(source, by)?.person : undefined;
   // Who it works for is on its way.
   if (by && !person) return null;
-  const name = whoIs(source.people, { person: person ?? null, agent: agent ?? null });
+  const entry = { person: person ?? null, agent: agent ?? null };
+  const said = `Added by ${whoIs(source.people, entry)}`;
   return (
-    <span
-      role="img"
-      aria-label={`Added by ${name}`}
-      title={`Added by ${name}`}
-      className="grid size-5 shrink-0 place-items-center rounded-full border border-hair-2 bg-card text-icon"
-    >
-      {person ? <Bot aria-hidden className="size-3" /> : <OwnMark className="size-2.5" />}
+    <span role="img" aria-label={said} title={said} className="shrink-0">
+      <Face entry={entry} />
     </span>
   );
 }

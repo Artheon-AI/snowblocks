@@ -306,7 +306,7 @@ export type Writes = {
     operation: string,
     kind: string,
     id: string,
-    what: { edit: EditField[] } | { add: Record<string, unknown> },
+    what: { edit: EditField[]; version?: number } | { add: Record<string, unknown> },
     isLast?: boolean,
   ) => Promise<Wrote | { problems: FieldProblem[] } | undefined>;
 };

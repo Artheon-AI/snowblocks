@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Value, json};
+use snowblocks_actions::document;
 use sqlx::types::Json;
 
 use super::arrange::{Remembered, stood};
@@ -193,22 +194,44 @@ pub(super) async fn remember(
     let ids: Vec<_> = records.iter().map(|r| r.id).collect();
     let versions: Vec<_> = records.iter().map(|r| r.version).collect();
     let conflicts: Vec<_> = records.iter().map(|r| &r.conflicts).collect();
+    let conflicts = serde_json::to_value(conflicts).map_err(|_| Failure::Unavailable)?;
+    let replaced = different.then(|| json!(records[0].replaced));
+    let mut mentions = Vec::new();
+    for said in replaced.iter().chain([&conflicts]) {
+        mentioned(said, &mut mentions);
+    }
     sqlx::query!(
         "INSERT INTO save_replies
-        (workspace_id,operation_id,account_id,request,records,versions,conflicts,without_next_step,replaced)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        (workspace_id,operation_id,account_id,request,records,versions,conflicts,without_next_step,replaced,mentions)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
         actor.workspace,
         operation,
         actor.account,
         request(input)?,
         &ids,
         &versions,
-        serde_json::to_value(conflicts).map_err(|_| Failure::Unavailable)?,
-        left, different.then(||json!(records[0].replaced))
+        conflicts,
+        left,
+        replaced,
+        &mentions
     )
     .execute(write.db())
     .await?;
     Ok(())
+}
+
+/// The records that these lines mention. Members have accounts, and are nobody to erase here.
+fn mentioned(said: &Value, ids: &mut Vec<uuid::Uuid>) {
+    match said {
+        Value::String(text) if text.contains("@[") => {
+            let blocks = document::read(text);
+            let those = document::mentions(&blocks).filter(|one| one.mention != "member");
+            ids.extend(those.filter_map(|one| uuid::Uuid::parse_str(&one.id).ok()));
+        }
+        Value::Array(all) => all.iter().for_each(|one| mentioned(one, ids)),
+        Value::Object(all) => all.values().for_each(|one| mentioned(one, ids)),
+        _ => {}
+    }
 }
 
 async fn reply(

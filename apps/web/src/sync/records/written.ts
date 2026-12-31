@@ -14,6 +14,8 @@ export type Sending = {
   /** Asked again after a lost answer, it is the very same request. */
   operation: string;
   fields: Record<string, Sent>;
+  /** The version they wrote on. Nobody who was erased after it may come back with the text. */
+  version?: number | undefined;
   /** It is the first save of a new record, which says this beside the texts. */
   adds?: Adds | undefined;
 };

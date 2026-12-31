@@ -312,7 +312,7 @@ async fn wipe(
         one.at = at;
     }
     if !forgets.gone.is_empty() {
-        forgets.forget(write, workspace, &people.ids()).await?;
+        forgets.forget(write, workspace).await?;
     }
     Ok(done)
 }

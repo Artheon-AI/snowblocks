@@ -494,10 +494,13 @@ CREATE TABLE save_replies (
     without_next_step uuid[] NOT NULL,
     -- Only when a merge gave a different answer from the edit in the request.
     replaced jsonb,
+    -- Whom these lines mention, also when they never reached the record.
+    mentions uuid[] NOT NULL,
     PRIMARY KEY (workspace_id, operation_id)
 );
 CREATE INDEX save_replies_records ON save_replies USING gin (records);
 CREATE INDEX save_replies_steps ON save_replies USING gin (without_next_step);
+CREATE INDEX save_replies_mentions ON save_replies USING gin (mentions);
 
 -- Every part of a list uses the day at the start of its transaction.
 CREATE OR REPLACE FUNCTION days_since(since timestamptz, zone text) RETURNS integer LANGUAGE sql STABLE PARALLEL SAFE

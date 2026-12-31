@@ -45,6 +45,8 @@ test("what others save comes in while somebody types", async () => {
   p.type((text) => text.replace("mo", "more"));
   await wait(2_000);
   expect(s.note()!.text).toBe("one!\n\ntwo and more\n\nthree");
+  // The server tells by the version whether they wrote before somebody was erased.
+  expect(p.asked.map((one) => "version" in one && one.version)).toEqual([2]);
   expect(p.questions()).toEqual([]);
 });
 

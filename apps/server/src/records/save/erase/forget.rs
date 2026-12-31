@@ -27,26 +27,19 @@ impl Forgets {
     }
 
     /// The digest of a save could tell whether somebody with a certain address was in it.
-    pub(super) async fn forget(
-        &self,
-        write: &mut Write,
-        workspace: Uuid,
-        people: &[Uuid],
-    ) -> Result<(), Failure> {
-        // A mention on a disputed line may never have reached the document.
-        // Look in the saved reply too. Keep only the fact that its ID was used.
-        let mentions: Vec<_> = people.iter().map(|id| format!("%:{id}]%")).collect();
+    pub(super) async fn forget(&self, write: &mut Write, workspace: Uuid) -> Result<(), Failure> {
+        // A mention on a disputed line may never have reached the document, so the replies say
+        // themselves whom they mention. Of the operation only the fact that it was used stays.
         let cleared = sqlx::query_scalar!(
-            "UPDATE save_replies SET request = '', replaced = NULL, conflicts = '[]', without_next_step = '{}'
+            "UPDATE save_replies SET request = '', replaced = NULL, conflicts = '[]', without_next_step = '{}', mentions = '{}'
             WHERE workspace_id = $1 AND operation_id IN (
                 SELECT operation_id FROM save_replies
                 WHERE workspace_id = $1 AND (records && ($2::uuid[] || $3::uuid[]) OR without_next_step && $2
-                    OR conflicts::text LIKE ANY($4) OR replaced::text LIKE ANY($4))
+                    OR mentions && $2)
                 ORDER BY operation_id FOR NO KEY UPDATE) RETURNING operation_id",
             workspace,
             &self.gone,
-            &self.records,
-            &mentions
+            &self.records
         )
         .fetch_all(write.db())
         .await?;

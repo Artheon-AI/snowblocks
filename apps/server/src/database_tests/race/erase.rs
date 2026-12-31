@@ -4,7 +4,7 @@ use super::super::{
     records::{Office, saving},
     trash::places_with,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 #[tokio::test]
@@ -121,6 +121,48 @@ async fn an_erase_reaches_the_save_that_waited_even_for_a_mention_alone() {
             .await;
         assert_eq!(places_with(&office, &word).await, Vec::<String>::new());
     }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn two_people_still_write_together_where_somebody_was_erased() {
+    let office = Office::open().await;
+    let (owner, admin) = (&office.business.owner, &office.business.admin);
+    let contact = office
+        .add(owner, json!({"first_name":"Ada","last_name":"Lom"}))
+        .await;
+    let text = format!("One\n\nTwo @[contact:{contact}]\n\nAda Lom");
+    let made = office
+        .save(
+            owner,
+            json!([{"kind":"note","add":{"title":"Call","text":text}}]),
+        )
+        .await;
+    let id = made["records"][0]["id"].as_str().unwrap();
+    office
+        .save(owner, json!([{"kind":"contact","id":contact,"trash":true}]))
+        .await;
+    let erase = json!({"ids":[contact],"operation_id":Uuid::new_v4()});
+    office.ok(owner, "records/erase", erase).await;
+    let read = office.read(owner, id).await;
+    let base = read["text"].as_str().unwrap();
+    let edit =
+        |from: &str, to: &str| json!([{"field":"text","saw":base,"want":base.replace(from,to)}]);
+    let change =
+        |edit: &Value| json!([{"kind":"note","id":id,"version":read["version"],"edit":edit}]);
+    office.save(owner, change(&edit("One", "First"))).await;
+    office.save(admin, change(&edit("Two", "Second"))).await;
+    assert_eq!(
+        office.read(owner, id).await["text"],
+        format!("First\n\nSecond @[contact:{contact}]\n\nRemoved contact")
+    );
+    // Without the version nobody can tell whether they wrote before the erase.
+    let without = json!([{"kind":"note","id":id,"edit":edit("One","Third")}]);
+    assert_eq!(office.refused(admin, without).await[0]["reason"], "erased");
+    let title = |want: &str| json!([{"kind":"note","id":id,"edit":[{"field":"title","saw":"Call","want":want}]}]);
+    office.save(owner, title("Visit")).await;
+    let late = office.refused(admin, title("Lunch")).await;
+    assert_eq!(late[0]["reason"], "changed");
 }
 
 #[tokio::test]

@@ -5,7 +5,7 @@ use uuid::Uuid;
 use super::super::request::{Problem, Reason};
 use super::super::{Actor, Read, What};
 use crate::platform::{Database, Failure, WorkspaceContext, Write, id};
-use crate::records::field::{Description, find as described};
+use crate::records::field::find as described;
 use crate::records::kind::{Field, Kinds, find};
 
 /// The last change of the workspace at the moment at which a save arrives, before it waits for anybody.
@@ -60,9 +60,11 @@ pub(in crate::records::save) async fn erased_since(
             continue;
         };
         for edit in edits {
-            let typed = described(one.fields, &edit.field.name).is_some_and(Description::is_typed);
-            if typed && edit.saw != edit.want {
-                texts.push((one, id, &edit.field, edit));
+            let Some(of) = described(one.fields, &edit.field.name) else {
+                continue;
+            };
+            if of.is_typed() && edit.saw != edit.want {
+                texts.push((one, id, of, edit));
             }
         }
     }
@@ -84,23 +86,22 @@ pub(in crate::records::save) async fn erased_since(
     )
     .fetch_all(write.db())
     .await?;
-    texts.retain(|(one, id, field, edit)| {
+    texts.retain(|(one, id, of, edit)| {
         let version = data.get(one.asked.at).and_then(|input| input.version);
-        let entry = one.asked.kind.about().is_some();
-        let current = found
-            .records
-            .get(id)
-            .and_then(|record| record.fields.get(field));
+        // Another line of a document is put together with what is there now. Any other text is
+        // refused anyway if somebody changed it since.
+        let apart = of.document
+            && found
+                .records
+                .get(id)
+                .is_some_and(|record| record.fields.get(&edit.field) != edit.saw.as_ref());
         let stale = touched.iter().any(|r| {
             r.record_id == *id
-                && (r.revision > since
-                    || version.map_or(entry && current != edit.saw.as_ref(), |version| {
-                        version < r.version
-                    }))
+                && (r.revision > since || version.map_or(apart, |version| version < r.version))
         });
         if stale {
             problems.push(Problem {
-                field: Some(field.name.to_string()),
+                field: Some(edit.field.name.to_string()),
                 want: edit.want.clone(),
                 ..one.asked.problem(Reason::Erased)
             });
@@ -113,10 +114,10 @@ pub(in crate::records::save) async fn erased_since(
     for kind in kinds {
         let about = kind.once_about(write.db(), actor.workspace, &erased);
         let about = about.await?;
-        for (one, id, field, edit) in &texts {
+        for (one, id, _, edit) in &texts {
             let is_own = one.asked.kind.name() == kind.name();
             if is_own && about.iter().any(|(record, _)| record == id) {
-                let Field { name, .. } = field;
+                let Field { name, .. } = &edit.field;
                 problems.push(Problem {
                     field: Some(name.to_string()),
                     want: edit.want.clone(),

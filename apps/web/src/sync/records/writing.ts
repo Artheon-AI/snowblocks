@@ -196,8 +196,8 @@ export function createWriting({
     const what = JSON.stringify(fields);
     if (!Object.keys(fields).length || one.last === what) return changed(one);
     one.last = what;
-    const { kind, id, adds } = one;
-    one.sent = { operation: crypto.randomUUID(), fields, ...(adds && { adds }) };
+    const { kind, id, version, adds } = one;
+    one.sent = { operation: crypto.randomUUID(), fields, ...(adds ? { adds } : { version }) };
     one.isAgain = false;
     began(one.sent.operation, { kind, id, isNew: !!adds });
     changed(one);
@@ -224,6 +224,7 @@ export function createWriting({
           },
         }
       : {
+          ...(sent.version && { version: sent.version }),
           edit: all.map(([field, { saw, want }]) => ({
             ...{ field, saw: saw || null, want: want || null },
           })),

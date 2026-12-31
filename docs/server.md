@@ -120,6 +120,12 @@ It asks for the new password twice and shows nothing of it. With several adminis
 
 It needs only the database. To let somebody in again before the others can connect, stop Snowblocks and start the database alone with `sudo systemctl start snowblocks-database`.
 
+### If files are unavailable
+
+Run `snowblocks server status` and `snowblocks server logs`. A missing disk, an empty folder left behind by a mount, a wrong or damaged mark, or read-only permissions stop uploads and cleanup. The rest of the server works. Check the disk and owner and restore the whole folder, including its hidden mark. With less than 1 GB available for uploads, free space on the disk. Existing files still open and cleanup continues on a full disk.
+
+If the original is lost, [prepare a replacement](restore.md#if-the-folder-of-files-is-wrong) and run `snowblocks server go-on-without-files`. It counts what is missing and asks before marking the folder. It deletes nothing. Check the folder carefully. Giving it to this server takes it away from any other instance and allows ordinary cleanup to resume.
+
 ## Update it
 
 Snowblocks looks once a day whether there is a newer version. Each administrator of the instance then hears of it once, in the app. Under **Settings → Snowblocks instance** they see what is new and select **Update**. Nobody else is asked or told, and only an administrator can start it. In a terminal anywhere, `snowblocks version update` does what the button does.

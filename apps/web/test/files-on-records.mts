@@ -91,6 +91,12 @@ export async function browserFiles(database: Postgres, browser: Browser) {
   await add(cam!.page, { name: "terms.txt", mimeType: "text/plain", buffer: Buffer.from("a") });
   await cam!.page.getByRole("alert").getByText("The connection was lost.").waitFor();
   await cam!.page.unroute("**/files/upload");
+  await cam!.page.route("**/files/upload", (route) =>
+    route.fulfill({ status: 503, json: { error: "no_room" } }),
+  );
+  await cam!.button("Try again").click();
+  await cam!.page.getByRole("alert").getByText("This server has no room for more files.").waitFor();
+  await cam!.page.unroute("**/files/upload");
   await cam!.button("Try again").click();
   await row(viewer!.page, "terms.txt").waitFor();
 

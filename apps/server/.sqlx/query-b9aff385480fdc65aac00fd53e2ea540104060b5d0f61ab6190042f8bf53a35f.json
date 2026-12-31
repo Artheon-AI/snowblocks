@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH known AS (DELETE FROM unknown_files WHERE workspace_id=$1 AND content_id=$2)\n            INSERT INTO file_contents (workspace_id, id, size, media_type, sha256, sent_by)\n            VALUES ($1,$2,$3,$4,$5,$6)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Text",
+        "Bytea",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b9aff385480fdc65aac00fd53e2ea540104060b5d0f61ab6190042f8bf53a35f"
+}

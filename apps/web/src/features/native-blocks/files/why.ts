@@ -12,6 +12,7 @@ export const whyOf: Record<TransferProblem, string> = {
   too_large: `It is larger than ${most} MB.`,
   lost: "The connection was lost.",
   no_folder: "This server can’t take files right now.",
+  no_room: "This server has no room for more files.",
   missing: "This file is missing on the server.",
   gone: "This file is not there any more.",
   refused: notAccepted,

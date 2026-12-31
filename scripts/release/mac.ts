@@ -14,6 +14,7 @@ import {
   hasATeam,
   hasNoServer,
   refuses as cannot,
+  replacesFolder,
   server,
 } from "./server.ts";
 import { answers, createsTheAccount, instanceStatus, refuses, works } from "./setup.ts";
@@ -306,6 +307,7 @@ export async function runsOnThisMac(place: Place) {
   comeBy(machine, { origin, through: "", run: machine.run, work: machine.work });
   const ines = await createsTheAccount(machine, await givesAnotherLink(place, link!));
   const team = await hasATeam(place, ines);
+  await replacesFolder(place, `${top}/data/files`, (script) => done(machine, script), team);
   await well(place);
   const text = await machine.terminal(command("status"));
   assert.match(shown(text.output), new RegExp(`✓ Snowblocks \\S+ runs at ${origin}\\n`));

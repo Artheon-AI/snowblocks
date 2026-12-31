@@ -6,6 +6,7 @@ type Said = components["schemas"]["Failure"]["error"];
 const known: Partial<Record<Said, TransferProblem>> = {
   file_too_large: "too_large",
   no_file_folder: "no_folder",
+  no_room: "no_room",
   file_missing: "missing",
   file_unavailable: "gone",
   // It heard nothing for a while, or cannot answer now.

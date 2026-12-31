@@ -171,11 +171,12 @@ async function movesToACopy(used: Used) {
   const newer = await addsFile(place.machine, cookie, workspace);
   const files = `${data}/files/${String(workspace.workspace_id)}`;
   await server(place, "stop");
-  await rule(`set -e; touch ${files}/.upload-test
+  const unfinished = `${data}/files/.upload-0123456789abcdef0123456789abcdef`;
+  await rule(`set -e; touch ${unfinished}
     cd ${data}; mv postgres moved-postgres; mv original-postgres postgres`);
   await server(place, "start");
   await readsFile(place.machine, cookie, workspace, file);
-  await rule(until(`[ ! -e ${files}/.upload-test ]`));
+  await rule(until(`[ ! -e ${unfinished} ]`));
   await rule(`grep -Fxq '${newer.content.trim()}' ${files}/*`);
   await rule(`cd ${data} && rm -r moved-postgres original-files`);
 }

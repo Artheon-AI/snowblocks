@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE unknown_files SET first_seen=now()-make_interval(hours=>$2)\n            WHERE workspace_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6f300a84706912310945937e79029ca5620a3fce7cfbc3df515116970827fab0"
+}

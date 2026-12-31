@@ -13,6 +13,8 @@ export type TransferProblem =
   | "lost"
   /** The server has no folder for files, or cannot use it now. */
   | "no_folder"
+  /** The disk of the server is almost full. */
+  | "no_room"
   /** The record is there, and its content is not in that folder. */
   | "missing"
   /** There is no such file, or none that this person may see. */

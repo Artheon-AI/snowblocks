@@ -105,6 +105,11 @@ pub const GROUP: Group = Group {
             next: "Ask whoever runs the instance to check the folder of files.",
         },
         Refusal {
+            reason: "no_room",
+            message: "This server has no room for more files.",
+            next: "Ask whoever runs the instance to free space on the disk.",
+        },
+        Refusal {
             reason: "no_file_folder",
             message: "This server has no usable folder for files.",
             next: "Ask whoever runs the instance to check the folder of files.",

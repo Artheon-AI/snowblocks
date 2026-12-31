@@ -309,6 +309,10 @@ async fn only_an_instance_administrator_sees_a_version_or_starts_an_update() {
     for (path, more) in everything() {
         let (status, said) = server.ask((*owner, token), path, more).await;
         assert!(status < 300, "{path}: {status} {said}");
+        if path.is_empty() || path == "/check" {
+            assert_eq!(said["files"]["reason"], "missing");
+            assert!(said["files"]["advice"].as_str().unwrap().contains("mount"));
+        }
     }
     assert_eq!((server.requests(), releases.asked()), (1, 1));
 }

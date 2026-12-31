@@ -76,15 +76,16 @@ async fn upload(
         let mut random = [0; 16];
         getrandom::fill(&mut random).map_err(|_| Failure::Unavailable)?;
         let upload = uuid::Builder::from_random_bytes(random).into_uuid();
-        let data = store
-            .write(workspace, upload, body, Duration::from_secs(30))
+        let (data, _writing) = store
+            .write(instance, workspace, upload, body, Duration::from_secs(30))
             .await?;
         // Never hold a connection during transfer. If the commit loses its answer, keep
         // the complete bytes. Only the database can tell whether they are still needed.
         let mut turn = Turn::take(&db, &context, token, Role::edits).await?;
         let account = turn.account;
         sqlx::query!(
-            "INSERT INTO file_contents (workspace_id, id, size, media_type, sha256, sent_by)
+            "WITH known AS (DELETE FROM unknown_files WHERE workspace_id=$1 AND content_id=$2)
+            INSERT INTO file_contents (workspace_id, id, size, media_type, sha256, sent_by)
             VALUES ($1,$2,$3,$4,$5,$6)",
             workspace,
             upload,

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT file_id AS \"id!\" FROM entry_about\n        WHERE workspace_id=$1 AND file_id=ANY($2)\n        GROUP BY file_id HAVING bool_and(target=ANY($3))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry_about",
+            "name": "file_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "469c8bf5b53533f645095c8ba5f616cd6cb88cf0afec30f62c5af316f9c1337f"
+}

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { setTimeout as delay } from "node:timers/promises";
 
 import { connect } from "./internet.ts";
 import { done, line, type Place } from "./on-machine.ts";
@@ -121,7 +120,8 @@ export async function updatesInTheApp(place: Place) {
     await does(used, "/update");
     // It can take a moment until the door closes, and one more in which nothing answers.
     await used.rule(until(`grep -q '"stage": "starting"' ${used.settings}/update.json`));
-    await delay(1500);
+    // The proxy still has nobody to answer until the new server starts listening.
+    await used.rule(until("curl -fs http://127.0.0.1:3001/api/health >/dev/null"));
     const { status, text } = await asks(used, "", used.cookie);
     assert.deepEqual([status, /"error":"updating"/.test(text)], [503, true], text);
   });

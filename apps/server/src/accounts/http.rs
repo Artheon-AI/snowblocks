@@ -149,10 +149,15 @@ pub(crate) fn device(headers: &HeaderMap) -> String {
 async fn get_readiness(
     State(database): State<Database>,
     Extension(door): Extension<Door>,
+    Extension(store): Extension<crate::uploads::Store>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let token = database.id().and_then(|id| session_token(id, &headers));
-    let asked = setup::readiness(&database, token);
+    let files = match database.id() {
+        Some(id) => store.problem(id).await,
+        None => None,
+    };
+    let asked = setup::readiness(&database, token, files);
     let result = tokio::time::timeout(std::time::Duration::from_secs(2), asked)
         .await
         .ok()

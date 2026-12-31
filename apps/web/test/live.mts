@@ -74,11 +74,14 @@ export async function stillWaiting(work: Promise<unknown>, ms: number) {
   assert.equal(answered, false, "The reader was answered with nothing to say");
 }
 
-/** Every byte one waiting reader receives, headers and all. */
-export function tap(url: string, person: Person, place: Place, after: number) {
+/**
+ * Every byte one waiting reader receives, headers and all. `people` is what it was told before, as the
+ * page says it. Without it, a reader who arrives after the change waits for the next one.
+ */
+export function tap(url: string, person: Person, place: Place, after: number, people?: string) {
   const { host, port } = new URL(url);
   const seen = seenIn(place.context.workspace_id);
-  const body = JSON.stringify({ workspace: place.context, after, seen, wait: true });
+  const body = JSON.stringify({ workspace: place.context, after, seen, wait: true, people });
   const socket = connect(Number(port), "127.0.0.1");
   let bytes = "";
   socket.setEncoding("latin1").on("data", (chunk: string) => (bytes += chunk));

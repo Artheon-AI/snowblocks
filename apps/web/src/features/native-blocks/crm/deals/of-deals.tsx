@@ -6,6 +6,7 @@ import { sayOption } from "@/features/native-blocks/crm/settings/said";
 import { deals, whyNot, wordsOf } from "@/features/native-blocks/crm/settings/why";
 import { whyNotTasks, wordsOfEntry } from "@/features/native-blocks/crm/entry-words";
 import { endingOf, type Asking, type Ending } from "./ending";
+import { tryAgain } from "./try-again";
 import { customerIn, isWin, IsCustomer, WonCard } from "./won";
 
 /** What the messages say of the stages and the reasons. */
@@ -87,6 +88,7 @@ export function ofDeals(
     block: {
       words,
       why,
+      also: tryAgain,
       options: { say: sayOption, canChange: manages },
       ...(ending && {
         choose: (ids, at, next) => ending.choose(ids, at, next),

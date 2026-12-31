@@ -285,6 +285,7 @@ function Message({ act }: { act: Act }) {
   const id = what.did === "edited" ? what.at.id : more.length ? undefined : one;
   const others = [...(undone?.stayed ?? []), ...(taken ?? []).flatMap(({ has }) => has ?? [])];
   const { brought } = act;
+  const also = state === "done" && block.also?.(act);
   /** Where somebody finds what is not saved, if its kind has a page. */
   const page =
     unsaved && hasPage(unsaved.kind) ? { kind: unsaved.kind, id: unsaved.id } : undefined;
@@ -326,6 +327,7 @@ function Message({ act }: { act: Act }) {
       }
     >
       <Words act={act} />
+      {also && <p className="text-text-2">{also}</p>}
       {brought && (
         <p className="text-text-2">
           With the {brought.kind} <NameOf id={brought.id} missing={`an erased ${brought.kind}`} />

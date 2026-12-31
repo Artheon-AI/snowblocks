@@ -127,7 +127,6 @@ fn confirm(
 
 pub(super) async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
-    work.only(&["owner", "admin"], &place, super::MANAGERS)?;
     let team = work.find("listMembers", &place).await?;
     let wanted = work.text("member").unwrap_or_default();
     let choice = work.text("records_to");

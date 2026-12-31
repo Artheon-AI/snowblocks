@@ -76,8 +76,9 @@ async fn a_task_and_a_note_in_a_terminal_and_through_an_agent() {
         json!({"kind":"file","records":[{"name":"Offer.pdf"}]}),
     )
     .await;
+    assert_eq!(file["error"], "upload_required");
     assert!(
-        file["message"].as_str().unwrap().contains("later"),
+        file["next"].as_str().unwrap().contains("file add"),
         "{file}"
     );
 }

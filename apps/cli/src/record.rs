@@ -66,7 +66,8 @@ pub(crate) const GROUP: Group = Group {
              NAME record add contact -",
             &["kind", "records"],
             added,
-        ),
+        )
+        .with(written::add_fields),
         Entry::of(
             &shared::EDIT,
             "For note text give --version NUMBER. Use text=@PATH, text=- for a pipe or @@\n\
@@ -447,7 +448,7 @@ fn also(answer: &Value) -> impl Iterator<Item = Row> {
     })
 }
 
-fn added(answer: &Value, here: &Here) -> Text {
+pub(crate) fn added(answer: &Value, here: &Here) -> Text {
     let kind = text(&answer["kind"]);
     let workspace = text(&answer["workspace"]["name"]);
     let records = records(answer);

@@ -66,6 +66,7 @@ pub(crate) fn person_routes() -> OpenApiRouter<Database> {
     )
 )]
 async fn save_records(
+    store: Option<Extension<crate::uploads::Store>>,
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
     State(database): State<Database>,
     Extension(kinds): Extension<Kinds>,
@@ -75,9 +76,16 @@ async fn save_records(
     let result = async {
         let (instance, input) = request::<SaveRecords>(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        save::save(&database, kinds, input, token, &workspace_id)
-            .await
-            .map(Json)
+        save::save(
+            &store.map_or_default(|s| s.0),
+            &database,
+            kinds,
+            input,
+            token,
+            &workspace_id,
+        )
+        .await
+        .map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)

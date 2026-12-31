@@ -994,6 +994,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/files/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Downloads a file with the access of the current membership. */
+        post: operations["downloadFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/files/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends the bytes of a file. The Snowblocks-Workspace header holds the usual `WorkspaceContext` as JSON. */
+        post: operations["uploadFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/invitations": {
         parameters: {
             query?: never;
@@ -2084,6 +2118,11 @@ export interface components {
         DomainProof: {
             proof: string;
         };
+        Download: {
+            /** @description ID of the record, never the ID of an upload. */
+            id: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         Draft: {
             /** @description As in a save. A value that nobody finished typing says nothing yet. */
             add: {
@@ -2368,6 +2407,21 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "picture_unavailable";
+        } | {
+            /** @enum {string} */
+            error: "file_too_large";
+        } | {
+            /** @enum {string} */
+            error: "upload_idle";
+        } | {
+            /** @enum {string} */
+            error: "file_unavailable";
+        } | {
+            /** @enum {string} */
+            error: "file_missing";
+        } | {
+            /** @enum {string} */
+            error: "no_file_folder";
         } | {
             /** @enum {string} */
             error: "no_updater";
@@ -3363,7 +3417,7 @@ export interface components {
             want?: unknown;
         };
         /** @enum {string} */
-        RecordProblemReason: "comes_later" | "invalid" | "removed" | "too_many" | "changed" | "taken" | "missing" | "used" | "trashed" | "erased" | "not_trashed";
+        RecordProblemReason: "invalid" | "removed" | "too_many" | "changed" | "taken" | "missing" | "used" | "trashed" | "erased" | "not_trashed";
         /** @description What all records of a list are worth together, in the currency of the workspace. */
         RecordSums: {
             currency: string;
@@ -3617,6 +3671,8 @@ export interface components {
              *     addresses. `false` brings it back, without those that somebody else has by then.
              */
             trash?: boolean | null;
+            /** @description ID returned by uploadFile, supplied once alongside add for a new file. */
+            upload?: string | null;
         };
         SaveRecords: {
             /**
@@ -3955,6 +4011,10 @@ export interface components {
          * @enum {string}
          */
         UpdatedBy: "service" | "compose" | "nobody";
+        Uploaded: {
+            /** @description Give this ID to saveRecords as upload alongside add. */
+            upload: string;
+        };
         VersionState: {
             /** @description Whether the server looks for a newer version once a day. */
             daily: boolean;
@@ -7664,6 +7724,130 @@ export interface operations {
             };
             /** @description That operation was another request. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    downloadFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Download"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    uploadFile: {
+        parameters: {
+            query?: never;
+            header: {
+                "snowblocks-workspace": string;
+            };
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Uploaded"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

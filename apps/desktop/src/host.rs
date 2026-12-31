@@ -160,7 +160,7 @@ fn client(local: bool) -> reqwest::Result<Client> {
             env!("CARGO_PKG_VERSION")
         ))
         .redirect(redirect::Policy::none())
-        .timeout(TIMEOUT);
+        .connect_timeout(TIMEOUT);
     if local { builder.no_proxy() } else { builder }.build()
 }
 
@@ -464,10 +464,11 @@ impl Host {
             &self.0.remote
         };
         let mut request = client.request(method, format!("{address}{path}"));
+        if !way::transfers(path) {
+            let long = body.as_ref().is_some_and(|text| text.len() > TEXT) || removes_much(path);
+            request = request.timeout(if long { LONG_TIMEOUT } else { TIMEOUT });
+        }
         if let Some(body) = body {
-            if body.len() > TEXT || removes_much(path) {
-                request = request.timeout(LONG_TIMEOUT);
-            }
             request = request
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(body);

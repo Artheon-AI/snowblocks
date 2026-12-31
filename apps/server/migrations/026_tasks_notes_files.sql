@@ -70,10 +70,19 @@ CREATE TABLE file_contents (
     sha256 bytea NOT NULL CHECK (octet_length(sha256) = 32),
     sent_by uuid NOT NULL REFERENCES accounts,
     sent_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    -- Once used, an upload can never be claimed again, even after erasure.
+    used_at timestamptz,
     unused_since timestamptz DEFAULT clock_timestamp(),
     PRIMARY KEY (workspace_id, id)
 );
 CREATE INDEX file_contents_unused ON file_contents (unused_since) WHERE unused_since IS NOT NULL;
+
+-- A committed removal is retried until the disk has caught up.
+CREATE TABLE removed_files (
+    workspace_id uuid NOT NULL,
+    content_id uuid NOT NULL,
+    PRIMARY KEY (workspace_id, content_id)
+);
 
 CREATE TABLE files (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
@@ -92,7 +101,7 @@ CREATE TABLE files (
     PRIMARY KEY (workspace_id, id),
     FOREIGN KEY (workspace_id, content_id) REFERENCES file_contents
 );
-CREATE INDEX files_by_content ON files (workspace_id, content_id);
+CREATE UNIQUE INDEX files_by_content ON files (workspace_id, content_id);
 CREATE INDEX files_by_name ON files (workspace_id, name, id) WHERE trashed_at IS NULL;
 CREATE INDEX files_alike ON files (workspace_id, alike, id);
 CREATE INDEX files_searched ON files USING gin (search gin_trgm_ops);
@@ -210,8 +219,10 @@ $$;
 CREATE FUNCTION file_row(f files) RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 AS $$
     SELECT json_build_object('id', f.id, 'version', f.version,
         'trashed_at', moment(f.trashed_at), 'own', f.own, 'fields', json_build_object(
+            'size', c.size, 'media_type', c.media_type,
             'name', f.name, 'about', (SELECT * FROM about_row(f.workspace_id, f.id)),
             'created_at', moment(f.created_at), 'added_by', f.added_by, 'added_with', f.added_with))
+    FROM file_contents c WHERE c.workspace_id = f.workspace_id AND c.id = f.content_id
 $$;
 
 -- One occurrence per target in a change. Removing a mention keeps the change that brought it,

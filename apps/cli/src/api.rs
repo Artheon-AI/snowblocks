@@ -35,14 +35,21 @@ pub(crate) fn command(program: &str, operations: &[Operation]) -> Command {
                 .fields
                 .iter()
                 .map(|field| option(operation, field));
-            Command::new(&operation.id)
+            let command = Command::new(&operation.id)
                 .about(&operation.summary)
                 .after_help(
                     "Give a value as - to read it from standard input. Secrets are only read from \
                      there. Write several of them each on a line of its own, in the order of the \
                      command.",
                 )
-                .args(options)
+                .args(options);
+            let path =
+                |name: &'static str| Arg::new(name).long(name).required(true).value_name("PATH");
+            match operation.id.as_str() {
+                "uploadFile" => command.arg(path("path").help("File to send")),
+                "downloadFile" => command.arg(path("to").help("New file to write")),
+                _ => command,
+            }
         }))
 }
 
@@ -66,6 +73,34 @@ pub(crate) async fn run(
         app.hurry();
     }
     let caller = app.caller().await?;
+    if matches!(name, "uploadFile" | "downloadFile") {
+        let caller = caller.as_ref().ok_or_else(|| app.not_signed_in())?;
+        meaning::fill(&Person::new(app, Some(caller)), operation, &mut call.sent).await?;
+        let sent = &call.sent;
+        let session = &caller.session;
+        let transfer = if name == "uploadFile" {
+            let path = typed.get_one::<String>("path").map_or("", String::as_str);
+            // The context travels in a header because the entire body is the file.
+            let context = serde_json::json!({
+                "actor":sent["actor"],"membership_id":sent["membership_id"],"workspace_id":sent["workspace_id"]
+            });
+            crate::file::upload(app, session, &context, path)
+                .await
+                .map(|(_, upload)| serde_json::json!({"upload":upload}))
+        } else {
+            let path = typed.get_one::<String>("to").map_or("", String::as_str);
+            let record = serde_json::json!({"id":sent["id"]});
+            crate::file::download(
+                app,
+                session,
+                &sent["workspace"],
+                &record,
+                std::path::Path::new(path),
+            )
+            .await
+        };
+        return Ok(transfer.map_or_else(std::convert::identity, Outcome::Done));
+    }
     if cannot_be_undone(&operation.id)
         && let Some(lost) = lost(app, operation, caller.as_ref(), &mut call.sent).await?
     {

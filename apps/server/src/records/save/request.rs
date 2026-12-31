@@ -43,6 +43,9 @@ pub struct SaveRecord {
     /// field `adds` takes the name of a record that nobody has yet as `new` in the place of its
     /// `id`. It is added in the same save, unless one has that name by then.
     pub add: Option<Map<String, Value>>,
+    /// ID returned by uploadFile, supplied once alongside add for a new file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upload: Option<String>,
     #[schema(min_items = 1)]
     pub edit: Option<Vec<EditField>>,
     /// `true` puts it in the trash. It keeps everything that it says, and others can have its
@@ -224,8 +227,6 @@ pub(crate) struct Changed {
 #[serde(rename_all = "snake_case")]
 #[schema(as = RecordProblemReason)]
 pub(crate) enum Reason {
-    /// This kind cannot be added yet.
-    ComesLater,
     /// The field cannot have this value, or this kind has no such field.
     #[default]
     Invalid,

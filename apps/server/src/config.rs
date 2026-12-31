@@ -28,6 +28,7 @@ pub struct ServerConfig {
     pub(crate) web_origin: String,
     pub(crate) public_origin: Option<PublicOrigin>,
     pub(crate) web_dir: Option<std::path::PathBuf>,
+    pub(crate) files: Option<std::path::PathBuf>,
     /// Where an update says how far it is. There can be none yet.
     pub(crate) update: Option<std::path::PathBuf>,
     /// Where to leave a request for an update. Only a server that a service updates has this.
@@ -107,6 +108,9 @@ impl ServerConfig {
                 .map(|raw| PublicOrigin::parse(&raw))
                 .transpose()?,
             web_dir: get("SNOWBLOCKS_WEB_DIR").map(Into::into),
+            files: get("SNOWBLOCKS_FILES")
+                .filter(|p| !p.is_empty())
+                .map(Into::into),
             update: get("SNOWBLOCKS_UPDATE").map(Into::into),
             ask_for_update: get("SNOWBLOCKS_ASK_FOR_UPDATE").map(Into::into),
             bank: match get("SNOWBLOCKS_RATES") {

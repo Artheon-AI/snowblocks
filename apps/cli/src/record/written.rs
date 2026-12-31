@@ -1,6 +1,7 @@
 //! What somebody typed to add or change records, as the shared actions take it.
 use std::io::{self, IsTerminal};
 
+use clap::Arg;
 use serde_json::{Map, Value, json};
 
 use super::{RECORD, VERSION};
@@ -11,6 +12,9 @@ use crate::outcome::Problem;
 /// The records that somebody wrote, as the shared actions take them. `edits` is whether they are
 /// there already. Takes what only a terminal has out of the values.
 pub(crate) fn typed(values: &mut Values, name: &str, edits: bool) -> Result<Value, Problem> {
+    if !edits && values.get("kind").is_some_and(|kind| kind == "file") {
+        return Err(snowblocks_actions::file::needs_upload());
+    }
     let words = values.remove(name).unwrap_or_default();
     let words: Vec<_> = words.as_array().into_iter().flatten().map(text).collect();
     let record = values.remove(RECORD);
@@ -144,6 +148,22 @@ fn document(value: &str) -> Result<String, Problem> {
         }
         None => Ok(value.into()),
     }
+}
+
+/// Leave room for the directions to file add, even without fields.
+pub(super) fn add_fields(options: Vec<Arg>) -> Vec<Arg> {
+    options
+        .into_iter()
+        .map(|arg| {
+            if arg.get_id() == "records" {
+                arg.required(false).required_if_eq_any(
+                    ["contact", "company", "deal", "task", "note"].map(|kind| ("kind", kind)),
+                )
+            } else {
+                arg
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]

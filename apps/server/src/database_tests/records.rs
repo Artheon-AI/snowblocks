@@ -21,7 +21,7 @@ use crate::versions::Versions;
 /// One server and a business in it.
 pub(super) struct Office {
     pub(super) db: Database,
-    router: Router,
+    pub(super) router: Router,
     pub(super) business: Business,
 }
 
@@ -37,7 +37,10 @@ impl Office {
     }
 
     pub(super) async fn at(db: Database) -> Self {
-        let config = ServerConfig::from_vars(|_| None).unwrap();
+        Self::configured(db, ServerConfig::from_vars(|_| None).unwrap()).await
+    }
+
+    pub(super) async fn configured(db: Database, config: ServerConfig) -> Self {
         let origins = Origins::new(None, None);
         Self {
             router: router(&config, origins, Versions::new(&config), db.clone()),

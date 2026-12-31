@@ -28,6 +28,7 @@ pub mod amount;
 pub mod block;
 pub mod client;
 pub mod document;
+pub mod file;
 pub mod invite;
 pub mod link;
 pub mod lookup;
@@ -72,3 +73,12 @@ pub async fn run(client: &dyn Client, action: &Action, given: &Values) -> Outcom
 pub fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
 }
+
+/// Maximum number of bytes accepted in one upload, shared with the web client.
+pub const FILE_LIMIT: usize = match usize::from_str_radix(
+    include_str!("../../../catalog/file-limit.json").trim_ascii(),
+    10,
+) {
+    Ok(bytes) => bytes,
+    Err(_) => panic!("Invalid file limit"),
+};

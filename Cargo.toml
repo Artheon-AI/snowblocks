@@ -31,6 +31,8 @@ email_address = { version = "0.3.0", default-features = false }
 flate2 = "1.1.11"
 getrandom = "0.4.4"
 http = "1.4.0"
+tempfile = "3.27.0"
+tokio-util = { version = "0.7.20", features = ["io"] }
 sha2 = "0.11.3"
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 dbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust"] }

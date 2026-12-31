@@ -134,6 +134,7 @@ export function recover(socket: string, username: string, password: string) {
 /** How an instance is set up. What a check leaves out is off, whatever this checkout has. */
 export type Hosting = Partial<Record<(typeof hostingKeys)[number], string>>;
 const hostingKeys = [
+  "SNOWBLOCKS_FILES",
   "SNOWBLOCKS_PUBLIC_ORIGIN",
   "SNOWBLOCKS_WEB_DIR",
   "SNOWBLOCKS_RUNS_IN",

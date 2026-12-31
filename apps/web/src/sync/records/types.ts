@@ -232,8 +232,10 @@ type Put =
 type Moved =
   | ({
       taken: TakenValue[];
-      /** Each as it is now. */
-      saved?: { id: string; version: number }[];
+      /** Each as it is now, and whether this changed anything about it. */
+      saved?: { id: string; version: number; isChanged?: boolean }[];
+      /** Open deals that have no next step any more, because what was one is done. */
+      leaves?: string[];
     } & Partial<RecordPoint>)
   | { problem: Problem };
 type Erased = RecordPoint | { problem: Problem };

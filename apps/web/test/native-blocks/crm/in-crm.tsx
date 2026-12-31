@@ -11,6 +11,9 @@ import type { RecordsOfPage } from "@/sync/records/records";
 
 export type Opened = { place: Place; isBeside?: boolean; separate?: boolean };
 
+/** What the page of all tasks gets where nothing beside it is looked at. */
+export const alone = { isBeside: false, showRun: () => {}, toAll: () => {} };
+
 /** What the CRM has around its pages, for Nora, in one tab. It notes what is opened. */
 export function InCrm({
   records,

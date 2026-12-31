@@ -39,6 +39,9 @@ export function useUndoKeyIn(
   });
 }
 
+/** Whoever holds one of these down goes on and on. Any other key does its work once. */
+const goesOn = (key: string) => key.startsWith("Arrow") || key === "j" || key === "k";
+
 /**
  * Keys that do something on a page of the CRM, while nobody types and no window is open. An arrow is
  * only for the record in the peek, and elsewhere it goes through a table or scrolls.
@@ -60,7 +63,7 @@ export function useKeys(
     )
       return;
     event.preventDefault();
-    act();
+    if (!event.repeat || goesOn(event.key)) act();
   });
 }
 

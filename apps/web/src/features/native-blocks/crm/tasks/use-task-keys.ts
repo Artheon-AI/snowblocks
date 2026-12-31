@@ -9,12 +9,13 @@ const steps: Record<string, number> = { j: 1, arrowdown: 1, k: -1, arrowup: -1 }
 
 /**
  * The keys of the page with all tasks. A line has its own only while it has the keyboard itself, so
- * a button in it keeps its Enter and Space. No key finishes a task.
+ * a button in it keeps its Enter and Space.
  */
 export function useTaskKeys({
   ids,
   go,
   pick,
+  finish,
   clear,
   isBeside,
 }: {
@@ -23,6 +24,8 @@ export function useTaskKeys({
   /** Give a line the keyboard. */
   go: (id: string) => void;
   pick: ((id: string, isStretch: boolean) => void) | undefined;
+  /** Finishes a task that is not done yet. Missing for whoever only reads. */
+  finish: ((id: string) => void) | undefined;
   /** Missing while nothing is ticked. */
   clear: (() => void) | undefined;
   /** A record is open beside the page. It goes along. */
@@ -59,7 +62,10 @@ export function useTaskKeys({
       }
     } else if (key === "escape" && clear) clear();
     else if (key === "x" && id !== undefined && pick) pick(id, shiftKey);
-    else if (target === line && id !== undefined && (key === "enter" || key === " ")) {
+    else if (key === "d" && id !== undefined && finish) {
+      // Whoever holds it down finishes one.
+      if (!event.repeat) finish(id);
+    } else if (target === line && id !== undefined && (key === "enter" || key === " ")) {
       const about = aboutOf(id);
       if (about && key === "enter") {
         // Whoever comes back goes on here, also when they got to this line with a record beside it.

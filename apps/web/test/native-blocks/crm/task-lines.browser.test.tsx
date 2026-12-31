@@ -9,7 +9,7 @@ import { addDays, today } from "@/lib/days";
 import type { RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { tasksOn, type Task } from "../../records/tasks";
-import { InCrm } from "./in-crm";
+import { alone, InCrm } from "./in-crm";
 
 const day = (by: number) => addDays(today(), by);
 const record = (kind: string, id: string, name: string) =>
@@ -37,7 +37,7 @@ async function open(tasks: Task[] = [contract, slides], canEdit = true) {
   await render(
     <InCrm {...{ records: p.records, canEdit }} members={people} place="crm-tasks">
       <div tabIndex={-1} data-holds="" className="flex h-175 flex-col">
-        <TasksPage isBeside={false} />
+        <TasksPage {...alone} />
         {canEdit && <Undoes />}
       </div>
     </InCrm>,

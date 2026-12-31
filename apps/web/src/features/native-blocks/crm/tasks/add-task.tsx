@@ -62,8 +62,8 @@ export function AddTask({
 }: {
   /** The record that each one is about. Without it the line is read for a name. */
   about?: Named | undefined;
-  /** Whose they are. Without it they belong to whoever adds them. */
-  owner?: string | undefined;
+  /** Whose they are, or null for nobody's. Without it they belong to whoever adds them. */
+  owner?: string | null | undefined;
   label?: string;
   placeholder?: string;
   autoFocus?: boolean;
@@ -97,7 +97,7 @@ export function AddTask({
       add: {
         title: read.title,
         ...(read.day && { due: read.day }),
-        ...(owner && { owner }),
+        ...(owner !== undefined && { owner }),
         ...(links.length && { about: links.map(({ kind, id }) => ({ kind, id })) }),
       },
     });

@@ -42,9 +42,9 @@ export function createSetting({
   made: () => void;
   wake: () => void;
 }) {
-  return async function editAll(what: Extract<Did, { did: "set" }>) {
+  return async function editAll(id: string, what: Extract<Did, { did: "set" }>) {
     const { kind, ids, want } = what;
-    const act = begin({ id: crypto.randomUUID(), does: "edit", what, state: "waiting" });
+    const act = begin({ id, does: "edit", what, state: "waiting" });
     steps.add(act.id, what);
     made();
     ids.forEach(edits.finish);

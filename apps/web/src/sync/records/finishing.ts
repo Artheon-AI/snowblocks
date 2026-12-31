@@ -3,12 +3,12 @@ import type { Did } from "./steps";
 import type { Store } from "./store";
 import type { Named, Requests } from "./types";
 
-const isFinish = ({ did }: Did) => did === "finished" || did === "reopened";
+const isFinish = ({ did }: Did) => did === "finished" || did === "reopened" || did === "completed";
 
 /** Whether the records are done after it, if it is about that. */
 export function isDone({ what, does, isAgain }: Act) {
   if (!isFinish(what)) return undefined;
-  return (what.did === "finished") !== (does === "undo" && !isAgain);
+  return (what.did !== "reopened") !== (does === "undo" && !isAgain);
 }
 
 /** Where rows go when somebody finishes, opens again or deletes what they are about. */
@@ -21,7 +21,7 @@ export type Rows = {
   left: (ids: string[], to: Leaving, isTaken: boolean) => void;
 };
 
-/** Finishing something that can be done, such as a task, or opening it again. */
+/** Finishing what can be done, such as tasks, or opening it again. */
 export function createFinishing({
   requests,
   store,
@@ -49,41 +49,52 @@ export function createFinishing({
   ask: <T>(act: Act, request: () => Promise<T | undefined>) => Promise<T | undefined>;
   steps: {
     add: (id: string, what: Did) => void;
+    about: (id: string, what: Did) => void;
     ended: (id: string, change?: string) => void;
   };
   made: () => void;
   wake: () => void;
 }) {
-  /** The next ones wait for this one. */
-  return async function complete(record: Named, isDone: boolean) {
-    const what: Did = { did: isDone ? "finished" : "reopened", ...record };
-    const act = begin({ id: crypto.randomUUID(), does: "finish", what, state: "waiting" });
-    steps.add(act.id, what);
+  /** The next ones wait for this one. All of `records` are one change. */
+  return async function complete(id: string, records: Named[], what: Did) {
+    const act = begin({ id, does: "finish", what, state: "waiting" });
+    steps.add(id, what);
     made();
-    const ids = [record.id];
+    const ids = records.map((record) => record.id);
+    const isDone = what.did !== "reopened";
     const to = isDone ? "done" : "open";
-    edits.finish(record.id);
+    ids.forEach(edits.finish);
     // What was under way before this one, which is itself under way from here on.
-    const before = edits.settled(record.id);
-    edits.holdDone(act.id, record, isDone);
+    const before = ids.map(edits.settled);
+    records.forEach((record) => edits.holdDone(id, record, isDone));
     rows.leave(ids, to);
-    await before;
-    const answer = await ask(act, () => requests.move(act.id, [record], to));
+    await Promise.all(before);
+    const answer = await ask(act, () => requests.move(id, records, to));
     if (!answer) return;
     if ("problem" in answer) {
-      edits.letGo(act.id, new Map());
+      edits.letGo(id, new Map());
       rows.left(ids, to, false);
-      store.reread(record.id);
-      set(act.id, { state: "refused", problem: answer.problem });
-      return steps.ended(act.id);
+      ids.forEach(store.reread);
+      set(id, { state: "refused", problem: answer.problem });
+      return steps.ended(id);
     }
-    const { revision, mark, saved = [] } = answer;
+    const { revision, mark, saved = [], leaves } = answer;
     if (revision && mark) store.rely({ revision, mark });
-    edits.letGo(act.id, new Map(saved.map(({ id, version }) => [id, version])));
-    store.reread(record.id);
+    edits.letGo(id, new Map(saved.map((one) => [one.id, one.version])));
+    ids.forEach(store.reread);
     rows.left(ids, to, true);
-    set(act.id, { state: "done", ...(mark && { change: mark }) });
-    steps.ended(act.id, mark);
+    // Nobody hears of those that were so before, and an undo leaves them alone.
+    const others = new Set(saved.flatMap((one) => (one.isChanged === false ? one.id : [])));
+    const about =
+      what.did === "completed" ? { ...what, ids: ids.filter((one) => !others.has(one)) } : what;
+    if (mark) steps.about(id, about);
+    set(id, {
+      state: "done",
+      what: about,
+      ...(leaves && { leaves }),
+      ...(mark && { change: mark }),
+    });
+    steps.ended(id, mark);
     wake();
   };
 }

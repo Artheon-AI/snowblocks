@@ -156,3 +156,74 @@ test("the parts of a long list are right beyond its first rows", async () => {
   expect(p.list.get().days!.without).toBe(2000);
   expect(p.list.get().ids).not.toContain("more-1500");
 });
+
+const several = (...ids: string[]) => ids.map(of);
+
+test("several are finished as one change, and one Undo takes back only what that did", async () => {
+  const p = await open();
+  p.records.complete(of("soon"), true);
+  await wait();
+  p.asked.length = 0;
+  const id = p.records.completeAll(several("late", "now", "soon"));
+  expect(p.parts()).toEqual(["later", "", "far", "some"]);
+  await wait();
+  expect(p.asked.filter((one) => one === "done")).toHaveLength(1);
+  // The one that was done before keeps its day and whoever finished it, and nobody counts it.
+  expect(p.all.get("soon")!.version).toBe(2);
+  expect(p.did()).toMatchObject({ id, state: "done", what: { ids: ["late", "now"] } });
+  expect(p.done.get().count).toBe(3);
+  p.records.undoLast();
+  await wait();
+  expect(p.parts()).toEqual(["late later", "now", "far", "some"]);
+  expect(p.all.get("soon")!.finished_at).toBeDefined();
+});
+
+test("finishing what a colleague finished a moment ago changes nothing and leaves nothing to undo", async () => {
+  const p = await open();
+  p.other("now", { finished_at: "2026-12-16T09:00:00Z", finished_by: "felix" });
+  const id = p.records.complete(of("now"), true);
+  await wait();
+  expect(p.did()).toMatchObject({ id, state: "done" });
+  expect(p.did().change).toBeUndefined();
+  expect(p.records.seen("now")).toMatchObject({ finished_by: "felix" });
+  expect([p.records.undoLast(), p.all.get("now")!.version]).toEqual([false, 2]);
+});
+
+test("a finish says which open deals it leaves without a next step", async () => {
+  const p = tasksOn(today, [
+    { ...task("last"), about: [{ kind: "deal", id: "granite" }] },
+    { ...task("one"), about: [{ kind: "deal", id: "harbour" }] },
+    { ...task("other"), about: [{ kind: "deal", id: "harbour" }] },
+  ]);
+  await p.records.learn("task");
+  p.records.complete(of("one"), true);
+  await wait();
+  expect(p.records.acts().at(-1)!.leaves).toEqual([]);
+  p.records.complete(of("last"), true);
+  await wait();
+  expect(p.records.acts().at(-1)!.leaves).toEqual(["granite"]);
+});
+
+test("several that were refused all stand where they were", async () => {
+  const p = await open();
+  p.refuse("missing");
+  p.records.completeAll(several("late", "now", "some"));
+  expect(p.parts()).toEqual(["later", "", "soon far", ""]);
+  await wait();
+  expect(p.did()).toMatchObject({ state: "refused", problem: "missing" });
+  expect(p.parts()).toEqual(all);
+});
+
+test("several finished twice, because the answer was lost, are one change", async () => {
+  const p = await open();
+  p.deaf(true);
+  p.records.completeAll(several("late", "now"));
+  await wait();
+  expect(p.did()).toMatchObject({ state: "unknown", isUnsure: true });
+  p.deaf(false);
+  p.records.askAgain();
+  await wait();
+  expect(p.did().state).toBe("done");
+  expect([p.all.get("late")!.version, p.all.get("now")!.version]).toEqual([2, 2]);
+  expect([p.records.undoLast(), p.records.undoLast()]).toEqual([true, false]);
+});

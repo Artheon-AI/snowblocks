@@ -39,7 +39,10 @@ export function TaskDay({
   id,
   due,
   finished,
+  align = "end",
 }: Days & {
+  /** Where its window begins. */
+  align?: "start" | "end";
   /** Missing for whoever only looks. */
   id?: string | undefined;
 }) {
@@ -61,6 +64,7 @@ export function TaskDay({
     );
   return (
     <DayPicker
+      {...{ align }}
       value={due ?? ""}
       pick={(next) => records.set({ kind: "task", id, column: "due" }, next)}
       aria-label={due ? dueIn(due) : "Add a date"}

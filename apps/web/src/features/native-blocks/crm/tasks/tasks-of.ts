@@ -7,6 +7,7 @@ export type TaskData = RecordData & {
   owner?: string | null;
   about?: { kind: string; id: string }[] | null;
   finished_at?: string | null;
+  finished_by?: string | null;
   added_by?: string | null;
   added_with?: string | null;
 };

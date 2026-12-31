@@ -68,6 +68,8 @@ type About = {
   under: "page" | "peek";
   /** Another record is open over it, and has the keys. */
   isCovered: boolean;
+  /** The page around it has N for something else. */
+  isPart?: boolean;
   /** Opens the window with what an agent changed. */
   showRun: (what: RunShown) => void;
   /** Closes the peek, or leads back to where they opened the page. */
@@ -143,7 +145,17 @@ function Scroller({
   );
 }
 
-function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: About) {
+function Body({
+  kind,
+  id,
+  part,
+  setPart,
+  under,
+  isCovered,
+  isPart = false,
+  showRun,
+  leave,
+}: About) {
   const { records, canEdit } = useSource();
   const { more } = useCrm();
   const { fields, failed } = useFields(records, kind);
@@ -201,7 +213,7 @@ function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: Abo
       ...(isNarrow ? [{ name: "Details", shows: details }] : []),
       { name: "Activity", shows: <Activity about={{ kind, id }} empty="Nothing here yet." /> },
       // The keys are for the page, and not for what is over it or under it.
-      ...others[kind](id, under === "page" && !isCovered, isTrashed),
+      ...others[kind](id, under === "page" && !isCovered && !isPart, isTrashed),
       ...(isTrashed ? [] : more).map(({ name, Count, Shows }) => ({
         ...{ name, count: <Count id={id} />, shows: <Shows id={id} /> },
       })),

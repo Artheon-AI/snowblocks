@@ -50,7 +50,11 @@ pub(super) fn commands(
     } else {
         "Download the whole file."
     };
-    reply["next"]=format!("{what} Run sh on macOS or Linux, powershell on Windows. Private, once within ten minutes. Without a terminal you can only add or read text.").into();
+    reply["next"] = format!(
+        "{what} Run sh on macOS or Linux, powershell on Windows. Private, once within ten minutes. \
+         Without a terminal you can only add or read text."
+    )
+    .into();
     Ok(())
 }
 

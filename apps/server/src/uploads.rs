@@ -6,7 +6,7 @@ mod folder;
 mod http;
 mod operator;
 mod pass;
-pub(crate) use pass::{Delivery, Sending, routes as pass_routes};
+pub(crate) use pass::{Delivery, Sending, expire as expire_passes, routes as pass_routes};
 mod receive;
 mod store;
 mod words;
@@ -70,7 +70,7 @@ pub(crate) async fn tidy(db: Database, store: Store, compose: bool) {
         return;
     }
     loop {
-        if pass::expire(&db).await.is_err() {
+        if expire_passes(&db).await.is_err() {
             tracing::warn!("Could not remove expired file passes.");
         }
         let problem = store.problem(db.id().unwrap_or_default()).await;

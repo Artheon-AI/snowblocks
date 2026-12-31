@@ -434,4 +434,11 @@ async fn two_requests_for_the_last_open_pass_share_one_limit() {
     assert_eq!(refused["error"], "rate_limited", "{refused}");
     age(&door, 11).await;
     issue(&door, &access, &about).await;
+    age(&door, 24 * 60).await;
+    crate::uploads::expire_passes(&door.db).await.unwrap();
+    let left = sqlx::query_scalar!("SELECT digest FROM file_passes")
+        .fetch_all(door.db.pool().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(left.len(), 1);
 }

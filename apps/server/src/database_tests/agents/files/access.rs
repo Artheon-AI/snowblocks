@@ -15,12 +15,18 @@ fn request(token: &str, body: Body) -> Request<Body> {
 }
 
 async fn refused_before_body(door: &Door, token: &str) {
+    refuses(door, token, "upload").await;
+}
+
+async fn refuses(door: &Door, token: &str, direction: &str) {
     let body = Body::from_stream(futures_util::stream::poll_fn(
         |_| -> std::task::Poll<Option<Result<Bytes, std::io::Error>>> {
             panic!("An invalid pass reached the body")
         },
     ));
-    let denied = door.send(request(token, body)).await;
+    let mut asked = request(token, body);
+    *asked.uri_mut() = format!("/api/agent-files/{direction}").parse().unwrap();
+    let denied = door.send(asked).await;
     assert_eq!(
         gone(&denied),
         gone(&transfer(door, "upload", "unknown", "bad").await)
@@ -34,6 +40,7 @@ async fn access_is_checked_before_the_first_byte_and_again_after_the_last() {
         let (_dir, door, team, access, about) = start().await;
         let owner = agent(&door, &team.owner).await;
         let token = issue(&door, &access, &about).await;
+        refuses(&door, &token, "download").await;
         let (started, wait) = tokio::sync::oneshot::channel();
         let (complete, continue_after) = tokio::sync::oneshot::channel();
         let body = Body::from_stream(futures_util::stream::once(async move {
@@ -125,6 +132,29 @@ async fn a_viewer_may_download_until_the_membership_ends() {
     let lost = get(id).await;
     assert_eq!(lost, get(&json!(uuid::Uuid::new_v4())).await);
     assert!(lost["error"].is_string());
+
+    // The same account has a different membership the next time it joins.
+    sqlx::query!(
+        "INSERT INTO memberships (workspace_id, account_id, role) VALUES ($1, $2, $3)",
+        team.workspace,
+        viewer.account,
+        "editor",
+    )
+    .execute(door.db.pool().unwrap())
+    .await
+    .unwrap();
+    assert_eq!(
+        gone(&fetch(super::bearer(&second)).await),
+        gone(&fetch("unknown").await)
+    );
+    let again = get(id).await;
+    assert!(again["sh"].is_string());
+    let (_, failed) = call(&door, &access, "record_remove", json!({"records":[id]})).await;
+    assert!(!failed);
+    assert_eq!(
+        gone(&fetch(super::bearer(&again)).await),
+        gone(&fetch("unknown").await)
+    );
 }
 
 #[tokio::test]
@@ -163,4 +193,34 @@ async fn all_named_targets_have_to_survive_and_a_name_alone_cannot_choose_one() 
         .await;
     assert_eq!(erased.status, 200, "{}", erased.body);
     refused_before_body(&door, token).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_request_cannot_supply_a_run_or_a_pass() {
+    let (_dir, door, team, access, about) = start().await;
+    for field in ["pass", "run"] {
+        let value = uuid::Uuid::new_v4();
+        let (answer, failed) = call(
+            &door,
+            &access,
+            "file_add",
+            json!({"name":"Offer","about":about,field:value}),
+        )
+        .await;
+        assert!(failed && answer["error"] == "usage");
+        let body = team
+            .admin
+            .asks(json!({"operation_id":uuid::Uuid::new_v4(),field:value,
+            "records":[{"kind":"company","add":{"name":"East"}}]}));
+        let sent = door
+            .page(
+                HERE,
+                &format!("/api/workspaces/{}/records/save", team.workspace),
+                &team.admin.token,
+                &body,
+            )
+            .await;
+        assert_eq!(sent.status, 400, "{}", sent.body);
+    }
 }

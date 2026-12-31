@@ -181,7 +181,7 @@ impl Pass {
     }
 }
 
-pub(super) async fn expire(db: &Database) -> Result<(), Failure> {
+pub(crate) async fn expire(db: &Database) -> Result<(), Failure> {
     sqlx::query!(
         "DELETE FROM file_passes WHERE expires_at<statement_timestamp()-interval '24 hours'"
     )

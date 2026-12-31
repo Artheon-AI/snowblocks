@@ -799,6 +799,16 @@ async fn a_day_begins_in_the_time_zone_of_the_workspace() {
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn postgresql_counts_again_soon_after_much_was_saved() {
     let office = Office::open().await;
+    // PostgreSQL also counts by itself once a minute, and then nothing is left for the server.
+    #[expect(clippy::disallowed_methods, reason = "it changes how a table is kept")]
+    let alone = sqlx::raw_sql(
+        "ALTER TABLE contacts SET (autovacuum_enabled = false);
+        ALTER TABLE contact_companies SET (autovacuum_enabled = false);
+        ALTER TABLE identities SET (autovacuum_enabled = false);
+        ALTER TABLE phones SET (autovacuum_enabled = false);
+        ALTER TABLE changed_records SET (autovacuum_enabled = false);",
+    );
+    alone.execute(office.db.pool().unwrap()).await.unwrap();
     // On a busy machine a larger save can take longer than a write may.
     for batch in 0..20 {
         let new = |at| {

@@ -33,6 +33,7 @@ export function NotesOfRecord({ id }: { id: string }) {
     records,
     shown.filter((one) => !own.includes(one)),
   );
+  useEffect(() => writing.visit(id), [writing, id]);
   useEffect(() => void list.reach(many), [list, many]);
   const says = () => {
     if (!isKnown) return "Loading notes…";

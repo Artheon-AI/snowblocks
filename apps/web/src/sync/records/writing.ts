@@ -61,10 +61,15 @@ export function createWriting({
     !!one.sent ||
     fieldsOf(one).some(([field, rule]) => one.own[field] && !rule.isSaved(one.own[field]));
 
+  /** The records on whose pages somebody sees the notes. */
+  const visited = new Map<string, number>();
+  /** Until a list has a new one, only this page can show it there. */
+  const isAwaited = (one: Writing) => !!one.isNew && !one.adds && !!visited.get(one.on ?? "");
+
   /** Something about it is different now. */
   function changed(one: Writing) {
     // Whoever still looks at it hears of that, and nobody else needs it.
-    if (!one.viewers && !isDirty(one)) {
+    if (!one.viewers && !isDirty(one) && !isAwaited(one)) {
       [one.rest, one.retry, one.slow, one.takes, one.stores].forEach(clearTimeout);
       all.delete(one.id);
       states.delete(one.id);
@@ -373,10 +378,22 @@ export function createWriting({
         .toReversed()
         .join(" ");
     },
+    /** Somebody sees what is written on the page of this record until the returned function is called. */
+    visit(on: string) {
+      visited.set(on, (visited.get(on) ?? 0) + 1);
+      return () => {
+        visited.set(on, visited.get(on)! - 1);
+        // They can be back in the same moment.
+        queueMicrotask(() => [...all.values()].forEach((one) => one.on === on && changed(one)));
+      };
+    },
     /** A list shows these, and says from now on whether they are there. */
     listed(ids: string[]) {
       const those = ids.flatMap((id) => (all.get(id)?.isNew ? [all.get(id)!] : []));
-      those.forEach((one) => (one.isNew = false));
+      for (const one of those) {
+        one.isNew = false;
+        changed(one);
+      }
       if (those.length) told.tell("left");
     },
     /** Done once the server has what they wrote in it, or cannot have it now. */

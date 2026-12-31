@@ -469,3 +469,32 @@ test("whoever deletes a note waits until its last words are saved", async () => 
   expect(isSettled).toBe(true);
   expect(s.note()!.text).toMatch(/four\n\nfive$/);
 });
+
+test("a new note stays on the page that somebody sees until a list has it", async () => {
+  const s = writers(null);
+  const p = s.page();
+  const leave = p.writing.visit("contact-1");
+  await p.start("contact-1");
+  p.type(() => "Closed at once");
+  const id = p.writing.newOn("contact-1");
+  await p.leave();
+  await wait(100);
+  expect([s.added(), p.writing.newOn("contact-1", true)]).toEqual([1, id]);
+  p.writing.listed([id]);
+  expect(p.writing.newOn("contact-1")).toBe("");
+  leave();
+  expect(p.kept.size).toBe(0);
+});
+
+test("only a new note without a letter can be given up without a trace", async () => {
+  const s = writers(null);
+  const p = s.page();
+  await p.start("contact-1");
+  p.name(" ");
+  expect(p.writing.drop(p.writing.newOn("contact-1"))).toBe(true);
+  expect([p.writing.newOn("contact-1"), s.added()]).toEqual(["", 0]);
+  await p.start("contact-1");
+  // The editor has it, and did not say so yet.
+  p.type(() => "V", false);
+  expect(p.writing.drop(p.writing.newOn("contact-1"))).toBe(false);
+});

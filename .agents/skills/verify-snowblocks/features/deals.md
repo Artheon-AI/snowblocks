@@ -394,7 +394,7 @@ With the page of Halden Robotics open as Nora, the second command has to show in
 
 An amount that is none turns red, and nothing is added. What the server did not take stays in the form of the next column that somebody opens, with **Try again** or **Edit**.
 
-**In a window:** "New deal" on every tab of deals, N, the plus beside CRM, Cmd+K, the tab Deals of a company or a contact, and **More** in the form. It opens with what is known there: the values that the filters ask for alone, the company or contact of the page, or what the form has. Only here a deal can start as Won or Lost. Then it asks for the day on which it closed, and a lost one for the reason.
+**In a window:** "New deal" on every tab of deals, N, the plus beside CRM, Cmd+K, the tab Deals of a company or a contact, and **More** in the form. It opens with what is known there: the values that the filters ask for alone, the company or contact of the page, or what the form has. Only here a deal can start as Won or Lost. Then it asks for the day on which it closed, and a lost one for the reason. **Next step** at its end adds a [task](tasks.md#adding-and-changing-a-task) with the deal.
 
 Cmd+K offers "New deal" with a typed text only when no place, command or record has that text, below a new company and a new contact with it.
 

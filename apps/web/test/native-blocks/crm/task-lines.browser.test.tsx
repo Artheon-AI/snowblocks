@@ -95,6 +95,7 @@ it("shows what it understood, and what somebody chooses wins over the words", as
   await press("beth");
   await expect.element(page.getByRole("option", { name: /Beth Ashby/ })).toBeVisible();
   // A colleague changes her at this moment, and the page forgets her until it reads her again.
+  p.add({ id: "theirs", title: "Another one", owner: "felix" });
   p.news();
   await press("{Enter}");
   await expect.element(button("Not about Beth Ashby")).toBeVisible();

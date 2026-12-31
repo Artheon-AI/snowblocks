@@ -16,6 +16,8 @@ import {
   type RefObject,
 } from "react";
 
+import { FormWindow } from "@/components/form-window";
+import { later } from "@/components/later";
 import { Scrim } from "@/components/window";
 import { Messages } from "@/features/records/messages";
 import { RecordsProvider, type Opening, type OpeningBeside } from "@/features/records/source";
@@ -43,11 +45,29 @@ import type { TypedDeal } from "./deals/deal-draft";
 import { EndingOfDeals } from "./deals/use-ending";
 import { ofDeals } from "./deals/of-deals";
 import type { Draft } from "./making";
-import { windows } from "./forms";
+import type { NewOneProps } from "./forms";
 import { allKinds, allOf } from "./kinds";
 import { KeepsLines } from "./lines";
 import { useRates } from "./settings-query";
 import { useTasksShown, type TasksShown } from "./tasks/tasks-shown";
+
+/** The windows that add a record. A page is there before their code is, which follows it at once. */
+const NewOne = later<NewOneProps>(
+  "window",
+  () => import("./forms").then(({ NewOne }) => NewOne),
+  (words, { isOpen, close }) => (
+    <Dialog.Root open={isOpen} onOpenChange={(open) => !open && close()}>
+      <Dialog.Portal>
+        <Scrim />
+        {/* The one that takes its place has the keyboard then. */}
+        <FormWindow title="New in CRM" finalFocus={false}>
+          {words}
+        </FormWindow>
+      </Dialog.Portal>
+    </Dialog.Root>
+  ),
+);
+const AFTER = 1_000;
 
 /**
  * All open pages of an instance see midnight in the same quarter of a minute, so each of them asks
@@ -314,7 +334,12 @@ export function CrmAround({
     () => ofDeals(canEdit ? records : undefined, zone, ask, manages),
     [canEdit, records, zone, ask, manages],
   );
-  const Window = about && windows[about.kind];
+  useEffect(() => {
+    if (!canEdit) return;
+    // One that does not load now is asked for again once somebody opens it.
+    const timer = setTimeout(() => void NewOne.ready().catch(() => {}), AFTER);
+    return () => clearTimeout(timer);
+  }, [canEdit]);
   return (
     <RecordsProvider
       {...{ people, records, open, beside, canEdit, rates, askRates, block }}
@@ -331,41 +356,33 @@ export function CrmAround({
               <Messages />
               {more.map(({ name, Everywhere }) => Everywhere && <Everywhere key={name} />)}
               <DealWindows {...asking} />
-              <Dialog.Root
-                open={crm.isAdding}
-                // A stray click must not throw away what someone typed.
-                disablePointerDismissal
-                onOpenChange={(open) => !open && setAdding(false)}
-              >
-                <Dialog.Portal>
-                  <Scrim />
-                  {Window && (
-                    <Window
-                      key={opened}
-                      known={about.known}
-                      close={() => setAdding(false)}
-                      // They go on in the one that opens beside the page.
-                      finalFocus={() => {
-                        const from = opener.current;
-                        if (isShowing.current) {
-                          setTimeout(() => goOnHere(document.querySelector("[data-peek]")));
-                          return false;
-                        }
-                        if (!(from instanceof HTMLElement) || !from.isConnected) return true;
-                        if (from.tabIndex >= 0) return from;
-                        // A line of a list has it itself, and not the first button in it.
-                        setTimeout(() => from.focus({ preventScroll: true }));
-                        return false;
-                      }}
-                      show={(kind, id) => {
-                        setAdding(false);
-                        isShowing.current = true;
-                        beside(kind, id);
-                      }}
-                    />
-                  )}
-                </Dialog.Portal>
-              </Dialog.Root>
+              {about && (
+                <NewOne
+                  opened={opened}
+                  isOpen={crm.isAdding}
+                  kind={about.kind}
+                  known={about.known}
+                  close={() => setAdding(false)}
+                  // They go on in the one that opens beside the page.
+                  finalFocus={() => {
+                    const from = opener.current;
+                    if (isShowing.current) {
+                      setTimeout(() => goOnHere(document.querySelector("[data-peek]")));
+                      return false;
+                    }
+                    if (!(from instanceof HTMLElement) || !from.isConnected) return true;
+                    if (from.tabIndex >= 0) return from;
+                    // A line of a list has it itself, and not the first button in it.
+                    setTimeout(() => from.focus({ preventScroll: true }));
+                    return false;
+                  }}
+                  show={(kind, id) => {
+                    setAdding(false);
+                    isShowing.current = true;
+                    beside(kind, id);
+                  }}
+                />
+              )}
             </>
           )}
         </InCrm>

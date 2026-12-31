@@ -200,11 +200,15 @@ function useIsStill(entry: Change, isAtRecord: boolean) {
   if (!isAtRecord || entry.entry !== "change") return true;
   const fields = records.fields(entry.kind);
   if (entry.what !== "edited" || !fields || !seen) return false;
-  return partsOf(entry, fields, records.words(entry.kind)).some(({ is, column, before, after }) => {
-    const isOne = "most" in is && !!is.most && column === is.field;
-    const cell = isOne ? cellOf.value(is.field, after || before) : column;
-    return records.column({ kind: entry.kind, column: cell })?.read(seen) === after;
-  });
+  return partsOf(entry, fields, records.words(entry.kind)).some(
+    ({ is, column, before, after, isInPart }) => {
+      // Nobody can compare the first words with a text. The undo says what became of it.
+      if (isInPart) return true;
+      const isOne = "most" in is && !!is.most && column === is.field;
+      const cell = isOne ? cellOf.value(is.field, after || before) : column;
+      return records.column({ kind: entry.kind, column: cell })?.read(seen) === after;
+    },
+  );
 }
 /** Whether nothing is left of it, and what a sentence about it ends with. */
 type Left = { gone: boolean; end: string };

@@ -3,7 +3,7 @@ import type { ClipboardEvent } from "react";
 import { invalid } from "@/features/records/refused";
 import { readMoney, totalOf } from "@/lib/amounts";
 import { addDays, isWithin, readDay, wholeDay, type Day, type Days } from "@/lib/days";
-import { linesOf, offered } from "@/sync/records/columns";
+import { kindsOf, linesOf, offered } from "@/sync/records/columns";
 import type { Column, FieldType } from "@/sync/records/types";
 
 /** The kind of text on the clipboard that keeps what a value is, for a paste in Snowblocks. */
@@ -65,7 +65,8 @@ export function pasted(
     return theOne(members, name, `Nobody in this workspace is called “${name}”.`);
   }
   if (is.type === "link") {
-    if (same?.type !== "link" || same.kind !== is.kind) return { find: name };
+    if (same?.type !== "link" || ![is.kind, ...kindsOf(is)].includes(same.kind ?? ""))
+      return { find: name };
     return isAll || linesOf(same.text).length === 1
       ? { text: same.text }
       : { problem: `Only one ${is.kind} fits here.` };

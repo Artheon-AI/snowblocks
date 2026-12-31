@@ -14,7 +14,6 @@ import { Others, othersOf } from "@/features/records/several";
 import { personIn, useShown, useSource, wordsOf } from "@/features/records/source";
 import { Value } from "@/features/records/value";
 import { goneFrom, useLinked, wayOf } from "@/features/records/way";
-import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
@@ -241,7 +240,7 @@ export const TableCell = memo(function TableCell({
                 {isBorrowed ? (
                   <>
                     This is the {label.toLowerCase()} of{" "}
-                    <RecordLink kind={borrows.kind as RecordKind} id={linked} />.
+                    <RecordLink kind={borrows.kind} id={linked} />.
                   </>
                 ) : (
                   `A ${label.toLowerCase()} needs a ${needs}.`

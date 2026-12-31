@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { buttonVariants } from "@/components/ui/button";
-import type { RecordKind } from "@/lib/place";
+import { hasPage } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
 import type { Act } from "@/sync/records/act";
 import type { RecordsOfPage } from "@/sync/records/records";
@@ -236,6 +236,9 @@ function Message({ act }: { act: Act }) {
   const id = what.did === "edited" ? what.at.id : more.length ? undefined : one;
   const others = [...(undone?.stayed ?? []), ...(taken ?? []).flatMap(({ has }) => has ?? [])];
   const { brought } = act;
+  /** Where somebody finds what is not saved, if its kind has a page. */
+  const page =
+    unsaved && hasPage(unsaved.kind) ? { kind: unsaved.kind, id: unsaved.id } : undefined;
   const ids = [id, brought?.id, ...others.map((one) => one.id)].filter(Boolean).join(" ");
   useShown(
     records,
@@ -269,9 +272,7 @@ function Message({ act }: { act: Act }) {
           {isLarge && target && (undone?.stayed_count ?? 0) > 1 && (
             <Action act={go(() => open("changes", target))}>Show</Action>
           )}
-          {unsaved && (
-            <Action act={go(() => open(unsaved.kind as RecordKind, unsaved.id))}>Show</Action>
-          )}
+          {page && <Action act={go(() => open(page.kind, page.id))}>Show</Action>}
         </>
       }
     >

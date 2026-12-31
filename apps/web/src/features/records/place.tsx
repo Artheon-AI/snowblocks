@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
-import { useAside, useCell, useOf } from "@/sync/records/use-records";
+import { useAside, useCell, useLacking, useOf } from "@/sync/records/use-records";
 import { Editor } from "./editor";
 import { isLeft, type Leaving } from "./leaving";
 import { Mark } from "./mark";
@@ -64,7 +64,9 @@ export function Place({
     if (returns) button.current?.focus({ preventScroll: true });
   }, [returns]);
   const isBarred = useOf(records, id, () => !!records.barred(at));
-  const isOpen = canEdit && !column.made && !isBarred;
+  // Nobody edits a text of which only the first words are here.
+  const isLacking = useLacking(records, at);
+  const isOpen = canEdit && !column.made && !isBarred && !isLacking;
   const isLine = look === "line";
   // Somebody deleted it, or they lost the role. What they typed waits for them.
   const isShut = isEdited && !isOpen;
@@ -138,7 +140,11 @@ export function Place({
               isOpen && "pointer-events-none [&_a]:pointer-events-auto",
             )}
           >
-            {text && column.isAll ? (
+            {isLacking ? (
+              <span role="status" className="text-text-3">
+                Loading…
+              </span>
+            ) : text && column.isAll ? (
               <First is={column.is} all={lines} opens />
             ) : text ? (
               <Value

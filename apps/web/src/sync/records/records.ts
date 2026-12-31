@@ -240,7 +240,7 @@ export function createRecords(
     },
   });
 
-  const { find } = createFind({ store, requests });
+  const finding = createFind({ store, requests });
 
   /** Ask at once what changed. */
   const wake = () => ask();
@@ -319,7 +319,7 @@ export function createRecords(
     /** Everybody whom an answer named, by their username. The same until somebody else is. */
     named: store.named,
     watchNamed: (changed: () => void) => told.watch("named", changed),
-    find,
+    ...finding,
     ...{ similar: requests.similar, mentions: requests.mentions, stays: requests.stays },
     /**
      * Add new records, of which the last one is what somebody is after. Whoever got no answer asks

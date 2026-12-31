@@ -59,13 +59,18 @@ async function open(first: Partial<Letter> = {}) {
       ...{ keepRun: nothing, option: nothing, mentions: nothing, stays: nothing, put: nothing },
       history: nothing,
       list({ kind }) {
-        const all = kind === "letter" ? [whole(), second].map(short) : others.filter((one) => one.kind === kind);
+        const all =
+          kind === "letter"
+            ? [whole(), second].map(short)
+            : others.filter((one) => one.kind === kind);
         const list = { count: all.length, records: all, next: null, depends_on: [kind] };
         return Promise.resolve({ ...point(), ...list });
       },
       async read(ids) {
         asked.read.push(ids);
-        const records = [whole(), second as RecordData, ...others].filter(({ id }) => ids.includes(id));
+        const records = [whole(), second as RecordData, ...others].filter(({ id }) =>
+          ids.includes(id),
+        );
         const answer = { ...point(), records };
         if (held) await new Promise<void>((go) => held!.push(go));
         return answer;
@@ -190,7 +195,11 @@ test("nobody saves over a text that they have not seen", async () => {
   await p.release();
   // They thought that it was empty, so they are asked.
   expect(p.asked.save).toEqual([]);
-  expect(p.records.cell(at("body"))).toMatchObject({ text: "Mine", saved: LONG, state: "conflict" });
+  expect(p.records.cell(at("body"))).toMatchObject({
+    text: "Mine",
+    saved: LONG,
+    state: "conflict",
+  });
 });
 
 test("emptying a text that is not there yet empties all of it", async () => {

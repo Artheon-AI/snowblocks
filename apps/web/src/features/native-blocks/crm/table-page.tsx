@@ -11,7 +11,7 @@ import { useTicks } from "@/features/records/table/ticks";
 import { useFinds } from "@/features/records/table/use-finds";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import type { Spot } from "@/features/records/way-back";
-import type { RecordKind } from "@/lib/place";
+import { hasPage } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import { useNeeding } from "@/sync/records/use-records";
@@ -124,8 +124,9 @@ export function TablePage({
           // On a phone, and in the other table, a cell is changed at its record. That has no line for the main
           // one of several, and there is none for a record that was erased.
           const isThere = records.column(at)!.main !== at.column && !records.isMissing(at.id);
-          if (isNarrow || at.kind !== kind)
-            return isThere ? () => open(at.kind as RecordKind, at.id) : undefined;
+          const { kind: its, id } = at;
+          if (isNarrow || its !== kind)
+            return isThere && hasPage(its) ? () => open(its, id) : undefined;
           const column = columnFor(at);
           if (ids.includes(at.id) && columns.some(({ name }) => name === column))
             return () => goTo({ ...at, column });

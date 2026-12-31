@@ -3,7 +3,7 @@ import type { FC } from "react";
 import { RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import { bareAddress } from "@/lib/links";
-import type { RecordKind } from "@/lib/place";
+import type { KindWith } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
 import { newName } from "@/sync/records/newcomers";
 import { AddRecord, type Adds, type Form } from "./add-record";
@@ -104,7 +104,7 @@ const contact: Form = {
 };
 
 /** The window that adds a record of each kind. */
-export const windows: Record<RecordKind, FC<Adds>> = {
+export const windows: Record<KindWith<"window">, FC<Adds>> = {
   company: (props) => <AddRecord kind="company" form={company} {...props} />,
   contact: (props) => <AddRecord kind="contact" form={contact} {...props} />,
   deal: NewDeal,

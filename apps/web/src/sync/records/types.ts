@@ -142,9 +142,9 @@ export type Words = {
   cleared?: string;
   /**
    * Fields that only say more of it when they change with it, by what stands before their value.
-   * One with nothing there is not said: it follows from the rest.
+   * One with nothing there is not said where it follows from the rest, and one with `null` never.
    */
-  along?: Record<string, string>;
+  along?: Record<string, string | null>;
 };
 /** What the engine has to know of a kind of record. Each block describes its own. */
 export type Kind = {

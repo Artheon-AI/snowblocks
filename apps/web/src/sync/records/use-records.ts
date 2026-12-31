@@ -152,6 +152,13 @@ export function useShown(records: RecordsOfPage, ids: string[]) {
   const all = ids.join("\n");
   useEffect(() => records.show(all ? all.split("\n") : []), [records, all]);
 }
+/** Whether a cell shows a long text that is not there yet, which is read while this is on screen. */
+export function useLacking(records: RecordsOfPage, at: At) {
+  const { is } = useColumn(records, at)!;
+  const isLong = is.type === "text" && is.lines;
+  useEffect(() => (isLong ? records.showWhole([at.id]) : undefined), [records, at.id, isLong]);
+  return useOf(records, at.id, () => records.lacks(at));
+}
 /** One cell. Whatever uses it is drawn again only when this very cell says something else. */
 export const useCell = (records: RecordsOfPage, at: At) =>
   useSyncExternalStore(

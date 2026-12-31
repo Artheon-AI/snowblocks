@@ -10,7 +10,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { isOver } from "@/sync/records/acts";
 import { useActs, useOf } from "@/sync/records/use-records";
@@ -22,7 +21,10 @@ import { useSource } from "./source";
 const plain = (name: string) =>
   name.normalize("NFKD").replace(/\p{M}/gu, "").trim().replace(/\s+/g, " ").toLowerCase();
 
-/** Asks whether to erase a record, and wants its name typed, because nothing brings it back. */
+/**
+ * Asks whether to erase a record, because nothing brings it back. Where more goes with it, they
+ * type its name.
+ */
 export function EraseQuestion({
   kind,
   id,
@@ -34,10 +36,10 @@ export function EraseQuestion({
   erased,
   leave,
 }: {
-  kind: RecordKind;
+  kind: string;
   id: string;
-  /** What goes, in a sentence. */
-  goes: string;
+  /** What goes with it, in a sentence. Without that it is only this one. */
+  goes: string | undefined;
   /** What does not go with it. */
   stays: string | undefined;
   isOpen: boolean;
@@ -71,7 +73,7 @@ function Question({
   const name = useOf(records, id, () => records.called(id)) ?? "";
   const { isPerson } = useLook(kind) ?? {};
   const [typed, setTyped] = useState("");
-  const isRight = !!name && plain(typed) === plain(name);
+  const isRight = !!name && (!goes || plain(typed) === plain(name));
   return (
     <form
       noValidate
@@ -86,7 +88,8 @@ function Question({
     >
       <AlertDialogTitle>Erase {name} now?</AlertDialogTitle>
       <AlertDialogDescription>
-        {goes} {stays && `${stays} `}This cannot be undone.
+        {goes && `${goes} `}
+        {stays && `${stays} `}This cannot be undone.
       </AlertDialogDescription>
       {isPerson && (
         <MentionsOf
@@ -97,17 +100,19 @@ function Question({
           }}
         />
       )}
-      <label className="mt-1 flex flex-col gap-(--space-1-5) font-medium">
-        <span className="wrap-anywhere">Type {name} to confirm</span>
-        <Input
-          value={typed}
-          onValueChange={setTyped}
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          className={field}
-        />
-      </label>
+      {goes && (
+        <label className="mt-1 flex flex-col gap-(--space-1-5) font-medium">
+          <span className="wrap-anywhere">Type {name} to confirm</span>
+          <Input
+            value={typed}
+            onValueChange={setTyped}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            className={field}
+          />
+        </label>
+      )}
       <div className="mt-2 flex justify-end gap-2">
         <AlertDialogCancel
           render={<Button variant="outline" className="max-sm:h-11 max-sm:flex-1" />}
@@ -135,7 +140,7 @@ export function RestoreButton({
   className,
   name,
 }: {
-  kind: RecordKind;
+  kind: string;
   id: string;
   className?: string;
   /** For whoever cannot see beside whom it stands. */

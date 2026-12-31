@@ -365,7 +365,7 @@ test("the end of a long list comes although it is asked for while the list runs"
 test("a choice finds by the search of the server, further down than its first rows", async () => {
   const p = page(200);
   const found = await p.records.find(kind, "Name 00150");
-  expect(found).toEqual({ found: [{ id: "id-150", name: "Name 00150" }], isAll: true });
+  expect(found).toEqual({ found: [{ id: "id-150", kind, name: "Name 00150" }], isAll: true });
 });
 
 test("more IDs that arrive late never replace those of a newer order", async () => {

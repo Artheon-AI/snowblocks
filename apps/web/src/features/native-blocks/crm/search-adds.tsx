@@ -1,10 +1,11 @@
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { kindsWith } from "@/lib/kinds";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { useCrm } from "./around";
 import { draftNamed } from "./draft";
-import { kindNames, recordKinds } from "./kinds";
+import { recordKinds } from "./kinds";
 
 /** So long nobody types before the instance is asked whether anybody is called like this. */
 const PAUSE = 200;
@@ -17,7 +18,7 @@ export function useNobody(records: RecordsOfPage | undefined, text: string) {
     let isLate = false;
     const timer = setTimeout(
       () =>
-        void Promise.all(kindNames.map((kind) => records.find(kind, text))).then(
+        void Promise.all(kindsWith("window").map((kind) => records.find(kind, text))).then(
           (all) =>
             isLate || setAnswer({ text, isNobody: all.every((one) => one?.found.length === 0) }),
         ),
@@ -39,7 +40,7 @@ export function useNewOnes(
   const { add } = useCrm();
   return (name = "") =>
     add
-      ? kindNames.map((kind) => {
+      ? kindsWith("window").map((kind) => {
           const { one, icon: Icon, line } = recordKinds[kind];
           const what = `New ${one.toLowerCase()}`;
           return {

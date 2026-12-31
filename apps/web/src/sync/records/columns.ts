@@ -66,6 +66,24 @@ export const textOf = (value: unknown): string => {
   const { id = "", new: name } = value as Link;
   return name === undefined ? id : newText(name);
 };
+/**
+ * A value in words. The history has only the first ones of a long text, which are never the text
+ * itself: nobody can put them back.
+ */
+export const wordsIn = (value: unknown): string =>
+  isInPart(value) ? firstWords(value.excerpt || "…") : textOf(value);
+export const isInPart = (value: unknown): value is { partial: true; excerpt?: string } =>
+  typeof value === "object" && value !== null && "partial" in value;
+/** So many letters of a long text stand in a sentence. */
+export const LONG = 80;
+/** The beginning of the first line, with a sign that there is more. */
+export function firstWords(text: string) {
+  const line = text.split("\n", 1)[0]!.slice(0, LONG);
+  return line === text ? text : `${line.trimEnd()}…`;
+}
+/** The kinds to which a link can lead. */
+export const kindsOf = (is: Extract<FieldType, { type: "link" }>) =>
+  is.kinds?.length ? is.kinds : [is.kind];
 /** The same for each of several values. */
 export const textsOf = (record: RecordData, field: string) => listOf(record, field).map(textOf);
 
@@ -295,8 +313,7 @@ export const isLeftOut = (fields: Field[], record: RecordData, column: Column) =
   !!record.partial &&
   column.fields.some(
     (name) =>
-      !(name in record) &&
-      fields.some((is) => is.field === name && is.type === "text" && is.lines),
+      !(name in record) && fields.some((is) => is.field === name && is.type === "text" && is.lines),
   );
 
 const isNamed = (field: string) => (part: FieldPart) => part.field === field;

@@ -5,9 +5,10 @@ import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { field as fieldLook } from "@/components/form-window";
 import { PickDay } from "@/features/records/pick-day";
 import { Choice } from "@/features/records/picker";
-import { NewMark, RecordMark } from "@/features/records/record-mark";
+import { NewMark } from "@/features/records/record-mark";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSource } from "@/features/records/source";
+import { MarkOf } from "@/features/records/value";
 import { dayLabel, todayIn } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import { newName } from "@/sync/records/newcomers";
@@ -123,7 +124,7 @@ export function Chosen({
             </span>
           ) : value && is.type === "link" ? (
             <span className="flex min-w-0 items-center gap-1.5">
-              <RecordMark kind={is.kind} name={called} />
+              <MarkOf kind={is.kind} id={value} />
               <span className="truncate">{called}</span>
             </span>
           ) : value ? undefined : (

@@ -1,6 +1,7 @@
 import type { MouseEvent } from "react";
 
-import { changesPlace, recordPlace, type RecordKind } from "@/lib/place";
+import { hasPage } from "@/lib/kinds";
+import { changesPlace, recordPlace } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { newName } from "@/sync/records/newcomers";
 import { useOf } from "@/sync/records/use-records";
@@ -27,9 +28,22 @@ export function NameOf({
   return <span className={className}>{name}</span>;
 }
 
-/** What makes a link open a record, or lead to the page of a change. With ⌘ or Ctrl that opens in a tab of its own. */
-export function useRecordLink(kind: RecordKind | "changes", id: string, how: Opening = {}) {
+/**
+ * Of which kind a record is. A link that can lead to several says only that it is one of them, so
+ * the record itself says more once it is read.
+ */
+export function useKind(kind: string, id: string) {
+  const { records } = useSource();
+  return useOf(records, id, () => records.get(id)?.kind) ?? kind;
+}
+
+/**
+ * What makes a link open a record, or lead to the page of a change. With ⌘ or Ctrl that opens in a
+ * tab of its own. Nothing for a kind without pages, whose name is then no link.
+ */
+export function useRecordLink(kind: string, id: string, how: Opening = {}) {
   const { open } = useSource();
+  if (kind !== "changes" && !hasPage(kind)) return {};
   return {
     href: `?page=${kind === "changes" ? changesPlace(id) : recordPlace(kind, id)}`,
     onClick(event: MouseEvent) {
@@ -39,15 +53,15 @@ export function useRecordLink(kind: RecordKind | "changes", id: string, how: Ope
     },
   };
 }
-/** Another record by its name, which opens it. */
+/** Another record by its name, which opens it if it has a page. */
 export function RecordLink({
-  kind,
+  kind: said,
   id,
   mark = false,
   className,
   tabIndex,
 }: {
-  kind: RecordKind;
+  kind: string;
   id: string;
   /** Its sign stands before the name. */
   mark?: boolean;
@@ -56,15 +70,19 @@ export function RecordLink({
 }) {
   const { records } = useSource();
   const name = useOf(records, id, () => records.called(id));
-  const link = useRecordLink(kind, id);
+  const kind = useKind(said, id);
   // It has no page before it is saved.
   const isNew = newName(id) !== undefined;
+  const page = useRecordLink(kind, id);
+  const link = isNew ? {} : page;
   return (
     <a
-      {...(isNew ? {} : link)}
+      {...link}
       {...(tabIndex !== undefined && { tabIndex })}
       className={cn(
-        "rounded-sm hover:underline hover:decoration-foreground/40 hover:underline-offset-[3px]",
+        "rounded-sm",
+        (isNew || "href" in link) &&
+          "hover:underline hover:decoration-foreground/40 hover:underline-offset-[3px]",
         mark && "inline-flex max-w-full min-w-0 items-center gap-1.5",
         className,
       )}

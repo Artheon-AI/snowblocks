@@ -9,29 +9,13 @@ import { NoteText } from "@/features/native-blocks/notes/note-text";
 import type { NoteHandle } from "@/features/native-blocks/notes/note-writing";
 import type { NameOf } from "@/features/native-blocks/notes/names";
 import "@/styles/globals.css";
+import type { Asked } from "./asked";
 
 const names: Record<string, string> = {
   contact: "Ines Castell",
   deal: "Pilot",
   member: "Mara Voss",
 };
-/** What the test asks of the note. */
-export type Asked = {
-  /** Begin again with this text. */
-  open: (text: string) => void;
-  /** What the editor says, and what it said to save last. */
-  text: () => string;
-  saved: () => string[];
-  tooLong: () => number[];
-  left: () => number;
-  /** Put the cursor at the end. */
-  end: () => void;
-  take: (text: string) => boolean;
-  /** Show the text without the editor as well. */
-  read: () => void;
-  rename: (contact: string) => void;
-};
-
 function Page() {
   const [{ start, round }, open] = useState({ start: "", round: 0 });
   const [contact, rename] = useState(names.contact!);
@@ -57,7 +41,7 @@ function Page() {
     Object.assign(globalThis, { asked });
   }, []);
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-4 bg-card p-5">
+    <div className="mx-auto flex max-w-xl flex-col gap-4 bg-card p-5 text-base">
       <NoteEditor
         key={round}
         ref={note}

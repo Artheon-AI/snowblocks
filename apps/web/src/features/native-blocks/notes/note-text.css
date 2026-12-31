@@ -1,9 +1,9 @@
 /* How the text of a note looks, the same to read and to write. The editor has a list for each item,
- * so what stands between two items of one kind is said twice. */
+ * so what stands between two items of one kind is said twice. The size and the height of a line come
+ * from what is around it. */
 .note-text {
   counter-reset: step;
   color: var(--prose);
-  line-height: 1.625;
   overflow-wrap: anywhere;
   outline: none;
 
@@ -78,7 +78,7 @@
       place-items: center;
       width: 0.875rem;
       height: 0.875rem;
-      border: 1px solid var(--hair-3);
+      border: 1px solid var(--line-3);
       border-radius: var(--r-sm);
       font-size: 9px;
       font-weight: 700;
@@ -109,6 +109,9 @@
 
     &:hover {
       text-decoration-color: var(--foreground);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--ring);
     }
   }
   & [data-mention] {

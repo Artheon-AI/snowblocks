@@ -75,7 +75,7 @@ export function NoteWriting(props: WritingProps) {
   const text = (
     <div className="relative">
       {shown?.isEmpty && placeholder && (
-        <p aria-hidden className="pointer-events-none absolute inset-0 leading-relaxed text-text-3">
+        <p aria-hidden className="pointer-events-none absolute inset-0 text-text-3">
           {placeholder}
         </p>
       )}

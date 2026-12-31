@@ -1,37 +1,17 @@
 // The text of a note is written in Chromium and in WebKit, there also as on a phone. No screen shows
 // it yet, so a page of the test does.
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { rmSync } from "node:fs";
 
 import { devices, webkit, type Browser, type BrowserContextOptions, type Page } from "playwright";
-import { build } from "vite";
 
-import type { Asked } from "./notes/page.tsx";
+import type { Asked } from "./notes/asked.ts";
 import { launch } from "./support.mts";
+import { builtWith } from "./with-page.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
-const web = path.resolve("apps/web");
 const id = "019b7000-1111-7222-8333-444455556666";
 const ines = `@[contact:${id}]`;
-
-async function built() {
-  const outDir = mkdtempSync(path.join(tmpdir(), "snowblocks-notes-"));
-  await build({
-    root: web,
-    configFile: path.join(web, "vite.config.ts"),
-    logLevel: "error",
-    build: {
-      outDir,
-      emptyOutDir: true,
-      rolldownOptions: {
-        input: ["index.html", "test/notes/index.html"].map((at) => `${web}/${at}`),
-      },
-    },
-  });
-  return outDir;
-}
 
 type Ask = {
   [Name in keyof Asked]: (...given: Parameters<Asked[Name]>) => Promise<ReturnType<Asked[Name]>>;
@@ -40,13 +20,13 @@ type Ask = {
 async function noteOn(page: Page, isPhone: boolean) {
   const ask = new Proxy({} as Ask, {
     get:
-      (_, name: keyof Asked) =>
+      (_, name) =>
       (...given: unknown[]) =>
         page.evaluate(
           ([name, given]) =>
             (globalThis as unknown as { asked: Record<string, (...given: unknown[]) => unknown> })
               .asked[name]!(...given),
-          [name, given] as const,
+          [String(name), given] as const,
         ),
   });
   const text = page.getByRole("textbox", { name: "Text of the note" });
@@ -92,7 +72,9 @@ async function noteOn(page: Page, isPhone: boolean) {
       // What stands on the page is what will be saved, and reads the same without the editor.
       const read = page.getByRole("region", { name: "To read" }).locator(".note-text");
       const words = (one: Element) =>
-        [...one.querySelectorAll("p, h2, h3, li")].map((line) => line.textContent).filter(Boolean);
+        [...one.querySelectorAll("p, h2, h3, li")]
+          .map((line) => line.textContent?.trim())
+          .filter(Boolean);
       await ask.read();
       assert.deepEqual(await text.evaluate(words), await read.evaluate(words), about);
     },
@@ -368,8 +350,8 @@ async function takesIn({ open, is, type, press, ask, take, page, text }: Note) {
   await is("new\n\none\n\ntwo changed\n\nthree miXne\n\nlast", "the cursor stayed");
   await press("Mod+z", "Mod+z", "Mod+z");
   await is("new\n\none\n\ntwo changed\n\nthree\n\nlast", "only their own words are taken back");
-  await press("Shift+Mod+z");
-  assert.match(await ask.text(), /three mi/);
+  for (let step = 0; step < 3; step++) await press("Shift+Mod+z");
+  await is("new\n\none\n\ntwo changed\n\nthree miXne\n\nlast", "and come again");
   // The same line: the cursor stays between the same letters.
   await open("- a line that is long");
   await press("ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowLeft");
@@ -414,6 +396,81 @@ async function takesIn({ open, is, type, press, ask, take, page, text }: Note) {
   assert(await text.evaluate((element) => element === document.activeElement));
 }
 
+/** Whoever is mentioned is one piece, and letters go before and behind it. */
+async function mentions({ open, is, type, press, page }: Note) {
+  await open(ines);
+  await type("b");
+  await is(`${ines}b`, "behind it");
+  await press("ArrowLeft", "ArrowLeft");
+  await type("a");
+  await is(`a${ines}b`, "before it, with the arrows");
+  // What is done within 0.7 seconds is taken back together.
+  await page.waitForTimeout(800);
+  await press("ArrowRight", "Backspace");
+  await is("ab", "taken out as one piece");
+  await press("Mod+z");
+  await is(`a${ines}b`, "and back");
+  await open(`- ${ines}\n- ${ines}${ines}`);
+  await press("Backspace");
+  await is(`- ${ines}\n- ${ines}`, "one of two");
+  // For so long after it got the keyboard, the editor takes the start of the text for a mistake of
+  // the browser.
+  await page.waitForTimeout(250);
+  await press("Home");
+  await type("x ");
+  await press("ArrowUp", "End", "Enter");
+  await type("y");
+  await is(`- ${ines}\n- y\n- x ${ines}`, "around the ends of lines");
+}
+
+/** A keyboard on the screen changes the text without keys, and so does one that puts a word right. */
+async function withoutKeys({ open, is, page, press }: Note) {
+  const say = (words: string) =>
+    page.evaluate((words) => document.execCommand("insertText", false, words), words);
+  // The browser asks first, and does it itself unless the page did.
+  const enter = () =>
+    page.evaluate(() => {
+      const given = { inputType: "insertParagraph", bubbles: true, cancelable: true };
+      if (document.activeElement!.dispatchEvent(new InputEvent("beforeinput", given)))
+        document.execCommand("insertParagraph");
+    });
+  await open("- one\n- ");
+  for (const letter of "Hallo") await say(letter);
+  await page.evaluate(() => getSelection()!.modify("extend", "backward", "word"));
+  await say("Hello");
+  await say(" ");
+  await is("- one\n- Hello", "a word put right");
+  await enter();
+  await say("two");
+  await is("- one\n- Hello\n- two", "Enter");
+  await enter();
+  await enter();
+  await say("- ");
+  await say("three");
+  await is("- one\n- Hello\n- two\n- three", "the end of a list, and typed signs");
+  for (let step = 0; step < 6; step++) await press("Backspace");
+  await is("- one\n- Hello\n- two", "all of it deleted again");
+}
+
+/** A letter that takes several keys. Only this browser lets a test do it. */
+async function composes({ open, is, page, ask, type }: Note) {
+  const keyboard = await page.context().newCDPSession(page);
+  const compose = (text: string) =>
+    keyboard.send("Input.imeSetComposition", {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    });
+  await open("- one\n- ");
+  for (const text of ["に", "にほ", "にほん"]) await compose(text);
+  assert.equal(await ask.take("- zero\n- one"), false, "not in the middle of a letter");
+  await keyboard.send("Input.insertText", { text: "日本" });
+  await is("- one\n- 日本", "composed");
+  assert.equal(await ask.take("- zero\n- one\n- 日本"), true);
+  await type("!");
+  await is("- zero\n- one\n- 日本!", "and on");
+}
+
 /** Typing with everything around it keeps every letter, whatever comes in between. */
 async function losesNothing({ open, press, type, ask, take, text, tool }: Note) {
   await open("");
@@ -453,33 +510,22 @@ async function losesNothing({ open, press, type, ask, take, text, tool }: Note) 
   assert(theirs > 3);
 }
 
-/** How long the page needs for a letter in the longest note, until it is drawn. */
-async function isQuick({ open, press, page, ask, type }: Note) {
+/** In the longest note a letter comes as in any other. */
+async function writesALot({ open, press, type, ask }: Note) {
   const line = `Some **words** with *signs* and ${ines}, then a few more to fill the line.`;
-  const many = Math.floor(49_900 / (line.length + 2));
-  await open(Array.from({ length: many }, () => line).join("\n\n"));
+  const lines = Array.from({ length: Math.floor(49_900 / (line.length + 2)) }, () => line);
+  await open(lines.join("\n\n"));
   for (let step = 0; step < 30; step++) await press("ArrowUp");
-  await page.evaluate(() => {
-    const times: number[] = [];
-    Object.assign(globalThis, { times });
-    let began = 0;
-    addEventListener("keydown", () => (began = performance.now()), true);
-    addEventListener("input", () => {
-      const from = began;
-      requestAnimationFrame(() => setTimeout(() => times.push(performance.now() - from)));
-    });
-  });
-  await type("a few words are typed here");
-  assert.match(await ask.text(), /a few words are typed here/);
-  return page.evaluate(() => {
-    const { times } = globalThis as unknown as { times: number[] };
-    return times.sort((a, b) => a - b)[Math.floor(times.length * 0.95)]!;
-  });
+  await press("End");
+  await type(" Here.");
+  const now = await ask.text();
+  assert.match(now, /\. Here\.\n/);
+  assert.equal(now.replace(" Here.", ""), lines.join("\n\n"));
 }
 
 const checks = [
-  ...[writes, changesLines, ticksAndTurns, leaves, pastes, copies, takesIn, losesNothing],
-  isQuick,
+  ...[writes, changesLines, ticksAndTurns, leaves, pastes, copies, takesIn],
+  ...[mentions, withoutKeys, losesNothing, writesALot],
 ];
 
 async function checkNotes(
@@ -495,7 +541,8 @@ async function checkNotes(
   page.on("pageerror", (error) => said.push(String(error)));
   await page.goto(`${url}/test/notes/index.html`);
   const note = await noteOn(page, !!given.isMobile);
-  for (const check of checks) {
+  const isChromium = browser.browserType().name() === "chromium";
+  for (const check of [...checks, ...(isChromium ? [composes] : [])]) {
     try {
       await check(note);
     } catch (error) {
@@ -506,7 +553,7 @@ async function checkNotes(
   await context.close();
 }
 
-export async function checkEngines(url: string, chromium: Browser) {
+async function checkEngines(url: string, chromium: Browser) {
   const other = await webkit.launch();
   try {
     const results = await Promise.allSettled([
@@ -522,7 +569,7 @@ export async function checkEngines(url: string, chromium: Browser) {
 }
 
 export async function browserNotes(database: Postgres, chromium: Browser) {
-  const dir = await built();
+  const dir = await builtWith("notes");
   try {
     const server = await launch(database, 0, undefined, undefined, { SNOWBLOCKS_WEB_DIR: dir });
     await checkEngines(server.url, chromium);

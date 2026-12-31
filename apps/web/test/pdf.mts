@@ -1,37 +1,19 @@
 // A PDF is drawn on our own page, in three browsers, under the policy that the server sends and the
 // one of the desktop app. No screen shows one of its own yet, so a page of the test does.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 
 import { firefox, webkit, type Browser, type Page } from "playwright";
-import { build } from "vite";
 
 import { broken, busy, locked, long, made, pdf } from "./pdf/files.mts";
 import { launch } from "./support.mts";
+import { builtWith } from "./with-page.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const { app: desktop } = JSON.parse(readFileSync("apps/desktop/tauri.conf.json", "utf8")) as {
   app: { security: { csp: string } };
 };
-const web = path.resolve("apps/web");
-
-/** The client as it is built for everybody, with the page of the test beside it. */
-async function built() {
-  const outDir = mkdtempSync(path.join(tmpdir(), "snowblocks-pdf-"));
-  await build({
-    root: web,
-    configFile: path.join(web, "vite.config.ts"),
-    logLevel: "warn",
-    build: {
-      outDir,
-      emptyOutDir: true,
-      rolldownOptions: { input: ["index.html", "test/pdf/index.html"].map((at) => `${web}/${at}`) },
-    },
-  });
-  return outDir;
-}
 
 /** For someone who looks at how it came out. */
 async function show(page: Page, name: string) {
@@ -237,7 +219,7 @@ async function checkEngine(engine: string, browser: Browser, url: string, policy
 }
 
 export async function browserPdf(database: Postgres, chromium: Browser) {
-  const dir = await built();
+  const dir = await builtWith("pdf");
   const others = await Promise.all([firefox.launch(), webkit.launch()]);
   try {
     const server = await launch(database, 0, undefined, undefined, {

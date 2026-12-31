@@ -34,7 +34,7 @@ function OneTool({
   const hint = keys ? `${label}  ${keys}` : label;
   return (
     <Button
-      variant="ghost"
+      variant="tool"
       size="icon-xs"
       aria-label={hint}
       title={hint}
@@ -45,7 +45,7 @@ function OneTool({
       // The cursor stays in the text.
       onMouseDown={(event) => event.preventDefault()}
       onClick={use}
-      className={cn(isOn && "bg-(--wash-on) text-foreground")}
+      className={cn(isOn && "bg-(--wash-on) [&_svg]:text-foreground")}
     >
       <Icon />
     </Button>

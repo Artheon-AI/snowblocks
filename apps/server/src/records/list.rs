@@ -8,7 +8,7 @@ use uuid::Uuid;
 use super::answer::{Reading, Record, Somebody, values};
 use super::cursor::Cursor;
 use super::kind::{Kind, Kinds, find};
-use super::query::{Asked, Condition, Each, OnBoard, Query, Sort, Sums, Valued, each};
+use super::query::{Asked, Condition, Days, Each, OnBoard, Query, Sort, Sums, Valued, each};
 use super::runs::{RunOnRecord, RunsOfRecords, said};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext};
@@ -21,6 +21,10 @@ const FIRST_HITS: i64 = 1000;
 /// Which list, and from where.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is something else that somebody can ask for"
+)]
 pub(crate) struct ListRecords {
     pub(super) workspace: WorkspaceContext,
     /// Such as `contact`.
@@ -66,6 +70,13 @@ pub(crate) struct ListRecords {
     /// Whether to say what agents changed on them, for the line on each.
     #[serde(default)]
     runs: bool,
+    /// Whether to say how many are before today, today, later and without a day. Only for a list
+    /// that a day orders first, the earliest one at the top, so that these stand one after the other.
+    #[serde(default)]
+    by_day: bool,
+    /// Only say how many there are, without any of them.
+    #[serde(default)]
+    count_only: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -80,6 +91,9 @@ pub(crate) struct List {
     mark: String,
     /// How many records the whole list has.
     count: i64,
+    /// How many of the whole list are on which side of today, if somebody asked for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    days: Option<Days>,
     /// What the whole list is worth, if somebody asked for it.
     #[serde(skip_serializing_if = "Option::is_none")]
     sums: Option<Sums>,
@@ -211,8 +225,14 @@ pub(super) async fn list(
     } = &mut wanted;
     let (kind, workspace, fields) = (*kind, reading.workspace, shape.of(*kind));
     let query = Query::read(reading.write.db(), workspace, (kind, fields), input.asked()).await?;
+    let days = if input.by_day {
+        Some(query.days(reading.write.db(), workspace).await?)
+    } else {
+        None
+    };
+    let limit = if input.count_only { 0 } else { ROWS };
     let (listed, count) = query
-        .rows(reading.write.db(), workspace, from.as_ref(), ROWS)
+        .rows(reading.write.db(), workspace, from.as_ref(), limit)
         .await?;
     let records = listed
         .rows
@@ -239,6 +259,8 @@ pub(super) async fn list(
     Ok(List {
         count,
         sums,
+        for_day: (query.uses_today || days.is_some()).then(|| shape.today.clone()),
+        days,
         people: reading.people(shape, &all).await?,
         linked: reading.linked(kinds, &all, &known).await?,
         runs,
@@ -249,7 +271,6 @@ pub(super) async fn list(
         worth: worth.each,
         next: next(listed.next.as_ref())?,
         depends_on,
-        for_day: query.uses_today.then(|| shape.today.clone()),
         revision: reading.revision,
         mark: std::mem::take(&mut reading.mark),
     })

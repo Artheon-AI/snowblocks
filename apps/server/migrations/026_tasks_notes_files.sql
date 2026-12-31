@@ -118,6 +118,8 @@ CREATE TABLE entry_about (
     contact_id uuid,
     deal_id uuid,
     target uuid GENERATED ALWAYS AS (coalesce(company_id, contact_id, deal_id)) STORED,
+    -- They stay in the order in which they were added.
+    place integer NOT NULL,
     -- Only for tasks. The save copies these here for the next step of a deal.
     due date,
     open boolean,
@@ -195,19 +197,19 @@ $$;
 
 -- Only the search, filters and order leave out targets in the trash. The link stays.
 CREATE VIEW entry_subjects AS
-    SELECT a.workspace_id, a.entry_id, a.target, k.name, 'company' AS kind FROM entry_about a
+    SELECT a.workspace_id, a.entry_id, a.target, a.place, k.name, 'company' AS kind FROM entry_about a
         JOIN companies k ON k.workspace_id = a.workspace_id AND k.id = a.company_id
         WHERE k.trashed_at IS NULL
-    UNION ALL SELECT a.workspace_id, a.entry_id, a.target, coalesce(k.name, k.main_email, k.main_phone), 'contact'
+    UNION ALL SELECT a.workspace_id, a.entry_id, a.target, a.place, coalesce(k.name, k.main_email, k.main_phone), 'contact'
         FROM entry_about a JOIN contacts k ON k.workspace_id = a.workspace_id AND k.id = a.contact_id
         WHERE k.trashed_at IS NULL
-    UNION ALL SELECT a.workspace_id, a.entry_id, a.target, k.name, 'deal' FROM entry_about a
+    UNION ALL SELECT a.workspace_id, a.entry_id, a.target, a.place, k.name, 'deal' FROM entry_about a
         JOIN deals k ON k.workspace_id = a.workspace_id AND k.id = a.deal_id
         WHERE k.trashed_at IS NULL;
 
 CREATE FUNCTION about_row(workspace uuid, entry uuid) RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 AS $$
-    SELECT json_agg(json_build_array(a.target, json_build_object('id', a.target, 'kind',
-        CASE WHEN a.company_id IS NOT NULL THEN 'company'
+    SELECT json_agg(json_build_array(a.target, json_build_object('id', a.target, 'place', a.place,
+        'kind', CASE WHEN a.company_id IS NOT NULL THEN 'company'
              WHEN a.contact_id IS NOT NULL THEN 'contact' ELSE 'deal' END)))
     FROM entry_about a WHERE a.workspace_id = workspace AND a.entry_id = entry
 $$;

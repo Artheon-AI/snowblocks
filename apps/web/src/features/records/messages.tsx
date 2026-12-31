@@ -48,7 +48,10 @@ function isNews(records: RecordsOfPage, { id, does, state, what }: Act) {
   return true;
 }
 const isSilent = ({ does, state, what }: Pick<Act, "does" | "state" | "what">) =>
-  does === "edit" && state === "done" && what.did === "option" && what.what !== "removed";
+  state === "done" &&
+  ((does === "edit" && what.did === "option" && what.what !== "removed") ||
+    // What is open again stands where they opened it.
+    (does === "finish" && what.did === "reopened"));
 /** Whether somebody has to read it, and not only may. */
 const needsReading = ({ state, undone, kept }: Act) =>
   state !== "done" || !!undone?.stayed_count || !!kept;

@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { isOver } from "@/sync/records/acts";
+import { isOver } from "@/sync/records/act";
 import { useActs, useOf } from "@/sync/records/use-records";
 import { MentionsOf } from "./mentions";
 import { useLook } from "./record-mark";

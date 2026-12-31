@@ -38,7 +38,9 @@ async fn the_first_stretch_goes_to_the_trash_with_all_its_words() {
     let gone = office.read(owner, id).await;
     assert!(gone["trashed_at"].is_string(), "{gone}");
     assert_eq!(gone["text"], "The end");
-    assert_eq!(gone["about"], about);
+    let links = gone["about"].as_array().unwrap();
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0]["id"], contact);
     assert_eq!(undo(&office, owner, &first["mark"]).await["changes"], 0);
     undo(&office, owner, &back["undo"]).await;
     assert!(office.read(owner, id).await["trashed_at"].is_null());

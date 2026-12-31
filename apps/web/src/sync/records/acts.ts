@@ -1,5 +1,6 @@
-import { withoutValuesOf, type Act } from "./act";
+import { isOver, isThere, withoutValuesOf, type Act, type OptionAct } from "./act";
 import type { At } from "./edits";
+import { createFinishing, isDone, type Rows } from "./finishing";
 import { createMoves, type Move } from "./moves";
 import * as steps from "./steps";
 import type { Back, Did, Step } from "./steps";
@@ -11,22 +12,11 @@ import type {
   Follows,
   Named,
   OptionChange,
-  OptionRefused,
   PartOfRun,
   Problem,
   RecordData,
   Requests,
 } from "./types";
-
-/** What somebody does to an option, and who hears why not. */
-export type OptionAct = {
-  /** What it is called in a message. */
-  name: string;
-  what: "added" | "edited" | "moved" | "removed";
-  /** What the option is called that its records get. */
-  to?: string | undefined;
-  refused: (why: OptionRefused) => boolean;
-};
 
 /** The server takes so many records as one change. */
 export const MOST_AT_ONCE = 500;
@@ -34,20 +24,8 @@ export const MOST_AT_ONCE = 500;
 const BATCH = 100;
 /** So many that are over are remembered. */
 const MOST = 50;
-/** Whether nothing of it is under way any more. */
-export const isOver = ({ state }: Act) =>
-  state === "done" || state === "refused" || state === "stopped";
-
 /** After taking these back the records are where they were. */
 const stays: Did["did"][] = ["moved", "noted", "changed", "set", "part", "option"];
-
-/** Whether the records are there after it, and not in the trash. */
-export function isThere({ what: { did }, does, isAgain }: Act) {
-  const isUndone = does === "undo" && !isAgain;
-  if (did === "added" || did === "restored") return !isUndone;
-  return (did === "deleted" || did === "trashed") && isUndone;
-}
-
 /**
  * Deleting, bringing back, erasing and undoing: each until the server answered, however often it takes. It
  * knows as well what this person did last, for taking that back.
@@ -65,6 +43,7 @@ export function createActs({
   wake,
   made,
   moved,
+  rows,
 }: {
   store: Pick<Store, "isCurrent" | "take" | "rely" | "reread">;
   requests: Pick<Requests, "read" | "change" | "move" | "put" | "undo" | "erase" | "option">;
@@ -73,20 +52,21 @@ export function createActs({
     /** This person changed something that decides what is where. */
     refresh: () => void;
   };
-  edits: Parameters<typeof createMoves>[0]["edits"] & {
-    /** Leave every cell of a record. */
-    finish: (id: string) => void;
-    /** No edit of this record is on its way any more. */
-    settled: (id: string) => Promise<void>;
-    /** The cell of an edit that the server refused. */
-    refused: (edit: string) => At | undefined;
-    /** Nobody wants what was typed in this record any more. */
-    forget: (id: string) => void;
-    /** The record with what this person did to it. */
-    seen: (id: string) => RecordData | undefined;
-    /** Whether the cell shows a text that is not there yet. */
-    lacks: (at: At) => boolean;
-  };
+  edits: Parameters<typeof createMoves>[0]["edits"] &
+    Parameters<typeof createFinishing>[0]["edits"] & {
+      /** Leave every cell of a record. */
+      finish: (id: string) => void;
+      /** No edit of this record is on its way any more. */
+      settled: (id: string) => Promise<void>;
+      /** The cell of an edit that the server refused. */
+      refused: (edit: string) => At | undefined;
+      /** Nobody wants what was typed in this record any more. */
+      forget: (id: string) => void;
+      /** The record with what this person did to it. */
+      seen: (id: string) => RecordData | undefined;
+      /** Whether the cell shows a text that is not there yet. */
+      lacks: (at: At) => boolean;
+    };
   columnOf: (at: Pick<At, "kind" | "column">) => Column;
   /** Whether records of this kind stand on a board by this column. */
   isOfBoard: (at: Pick<At, "kind" | "column">) => boolean;
@@ -106,6 +86,7 @@ export function createActs({
   made: () => void;
   /** They put these in the trash, or brought them back. */
   moved: (ids: string[], isThere: boolean) => void;
+  rows: Rows;
 }) {
   let all: Act[] = [];
   let done = steps.none;
@@ -159,6 +140,7 @@ export function createActs({
     done = steps.add(done, { id: act.id, what });
     if (does === "delete") made();
     const ids = records.map(({ id }) => id);
+    if (does === "delete") rows.leave(ids, "trash");
     // What they typed there belongs to the record, wherever it is.
     ids.forEach(edits.finish);
     await Promise.all(ids.map(edits.settled));
@@ -166,12 +148,14 @@ export function createActs({
     const answer = await ask(act, () => requests.move(act.id, records, to));
     if (!answer) return;
     if ("problem" in answer) {
+      if (does === "delete") rows.left(ids, "trash", false);
       set(act.id, { state: "refused", problem: answer.problem });
       return ended(act.id);
     }
     const { revision, mark, taken } = answer;
     if (revision && mark) store.rely({ revision, mark });
     ids.forEach(store.reread);
+    if (does === "delete") rows.left(ids, "trash", true);
     moved(ids, does === "restore");
     set(act.id, { state: "done", taken, ...(mark && { change: mark }) });
     ended(act.id, mark);
@@ -283,7 +267,9 @@ export function createActs({
       const isBack = (id: string) => !answer.stayed.some((one) => one.id === id && !one.field);
       over?.(answer.stayed);
       if (what.did === "moved" || what.did === "option" || records) boards.refresh();
-      if (records && !stays.includes(what.did)) moved(ids.filter(isBack), isThere(act));
+      const to = isDone(act);
+      if (to !== undefined) rows.left(ids.filter(isBack), to ? "done" : "open", true);
+      else if (records && !stays.includes(what.did)) moved(ids.filter(isBack), isThere(act));
       wake();
       // The history does not know the order of a column, so what else was dropped there goes back too.
       if (state === "done" && what.did === "moved" && what.stood?.length)
@@ -302,6 +288,10 @@ export function createActs({
       about: (id, what) => void (done = steps.about(done, id, what)),
       ended,
     },
+  });
+  const complete = createFinishing({
+    ...{ requests, store, edits, rows, begin, set, ask, made, wake },
+    steps: { add: (id, what) => void (done = steps.add(done, { id, what })), ended },
   });
   /** Take back a drop within a column, which the history does not know. */
   function putBack({ what }: Step) {
@@ -443,6 +433,8 @@ export function createActs({
     all: () => all,
     /** How many of them are not known to be saved. */
     unfinished: () => all.filter((act) => !isOver(act)).length,
+    /** Finish something that can be done, or open it again. */
+    complete: (record: Named, isDone: boolean) => void complete(record, isDone),
     delete: (record: Named) => void move("delete", [record], { did: "deleted", ...record }),
     /** Delete up to `MOST_AT_ONCE` records as one change. `called` is what people call several of them. */
     deleteAll: (records: Named[], called: string) => {

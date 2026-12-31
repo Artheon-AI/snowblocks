@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { whenOf } from "@/lib/dates";
-import { isOver } from "@/sync/records/acts";
+import { isOver } from "@/sync/records/act";
 import type { Change, Undone } from "@/sync/records/types";
 import { useActs, useTimeline } from "@/sync/records/use-records";
 import { Activity } from "./activity";

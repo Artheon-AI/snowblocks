@@ -3,10 +3,13 @@ export function Segmented<Value extends string>({
   name,
   options,
   now,
+  label,
   disabled = false,
   set,
 }: {
   name: string;
+  /** What they choose, where no words beside it say so. */
+  label?: string;
   /** Each with its words. */
   options: readonly (readonly [Value, string])[];
   now: Value;
@@ -14,7 +17,10 @@ export function Segmented<Value extends string>({
   set: (value: Value) => void;
 }) {
   return (
-    <div className="flex w-fit rounded-lg bg-(--wash) p-0.5">
+    <div
+      {...(label && { role: "radiogroup", "aria-label": label })}
+      className="flex w-fit rounded-lg bg-(--wash) p-0.5"
+    >
       {options.map(([option, label]) => (
         <label
           key={option}

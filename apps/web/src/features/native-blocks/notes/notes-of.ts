@@ -2,7 +2,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { useSource } from "@/features/records/source";
 import type { Act } from "@/sync/records/act";
-import { isThere } from "@/sync/records/acts";
+import { isThere } from "@/sync/records/act";
 import { idsOf } from "@/sync/records/steps";
 import { useActs, useList } from "@/sync/records/use-records";
 

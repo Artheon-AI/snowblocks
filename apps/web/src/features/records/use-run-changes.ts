@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { isOver } from "@/sync/records/acts";
+import { isOver } from "@/sync/records/act";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { RunCount, RunRecord } from "@/sync/records/types";
 

@@ -68,7 +68,11 @@ async fn the_day_and_open_on_each_link_follow_every_save() {
         )
         .await;
     copies(&office, 2).await;
-    assert_eq!(office.read(owner, id).await["about"], json!([about[1]]));
+    let left = &office.read(owner, id).await["about"];
+    assert_eq!(
+        (left.as_array().unwrap().len(), &left[0]["id"]),
+        (1, &about[1]["id"])
+    );
     assert_eq!(
         office.history(owner, id).await[0]["fields"][0]["field"],
         "about"
@@ -270,6 +274,122 @@ async fn only_lists_that_depend_on_today_name_the_workspace_day() {
     assert_eq!(shown["for_day"], sorted["for_day"]);
 }
 
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_list_by_day_says_how_many_are_late_due_today_later_and_without_a_day() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    // Where it is another day than in most of the world for half of the day.
+    sqlx::query!(
+        "UPDATE workspaces SET time_zone = 'Pacific/Kiritimati' WHERE id = $1",
+        office.business.workspace
+    )
+    .execute(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    let days: Vec<String> = sqlx::query_scalar!(
+        r#"SELECT to_char((now() AT TIME ZONE 'Pacific/Kiritimati')::date + d, 'YYYY-MM-DD') AS "day!"
+        FROM unnest(ARRAY[-9, -1, 0, 1, 40]) d"#
+    )
+    .fetch_all(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    let task = |due: Option<&String>| json!({"kind":"task","add":{"title":"Call","due":due}});
+    let mut all: Vec<_> = days.iter().rev().map(|day| task(Some(day))).collect();
+    all.extend([task(None), task(None), task(None), task(Some(&days[0]))]);
+    let made = office.save(owner, json!(all)).await;
+    let id = |at: usize| made["records"][at]["id"].clone();
+    let done = json!([{"kind":"task","id":id(8),"finish":true}]);
+    office.save(owner, done).await;
+    let open = json!({"kind":"task","by_day":true,
+        "where":[{"field":"finished_at","is":"empty"}],
+        "sort":[{"field":"due"},{"field":"created_at"}]});
+    let list = office.ok(owner, "records/list", open.clone()).await;
+    let expected = json!({"before":2,"today":1,"after":2,"without":3});
+    assert_eq!((&list["count"], &list["days"]), (&json!(8), &expected));
+    // The day decides where one part ends, so the page hears of the next one.
+    assert_eq!(list["for_day"], json!(days[2]));
+    for (at, record) in list["records"].as_array().unwrap()[..5].iter().enumerate() {
+        assert_eq!(record["id"], id(4 - at));
+    }
+
+    // Only how many there are, for whoever shows nothing else.
+    let mut few = open.clone();
+    few["count_only"] = json!(true);
+    let few = office.ok(owner, "records/list", few).await;
+    assert_eq!((&few["count"], &few["records"]), (&json!(8), &json!([])));
+    assert_eq!(few["days"], expected);
+    assert!(few["next"].is_null());
+
+    // By another order the parts would not stand one after the other.
+    for sort in [
+        json!([]),
+        json!([{"field":"title"},{"field":"due"}]),
+        json!([{"field":"due","descending":true}]),
+        json!([{"field":"created_at"}]),
+    ] {
+        let mut other = open.clone();
+        other["sort"] = sort;
+        let (status, _) = office.post(owner, "records/list", other).await;
+        assert_eq!(status, 400);
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn what_a_task_is_about_stays_in_the_order_in_which_it_was_added() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let named = |name: &str| json!({"kind":"company","add":{"name":name}});
+    let made = office
+        .save(owner, json!([named("Ash"), named("Birch"), named("Cedar")]))
+        .await;
+    let mut links: Vec<_> = made["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| json!({"kind":"company","id":one["id"]}))
+        .collect();
+    // The ID may not decide it.
+    links.sort_by_key(|one| std::cmp::Reverse(one["id"].to_string()));
+    let task = |about| json!({"kind":"task","add":{"title":"Call","about":about}});
+    let made = office
+        .save(owner, json!([task(&links[..]), task(&links[1..])]))
+        .await;
+    let id = made["records"][0]["id"].as_str().unwrap();
+    let order = async || {
+        let task = office.read(owner, id).await;
+        let about = task["about"].as_array().unwrap().iter();
+        about.map(|one| one["id"].clone()).collect::<Vec<_>>()
+    };
+    let ids = |all: [usize; 3]| all.map(|at| links[at]["id"].clone()).to_vec();
+    assert_eq!(order().await, ids([0, 1, 2]));
+
+    let edit = |edit| json!([{"kind":"task","id":id,"edit":[edit]}]);
+    let first = &links[0];
+    let taken = office
+        .save(owner, edit(json!({"field":"about","saw":first})))
+        .await;
+    assert_eq!(order().await, ids([0, 1, 2])[1..]);
+    undo(&office, owner, &taken["mark"]).await;
+    assert_eq!(order().await, ids([0, 1, 2]));
+    office
+        .save(owner, edit(json!({"field":"about","saw":first})))
+        .await;
+    office
+        .save(owner, edit(json!({"field":"about","want":first})))
+        .await;
+    assert_eq!(order().await, ids([1, 2, 0]));
+
+    // Erasing the first one leaves the others as they were.
+    let gone = &links[1]["id"];
+    office
+        .save(owner, json!([{"kind":"company","id":gone,"trash":true}]))
+        .await;
+    erase(&office, gone.clone()).await;
+    assert_eq!(order().await, ids([2, 0, 1])[..2]);
+}
+
 /// Both sides have exactly one counterpart in this fixture, including while the
 /// other request is still in flight. A missing link is as bad as a stale one.
 async fn paired(office: &Office) {
@@ -340,7 +460,7 @@ async fn task_links_during_races_and_after_taking_changes_back() {
     };
     for byte in (0..3).flat_map(|_| *Uuid::new_v4().as_bytes()) {
         let before = office.read(owner, id).await;
-        let to = usize::from(before["about"][0] == about(0));
+        let to = usize::from(before["about"][0]["id"] == about(0)["id"]);
         let due = &before["due"];
         let new = if due.is_null() {
             json!("2030-07-07")
@@ -367,7 +487,7 @@ async fn task_links_during_races_and_after_taking_changes_back() {
         }
     }
     save(trash(false)).await;
-    if office.read(owner, id).await["about"][0] == about(0) {
+    if office.read(owner, id).await["about"][0]["id"] == about(0)["id"] {
         save(move_to(1)).await;
     }
     let target = office.read(owner, id).await["about"][0]["id"].clone();

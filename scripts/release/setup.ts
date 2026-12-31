@@ -188,6 +188,7 @@ async function keepsOthersOut(machine: Machine) {
   await denied("ls /run/snowblocks");
   const data = await ruled(machine, "find /var/lib/snowblocks -mindepth 1 -maxdepth 1");
   assert.match(data, /postgres/);
+  assert.equal(await ruled(machine, "stat -c '%U %a' /var/lib/snowblocks/files"), "snowblocks 700");
   for (const folder of data.split("\n")) await denied(`ls ${folder}`);
   await denied("echo 1 >>/etc/snowblocks/setup.json");
   await denied("touch /opt/snowblocks/current/bin/snowblocks-server");

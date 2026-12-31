@@ -349,6 +349,7 @@ fn environment(system: &dyn System, plan: &Plan) -> Vec<(&'static str, String)> 
     let path = |path: &Path| path.display().to_string();
     let mut all = vec![
         ("SNOWBLOCKS_DATABASE_SOCKET", path(&layout.socket)),
+        ("SNOWBLOCKS_FILES", path(&layout.files())),
         ("SNOWBLOCKS_WEB_DIR", path(&layout.program("web"))),
         ("SNOWBLOCKS_PORT", plan.port.to_string()),
         ("SNOWBLOCKS_UPDATE", path(&layout.setting(UPDATE))),

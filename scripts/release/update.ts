@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { addsFile, readsFile } from "./files.ts";
 import { connect } from "./internet.ts";
 import { listens } from "./mac.ts";
 import type { Said } from "./machine.ts";
@@ -134,8 +135,8 @@ export async function updates(used: Used) {
 
   Nobody could use it for ${String(away_seconds)} seconds.
 
-  A copy of the data as it was in ${versions.old} stays on this machine for 14 days. It is
-  only for undoing this update.`,
+  A copy of the database from ${versions.old} stays here for 14 days. It is only for
+  undoing this update.`,
     person.output,
   );
   await isWhole(used, versions.new, 1);
@@ -150,6 +151,33 @@ export async function updates(used: Used) {
   const older = await update(used, "good", 2);
   assert.match(older.message!, /older than/, older.said);
   await isWhole(used, versions.new, 1);
+}
+
+/** Move both parts to copies, leaving no way to serve the original bytes. */
+async function movesToACopy(used: Used) {
+  const { place, data, rule, cookie, workspace, file } = used;
+  const another = await addsFile(place.machine, cookie, workspace);
+  await server(place, "stop");
+  await rule(`set -e; cd ${data}
+    cp -a postgres moved-postgres
+    cp -a files moved-files
+    mv postgres original-postgres; mv moved-postgres postgres
+    mv files original-files; mv moved-files files`);
+  await server(place, "start");
+  for (const saved of [file, another]) await readsFile(place.machine, cookie, workspace, saved);
+
+  // A way back restores just the database. Wait for startup cleaning to finish,
+  // then check even the file that the restored database has never heard of.
+  const newer = await addsFile(place.machine, cookie, workspace);
+  const files = `${data}/files/${String(workspace.workspace_id)}`;
+  await server(place, "stop");
+  await rule(`set -e; touch ${files}/.upload-test
+    cd ${data}; mv postgres moved-postgres; mv original-postgres postgres`);
+  await server(place, "start");
+  await readsFile(place.machine, cookie, workspace, file);
+  await rule(until(`[ ! -e ${files}/.upload-test ]`));
+  await rule(`grep -Fxq '${newer.content.trim()}' ${files}/*`);
+  await rule(`cd ${data} && rm -r moved-postgres original-files`);
 }
 
 /** Nothing that the server can write says more than that somebody asked. */
@@ -247,12 +275,13 @@ export async function updatesAServer(place: Place) {
   await returnsToTheOldVersion(used);
   await updates(used);
   await meetsANewerServer(used);
+  await movesToACopy(used);
   await forgetsOldCopies(used);
   // The copy belongs to the data, so it goes and stays with it.
   await server(place, "uninstall --yes");
   assert.match(
     await ruled(machine, "ls /var/lib/snowblocks"),
-    /^postgres\npostgres\.before-\S+\nweb$/,
+    /^files\npostgres\npostgres\.before-\S+\nweb$/,
   );
   await server(place, "uninstall --delete-data --confirm /var/lib/snowblocks");
   assert.deepEqual((await look(machine)).split("\n"), before.split("\n"));
@@ -275,6 +304,7 @@ export async function updatesOnThisMac(place: Place) {
   await returnsToTheOldVersion(used);
   await isEndedAgainAndAgain(used);
   await staysSignedInOnThisMac(used);
+  await movesToACopy(used);
   await forgetsOldCopies(used);
   await server(place, `uninstall --delete-data --confirm 127.0.0.1:${String(port)}`);
   const left = `ls "$HOME/Library/Application Support" "$HOME/Library/LaunchAgents"

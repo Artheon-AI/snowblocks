@@ -12,9 +12,12 @@ services:
       # Without a value here, it is what .env says, or not set at all.
       SNOWBLOCKS_PUBLIC_ORIGIN:
       SNOWBLOCKS_RATES:
+      SNOWBLOCKS_FILES: /files
     # Only this machine reaches it here. The same port on both sides, because links name it.
     ports: ["127.0.0.1:${SNOWBLOCKS_PORT:-3001}:${SNOWBLOCKS_PORT:-3001}"]
-    volumes: ["socket:/run/snowblocks:ro"]
+    volumes:
+      - socket:/run/snowblocks:ro
+      - files:/files
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -66,6 +69,7 @@ services:
 
 volumes:
   database:
+  files:
   certificates:
   socket:
 

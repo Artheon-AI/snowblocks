@@ -17,7 +17,7 @@ pub(super) fn command(name: &str) -> Command {
     one(
         name,
         "uninstall",
-        "Removes Snowblocks from this machine and keeps its data.",
+        "Removes Snowblocks from this machine and keeps its database and files.",
         "NAME setup uses the data again. The command NAME stays, because it also works \
          with a Snowblocks elsewhere. The answer says how to remove it too.\n\n\
          With --delete-data, a terminal asks for the address of this Snowblocks. \
@@ -28,7 +28,7 @@ pub(super) fn command(name: &str) -> Command {
         Arg::new("delete-data")
             .long("delete-data")
             .action(ArgAction::SetTrue)
-            .help("Also delete every account, workspace and block. Nobody can undo that"),
+            .help("Also delete every account, workspace, block and file. Nobody can undo that"),
         Arg::new("yes")
             .long("yes")
             .short('y')
@@ -80,13 +80,13 @@ pub(super) fn remove(
             || {
                 format!(
                     "This deletes the data of an earlier Snowblocks in {folder}, with every \
-                     account, workspace and block. Nobody can undo it."
+                     account, workspace, block and file. Nobody can undo it."
                 )
             },
             |plan| {
                 format!(
                     "This removes the Snowblocks at {} from this machine and deletes its data, \
-                     with every account, workspace and block. Nobody can undo it.",
+                     with every account, workspace, block and file. Nobody can undo it.",
                     plan.address()
                 )
             },
@@ -104,8 +104,8 @@ pub(super) fn remove(
         if !typed.get_flag("yes") {
             let mut intends = Text::default().line(&format!(
                 "This stops Snowblocks and removes its programs, services and settings from this \
-                 machine. Its data stays in {folder}, where snowblocks setup finds it again. To \
-                 delete it too, use --delete-data."
+                 machine. Its database and files stay in {folder}, where snowblocks setup finds them again. To \
+                 delete them too, use --delete-data."
             ));
             if matches!(administrator, Administrator::WithPassword) {
                 intends = intends.and("Your password is needed once.");

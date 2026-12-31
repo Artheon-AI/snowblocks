@@ -49,7 +49,7 @@ use self::found::There;
 use self::newcomers::newcomers;
 use self::read::{asked, read};
 use self::repeated::{earlier, requested};
-use self::store::store;
+use self::store::{more_of_each, store};
 use self::whose::{refused, whose};
 use super::field::{Description, Type, find as described};
 use super::kind::{Change, Field, Fields, Follows, Kind, Kinds, Loaded, Place};
@@ -323,16 +323,6 @@ async fn write_change(
         kind.follow(write.db(), actor.workspace, &change).await?;
     }
     Ok((revision, mark))
-}
-
-/// How many records there are more of each kind, or fewer.
-fn more_of_each(done: &[Done]) -> (Vec<String>, Vec<i64>) {
-    let mut more: BTreeMap<_, i64> = BTreeMap::new();
-    for one in done {
-        *more.entry(one.kind.name().to_owned()).or_default() += one.more();
-    }
-    more.retain(|_, more| *more != 0);
-    more.into_iter().unzip()
 }
 
 /// What a change has beside its records.
@@ -712,16 +702,6 @@ fn held<'a>(
 }
 
 impl Done {
-    /// By how much there are more of its kind now that are not in the trash. Whatever is erased was
-    /// in it.
-    const fn more(&self) -> i64 {
-        match self.happens {
-            Happens::Added | Happens::Restored => 1,
-            Happens::Deleted => -1,
-            Happens::Edited | Happens::Erased | Happens::Nothing => 0,
-        }
-    }
-
     const fn changes(&self) -> bool {
         match self.happens {
             Happens::Added | Happens::Deleted | Happens::Restored | Happens::Erased => true,

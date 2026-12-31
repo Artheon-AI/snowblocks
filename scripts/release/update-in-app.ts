@@ -121,8 +121,15 @@ export async function updatesInTheApp(place: Place) {
     await does(used, "/update");
     // It can take a moment until the door closes, and one more in which nothing answers.
     await used.rule(until(`grep -q '"stage": "starting"' ${used.settings}/update.json`));
-    await delay(1500);
-    const { status, text } = await asks(used, "", used.cookie);
+    // The proxy can still answer 502 while PostgreSQL and the server start.
+    // Check the first response from Snowblocks during the ten-second update.
+    let answer = await asks(used, "", used.cookie);
+    const end = performance.now() + 8_000;
+    while (answer.status === 502 && performance.now() < end) {
+      await delay(200);
+      answer = await asks(used, "", used.cookie);
+    }
+    const { status, text } = answer;
     assert.deepEqual([status, /"error":"updating"/.test(text)], [503, true], text);
   });
   const { run, work } = wayTo(machine);

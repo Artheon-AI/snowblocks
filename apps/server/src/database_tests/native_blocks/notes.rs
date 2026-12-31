@@ -167,3 +167,69 @@ async fn a_run_and_an_undo_link_to_the_note_without_its_text() {
     assert_eq!(left["linked"][0]["partial"], true, "{left}");
     assert!(!left.to_string().contains("lighthouse"));
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn two_people_race_to_change_different_lines() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let admin = &office.business.admin;
+    let added = office
+        .save(owner, json!([{"kind":"note","add":{"text":"a0\nb0"}}]))
+        .await;
+    let id = added["records"][0]["id"].as_str().unwrap();
+    for round in 0..100 {
+        let next = round + 1;
+        let edit = |a, b| {
+            json!([{"kind":"note","id":id,"edit":[{
+                "field":"text","saw":format!("a{round}\nb{round}"),"want":format!("a{a}\nb{b}")
+            }]}])
+        };
+        tokio::join!(
+            office.save(owner, edit(next, round)),
+            office.save(admin, edit(round, next))
+        );
+        assert_eq!(
+            office.read(owner, id).await["text"],
+            format!("a{next}\nb{next}")
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_disputed_line_stays_saved_and_a_retry_gets_the_same_answer() {
+    use super::super::records::saving;
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let added = office
+        .save(owner, json!([{"kind":"note","add":{"text":"a\nb"}}]))
+        .await;
+    let id = added["records"][0]["id"].as_str().unwrap();
+    let edit = |saw: &str, want: &str| {
+        saving(json!([{"kind":"note","id":id,
+        "edit":[{"field":"text","saw":saw,"want":want}]}]))
+    };
+    office
+        .ok(owner, "records/save", edit("a\nb", "saved\nb"))
+        .await;
+    let other = &office.business.admin;
+    let mut replies = Vec::new();
+    for want in ["mine\nb", "mine\nnew"] {
+        let request = edit("a\nb", want);
+        let reply = office.ok(other, "records/save", request.clone()).await;
+        assert_eq!(
+            reply["records"][0]["conflicts"],
+            json!([{"field":"text","line":0,"saw":"a","saved":"saved","want":"mine"}])
+        );
+        replies.push((request, reply));
+    }
+    assert_eq!(office.read(owner, id).await["text"], "saved\nnew");
+    office
+        .ok(owner, "records/save", edit("saved\nnew", "later"))
+        .await;
+    for (request, reply) in replies {
+        assert_eq!(office.ok(other, "records/save", request).await, reply);
+    }
+    assert_eq!(office.read(owner, id).await["text"], "later");
+}

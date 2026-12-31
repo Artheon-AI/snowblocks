@@ -417,7 +417,7 @@ pub(crate) struct Person {
 }
 
 /// A text that a kind keeps beside the fields of a record, and that nobody can change there.
-pub(crate) struct Note {
+pub(crate) struct KeptText {
     pub(crate) record: Uuid,
     /// Which one of that record.
     pub(crate) number: i32,
@@ -700,12 +700,12 @@ pub(crate) trait Kind: Sync {
     }
 
     /// What `these` keep of texts beside their fields.
-    fn notes<'a>(
+    fn texts<'a>(
         &'a self,
         _db: &'a mut PgConnection,
         _workspace: Uuid,
         _these: &'a [Uuid],
-    ) -> Pending<'a, Vec<Note>> {
+    ) -> Pending<'a, Vec<KeptText>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 
@@ -714,7 +714,7 @@ pub(crate) trait Kind: Sync {
         &'a self,
         _db: &'a mut PgConnection,
         _workspace: Uuid,
-        _texts: &'a [Note],
+        _texts: &'a [KeptText],
     ) -> Pending<'a, ()> {
         Box::pin(async { Ok(()) })
     }

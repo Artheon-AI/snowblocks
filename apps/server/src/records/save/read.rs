@@ -160,6 +160,18 @@ pub(in crate::records) fn added(
                 Some(Ok((field, mut value))) => {
                     if let Some((link, value)) = of.and_then(Description::link).zip(value.as_mut())
                     {
+                        // One ID cannot be two kinds, even if the first value would fit.
+                        if link.only().is_none()
+                            && let Some(previous) = fields.get(&field)
+                            && link.target(previous) != link.target(value)
+                        {
+                            wrong.push(Problem {
+                                field: Some(name.clone()),
+                                want: Some(value.clone()),
+                                ..Problem::default()
+                            });
+                            continue;
+                        }
                         link.put(&field, value, &fields);
                     }
                     // The same address twice is one, as it was typed first.

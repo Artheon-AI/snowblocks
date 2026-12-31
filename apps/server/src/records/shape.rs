@@ -237,6 +237,11 @@ enum DescribedType {
     /// `id` of a record of this kind, and each of `parts` as it is `called`.
     Link {
         kind: &'static str,
+        // Only the test kind offers this field. Publish it in the schema with the first
+        // public field that takes a kind beside each ID.
+        #[schema(ignore)]
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        kinds: Vec<&'static str>,
         /// The list is in the order in which they were added, and each has its `place` there, which
         /// can be left out. False if it is not there.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -277,7 +282,12 @@ impl From<&Type> for DescribedType {
             Type::Domain => Self::Domain,
             Type::Website => Self::Website,
             Type::Link(link) => Self::Link {
-                kind: link.kind,
+                kind: link.only().unwrap_or("record"),
+                kinds: if link.only().is_some() {
+                    Vec::new()
+                } else {
+                    link.kinds().collect()
+                },
                 ordered: link.ordered,
                 adds: link.adds,
             },

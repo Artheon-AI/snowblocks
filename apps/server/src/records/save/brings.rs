@@ -17,7 +17,9 @@ pub(in crate::records) fn whom_it_brings(
     given: &Map<String, Value>,
     added: &Fields,
 ) -> Option<(Field, &'static str, String, String)> {
-    let mut links = all.iter().filter_map(|one| Some((one, one.link()?.kind)));
+    let mut links = all
+        .iter()
+        .filter_map(|one| Some((one, one.link()?.only()?)));
     let (link, kind) = links.next()?;
     if given.get(&*link.key).is_some_and(|given| !given.is_null()) {
         return None;

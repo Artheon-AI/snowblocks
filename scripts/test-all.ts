@@ -191,6 +191,10 @@ async function runPart(name: string, { command, minutes = 10, unused }: Part, pl
     detached: true,
     stdio: ["ignore", file, file],
     env: {
+      // These run together. Left to themselves, each starts a worker per logical
+      // processor and a change of access can run out of time behind the writers.
+      ...(small && name === "test-database" && { NEXTEST_TEST_THREADS: String(lanes.other) }),
+      ...(small && name === "test-browser" && { VITEST_MAX_WORKERS: String(lanes.browser) }),
       ...process.env,
       // Where copyPrograms looks, whatever the shell says.
       CARGO_TARGET_DIR: path.resolve("target"),

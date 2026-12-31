@@ -27,6 +27,15 @@ pub(super) fn history(answer: &Value, here: &Here) -> Text {
                 };
                 format!("{did}, version {}", one["version"])
             }
+            "pointer" => {
+                let name = text(&one["name"]);
+                match text(&one["kind"]) {
+                    "note" => format!("wrote a note “{name}”"),
+                    "task" => format!("finished “{name}”"),
+                    "file" => format!("added {name}"),
+                    _ => continue,
+                }
+            }
             "save" => saved(one),
             "options" => String::new(),
             _ => continue,
@@ -57,7 +66,12 @@ pub(super) fn history(answer: &Value, here: &Here) -> Text {
         };
         let at = time(text(&one["at"]));
         let mut rows = changes(answer, &one["fields"]);
-        rows.push(Row::new("ID", text(&one["id"])));
+        let label = if one["entry"] == "pointer" {
+            "Record ID"
+        } else {
+            "ID"
+        };
+        rows.push(Row::new(label, text(&one["id"])));
         rows.extend(one["run"].as_str().map(|run| Row::new("Run", run)));
         // Among everything a run has one entry, whatever it did. Its own history has them all.
         if one["run"] != answer["record"]["id"] {
@@ -73,7 +87,13 @@ pub(super) fn history(answer: &Value, here: &Here) -> Text {
     };
     match answer["cursor"].as_str() {
         Some(cursor) => {
-            history.next(&here.command(&format!("record history{about} --cursor {cursor}")))
+            let filter = answer["show"]
+                .as_str()
+                .map_or_default(|kind| format!(" --show {kind}"));
+            history.next(&here.command(&format!("record history{about}{filter} --cursor {cursor}")))
+        }
+        None if entries.iter().any(|entry| entry["entry"] == "pointer") => {
+            history.next(&here.command("record show ID"))
         }
         None => history.next(&here.command("record undo ID")),
     }

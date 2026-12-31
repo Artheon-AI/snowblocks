@@ -126,11 +126,17 @@ export function requestsOf(
           body: { workspace, ids, worth: true, runs: true },
         }),
       ),
-    history: ({ id, fields }, cursor) =>
+    history: ({ kind, id, fields }, cursor) =>
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/history", {
           ...options(10_000),
-          body: { workspace, ...(id && { id }), ...(fields && { fields }), ...from(cursor) },
+          body: {
+            workspace,
+            ...(id && { id }),
+            ...(kind && { show: "change" as const }),
+            ...(fields && { fields }),
+            ...from(cursor),
+          },
         }),
       ),
     async fields(kind) {

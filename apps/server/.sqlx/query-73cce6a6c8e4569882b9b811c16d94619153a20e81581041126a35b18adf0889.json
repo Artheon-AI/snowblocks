@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT revision, place, count(*) OVER () AS \"total!\"\n            FROM changed_records c\n            WHERE workspace_id=$1 AND record_id=$2 AND joined_into IS NULL\n                AND revision <= $3 AND (revision < $3 OR place > $4)\n                AND EXISTS (SELECT FROM jsonb_array_elements(c.fields) f WHERE f->>'field'=ANY($5))\n            ORDER BY revision DESC, place LIMIT $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "place",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "place"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Int4",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "73cce6a6c8e4569882b9b811c16d94619153a20e81581041126a35b18adf0889"
+}

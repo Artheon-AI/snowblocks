@@ -22,6 +22,7 @@ mod records;
 mod runs;
 mod settings;
 mod startup;
+mod timeline;
 mod trash;
 mod turn;
 mod undo;

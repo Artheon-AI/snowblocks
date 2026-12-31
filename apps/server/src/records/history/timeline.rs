@@ -1,0 +1,271 @@
+//! Two independent orders. Only the head of each stream competes for the next place.
+use serde::Serialize;
+use sqlx::types::Json;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::place::{Boundary, Token};
+use super::{
+    ENTRIES, Entry, Failure, History, Kinds, Made, Named, ReadHistory, Reading, Row, Somebody,
+    answer, find, made,
+};
+use crate::records::query::timeline::{Key, Pointers, Selection};
+use crate::records::{Field, Kind, Loaded, said};
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = TimelinePointer)]
+pub(super) struct Pointer {
+    /// The entry itself, also its ID in `linked`.
+    #[schema(value_type = String)]
+    pub(super) id: Uuid,
+    kind: String,
+    at: String,
+    person: Option<Named>,
+    agent: Option<String>,
+}
+
+impl Pointer {
+    pub(super) fn identify(
+        &mut self,
+        kind: &dyn Kind,
+        record: &Loaded,
+        people: &[Somebody],
+    ) -> Result<(), Failure> {
+        let rule = kind.on_timeline().ok_or(Failure::Unavailable)?;
+        let by = said(&record.fields, &Field::once(rule.by));
+        if !by.is_empty() {
+            let id = crate::platform::id(by).ok_or(Failure::Unavailable)?;
+            let who = people
+                .iter()
+                .find(|one| one.account_id == id)
+                .ok_or(Failure::Unavailable)?;
+            self.person = Some(who.person.clone());
+        }
+        self.agent = rule.agent.and_then(|key| {
+            record
+                .fields
+                .get(&Field::once(key))?
+                .as_str()
+                .map(str::to_owned)
+        });
+        Ok(())
+    }
+}
+
+pub(super) async fn page(
+    reading: &mut Reading,
+    kinds: Kinds,
+    record: Uuid,
+    input: &ReadHistory,
+) -> Result<History, Failure> {
+    let limit = input.limit.unwrap_or(ENTRIES);
+    let show = input.show.as_deref();
+    if !(1..=ENTRIES).contains(&limit)
+        || show.is_some_and(|name| {
+            name != "change"
+                && (input.fields.is_some()
+                    || find(kinds, name).and_then(Kind::on_timeline).is_none())
+        })
+    {
+        return Err(Failure::InvalidRequest);
+    }
+    let (token, mut place) = Token::open(reading, input).await?;
+    let name = sqlx::query_scalar!(
+        "SELECT kind FROM changed_records
+        WHERE workspace_id = $1 AND record_id = $2 AND what = 'added'",
+        reading.workspace,
+        record
+    )
+    .fetch_optional(reading.write.db())
+    .await?;
+    let kind = name.as_deref().and_then(|name| find(kinds, name));
+    let mut records = vec![record];
+    if let Some(kind) = kind
+        && input.fields.is_none()
+    {
+        records.extend(
+            kind.joined(reading.write.db(), reading.workspace, record)
+                .await?,
+        );
+    }
+    let (rows, changes) = if show.is_none_or(|name| name == "change") {
+        changes(reading, &records, input.fields.as_deref(), &place, limit).await?
+    } else {
+        (Vec::new(), 0)
+    };
+    let Pointers {
+        mut available,
+        count,
+        keys: Json(keys),
+    } = if input.fields.is_none() && kind.is_some() {
+        let selection = Selection {
+            records: if kind.is_some_and(Kind::gathers_entries) {
+                &records
+            } else {
+                &records[..1]
+            },
+            before: place.before.as_deref(),
+            after: place.entry.as_ref(),
+            show,
+            limit,
+        };
+        selection
+            .pointers(
+                reading.write.db(),
+                kinds,
+                reading.workspace,
+                reading.account,
+            )
+            .await?
+    } else {
+        Pointers {
+            available: Vec::new(),
+            count: 0,
+            keys: Json(Vec::new()),
+        }
+    };
+    // A record always has its creation, also when a filter or a cursor leaves it out.
+    if name.is_some() && input.fields.is_none() {
+        available.insert(0, "change".to_owned());
+    }
+    let older = (changes + count - limit).max(0);
+    let mut revisions: Vec<_> = rows.iter().map(|one| one.revision).collect();
+    revisions.dedup();
+    let made = made(reading, &revisions).await?;
+    let entries = merge(rows, &made, keys, &mut place, limit)?;
+    let mut result = answer(reading, kinds, name, entries, None).await?;
+    result.older = Some(older);
+    result.available = input.fields.is_none().then_some(available);
+    if older > 0 {
+        result.next = Some(token.next(&place)?);
+    }
+    Ok(result)
+}
+
+/// Changes keep their revision order, even if a server's clock went back.
+/// Pointers win a tie, then the kind and ID settle it between pointers.
+fn merge(
+    rows: Vec<Row>,
+    made: &[Made],
+    keys: Vec<Key>,
+    place: &mut Boundary,
+    limit: i64,
+) -> Result<Vec<Entry>, Failure> {
+    let mut rows = rows.into_iter().peekable();
+    let mut keys = keys.into_iter().peekable();
+    let mut entries = Vec::new();
+    for _ in 0..limit {
+        let change = rows
+            .peek()
+            .map(|row| {
+                made.iter()
+                    .find(|m| m.revision == row.revision)
+                    .ok_or(Failure::Unavailable)
+            })
+            .transpose()?;
+        if let Some(one) = change
+            && keys.peek().is_none_or(|key| one.exact > key.exact)
+        {
+            let row = rows.next().ok_or(Failure::Unavailable)?;
+            place.revision = row.revision;
+            place.place = row.place;
+            // A new entry above this page belongs on a reload, even if this whole page was changes.
+            if place.before.as_ref().is_none_or(|time| time > &one.exact) {
+                place.before = Some(one.exact.clone());
+                place.entry = None;
+            }
+            entries.push(row.with(one.clone())?);
+        } else if let Some(key) = keys.next() {
+            place.before = Some(key.exact);
+            place.entry = Some((key.kind.clone(), key.id));
+            entries.push(Entry::Pointer(Pointer {
+                id: key.id,
+                kind: key.kind,
+                at: key.at,
+                person: None,
+                agent: None,
+            }));
+        } else {
+            break;
+        }
+    }
+    Ok(entries)
+}
+
+/// Count and order narrow keys. The saved fields can be long, so fetch them only for this page.
+async fn changes(
+    reading: &mut Reading,
+    records: &[Uuid],
+    fields: Option<&[String]>,
+    place: &Boundary,
+    limit: i64,
+) -> Result<(Vec<Row>, i64), Failure> {
+    struct Position {
+        revision: i64,
+        place: i32,
+        total: i64,
+    }
+    // A field filter needs the saved values of one record. Keep it out of the index-only
+    // path even when PostgreSQL reuses a plan for many different companies.
+    let keys = if let Some(fields) = fields {
+        sqlx::query_as!(
+            Position,
+            r#"SELECT revision, place, count(*) OVER () AS "total!"
+            FROM changed_records c
+            WHERE workspace_id=$1 AND record_id=$2 AND joined_into IS NULL
+                AND revision <= $3 AND (revision < $3 OR place > $4)
+                AND EXISTS (SELECT FROM jsonb_array_elements(c.fields) f WHERE f->>'field'=ANY($5))
+            ORDER BY revision DESC, place LIMIT $6"#,
+            reading.workspace,
+            records[0],
+            place.revision,
+            place.place,
+            fields,
+            limit
+        )
+        .fetch_all(reading.write.db())
+        .await?
+    } else {
+        // Count in the index. Only the first page from any one record can make the cut.
+        sqlx::query_as!(
+            Position,
+            r#"WITH wanted AS NOT MATERIALIZED (
+                SELECT record_id,revision,place FROM changed_records
+                WHERE workspace_id=$1 AND joined_into IS NULL
+                    AND revision <= $3 AND (revision < $3 OR place > $4)
+            )
+            SELECT k.revision AS "revision!", k.place AS "place!",
+                (SELECT sum(n)::bigint FROM unnest($2::uuid[]) one(id) CROSS JOIN LATERAL
+                    (SELECT count(*) AS n FROM wanted WHERE record_id=one.id) counts) AS "total!"
+            FROM unnest($2::uuid[]) one(id) CROSS JOIN LATERAL (
+                SELECT revision,place FROM wanted WHERE record_id=one.id
+                ORDER BY revision DESC,place LIMIT $5
+            ) k ORDER BY k.revision DESC,k.place LIMIT $5"#,
+            reading.workspace,
+            records,
+            place.revision,
+            place.place,
+            limit
+        )
+        .fetch_all(reading.write.db())
+        .await?
+    };
+    let Some(first) = keys.first() else {
+        return Ok((Vec::new(), 0));
+    };
+    let (revisions, places): (Vec<_>, Vec<_>) =
+        keys.iter().map(|key| (key.revision, key.place)).unzip();
+    let rows = sqlx::query_as!(
+        Row,
+        r#"SELECT r.revision,r.place,r.kind,r.record_id,r.what,r.version,r.fields
+            FROM unnest($2::bigint[],$3::int[]) k(revision,place) JOIN changed_records r
+                ON r.workspace_id=$1 AND r.revision=k.revision AND r.place=k.place
+            ORDER BY r.revision DESC,r.place"#,
+        reading.workspace,
+        &revisions,
+        &places
+    )
+    .fetch_all(reading.write.db())
+    .await?;
+    Ok((rows, first.total))
+}

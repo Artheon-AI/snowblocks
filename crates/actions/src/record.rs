@@ -250,14 +250,15 @@ pub const ERASE: Action = Action {
 
 pub const HISTORY: Action = Action {
     name: "history",
-    about: "Shows changes, dates, authors and past values.",
-    more: "Newest first, 25 per page. A run groups agent changes less than 10 minutes apart. \
-           All records shows each run once. A company includes its contacts.",
+    about: "Activity and past values, newest first.",
+    more: "25 per page. A company includes its contacts and deals. Runs group agent changes less than 10 minutes apart.",
     arguments: &[
-        Argument::text(
-            "record",
-            "ID",
-            "Of a record, change or run, or its name. Else everything",
+        Argument::text("record", "ID", "Record, change or run. Else all"),
+        Argument::new(
+            "show",
+            "KIND",
+            Kind::Choice(&["change", "note", "task", "file"]),
+            "One kind on a record",
         ),
         CURSOR,
     ],
@@ -436,10 +437,14 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
         None => Value::Null,
     };
     let input = json!({
-        "workspace": place.context, "id": id, "cursor": work.text("cursor"),
+        "workspace": place.context, "id": id, "cursor": work.text("cursor"), "show":work.text("show"),
     });
     let mut told = work.call("recordHistory", input).await?;
-    if all(&told["entries"]).is_empty() && !id.is_null() && work.text("cursor").is_none() {
+    if all(&told["entries"]).is_empty()
+        && told["kind"].is_null()
+        && !id.is_null()
+        && work.text("cursor").is_none()
+    {
         return Err(nowhere(work).into());
     }
     let mut names = Names::new(&place);
@@ -453,8 +458,12 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
     for kind in &kinds {
         names.describe(work, kind).await?;
     }
-    let mut own_kind = Value::Null;
+    let mut own_kind = told["kind"].take();
     for entry in entries.as_array_mut().into_iter().flatten() {
+        if entry["entry"] == "pointer" {
+            entry["name"] = names.name_of(&entry["id"])["name"].take();
+            continue;
+        }
         if entry["entry"] == "change" {
             entry["fields"] = replaced(&names, text(&entry["kind"]), &entry["fields"]);
             // Most entries are about the record that was asked for.
@@ -488,6 +497,7 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "record": { "id": id, "kind": own_kind },
         "entries": entries,
         "cursor": told["next"].take(),
+        "older":told["older"].take(), "available":told["available"].take(), "show":work.text("show"),
         "labels": kinds.iter().flat_map(|kind| all(&names.labels(kind)).to_vec()).collect::<Vec<_>>(),
     }))
 }

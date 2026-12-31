@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE changed_records SET joined_into=$4, fields='[]'\n            WHERE workspace_id=$1 AND record_id=$2 AND revision=$3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5e3f59297b0125298418a79edf969504edcb9c0a580890a3c3734b7d8341c064"
+}

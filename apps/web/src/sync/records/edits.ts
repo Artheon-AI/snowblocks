@@ -4,7 +4,7 @@ import { newName, settled } from "./newcomers";
 import type { Store } from "./store";
 import type {
   By,
-  Change,
+  History,
   Column,
   EditField,
   Field,
@@ -597,7 +597,7 @@ export function createEdits({
 export type Edits = ReturnType<typeof createEdits>;
 
 /** Who changed one of these fields last. */
-function authorOf(history: Change[], fields: string[]) {
+function authorOf(history: History["entries"], fields: string[]) {
   const last = history.find(
     (entry) => entry.entry === "change" && entry.fields.some(({ field }) => fields.includes(field)),
   );

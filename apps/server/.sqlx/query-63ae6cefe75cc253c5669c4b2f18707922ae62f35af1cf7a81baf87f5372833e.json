@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.contact_id AS \"id!\" FROM contact_companies l\n                    JOIN contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id\n                    WHERE l.workspace_id = $1 AND l.company_id = $2 AND c.trashed_at IS NULL\n                UNION ALL SELECT id FROM deals WHERE workspace_id = $1 AND company = $2 AND trashed_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "63ae6cefe75cc253c5669c4b2f18707922ae62f35af1cf7a81baf87f5372833e"
+}

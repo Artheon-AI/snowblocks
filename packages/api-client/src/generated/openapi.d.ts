@@ -2660,6 +2660,9 @@ export interface components {
         HistoryEntry: (components["schemas"]["RecordChange"] & {
             /** @enum {string} */
             entry: "change";
+        }) | (components["schemas"]["TimelinePointer"] & {
+            /** @enum {string} */
+            entry: "pointer";
         }) | (components["schemas"]["RecordsChange"] & {
             /** @enum {string} */
             entry: "save";
@@ -3146,6 +3149,13 @@ export interface components {
              *     and a contact to the deals that they are in.
              */
             id?: string | null;
+            /**
+             * Format: int64
+             * @description Entries on one record page, from 1 to 25. Without it, 25.
+             */
+            limit?: number | null;
+            /** @description Only this kind of timeline entry, such as `change`, `note`, `task` or `file`. */
+            show?: string | null;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         /** @description What a person looks at on the board. It is said as for a list of deals. */
@@ -3267,6 +3277,8 @@ export interface components {
             what: string;
         };
         RecordHistory: {
+            /** @description The kinds present on the whole timeline, even when asking for one kind or an older page. */
+            available?: string[] | null;
             /** @description The newest first. Empty for a record or a run that was never here. */
             entries: components["schemas"]["HistoryEntry"][];
             /** @description What kind of record it is. None if it is about no record, or there is no entry. */
@@ -3906,6 +3918,14 @@ export interface components {
             expires_at: string;
             /** @description The terminal says so, and nobody checked it. */
             name: string;
+        };
+        TimelinePointer: {
+            agent?: string | null;
+            at: string;
+            /** @description The entry itself, also its ID in `linked`. */
+            id: string;
+            kind: string;
+            person?: components["schemas"]["Person"] | null;
         };
         TouchedRecord: {
             id: string;

@@ -83,8 +83,51 @@ pub(super) async fn write(
         about.collect::<Value>(),
         kind,
     )
-    .execute(db)
+    .execute(&mut *db)
     .await?;
+    refresh_timeline(db, workspace, kind, &ids).await
+}
+
+/// Rebuild just the locked entries after About or active mentions change. Keep links to
+/// records in the trash. Who gathers them changes at read time. Erasing either end cascades.
+pub(super) async fn refresh_timeline(
+    db: &mut PgConnection,
+    workspace: Uuid,
+    kind: &str,
+    ids: &[Uuid],
+) -> Result<(), Failure> {
+    sqlx::query!(
+        "WITH entries AS (
+            SELECT id, created_at AS at FROM notes WHERE $2 = 'note'
+                AND workspace_id = $1 AND id = ANY($3) AND trashed_at IS NULL
+            UNION ALL SELECT id, created_at FROM files WHERE $2 = 'file'
+                AND workspace_id = $1 AND id = ANY($3) AND trashed_at IS NULL
+            UNION ALL SELECT id, finished_at FROM tasks WHERE $2 = 'task'
+                AND workspace_id = $1 AND id = ANY($3) AND trashed_at IS NULL AND finished_at IS NOT NULL
+        ), links AS (
+            SELECT entry_id, company_id, contact_id, deal_id, true AS direct
+                FROM entry_about WHERE workspace_id = $1 AND entry_id = ANY($3)
+            UNION ALL SELECT note_id, company_id, contact_id, deal_id, false
+                FROM note_mentions WHERE $2 = 'note' AND workspace_id = $1
+                    AND note_id = ANY($3) AND gone_at IS NULL AND member_id IS NULL
+        ), wanted AS (
+            SELECT id, company_id, contact_id, deal_id, coalesce(company_id, contact_id, deal_id) AS target,
+                bool_or(direct) AS about, bool_or(NOT direct) AS mentioned, at
+            FROM entries JOIN links ON entry_id = id GROUP BY id, company_id, contact_id, deal_id, at
+        ), gone AS (
+            DELETE FROM timeline t WHERE t.workspace_id = $1 AND t.kind = $2
+                AND t.entry_id = ANY($3) AND NOT EXISTS
+                    (SELECT FROM wanted w WHERE w.id = t.entry_id AND w.target = t.target)
+        )
+        INSERT INTO timeline AS t (workspace_id, kind, entry_id, company_id, contact_id, deal_id,
+            about, mentioned, happened_at)
+        SELECT $1, $2, id, company_id, contact_id, deal_id, about, mentioned, at FROM wanted
+        ON CONFLICT (workspace_id, kind, entry_id, target) DO UPDATE SET
+            about = excluded.about, mentioned = excluded.mentioned, happened_at = excluded.happened_at
+        WHERE (t.about, t.mentioned, t.happened_at)
+            IS DISTINCT FROM (excluded.about, excluded.mentioned, excluded.happened_at)",
+        workspace, kind, ids
+    ).execute(db).await?;
     Ok(())
 }
 

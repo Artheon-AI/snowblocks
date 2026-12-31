@@ -436,7 +436,26 @@ pub(crate) struct Undoing<'a> {
     pub(crate) stay: Vec<Uuid>,
 }
 
+/// How an entry of this kind appears in a timeline.
+pub(crate) struct OnTimeline {
+    /// An SQL predicate on pointer p. $1 is the workspace, $2 the reader's account.
+    pub(crate) visible: &'static str,
+    /// The fields of the summary that name who did it and, if present, with which agent.
+    pub(crate) by: &'static str,
+    pub(crate) agent: Option<&'static str>,
+}
+
 pub(crate) trait Kind: Sync {
+    /// Only kinds that opt in can be read through a pointer.
+    fn on_timeline(&self) -> Option<OnTimeline> {
+        None
+    }
+
+    /// Whether to gather pointers as well as changes from the records named by joined.
+    fn gathers_entries(&self) -> bool {
+        false
+    }
+
     /// Such as `contact`.
     fn name(&self) -> &'static str;
 

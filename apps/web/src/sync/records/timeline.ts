@@ -57,7 +57,11 @@ export function createTimeline(
     const history = await requests.history(about, from?.next);
     if (!history || isLate()) return undefined;
     const { linked, people } = history;
-    const entries = [...(from?.entries ?? []), ...history.entries];
+    // Only a change has a revision and a mark. Never advance the store with an entry ID.
+    const changes = history.entries.filter(
+      (one) => one.entry === "change" || one.entry === "save" || one.entry === "options",
+    );
+    const entries = [...(from?.entries ?? []), ...changes];
     // The answer is from after its newest entry, so the page has to hear when that is gone.
     const [newest] = entries;
     if (newest)

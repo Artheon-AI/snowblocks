@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE changed_records SET fields=fields || $3 WHERE workspace_id=$1 AND revision=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "745d98ee063d885588b844f5f42e6a6c928f8e26bbe5982d6e0ae964f2eee247"
+}

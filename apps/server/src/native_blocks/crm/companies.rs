@@ -247,6 +247,10 @@ impl Kind for Companies {
         })
     }
 
+    fn gathers_entries(&self) -> bool {
+        true
+    }
+
     fn joined<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -255,9 +259,10 @@ impl Kind for Companies {
     ) -> Pending<'a, Vec<Uuid>> {
         Box::pin(async move {
             Ok(sqlx::query_scalar!(
-                r#"SELECT contact_id AS "id!" FROM contact_companies
-                    WHERE workspace_id = $1 AND company_id = $2
-                UNION ALL SELECT id FROM deals WHERE workspace_id = $1 AND company = $2"#,
+                r#"SELECT l.contact_id AS "id!" FROM contact_companies l
+                    JOIN contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id
+                    WHERE l.workspace_id = $1 AND l.company_id = $2 AND c.trashed_at IS NULL
+                UNION ALL SELECT id FROM deals WHERE workspace_id = $1 AND company = $2 AND trashed_at IS NULL"#,
                 workspace,
                 id,
             )

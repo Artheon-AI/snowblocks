@@ -30,6 +30,14 @@ const FIELDS: &[Description] = &[
 pub(super) struct Files;
 
 impl Kind for Files {
+    fn on_timeline(&self) -> Option<crate::records::OnTimeline> {
+        Some(crate::records::OnTimeline {
+            visible: "true",
+            by: "added_by",
+            agent: Some("added_with"),
+        })
+    }
+
     fn name(&self) -> &'static str {
         "file"
     }

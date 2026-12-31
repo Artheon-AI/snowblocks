@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notes n SET created_at=coalesce(c.at,'2000-01-01'::timestamptz)\n            FROM unnest($2::uuid[],$3::bigint[]) k(id,revision)\n            LEFT JOIN record_changes c ON c.workspace_id=$1 AND c.revision=k.revision\n            WHERE n.workspace_id=$1 AND n.id=k.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "29836e988d4baf646d9fdd95e18b05af68de00c8fa61cdc416915ee48704ed49"
+}

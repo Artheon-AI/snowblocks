@@ -683,3 +683,35 @@ async fn an_agent_takes_back_a_long_run_in_short_answers() {
     );
     assert_eq!(last["stayed"].as_array().unwrap().len(), 20);
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_agent_and_terminal_read_the_same_timeline() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let Business { owner, admin, .. } = &business;
+    let theirs = agent(&door, admin).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, owner).await;
+    let typed = async |line: &[&str]| server.typed(&owner.token, line).await;
+    let company = typed(&["record", "add", "company", "name=Reed"]).await;
+    let id = company["records"][0]["id"].as_str().unwrap();
+    let added = typed(&["record", "add", "note", "A visit", "about=Reed"]).await;
+    let notes = typed(&["record", "history", id, "--show", "note"]).await;
+    let (page, failed) = call(
+        &door,
+        &theirs,
+        "record_history",
+        json!({"record":id,"show":"note"}),
+    )
+    .await;
+    assert!(!failed, "{page}");
+    assert_eq!(page["entries"], notes["entries"]);
+    assert_eq!(page["entries"][0]["id"], added["records"][0]["id"]);
+    assert_eq!(page["entries"][0]["name"], "A visit");
+    assert_eq!(page["record"]["kind"], "company");
+    assert_eq!(page["older"], 0);
+    assert_eq!(page["available"], json!(["change", "note"]));
+    let empty = typed(&["record", "history", id, "--show", "file"]).await;
+    assert_eq!(empty["entries"], json!([]));
+}

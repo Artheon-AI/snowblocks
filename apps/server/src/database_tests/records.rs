@@ -130,6 +130,39 @@ impl Office {
         told["entries"].as_array().unwrap().clone()
     }
 
+    /// Supply the made fields of a task transition for a real undo.
+    pub(super) async fn task_transition(&self, saved: &Value, before: Value, after: Value) {
+        let changes = json!([
+            {"field":"finished_at","before":before[0],"after":after[0]},
+            {"field":"finished_by","before":before[1],"after":after[1]}
+        ]);
+        sqlx::query!(
+            "UPDATE changed_records SET fields=fields || $3 WHERE workspace_id=$1 AND revision=$2",
+            self.business.workspace,
+            saved["revision"].as_i64().unwrap(),
+            changes
+        )
+        .execute(self.db.pool().unwrap())
+        .await
+        .unwrap();
+    }
+
+    /// Two revisions of the same stretch of writing. Keep the operation but move its
+    /// words to the last change, as the writer of stretches does.
+    pub(super) async fn join_writing(&self, id: Uuid, earlier: i64, later: i64) {
+        sqlx::query!(
+            "UPDATE changed_records SET joined_into=$4, fields='[]'
+            WHERE workspace_id=$1 AND record_id=$2 AND revision=$3",
+            self.business.workspace,
+            id,
+            earlier,
+            later
+        )
+        .execute(self.db.pool().unwrap())
+        .await
+        .unwrap();
+    }
+
     /// Everything that happened until now is so many minutes older.
     pub(super) async fn wait(&self, minutes: i32) {
         sqlx::query!(

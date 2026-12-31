@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\", moment(c.at) AS \"at!\", a.username AS \"username?\",\n            a.name AS \"name?\", c.agent, c.source AS \"source!\", c.run, u.mark AS \"undoes?\",\n            in_force($1, c.revision) AS \"in_force!\", stayed_of($1, c.revision) AS stayed,\n            c.options AS \"options: Json<Vec<ChangedOption>>\",\n            (SELECT count(*) FROM changed_records r\n                WHERE r.workspace_id = $1 AND r.revision = c.revision) AS \"count!\"\n        FROM record_changes c\n        LEFT JOIN accounts a ON a.id = c.account_id\n        LEFT JOIN record_changes u ON u.workspace_id = $1 AND u.revision = c.undoes\n        WHERE c.workspace_id = $1 AND c.revision = ANY($2) ORDER BY c.revision DESC",
+  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\", moment(c.at) AS \"at!\",\n            to_char(c.at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS \"exact!\", a.username AS \"username?\",\n            a.name AS \"name?\", c.agent, c.source AS \"source!\", c.run, u.mark AS \"undoes?\",\n            in_force($1, c.revision) AS \"in_force!\", stayed_of($1, c.revision) AS stayed,\n            c.options AS \"options: Json<Vec<ChangedOption>>\",\n            (SELECT count(*) FROM changed_records r\n                WHERE r.workspace_id = $1 AND r.revision = c.revision) AS \"count!\"\n        FROM record_changes c\n        LEFT JOIN accounts a ON a.id = c.account_id\n        LEFT JOIN record_changes u ON u.workspace_id = $1 AND u.revision = c.undoes\n        WHERE c.workspace_id = $1 AND c.revision = ANY($2) ORDER BY c.revision DESC",
   "describe": {
     "columns": [
       {
@@ -33,6 +33,12 @@
       },
       {
         "ordinal": 3,
+        "name": "exact!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
         "name": "username?",
         "type_info": "Text",
         "origin": {
@@ -43,7 +49,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "name?",
         "type_info": "Text",
         "origin": {
@@ -54,7 +60,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "agent",
         "type_info": "Text",
         "origin": {
@@ -65,7 +71,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "source!",
         "type_info": "Text",
         "origin": {
@@ -76,7 +82,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "run",
         "type_info": "Uuid",
         "origin": {
@@ -87,7 +93,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "undoes?",
         "type_info": "Uuid",
         "origin": {
@@ -98,19 +104,19 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "in_force!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "stayed",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "options: Json<Vec<ChangedOption>>",
         "type_info": "Jsonb",
         "origin": {
@@ -121,7 +127,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "count!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -137,6 +143,7 @@
       false,
       false,
       null,
+      null,
       true,
       true,
       true,
@@ -149,5 +156,5 @@
       null
     ]
   },
-  "hash": "cfd2ee3e2f3b9b0d3280732a2503b5180f7782fb252ac11401f8ef8174cb250f"
+  "hash": "fac35c89150c5ab2e1c42b1e9a4265ce347aa7561fe6e7aaf8f259890e920c39"
 }

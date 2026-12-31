@@ -3833,6 +3833,7 @@ dependencies = [
  "clap",
  "email_address",
  "getrandom 0.4.4",
+ "hmac 0.13.0",
  "http",
  "image",
  "quick-xml",

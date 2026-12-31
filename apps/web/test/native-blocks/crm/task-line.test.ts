@@ -156,6 +156,37 @@ test("a changed line keeps what nobody touched", () => {
     // A time.
     ["Call at 10:30", "2026-12-18", "Ring at 10:30, Friday", "Ring at 10:30", "2026-12-18"],
     ["Call", "2026-12-18", "Call, Friday at 10:30", "Call at 10:30", "2026-12-18"],
+    // A day of the sentence counts when somebody types it, and not when they only mend the words.
+    ["Slides for Friday", undefined, "Slides for Friday", "Slides for Friday", undefined],
+    ["Slides for Friday", undefined, "The slides for Friday", "The slides for Friday", undefined],
+    [
+      "Slides for Friday",
+      undefined,
+      "Slides for Friday at 3pm",
+      "Slides for Friday at 3pm",
+      undefined,
+    ],
+    ["Slides for Friday", undefined, "Slides for tomorrow", "Slides for tomorrow", "2026-12-17"],
+    ["Slides for", undefined, "Slides for Friday", "Slides for Friday", "2026-12-18"],
+    ["Slides for", undefined, "Slides for, Friday", "Slides for", "2026-12-18"],
+    ["Fair Monday -", undefined, "Fair Monday - Friday", "Fair Monday - Friday", undefined],
+    ["Prepare Black", undefined, "Prepare Black Friday", "Prepare Black Friday", undefined],
+    ["Slides for Friday", "2026-12-18", "Slides for Friday", "Slides for Friday", undefined],
+    [
+      "Slides for Friday",
+      "2026-12-18",
+      "The slides for Friday, Friday",
+      "The slides for Friday",
+      "2026-12-18",
+    ],
+    [
+      "Slides for Friday",
+      "2026-12-18",
+      "Slides for Monday, Friday",
+      "Slides for Monday",
+      "2026-12-18",
+    ],
+    ["Slides for Friday", "2026-12-18", "Slides for Monday", "Slides for Monday", "2026-12-21"],
     // The first letter.
     ["npm update", undefined, "npm update, Friday", "npm update", "2026-12-18"],
     ["npm update", "2026-12-18", "npm upgrade, Friday", "npm upgrade", "2026-12-18"],
@@ -171,6 +202,7 @@ test("a changed line keeps what nobody touched", () => {
 
 const parts = [
   ...["Call", "Ines", "iPhone", "npm", "on", "by", "due", "until", "the", "Friday", "tomorrow"],
+  ...["for", "every", "from", "to", "and"],
   ...[
     "Monday,",
     "4 Jan",
@@ -212,6 +244,9 @@ test("a line that is written and read again gives the same task", () => {
         "Call Ines at 10:30",
         "Read  it , all. Then call",
         "Carry on",
+        "Prepare the slides for Friday",
+        "Prepare the slides for Friday at 10:30",
+        "Send the report every Monday.",
       ])
         expect(says(writeLine({ title, day }, now), now)).toEqual({ title, day });
       for (let count = 0; count < 20; count += 1) {
@@ -252,7 +287,7 @@ test("no word gets lost and none is made up", () => {
     // gets its "at".
     const split = (text: string) =>
       (text.toLowerCase().match(/[^\s,;]+/g) ?? [])
-        .map((word) => word.replace(/:$/, ""))
+        .map((word) => word.replace(/:+$/, ""))
         .filter((word) => /[^–.-]/.test(word));
     const left = split(title.replace(/ at 3pm$/, " 3pm"));
     /** What the title lacks, or nothing if it has a word that the line does not have there. */
@@ -261,6 +296,21 @@ test("no word gets lost and none is made up", () => {
       const gone = all.filter((word) => word !== some[at] || !(at += 1));
       return at === some.length ? gone : undefined;
     };
+    // A day that belongs to its sentence leaves nothing out.
+    if (split(line).join(" ") === split(title).join(" ")) {
+      const said = line.replace(/ (?:(?:at|by|until) )?(?:10:30|3pm)$/, "").split(" ");
+      const all = said.map((_, at) =>
+        readDay(
+          said
+            .slice(at)
+            .join(" ")
+            .replace(/[ ,;:.–-]+$/, ""),
+          now,
+        ),
+      );
+      expect([line, all.includes(day)]).toEqual([line, true]);
+      continue;
+    }
     // A word that stands there twice can be the one or the other.
     const both = [
       without(split(line), left),

@@ -111,9 +111,59 @@
       "written": "- one\n- two"
     },
     {
-      "about": "a star or a plus begins no list",
-      "text": "* one\n+ two",
-      "means": [{ "kind": "paragraph", "lines": [["* one"], ["+ two"]] }]
+      "about": "a star with a space begins a list too",
+      "text": "* one\n*\ttwo *now*\n* 2 * 3\n- four",
+      "means": [
+        { "kind": "bullet", "lines": [["one"]] },
+        { "kind": "bullet", "lines": [["two ", { "text": "now", "italic": true }]] },
+        { "kind": "bullet", "lines": [["2 * 3"]] },
+        { "kind": "bullet", "lines": [["four"]] }
+      ],
+      "written": "- one\n- two *now*\n- 2 * 3\n- four"
+    },
+    {
+      "about": "a list with stars after a paragraph, and a line below its item",
+      "text": "We agreed:\n* one\n  * more of it\n*  two",
+      "means": [
+        { "kind": "paragraph", "lines": [["We agreed:"]] },
+        { "kind": "bullet", "lines": [["one"], ["* more of it"]] },
+        { "kind": "bullet", "lines": [["two"]] }
+      ],
+      "written": "We agreed:\n\n- one\n  * more of it\n- two"
+    },
+    {
+      "about": "boxes behind a star",
+      "text": "* [ ] one\n* [x] two",
+      "means": [
+        { "kind": "tick", "done": false, "lines": [["one"]] },
+        { "kind": "tick", "done": true, "lines": [["two"]] }
+      ],
+      "written": "- [ ] one\n- [x] two"
+    },
+    {
+      "about": "an item without words, and a star that stands alone",
+      "text": "* \n\n*",
+      "means": [
+        { "kind": "bullet", "lines": [] },
+        { "kind": "paragraph", "lines": [["*"]] }
+      ],
+      "written": "-\n\n*"
+    },
+    {
+      "about": "a star that somebody wants as a letter there",
+      "text": "\\* one\n\\* [ ] two",
+      "means": [{ "kind": "paragraph", "lines": [["* one"], ["* [ ] two"]] }]
+    },
+    {
+      "about": "a star without a space begins no list",
+      "text": "*one\n**two",
+      "means": [{ "kind": "paragraph", "lines": [["*one"], ["**two"]] }],
+      "written": "\\*one\n\\*\\*two"
+    },
+    {
+      "about": "a plus begins no list",
+      "text": "+ one\n+ two",
+      "means": [{ "kind": "paragraph", "lines": [["+ one"], ["+ two"]] }]
     },
     {
       "about": "an empty item stays",
@@ -563,9 +613,9 @@
     },
     {
       "about": "a space after the star: nothing begins",
-      "text": "* one* and ** two**",
-      "means": [{ "kind": "paragraph", "lines": [["* one* and ** two**"]] }],
-      "written": "* one\\* and \\*\\* two\\*\\*"
+      "text": "so * one* and ** two**",
+      "means": [{ "kind": "paragraph", "lines": [["so * one* and ** two**"]] }],
+      "written": "so * one\\* and \\*\\* two\\*\\*"
     },
     {
       "about": "a space before the star: nothing ends",

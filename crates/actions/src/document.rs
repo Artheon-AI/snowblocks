@@ -61,7 +61,10 @@ fn sign(c: char) -> bool {
 fn mark(line: &str) -> Option<(Kind, Option<bool>, &str)> {
     let (start, tail) = line.split_once(SPACE).unwrap_or((line, ""));
     let tail = tail.trim_start_matches(SPACE);
-    let box_text = line.strip_prefix("- ").unwrap_or(line);
+    let box_text = line
+        .strip_prefix("- ")
+        .or_else(|| line.strip_prefix("* "))
+        .unwrap_or(line);
     if let Some(("[ ]" | "[x]" | "[X]", rest)) = box_text.split_at_checked(3)
         && (rest.is_empty() || rest.starts_with(SPACE))
     {
@@ -75,6 +78,8 @@ fn mark(line: &str) -> Option<(Kind, Option<bool>, &str)> {
         "#" | "##" => Kind::Heading,
         "###" => Kind::Subheading,
         "-" | "•" => Kind::Bullet,
+        // Without a space it is a letter, or begins bold or italic.
+        "*" if line.len() > 1 => Kind::Bullet,
         _ if start.strip_suffix(['.', ')']).is_some_and(|digits| {
             matches!(digits.len(), 1..=2) && digits.bytes().all(|d| d.is_ascii_digit())
         }) =>

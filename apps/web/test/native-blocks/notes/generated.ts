@@ -16,7 +16,22 @@ const id = "019b7000-1111-7222-8333-444455556666";
 /** What could be read as a sign, and what stands around it. */
 const bits = [
   ...Array.from("*[]()\\@#-•.`_|<>!:/ \t1 aé漢😀\u00a0"),
-  ...["**", "***", "****", "](", "@[", "- ", "# ", "### ", "1. ", "12) ", "123. ", "[ ] ", "[x] "],
+  ...[
+    "**",
+    "***",
+    "****",
+    "](",
+    "@[",
+    "- ",
+    "* ",
+    "# ",
+    "### ",
+    "1. ",
+    "12) ",
+    "123. ",
+    "[ ] ",
+    "[x] ",
+  ],
   ...["https://", "http://a.example", "https://b.example/x_(y)?q=1*2", "mailto:a@b.example"],
   ...["c.example", "www.", "tel:1", "javascript:alert(1)", `@[contact:${id}]`, "word", "  ", "\\*"],
 ];

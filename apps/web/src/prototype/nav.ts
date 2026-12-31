@@ -548,17 +548,11 @@ export function switchWorkspace(id: string): void {
   store.set((next) => withTabs(next, at, false));
 }
 
-/** Where Settings open: at the native block somebody is in, or at their account. */
-function settingsHere(): string {
-  const s = store.get();
-  const place = parseAt(s.at);
-  const block =
-    place.kind === "block" ? blocksOf(s).find((entry) => entry.id === place.block) : undefined;
-  return block?.kind === "native" ? `blocks/${block.id}` : "you/account";
-}
-
-/** Open settings at "scope/page", for example "workspace/blocks" or "blocks/crm". */
-export function openSettings(path = settingsHere()): void {
+/**
+ * Open settings at "scope/page", for example "workspace/blocks" or "blocks/crm". Without one they open
+ * at your account, wherever you are. The tab for blocks then holds the block you came from, or the CRM.
+ */
+export function openSettings(path = "you/account"): void {
   store.set({ settings: path, overlay: null });
 }
 

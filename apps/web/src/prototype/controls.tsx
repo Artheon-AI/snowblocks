@@ -150,12 +150,15 @@ function PrototypeBar() {
   const panel = useProto((s) => s.panel);
   const device = useTweak("device");
   const dark = useDark();
+  const settings = useProto((s) => s.settings !== null);
   return (
     <div className="flex h-11 shrink-0 items-center gap-1 overflow-hidden border-t border-neutral-800 bg-neutral-900 px-2 sm:gap-3">
       <p className="min-w-0 flex-1 truncate px-1 text-neutral-400">
         <span className="font-medium text-neutral-200">Snowblocks design system.</span>{" "}
         <span className="hidden lg:inline">
-          Station, in light and dark. Press 0 to flip the theme.
+          {settings
+            ? "Settings always open at your account. The block tab holds the block you came from, or CRM."
+            : "Station, in light and dark. Press 0 to flip the theme."}
         </span>
       </p>
       <a

@@ -156,12 +156,25 @@ it("keeps the words for the task that stood there when somebody finishes it mean
   await select(pilot);
   await press("{Enter}Send the terms");
   p.other("contract", { finished_at: "2026-01-02T00:00:00Z" });
+  p.news();
+  // The row says the other step by now, also to this line.
+  await expect.poll(() => p.records.seen(pilot!)).toMatchObject({ next_step: { id: "call" } });
   await expect.element(line).toHaveValue("Send the terms");
-  await press("{Enter}");
-  await expect.poll(() => p.all.get("contract")?.title).toBe("Send the terms");
+  await press(" again{Enter}");
+  await expect.poll(() => p.all.get("contract")?.title).toBe("Send the terms again");
   p.news();
   expect(p.all.get("call")?.title).toBe("Call Beth");
   await says(pilot).toContain("Call Beth");
+});
+
+it("adds what somebody typed also when they press elsewhere", async () => {
+  const p = await open([]);
+  await select(second);
+  await press("Call Beth");
+  await cell(pilot).click();
+  await says(second).toBe("Call Beth");
+  await expect.poll(() => p.adds.length).toBe(1);
+  await expect.element(line).not.toBeInTheDocument();
 });
 
 it("says at the cell what was not added, with its words", async () => {
@@ -202,8 +215,9 @@ it("keeps the rows where they are after somebody adds a step", async () => {
   await says(pilot).toContain("Send the terms");
   p.news();
   // They go elsewhere, and find the row where it was.
-  await page.getByRole("button", { name: "Pipeline" }).hover();
-  (document.activeElement as HTMLElement).blur();
+  await button("Filter").click();
+  await press("{Escape}");
+  await expect.element(button("Filter")).toHaveFocus();
   await expect.element(button("Update rows")).toBeVisible();
   expect(names()).toEqual(before);
   await button("Update rows").click();

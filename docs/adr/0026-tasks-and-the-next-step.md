@@ -31,6 +31,8 @@ Tools that make such tasks usually do it with a rule that somebody builds. The r
 | The change that made the task is undone | The task goes with it |
 | The end moves a month or more past the one that the last task was made for, and that task was finished or deleted | Another task to renew |
 
+A renewal day set by hand stays until the end moves at least a calendar month past the end for which the task was made or its day was last moved by Snowblocks, and both 30 and 31 March put the reminder on the last day of February.
+
 **On the first start one pass makes them for deals that are there already,** for days that lie ahead. Nobody did that, so such a task says "Added by Snowblocks". If the owner of the deal has left, it has no person until somebody takes it.
 
 | Alternative | Why not |

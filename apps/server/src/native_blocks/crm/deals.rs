@@ -2,7 +2,7 @@
 //! `docs/adr/0023-stages-stays-and-endings.md` says what a deal remembers.
 mod endings;
 mod people;
-mod reminders;
+pub(super) mod reminders;
 mod stays;
 mod undo;
 mod worth;
@@ -25,8 +25,8 @@ use super::{ADDED_BY, ADDED_WITH, CREATED, OWNER, SOURCE, order, place, rates, s
 use crate::platform::Failure;
 use crate::records::{
     Around, Arranged, Arranging, Beside, Board, Change, Description, Elsewhere, Field, Fields,
-    Follows, KeptText, Kind, Link, List, Loaded, Pending, Row, Start, Table, Type, Wish, Worth,
-    said,
+    Follows, KeptText, Kind, Link, List, Loaded, Pending, Row, Start, Table, Type, Watch, Wish,
+    Worth, said,
 };
 
 const STEP: &str = "LEFT JOIN first_steps step ON step.workspace_id = $1
@@ -236,8 +236,20 @@ impl Kind for Deals {
         Box::pin(endings::customers(db, workspace, wishes))
     }
 
-    fn watches(&self) -> &'static [&'static str] {
-        &["name", "owner", "stage", "try_again_on"]
+    fn watches(&self) -> Option<Watch> {
+        // The months are part of the value. A price correction alone
+        // must not even wait for a person editing the task.
+        fn term(value: Option<&Value>) -> Option<u64> {
+            let value = value?;
+            (value["monthly"] != "0")
+                .then(|| value["months"].as_u64())
+                .flatten()
+        }
+        Some(|field, before, after| match field {
+            "value" => term(before) != term(after),
+            "name" | "owner" | "stage" | "try_again_on" | "closed" => true,
+            _ => false,
+        })
     }
 
     fn takes_along(&self, field: &str, other: Option<&str>) -> bool {
@@ -245,7 +257,7 @@ impl Kind for Deals {
             Some("owner") => field == "owner",
             Some("title") => field == "name",
             Some("finished_at" | "finished_by") => field == "stage",
-            _ => matches!(field, "stage" | "try_again_on"),
+            _ => matches!(field, "stage" | "try_again_on" | "closed" | "value"),
         }
     }
 
@@ -399,8 +411,7 @@ impl Kind for Deals {
     ) -> Pending<'a, ()> {
         Box::pin(async move {
             stays::follow(db, workspace, change).await?;
-            endings::follow(db, workspace, change).await?;
-            reminders::remember(db, workspace, change).await
+            endings::follow(db, workspace, change).await
         })
     }
 

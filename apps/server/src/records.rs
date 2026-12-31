@@ -36,7 +36,7 @@ pub(crate) use self::{
     kind::{
         Action, Around, Arranged, Arranging, Beside, Board, Change, Effect, Field, Fields,
         Following, Follows, KeptText, Kind, Kinds, Loaded, OnTimeline, Pending, Person, Row,
-        Settled, Table, Undoing, Wish, named, names, said,
+        Settled, Table, Undoing, Watch, Wish, named, names, said,
     },
     news::{Known, News, subject},
     options::List,
@@ -45,8 +45,8 @@ pub(crate) use self::{
 };
 
 pub use self::kind::Place;
-pub(crate) use self::save::tidy;
 pub use self::save::{EditField, SaveRecord, SaveRecords};
 /// For the tests, which write as people do.
 #[cfg(test)]
 pub(crate) use self::save::{Saved, Unsaved, save};
+pub(crate) use self::save::{make_for_existing, tidy};

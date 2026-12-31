@@ -23,20 +23,98 @@ struct Rule {
     title: fn(&str) -> String,
     leave: fn() -> Action,
     replace: fn(&Memory, Option<&str>, &str) -> bool,
-    due: fn(&str, &str) -> Option<String>,
-    move_due: fn(bool) -> bool,
+    due: fn(&Loaded, &Calendar, &str, bool, Option<&str>) -> Option<Appointment>,
+    move_due: fn(bool, &Memory, &str) -> bool,
 }
 
-const RULES: &[Rule] = &[Rule {
-    stage: "lost",
-    purpose: "try_again",
-    field: AGAIN,
-    title: |name| format!("Try {} again", name.chars().take(390).collect::<String>()),
-    leave: || Action::Finish,
-    replace: |memory, old, day| day != old.or(memory.due.as_deref()).unwrap_or(&memory.made_for),
-    due: |day, _today| Some(day.to_owned()),
-    move_due: |_by_hand| true,
-}];
+struct Appointment {
+    for_day: String,
+    due: String,
+}
+
+type Calendar = HashMap<Uuid, Appointment>;
+
+const RULES: &[Rule] = &[
+    Rule {
+        stage: "lost",
+        purpose: "try_again",
+        field: AGAIN,
+        title: |name| format!("Try {} again", name.chars().take(390).collect::<String>()),
+        leave: || Action::Finish,
+        replace: |memory, old, day| {
+            day != old.or(memory.due.as_deref()).unwrap_or(&memory.made_for)
+        },
+        due: |deal, _, today, first, _| {
+            let day = deal.fields.get(&AGAIN)?.as_str()?;
+            (!first || day > today).then(|| Appointment {
+                for_day: day.into(),
+                due: day.into(),
+            })
+        },
+        move_due: |_, _, _| true,
+    },
+    Rule {
+        stage: "won",
+        purpose: "renew",
+        field: Field::once("runs_until"),
+        title: |name| format!("Renew: {}", name.chars().take(393).collect::<String>()),
+        leave: || Action::Delete,
+        replace: |memory, _, end| end >= memory.longer.as_str(),
+        due: |deal, calendar, today, _, old| {
+            let end = calendar.get(&deal.id)?;
+            // Time alone cannot cancel a reminder already made.
+            (end.for_day.as_str() >= today || old == Some(&end.for_day)).then(|| Appointment {
+                for_day: end.for_day.clone(),
+                due: end.due.as_str().max(today).into(),
+            })
+        },
+        move_due: |manual, memory, end| !manual || end >= memory.longer.as_str(),
+    },
+];
+
+/// The saved row still has the old end. Ask the same function as the page,
+/// once for all the new values, before writing any of them.
+async fn calendar(
+    db: &mut PgConnection,
+    around: &Around<'_>,
+    settled: &[Settled<'_>],
+) -> Result<Calendar, Failure> {
+    let mut contracts = Vec::new();
+    for one in settled {
+        let deal = one.after;
+        if around.meaning(&deal.fields, &STAGE) == Some("won")
+            && let Some(value) = deal.fields.get(&Field::once("value"))
+            && !value["monthly"].is_null()
+        {
+            contracts.push(
+                json!({"id":deal.id,"closed":deal.fields.get(&super::CLOSED),
+                "monthly":value["monthly"],"months":value["months"]}),
+            );
+        }
+    }
+    if contracts.is_empty() {
+        return Ok(Calendar::new());
+    }
+    let rows = sqlx::query!(
+        r#"WITH contracts AS (SELECT id, runs_until(closed,monthly,months) AS ends
+            FROM jsonb_to_recordset($1) AS d(id uuid, closed date, monthly numeric, months smallint))
+        SELECT id AS "id!",day(ends) AS "ends!", day((ends - interval '1 month')::date) AS "due!"
+        FROM contracts WHERE ends IS NOT NULL"#,
+        Value::Array(contracts)
+    ).fetch_all(db).await?;
+    Ok(rows
+        .into_iter()
+        .map(|one| {
+            (
+                one.id,
+                Appointment {
+                    for_day: one.ends,
+                    due: one.due,
+                },
+            )
+        })
+        .collect())
+}
 
 /// A deal can gain or lose its first task while another save waits. Only look
 /// after locking the deal, before locking any records of the next kind.
@@ -55,7 +133,7 @@ pub(super) async fn companions(
         return Ok(Vec::new());
     }
     let rows = sqlx::query_scalar!(
-        r#"SELECT m.task_id AS "id!" FROM made_tasks m
+        r#"SELECT DISTINCT m.task_id AS "id!" FROM made_tasks m
         WHERE m.workspace_id=$1 AND m.deal_id=ANY($2) AND m.task_id IS NOT NULL
             AND m.stay=(SELECT s.number FROM deal_stays s WHERE s.workspace_id=$1
                 AND s.deal_id=m.deal_id AND s.counts ORDER BY s.number DESC LIMIT 1)"#,
@@ -76,19 +154,36 @@ pub(super) async fn following(
     held: &HashMap<Uuid, Loaded>,
 ) -> Result<Vec<Following>, Failure> {
     let mut effects = Vec::new();
+    let calendar = calendar(db, &around, settled).await?;
     for rule in RULES {
         let cases: Vec<_> = settled
             .iter()
-            .filter(|one| {
+            .filter_map(|one| {
                 // History restores the original task itself. A task made in a
                 // later save is absent there, but must also end with its stay.
-                if around.undoes() && rule.applies(&around, one.after) {
-                    return false;
+                let applies = rule.applies(&around, one.after);
+                if around.undoes() && applies {
+                    return None;
                 }
-                (rule.applies(&around, one.after) && rule.day(one.after).is_some())
-                    || one
-                        .before
-                        .is_some_and(|was| rule.applies(&around, was) && rule.day(was).is_some())
+                let old = one
+                    .before
+                    .filter(|was| rule.applies(&around, was))
+                    .and_then(|was| rule.day(was));
+                let next = applies
+                    .then(|| (rule.due)(one.after, &calendar, around.today(), actor.is_none(), old))
+                    .flatten();
+                if old.is_none() && next.is_none() {
+                    return None;
+                }
+                if old == next.as_ref().map(|day| day.for_day.as_str())
+                    && one.before.is_some_and(|was| {
+                        owner(was) == owner(one.after)
+                            && was.fields.get(&NAME) == one.after.fields.get(&NAME)
+                    })
+                {
+                    return None;
+                }
+                Some((one, next))
             })
             .collect();
         if cases.is_empty() {
@@ -96,13 +191,13 @@ pub(super) async fn following(
         }
         let current: Vec<_> = cases
             .iter()
-            .filter(|one| one.before.is_some_and(|was| rule.applies(&around, was)))
-            .map(|one| one.after.id)
+            .filter(|(one, _)| one.before.is_some_and(|was| rule.applies(&around, was)))
+            .map(|(one, _)| one.after.id)
             .collect();
         let memory = memory(db, workspace, &current).await?;
         let owners: Vec<_> = cases
             .iter()
-            .filter_map(|one| owner(one.after))
+            .filter_map(|(one, _)| owner(one.after))
             .chain(memory.values().filter_map(|m| m.owner))
             .collect();
         let present: HashSet<_> = sqlx::query_scalar!(
@@ -115,7 +210,7 @@ pub(super) async fn following(
         .await?
         .into_iter()
         .collect();
-        for one in cases {
+        for (one, next) in cases {
             let previous = memory.get(&one.after.id);
             let task = previous.and_then(|m| held.get(&m.task_id?));
             let who = owner(one.after)
@@ -129,7 +224,7 @@ pub(super) async fn following(
                         .filter(|id| present.contains(id))
                         .or(actor)
                 });
-            if let Some(effect) = rule.decide(&around, one, previous, task, who) {
+            if let Some(effect) = rule.decide(&around, one, previous, task, who, next.as_ref()) {
                 effects.push(effect);
             }
         }
@@ -157,12 +252,15 @@ impl Rule {
         previous: Option<&Memory>,
         task: Option<&Loaded>,
         who: Option<Uuid>,
+        next: Option<&Appointment>,
     ) -> Option<Following> {
         let deal = one.after;
-        let old = one.before.and_then(|deal| self.day(deal));
-        let appointment = self.day(deal);
-        let due = appointment.and_then(|day| (self.due)(day, around.today()));
-        let day = due.as_deref();
+        let old = one
+            .before
+            .filter(|was| self.applies(around, was))
+            .and_then(|was| self.day(was));
+        let appointment = next.map(|day| day.for_day.as_str());
+        let day = next.map(|day| day.due.as_str());
         let effect = |action: Action| {
             let what = match &action {
                 Action::Add(_) => "added",
@@ -171,16 +269,23 @@ impl Rule {
                 Action::Edit(_) => "edited",
                 Action::Restore(_) => "restored",
             };
+            let sets_day = match &action {
+                Action::Add(_) => true,
+                Action::Edit(edits) | Action::Restore(edits) => {
+                    edits.iter().any(|e| e.field == "due")
+                }
+                Action::Delete | Action::Finish => false,
+            };
             Following {
                 effect: Effect {
                     source: deal.id,
                     purpose: self.purpose.to_owned(),
                     what: what.to_owned(),
-                    day: if old == appointment {
+                    day: if sets_day {
+                        day.map(str::to_owned)
+                    } else {
                         task.and_then(|t| t.fields.get(&Field::once("due"))?.as_str())
                             .map(str::to_owned)
-                    } else {
-                        day.map(str::to_owned)
                     },
                 },
                 kind: "task",
@@ -193,11 +298,11 @@ impl Rule {
         if !self.applies(around, deal) {
             return visible.then(|| effect((self.leave)()));
         }
-        let Some(day) = day else {
+        let Some((day, appointment)) = day.zip(appointment) else {
             return (visible && old.is_some()).then(|| effect(Action::Delete));
         };
         let title = (self.title)(said(&deal.fields, &NAME));
-        let restore = !visible && old != appointment && previous.is_some_and(|m| m.automatic);
+        let restore = !visible && old != Some(appointment) && previous.is_some_and(|m| m.automatic);
         if let Some((task, memory)) = open.zip(previous).filter(|_| visible || restore) {
             let mut edits = Vec::new();
             let mut pass = |field, value: Value| {
@@ -212,7 +317,7 @@ impl Rule {
             };
             let manual = memory.due.as_deref()
                 != task.fields.get(&Field::once("due")).and_then(Value::as_str);
-            if old != appointment && (self.move_due)(manual) {
+            if old != Some(appointment) && (self.move_due)(manual, memory, appointment) {
                 pass("due", day.into());
             }
             if memory.title.as_deref() == Some(said(&task.fields, &Field::once("title"))) {
@@ -231,7 +336,6 @@ impl Rule {
         }
         // A person finished or deleted it, or it was erased. Only a new
         // appointment can make a replacement, never a correction of the name.
-        let appointment = appointment?;
         if old == Some(appointment)
             || previous.is_some_and(|m| !(self.replace)(m, old, appointment))
         {
@@ -247,6 +351,7 @@ struct Memory {
     deal_id: Uuid,
     task_id: Option<Uuid>,
     made_for: String,
+    longer: String,
     due: Option<String>,
     owner: Option<Uuid>,
     title: Option<String>,
@@ -264,16 +369,22 @@ async fn memory(
     let rows = sqlx::query_as!(
         Memory,
         r#"SELECT m.deal_id AS "deal_id!",m.task_id AS "task_id?",day(m.made_for) AS "made_for!",
+            day((m.made_for + interval '1 month')::date) AS "longer!",
             day(v.due) AS "due?",v.owner AS "owner?",v.title AS "title?",
             coalesce(last.automatic,false) AS "automatic!"
         FROM unnest($2::uuid[]) d(id)
         CROSS JOIN LATERAL (SELECT number FROM deal_stays s WHERE s.workspace_id=$1
             AND s.deal_id=d.id AND s.counts ORDER BY number DESC LIMIT 1) s
         CROSS JOIN LATERAL (SELECT * FROM made_tasks m WHERE m.workspace_id=$1
-            AND m.deal_id=d.id AND m.stay=s.number AND in_force($1,m.revision)
+            AND m.deal_id=d.id AND m.stay=s.number
+            -- Undoing the first pass does not undo the stay. A spared
+            -- task still belongs to it and a deleted one stays deleted.
+            AND (in_force($1,m.revision) OR EXISTS (SELECT FROM record_changes first
+                WHERE first.workspace_id=$1 AND first.revision=m.revision AND first.source='server'))
             AND NOT EXISTS (SELECT FROM changed_records r JOIN record_changes c
                 ON c.workspace_id=$1 AND c.revision=r.revision
-                WHERE r.workspace_id=$1 AND r.record_id=m.task_id AND r.what='deleted'
+                WHERE r.workspace_id=$1 AND r.record_id=m.task_id AND (r.what='deleted'
+                    OR r.fields @> '[{"field":"due"}]')
                     AND m.revision=ANY(c.part_of) AND in_force($1,c.revision))
             ORDER BY m.revision DESC LIMIT 1) m
         LEFT JOIN LATERAL (SELECT
@@ -291,7 +402,8 @@ async fn memory(
                     ON c.workspace_id=$1 AND c.revision=r.revision
                 WHERE r.workspace_id=$1 AND r.record_id=v.task_id AND r.what='edited'
                     AND v.revision=ANY(c.part_of) AND in_force($1,c.revision)) part ON true
-            WHERE v.workspace_id=$1 AND v.task_id=m.task_id AND in_force($1,v.revision)) v ON true
+            WHERE v.workspace_id=$1 AND v.task_id=m.task_id
+                AND (v.revision=m.revision OR in_force($1,v.revision))) v ON true
         LEFT JOIN LATERAL (SELECT r.effect IS NOT NULL AS automatic FROM changed_records r
             JOIN record_changes c ON c.workspace_id=$1 AND c.revision=r.revision
             WHERE r.workspace_id=$1 AND r.record_id=m.task_id AND r.what='deleted'
@@ -306,7 +418,7 @@ async fn memory(
 }
 
 /// Stays have their final numbers now, including a loss added with the deal itself.
-pub(super) async fn remember(
+pub(in crate::native_blocks::crm) async fn remember(
     db: &mut PgConnection,
     workspace: Uuid,
     change: &Change<'_>,
@@ -314,21 +426,18 @@ pub(super) async fn remember(
     if !change.caused {
         return Ok(());
     }
-    let days: Value = RULES
-        .iter()
-        .flat_map(|rule| change.says(&rule.field))
-        .map(|(id, day)| (id.to_string(), day.clone()))
-        .collect();
     sqlx::query!(
         "WITH made AS (SELECT r.record_id AS id, (r.effect->>'source')::uuid AS deal,
             r.effect->>'purpose' AS purpose,
             r.what='added' AS added, r.fields
             FROM changed_records r WHERE r.workspace_id=$1 AND r.revision=$2 AND r.effect IS NOT NULL),
         kept AS (INSERT INTO made_tasks (workspace_id,deal_id,stay,revision,purpose,made_for,task_id)
-            SELECT $1,m.deal,s.number,$2,m.purpose,($3::jsonb->>m.deal::text)::date,m.id
-            FROM made m
+            SELECT $1,m.deal,s.number,$2,m.purpose,coalesce(d.try_again_on,
+                runs_until(d.closed,d.monthly,d.months)),m.id
+            FROM made m JOIN deals d ON d.workspace_id=$1 AND d.id=m.deal
             CROSS JOIN LATERAL (SELECT number FROM deal_stays s WHERE s.workspace_id=$1
-                AND s.deal_id=m.deal AND s.counts ORDER BY number DESC LIMIT 1) s WHERE m.added)
+                AND s.deal_id=m.deal AND s.counts ORDER BY number DESC LIMIT 1) s
+            WHERE m.added OR m.fields @> '[{\"field\":\"due\"}]')
         INSERT INTO made_task_values (workspace_id,task_id,revision,due,owner,title,deal_id)
         SELECT $1,m.id,$2,
             CASE WHEN m.added OR m.fields @> '[{\"field\":\"due\"}]' THEN t.due END,
@@ -336,7 +445,7 @@ pub(super) async fn remember(
             CASE WHEN m.added OR m.fields @> '[{\"field\":\"title\"}]' THEN t.title END, m.deal
         FROM made m JOIN tasks t ON t.workspace_id=$1 AND t.id=m.id
         WHERE m.added OR EXISTS (SELECT FROM jsonb_array_elements(m.fields) f
-            WHERE f->>'field' IN ('due','title','owner'))",workspace, change.revision,days
+            WHERE f->>'field' IN ('due','title','owner'))",workspace, change.revision
     ).execute(db).await?;
     Ok(())
 }

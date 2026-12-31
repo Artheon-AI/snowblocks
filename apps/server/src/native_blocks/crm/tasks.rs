@@ -128,6 +128,17 @@ impl Kind for Tasks {
         })
     }
 
+    // A first pass adds only tasks. In an ordinary save the stays of
+    // deals have their final numbers by the time tasks follow.
+    fn follow<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        change: &'a crate::records::Change<'a>,
+    ) -> Pending<'a, ()> {
+        Box::pin(super::deals::reminders::remember(db, workspace, change))
+    }
+
     fn write<'a>(
         &'a self,
         db: &'a mut PgConnection,

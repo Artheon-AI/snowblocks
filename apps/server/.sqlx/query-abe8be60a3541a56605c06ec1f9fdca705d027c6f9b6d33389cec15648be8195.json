@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_settings SET made_tasks_through=$2,\n            made_tasks_at=CASE WHEN NOT $3 THEN clock_timestamp() END WHERE workspace_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "abe8be60a3541a56605c06ec1f9fdca705d027c6f9b6d33389cec15648be8195"
+}

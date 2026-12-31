@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT made_tasks_through FROM crm_settings WHERE workspace_id=$1 AND made_tasks_at IS NULL\n            FOR NO KEY UPDATE SKIP LOCKED",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "made_tasks_through",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "crm_settings",
+            "name": "made_tasks_through"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "36cbba6be1493d540d6b2ff4c728f7009474a8142b2309a969237ae2e19d3374"
+}

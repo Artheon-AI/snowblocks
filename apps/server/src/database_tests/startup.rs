@@ -1,5 +1,7 @@
 //! What a start does to a database: it makes an empty one ready, goes on where another start
 //! was cut off, and leaves alone what it cannot use.
+mod tasks;
+
 use std::sync::Arc;
 use std::time::Duration;
 

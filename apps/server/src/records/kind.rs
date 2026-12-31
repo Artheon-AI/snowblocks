@@ -36,6 +36,9 @@ pub(crate) type Kinds = &'static [&'static dyn Kind];
 
 pub(crate) type Pending<'a, T> = Pin<Box<dyn Future<Output = Result<T, Failure>> + Send + 'a>>;
 
+/// Whether a change of this field can affect another record.
+pub(crate) type Watch = fn(&str, Option<&Value>, Option<&Value>) -> bool;
+
 /// One thing that a record says.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Field {
@@ -556,8 +559,8 @@ pub(crate) trait Kind: Sync {
     }
 
     /// Fields that can affect a record later in the lock order.
-    fn watches(&self) -> &'static [&'static str] {
-        &[]
+    fn watches(&self) -> Option<Watch> {
+        None
     }
 
     /// Which part of a later record goes back with one field of this one.

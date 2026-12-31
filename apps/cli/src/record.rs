@@ -615,10 +615,10 @@ fn fields(answer: &Value, here: &Here) -> Text {
 
 /// Who changed something meanwhile, if somebody knows that.
 fn by(changed: &Value) -> Option<String> {
-    let person = Some(&changed["person"]).filter(|person| person.is_object());
+    let person = changed.get("person").filter(|p| !p.is_null())?;
     let agent = changed["agent"].as_str();
     let agent = agent.map_or_default(|agent| format!(" with {agent}"));
-    person.map(|person| format!("{}{agent}", called(person)))
+    Some(format!("{}{agent}", called(person)))
 }
 
 /// What is in the way of a change that was refused. `answer` has the labels of the fields.

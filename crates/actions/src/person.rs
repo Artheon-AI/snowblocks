@@ -13,6 +13,9 @@ pub fn name(person: &Value) -> Option<&str> {
 
 /// In a sentence.
 pub fn called(person: &Value) -> String {
+    if let Some(name) = person.as_str() {
+        return name.to_owned();
+    }
     let username = text(&person["username"]);
     name(person).map_or_else(
         || username.to_owned(),

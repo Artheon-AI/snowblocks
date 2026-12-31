@@ -27,9 +27,9 @@ pub(super) async fn write(
                 own = g.own, trashed_at = g.trashed_at, search = fold(g.search)
                 FROM given g WHERE t.workspace_id = $1 AND t.id = g.id AND g.version > 1)
         INSERT INTO tasks (workspace_id, id, version, title, due, owner, finished_at,
-            finished_by, added_by, added_with, own, trashed_at, search)
+            finished_by, added_by, added_with, by_server, own, trashed_at, search)
         SELECT $1, g.id, g.version, g.title, g.due, g.owner, g.finished_at, g.finished_by,
-            g.added_by, g.added_with, g.own, g.trashed_at, fold(g.search)
+            g.added_by, g.added_with, g.added_by IS NULL, g.own, g.trashed_at, fold(g.search)
         FROM given g WHERE g.version = 1 ORDER BY g.id",
         workspace,
         rows,

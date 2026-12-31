@@ -187,7 +187,7 @@ export function createRecords(
     rules: (kind) => kindOf(kind)?.writes ?? {},
     async write(operation, kind, id, what, isLast) {
       const answer = await writings.write(operation, kind, id, what, isLast);
-      if ("add" in what && answer && "version" in answer) admit([id]);
+      if ("add" in what && answer && "version" in answer) admit([{ kind, id }]);
       return answer;
     },
     began: (operation, of) => acts.wrote(operation, of),
@@ -280,13 +280,13 @@ export function createRecords(
         ...{ brought: others[0], isSeen, says },
         stands: typeof stands === "string" ? stands : undefined,
       });
-      admit([id, ...others.map((one) => one.id)]);
+      admit([{ kind, id }, ...others]);
     }
     return answer;
   }
-  /** This person added these. The lists learn of it by the news. */
-  function admit(ids: string[]) {
-    lists.forEach((list) => list.admit(ids));
+  /** This person added these. The lists of other records learn of it by the news. */
+  function admit(those: Pick<Adding, "kind" | "id">[]) {
+    lists.forEach((list) => list.added(those));
     boards.forEach((board) => board.refresh());
     wake();
   }

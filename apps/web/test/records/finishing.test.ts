@@ -122,6 +122,15 @@ test("a task that is opened again comes into its part, also while the others hol
   expect(p.parts()).toEqual(["later", "now", "soon late far", "some"]);
 });
 
+test("the next step stands there at once, however short after the last one somebody typed it", async () => {
+  const p = await open();
+  p.records.complete(of("now"), true);
+  await wait(300);
+  await p.records.add("next", [{ ...of("next"), add: { title: "Next step", due: today } }]);
+  await wait();
+  expect(p.parts()).toEqual(["late later", "next", "soon far", "some"]);
+});
+
 test("finishing and opening again at once end as the last press said", async () => {
   const p = await open();
   p.records.complete(of("now"), true);

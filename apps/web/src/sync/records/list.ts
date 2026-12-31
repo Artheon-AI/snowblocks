@@ -6,7 +6,7 @@ import { earlier, type DayOfList } from "./new-day";
 import { createRunner } from "./runner";
 import type { Store } from "./store";
 import { createTold } from "./told";
-import type { Query, Requests } from "./types";
+import type { Named, Query, Requests } from "./types";
 
 export type Listed = {
   /** The IDs that are known, in their order. */
@@ -389,6 +389,11 @@ export function createList(
     kind: query.kind,
     query,
     admit,
+    /** They look for one like those in it where they typed it, so nobody waits for the next pause. */
+    added(those: Named[]) {
+      admit(those.map(({ id }) => id));
+      if (those.some(({ kind }) => kind === query.kind)) runner.restart();
+    },
     takeOut,
     putBack,
     leave,

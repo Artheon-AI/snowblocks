@@ -149,11 +149,20 @@ pub(crate) enum Failure {
     Unavailable,
 }
 
+/// `Unavailable` hides why, which can hold what somebody wrote. A test that fails says it.
+#[cfg(test)]
+pub(super) fn explain(why: &dyn std::fmt::Debug) {
+    eprintln!("Unavailable: {why:?}");
+}
+
 /// A database error is never a refusal. It says that nobody knows the outcome, and the client
 /// repeats the same operation. What a constraint refuses on purpose is asked for with
 /// `ON CONFLICT`, and our own code decides what that means.
 impl From<sqlx::Error> for Failure {
-    fn from(_: sqlx::Error) -> Self {
+    #[cfg_attr(not(test), expect(unused_variables, reason = "only a test says it"))]
+    fn from(error: sqlx::Error) -> Self {
+        #[cfg(test)]
+        explain(&error);
         Self::Unavailable
     }
 }

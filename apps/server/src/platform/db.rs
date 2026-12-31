@@ -192,11 +192,12 @@ impl Database {
     /// Wait to be one of the few writers of a workspace that may hold a connection.
     pub(super) async fn line(&self, workspace: &str) -> Result<OwnedSemaphorePermit, Failure> {
         let line = self.ready()?.lines[Self::line_of(workspace)].clone();
-        timeout(LINE_PATIENCE, line.acquire_owned())
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .ok_or(Failure::Unavailable)
+        let place = timeout(LINE_PATIENCE, line.acquire_owned()).await;
+        #[cfg(test)]
+        if place.is_err() {
+            super::failure::explain(&"Too many writers waited in line");
+        }
+        place.ok().and_then(Result::ok).ok_or(Failure::Unavailable)
     }
 }
 

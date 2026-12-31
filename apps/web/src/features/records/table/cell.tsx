@@ -14,6 +14,7 @@ import { Others, othersOf } from "@/features/records/several";
 import { personIn, useShown, useSource, wordsOf } from "@/features/records/source";
 import { Value } from "@/features/records/value";
 import { goneFrom, useLinked, wayOf } from "@/features/records/way";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
@@ -99,6 +100,7 @@ export const TableCell = memo(function TableCell({
   const isRead = useOf(records, id, () => !!records.get(id) || records.isMissing(id));
   const isGone = useOf(records, id, () => !!goneFrom(records, id));
   const aside = useAside(records, at, source.zone);
+  const today = useToday(source.zone);
   const isTogether = !!records.column(at)!.all;
   const several = !!of && !through && !isBorrowed;
   const others = useOf(records, id, () => (several ? othersOf(records, at).length : 0));
@@ -133,7 +135,7 @@ export const TableCell = memo(function TableCell({
       : wordsOf(source, is, shown);
   // Nobody finds the words that stand for no name at all.
   const isNamed = column !== "name" || !!shown || !!records.get(id)?.main_email;
-  const isHit = !!look && isNamed && saysSo(is, read, name(), look);
+  const isHit = !!look && isNamed && saysSo(is, read, name(), look, today);
   /** Whether it was selected before they pressed it, so that this opens it. */
   const isAgain = useRef(false);
   return (

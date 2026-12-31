@@ -1,4 +1,5 @@
 import { daysSince, today, todayIn } from "@/lib/days";
+import type { Hands } from "@/lib/hands";
 import type { Transfers } from "@/sync/transfers/types";
 import { saidBy } from "./said-by";
 import { createActs } from "./acts";
@@ -15,6 +16,7 @@ import { createLines } from "./lines";
 import { createFields } from "./fields";
 import { createLinking } from "./linking";
 import { createList, plainQuery, type List } from "./list";
+import { createNewDay } from "./new-day";
 import { newName } from "./newcomers";
 import { createRuns } from "./runs";
 import { createStore } from "./store";
@@ -22,7 +24,7 @@ import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
 import type { Undos } from "./undos";
 import { createUploads } from "./uploads";
-import { noTransfers, noWritings } from "./without";
+import { noHands, noTransfers, noWritings } from "./without";
 import { createWriting } from "./writing";
 import type { KeptWritings } from "./written";
 import type {
@@ -53,6 +55,7 @@ export function createRecords(
     undos = new Map<string, string>(),
     writings = noWritings,
     transfers = noTransfers,
+    hands = noHands,
   }: {
     /** The database went back to a copy. */
     restored: () => void;
@@ -64,6 +67,8 @@ export function createRecords(
     writings?: KeptWritings & Writes;
     /** How the content of files goes to the server and comes back. */
     transfers?: Transfers;
+    /** What the person does, so that nothing moves under their hands when a day begins. */
+    hands?: Hands;
   },
 ) {
   const told = createTold();
@@ -80,7 +85,9 @@ export function createRecords(
   const hits = new Map<string, Hits>();
   const boards = new Map<string, Board>();
   /** What runs again after a record of its kinds changed. */
-  const followed = [lists, hits, boards];
+  const each = (does: (one: List | Hits | Board) => void) =>
+    [lists, hits, boards].forEach((all) => all.forEach(does));
+  const { day, days, goOn } = createNewDay({ hands, each, kinds: () => [...fields.keys()] });
   const timelines = new Map<string, Timeline>();
   /** The cells with something that is not known to be saved. */
   let open: At[] = [];
@@ -306,11 +313,11 @@ export function createRecords(
   }
   function listOf(query: Query): List {
     const plain = plainQuery(query);
-    return keep(lists, JSON.stringify(plain), () => createList(plain, { requests, store }));
+    return keep(lists, JSON.stringify(plain), () => createList(plain, { requests, store, day }));
   }
   function boardOf(query: Query): Board {
     const plain = plainBoard(query);
-    return keep(boards, JSON.stringify(plain), () => createBoard(plain, { requests, store }));
+    return keep(boards, JSON.stringify(plain), () => createBoard(plain, { requests, store, day }));
   }
   return {
     wake,
@@ -327,7 +334,7 @@ export function createRecords(
     /** The cells of a table in which its search stands. */
     hits(query: Query): Hits {
       const plain = plainQuery(query);
-      return keep(hits, JSON.stringify(plain), () => createHits(plain, { requests, store }));
+      return keep(hits, JSON.stringify(plain), () => createHits(plain, { requests, store, day }));
     },
     /** What happened, by what it is about. */
     timeline(about: About): Timeline {
@@ -507,8 +514,7 @@ export function createRecords(
       const point = store.point();
       return point && { ...point, runs: runs.mark() };
     },
-    /** Another day began, or the days begin at another hour now, so what goes by days can have others. */
-    otherDays: () => followed.forEach((all) => all.forEach((one) => one.hear([...fields.keys()]))),
+    days,
     /** Another rate or another currency counts, so amounts are worth and can be something else. */
     otherRates() {
       const all = [...fields].filter(([, of]) => of.some((one) => one.type === "money"));
@@ -517,7 +523,7 @@ export function createRecords(
         void learn(kind);
         store.outdate(kind);
       }
-      if (kinds.length) followed.forEach((all) => all.forEach((one) => one.hear(kinds)));
+      if (kinds.length) each((one) => one.hear(kinds));
     },
     /** The server answered this membership, with what changed since `asked` if that was said. */
     hear(asked: Relied | undefined, news: News | undefined) {
@@ -541,15 +547,11 @@ export function createRecords(
               store.outdate(name);
           // A change that reached none of this kind cannot reorder its lists either.
           if (heard.length)
-            followed.forEach((all) =>
-              all.forEach((one) => {
-                const affected = kindOf(one.kind)?.affected;
-                const changed = affected
-                  ? heard.filter((kind) => affected(kind, news)?.length !== 0)
-                  : heard;
-                if (changed.length) one.hear(changed);
-              }),
-            );
+            each((one) => {
+              const affected = kindOf(one.kind)?.affected;
+              const changed = heard.filter((kind) => affected?.(kind, news)?.length !== 0);
+              if (changed.length) one.hear(changed);
+            });
           // Whoever is done with a run changed nothing that a history has.
           if (isOther) timelines.forEach((timeline) => timeline.hear(news));
         } else {
@@ -558,14 +560,14 @@ export function createRecords(
           writing.restored();
           acts.restored();
           for (const kind of fields.keys()) void learn(kind);
-          followed.forEach((all) => all.forEach((one) => one.restart()));
+          each((one) => one.restart());
           timelines.forEach((timeline) => timeline.restart());
           restored();
         }
       }
       // Who has read no record yet has no point to hear news from, but may look at the options.
       if (!asked) learning.allAgain();
-      followed.forEach((all) => all.forEach((one) => one.retry()));
+      each((one) => one.retry());
       timelines.forEach((timeline) => timeline.retry());
       learning.retry();
       keeping.forEach((run) => void keepRun(run));
@@ -574,6 +576,7 @@ export function createRecords(
       acts.askAgain();
       writing.askAgain();
       uploads.askAgain();
+      goOn();
     },
   };
 }

@@ -10,6 +10,7 @@ import { useSource } from "@/features/records/source";
 import { usePaused } from "@/features/records/table/search";
 import { daysLeft, isAlmostErased } from "@/lib/dates";
 import { everyKind, type KindName } from "@/lib/kinds";
+import { useClock } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import type { Query } from "@/sync/records/types";
 import { useLists, useOf, useShown } from "@/sync/records/use-records";
@@ -150,6 +151,7 @@ function Line({ kind, id, trashedAt, leave }: Item & { leave: () => void }) {
   const [isAsking, ask] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const { one, goes, stays } = allKinds[kind];
+  const left = useClock(() => daysLeft(trashedAt));
   return (
     <li className="flex min-h-(--item-h) items-center gap-2.5 py-1.5 max-sm:flex-wrap">
       <RecordMark {...{ kind, name }} className="size-7 text-xs" />
@@ -158,7 +160,7 @@ function Line({ kind, id, trashedAt, leave }: Item & { leave: () => void }) {
         <span className="truncate text-text-2">
           {one},{" "}
           <span className={cn("tabular-nums", isAlmostErased(trashedAt) && "text-destructive")}>
-            {daysLeft(trashedAt).toLowerCase()}
+            {left.toLowerCase()}
           </span>
         </span>
       </span>

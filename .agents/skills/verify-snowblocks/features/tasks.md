@@ -9,6 +9,7 @@ Give someone a task for a day and link it to the people and deals they need.
 - Two tasks can have the same title. Give an ID when more than one fits.
 - All tasks stand on one page in five groups: Overdue, Today, Upcoming, No date and Done. The earliest day is first, and of one day the task that was added first. Done is folded, with the last one finished at the top.
 - The page shows your own tasks, or those of everyone. A task without a person is only among those of everyone. The number in the menu always counts your own open tasks.
+- On an open page the tasks change their group at midnight in the workspace, also after the machine slept. `just journey new-day-browser` goes over a night with the clock of the browser.
 - A line finishes, reopens and deletes its task, and Undo takes that back. It leaves its group at once, and stays away while nobody knows whether the server got it. A message says so.
 - Every member reads. Editors, Admins and the Owner can change each other's tasks.
 

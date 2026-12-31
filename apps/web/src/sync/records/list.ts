@@ -1,5 +1,8 @@
 import type { components } from "@snowblocks/api-client";
 
+import type { Day } from "@/lib/days";
+import type { Hands } from "@/lib/hands";
+import { earlier, type DayOfList } from "./new-day";
 import { createRunner } from "./runner";
 import type { Store } from "./store";
 import { createTold } from "./told";
@@ -56,6 +59,13 @@ export function plainQuery(query: Query): Query {
     ...(count_only && { count_only }),
   };
 }
+/** Why somebody holds a list, for the night in which its day ends. */
+export type Hold = {
+  /** Something is open or ticked in it. */
+  isFirm?: boolean;
+  /** Their cell is in this row, and the keys would change another one if it went. */
+  id?: string | undefined;
+};
 /** So close to the last known ID the next ones are asked for. */
 const NEAR = 500;
 type Found = {
@@ -63,6 +73,10 @@ type Found = {
   count: number;
   next: string | undefined;
   days?: Days | undefined;
+  /** The day for which it stands so, if a day decided anything. */
+  day: Day | undefined;
+  /** The day for which the server worked it out. The page can have gone on from there. */
+  said: Day | undefined;
 };
 
 /**
@@ -72,7 +86,11 @@ type Found = {
  */
 export function createList(
   query: Query,
-  { requests, store }: { requests: Pick<Requests, "list" | "ids">; store: Store },
+  {
+    requests,
+    store,
+    day,
+  }: { requests: Pick<Requests, "list" | "ids">; store: Store; day: DayOfList },
 ) {
   const { tell, watch } = createTold();
   const told = () => tell("list");
@@ -90,7 +108,9 @@ export function createList(
   let next: string | undefined;
   /** What came while the order had to stay as it is. */
   let waiting: Found | undefined;
-  let holding = 0;
+  const holds = new Set<Hold>();
+  /** The day for which it stands so, and the one that the last answer was for. */
+  let [shownFor, saidFor] = [undefined, undefined] as (Day | undefined)[];
   /** Up to this place somebody looks. */
   let far = 0;
   /** Rows that this person took out, by the one that stood before each. */
@@ -163,8 +183,39 @@ export function createList(
     sidesOf(found.ids, found.days).forEach((side, id) => leaving.has(id) && days[side]--);
     return { ...found, ids, count, days };
   }
-  function apply(answer: Found, isAsked = !holding) {
-    const found = withoutLeaving(answer);
+  const dayOf = (id: string | undefined) =>
+    id === undefined
+      ? undefined
+      : ((store.get(id) as Record<string, unknown> | undefined)?.[query.sort![0]!.field] as
+          | Day
+          | undefined);
+  /**
+   * The same rows on the day that it is now. They stand in the order of their days, so only the
+   * borders move. A row that was not read yet stays among the later ones until the server says it.
+   */
+  function onToday(found: Found): Found {
+    const { days, day: before, ids } = found;
+    const now = day.today();
+    if (!days || !before || !now || now <= before) return found;
+    const from = days.before + days.today;
+    let [late, due] = [0, 0];
+    for (let at = 0; at < days.after && from + at < ids.length; at++) {
+      const its = dayOf(ids[from + at]);
+      if (!its) continue;
+      if (its > now) break;
+      due = at + 1;
+      if (its < now) late = at + 1;
+    }
+    const next = { before: from + late, today: due - late, after: days.after - due };
+    return { ...found, day: now, days: { ...days, ...next } };
+  }
+  /** Whether it is of another day than what is here. */
+  const isOfOtherDay = (found: Found) =>
+    now.count !== undefined && !!found.day && !!shownFor && found.day !== shownFor;
+  function apply(answer: Found, isWanted = false) {
+    const found = onToday(withoutLeaving(answer));
+    const isOther = isOfOtherDay(found);
+    const isAsked = isWanted || (!holds.size && !(isOther && day.isPointing()));
     if (!isAsked && now.count !== undefined) letIn(found);
     // Of two that are the same as far as both are known, the longer one says more.
     const [known, isLonger] = [now.ids, found.ids.length > now.ids.length];
@@ -174,9 +225,11 @@ export function createList(
       (isLonger ? known : found.ids).every((id, at) => id === (isLonger ? found.ids : known)[at]);
     if (!isAsked && !isSame && now.count !== undefined) {
       waiting = found;
+      if (isOther) day.waits();
       return set({ isWaiting: true });
     }
     waiting = undefined;
+    shownFor = found.day;
     if (isSame && !isLonger) return set({ isWaiting: false });
     next = found.next;
     set({ ids: found.ids, count: found.count, days: found.days, isWaiting: false });
@@ -189,7 +242,9 @@ export function createList(
       const isAsked = answering.length > 0;
       // Without an answer they get what is here already.
       const best = found ?? (isAsked ? waiting : undefined);
-      if (best) apply(best, isAsked || !holding);
+      if (found) saidFor = found.said;
+      if (best) apply(best, isAsked);
+      if (found) day.answered(saidFor);
       if (now.failed || !found) set({ failed: !found });
       for (const go of answering.splice(0)) go();
       if (runner.isShown()) void more();
@@ -212,6 +267,7 @@ export function createList(
       ...{ ids: first.records.map((r) => r.id), count },
       next: first.next ?? undefined,
       days: first.days ?? undefined,
+      ...{ day: first.for_day ?? undefined, said: first.for_day ?? undefined },
     };
     // Somebody waits for the first rows, and the IDs only say how it goes on.
     if (now.count === undefined) {
@@ -237,7 +293,9 @@ export function createList(
     const ids = [...new Set([...known.ids, ...more.ids])];
     const next = more.next ?? undefined;
     // The count is from another moment. Once every ID is here they say it themselves.
-    return { ids, next, count: next ? known.count : ids.length, days: known.days };
+    const count = next ? known.count : ids.length;
+    // A day can begin between two answers, and then the first one is of the day before.
+    return { ...known, ids, next, count, said: earlier(known.said, more.for_day) };
   }
 
   /**
@@ -246,7 +304,8 @@ export function createList(
    */
   async function more() {
     while (next && far >= now.ids.length - NEAR) {
-      const known = { ids: now.ids, count: now.count!, next, days: now.days };
+      const { ids, days } = now;
+      const known = { ids, count: now.count!, next, days, day: shownFor, said: saidFor };
       let isHere = false;
       await runner.more(
         (isLate) => rest(known, isLate),
@@ -254,6 +313,8 @@ export function createList(
           if (!answer) return set({ failed: true });
           isHere = true;
           next = answer.next;
+          saidFor = answer.said;
+          day.answered(saidFor);
           const ids = answer.ids.filter((id) => !leaving.has(id));
           set({ ids, count: next ? answer.count : ids.length });
         },
@@ -271,7 +332,7 @@ export function createList(
   /** This is the order and the count as they are, and what came meanwhile can say the same now. */
   function change(ids: string[]) {
     set({ ids, count: now.count! + ids.length - now.ids.length, days: daysOf(ids) });
-    if (waiting) apply(waiting, false);
+    if (waiting) apply(waiting);
   }
   /** This person deleted these. Their rows go, also while the others are held. */
   function takeOut(gone: string[]) {
@@ -345,12 +406,39 @@ export function createList(
      * Keep the order and the count as they are, until the returned function is called. What a
      * record says still changes, and `isWaiting` says that there is another order.
      */
-    hold() {
-      holding++;
+    hold(hold: Hold = {}) {
+      const own = { ...hold };
+      holds.add(own);
       return () => {
-        if (--holding || !waiting) return;
-        apply(waiting);
+        holds.delete(own);
+        if (!holds.size && waiting) apply(waiting);
       };
+    },
+    forDay: () => saidFor,
+    askAgain: () => runner.hear(),
+    /** Another day began, and the rows that are here say on which side of it they stand. */
+    dayBegan() {
+      if (!now.days || !shownFor) return;
+      // What comes back later stands on the side of now.
+      sideOf.forEach((side, id) => {
+        const [its, today] = [dayOf(id), day.today()!];
+        if (side === "without" || !its) return;
+        sideOf.set(id, its < today ? "before" : its === today ? "today" : "after");
+      });
+      const { ids, days } = now;
+      apply(waiting ?? { ids, count: now.count!, next, days, day: shownFor, said: saidFor });
+    },
+    /**
+     * Rows of another day wait like all others while somebody works here. Whoever went away finds
+     * them in the morning, unless that would take away what they left there.
+     */
+    turn(hands: Hands) {
+      if (!waiting || !isOfOtherDay(waiting)) return true;
+      const { ids } = waiting;
+      const isKept = ({ isFirm, id }: Hold) => isFirm || (id !== undefined && !ids.includes(id));
+      if ([...holds].some(isKept) || !(holds.size ? hands.areOff() : hands.rest())) return false;
+      apply(waiting, true);
+      return true;
     },
     /** They ask for the order of now, also while they hold this one. Done once it is here. */
     renew() {
@@ -371,6 +459,7 @@ export function createList(
     /** The database went back to a copy, so nothing of it counts. */
     restart() {
       [next, waiting, needs, far] = [undefined, undefined, undefined, 0];
+      shownFor = saidFor = undefined;
       for (const all of [out, sideOf, leaving, added]) all.clear();
       now = nothing;
       told();

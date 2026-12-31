@@ -7,7 +7,8 @@ import { calledAmong } from "@/components/person";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { personIn, useSource, wordsOf } from "@/features/records/source";
 import { sayAmount } from "@/lib/amounts";
-import { shortDay, todayIn } from "@/lib/days";
+import { shortDay } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import { asList } from "@/lib/press-outside";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
@@ -58,6 +59,7 @@ const no: string[] = [];
 /** What a condition says between its field and "or empty": how it asks, and for what. */
 function useSaid(column: Column | undefined, filter: Filter): [way: string, value: string] {
   const source = useSource();
+  const today = useToday(source.zone);
   const { is, value } = filter;
   const chosen = Array.isArray(value) ? value : no;
   useShown(source.records, column?.is.type === "link" ? chosen : no);
@@ -77,7 +79,7 @@ function useSaid(column: Column | undefined, filter: Filter): [way: string, valu
       const end = { more_than_ago: " ago", more_than_away: " away" }[is as string] ?? "";
       return `${daysOf(Number(value))}${end}`;
     }
-    if (is === "before" || is === "after") return shortDay(String(value), todayIn(source.zone));
+    if (is === "before" || is === "after") return shortDay(String(value), today);
     const amount = amountFrom(column.is, String(value));
     if (column.is.type === "days") return daysOf(Number(amount ?? 0));
     // It can come from an address, and asks nothing if it cannot be compared.
@@ -122,6 +124,7 @@ export function Chip({
   abandon: () => void;
 }) {
   const { records, zone } = useSource();
+  const today = useToday(zone);
   /** Another question that needs a value first. Until then the one before goes on. */
   const [draft, setDraft] = useState<Filter>();
   const filter = draft ?? saved;
@@ -271,7 +274,7 @@ export function Chip({
         <Popover {...listOf("value")}>
           <PopoverTrigger
             data-part="value"
-            title={daysAsked(filter, todayIn(zone)) || undefined}
+            title={daysAsked(filter, today) || undefined}
             aria-label={`Value: ${value}${orEmpty ? " or empty" : ""}`}
             className={cn(part, "pr-2 pl-1")}
           >

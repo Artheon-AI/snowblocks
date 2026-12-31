@@ -276,6 +276,34 @@ async fn only_lists_that_depend_on_today_name_the_workspace_day() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+async fn a_search_reads_a_date_on_the_day_of_the_workspace_and_a_moment_on_that_of_the_reader() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    // Between these two it is another day at every hour.
+    sqlx::query!(
+        "UPDATE workspaces SET time_zone = 'Pacific/Kiritimati' WHERE id = $1",
+        office.business.workspace
+    )
+    .execute(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    let day = sqlx::query_scalar!(
+        r#"SELECT (now() AT TIME ZONE 'Pacific/Kiritimati')::date::text AS "day!""#
+    )
+    .fetch_one(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    let made = json!([{"kind":"task","add":{"title":"Call","due":day}}]);
+    office.save(owner, made).await;
+    let asked = json!({"kind":"task","search":"today","shown":["due","created_at"],
+        "time_zone":"Pacific/Pago_Pago"});
+    let found = office.ok(owner, "records/hits", asked).await;
+    assert_eq!(found["hits"][0]["fields"], json!([0, 1]), "{found}");
+    assert_eq!(found["for_day"], json!(day));
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
 async fn a_list_by_day_says_how_many_are_late_due_today_later_and_without_a_day() {
     let office = Office::open().await;
     let owner = &office.business.owner;

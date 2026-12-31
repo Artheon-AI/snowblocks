@@ -10,7 +10,7 @@ import { Place } from "@/features/records/place";
 import { RecordLink } from "@/features/records/record-link";
 import { RecordMark } from "@/features/records/record-mark";
 import { useShown, useSource } from "@/features/records/source";
-import { todayIn } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import { useInstanceOrigin } from "@/lib/desktop";
 import { recordPlace, type RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
@@ -149,10 +149,11 @@ function RestOfDeal({ id }: { id: string }) {
   const ending = useEnding();
   const rest = useRest();
   const seen = useSeen(records, id) as Standing | undefined;
+  const today = useToday(zone);
   if (!ending || records.barred({ kind: "deal", id, column: "paused_until" })) return null;
   return (
     <RestItem
-      isPaused={isPaused(seen, todayIn(zone))}
+      isPaused={isPaused(seen, today)}
       pause={() => ending.pause(id)}
       resume={() => void rest(id, "")}
     />

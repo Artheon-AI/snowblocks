@@ -1,6 +1,6 @@
 import { Chips, DayField } from "@/features/native-blocks/crm/fields";
 import { useSource } from "@/features/records/source";
-import { todayIn } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import type { Draft } from "@/features/native-blocks/crm/making";
 import type { FieldType } from "@/sync/records/types";
 
@@ -22,7 +22,7 @@ export function LostFields({
   wrong: Partial<Record<keyof Lost, string | undefined>>;
   readOnly: boolean;
 }) {
-  const today = todayIn(useSource().zone);
+  const today = useToday(useSource().zone);
   const reasons = is?.type === "choice" ? is.options.filter(({ removed }) => !removed) : [];
   return (
     <>

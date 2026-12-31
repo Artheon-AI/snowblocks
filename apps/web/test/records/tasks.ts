@@ -1,4 +1,5 @@
 import { kinds } from "../../src/features/native-blocks/crm/kinds";
+import type { Hands } from "../../src/lib/hands";
 import { createRecords } from "../../src/sync/records/records";
 import type {
   Field,
@@ -39,13 +40,18 @@ type Kept = Task & { version: number; created_at: string };
 
 /**
  * Tasks on a server that orders, counts and finishes them as the real one does, and one page that
- * shows them. `today` is the day of the workspace.
+ * shows them. `first` is the day of the workspace, until `dayIs` says another one.
  */
 export function tasksOn(
-  today: string,
-  first: Task[],
-  { others = [], people = [] }: { others?: RecordData[]; people?: object[] } = {},
+  first: string,
+  tasks: Task[],
+  {
+    others = [],
+    people = [],
+    ...how
+  }: { others?: RecordData[]; people?: object[]; hands?: Hands } = {},
 ) {
+  let today = first;
   let revision = 1;
   let made = 0;
   const all = new Map<string, Kept>();
@@ -60,7 +66,7 @@ export function tasksOn(
       created_at,
     });
   };
-  first.forEach(put);
+  tasks.forEach(put);
   const point = () => ({ revision, mark: `mark-${String(revision)}` });
   const given = ({ title, version, ...task }: Kept) =>
     ({ kind: "task", version, name: title, title, ...task }) as RecordData;
@@ -120,6 +126,7 @@ export function tasksOn(
         ...{ linked: others.filter(({ id }) => linked.has(id)), people: people as [] },
         next: count > shown.length && shown.length ? String(shown.length) : null,
         ...(query.by_day && {
+          for_day: today,
           days: {
             before: dues.filter((due) => due && due < today).length,
             today: dues.filter((due) => due === today).length,
@@ -137,6 +144,7 @@ export function tasksOn(
         ids: ids.slice(Number(cursor)),
         next: null,
         depends_on: ["task"],
+        ...(query.by_day && { for_day: today }),
       });
     },
     read(ids) {
@@ -189,9 +197,14 @@ export function tasksOn(
     },
     fields: (kind) => Promise.resolve(kind === "task" ? taskFields : []),
   };
-  const records = createRecords(kinds, requests, { restored: () => {}, unsaved: () => {} });
+  const records = createRecords(kinds, requests, {
+    ...{ restored: () => {}, unsaved: () => {} },
+    ...how,
+  });
   return {
     ...{ records, asked, all },
+    /** Another day began on the clock of the server. */
+    dayIs: (next: string) => void (today = next),
     /** What a colleague does. The page hears of it with the next news. */
     other: (id: string, next: Partial<Task>) => change([id], (task) => ({ ...task, ...next })),
     add(task: Task) {

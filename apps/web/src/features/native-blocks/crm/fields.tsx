@@ -9,7 +9,8 @@ import { NewMark } from "@/features/records/record-mark";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSource } from "@/features/records/source";
 import { MarkOf } from "@/features/records/value";
-import { dayLabel, todayIn } from "@/lib/days";
+import { dayLabel } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { newName } from "@/sync/records/newcomers";
 import type { FieldType } from "@/sync/records/types";
@@ -225,7 +226,7 @@ export function DayField({
 } & Pick<ComponentProps<typeof PickDay>, "isPast" | "days">) {
   const id = useId();
   const [isOpen, setOpen] = useState(false);
-  const today = todayIn(useSource().zone);
+  const today = useToday(useSource().zone);
   return (
     <Labelled {...{ id, label, wrong }}>
       <Popover open={isOpen} onOpenChange={(open) => setOpen(open && !readOnly)}>

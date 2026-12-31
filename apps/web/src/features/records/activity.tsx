@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 
 import { Button } from "@/components/ui/button";
 import { dayOf, headOf } from "@/lib/dates";
+import { useTodayHere } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { About, Change } from "@/sync/records/types";
@@ -38,6 +39,8 @@ export function Activity({
   limit?: number;
 }) {
   const { records, block } = useSource();
+  // The headings say "Today" and "Yesterday".
+  useTodayHere();
   const saysOptions = !!block.options;
   const { timeline, entries, hasMore, older, isReading, failed } = useTimeline(records, about);
   const known = useMemo(

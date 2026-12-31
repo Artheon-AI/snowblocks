@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { Popover, PopoverContent } from "@/components/ui/popover";
-import { todayIn } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import { onlyCloses } from "@/lib/press-outside";
 import { cn } from "@/lib/utils";
 import { partsIn, readParts, textIn } from "@/lib/value-parts";
@@ -175,7 +175,7 @@ export function EditDay({ is, at, leave: left, ...props }: EditorProps & { is: F
   const { records, zone } = useSource();
   const { text } = useCell(records, at);
   const [before] = useState(text);
-  const days = records.daysOf(at, todayIn(zone));
+  const days = records.daysOf(at, useToday(zone));
   const leave = (to: Leaving) => {
     records.leave(at);
     left(to);

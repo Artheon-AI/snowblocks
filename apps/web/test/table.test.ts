@@ -178,7 +178,7 @@ test("everybody whom one cell leads to goes into another one, and only one where
 test("a cell says what somebody looks for as the server counts it", () => {
   vi.useFakeTimers({ now: new Date("2026-02-04T12:00:00") });
   const says = (is: FieldType, own: string, look: string, words = own) =>
-    saysSo(is, own, words, look);
+    saysSo(is, own, words, look, "2026-02-04");
   expect(says(text, "Žluťoučký kůň", " kun ")).toBe(true);
   expect(says(text, "Strauß", "strauss")).toBe(true);
   expect(says({ type: "phone" }, "+420777123456", "00420 777 12")).toBe(true);

@@ -6,6 +6,7 @@ import { EraseQuestion, RestoreButton } from "@/features/records/erase";
 import { useSource } from "@/features/records/source";
 import { daysLeft } from "@/lib/dates";
 import type { RecordKind } from "@/lib/place";
+import { useClock } from "@/lib/today";
 import { recordKinds } from "./kinds";
 
 /** Above the page of a deleted record: how long it stays, the way back, and out. */
@@ -30,7 +31,7 @@ export function InTheTrash({
       <Trash2 aria-hidden className="size-4 shrink-0 text-icon" />
       <p role="status" className="min-w-0 flex-1 text-pretty">
         This {one.toLowerCase()} is in the trash.{" "}
-        <span className="text-text-2">{daysLeft(trashedAt)}</span>
+        <span className="text-text-2">{useClock(() => daysLeft(trashedAt))}</span>
       </p>
       {canEdit && <RestoreButton {...{ kind, id }} />}
       {canErase && (

@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 
-/** So long a pointer that rests on a line can still be about to press. */
-const RESTS = 3000;
+import { RESTS } from "@/lib/hands";
+
 /** The press of a finger ends in a click a moment later. */
 const LIFTS = 500;
 

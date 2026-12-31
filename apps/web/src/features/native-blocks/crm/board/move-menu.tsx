@@ -2,7 +2,6 @@ import { ArrowRight, CircleCheck, CircleX, Pause, Play, Trash2, UserRound } from
 import { createContext, use } from "react";
 
 import { MenuItem, MenuRule, menuSurface, Submenu } from "@/components/menu";
-import { todayIn } from "@/lib/days";
 import { calledAmong, PersonPicture } from "@/components/person";
 import { useSource } from "@/features/records/source";
 import { Dot } from "@/features/records/value";
@@ -11,6 +10,7 @@ import { dealOf } from "@/features/native-blocks/crm/deals/ending";
 import { useEnding, useRest } from "@/features/native-blocks/crm/deals/use-ending";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import type { RecordKind } from "@/lib/place";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { offered } from "@/sync/records/columns";
 import { useColumn } from "@/sync/records/use-records";
@@ -54,6 +54,7 @@ export function ChangeItems({ kind, id }: { kind: RecordKind; id: string }) {
   const rest = useRest();
   const { board: by = "" } = recordKinds[kind];
   const column = useColumn(records, { kind, column: by });
+  const today = useToday(zone);
   if (!changing) return null;
   const ids = changing.cardsOf(id);
   const [stage, ...others] = new Set(ids.map(changing.stageOf));
@@ -99,7 +100,7 @@ export function ChangeItems({ kind, id }: { kind: RecordKind; id: string }) {
       )}
       {isOpen && ids.length === 1 && ending && (
         <RestItem
-          isPaused={isPaused(dealOf(records, id), todayIn(zone))}
+          isPaused={isPaused(dealOf(records, id), today)}
           pause={() => ending.pause(id)}
           resume={() => void rest(id, "")}
         />

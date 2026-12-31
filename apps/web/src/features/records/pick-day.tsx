@@ -10,11 +10,11 @@ import {
   placeInWeek,
   isWithin,
   readDay,
-  todayIn,
   wholeDay,
   type Day,
   type Days,
 } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { useSource } from "./source";
 
@@ -50,16 +50,17 @@ export function PickDay({
   /** Empty for none. */
   pick: (day: Day, isByKey: boolean) => void;
 }) {
-  const now = todayIn(useSource().zone);
-  const readIn = (text: string) => {
-    const day = readDay(text, now, isPast);
+  const now = useToday(useSource().zone);
+  const readIn = (text: string, on: Day) => {
+    const day = readDay(text, on, isPast);
     return day && isWithin(day, days) ? day : undefined;
   };
-  const [text, setText] = useState(typed);
-  const read = readIn(text);
+  /** Who typed "tomorrow" before midnight means the day that has begun since. */
+  const [{ text, on }, setTyped] = useState({ text: typed, on: now });
+  const read = readIn(text, on);
   const [month, setMonth] = useState(monthFrom((read ?? value) || now, 0));
   // It is a day, only none that fits here.
-  const other = !read && readDay(text, now);
+  const other = !read && readDay(text, on);
   const chosen = read ?? value;
   const start = addDays(month, -placeInWeek(month));
   const usual = isPast
@@ -91,8 +92,8 @@ export function PickDay({
               : "Friday, in 2 weeks, 20 Jan"
         }
         onChange={(event) => {
-          setText(event.target.value);
-          const day = readIn(event.target.value);
+          setTyped({ text: event.target.value, on: now });
+          const day = readIn(event.target.value, now);
           said?.(day);
           if (day) setMonth(monthFrom(day, 0));
         }}

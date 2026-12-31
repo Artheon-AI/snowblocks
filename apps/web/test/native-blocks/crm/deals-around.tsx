@@ -16,6 +16,7 @@ import {
   type Tabs,
 } from "@/features/tabs/model";
 import type { Navigation } from "@/features/tabs/use-navigation";
+import { today } from "@/lib/days";
 import type { Place } from "@/lib/place";
 import { createRecords } from "@/sync/records/records";
 import type {
@@ -261,6 +262,8 @@ export async function open({
         return Promise.resolve({
           ...{ ...now(), ...nobody, worth: {}, depends_on: ["deal"] },
           ...{ stages, records: found, lost_because: [] },
+          // What was won this month goes by the day.
+          for_day: today(),
         });
       },
       column(asked, stage, cursor) {

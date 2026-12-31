@@ -7,7 +7,7 @@ import { PickDay } from "@/features/records/pick-day";
 import { PickOne } from "@/features/records/picker";
 import { useCount } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
-import { todayIn } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import { MOST_AT_ONCE } from "@/sync/records/acts";
 import { cn } from "@/lib/utils";
 import { useColumn } from "@/sync/records/use-records";
@@ -85,6 +85,7 @@ function NewValue({
 }) {
   const { records, zone, block } = useSource();
   const at = { kind, column };
+  const today = useToday(zone);
   // Somebody can change the options while they are open.
   const { is, label, needed } = useColumn(records, at)!;
   const choose = (want: string) => {
@@ -94,7 +95,7 @@ function NewValue({
   const empty = is.type === "person" ? "Nobody" : "Leave empty";
   if (is.type !== "date")
     return <PickOne {...{ is, label, choose }} nothing={needed ? undefined : empty} />;
-  const days = records.daysOf(at, todayIn(zone));
+  const days = records.daysOf(at, today);
   return (
     <PickDay
       {...{ label, days }}

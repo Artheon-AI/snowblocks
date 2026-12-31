@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { whenOf } from "@/lib/dates";
+import { useClock } from "@/lib/today";
 import { isOver } from "@/sync/records/act";
 import type { Change, Undone } from "@/sync/records/types";
 import { useActs, useTimeline } from "@/sync/records/use-records";
@@ -135,7 +136,7 @@ function Head({ id }: { id: string }) {
               <Who entry={newest} />
             </h2>
             <p className="text-text-2">
-              {many} {whenOf(newest.at)}
+              {many} <When at={newest.at} />
             </p>
           </div>
           {canUndo && (
@@ -167,6 +168,7 @@ function Head({ id }: { id: string }) {
     </>
   );
 }
+const When = ({ at }: { at: string }) => useClock(() => whenOf(at));
 const Bar = ({ all, back }: { all: number; back: number }) => (
   <div
     role="progressbar"

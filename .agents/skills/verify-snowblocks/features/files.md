@@ -17,8 +17,8 @@ Use the [commands and tools of all records](contacts.md#commands-and-tools).
 
 | Command | Tool |
 | --- | --- |
-| `file add` | None. This takes a local path. Agents have no file transfer tool yet. |
-| `file get` | None. This takes a local path. Agents have no file transfer tool yet. |
+| `file add` | `file_add` |
+| `file get` | `file_get` |
 
 ## Driving it
 
@@ -84,3 +84,9 @@ Use the server of a checkout, because the one of `just desktop-trial` has no fol
 ## Gotchas
 
 A file record always needs its content. A name alone cannot create it.
+
+### Through a connected agent
+
+[Connect a program](agents.md#by-hand-without-a-program). Call `file_add` with `about`, `name` and optionally `also` for more records. Give `text` for up to 20,000 characters, including an empty text. A path in the text stays letters. Call `file_get` with `file` set to the returned ID. Look for the name and text under `written`. Longer texts give `shown` and `characters` as well.
+
+Omit `text` to send a PDF. Use the command under `sh` on macOS and Linux or `powershell` on Windows in the folder with the file. Check the local name before sending. The command works once for ten minutes. Keep it private. After a lost answer, check with `record_list` before asking for another upload. Fetch the PDF with `file_get`, run its command and compare the bytes. A second download with the same pass fails. A Viewer can fetch it and cannot add it.

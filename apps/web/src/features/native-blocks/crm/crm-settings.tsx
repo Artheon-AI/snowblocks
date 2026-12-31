@@ -11,7 +11,7 @@ import { Currencies } from "./settings/currencies";
 import { Locked } from "./settings/pipeline";
 import { useChangeSettings, useCrmSettings } from "./settings-query";
 import { useTrashCount } from "./trash-window";
-import { useUndoKeyIn } from "./use-keys";
+import { useUndoKeyIn } from "@/features/records/use-keys";
 
 /** How the CRM works for everyone in the workspace. The Owner and Admins change it. */
 export function CrmSettings({ people, trash }: { people: TeamProps; trash: () => void }) {

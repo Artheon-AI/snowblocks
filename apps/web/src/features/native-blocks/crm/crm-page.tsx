@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { ChangesPage } from "@/features/records/changes-page";
@@ -13,6 +20,8 @@ import type { Navigation } from "@/features/tabs/use-navigation";
 import {
   changesIn,
   listedOn,
+  noteIn,
+  pageOf,
   recordIn,
   recordPages,
   viewIn,
@@ -29,7 +38,7 @@ import { Stepper } from "./stepper";
 import { TasksPage } from "./tasks/tasks-page";
 import { lastLine } from "./tasks/use-line-focus";
 import { besideOf } from "./tasks/walk";
-import { useKeys, useLeaveKey, useUndoKey } from "./use-keys";
+import { useKeys, useLeaveKey, useUndoKey } from "@/features/records/use-keys";
 import type { TaskData } from "./tasks/tasks-of";
 import { ViewTabs } from "./view-tabs";
 
@@ -43,6 +52,13 @@ type Props = {
   covered: boolean;
   /** Opens the window with what was deleted. */
   trash: () => void;
+  /** The page with all notes, which another block brings. */
+  Notes?: ComponentType<{
+    nav: Navigation;
+    isBeside: boolean;
+    part: string | undefined;
+    setPart: (part: string | undefined) => void;
+  }>;
 };
 
 /** Every page of the CRM, with the record that is open beside it. */
@@ -56,7 +72,7 @@ export function CrmPage({
   return records ? <Pages {...props} /> : null;
 }
 
-function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
+function Pages({ nav, views, headEnd, side, covered, trash, Notes }: Props) {
   const { canEdit, records } = useSource();
   const { trail, isAdding, openedAt, add, tasks, toTaskLine } = useCrm();
   const undoLast = useUndoLast();
@@ -81,7 +97,8 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
     setPartOfPage(openedAt.part);
   }
   const page = useRef<HTMLDivElement>(null);
-  useScene(page, way, { step, place, part: partOfPage });
+  // Whichever note is open, the page around it is the same.
+  useScene(page, way, { step, place: noteIn(place) ? "crm-notes" : place, part: partOfPage });
   /** What an agent changed, in a window over all of it. */
   const [run, setRun] = useState<RunShown>();
   const opener = useRef<Element>(null);
@@ -171,6 +188,10 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
             showRun={showRun}
             toAll={(kind) => void nav.go(allOf(kind).page)}
           />
+        ) : pageOf(place) === "crm-notes" ? (
+          Notes && (
+            <Notes {...{ nav }} isBeside={!!peek} part={partOfPage} setPart={setPartOfPage} />
+          )
         ) : (
           <ChangesPage key={place} id={changes} />
         )}

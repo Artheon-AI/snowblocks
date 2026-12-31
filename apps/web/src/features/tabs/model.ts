@@ -1,7 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 
 import type { TableLayout } from "@/features/records/table/layout";
-import { pageOf, type Place } from "@/lib/place";
+import { pageOf, viewIn, type Place } from "@/lib/place";
 
 type Role = components["schemas"]["Role"];
 /**
@@ -100,9 +100,10 @@ export function visit(layout: Tabs, next: Next): Tabs {
     forward: [],
   });
 }
-/** Where a page leads in this tab: to the view of it that they had open last. */
+/** Where a page leads in this tab: to the view of it that they had open last. A note is no view. */
 export const lastOf = (tab: Tab, page: Place): Place =>
-  [tab, ...tab.back, ...tab.forward].find(({ place }) => pageOf(place) === page)?.place ?? page;
+  [tab, ...tab.back, ...tab.forward].find(({ place }) => pageOf(place) === page && viewIn(place))
+    ?.place ?? page;
 /** Show another record as the same stop, so that one step back leaves all of them. */
 export function swap(layout: Tabs, change: Partial<Pick<Step, "place" | "peek">>): Tabs {
   const tab = activeTab(layout);

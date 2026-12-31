@@ -37,7 +37,7 @@ async function open({ canEdit = true, files = [], transfers, add }: Given = {}) 
     {
       ...{ ids: nothing, hits: nothing, board: nothing, column: nothing, similar: nothing },
       ...{ change: nothing, option: nothing, put: nothing, save: nothing, move: nothing },
-      ...{ keepRun: nothing, mentions: nothing, stays: nothing, erase: nothing },
+      ...{ keepRun: nothing, mentions: nothing, stays: nothing, subjects: nothing, erase: nothing },
       ...{ history: nothing, run: nothing, undo: nothing, fields: () => Promise.resolve([]) },
       list({ kind }) {
         const those = [...all, company].filter((one) => one.kind === kind);

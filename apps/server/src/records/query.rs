@@ -11,6 +11,7 @@ mod sparse;
 mod statement;
 mod sums;
 pub(super) mod timeline;
+mod writers;
 
 use std::collections::BTreeSet;
 
@@ -33,6 +34,8 @@ pub(crate) use self::condition::{Condition, Operator};
 pub(crate) use self::order::{Days, Sort};
 pub(crate) use self::sums::{Adds, Each, Share, Sums, Worth};
 pub(super) use self::sums::{Placed, Valued, each, together};
+pub(super) use self::writers::overall;
+pub(crate) use self::writers::{Overall, Writer};
 
 const MOST_CONDITIONS: usize = 20;
 /// The most fields that one list is sorted by.
@@ -175,6 +178,8 @@ pub(super) struct Asked<'a> {
     pub(super) conditions: &'a [Condition],
     pub(super) any: &'a [Condition],
     pub(super) trash: bool,
+    /// Only what this one added.
+    pub(super) by: Option<&'a Writer>,
     /// What else a board asks for.
     pub(super) board: OnBoard<'a>,
 }
@@ -256,6 +261,9 @@ impl<'a> Query<'a> {
         let fits = |one: &Condition| fits(all, one);
         let conditions = asked.conditions.iter().chain(asked.board.also).map(fits);
         let mut conditions = conditions.collect::<Result<Vec<_>, Failure>>()?;
+        if let Some(by) = asked.by {
+            conditions.extend(by.fits(kind, all)?);
+        }
         let any = asked.any.iter().map(fits);
         let mut any = any.collect::<Result<Vec<_>, Failure>>()?;
         let cuts = asked.board.cuts.iter().map(|cut| {
@@ -296,6 +304,7 @@ impl<'a> Query<'a> {
             && asked.conditions.is_empty()
             && asked.any.is_empty()
             && asked.board.among.is_none()
+            && asked.by.is_none()
             && (asked.sort.is_empty() || !order.iter().any(is_elsewhere));
         let uses_today = shown.iter().any(|cell| matches!(cell.is, Type::Days))
             || order.iter().any(|by| matches!(by.is, Type::Days))

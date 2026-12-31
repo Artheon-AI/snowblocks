@@ -435,11 +435,13 @@ export function createWriting({
     },
     /**
      * Those in the trash or erased, with something that this person wrote on the page of this record
-     * and that is not saved. That page lists them no more.
+     * and that is not saved. That page lists them no more. Without a record it is all of them.
      */
-    leftOn(on: string) {
+    leftOn(on?: string) {
       const isLeft = (one: Writing) => !!one.isGone || one.stopped === "trashed";
-      const left = [...all.values()].filter((one) => one.on === on && isLeft(one) && isDirty(one));
+      const left = [...all.values()].filter(
+        (one) => (on === undefined || one.on === on) && isLeft(one) && isDirty(one),
+      );
       return left.map(({ id }) => id).join(" ");
     },
     watchLeft: (changed: () => void) => told.watch("left", changed),

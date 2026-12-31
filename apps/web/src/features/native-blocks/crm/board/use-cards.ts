@@ -11,7 +11,8 @@ import { flushSync } from "react-dom";
 
 import type { Top } from "@/features/records/way-back";
 import { gapOver, rowAt } from "./drag";
-import { cardAt, createHeights, GAP, placesOf } from "./heights";
+import { createHeights } from "@/features/records/heights";
+import { CARD, cardAt, GAP, placesOf } from "./heights";
 
 /** So many more cards are read before somebody gets there. */
 const AHEAD = 30;
@@ -41,7 +42,7 @@ export function useCards(
     held?: { id: string; row: number } | undefined;
   },
 ) {
-  const [heights] = useState(createHeights);
+  const [heights] = useState(() => createHeights(CARD));
   const { of, usual } = useSyncExternalStore(heights.watch, heights.get);
   const tops = useMemo(() => placesOf(ids, of), [ids, of]);
   const [top, setTop] = useState(start);

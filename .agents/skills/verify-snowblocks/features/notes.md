@@ -12,7 +12,7 @@ Write a note about contacts, companies and deals and find it again by its words.
 
 ## How to get to it
 
-In a browser open a contact, company or deal and choose the tab **Notes**. In a terminal and through an agent use the kind `note`.
+In a browser choose **Notes** in the list of the CRM, where all of them are, or open a contact, company or deal and choose its tab **Notes**. A note has the address `?page=record-note-ID`, which the answers to agents give too. In a terminal and through an agent use the kind `note`.
 
 ## Commands and tools
 
@@ -99,7 +99,20 @@ Look for the note in Marta's **Notes** and in the answer to `record history` for
 
 The first two saves make one version. A different writer, an agent, an undo, ten minutes of rest or an hour of writing ends a stretch. About has its own entry. Use the version at the end of a stretch with `record show --version` or the `version` argument of `record_show`. There is no separate copy of the words between saves. Undo with any mark of the stretch takes it back together and says how many saves it covered.
 
-### The notes list
+### The page with all notes
+
+The list stands at the left with the newest note at the top, and the open note beside it. On a phone the list is the page and a note takes its place, with **All notes** to go back. The number in the menu counts all notes, also those of others.
+
+- **Search notes** finds notes that have all the words, in any order, in the title, the text, the name of the writer or the names of the records. A part of a word is enough. If the word stands further behind, the line shows the text around it, from "…" on.
+- **By anyone** lists everybody who wrote a note, agents too. **About anything** finds a contact, company or deal, first those with notes. The notes of a company are also those of its contacts and deals, and those that mention it. All three narrow the list together, and the number says "2 of 11".
+- **New note** and **N** begin one at once, about the record that was chosen in **About anything**. Search and writer are cleared, so that it is in the list. Without a letter nobody ever had it.
+- The first note is open. Once a search leaves out the open note, the first of those that are left opens. Nothing that others do opens another note, and none closes while somebody writes in it.
+- Search and filters stay while somebody opens notes, looks at a record and comes back. A reload keeps the open note and shows all others again.
+- The address of a note works from everywhere, also if the filters leave it out. A note in the trash says so, with **Restore**. One that was erased or never existed says that it is not here.
+- What somebody wrote in a note that was deleted meanwhile stands above the list, to copy, also after a reload.
+- A Viewer reads everything and follows links and mentions, and has nothing to change a note with.
+
+After `just fresh`, choose **About anything** as Felix, find Halden Robotics and look for notes that are about its contacts or its deal. Then rename one of these contacts as Nora and search for the new name. `just journey all-notes-browser` goes through all of this with three people, one of them in WebKit as on a phone.
 
 ### Naming somebody and linking
 

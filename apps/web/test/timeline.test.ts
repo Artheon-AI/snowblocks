@@ -42,6 +42,7 @@ function page(about: About, count: number, extra: History["entries"] = []) {
       option: unused,
       mentions: unused,
       stays: unused,
+      subjects: unused,
       put: unused,
     },
     read: (ids) => {

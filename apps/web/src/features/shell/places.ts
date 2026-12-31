@@ -1,4 +1,13 @@
-import { BookOpen, Flag, History, Home, Keyboard, ListChecks, type LucideIcon } from "lucide-react";
+import {
+  BookOpen,
+  Flag,
+  History,
+  Home,
+  Keyboard,
+  ListChecks,
+  NotebookPen,
+  type LucideIcon,
+} from "lucide-react";
 
 import { allOf, kindNames, recordKinds } from "@/features/native-blocks/crm/kinds";
 import { changesIn, pageOf, recordIn, type Place, type RecordsPlace } from "@/lib/place";
@@ -25,6 +34,11 @@ export const places = {
     title: "Tasks",
     icon: ListChecks,
     description: "What is late, due today and coming up.",
+  },
+  "crm-notes": {
+    title: "Notes",
+    icon: NotebookPen,
+    description: "Every note about a company, a contact or a deal.",
   },
   "crm-changes": {
     title: "Recent changes",
@@ -56,7 +70,7 @@ export type Section = {
 export const help: Section = { title: "Help", pages: ["help", "shortcuts"] };
 export const crm = {
   title: "CRM",
-  pages: [...all.map(({ page }) => page), "crm-tasks"],
+  pages: [...all.map(({ page }) => page), "crm-tasks", "crm-notes"],
   below: ["crm-changes"],
 } as const satisfies Section;
 const sections = [crm, help];

@@ -7,15 +7,15 @@ import {
   type RefObject,
 } from "react";
 
-import { createHeights } from "@/features/native-blocks/crm/board/heights";
+import { createHeights } from "./heights";
 
 /** So many lines are drawn at once, so that scrolling by one draws nothing new. */
 const STEP = 10;
 const LINE = 40;
 
 /** How high lines are that were drawn. Every group of a page can use the same. */
-export function createLineHeights() {
-  const { watch, ...heights } = createHeights(LINE);
+export function createLineHeights(guess = LINE) {
+  const { watch, ...heights } = createHeights(guess);
   // Lines that are drawn for another height have to wait for the next frame.
   return {
     ...heights,
@@ -35,7 +35,7 @@ export function createLineHeights() {
 export type LineHeights = ReturnType<typeof createLineHeights>;
 
 const boxOf = (list: HTMLElement | null) =>
-  list?.closest<HTMLElement>("[data-keeps], .page-scroll");
+  list?.closest<HTMLElement>("[data-keeps], [data-scrolls], .page-scroll");
 
 /** The last of these places that is not below `height`. */
 function lineAt(tops: number[], height: number) {

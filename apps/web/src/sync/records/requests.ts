@@ -123,11 +123,25 @@ export function requestsOf(
           body: { workspace, ...query, search, ...seenHere(query), ...from(cursor) },
         }),
       ),
-    read: (ids, short = false) =>
+    read: (ids, short = false, lines) =>
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/read", {
           ...options(10_000),
-          body: { workspace, ids, short, worth: true, runs: true },
+          body: {
+            workspace,
+            ids,
+            short,
+            ...(lines !== undefined && { lines }),
+            worth: true,
+            runs: true,
+          },
+        }),
+      ),
+    subjects: (kind, search) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/subjects", {
+          ...options(10_000),
+          body: { workspace, kind, search },
         }),
       ),
     history: ({ kind, id, fields }, cursor) =>

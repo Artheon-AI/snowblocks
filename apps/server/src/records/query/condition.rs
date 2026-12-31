@@ -181,6 +181,8 @@ pub(super) enum Test {
     Contains(String),
     Is(Vec<Uuid>),
     IsNot(Vec<Uuid>),
+    /// Exactly this text. No filter of a person asks it.
+    Says(String),
     MoreThan(String),
     LessThan(String),
     /// The first day that does not fit.
@@ -373,6 +375,7 @@ impl Fits<'_> {
                 value(all)?;
                 all.one_of(field, ids).sql(") IS NOT TRUE");
             }
+            Test::Says(text) => value(all).map(|()| all.equals(text))?,
             Test::MoreThan(number) | Test::LessThan(number) => {
                 // What money is worth can be something else than what the record says.
                 match field.stored {

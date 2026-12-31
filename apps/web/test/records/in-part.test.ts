@@ -61,7 +61,14 @@ async function open(first: Partial<Letter> = {}) {
     {
       ...{ ids: nothing, hits: nothing, board: nothing, column: nothing, similar: nothing },
       ...{ add: nothing, move: nothing, undo: nothing, erase: nothing, run: nothing },
-      ...{ keepRun: nothing, option: nothing, mentions: nothing, stays: nothing, put: nothing },
+      ...{
+        keepRun: nothing,
+        option: nothing,
+        mentions: nothing,
+        stays: nothing,
+        subjects: nothing,
+        put: nothing,
+      },
       history: nothing,
       list({ kind }) {
         const all =

@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { useSource } from "@/features/records/source";
+import { cn } from "@/lib/utils";
 import type { Choice } from "@/sync/records/together";
 import { useOf } from "@/sync/records/use-records";
 import type { Written } from "@/sync/records/written";
@@ -31,12 +32,17 @@ type About = {
   on: string;
   /** It is on its way to the trash, or was never there. */
   gone: () => void;
+  /** It is what the page is about, with its tools always in sight. */
+  isLarge?: boolean;
 };
+const titled = (isLarge: boolean) => (isLarge ? "text-xl" : "text-[0.9375rem]");
+const written = (isLarge: boolean) =>
+  cn("max-w-prose leading-relaxed", isLarge ? "min-h-64 text-base" : "min-h-16");
 /**
  * A note by its title, what it is about and its text. Whoever may write in it does so where it
  * stands, together with others, and it saves itself. Everybody else reads it without the editor.
  */
-export function Note({ id, on, gone }: About) {
+export function Note({ id, on, gone, isLarge = false }: About) {
   const { records, canEdit } = useSource();
   const { writing } = records;
   const nameOf = useNames(id);
@@ -54,7 +60,7 @@ export function Note({ id, on, gone }: About) {
     return note && !note.partial ? JSON.stringify([note.title ?? "", note.text ?? ""]) : undefined;
   });
   const [title, text] = read ? (JSON.parse(read) as [string, string]) : [];
-  if (canEdit && state.isRead) return <Writing {...{ id, on, gone, state, nameOf }} />;
+  if (canEdit && state.isRead) return <Writing {...{ id, on, gone, isLarge, state, nameOf }} />;
   if (text === undefined)
     return (
       <p role="status" className="text-text-3">
@@ -64,12 +70,12 @@ export function Note({ id, on, gone }: About) {
   return (
     <article aria-label={title || "Untitled"} className={paper}>
       <TitleLine>
-        <h3 className="min-w-0 flex-1 type-title text-[0.9375rem] wrap-anywhere">
+        <h3 className={cn("min-w-0 flex-1 type-title wrap-anywhere", titled(isLarge))}>
           {title || "Untitled"}
         </h3>
       </TitleLine>
       <NoteMeta {...{ id, on }} />
-      <div className="max-w-prose min-h-16 leading-relaxed">
+      <div className={written(isLarge)}>
         {text ? <NoteText {...{ text, nameOf }} opens /> : <p className="text-text-3">Empty</p>}
       </div>
       {state.isUnsaved && <Unsaved {...{ id, state }} />}
@@ -77,11 +83,18 @@ export function Note({ id, on, gone }: About) {
   );
 }
 
-function Writing({ id, on, gone, state, nameOf }: About & { state: Written; nameOf: NameOf }) {
+function Writing({
+  id,
+  on,
+  gone,
+  isLarge = false,
+  state,
+  nameOf,
+}: About & { state: Written; nameOf: NameOf }) {
   const { records } = useSource();
   const { writing } = records;
   const editor = useRef<NoteHandle>(null);
-  const titled = useRef<HTMLTextAreaElement>(null);
+  const heading = useRef<HTMLTextAreaElement>(null);
   /** They want to go on in the text, and the editor is still loading. */
   const [isOnward, setOnward] = useState(false);
   const status = useId();
@@ -91,7 +104,7 @@ function Writing({ id, on, gone, state, nameOf }: About & { state: Written; name
     () => writing.text(id, "title") ?? "",
   );
   useEffect(() => {
-    if (isFresh(id)) titled.current!.focus();
+    if (isFresh(id)) heading.current!.focus();
   }, [id]);
   const hold = useCallback(
     (hand: NoteHandle | null) => {
@@ -114,9 +127,9 @@ function Writing({ id, on, gone, state, nameOf }: About & { state: Written; name
   const isOff = state.isUnsaved || Object.keys(state.refused).length > 0;
   return (
     <article aria-label={title || "Untitled"} className={paper}>
-      <TitleLine drop={drop}>
+      <TitleLine {...{ drop, isLarge }}>
         <textarea
-          ref={titled}
+          ref={heading}
           rows={1}
           value={title}
           maxLength={longestTitle}
@@ -140,7 +153,11 @@ function Writing({ id, on, gone, state, nameOf }: About & { state: Written; name
             }
             if (event.key === "Escape") event.currentTarget.blur();
           }}
-          className="field-sizing-content min-w-0 flex-1 resize-none bg-transparent type-title text-[0.9375rem] outline-none placeholder:text-faint max-sm:text-base"
+          className={cn(
+            "field-sizing-content min-w-0 flex-1 resize-none bg-transparent type-title outline-none placeholder:text-faint",
+            titled(isLarge),
+            !isLarge && "max-sm:text-base",
+          )}
         />
       </TitleLine>
       {other && (
@@ -174,7 +191,13 @@ function Writing({ id, on, gone, state, nameOf }: About & { state: Written; name
       >
         {(tools, text) => (
           <>
-            <div className="max-w-prose min-h-16 leading-relaxed">{text}</div>
+            {isLarge && (
+              // It stays over a long text, and so over the keyboard of a phone. No line shows above it.
+              <div className="sticky -top-(--space-6) z-10 max-sm:-top-(--space-3) -ml-1 min-h-(--ctl-xs) bg-panel py-1 max-sm:min-h-9">
+                {tools}
+              </div>
+            )}
+            <div className={written(isLarge)}>{text}</div>
             {length !== undefined && (
               <p role="alert" id={status} className="text-sm text-text-2">
                 {tooLong(length)}
@@ -182,9 +205,11 @@ function Writing({ id, on, gone, state, nameOf }: About & { state: Written; name
             )}
             {isOff && !state.isRestored && <Unsaved {...{ id, state }} />}
             {/* It keeps its place, so nothing moves when somebody begins to write. */}
-            <div className="pointer-events-none -ml-1 min-h-(--ctl-xs) opacity-0 group-focus-within/note:pointer-events-auto group-focus-within/note:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
-              {tools}
-            </div>
+            {!isLarge && (
+              <div className="pointer-events-none -ml-1 min-h-(--ctl-xs) opacity-0 group-focus-within/note:pointer-events-auto group-focus-within/note:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+                {tools}
+              </div>
+            )}
           </>
         )}
       </NoteEditor>

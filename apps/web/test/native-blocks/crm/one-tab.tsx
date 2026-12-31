@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 
 import type { PartOfRecord } from "@/features/native-blocks/crm/around";
 import { CrmPage } from "@/features/native-blocks/crm/crm-page";
@@ -9,6 +9,7 @@ import {
   lastOf,
   move,
   newTab,
+  swap,
   updateTab,
   visit,
   type Tabs,
@@ -32,6 +33,7 @@ export function OneTab({
   place,
   seen,
   width = 1200,
+  Notes,
   ...around
 }: {
   records: RecordsOfPage;
@@ -39,6 +41,7 @@ export function OneTab({
   seen: Seen;
   /** How wide the page is with what stands beside it. */
   width?: number;
+  Notes?: ComponentProps<typeof CrmPage>["Notes"];
   canEdit?: boolean;
   members?: object[];
   more?: PartOfRecord[];
@@ -62,6 +65,8 @@ export function OneTab({
       setTables((all) => ({ ...all, [key]: { ...all[key], ...change } })),
     go: (page: Place) => to(visit(layout, { place: lastOf(tab, page), isOpened: true })),
     beside: (peek: Place, over = tab.place) => to(visit(layout, { place: over, peek })),
+    pass: (place: Place) => to(swap(layout, { place })),
+    step: (direction: "back" | "forward") => void to(updateTab(layout, move(tab, direction, 1))),
     closePeek: () => void to(visit(layout, { place: tab.place })),
     leave: () => void to(updateTab(layout, move(tab, "back", 1))),
   } as unknown as Navigation;
@@ -73,7 +78,7 @@ export function OneTab({
       <button onClick={() => nav.go("crm-deals")}>Deals</button>
       <div className="flex h-150" style={{ width }}>
         <div className="flex min-w-0 flex-1 flex-col">
-          <CrmPage {...shown} />
+          <CrmPage {...shown} {...(Notes && { Notes })} />
         </div>
         <div ref={setSide} className="contents" />
       </div>

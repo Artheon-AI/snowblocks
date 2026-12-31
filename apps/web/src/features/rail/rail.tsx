@@ -5,7 +5,7 @@ import crm from "@/assets/marks/crm.svg";
 import { Mark } from "@/components/mark";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
-import { recordIn } from "@/lib/place";
+import { isUnderRecords } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { Arrange } from "./arrange";
 import { currentTile, RailBlocks, tile } from "./rail-blocks";
@@ -62,9 +62,7 @@ export function Rail({
         type="button"
         aria-label="CRM"
         title="CRM"
-        aria-current={
-          nav.tab.place.startsWith("crm-") || recordIn(nav.tab.place) ? "page" : undefined
-        }
+        aria-current={isUnderRecords(nav.tab.place) ? "page" : undefined}
         onClick={(event) => pick("crm-companies", event.metaKey || event.ctrlKey)}
         className={cn(tile, currentTile)}
       >

@@ -8,6 +8,7 @@ import { FileCount } from "@/features/native-blocks/files/file-count";
 import { LostFiles } from "@/features/native-blocks/files/lost-files";
 import { startNote } from "@/features/native-blocks/notes/fresh";
 import { NoteCount } from "@/features/native-blocks/notes/note-count";
+import type { NotesPageProps } from "@/features/native-blocks/notes/notes-page";
 import { byLines } from "@/features/native-blocks/notes/together";
 import { byValue } from "@/sync/records/together";
 
@@ -16,6 +17,11 @@ const writes = { title: byValue((title) => title.replace(/\s+/g, " ").trim()), t
 /** What all records can say, with what a block knows about writing in its own. */
 export const kinds = ofCrm.map((kind) => (kind.name === "note" ? { ...kind, writes } : kind));
 
+/** Every note, with one of them open. */
+export const NotesPage = later<NotesPageProps>("notes", async () => {
+  import("./left-notes").catch(() => {});
+  return (await import("@/features/native-blocks/notes/notes-page")).NotesPage;
+});
 type OfRecord = { id: string };
 const NotesOfRecord = later<OfRecord>("notes", async () => {
   // It shows what was not saved once their access ends, and nobody can count on a connection then.

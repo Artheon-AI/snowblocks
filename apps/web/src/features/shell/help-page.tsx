@@ -89,6 +89,8 @@ const groups: {
       ["Filter the page", { keys: ["/"] }],
       [`Add a ${anyKind}`, { keys: ["N"] }],
       ["Add a task", { keys: ["T"] }],
+      ["Write a note about a record", { keys: ["C"] }],
+      ["Start a note in Notes", { keys: ["N"] }],
       ["Finish the task you are at", { keys: ["D"] }],
       ["Move a deal to the next stage", { keys: ["Shift", "→"] }],
       ["Select a row", { keys: ["X"] }],

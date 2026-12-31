@@ -32,7 +32,16 @@ export function writerOf(source: Source, note: NoteRecord | undefined): By {
 }
 
 /** The title with what is at its end. The bin is there for whoever may change the note. */
-export const TitleLine = ({ drop, children }: { drop?: () => void; children: ReactNode }) => (
+export const TitleLine = ({
+  drop,
+  isLarge = false,
+  children,
+}: {
+  drop?: () => void;
+  /** Nothing else is there, so the bin never hides. */
+  isLarge?: boolean;
+  children: ReactNode;
+}) => (
   <div className="flex items-start gap-2">
     {children}
     {drop && (
@@ -41,7 +50,11 @@ export const TitleLine = ({ drop, children }: { drop?: () => void; children: Rea
         size="icon-xs"
         aria-label="Delete the note"
         title="Delete"
-        className="shrink-0 opacity-0 group-focus-within/note:opacity-100 group-hover/note:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+        className={cn(
+          "shrink-0",
+          !isLarge &&
+            "opacity-0 group-focus-within/note:opacity-100 group-hover/note:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
+        )}
         onClick={drop}
       >
         <Trash2 aria-hidden />
@@ -75,7 +88,7 @@ export function NoteMeta({ id, on }: { id: string; on: string }) {
 
 const nobody: Named[] = [];
 /** The record on whose page they are comes first, and the others stand as everywhere. */
-function useInOrder(on: string) {
+export function useInOrder(on?: string) {
   const { records } = useSource();
   const placeOf = useKindOrder();
   return (ids: string[]) =>
@@ -107,6 +120,7 @@ function AboutNote({ id, on }: { id: string; on: string }) {
   const say = (next: Named[]) => writing.say(id, { about: next });
   return (
     <About
+      hasTrashed
       ids={inOrder(begun.map((one) => one.id))}
       {...{ is }}
       most={is?.most ?? 1}
@@ -122,7 +136,7 @@ type Order = { inOrder: (ids: string[]) => string[] };
 function Known({ id, inOrder }: Order & { id: string }) {
   const { records } = useSource();
   const { about = nobody } = (useSeen(records, id) ?? {}) as NoteRecord;
-  return <About ids={inOrder(about.map((one) => one.id))} is={undefined} most={0} />;
+  return <About hasTrashed ids={inOrder(about.map((one) => one.id))} is={undefined} most={0} />;
 }
 function AboutSaved({
   id,
@@ -139,6 +153,7 @@ function AboutSaved({
   return (
     <>
       <About
+        hasTrashed
         ids={inOrder(ids)}
         {...{ is, most }}
         {...(canEdit && {

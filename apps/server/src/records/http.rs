@@ -16,6 +16,7 @@ use super::runs::{self, KeepRun, ReadRun, Run};
 use super::save::{self, EraseRecords, Erased, SaveRecords, Saved, UndoRecords, Undone, Unsaved};
 use super::shape::{self, DescribeFields, Described};
 use super::similar::{self, FindSimilar, Found as Similar};
+use super::subjects::{self, FindSubjects, Subjects};
 use crate::platform::{Database, Failure, readable, request, session_token};
 
 /// Whoever adds these gives them the kinds in an `Extension`.
@@ -35,6 +36,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(record_history))
         .routes(routes!(read_run))
         .routes(routes!(describe_fields))
+        .routes(routes!(find_subjects))
         // A draft can have a long description.
         .routes(routes!(find_similar).layer(DefaultBodyLimit::max(64 * 1024)))
 }
@@ -495,6 +497,42 @@ async fn find_similar(
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         input.workspace = input.workspace.at(&workspace_id)?;
         let found = similar::similar(&database, kinds, input, token).await?;
+        readable(&headers)?;
+        Ok::<_, Failure>(Json(found))
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Finds whom the records of a kind can be about, first the ones that have some.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/records/subjects",
+    params(("workspace_id" = String, Path)),
+    operation_id = "findSubjects",
+    tag = "records",
+    request_body = FindSubjects,
+    responses(
+        (status = 200, description = "The first 60, and how many of these have something.", body = Subjects),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The page is from an earlier version of the server. Load it again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn find_subjects(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, mut input) = request::<FindSubjects>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        input.workspace = input.workspace.at(&workspace_id)?;
+        let found = subjects::subjects(&database, kinds, &input, token).await?;
         readable(&headers)?;
         Ok::<_, Failure>(Json(found))
     }

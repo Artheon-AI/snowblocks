@@ -7,8 +7,9 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::answer::{Reading, Record, Somebody, values};
-use super::field::{Made, find as described};
+use super::field::{LONGEST_NAME, Made, find as described};
 use super::kind::{Field, Fields, Kind, Kinds, Loaded};
+use super::lines::Lines;
 use super::query::{Each, Valued, each};
 use super::runs::{RunOnRecord, RunsOfRecords, said};
 use super::save::Replaced;
@@ -40,6 +41,11 @@ pub(crate) struct ReadRecords {
     /// Whether to say what agents changed on them, for the line on each.
     #[serde(default)]
     runs: bool,
+    /// What somebody looks for, or an empty text, to say what the line about a long text is, as in a
+    /// list.
+    #[serde(default)]
+    #[schema(max_length = 200)]
+    lines: Option<String>,
     /// Whether to say what goes on without those that are in the trash.
     #[serde(default)]
     stays: bool,
@@ -62,6 +68,10 @@ pub(crate) struct Found {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     #[schema(required = false)]
     runs: BTreeMap<String, Vec<RunOnRecord>>,
+    /// The lines about these records, by their ID, as in a list.
+    #[serde(skip_serializing_if = "Lines::is_empty")]
+    #[schema(required = false, value_type = BTreeMap<String, String>)]
+    lines: Lines,
     /// How many of each kind go on without a record in the trash that they link to, by its ID, if
     /// somebody asked for it. A deal that is over is not in it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -83,7 +93,11 @@ pub(crate) async fn read(
         || ids.len() > MOST_READ
         || input
             .version
-            .is_some_and(|version| version < 1 || input.short)
+            .is_some_and(|version| version < 1 || input.short || input.lines.is_some())
+        || input
+            .lines
+            .as_ref()
+            .is_some_and(|search| search.chars().count() > LONGEST_NAME)
     {
         workspace.allows(db, token, |_| true).await?;
         return Err(Failure::InvalidRequest);
@@ -111,6 +125,14 @@ pub(crate) async fn read(
         let ids: Vec<_> = records.iter().map(|(_, record)| record.id).collect();
         runs = reading.runs(kinds, &ids).await?;
     }
+    let mut lines = Lines::new();
+    if let Some(search) = &input.lines {
+        for kind in kinds {
+            let ids = records.iter().filter(|(of, _)| of.name() == kind.name());
+            let ids: Vec<_> = ids.map(|(_, record)| record.id).collect();
+            lines.extend(reading.lines(*kind, &ids, search).await?);
+        }
+    }
     let stays = if input.stays {
         Some(without(&mut reading, kinds, &records).await?)
     } else {
@@ -130,6 +152,7 @@ pub(crate) async fn read(
         people: reading.people(&shape, &all).await?,
         linked: reading.linked(kinds, &all, &known).await?,
         runs,
+        lines,
         stays,
         records: shown,
         worth: worth.each,

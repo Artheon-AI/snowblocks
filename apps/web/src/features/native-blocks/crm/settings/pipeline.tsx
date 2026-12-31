@@ -5,7 +5,7 @@ import { useUndoLast } from "@/features/records/messages";
 import { useSource } from "@/features/records/source";
 import { offered } from "@/sync/records/columns";
 import { useFields } from "@/sync/records/use-records";
-import { useUndoKeyIn } from "@/features/native-blocks/crm/use-keys";
+import { useUndoKeyIn } from "@/features/records/use-keys";
 import { Options, type NumberOf } from "./options";
 import { reasonWords, stageWords, type ListWords } from "./why";
 

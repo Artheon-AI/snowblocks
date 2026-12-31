@@ -1,11 +1,11 @@
 import { Plus, X } from "lucide-react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { ComboboxList, ComboboxRoot, ComboboxTrigger } from "@/components/ui/combobox";
 import { cn } from "@/lib/utils";
 import { kindsOf } from "@/sync/records/columns";
 import type { FieldType, Named } from "@/sync/records/types";
-import { useShown } from "@/sync/records/use-records";
+import { useOf, useShown } from "@/sync/records/use-records";
 import { useOffer, type Offered } from "./picker";
 import { RecordLink } from "./record-link";
 import { useShownLines, useSource } from "./source";
@@ -18,7 +18,8 @@ const any = "contact, company or deal";
 
 /**
  * The records that something is about, each with a link to its page. Whoever may change them takes
- * one off or adds another one. Those in the trash keep their link, and nobody sees them.
+ * one off or adds another one. Those in the trash keep their link, and nobody sees them unless
+ * `hasTrashed` says so. Then they are faded.
  */
 export function About({
   ids: all,
@@ -26,6 +27,7 @@ export function About({
   most,
   add,
   remove,
+  hasTrashed = false,
 }: {
   ids: string[];
   /** What the field can lead to. Nothing can be added while nobody knows. */
@@ -35,10 +37,11 @@ export function About({
   /** Both are missing for whoever only looks. */
   add?: ((one: Named) => void) | undefined;
   remove?: ((id: string) => void) | undefined;
+  hasTrashed?: boolean;
 }) {
   const { records } = useSource();
   const plus = useRef<HTMLButtonElement>(null);
-  const ids = useShownLines(toAny, all.join("\n"));
+  const ids = useShownLines(toAny, all.join("\n"), hasTrashed);
   useShown(records, ids);
   if (!ids.length && !add) return null;
   return (
@@ -48,7 +51,9 @@ export function About({
           key={id}
           className="flex h-(--ctl-xs) max-w-56 min-w-0 items-center rounded-md bg-(--wash-on) px-1.5 has-[button]:pr-0 max-sm:h-9"
         >
-          <RecordLink kind="record" id={id} mark className="text-foreground" />
+          <Faded id={id}>
+            <RecordLink kind="record" id={id} mark className="text-foreground" />
+          </Faded>
           {remove && (
             <button
               type="button"
@@ -68,6 +73,21 @@ export function About({
       {add && is && all.length < most && (
         <AddOne {...{ is, add, plus }} taken={all} says={!ids.length} />
       )}
+    </span>
+  );
+}
+
+/** The name of a record, which is paler while that is in the trash. */
+export function Faded({ id, children }: { id: string; children: ReactNode }) {
+  const { records } = useSource();
+  const isTrashed = useOf(records, id, () => !!records.get(id)?.trashed_at);
+  return (
+    <span
+      title={isTrashed ? "In the trash" : undefined}
+      className={cn("flex min-w-0 items-center", isTrashed && "opacity-60")}
+    >
+      {children}
+      {isTrashed && <span className="sr-only">, in the trash</span>}
     </span>
   );
 }

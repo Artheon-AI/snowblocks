@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH shown AS MATERIALIZED (SELECT DISTINCT target, contact_id, deal_id\n                    FROM timeline WHERE workspace_id = $1 AND kind = 'note')\n                SELECT target AS \"id!\" FROM shown\n                UNION SELECT l.company_id FROM shown JOIN contacts c ON c.workspace_id = $1\n                    AND c.id = shown.contact_id AND c.trashed_at IS NULL\n                    JOIN contact_companies l ON l.workspace_id = $1 AND l.contact_id = c.id\n                UNION SELECT d.company FROM shown JOIN deals d ON d.workspace_id = $1\n                    AND d.id = shown.deal_id AND d.trashed_at IS NULL WHERE d.company IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8359226e263514c7b19c9eca9872a44153b467912c95b7dfa0cb3cc040120359"
+}

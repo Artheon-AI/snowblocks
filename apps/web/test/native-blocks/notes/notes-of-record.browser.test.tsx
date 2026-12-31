@@ -56,7 +56,7 @@ async function open({ notes = [], canEdit = true, failures = 0 }: Given = {}) {
     {
       ...{ ids: nothing, hits: nothing, board: nothing, column: nothing, similar: nothing },
       ...{ change: nothing, option: nothing, put: nothing, save: nothing, add: nothing },
-      ...{ keepRun: nothing, mentions: nothing, stays: nothing, erase: nothing },
+      ...{ keepRun: nothing, mentions: nothing, stays: nothing, subjects: nothing, erase: nothing },
       ...{ history: nothing, run: nothing, undo: nothing },
       fields: (kind) =>
         Promise.resolve({ note: fields, contact: contactFields }[kind as "note" | "contact"] ?? []),

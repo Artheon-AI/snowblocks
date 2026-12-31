@@ -2,13 +2,16 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::answer::{Reading, Record, Somebody, values};
 use super::cursor::Cursor;
 use super::kind::{Kind, Kinds, find};
+use super::lines::Lines;
 use super::query::{Asked, Condition, Days, Each, OnBoard, Query, Sort, Sums, Valued, each};
+use super::query::{Overall, Writer, overall};
 use super::runs::{RunOnRecord, RunsOfRecords, said};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext};
@@ -74,6 +77,17 @@ pub(crate) struct ListRecords {
     /// that a day orders first, the earliest one at the top, so that these stand one after the other.
     #[serde(default)]
     by_day: bool,
+    /// Only what this one added, for a kind that says so of each of its records.
+    #[serde(default)]
+    by: Option<Writer>,
+    /// Whether to say as well how many records the kind has outside of the trash and who added them,
+    /// whatever else this asks for.
+    #[serde(default)]
+    overall: bool,
+    /// Whether to say what the line about a long text is, where that is not its first words: these
+    /// without a greeting, or the words around what `search` looks for.
+    #[serde(default)]
+    lines: bool,
     /// Only say how many there are, without any of them.
     #[serde(default)]
     count_only: bool,
@@ -96,6 +110,9 @@ pub(crate) struct List {
     mark: String,
     /// How many records the whole list has.
     count: i64,
+    /// How many there are of the kind, and who added them, if somebody asked for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    overall: Option<Overall>,
     /// How many of the whole list are on which side of today, if somebody asked for it.
     #[serde(skip_serializing_if = "Option::is_none")]
     days: Option<Days>,
@@ -111,6 +128,11 @@ pub(crate) struct List {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     #[schema(required = false)]
     runs: BTreeMap<String, Vec<RunOnRecord>>,
+    /// The lines about these records, by their ID, if somebody asked for them. One is left out if
+    /// its first words are the line.
+    #[serde(skip_serializing_if = "Lines::is_empty")]
+    #[schema(required = false, value_type = BTreeMap<String, String>)]
+    lines: Lines,
     /// The next ones, in their order.
     records: Vec<Record>,
     /// The records that those link to.
@@ -210,6 +232,7 @@ impl ListRecords {
             conditions: &self.conditions,
             any: &self.any,
             trash: self.trash,
+            by: self.by.as_ref(),
             board: OnBoard::default(),
         }
     }
@@ -232,6 +255,11 @@ pub(super) async fn list(
     let query = Query::read(reading.write.db(), workspace, (kind, fields), input.asked()).await?;
     let days = if input.by_day {
         Some(query.days(reading.write.db(), workspace).await?)
+    } else {
+        None
+    };
+    let overall = if input.overall {
+        Some(overall(reading.write.db(), workspace, kind).await?)
     } else {
         None
     };
@@ -263,16 +291,29 @@ pub(super) async fn list(
         let ids: Vec<_> = records.iter().map(|(_, record)| record.id).collect();
         runs = reading.runs(kinds, &ids).await?;
     }
+    let mut lines = Lines::new();
+    if input.lines {
+        let search = input.search.as_deref().unwrap_or_default();
+        let ids: Vec<_> = records.iter().map(|(_, record)| record.id).collect();
+        lines = reading.lines(kind, &ids, search).await?;
+    }
     let mut all = values(&records);
     all.extend(said(&runs, |_| Some(kind)));
+    let writers = overall.iter().flat_map(|all| &all.writers);
+    let writers: Vec<Value> = writers.map(|one| one.person.to_string().into()).collect();
+    if let Some(says) = kind.on_timeline() {
+        all.extend(writers.iter().map(|one| (kind, says.by, one)));
+    }
     Ok(List {
         count,
+        overall,
         sums,
         for_day: (query.uses_today || days.is_some()).then(|| shape.today.clone()),
         days,
         people: reading.people(shape, &all).await?,
         linked: reading.linked(kinds, &all, &known).await?,
         runs,
+        lines,
         records: records
             .iter()
             .map(|(kind, one)| worth.on(Record::new(*kind, one)))

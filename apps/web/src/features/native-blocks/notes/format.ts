@@ -57,8 +57,11 @@ export function addressOf(written: string): string | undefined {
   const [name] = /^[^/:?#]*/.exec(written)!;
   const labels = name.split(".");
   const isHost = host.test(name) && labels.length > 1 && labels.every(Boolean);
-  return isHost && /^(?::[0-9]+)?(?:[/?#]|$)/.test(written.slice(name.length))
-    ? `https://${written}`
+  const link = `https://${written}`;
+  return isHost &&
+    lengthOf(link) <= longest &&
+    /^(?::[0-9]+)?(?:[/?#]|$)/.test(written.slice(name.length))
+    ? link
     : undefined;
 }
 /** Half a letter cannot be sent. */

@@ -406,14 +406,17 @@ async fn the_terminal_and_tools_name_snowblocks_and_can_take_back_a_page() {
     let list = typed(&["record", "list", "task"]).await;
     assert_eq!(list["records"].as_array().unwrap().len(), 2, "{list}");
     let shown = typed(&["record", "show", "Renew: Pilot"]).await;
-    assert_eq!(shown["record"]["added_by"], "Snowblocks", "{shown}");
+    assert_eq!(shown["record"]["added_by"]["name"], "Snowblocks", "{shown}");
     let id = shown["record"]["id"].as_str().unwrap();
     let seen = tool("record_show", json!({"record":id})).await;
-    assert_eq!(seen["record"]["added_by"], "Snowblocks");
+    assert_eq!(seen["record"]["added_by"]["name"], "Snowblocks");
     let history = typed(&["record", "history", id]).await;
-    assert_eq!(history["entries"][0]["person"], "Snowblocks", "{history}");
+    assert_eq!(
+        history["entries"][0]["person"]["name"], "Snowblocks",
+        "{history}"
+    );
     let told = tool("record_history", json!({"record":id})).await;
-    assert_eq!(told["entries"][0]["person"], "Snowblocks");
+    assert_eq!(told["entries"][0]["person"]["name"], "Snowblocks");
     let other = typed(&["record", "show", "Renew: Trial"]).await;
     let other = other["record"]["id"].as_str().unwrap();
     let edited = typed(&["record", "edit", other, "title=Call"]).await;

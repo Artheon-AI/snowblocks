@@ -1,5 +1,12 @@
 import { Plus } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import { useSource } from "@/features/records/source";
@@ -9,6 +16,7 @@ import { startNote } from "./fresh";
 import { LeftNote } from "./not-saved";
 import { NoteLine } from "./note-line";
 import { counted, useNotesOf } from "./notes-of";
+import { useStillTyping, useWriting } from "./still-typing";
 
 /** So many lines come at once, and the next ones before somebody has scrolled there. */
 const MANY = 30;
@@ -20,7 +28,8 @@ export function NotesOfRecord({ id }: { id: string }) {
   const { list, ids, own, count, failed } = useNotesOf(id);
   const kind = useOf(records, id, () => records.get(id)?.kind);
   const left = useSyncExternalStore(writing.watchLeft, () => writing.leftOn(id));
-  const head = useRef<HTMLDivElement>(null);
+  const { box: head, hold, letters } = useStillTyping<HTMLDivElement>();
+  const { follow, wasWriting } = useWriting();
   // One that was begun keeps its place in the list, and so its editor, once the list has it.
   const all = [...own, ...ids];
   const isKnown = count !== undefined;
@@ -35,6 +44,12 @@ export function NotesOfRecord({ id }: { id: string }) {
   );
   useEffect(() => writing.visit(id), [writing, id]);
   useEffect(() => void list.reach(many), [list, many]);
+  const goOn = useEffectEvent(() => {
+    if (document.activeElement === document.body && wasWriting()) hold();
+  });
+  // The editor that had the keyboard may have gone with its note.
+  const places = shown.join(" ");
+  useLayoutEffect(() => goOn(), [places]);
   const says = () => {
     if (!isKnown) return "Loading notes…";
     if (!count) return "No notes yet";
@@ -45,6 +60,7 @@ export function NotesOfRecord({ id }: { id: string }) {
       <div
         ref={head}
         tabIndex={-1}
+        {...letters}
         className="flex min-h-[calc(var(--ctl-sm)+var(--space-2))] items-center justify-between gap-2 pb-(--space-2) outline-none"
       >
         {failed && !isKnown ? (
@@ -74,7 +90,7 @@ export function NotesOfRecord({ id }: { id: string }) {
       </div>
       {left && left.split(" ").map((one) => <LeftNote key={one} id={one} />)}
       {shown.length > 0 && (
-        <ul aria-label="Notes" className="divide-y divide-hair border-t border-hair">
+        <ul {...follow} aria-label="Notes" className="divide-y divide-hair border-t border-hair">
           {shown.map((one) => (
             <li key={one}>
               <NoteLine

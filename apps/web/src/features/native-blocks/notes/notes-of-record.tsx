@@ -2,26 +2,11 @@ import { useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useSource } from "@/features/records/source";
-import { useList } from "@/sync/records/use-records";
 import { LeftNote, Note } from "./note";
+import { counted, useNotesOf } from "./notes-of";
 
 /** Each has an editor, and nobody writes in more than a few. */
 const MANY = 20;
-
-const counted = (count: number) => count.toLocaleString("en");
-
-function useNotesOf(id: string) {
-  const { records } = useSource();
-  const where = [{ field: "about", is: "is" as const, value: id }];
-  const sort = [{ field: "created_at", descending: true }];
-  return useList(records, { kind: "note", where, sort }, true);
-}
-/** How many notes are about a record. Nothing while nobody knows, and for none. */
-export function NoteCount({ id }: { id: string }) {
-  const { count } = useNotesOf(id);
-  if (!count) return null;
-  return <span className="text-xs font-normal text-text-3 tabular-nums">{counted(count)}</span>;
-}
 
 /** The notes about a record, the newest first, each to read and to write in. */
 export function NotesOfRecord({ id }: { id: string }) {

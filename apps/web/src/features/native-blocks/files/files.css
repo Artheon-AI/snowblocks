@@ -1,0 +1,27 @@
+/* Two lines, also where everything else is compact. */
+.file-line {
+  height: max(var(--item-h), 46px);
+}
+/* One that failed says why, which can take more lines. */
+.file-on-its-way {
+  min-height: max(var(--item-h), 46px);
+}
+.file-look {
+  width: calc(100vw - 1rem);
+  max-width: 48rem;
+  height: min(44rem, calc(100dvh - 2rem));
+}
+.file-look > :last-child {
+  background: color-mix(in oklab, var(--well) 40%, transparent);
+}
+/* On a phone it comes from below. */
+@media (width < 40rem) {
+  .file-look {
+    top: auto;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    border-bottom-right-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+}

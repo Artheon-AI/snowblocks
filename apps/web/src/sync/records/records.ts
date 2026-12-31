@@ -1,4 +1,5 @@
 import { addDays, daysSince, today, todayIn, type Days } from "@/lib/days";
+import type { Transfers } from "@/sync/transfers/types";
 import { saidBy } from "./said-by";
 import { createActs } from "./acts";
 import type { Move } from "./moves";
@@ -7,6 +8,7 @@ import { calledBy, cellsOf, columnOf, textsOf } from "./columns";
 import { createEdits, type At } from "./edits";
 import { createFind } from "./find";
 import { createHits, type Hits } from "./hits";
+import { keep } from "./looked-at";
 import { createLines } from "./lines";
 import { createFields } from "./fields";
 import { createList, plainQuery, type List } from "./list";
@@ -16,6 +18,7 @@ import { createStore } from "./store";
 import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
 import type { Undos } from "./undos";
+import { createUploads } from "./uploads";
 import { createWriting, type KeptWritings } from "./writing";
 import type {
   About,
@@ -33,13 +36,14 @@ import type {
   Writes,
 } from "./types";
 
-/** So long a list or a timeline stays after the last one who looked at it. */
-const KEPT = 60_000;
 const noWords: Record<string, Words> = {};
 const noWritings: KeptWritings & Writes = {
   ...{ all: () => [], set: () => {}, delete: () => {} },
   write: () => Promise.resolve(undefined),
 };
+
+const nowhere = () => Promise.resolve({ problem: "lost" as const });
+const noTransfers: Transfers = { send: nowhere, fetch: nowhere, save: nowhere };
 
 /**
  * The records of one membership, as far as this page has them, with what its person did to them.
@@ -53,6 +57,7 @@ export function createRecords(
     unsaved,
     undos = new Map<string, string>(),
     writings = noWritings,
+    transfers = noTransfers,
   }: {
     /** The database went back to a copy. */
     restored: () => void;
@@ -62,6 +67,8 @@ export function createRecords(
     undos?: Undos;
     /** How long texts are saved, and where those are kept that the server does not have yet. */
     writings?: KeptWritings & Writes;
+    /** How the content of files goes to the server and comes back. */
+    transfers?: Transfers;
   },
 ) {
   const told = createTold();
@@ -74,39 +81,6 @@ export function createRecords(
     },
   };
   let ask = () => {};
-  /** Say that nobody looks at it any more. It goes after a while, for whoever comes back to it. */
-  function letGo<T extends { isShown: () => boolean }>(all: Map<string, T>, key: string, one: T) {
-    clearTimeout(leaving.get(one));
-    const go = () => !one.isShown() && all.get(key) === one && all.delete(key);
-    leaving.set(one, setTimeout(go, KEPT));
-  }
-  const leaving = new WeakMap<object, ReturnType<typeof setTimeout>>();
-  /** The one with this key, which is let go a while after nobody looks at it any more. */
-  function keep<T extends { isShown: () => boolean; show: () => () => void }>(
-    all: Map<string, T>,
-    key: string,
-    make: () => T,
-  ): T {
-    const known = all.get(key);
-    if (known) return known;
-    const made = make();
-    const one: T = {
-      ...made,
-      show() {
-        // It can have been let go while its page was only hidden.
-        if (!all.has(key)) all.set(key, one);
-        const hide = made.show();
-        return () => {
-          hide();
-          letGo(all, key, one);
-        };
-      },
-    };
-    all.set(key, one);
-    // Also one that nobody ever looks at.
-    letGo(all, key, one);
-    return one;
-  }
   const lists = new Map<string, List>();
   const hits = new Map<string, Hits>();
   const boards = new Map<string, Board>();
@@ -122,7 +96,9 @@ export function createRecords(
   /** The cells of a record that are open, as the same list while they are the same. */
   const openIn = new Map<string, At[]>();
   const count = () =>
-    unsaved(open.length + acts.unfinished() + lines.unsaved() + writing.unsaved());
+    unsaved(
+      open.length + acts.unfinished() + lines.unsaved() + writing.unsaved() + uploads.unsaved(),
+    );
   const lines = createLines(() => count());
   function changed(id: string) {
     const [now, next] = [edits.unsaved(), edits.needing()];
@@ -243,6 +219,7 @@ export function createRecords(
     columnOf: (at) => column(at)!,
     made: () => told.tell("made"),
     moved(ids, isThere) {
+      uploads.arrived(ids);
       lists.forEach((list) =>
         isThere === !!list.query.trash ? list.takeOut(ids) : list.putBack(ids),
       );
@@ -253,6 +230,44 @@ export function createRecords(
       told.tell("acts", true);
       count();
     },
+  });
+
+  /**
+   * Add new records, of which the last one is what somebody is after. Whoever got no answer asks
+   * again with the same operation. `isSeen` finds out whether they see it by itself, and `says`
+   * is what the page tells them, if that is more than that it is added.
+   */
+  async function add(
+    operation: string,
+    records: Adding[],
+    { isSeen, says }: { isSeen?: () => Promise<boolean>; says?: string | undefined } = {},
+  ) {
+    const began = store.history();
+    const answer = await requests.add(operation, records);
+    // It was added before the database went back to a copy, and may not be in that.
+    if (began !== store.history()) return undefined;
+    if (answer && "also" in answer) {
+      store.rely(answer);
+      const { kind, id, add } = records.at(-1)!;
+      const stands = add[kindOf(kind)?.board?.column ?? ""];
+      const others = [...records.slice(0, -1), ...answer.also].filter((one) => one.id !== id);
+      acts.added({ kind, id }, answer, {
+        ...{ brought: others[0], isSeen, says },
+        stands: typeof stands === "string" ? stands : undefined,
+      });
+      const ids = [id, ...others.map((one) => one.id)];
+      lists.forEach((list) => list.admit(ids));
+      boards.forEach((board) => board.refresh());
+      // The lists learn of it by the news.
+      wake();
+    }
+    return answer;
+  }
+  const uploads = createUploads({
+    transfers,
+    // The list that they are in shows them, so no message has to.
+    add: (operation, file) => add(operation, [file], { isSeen: () => Promise.resolve(true) }),
+    counted: () => count(),
   });
 
   const finding = createFind({ store, requests });
@@ -336,37 +351,7 @@ export function createRecords(
     watchNamed: (changed: () => void) => told.watch("named", changed),
     ...finding,
     ...{ similar: requests.similar, mentions: requests.mentions, stays: requests.stays },
-    /**
-     * Add new records, of which the last one is what somebody is after. Whoever got no answer asks
-     * again with the same operation. `isSeen` finds out whether they see it by itself, and `says`
-     * is what the page tells them, if that is more than that it is added.
-     */
-    async add(
-      operation: string,
-      records: Adding[],
-      { isSeen, says }: { isSeen?: () => Promise<boolean>; says?: string | undefined } = {},
-    ) {
-      const began = store.history();
-      const answer = await requests.add(operation, records);
-      // It was added before the database went back to a copy, and may not be in that.
-      if (began !== store.history()) return undefined;
-      if (answer && "also" in answer) {
-        store.rely(answer);
-        const { kind, id, add } = records.at(-1)!;
-        const stands = add[kindOf(kind)?.board?.column ?? ""];
-        const others = [...records.slice(0, -1), ...answer.also].filter((one) => one.id !== id);
-        acts.added({ kind, id }, answer, {
-          ...{ brought: others[0], isSeen, says },
-          stands: typeof stands === "string" ? stands : undefined,
-        });
-        const ids = [id, ...others.map((one) => one.id)];
-        lists.forEach((list) => list.admit(ids));
-        boards.forEach((board) => board.refresh());
-        // The lists learn of it by the news.
-        wake();
-      }
-      return answer;
-    },
+    add,
     /** What the records of a kind can say. */
     fields: (kind: string) => fields.get(kind),
     hasNoFields: (kind: string) => learning.hasFailed(kind),
@@ -458,12 +443,17 @@ export function createRecords(
     askAgain: () => {
       edits.askAgain();
       acts.askAgain();
+      uploads.askAgain();
     },
     needing: () => needing,
     /** What somebody typed under a table to add it. */
     lines,
     /** The records with long texts in which people write together. */
     writing,
+    /** The files that they put on records, until those are there. */
+    uploads,
+    /** How the content of a file comes to this page or this machine. */
+    transfers,
 
     /** What this person did to whole records or took back, the last one last. */
     acts: acts.all,
@@ -583,6 +573,7 @@ export function createRecords(
       edits.askAgain();
       acts.askAgain();
       writing.askAgain();
+      uploads.askAgain();
     },
   };
 }

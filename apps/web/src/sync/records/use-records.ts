@@ -2,7 +2,9 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { useDesktop } from "@/lib/desktop";
 import { useToday } from "@/lib/today";
+import { transfersOf } from "@/sync/transfers/transfers";
 import { workKey, type Work } from "@/sync/work";
 import type { At } from "./edits";
 import type { Found } from "./hits";
@@ -26,6 +28,7 @@ export function useRecordsOf(
 ) {
   const cache = useQueryClient();
   const scope = JSON.stringify(context);
+  const connection = useDesktop()?.connection;
   useLayoutEffect(() => {
     if (known) return;
     const own = JSON.parse(scope) as typeof context;
@@ -33,16 +36,18 @@ export function useRecordsOf(
     if (cache.getQueryData<Work>(workKey(own))?.records) return;
     const change = (changes: Partial<Work>) =>
       cache.setQueryData<Work>(workKey(own), (work) => work && { ...work, ...changes });
-    const requests = requestsOf(client, own, () => records.wake());
+    const refused = () => records.wake();
+    const requests = requestsOf(client, own, refused);
     const records: RecordsOfPage = createRecords(kinds, requests, {
       restored: () => change({ restored: true }),
       unsaved: (unsaved) => change({ unsaved }),
       undos: undosOf(own),
       writings: { ...writingsOf(own), write: requests.write },
+      transfers: transfersOf({ client, workspace: own, refused }, connection),
     });
     change({ records });
     records.writing.load();
-  }, [cache, client, kinds, known, scope]);
+  }, [cache, client, connection, kinds, known, scope]);
   // The page that follows changes can be another one than the page that was here first.
   useEffect(() => {
     known?.follow(wake);

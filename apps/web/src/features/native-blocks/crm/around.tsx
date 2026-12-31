@@ -25,7 +25,13 @@ import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
 import { goOnHere } from "@/lib/focus";
 import type { KindWith } from "@/lib/kinds";
-import { changesPlace, isUnderRecords, recordPlace, type RecordKind } from "@/lib/place";
+import {
+  changesPlace,
+  isUnderRecords,
+  recordPlace,
+  type Place,
+  type RecordKind,
+} from "@/lib/place";
 import { editsRecords, managesTeam } from "@/lib/roles";
 import { useToday } from "@/lib/today";
 import type { RecordsOfPage } from "@/sync/records/records";
@@ -58,7 +64,13 @@ export type Trail = Way & {
   isOpener: boolean;
 };
 /** A part of the page of every record that another block brings, such as its notes. */
-export type PartOfRecord = { name: string; Count: FC<{ id: string }>; Shows: FC<{ id: string }> };
+export type PartOfRecord = {
+  name: string;
+  Count: FC<{ id: string }>;
+  Shows: FC<{ id: string }>;
+  /** What it says wherever somebody is. */
+  Everywhere?: FC;
+};
 type Crm = {
   /** What stands on the page of a record after its own parts. */
   more: PartOfRecord[];
@@ -73,6 +85,8 @@ type Crm = {
   follow: (kind: RecordKind, now: Query, view: string | undefined) => void;
   /** Opens the stages and the reasons, from one of them. Missing for whoever cannot change them. */
   arrange: ((stage?: string) => void) | undefined;
+  /** The page of a record that was opened at one of its parts, each time as another object. */
+  openedAt: { place: Place; part: string } | undefined;
   /** Whether the window for a new one is open. */
   isAdding: boolean;
   /**
@@ -160,12 +174,14 @@ export function CrmAround({
       [step]: { ...(from && all[from]), ...change },
     }));
   }, []);
+  const [openedAt, setOpenedAt] = useState<Crm["openedAt"]>();
   // They stay the same, or every cell would be drawn again with the page.
   const open = useCallback(
-    (kind: RecordKind | "changes", id: string, { separate, from, isNext }: Opening = {}) => {
+    (kind: RecordKind | "changes", id: string, { separate, from, isNext, part }: Opening = {}) => {
       const { tab, go, pass } = latest.current;
       if (kind === "changes") return void go(changesPlace(id), separate);
       const place = recordPlace(kind, id);
+      if (part) setOpenedAt({ place, part });
       if (isNext) return void pass(place);
       const table = latestTables.current[tableKey(tab.id, kind)];
       // The table knows which view it is.
@@ -238,9 +254,23 @@ export function CrmAround({
       },
       follow,
       isAdding: isAdding && canEdit,
-      ...{ typed, keepTyped, more },
+      ...{ openedAt, typed, keepTyped, more },
     }),
-    [canEdit, manages, ask, add, trails, tables, follow, active, step, isAdding, keepTyped, more],
+    [
+      canEdit,
+      manages,
+      ask,
+      add,
+      trails,
+      tables,
+      follow,
+      active,
+      step,
+      isAdding,
+      openedAt,
+      keepTyped,
+      more,
+    ],
   );
   const { ending, block } = useMemo(
     () => ofDeals(canEdit ? records : undefined, zone, ask, manages),
@@ -261,6 +291,7 @@ export function CrmAround({
           {records && (
             <>
               <Messages />
+              {more.map(({ name, Everywhere }) => Everywhere && <Everywhere key={name} />)}
               <DealWindows {...asking} />
               <Dialog.Root
                 open={crm.isAdding}

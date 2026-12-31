@@ -621,7 +621,8 @@ export async function browserReconnect(database: Postgres, browser: Browser) {
   async function offline(page: Page) {
     await page.route("**/api/**", (route) => route.abort());
     await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-    await page.getByText(stale).waitFor();
+    // What was asked before still gets its answer, after up to eight seconds.
+    await page.getByText(stale).waitFor({ timeout: 20_000 });
     return () => page.unroute("**/api/**");
   }
   const cases: Record<string, () => Promise<Device>> = {

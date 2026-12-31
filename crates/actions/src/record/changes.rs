@@ -95,10 +95,14 @@ pub(super) async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
     });
     let added: Vec<_> = added.collect();
     let labels = labels(&names, [&kind.into()].into_iter(), &also);
-    Ok(json!({
+    let mut answer = json!({
         "workspace": place.shown, "kind": kind, "change": saved["mark"], "records": added,
         "also": also, "labels": labels,
-    }))
+    });
+    if !names.days.is_empty() {
+        answer["days"] = names.days.into();
+    }
+    Ok(answer)
 }
 
 /// Who was added with these records, and who changed because of them, with what was replaced there.
@@ -154,7 +158,10 @@ pub(super) fn without_made(names: &Names<'_>, record: &Value) -> Value {
     let mut said = names.record(record);
     if let Some(said) = said.as_object_mut() {
         let made = |key: &str| {
-            if kind == "file" && matches!(key, "size" | "media_type") {
+            if kind == "deal" && key == "next_step"
+                || kind == "task" && matches!(key, "finished_at" | "finished_by")
+                || kind == "file" && matches!(key, "size" | "media_type")
+            {
                 return false;
             }
             names
@@ -350,10 +357,14 @@ pub(crate) async fn changed(
     });
     let saved: Vec<_> = saved.collect();
     let labels = labels(&names, saved.iter().map(|one| &one["kind"]), &also);
-    Ok(json!({
+    let mut answer = json!({
         "workspace": place.shown, "change": change, "records": saved, "also": also,
         "labels": labels,
-    }))
+    });
+    if !names.days.is_empty() {
+        answer["days"] = names.days.into();
+    }
+    Ok(answer)
 }
 
 /// Which field to change, what it said and what it should say.
@@ -370,6 +381,19 @@ async fn edited(
     let kind = text(&before["kind"]);
     let mut edits = Vec::new();
     let fields = |part: &str| given[part].as_object().into_iter().flatten();
+    if kind == "task"
+        && ["set", "add", "remove"].iter().any(|part| {
+            fields(part)
+                .any(|(key, _)| matches!(key.as_str(), "finished" | "finished_at" | "finished_by"))
+        })
+    {
+        return Err(Problem::new(
+            "read_only",
+            "The server records when and by whom a task was finished.",
+            work.said("Use {task finish} or {task reopen}."),
+        )
+        .into());
+    }
     for (key, given) in fields("set") {
         if key == "name" && names.splits(kind) {
             edits.extend(renamed(before, name_in(given)?));

@@ -78,6 +78,7 @@ export function createHits(
     await runner.more((isLate) => rest(isLate, known), done);
   }
   return {
+    kind: query.kind,
     query,
     get: () => now,
     watch: (changed: () => void) => watch("hits", changed),

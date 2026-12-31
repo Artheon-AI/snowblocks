@@ -28,6 +28,8 @@ use crate::records::{
     said,
 };
 
+const STEP: &str = "LEFT JOIN first_steps step ON step.workspace_id = $1
+    AND step.deal_id = r.id AND r.closed IS NULL";
 const NAME: Field = Field::once("name");
 pub(super) const STAGE: Field = Field::once("stage");
 const CLOSED: Field = Field::once("closed");
@@ -42,6 +44,20 @@ const FIELDS: &[Description] = &[
         .needed()
         .starts(Start::First),
     worth::VALUE,
+    Description::new("next_step", "Next step", Type::Link(Link::to("task", &[]).by_day()))
+        .follows()
+        .elsewhere(Elsewhere {
+            joins: &[STEP],
+            order: Some("step.due"),
+            reads: Some("task"),
+            ..Elsewhere::value("step.task_id")
+        })
+        .says(crate::records::Says {
+            joins: &[STEP, "LEFT JOIN tasks step_text ON step_text.workspace_id = $1 AND step_text.id = step.task_id"],
+            sql: "step_text.search LIKE ?",
+            word: None,
+            ids: Some("SELECT s.deal_id FROM first_steps s JOIN tasks t ON t.workspace_id = $1 AND t.id = s.task_id WHERE s.workspace_id = $1 AND t.search LIKE ?"),
+        }),
     Description::new(
         "expected_close",
         "Expected close",

@@ -550,10 +550,20 @@ export function createRecords(
             boards.forEach((board) => board.refresh());
           }
           // What they say is worked out from others, so they have no change of their own.
-          for (const { name, follows = [] } of kinds)
-            if (follows.some((kind) => heard.includes(kind))) store.outdate(name);
-          // An undo that put nothing back changed no record, and so no list.
-          if (heard.length) followed.forEach((all) => all.forEach((one) => one.hear(heard)));
+          for (const { name, follows = [], affected } of kinds)
+            if (follows.some((kind) => heard.includes(kind) && !affected?.(kind, news)))
+              store.outdate(name);
+          // A change that reached none of this kind cannot reorder its lists either.
+          if (heard.length)
+            followed.forEach((all) =>
+              all.forEach((one) => {
+                const affected = kindOf(one.kind)?.affected;
+                const changed = affected
+                  ? heard.filter((kind) => affected(kind, news)?.length !== 0)
+                  : heard;
+                if (changed.length) one.hear(changed);
+              }),
+            );
           // Whoever is done with a run changed nothing that a history has.
           if (isOther) timelines.forEach((timeline) => timeline.hear(news));
         } else {

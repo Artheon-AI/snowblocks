@@ -193,6 +193,8 @@ export type Kind = {
   workedOut?: string[];
   /** The kinds from which something is worked out that this one says, such as a sum. */
   follows?: string[];
+  /** A change can name exactly which records of this kind need to be read again. */
+  affected?: (by: string, news: News) => string[] | undefined;
   /** By the field. */
   words?: Record<string, Words>;
   /** The fields in which people write together, and how two texts become one. */

@@ -85,6 +85,7 @@ pub(super) async fn newcomers(
                 all.push(SaveRecord {
                     place: None,
                     upload: None,
+                    finish: None,
                     kind: kind.name().to_owned(),
                     id: Some(id.to_string()),
                     add: Some(add),

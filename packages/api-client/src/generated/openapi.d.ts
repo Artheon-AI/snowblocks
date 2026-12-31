@@ -2467,6 +2467,8 @@ export interface components {
         FieldDescriptions: {
             /** @description In the order in which people read them. */
             fields: components["schemas"]["FieldDescription"][];
+            /** @description Today in the workspace, for reading days such as Friday. */
+            today: string;
         };
         /** @description What a field with a choice can say. */
         FieldOption: {
@@ -3038,6 +3040,8 @@ export interface components {
         Pipeline: {
             /** @description The kinds whose records decide what is on the board and in which order. */
             depends_on: string[];
+            /** @description The workspace day, only when it decided what was shown or in which order. */
+            for_day?: string | null;
             /** @description The records that those link to. */
             linked: components["schemas"]["Record"][];
             /** @description Why the deals were lost that are in the column of Lost. */
@@ -3077,6 +3081,8 @@ export interface components {
         PipelineIds: {
             /** @description As in the answer with the whole board. */
             depends_on: string[];
+            /** @description The workspace day, only when it decided what was shown or in which order. */
+            for_day?: string | null;
             /** @description Up to 10,000, in the order of the board. */
             ids: string[];
             mark: string;
@@ -3311,6 +3317,8 @@ export interface components {
             count: number;
             /** @description As in the list of whole records. */
             depends_on: string[];
+            /** @description The workspace day, only when it decided what was shown or in which order. */
+            for_day?: string | null;
             /**
              * @description The first 1,000 records with such a cell, in the order of the list, and up to 10,000 behind
              *     a cursor.
@@ -3325,6 +3333,8 @@ export interface components {
         RecordIds: {
             /** @description As in the list of whole records. */
             depends_on: string[];
+            /** @description The workspace day, only when it decided what was shown or in which order. */
+            for_day?: string | null;
             /** @description Up to 10,000, in the order of the list. */
             ids: string[];
             mark: string;
@@ -3344,6 +3354,8 @@ export interface components {
              *     only after one of these changed.
              */
             depends_on: string[];
+            /** @description The workspace day, only when it decided what was shown or in which order. */
+            for_day?: string | null;
             /** @description The records that those link to. */
             linked: components["schemas"]["Record"][];
             /** @description Names this revision in this history. */
@@ -3402,6 +3414,11 @@ export interface components {
             /** Format: int64 */
             revision: number;
             runs?: components["schemas"]["RunNews"] | null;
+            /**
+             * @description Deals whose next step a changed task may have affected. Without this detail
+             *     a change of tasks can affect any deal, as with more than 200 records.
+             */
+            steps?: string[] | null;
         };
         /** @description Somebody whom a record names by the ID of their account. */
         RecordPerson: components["schemas"]["Person"] & {
@@ -3661,7 +3678,7 @@ export interface components {
             /** @description Whether it still says what the run made of it. If not, somebody changed it since. */
             stands: boolean;
         };
-        /** @description One record, with one of `add`, `edit`, `trash` and `place`. Beside an `edit` there can be a `place`. */
+        /** @description One record, with one of `add`, `edit`, `trash`, `finish` and `place`. Beside an `edit` there can be a `place`. */
         SaveRecord: {
             /**
              * @description The fields of a new record. A field that it can have several of takes a list. A link whose
@@ -3672,6 +3689,8 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             edit?: components["schemas"]["EditField"][] | null;
+            /** @description Finish an open record, or reopen a finished one. The server supplies the time and person. */
+            finish?: boolean | null;
             /**
              * @description Which one to edit. For a new record it can be left out, or a client chooses a random UUID.
              *     It is never used again.
@@ -3748,6 +3767,8 @@ export interface components {
              */
             revision?: number | null;
             sums?: components["schemas"]["RecordSums"] | null;
+            /** @description Open records that lost their last step in this save. Each ID appears once. */
+            without_next_step?: string[];
         };
         /** @description Up to which revision a client heard of every change. */
         SeenRecords: {

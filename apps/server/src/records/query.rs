@@ -7,6 +7,7 @@
 mod condition;
 mod order;
 mod search;
+mod sparse;
 mod statement;
 mod sums;
 pub(super) mod timeline;
@@ -108,6 +109,7 @@ fn fits<'a>(all: &'a [Description], one: &Condition) -> Result<Fits<'a>, Failure
 
 /// A list, read and ready to be asked for.
 pub(super) struct Query<'a> {
+    pub(super) uses_today: bool,
     kind: &'static dyn Kind,
     /// The first one counts most. There is always one.
     order: Vec<By<'a>>,
@@ -295,9 +297,17 @@ impl<'a> Query<'a> {
             && asked.any.is_empty()
             && asked.board.among.is_none()
             && (asked.sort.is_empty() || !order.iter().any(is_elsewhere));
+        let uses_today = shown.iter().any(|cell| matches!(cell.is, Type::Days))
+            || order.iter().any(|by| matches!(by.is, Type::Days))
+            || conditions
+                .iter()
+                .chain(&any)
+                .chain(cuts.iter().filter_map(|(_, when)| when.as_ref()))
+                .any(Fits::uses_today);
         let seen = Seen::read(db, workspace, shown, search.trim(), asked.time_zone).await?;
         Ok(Self {
             kind,
+            uses_today: uses_today || seen.as_ref().is_some_and(Seen::uses_today),
             order,
             conditions,
             any,
@@ -524,14 +534,20 @@ impl<'a> Query<'a> {
         limit: i64,
     ) -> Result<Statement, Failure> {
         let table = self.kind.table();
-        let mut all = self.found(workspace)?;
-        // Every save keeps how many there are, and only a part of them has to be counted.
-        if self.takes_all() && !self.trash {
-            all.sql("SELECT coalesce((SELECT c.count FROM record_counts c WHERE c.workspace_id = $1 AND c.kind = ");
-            all.bind(self.kind.name()).sql("), 0)");
+        let mut all = if from.is_none()
+            && let Some(sparse) = self.sparse(workspace, limit + 1)?
+        {
+            sparse
         } else {
-            all.sql("SELECT (SELECT count(*) FROM found)");
-        }
+            let mut all = self.found(workspace)?;
+            if self.takes_all() && !self.trash {
+                all.sql("SELECT ");
+                self.total(&mut all);
+            } else {
+                all.sql("SELECT (SELECT count(*) FROM found)");
+            }
+            all
+        };
         all.sql(", ARRAY(SELECT json_build_object('keys', ");
         self.keys(&mut all, "p");
         all.sql(", 'row', row) FROM (");

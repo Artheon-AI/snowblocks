@@ -250,6 +250,7 @@ export function createList(
   }
 
   return {
+    kind: query.kind,
     query,
     admit,
     takeOut,

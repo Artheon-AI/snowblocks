@@ -77,6 +77,13 @@ fn steps(
         ("record_remove", json!({ "records": [contact] }), EDITORS),
         ("record_restore", json!({ "records": [contact] }), EDITORS),
         ("record_undo", json!({ "id": added }), EDITORS),
+        (
+            "record_add",
+            json!({"kind":"task","records":[{"title":"Call"}]}),
+            EDITORS,
+        ),
+        ("task_finish", json!({"tasks":["Call"]}), EDITORS),
+        ("task_reopen", json!({"tasks":["Call"]}), EDITORS),
         ("member_list", json!({}), EVERYONE),
         (
             "member_role",

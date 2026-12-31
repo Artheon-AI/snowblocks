@@ -29,7 +29,7 @@ function broughtBy(
     // One that was won before was lost in no open stage.
     const lostIn = is?.means === "lost" && !isEnd(was?.means) ? (was?.id ?? null) : null;
     const lost = { lost_because: null, lost_note: null, try_again_on: null };
-    return { ...moved, closed: today, lost_in: lostIn, ...lost };
+    return { ...moved, next_step: null, closed: today, lost_in: lostIn, ...lost };
   }
   if (!isEnd(was?.means)) return moved;
   const { closed, expected_close: expected } = deal;
@@ -76,7 +76,9 @@ export const deals: Kind = {
   name: "deal",
   labels: { name: "Deal" },
   beside: "company",
-  links: ["company", "contacts"],
+  links: ["company", "contacts", "next_step"],
+  follows: ["task"],
+  affected: (by, news) => (by === "task" ? (news.steps ?? undefined) : undefined),
   board: { column: "stage", brings: broughtBy },
   workedOut: ["expected_value"],
   sum: "value",

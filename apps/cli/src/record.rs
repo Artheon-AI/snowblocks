@@ -3,6 +3,7 @@
 mod asked;
 mod edit;
 mod history;
+pub(crate) mod task;
 mod written;
 
 use clap::Arg;
@@ -12,8 +13,8 @@ use snowblocks_actions::person::called;
 use snowblocks_actions::record as shared;
 use snowblocks_actions::words::time;
 
-pub(crate) use self::asked::asked;
 use self::asked::asked_about;
+pub(crate) use self::asked::{asked, dated};
 use self::edit::edited;
 use self::history::{history, undone};
 pub(crate) use self::written::typed;
@@ -336,6 +337,8 @@ fn listed(answer: &Value, here: &Here) -> Text {
             let about = [
                 &words,
                 text(&record["due"]),
+                text(&record["next_step"]["name"]),
+                text(&record["next_step"]["due"]),
                 text(&record["stage"]),
                 &value,
                 text(&record["company"]["name"]),
@@ -349,7 +352,7 @@ fn listed(answer: &Value, here: &Here) -> Text {
             Row::new(name(record), &about.join(", "))
         })
         .collect();
-    let mut list = title.rows(&rows);
+    let mut list = dated(title, answer).rows(&rows);
     if let Some(worth) = worth(answer) {
         list = list.line(&worth);
     }
@@ -501,11 +504,13 @@ pub(crate) fn added(answer: &Value, here: &Here) -> Text {
 /// Whoever changed because of this, such as a company that became a customer.
 pub(crate) fn also_changed(done: Text, answer: &Value) -> Text {
     let also = answer["also"].as_array().into_iter().flatten();
-    also.fold(done, |done, one| match changes(answer, &one["replaced"]) {
-        rows if rows.is_empty() => done,
-        rows => done
-            .line(&format!("Also changed {}", name(one)))
-            .rows(&rows),
+    also.fold(dated(done, answer), |done, one| {
+        match changes(answer, &one["replaced"]) {
+            rows if rows.is_empty() => done,
+            rows => done
+                .line(&format!("Also changed {}", name(one)))
+                .rows(&rows),
+        }
     })
 }
 

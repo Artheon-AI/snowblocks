@@ -10234,6 +10234,7 @@
       "FieldDescriptions": {
         "type": "object",
         "required": [
+          "today",
           "fields"
         ],
         "properties": {
@@ -10243,6 +10244,10 @@
               "$ref": "#/components/schemas/FieldDescription"
             },
             "description": "In the order in which people read them."
+          },
+          "today": {
+            "type": "string",
+            "description": "Today in the workspace, for reading days such as Friday."
           }
         }
       },
@@ -12078,6 +12083,13 @@
             },
             "description": "The kinds whose records decide what is on the board and in which order."
           },
+          "for_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace day, only when it decided what was shown or in which order."
+          },
           "linked": {
             "type": "array",
             "items": {
@@ -12174,6 +12186,13 @@
               "type": "string"
             },
             "description": "As in the answer with the whole board."
+          },
+          "for_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace day, only when it decided what was shown or in which order."
           },
           "ids": {
             "type": "array",
@@ -12869,6 +12888,13 @@
             },
             "description": "As in the list of whole records."
           },
+          "for_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace day, only when it decided what was shown or in which order."
+          },
           "hits": {
             "type": "array",
             "items": {
@@ -12907,6 +12933,13 @@
               "type": "string"
             },
             "description": "As in the list of whole records."
+          },
+          "for_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace day, only when it decided what was shown or in which order."
           },
           "ids": {
             "type": "array",
@@ -12954,6 +12987,13 @@
               "type": "string"
             },
             "description": "The kinds whose records decide what is in the list and in which order. It is another one\nonly after one of these changed."
+          },
+          "for_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace day, only when it decided what was shown or in which order."
           },
           "linked": {
             "type": "array",
@@ -13100,6 +13140,16 @@
                 "type": "null"
               }
             ]
+          },
+          "steps": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Deals whose next step a changed task may have affected. Without this detail\na change of tasks can affect any deal, as with more than 200 records."
           }
         }
       },
@@ -13880,7 +13930,7 @@
       },
       "SaveRecord": {
         "type": "object",
-        "description": "One record, with one of `add`, `edit`, `trash` and `place`. Beside an `edit` there can be a `place`.",
+        "description": "One record, with one of `add`, `edit`, `trash`, `finish` and `place`. Beside an `edit` there can be a `place`.",
         "required": [
           "kind"
         ],
@@ -13905,6 +13955,13 @@
               "$ref": "#/components/schemas/EditField"
             },
             "minItems": 1
+          },
+          "finish": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Finish an open record, or reopen a finished one. The server supplies the time and person."
           },
           "id": {
             "type": [
@@ -14090,6 +14147,13 @@
                 "type": "null"
               }
             ]
+          },
+          "without_next_step": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Open records that lost their last step in this save. Each ID appears once."
           }
         }
       },

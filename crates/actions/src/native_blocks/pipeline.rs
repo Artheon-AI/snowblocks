@@ -78,14 +78,16 @@ async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
     names.learn(&board);
     let stages = all(&board["stages"]).iter();
     let stages: Vec<_> = stages.map(|one| stage(&names, &board, one)).collect();
-    Ok(json!({
+    let mut answer = json!({
         "workspace": place.shown,
         "search": work.text("search"),
         "conditions": work.texts("where"),
         "any": work.texts("any"),
         "sort": work.text("sort"),
         "stages": stages,
-    }))
+    });
+    names.dated(&board, &mut answer);
+    Ok(answer)
 }
 
 /// One column with names in place of IDs.
@@ -124,7 +126,14 @@ fn card(names: &Names<'_>, record: &Value) -> Value {
     } else {
         "closed"
     };
-    for key in ["company", "value", "owner", day, "paused_until"] {
+    for key in [
+        "company",
+        "value",
+        "owner",
+        day,
+        "paused_until",
+        "next_step",
+    ] {
         if !whole[key].is_null() {
             card[key] = whole[key].clone();
         }

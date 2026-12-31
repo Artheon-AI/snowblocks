@@ -509,6 +509,21 @@ pub(crate) trait Kind: Sync {
         None
     }
 
+    /// The moment and person set together by finish, if supported.
+    fn completion(&self) -> Option<(&'static str, &'static str)> {
+        None
+    }
+
+    /// Called after taking the revision so simultaneous saves see each other in order.
+    fn without_next_step<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _finished: &'a [Uuid],
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
     /// The fields that go with this one. An undo that has to leave this one as it is leaves them too,
     /// and names only this one.
     fn goes_with(&self, _field: &str) -> &'static [&'static str] {

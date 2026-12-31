@@ -5,10 +5,12 @@
 //! first, and `version` lets it be decided from what was read before.
 pub(crate) mod changes;
 mod condition;
+mod days;
 pub(crate) mod find;
 pub(crate) mod names;
 mod page;
 mod save;
+pub mod task;
 mod trash;
 
 pub use self::names::called;
@@ -74,8 +76,8 @@ const CURSOR: Argument = Argument::text("cursor", "CURSOR", "From the last answe
 
 pub const LIST: Action = Action {
     name: "list",
-    about: "Lists records by name, 50 per page.",
-    more: "{record fields} has the operators for where. For full notes use {record show}.",
+    about: "Lists 50 records per page.",
+    more: "Operators in {record fields}, full notes in {record show}.",
     arguments: &[
         KIND,
         Argument::text(
@@ -87,9 +89,8 @@ pub const LIST: Action = Action {
             "where",
             "CONDITION",
             Kind::Texts,
-            "All must fit. FIELD OPERATOR VALUE, such as owner is not nora (or has none), stage is \
-             Won or Lost, phones is empty, value more than 18k, expected_close before today, \
-             created_at in the last 30 days",
+            "All must fit. E.g. owner is not nora (or has none), stage is Won or Lost, \
+             phones is empty, value more than 18k, due before today, created_at in the last 30 days",
         ),
         ANY,
         Argument::text("sort", "FIELD", "Such as status, created_at desc"),
@@ -125,10 +126,10 @@ pub const SHOW: Action = Action {
 pub const ADD: Action = Action {
     name: "add",
     about: "Adds up to 500 records of one kind.",
-    more: "See {record fields}. Use existing names or new_company and new_contact. Email can add \
-           a company. also lists additions, similar lists possible duplicates. A deal needs a company \
-           or contact and can take its name. Example value 1,500 + 600/month for 24 months. \
-           Tasks take title, due, owner and about. Notes take title, text and about.",
+    more: "See {record fields}. Use names or new_company and new_contact. Email can add a company. \
+           also lists additions, similar possible duplicates. Deals need a company or contact and \
+           can take its name. E.g. 1,500 + 600/month for 24 months. Tasks take title, due, owner, \
+           about. Notes take title, text, about. Days take YYYY-MM-DD, today, tomorrow or a weekday.",
     arguments: &[
         KIND,
         Argument::new(
@@ -149,7 +150,7 @@ pub const ADD: Action = Action {
 
 pub const EDIT: Action = Action {
     name: "edit",
-    about: "Changes records and says what it replaced.",
+    about: "Edits records, returning old values.",
     more: "Give version read (required for note text). Disputed lines stay saved (conflicts). \
            Other conflicts refuse all. Put new_company and new_contact under set. Stage wins, loses \
            (needs lost_because) or reopens. Wins can make customers.",
@@ -159,19 +160,9 @@ pub const EDIT: Action = Action {
         Kind::Records(&[
             Argument::text("id", "ID", "Its ID, name or address").needed(Need::Required),
             Argument::new("version", "NUMBER", Kind::Number, "The one you read"),
-            Argument::new(
-                "set",
-                "",
-                Kind::Fields,
-                "Fields with one value. Null empties one",
-            ),
-            Argument::new(
-                "add",
-                "",
-                Kind::Fields,
-                "Lists for fields with several values",
-            ),
-            Argument::new("remove", "", Kind::Fields, "The same, to take away"),
+            Argument::new("set", "", Kind::Fields, "Single values. Null clears"),
+            Argument::new("add", "", Kind::Fields, "Lists of values to add"),
+            Argument::new("remove", "", Kind::Fields, "Lists to remove"),
         ]),
         "Up to 500",
     )
@@ -311,6 +302,7 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "cursor": list["next"].take(),
         "labels": names.labels(kind),
     });
+    names.dated(&list, &mut answer);
     // Not every kind is worth something.
     if list["sums"].is_object() {
         answer["sums"] = list["sums"].take();
@@ -381,6 +373,12 @@ async fn compared(
     field: &Value,
     value: &Value,
 ) -> Result<Value, Outcome> {
+    if matches!(text(&field["type"]), "date" | "moment")
+        && let Some(day) = value.as_str()
+        && (!condition::is_period(day) || matches!(day, "today" | "tomorrow"))
+    {
+        return Ok(names.day(field, value)?);
+    }
     // It was read with its operator.
     if field["type"] == "money" {
         return Ok(value.clone());

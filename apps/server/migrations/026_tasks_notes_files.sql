@@ -13,7 +13,7 @@ CREATE TABLE tasks (
     finished_at timestamptz,
     finished_by uuid REFERENCES accounts,
     own jsonb NOT NULL DEFAULT '{}',
-    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    created_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     added_by uuid REFERENCES accounts,
     added_with text,
     -- Only the first pass over the deals of a workspace has no person.
@@ -121,6 +121,8 @@ CREATE TABLE entry_about (
     -- Only for tasks. The save copies these here for the next step of a deal.
     due date,
     open boolean,
+    task_created_at timestamptz,
+    CHECK ((task_id IS NULL) = (task_created_at IS NULL)),
     PRIMARY KEY (workspace_id, entry_id, target),
     CHECK (num_nonnulls(task_id, note_id, file_id) = 1),
     CHECK (num_nonnulls(company_id, contact_id, deal_id) = 1),
@@ -139,8 +141,57 @@ CREATE INDEX entry_about_company ON entry_about (workspace_id, company_id);
 CREATE INDEX entry_about_contact ON entry_about (workspace_id, contact_id);
 CREATE INDEX entry_about_deal ON entry_about (workspace_id, deal_id);
 CREATE INDEX entry_about_target ON entry_about (workspace_id, target, entry_id);
-CREATE INDEX next_steps ON entry_about (workspace_id, deal_id, due, task_id)
+-- Count only deals that can have a next step, in the same order as their links.
+CREATE INDEX open_deals_by_id ON deals (workspace_id, id) WHERE trashed_at IS NULL AND closed IS NULL;
+CREATE INDEX next_steps ON entry_about (workspace_id, deal_id, due, task_created_at, task_id)
     WHERE open AND deal_id IS NOT NULL;
+
+-- Each deal's first open task. The ID breaks ties within a single save.
+CREATE VIEW first_steps AS
+    SELECT DISTINCT ON (workspace_id, deal_id) workspace_id, deal_id, task_id,
+        coalesce(due, 'infinity'::date) AS due
+    FROM entry_about WHERE open AND deal_id IS NOT NULL
+    ORDER BY workspace_id, deal_id, entry_about.due NULLS LAST, task_created_at, task_id;
+
+CREATE OR REPLACE FUNCTION deal_row(d deals) RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 AS $$
+    SELECT json_build_object('id', d.id, 'version', d.version,
+        'trashed_at', moment(d.trashed_at), 'own', d.own, 'fields', json_build_object(
+            'name', d.name,
+            'next_step', CASE WHEN d.closed IS NULL THEN
+                (SELECT json_build_object('id', s.task_id) FROM first_steps s
+                    WHERE s.workspace_id = d.workspace_id AND s.deal_id = d.id) END,
+            'company', CASE WHEN d.company IS NOT NULL
+                THEN json_build_object('id', d.company) END,
+            'contacts', (SELECT json_agg(json_build_array(l.contact_id, json_build_object(
+                    'id', l.contact_id, 'role', l.role, 'place', l.place)))
+                FROM deal_contacts l
+                WHERE l.workspace_id = d.workspace_id AND l.deal_id = d.id),
+            'value', CASE WHEN d.currency IS NOT NULL THEN json_build_object(
+                'once', amount(d.once), 'monthly', amount(d.monthly), 'months', d.months,
+                'currency', d.currency, 'total', amount(d.total)) END,
+            'stage', d.stage, 'expected_close', day(d.expected_close), 'owner', d.owner,
+            'type', d.type, 'source', d.source,
+            'days_in_stage', (SELECT CASE WHEN s.entered_at IS NOT NULL THEN
+                    json_build_object('since', moment(s.entered_at),
+                        'days', days_since(s.entered_at, w.time_zone),
+                        'before', (SELECT * FROM days_before(s, w.time_zone))) END
+                FROM deal_stays s JOIN workspaces w ON w.id = s.workspace_id
+                WHERE s.workspace_id = d.workspace_id AND s.deal_id = d.id AND s.counts
+                ORDER BY s.number DESC LIMIT 1),
+            'paused_until', day(d.paused_until),
+            'lost_because', d.lost_because, 'lost_note', d.lost_note, 'lost_in', d.lost_in,
+            'try_again_on', day(d.try_again_on), 'closed', day(d.closed),
+            'runs_until', CASE WHEN d.closed IS NOT NULL AND d.monthly > 0 THEN
+                (SELECT day(runs_until(d.closed, d.monthly, d.months)) FROM record_options o
+                    WHERE o.workspace_id = d.workspace_id AND o.id = d.stage AND o.means = 'won') END,
+            'created_at', moment(d.created_at), 'added_by', d.added_by, 'added_with', d.added_with,
+            'lost_before', day(before.closed), 'lost_before_because', before.lost_because,
+            'lost_before_note', before.lost_note))
+    FROM (SELECT) one LEFT JOIN LATERAL (SELECT e.closed, e.lost_because, e.lost_note
+        FROM deal_endings e
+        WHERE e.workspace_id = d.workspace_id AND e.deal_id = d.id AND e.counts AND e.ended = 'lost'
+        ORDER BY e.revision DESC NULLS LAST, e.number DESC LIMIT 1) before ON true
+$$;
 
 -- Only the search, filters and order leave out targets in the trash. The link stays.
 CREATE VIEW entry_subjects AS
@@ -378,9 +429,9 @@ CREATE INDEX file_pass_about_company ON file_pass_about (workspace_id, company_i
 CREATE INDEX file_pass_about_contact ON file_pass_about (workspace_id, contact_id);
 CREATE INDEX file_pass_about_deal ON file_pass_about (workspace_id, deal_id);
 
--- A save can have a disputed line even when nothing changed. Keep just what
--- the history cannot tell us, never a second copy of the whole document.
-CREATE TABLE document_replies (
+-- Disputed lines, records that lost their last step and completions that
+-- changed nothing. Keep only what the history cannot tell us.
+CREATE TABLE save_replies (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
     operation_id text NOT NULL,
     account_id uuid NOT NULL REFERENCES accounts,
@@ -388,6 +439,36 @@ CREATE TABLE document_replies (
     records uuid[] NOT NULL,
     versions bigint[] NOT NULL,
     conflicts jsonb NOT NULL,
+    without_next_step uuid[] NOT NULL,
     PRIMARY KEY (workspace_id, operation_id)
 );
-CREATE INDEX document_replies_records ON document_replies USING gin (records);
+CREATE INDEX save_replies_records ON save_replies USING gin (records);
+CREATE INDEX save_replies_steps ON save_replies USING gin (without_next_step);
+
+-- Every part of a list uses the day at the start of its transaction.
+CREATE OR REPLACE FUNCTION days_since(since timestamptz, zone text) RETURNS integer LANGUAGE sql STABLE PARALLEL SAFE
+    RETURN (now() AT TIME ZONE zone)::date - (since AT TIME ZONE zone)::date;
+
+-- Name the deals to refresh, including the old end of a move. Once a task is
+-- erased its old links are gone. As for a large change, fall back to the kind.
+ALTER FUNCTION record_news(uuid, bigint, jsonb, text[]) RENAME TO direct_record_news;
+CREATE FUNCTION record_news(workspace uuid, since bigint, seen jsonb, kinds text[])
+RETURNS TABLE (revision bigint, mark text, known boolean, changed jsonb, many text[],
+    arranged text[], options boolean, steps uuid[])
+LANGUAGE sql STABLE AS $$
+    SELECT n.*, CASE WHEN n.changed @> '[{"kind":"task"}]' THEN (
+        WITH changes AS (
+            SELECT record_id, fields, what FROM changed_records
+            WHERE workspace_id = workspace AND revision > since AND kind = 'task'
+        ), affected AS (
+            SELECT a.deal_id FROM changes c JOIN entry_about a
+                ON a.workspace_id = workspace AND a.task_id = c.record_id
+                WHERE a.deal_id IS NOT NULL
+            UNION
+            SELECT (f->'before'->>'id')::uuid FROM changes c, jsonb_array_elements(c.fields) f
+                WHERE f->>'field' = 'about' AND f->'before'->>'kind' = 'deal'
+        )
+        SELECT CASE WHEN count(*) <= 200 AND NOT EXISTS (SELECT FROM changes WHERE what = 'erased')
+            THEN coalesce(array_agg(deal_id ORDER BY deal_id), '{}') END FROM affected
+    ) END FROM direct_record_news(workspace, since, seen, kinds) n
+$$;

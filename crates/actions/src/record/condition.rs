@@ -255,6 +255,11 @@ fn valued(field: &Value, is: &str, value: &str, ahead: bool) -> Result<Value, Pr
                 format!("Write one from 1 to {MOST_DAYS}, such as 30 days."),
             ),
         },
+        "before" | "after" | "during"
+            if super::days::weekday(&value.to_ascii_lowercase()).is_some() || is_day(value) =>
+        {
+            Ok(value.into())
+        }
         "during" if !is_period(value) => {
             let (days, which) = if ahead {
                 ("today, tomorrow", "this, last or next")
@@ -280,7 +285,7 @@ fn valued(field: &Value, is: &str, value: &str, ahead: bool) -> Result<Value, Pr
     }
 }
 
-fn is_period(text: &str) -> bool {
+pub(super) fn is_period(text: &str) -> bool {
     let text = text.to_lowercase();
     ["today", "tomorrow"].contains(&&*text)
         || text.split_once(' ').is_some_and(|(which, unit)| {

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use sqlx::types::Json;
 
 use super::arrange::{Remembered, stood};
+use super::documents::Conflicts;
 use super::request::{Replaced, SaveRecord, Saved, SavedRecord};
 use super::whose::{lost, whose};
 use super::{Actor, Asked, Happens};
@@ -55,9 +56,9 @@ pub(super) async fn earlier(
     )
     .fetch_all(write.db())
     .await?;
-    let reply = super::documents::reply(write, actor, operation, records).await?;
+    let reply = reply(write, actor, operation, records).await?;
     let Some(first) = rows.first() else {
-        return Ok(reply.map(Saved::unchanged));
+        return Ok(reply);
     };
     let arranged = first.arranged.as_ref().map_or(&[][..], |Json(all)| all);
     let stood = stood(arranged);
@@ -69,22 +70,7 @@ pub(super) async fn earlier(
         return Err(Failure::OperationReused);
     }
     let (revision, mark) = (first.revision, first.mark);
-    // An edit that changed nothing left no row. Its version is the one that the record had then.
-    let ids: Vec<_> = asked.iter().filter_map(|one| one.id).collect();
-    let versions = sqlx::query!(
-        r#"SELECT DISTINCT ON (record_id) record_id, version FROM changed_records
-        WHERE workspace_id = $1 AND record_id = ANY($2) AND revision <= $3
-        ORDER BY record_id, revision DESC"#,
-        actor.workspace,
-        &ids,
-        revision,
-    )
-    .fetch_all(write.db())
-    .await?;
-    let versions: HashMap<_, _> = versions
-        .into_iter()
-        .map(|row| (row.record_id, row.version))
-        .collect();
+    let versions = versions_at(write, actor, asked, revision).await?;
     let mut answers = BTreeMap::new();
     for row in rows {
         let replaced = row.fields.map(serde_json::from_value).transpose();
@@ -127,11 +113,16 @@ pub(super) async fn earlier(
     });
     let records: Option<Vec<_>> = records.collect();
     let mut records = records.ok_or(Failure::Unavailable)?;
-    for (record, previous) in records.iter_mut().zip(reply.into_iter().flatten()) {
-        record.conflicts = previous.conflicts;
+    let mut without_next_step = Vec::new();
+    if let Some(reply) = reply {
+        without_next_step = reply.without_next_step;
+        for (record, previous) in records.iter_mut().zip(reply.records) {
+            record.conflicts = previous.conflicts;
+        }
     }
     whose(write, actor.workspace, kinds, &mut records).await?;
     Ok(Some(Saved {
+        without_next_step,
         revision: Some(revision),
         mark: Some(mark.to_string()),
         records,
@@ -139,4 +130,114 @@ pub(super) async fn earlier(
         also: answers.into_values().collect(),
         sums: None,
     }))
+}
+
+fn request(input: &[SaveRecord]) -> Result<Vec<u8>, Failure> {
+    Ok(digest(
+        &serde_json::to_string(input).map_err(|_| Failure::Unavailable)?,
+    ))
+}
+
+/// Keep only what the history cannot tell us: a save that changed nothing,
+/// conflicting lines and which records lost their last step at this revision.
+pub(super) async fn remember(
+    write: &mut Write,
+    actor: &Actor,
+    (operation, input): (&str, &[SaveRecord]),
+    saved: &mut Saved,
+    replies: Option<Conflicts>,
+) -> Result<(), Failure> {
+    let records = &mut saved.records;
+    let left = &saved.without_next_step;
+    for (one, lines) in records.iter_mut().zip(replies.into_iter().flatten()) {
+        one.conflicts = lines;
+    }
+    if saved.revision.is_some() && left.is_empty() && records.iter().all(|r| r.conflicts.is_empty())
+    {
+        return Ok(());
+    }
+    let ids: Vec<_> = records.iter().map(|r| r.id).collect();
+    let versions: Vec<_> = records.iter().map(|r| r.version).collect();
+    let conflicts: Vec<_> = records.iter().map(|r| &r.conflicts).collect();
+    sqlx::query!(
+        "INSERT INTO save_replies
+        (workspace_id,operation_id,account_id,request,records,versions,conflicts,without_next_step)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+        actor.workspace,
+        operation,
+        actor.account,
+        request(input)?,
+        &ids,
+        &versions,
+        serde_json::to_value(conflicts).map_err(|_| Failure::Unavailable)?,
+        left
+    )
+    .execute(write.db())
+    .await?;
+    Ok(())
+}
+
+async fn reply(
+    write: &mut Write,
+    actor: &Actor,
+    operation: &str,
+    input: &[SaveRecord],
+) -> Result<Option<Saved>, Failure> {
+    let row = sqlx::query!(
+        r#"SELECT account_id,request,records,versions,without_next_step,conflicts AS "conflicts: Json<Conflicts>"
+        FROM save_replies WHERE workspace_id=$1 AND operation_id=$2"#,
+        actor.workspace,
+        operation
+    )
+    .fetch_optional(write.db())
+    .await?;
+    let Some(row) = row else { return Ok(None) };
+    if Some(row.account_id) != actor.account || row.request != request(input)? {
+        return Err(Failure::OperationReused);
+    }
+    let records = input
+        .iter()
+        .zip(row.records)
+        .zip(row.versions)
+        .zip(row.conflicts.0);
+    let mut saved = Saved::unchanged(
+        records
+            .map(|(((one, id), version), conflicts)| SavedRecord {
+                kind: one.kind.clone(),
+                id,
+                version,
+                conflicts,
+                replaced: vec![],
+                follows: vec![],
+                taken: vec![],
+                stood: None,
+            })
+            .collect(),
+    );
+    saved.without_next_step = row.without_next_step;
+    Ok(Some(saved))
+}
+
+/// An edit that changed nothing left no row. Its version is the one the record had then.
+async fn versions_at(
+    write: &mut Write,
+    actor: &Actor,
+    asked: &[Asked<'_>],
+    revision: i64,
+) -> Result<HashMap<uuid::Uuid, i64>, Failure> {
+    let ids: Vec<_> = asked.iter().filter_map(|one| one.id).collect();
+    let versions = sqlx::query!(
+        r#"SELECT DISTINCT ON (record_id) record_id, version FROM changed_records
+        WHERE workspace_id = $1 AND record_id = ANY($2) AND revision <= $3
+        ORDER BY record_id, revision DESC"#,
+        actor.workspace,
+        &ids,
+        revision,
+    )
+    .fetch_all(write.db())
+    .await?;
+    Ok(versions
+        .into_iter()
+        .map(|row| (row.record_id, row.version))
+        .collect())
 }

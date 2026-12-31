@@ -1,6 +1,15 @@
 import { expect, test } from "vitest";
 
+import examples from "../../../crates/actions/src/record/days.json";
 import { dayIn, dayLabel, readDay } from "../src/lib/days";
+
+test("weekdays in the app, terminal and tools agree", () => {
+  for (const row of examples) {
+    if (row.at) expect(dayIn(new Date(row.at), row.zone)).toBe(row.today);
+    for (const [text, day] of Object.entries(row.examples))
+      expect(readDay(text, row.today), text).toBe(day ?? undefined);
+  }
+});
 
 // A Wednesday.
 const now = "2026-12-16";

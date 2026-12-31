@@ -6,16 +6,24 @@ use uuid::Uuid;
 use crate::platform::Failure;
 use crate::records::{All, Beside, Description, Elsewhere, Field, Link, Loaded, Says, Type};
 
-pub(super) const ABOUT: Description = Description::new(
-    "about",
-    "About",
-    Type::Link(Link::to_any("company", &["contact", "deal"], &[])),
-)
+pub(super) const LINK: Type = Type::Link(Link::to_any("company", &["contact", "deal"], &[]));
+
+pub(super) const ABOUT: Description = Description::new("about", "About", LINK)
 .several(50)
-.elsewhere(Elsewhere {
-    joins: &["LEFT JOIN LATERAL (SELECT a.target, a.name FROM entry_subjects a
+.elsewhere(SUBJECTS)
+.says(Says {
+    joins: &[],
+    sql: "r.id IN (SELECT entry_id FROM entry_subjects WHERE workspace_id = $1 AND fold(name) LIKE ?)",
+    word: None,
+    ids: Some("SELECT entry_id FROM entry_subjects WHERE workspace_id = $1 AND fold(name) LIKE ?"),
+});
+
+pub(super) const SUBJECTS: Elsewhere = Elsewhere {
+    joins: &[
+        "LEFT JOIN LATERAL (SELECT a.target, a.name FROM entry_subjects a
         WHERE a.workspace_id = r.workspace_id AND a.entry_id = r.id
-        ORDER BY a.target LIMIT 1) subject ON true"],
+        ORDER BY a.target LIMIT 1) subject ON true",
+    ],
     value: "subject.target",
     order: Some("subject.name"),
     all: Some(All {
@@ -24,13 +32,7 @@ pub(super) const ABOUT: Description = Description::new(
     }),
     reads: None,
     of_few: None,
-})
-.says(Says {
-    joins: &[],
-    sql: "r.id IN (SELECT entry_id FROM entry_subjects WHERE workspace_id = $1 AND fold(name) LIKE ?)",
-    word: None,
-    ids: Some("SELECT entry_id FROM entry_subjects WHERE workspace_id = $1 AND fold(name) LIKE ?"),
-});
+};
 
 pub(super) const COMPANIES: Beside = Beside {
     kind: "company",

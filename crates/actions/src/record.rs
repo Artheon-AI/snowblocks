@@ -25,6 +25,7 @@ use self::names::{Names, all, offered};
 use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
 use crate::native_blocks::pipeline::option::sentence;
 use crate::outcome::{Outcome, Problem};
+use crate::person;
 use crate::text;
 use crate::work::{MEMBERS, Place, Work};
 
@@ -403,13 +404,9 @@ async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let mut names = Names::new(&place);
     names.learn(&found);
     names.describe(work, text(&record["kind"])).await?;
-    let mut shown = names.record(record);
-    if record["kind"] == "task" && record["added_by"].is_null() {
-        shown["added_by"] = "Snowblocks".into();
-    }
     Ok(json!({
         "workspace": place.shown,
-        "record": shown,
+        "record": names.record(record),
         "labels": names.labels(text(&record["kind"])),
     }))
 }
@@ -463,7 +460,7 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let mut own_kind = told["kind"].take();
     for entry in entries.as_array_mut().into_iter().flatten() {
         if entry["source"] == "server" && entry["person"].is_null() {
-            entry["person"] = "Snowblocks".into();
+            entry["person"] = person::snowblocks();
         }
         if entry["entry"] == "pointer" {
             entry["name"] = names.name_of(&entry["id"])["name"].take();

@@ -270,7 +270,8 @@ const isLarge = (word: string) => /^[\p{Lu}\p{Lt}]/u.test(word);
 
 /**
  * The words of a line that can name a record, without accents and capital letters. A page asks for
- * records with these, and `recordIn` then chooses among them.
+ * records with these, and `recordIn` then chooses among them. Where one word finds more than an answer
+ * holds, it asks for two neighbours together as well, or "Nora Berg" becomes another Berg.
  */
 export function namesIn({ rest }: Pick<Read, "rest">): string[] {
   const large = partsOf(rest).flatMap((word, at) => {

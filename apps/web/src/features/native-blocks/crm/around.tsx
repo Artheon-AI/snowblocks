@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FC,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -56,7 +57,11 @@ export type Trail = Way & {
   /** They opened the record from it, so it is somewhere in there. */
   isOpener: boolean;
 };
+/** A part of the page of every record that another block brings, such as its notes. */
+export type PartOfRecord = { name: string; Count: FC<{ id: string }>; Shows: FC<{ id: string }> };
 type Crm = {
+  /** What stands on the page of a record after its own parts. */
+  more: PartOfRecord[];
   /** Opens the window for a new one, which knows this already. Missing for whoever only reads. */
   add: ((kind: KindWith<"window">, known?: Partial<Draft>) => void) | undefined;
   /**
@@ -77,6 +82,7 @@ type Crm = {
   typed: RefObject<TypedDeal | undefined>;
   keepTyped: (now: TypedDeal | undefined) => void;
 };
+const none: PartOfRecord[] = [];
 const InCrm = createContext<Crm | null>(null);
 export function useCrm() {
   const crm = use(InCrm);
@@ -93,6 +99,7 @@ export function CrmAround({
   people,
   nav,
   views: { way },
+  more = none,
   children,
 }: {
   /** Missing until this membership has its records. */
@@ -100,6 +107,7 @@ export function CrmAround({
   people: TeamProps;
   nav: Navigation;
   views: Views;
+  more?: PartOfRecord[];
   children: ReactNode;
 }) {
   /** By the step of the tab at which they opened the record. */
@@ -230,9 +238,9 @@ export function CrmAround({
       },
       follow,
       isAdding: isAdding && canEdit,
-      ...{ typed, keepTyped },
+      ...{ typed, keepTyped, more },
     }),
-    [canEdit, manages, ask, add, trails, tables, follow, active, step, isAdding, keepTyped],
+    [canEdit, manages, ask, add, trails, tables, follow, active, step, isAdding, keepTyped, more],
   );
   const { ending, block } = useMemo(
     () => ofDeals(canEdit ? records : undefined, zone, ask, manages),

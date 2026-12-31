@@ -19,7 +19,7 @@ import {
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 type Workspace = { workspace_id: string; membership_id: string; name: string; role: string };
-type Member = {
+export type Member = {
   membership_id: string;
   account_id: string;
   email: string | null;

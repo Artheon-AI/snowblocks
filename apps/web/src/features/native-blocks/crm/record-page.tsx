@@ -18,8 +18,8 @@ import { DealCount, DealsOfRecord } from "./deals/deals-of-record";
 import { Details } from "./details";
 import { Head } from "./head";
 import { InTheTrash } from "./in-the-trash";
+import { useCrm } from "./around";
 import { allOf, recordKinds } from "./kinds";
-import { NoteCount, NotesOfRecord } from "./notes-of-record";
 import { Overview } from "./overview";
 
 /**
@@ -37,23 +37,16 @@ const others: Record<RecordKind, (id: string, hasKeys: boolean, isTrashed: boole
             shows: <CompanyContacts company={id} hasKeys={hasKeys} />,
           },
           dealsOf("company", id),
-          notesOf(id),
         ],
-  contact: (id, _, isTrashed) => (isTrashed ? [] : [dealsOf("contact", id), notesOf(id)]),
-  deal: (id, _, isTrashed) => [
+  contact: (id, _, isTrashed) => (isTrashed ? [] : [dealsOf("contact", id)]),
+  deal: (id) => [
     {
       name: "Contacts",
       count: <DealContactCount deal={id} />,
       shows: <ContactsOfDeal deal={id} />,
     },
-    ...(isTrashed ? [] : [notesOf(id)]),
   ],
 };
-const notesOf = (id: string): Part => ({
-  name: "Notes",
-  count: <NoteCount id={id} />,
-  shows: <NotesOfRecord id={id} />,
-});
 const dealsOf = (kind: RecordKind, id: string): Part => ({
   name: "Deals",
   count: <DealCount {...{ kind, id }} />,
@@ -151,6 +144,7 @@ function Scroller({
 
 function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: About) {
   const { records } = useSource();
+  const { more } = useCrm();
   const { fields, failed } = useFields(records, kind);
   const isRead = useOf(records, id, () => !!records.get(id));
   const isTrashed = useOf(records, id, () => !!records.get(id)?.trashed_at);
@@ -190,6 +184,9 @@ function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: Abo
       { name: "Activity", shows: <Activity about={{ kind, id }} empty="Nothing here yet." /> },
       // The keys are for the page, and not for what is over it or under it.
       ...others[kind](id, under === "page" && !isCovered, isTrashed),
+      ...(isTrashed ? [] : more).map(({ name, Count, Shows }) => ({
+        ...{ name, count: <Count id={id} />, shows: <Shows id={id} /> },
+      })),
     ];
     const open = parts.find(({ name }) => name === part) ?? parts[0]!;
     const Below = below[kind];

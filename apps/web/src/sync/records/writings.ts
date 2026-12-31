@@ -61,8 +61,8 @@ export function leaveOver(all: Left[]) {
   left = [...left.filter(({ id }) => !all.some((one) => one.id === id)), ...all];
   watching.forEach((changed) => changed());
 }
-export function forgetLeft() {
-  left = [];
+export function forgetLeft(only?: string) {
+  left = only ? left.filter(({ id }) => id !== only) : [];
   watching.forEach((changed) => changed());
 }
 export const mineOf = ({ own }: Pick<KeptWriting, "own">) =>

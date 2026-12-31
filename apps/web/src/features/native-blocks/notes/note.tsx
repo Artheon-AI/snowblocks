@@ -68,7 +68,7 @@ const Asked = ({ about, children }: { about: string; children: ReactNode }) => (
   <div
     role="group"
     aria-label={about}
-    className="my-(--space-2) flex cursor-default flex-col gap-2 rounded-card border border-hair bg-card p-(--space-3) text-sm font-normal whitespace-normal"
+    className="my-(--space-2) flex cursor-default flex-col gap-2 rounded-lg border border-hair bg-card p-(--space-3) text-sm font-normal whitespace-normal"
   >
     {children}
   </div>
@@ -93,7 +93,8 @@ function AskedLine({
       <p role="status" className="text-text-2">
         {says}
       </p>
-      {saved !== undefined && <NoteText text={saved} nameOf={nameOf} />}
+      {/* Alone it would be the first of its list. */}
+      {saved !== undefined && <NoteText text={saved.replace(/^\d{1,2}\. /, "")} nameOf={nameOf} />}
       <Choose
         // Of a line and none there is no both.
         choices={
@@ -171,7 +172,7 @@ function Unsaved({ id, state }: { id: string; state: Written }) {
   const why = whyNot(state, text.length);
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm text-text-2">
-      <p role="status">Not saved yet.{why && ` ${why}`}</p>
+      <p role="status">Not saved yet{why && `. ${why}`}</p>
       {why && <CopyText title={writing.text(id, "title") ?? ""} text={text} />}
     </div>
   );
@@ -284,28 +285,44 @@ function Restored({ id, nameOf }: { id: string; nameOf: NameOf }) {
   );
 }
 
-/** What this person wrote in a note that was erased meanwhile. The rest of it is gone. */
-export function ErasedNote({ id }: { id: string }) {
-  const { writing } = useSource().records;
-  const [title, text] = [writing.text(id, "title"), writing.text(id, "text")];
+/** What somebody wrote and nobody can save any more, to put somewhere else. */
+export function NotSaved({
+  about,
+  why,
+  texts: { title = "", text = "" },
+  discard,
+}: {
+  about: string;
+  why: string;
+  texts: { title?: string | undefined; text?: string | undefined };
+  discard: () => void;
+}) {
   return (
-    <Asked about="What you wrote in an erased note">
+    <Asked about={about}>
       <p role="alert" className="text-text-2">
-        Somebody erased this note. This is what you wrote and was not saved:
+        {why} This is what you wrote and was not saved:
       </p>
       {title && <p className="type-title wrap-anywhere">{title}</p>}
       {text && <NoteText text={text} nameOf={() => undefined} />}
       <div className="flex flex-wrap gap-2">
-        <CopyText title={title ?? ""} text={text ?? ""} />
-        <Button
-          variant="ghost"
-          size="sm"
-          className="max-sm:h-11"
-          onClick={() => writing.discard(id)}
-        >
+        <CopyText {...{ title, text }} />
+        <Button variant="ghost" size="sm" className="max-sm:h-11" onClick={discard}>
           Discard
         </Button>
       </div>
     </Asked>
+  );
+}
+
+/** What this person wrote in a note that was erased meanwhile. The rest of it is gone. */
+export function ErasedNote({ id }: { id: string }) {
+  const { writing } = useSource().records;
+  return (
+    <NotSaved
+      about="What you wrote in an erased note"
+      why="Somebody erased this note."
+      texts={{ title: writing.text(id, "title"), text: writing.text(id, "text") }}
+      discard={() => writing.discard(id)}
+    />
   );
 }

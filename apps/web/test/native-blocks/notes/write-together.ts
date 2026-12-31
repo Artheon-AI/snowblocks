@@ -68,14 +68,14 @@ export function writeTogether(seed: number, takesAll: boolean) {
     log.push(`${one.name} types ${JSON.stringify(one.own.mine)}`);
   }
   const act = {
-    send(one: Writer) {
+    send: (one: Writer) => {
       const what = one.sent ? undefined : byLines.sending(one.own);
       if (!what) return;
       one.sent = { id: `${one.name}${String(ids++)}`, what };
       log.push(`${one.name} sends ${JSON.stringify(what)}`);
     },
     /** It arrives, maybe once more. */
-    arrive({ sent }: Writer) {
+    arrive: ({ sent }: Writer) => {
       if (!sent) return;
       sent.did = true;
       if (done.has(sent.id)) return;
@@ -93,20 +93,20 @@ export function writeTogether(seed: number, takesAll: boolean) {
       log.push(`saved ${JSON.stringify(saved)} ${JSON.stringify(conflicts)}`);
     },
     /** The answer arrives, with the text of that moment or, after a lost one, with that of now. */
-    hear(one: Writer) {
+    hear: (one: Writer) => {
       const answer = one.sent && done.get(one.sent.id);
       if (!answer) return;
       one.own = byLines.answered(one.own, one.sent!.what, saved, answer.conflicts);
       [one.knows, one.sent] = [version, undefined];
       log.push(`${one.name} is answered: ${JSON.stringify(one.own)}`);
     },
-    news(one: Writer) {
+    news: (one: Writer) => {
       if (one.sent || one.knows === version) return;
       one.own = byLines.heard(one.own, saved);
       one.knows = version;
       log.push(`${one.name} hears: ${JSON.stringify(one.own)}`);
     },
-    choose(one: Writer) {
+    choose: (one: Writer) => {
       const questions = byLines.questions(one.own);
       if (!questions.length) return;
       const at = upTo(questions.length);

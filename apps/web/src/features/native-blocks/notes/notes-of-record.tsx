@@ -1,13 +1,14 @@
 import { useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
-import { counted } from "@/features/native-blocks/crm/board/words";
-import { ErasedNote, Note } from "@/features/native-blocks/notes/note";
 import { useSource } from "@/features/records/source";
 import { useList } from "@/sync/records/use-records";
+import { ErasedNote, Note } from "./note";
 
 /** Each has an editor, and nobody writes in more than a few. */
 const MANY = 20;
+
+const counted = (count: number) => count.toLocaleString("en");
 
 function useNotesOf(id: string) {
   const { records } = useSource();

@@ -502,6 +502,21 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
     all
 }
 
+/// Give some deals one task each. The independent list compares the day
+/// we supplied, even though the actual field is a link to the task.
+async fn steps(office: &Office, deals: &mut [Value]) {
+    let mut tasks = Vec::new();
+    for (at, deal) in deals.iter_mut().enumerate().step_by(2) {
+        let due = format!("2028-03-{:02}", 1 + at % 19);
+        tasks.push(json!({"kind":"task","add":{"title":"Call","due":due,
+            "about":[{"kind":"deal","id":deal["id"]}]}}));
+        if deal["closed"].is_null() {
+            deal["next_step"] = due.into();
+        }
+    }
+    office.save(&office.business.owner, tasks.into()).await;
+}
+
 /// Each field together with the next one, and with a condition that has to hold beside them.
 async fn one_of_two_is_enough(office: &Office, kind: &str, known: &Known, all: &[Value]) {
     let owner = &office.business.owner;
@@ -539,7 +554,8 @@ async fn one_of_two_is_enough(office: &Office, kind: &str, known: &Known, all: &
 async fn every_field_sorts_and_filters_every_kind() {
     let office = Office::open().await;
     let owner = &office.business.owner;
-    let all = fill(&office).await;
+    let mut all = fill(&office).await;
+    steps(&office, all.get_mut("deal").unwrap()).await;
     let pool = office.db.pool().unwrap();
     let people = sqlx::query!(r#"SELECT id::text AS "id!", name FROM accounts"#);
     let people = people.fetch_all(pool).await.unwrap().into_iter();

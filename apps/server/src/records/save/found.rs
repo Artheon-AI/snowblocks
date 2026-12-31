@@ -49,6 +49,7 @@ impl Found {
         beside: &BTreeSet<(&'static str, Uuid)>,
         mut records: HashMap<Uuid, Loaded>,
     ) -> Result<Self, Failure> {
+        let subjects: HashSet<_> = read.iter().flat_map(subjects).collect();
         let mut brought = HashSet::new();
         let mut more = Vec::new();
         for kind in kinds {
@@ -61,8 +62,20 @@ impl Found {
                 .filter(|(of, _)| *of == kind.name());
             ids.extend(others.map(|(_, id)| id));
             ids.retain(|id| !records.contains_key(id));
+            // Hold a new subject before the entry, in the same order as
+            // erase and undo. Otherwise they can miss a link about to commit.
+            let own = ids.len();
+            ids.extend(
+                subjects
+                    .iter()
+                    .filter(|(of, id)| of == kind.name() && !records.contains_key(id))
+                    .map(|(_, id)| id),
+            );
             if !ids.is_empty() {
                 kind.lock(write.db(), workspace, &ids).await?;
+            }
+            ids.truncate(own);
+            if !ids.is_empty() {
                 // The statement that waited still sees what was there before the wait. From here
                 // on only this save changes these records and what identifies them.
                 let loaded = kind.load(write.db(), workspace, &ids).await?;
@@ -298,4 +311,37 @@ pub(super) async fn holding(
     Ok(rows
         .map(|row| ((row.r#type, row.key), row.kind, row.record_id))
         .collect())
+}
+
+/// Records this save can newly link to, including the first mention of
+/// somebody in the trash. The locks are scoped to this workspace.
+pub(super) fn subjects(one: &Read<'_>) -> Vec<(String, Uuid)> {
+    use snowblocks_actions::document;
+    let Some(about) = one.asked.kind.about() else {
+        return Vec::new();
+    };
+    let mut ids = Vec::new();
+    let mut mentions = |text: &str| {
+        if text.contains("@[") {
+            ids.extend(
+                document::mentions(&document::read(text))
+                    .filter(|m| m.mention != "member")
+                    .filter_map(|m| Some((m.mention.clone(), Uuid::parse_str(&m.id).ok()?))),
+            );
+        }
+    };
+    if let super::Given::Append(text) = one.asked.given {
+        mentions(text);
+    }
+    for of in one.fields.iter().filter(|of| of.document) {
+        if let Some(text) = one.wants(&of.key).and_then(serde_json::Value::as_str) {
+            mentions(text);
+        }
+    }
+    ids.extend(
+        one.values()
+            .filter(|(of, _)| of.name == about)
+            .filter_map(|(_, link)| Some((link["kind"].as_str()?.to_owned(), id_in(link)?))),
+    );
+    ids
 }

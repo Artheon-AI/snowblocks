@@ -557,3 +557,13 @@ CREATE VIEW record_versions AS
     FROM changed_records r LEFT JOIN changed_records first
         ON first.workspace_id=r.workspace_id AND first.revision=r.stretch AND first.place=0
     WHERE r.joined_into IS NULL;
+
+-- An earlier subject is still relevant when removing a person's words.
+CREATE INDEX changed_records_about ON changed_records (workspace_id,kind)
+    WHERE fields @> '[{"field":"about"}]';
+-- An edit with an older base checks for an intervening erasure.
+CREATE INDEX changed_records_when_erased ON changed_records (workspace_id,revision)
+    WHERE what='erased';
+-- A task supplied for an existing deal can be in a revision of its own.
+CREATE INDEX changed_records_source ON changed_records (workspace_id,((effect->>'source')::uuid))
+    WHERE effect IS NOT NULL;

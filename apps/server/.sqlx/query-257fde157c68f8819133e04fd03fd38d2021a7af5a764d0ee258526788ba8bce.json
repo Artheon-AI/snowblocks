@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH client AS (INSERT INTO agent_clients(address,name,redirects) VALUES ('here','Test','{}') RETURNING id),\n        agent AS (INSERT INTO agents(account_id,client_id,code_hash,family_hash,renewal_hash)\n            SELECT $2,id,uuid_send(id),uuid_send(id),uuid_send(id) FROM client RETURNING id),\n        pass AS (INSERT INTO file_passes(workspace_id,membership_id,account_id,agent_id,direction,name,digest,target_count,expires_at)\n            SELECT $1,$3,$2,id,'upload',$4,uuid_send(id)||uuid_send(id),1,now()+interval '1 minute' FROM agent RETURNING digest)\n        INSERT INTO file_pass_about(workspace_id,digest,contact_id) SELECT $1,digest,$5 FROM pass",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "257fde157c68f8819133e04fd03fd38d2021a7af5a764d0ee258526788ba8bce"
+}

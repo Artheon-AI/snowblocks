@@ -29,7 +29,7 @@ async function open(
   role: { canEdit: boolean; canErase: boolean },
   {
     refuses,
-    mentions = () => ({ mentions: [], count: 0 }),
+    mentions = () => ({ mentions: [], count: 0, along: {}, shared: [] }),
   }: { refuses?: "not_trashed"; mentions?: () => Mentions | undefined } = {},
 ) {
   let revision = 1;
@@ -187,6 +187,8 @@ it("lists first what only a person can judge, and leads there", async () => {
       named("two", { field: "emails", text: note, trashed: true }),
     ],
     count: 60,
+    along: {},
+    shared: [],
   });
   const asked = await open({ canEdit: true, canErase: true }, { mentions });
   await button("Erase Ída Falk now").click();
@@ -209,7 +211,7 @@ it("says so when nobody knows what names them", async () => {
   await open({ canEdit: true, canErase: true }, { mentions: () => answer });
   await button("Erase Ída Falk now").click();
   await expect.element(page.getByText(/^Could not look for texts/)).toBeVisible();
-  answer = { mentions: [], count: 0 };
+  answer = { mentions: [], count: 0, along: {}, shared: [] };
   await button("Retry").click();
   await expect.element(page.getByText(/^Could not look for texts/)).not.toBeInTheDocument();
   expect(page.getByRole("region", { name: "Look at these first" }).query()).toBeNull();

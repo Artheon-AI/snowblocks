@@ -524,11 +524,8 @@ async fn task_links_during_races_and_after_taking_changes_back() {
         .await;
     paired(&office).await;
     erase(&office, target).await;
-    copies(&office, 1).await;
-    office.save(owner, json!([trash(true)])).await;
-    copies(&office, 1).await;
-    erase(&office, json!(id)).await;
-    copies(&office, 1).await;
+    assert!(office.read(owner, id).await.is_null());
+    paired(&office).await;
 }
 
 #[tokio::test]
@@ -666,7 +663,7 @@ async fn erase(office: &Office, id: serde_json::Value) {
 
 impl Office {
     /// Each generated record in these saves has exactly one link.
-    pub(super) async fn check_task_links(&self, count: i64) {
+    pub(in crate::database_tests) async fn check_task_links(&self, count: i64) {
         copies(self, count).await;
         paired(self).await;
     }

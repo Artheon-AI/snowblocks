@@ -14,7 +14,7 @@ use std::time::Duration;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-pub(crate) use self::erase::{hold_contents, only_about, release_contents};
+pub(crate) use self::erase::{hold_contents, release_contents};
 pub use self::folder::FileProblem;
 pub(crate) use self::http::{routes, transfers};
 #[cfg(test)]

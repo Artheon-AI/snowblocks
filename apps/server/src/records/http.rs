@@ -223,6 +223,7 @@ async fn find_mentions(
     )
 )]
 async fn erase_records(
+    store: Option<Extension<crate::uploads::Store>>,
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
     State(database): State<Database>,
     Extension(kinds): Extension<Kinds>,
@@ -232,9 +233,16 @@ async fn erase_records(
     let result = async {
         let (instance, input) = request::<EraseRecords>(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        save::erase(&database, kinds, input, token, &workspace_id)
-            .await
-            .map(Json)
+        save::erase(
+            &store.map_or_default(|s| s.0),
+            &database,
+            kinds,
+            input,
+            token,
+            &workspace_id,
+        )
+        .await
+        .map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)

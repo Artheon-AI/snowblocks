@@ -5,24 +5,6 @@ use uuid::Uuid;
 
 use crate::platform::Failure;
 
-pub(crate) async fn only_about(
-    db: &mut PgConnection,
-    workspace: Uuid,
-    linked: &[Uuid],
-    gone: &[Uuid],
-) -> Result<Vec<Uuid>, Failure> {
-    Ok(sqlx::query_scalar!(
-        r#"SELECT file_id AS "id!" FROM entry_about
-        WHERE workspace_id=$1 AND file_id=ANY($2)
-        GROUP BY file_id HAVING bool_and(target=ANY($3))"#,
-        workspace,
-        linked,
-        gone
-    )
-    .fetch_all(db)
-    .await?)
-}
-
 pub(crate) async fn hold_contents(
     db: &mut PgConnection,
     workspace: Uuid,

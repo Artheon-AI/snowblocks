@@ -11784,9 +11784,22 @@
         "description": "The texts that would still have a part of a name.",
         "required": [
           "mentions",
-          "count"
+          "count",
+          "along",
+          "shared"
         ],
         "properties": {
+          "along": {
+            "type": "object",
+            "description": "Records that would be erased with the requested ones, by kind.",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "count": {
             "type": "integer",
             "minimum": 0
@@ -11797,6 +11810,13 @@
               "$ref": "#/components/schemas/Mention"
             },
             "description": "The first 50."
+          },
+          "shared": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedUpload"
+            },
+            "description": "Uploads that also belong to other records. A person should check their contents."
           }
         }
       },
@@ -14177,6 +14197,14 @@
               "null"
             ],
             "description": "ID returned by uploadFile, supplied once alongside add for a new file."
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Version on which this edit began. An intervening erase requires a fresh read."
           }
         },
         "additionalProperties": false
@@ -14549,6 +14577,21 @@
         },
         "additionalProperties": false
       },
+      "SharedUpload": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "SignIn": {
         "type": "object",
         "required": [
@@ -14794,6 +14837,12 @@
           },
           "want": {
             "description": "What the undo wanted there. None if it wanted nothing there."
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -14814,6 +14863,7 @@
           "invalid",
           "trashed",
           "erased",
+          "about",
           "linked",
           "holds",
           "last"

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT e.id, a.target AS \"target!\" FROM entry_about a JOIN notes e ON e.workspace_id = a.workspace_id AND e.id = a.note_id WHERE a.workspace_id = $1 AND a.target = ANY($2) AND e.trashed_at IS NULL",
+  "query": "SELECT e.id, a.target AS \"target!\" FROM entry_about a JOIN tasks e ON e.workspace_id = a.workspace_id AND e.id = a.task_id WHERE a.workspace_id = $1 AND a.target = ANY($2) AND (e.trashed_at IS NULL OR a.contact_id IS NOT NULL)",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "notes",
+            "table": "tasks",
             "name": "id"
           }
         }
@@ -37,5 +37,5 @@
       false
     ]
   },
-  "hash": "b50671ea7f40d6ed5b6199e3ac3c8154bd429cd0f9b6e8c775f5bc8c05ea4bfb"
+  "hash": "36466d45fe815c6b682c45a43decc42e1d1657e2f5c84e21b8aae51ce66073fe"
 }

@@ -217,6 +217,7 @@ async fn a_loss_on_add_has_one_undo_and_trashing_a_deal_keeps_its_task() {
     assert!(sales.read(task).await["finished_at"].is_null());
     undo(office, &back["undo"]).await;
     super::erase(office, id).await;
+    assert!(office.read(owner, task).await.is_null());
     let remains = sqlx::query_scalar!(
         r#"SELECT EXISTS(SELECT FROM made_tasks WHERE deal_id=$1
             UNION ALL SELECT FROM made_task_values WHERE deal_id=$1

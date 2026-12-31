@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH revoked AS (DELETE FROM file_passes WHERE workspace_id=$1 AND digest IN\n                    (SELECT digest FROM file_pass_about WHERE workspace_id=$1 AND contact_id=ANY($2)))\n                DELETE FROM contacts WHERE workspace_id = $1 AND id = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "63dc59aab9ce406f8119c357c51bdff1137dc885a904404e5dd8d686e1ad8aeb"
+}

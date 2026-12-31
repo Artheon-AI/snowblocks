@@ -168,7 +168,7 @@ pub(super) fn more_of_each(done: &[Done]) -> (Vec<String>, Vec<i64>) {
 }
 
 impl Done {
-    /// By how much there are more of its kind now that are not in the trash. A file can go with
+    /// By how much there are more of its kind now that are not in the trash. An entry can go with
     /// the last record it belongs to without first going to the trash.
     const fn more(&self) -> i64 {
         match self.happens {

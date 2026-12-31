@@ -230,6 +230,7 @@ impl Kind for Contacts {
         Some(Person {
             first: FIRST_NAME,
             last: LAST_NAME,
+            kept_by_entries: "A note, a task or a file is about them since.",
             instead: "Removed contact",
         })
     }
@@ -381,7 +382,9 @@ impl Kind for Contacts {
     ) -> Pending<'a, ()> {
         Box::pin(async move {
             sqlx::query!(
-                "DELETE FROM contacts WHERE workspace_id = $1 AND id = ANY($2)",
+                "WITH revoked AS (DELETE FROM file_passes WHERE workspace_id=$1 AND digest IN
+                    (SELECT digest FROM file_pass_about WHERE workspace_id=$1 AND contact_id=ANY($2)))
+                DELETE FROM contacts WHERE workspace_id = $1 AND id = ANY($2)",
                 workspace,
                 ids,
             )

@@ -104,6 +104,15 @@ impl Store {
         self.remove_pending(db).await
     }
 
+    pub(crate) fn remove_after_commit(&self, db: &Database) {
+        let (store, db) = (self.clone(), db.clone());
+        tokio::spawn(async move {
+            // At most one worker on the mount, also when the disk has stopped answering.
+            let _alone = store.removals.lock().await;
+            let _ = store.remove_pending(&db).await;
+        });
+    }
+
     /// May also be called after a save has committed an immediate removal.
     pub(crate) async fn remove_pending(&self, db: &Database) -> Result<(), Failure> {
         let instance = db.id().ok_or(Failure::Unavailable)?;

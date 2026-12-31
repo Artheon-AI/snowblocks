@@ -13,7 +13,7 @@ use super::super::{Kept, Read, Stays, Undoes, What};
 use super::Undone;
 use crate::platform::{Failure, Write};
 use crate::records::answer::{Reading, Record, Said};
-use crate::records::kind::{Kinds, find};
+use crate::records::kind::{Kind, Kinds, Loaded, find};
 use crate::records::options::{ChangedOption, OptionName};
 use crate::records::shape::Shape;
 
@@ -34,6 +34,8 @@ pub(super) struct Stayed {
     /// What is there now.
     now: Option<Value>,
     because: Stays,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    why: Option<String>,
     /// Who has the address now.
     has: Option<Holder>,
     /// Which option it is.
@@ -153,11 +155,8 @@ pub(super) async fn answer(
     // always come from the same short rows as a list.
     let documents: Vec<_> = rows
         .iter()
-        .filter_map(|row| {
-            let kind = find(kinds, &row.kind)?;
-            let field = crate::records::field::find(kind.fields(), &row.field)?;
-            field.document.then_some(row.record_id)
-        })
+        .filter(|row| document(kinds, &row.kind, &row.field))
+        .map(|row| row.record_id)
         .collect();
     let whole = reading.load(kinds, &documents, true).await?;
     let of_options = rows.iter().filter(|row| row.kind == KEPT);
@@ -173,6 +172,9 @@ pub(super) async fn answer(
             all.find(|(field, _)| field.name == row.field && field.key == row.key)
         });
         let option = options.get(&row.record_id);
+        let because =
+            serde_json::from_value(row.because.into()).map_err(|_| Failure::Unavailable)?;
+        let why = reason(current, &because);
         stayed.push(Stayed {
             now: match option {
                 Some((_, option)) => option.said(&row.field),
@@ -186,8 +188,8 @@ pub(super) async fn answer(
             id: row.record_id,
             field: Some(row.field).filter(|field| !field.is_empty()),
             want: row.want,
-            because: serde_json::from_value(row.because.into())
-                .map_err(|_| Failure::Unavailable)?,
+            because,
+            why,
             has: None,
         });
     }
@@ -218,6 +220,22 @@ pub(super) async fn answer(
         revision: reading.revision,
         mark: reading.mark.clone(),
     })
+}
+
+fn document(kinds: Kinds, kind: &str, field: &str) -> bool {
+    find(kinds, kind)
+        .and_then(|kind| crate::records::field::find(kind.fields(), field))
+        .is_some_and(|field| field.document)
+}
+
+fn reason(current: Option<&(&dyn Kind, Loaded)>, because: &Stays) -> Option<String> {
+    let (kind, record) = current?;
+    let person = kind.person().filter(|_| *because == Stays::About)?;
+    Some(format!(
+        "{} stayed. {}",
+        kind.title(&record.fields),
+        person.kept_by_entries
+    ))
 }
 
 fn stretch(saves: i64, stayed: i64) -> Option<String> {

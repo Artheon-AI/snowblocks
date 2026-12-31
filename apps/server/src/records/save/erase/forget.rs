@@ -11,37 +11,53 @@ pub(super) struct Forgets {
     pub(super) gone: Vec<Uuid>,
     records: Vec<Uuid>,
     fields: Vec<String>,
+    clear: Vec<Uuid>,
 }
 
 impl Forgets {
     /// Everything that somebody typed in these before. Whatever a text said then can name them in a
     /// way that nobody thought of, and there it could never be corrected.
-    pub(super) fn texts(&mut self, about: &About, described: &[Description]) {
+    pub(super) fn texts(&mut self, about: &About, described: &[Description], entry: bool) {
         self.records.extend(about.keys());
+        if !entry {
+            self.clear.extend(about.keys());
+        }
         let typed = described.iter().filter(|of| of.is_typed());
         self.fields.extend(typed.map(|of| of.key.to_string()));
     }
 
     /// The digest of a save could tell whether somebody with a certain address was in it.
-    pub(super) async fn forget(&self, write: &mut Write, workspace: Uuid) -> Result<(), Failure> {
-        // The operation stays used. Nothing it could say about them survives.
-        sqlx::query!(
+    pub(super) async fn forget(
+        &self,
+        write: &mut Write,
+        workspace: Uuid,
+        people: &[Uuid],
+    ) -> Result<(), Failure> {
+        // A mention on a disputed line may never have reached the document.
+        // Look in the saved reply too. Keep only the fact that its ID was used.
+        let mentions: Vec<_> = people.iter().map(|id| format!("%:{id}]%")).collect();
+        let cleared = sqlx::query_scalar!(
             "UPDATE save_replies SET request = '', replaced = NULL, conflicts = '[]', without_next_step = '{}'
             WHERE workspace_id = $1 AND operation_id IN (
                 SELECT operation_id FROM save_replies
-                WHERE workspace_id = $1 AND (records && ($2::uuid[] || $3::uuid[]) OR without_next_step && $2)
-                ORDER BY operation_id FOR NO KEY UPDATE)",
+                WHERE workspace_id = $1 AND (records && ($2::uuid[] || $3::uuid[]) OR without_next_step && $2
+                    OR conflicts::text LIKE ANY($4) OR replaced::text LIKE ANY($4))
+                ORDER BY operation_id FOR NO KEY UPDATE) RETURNING operation_id",
             workspace,
             &self.gone,
-            &self.records
+            &self.records,
+            &mentions
         )
-        .execute(write.db())
+        .fetch_all(write.db())
         .await?;
         // In one order, because two records of one import can be erased by two people at once.
         let revisions = sqlx::query_scalar!(
             "SELECT c.revision FROM record_changes c WHERE c.workspace_id = $1 AND c.revision IN
-                (SELECT r.revision FROM changed_records r
+                (SELECT revision FROM record_changes WHERE workspace_id=$1 AND operation_id=ANY($5)
+                UNION ALL SELECT r.revision FROM changed_records r
                     WHERE r.workspace_id = $1 AND r.record_id = ANY($2)
+                UNION ALL SELECT revision FROM changed_records
+                    WHERE workspace_id=$1 AND effect IS NOT NULL AND (effect->>'source')::uuid=ANY($2)
                 UNION ALL SELECT r.revision FROM changed_records r
                     WHERE r.workspace_id = $1 AND r.record_id = ANY($3) AND (r.what = 'added' OR r.stretch > 0
                         OR EXISTS (SELECT FROM jsonb_array_elements(r.fields) f
@@ -51,6 +67,7 @@ impl Forgets {
             &self.gone,
             &self.records,
             &self.fields,
+            &cleared,
         )
         .fetch_all(write.db())
         .await?;
@@ -89,15 +106,85 @@ impl Forgets {
                     FILTER (WHERE f.said->>'field' <> ALL($3)), bool_or(f.said->>'field' = ANY($3))
                 FROM jsonb_array_elements(was.fields) WITH ORDINALITY f (said, place))
                 AS rest (fields, had)
-            WHERE was.workspace_id = $1 AND was.record_id = ANY($2) AND rest.had
+            WHERE was.workspace_id = $1 AND was.record_id = ANY($4) AND rest.had
                 AND r.workspace_id = $1 AND r.revision = was.revision
                 AND r.record_id = was.record_id",
             workspace,
             &self.records,
             &self.fields,
+            &self.clear,
         )
         .execute(write.db())
         .await?;
         Ok(())
     }
+}
+
+/// Entries keep the other words in every version. Deal with both ends of a
+/// change, including the last save of a joined stretch. One update per batch.
+pub(super) async fn history(
+    write: &mut Write,
+    workspace: Uuid,
+    kind: &dyn crate::records::kind::Kind,
+    fields: &[Description],
+    people: &super::People,
+    about: &About,
+) -> Result<(), Failure> {
+    let ids: Vec<_> = about.keys().copied().collect();
+    let keys: Vec<_> = fields
+        .iter()
+        .filter(|of| of.is_typed())
+        .map(|of| of.key.to_string())
+        .collect();
+    for batch in ids.chunks(250) {
+        let rows = sqlx::query!(
+            r#"SELECT record_id,revision,place,fields AS "fields!" FROM changed_records r
+            WHERE workspace_id=$1 AND record_id=ANY($2) AND fields IS NOT NULL AND EXISTS
+                (SELECT FROM jsonb_array_elements(fields) f WHERE f->>'field'=ANY($3))"#,
+            workspace,
+            batch,
+            &keys
+        )
+        .fetch_all(write.db())
+        .await?;
+        let mut changes = Vec::new();
+        for row in rows {
+            let mut values: Vec<crate::records::save::Replaced> =
+                serde_json::from_value(row.fields).map_err(|_| Failure::Unavailable)?;
+            let mut redacted = false;
+            for part in &mut values {
+                let Some(of) =
+                    crate::records::field::find(fields, &part.field).filter(|of| of.is_typed())
+                else {
+                    continue;
+                };
+                for value in part.before.iter_mut().chain(&mut part.after) {
+                    if let serde_json::Value::String(text) = value
+                        && let Some(clean) =
+                            people.clean(of, text, &about[&row.record_id], kind.needs_upload())
+                    {
+                        *text = clean;
+                        redacted = true;
+                    }
+                }
+            }
+            if redacted {
+                changes.push(
+                    serde_json::json!({"revision":row.revision,"place":row.place,"fields":values}),
+                );
+            }
+        }
+        if !changes.is_empty() {
+            sqlx::query!(
+                "UPDATE changed_records r SET fields=g.fields
+                FROM jsonb_to_recordset($2) g(revision bigint,place int,fields jsonb)
+                WHERE r.workspace_id=$1 AND r.revision=g.revision AND r.place=g.place",
+                workspace,
+                serde_json::Value::Array(changes)
+            )
+            .execute(write.db())
+            .await?;
+        }
+    }
+    Ok(())
 }

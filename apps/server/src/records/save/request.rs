@@ -36,6 +36,9 @@ pub struct SaveRecords {
 pub struct SaveRecord {
     /// Such as `contact`.
     pub kind: String,
+    /// Version on which this edit began. An intervening erase requires a fresh read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i64>,
     /// Which one to edit. For a new record it can be left out, or a client chooses a random UUID.
     /// It is never used again.
     pub id: Option<String>,
@@ -68,7 +71,7 @@ pub struct SaveRecord {
 
 /// Another value for one field. Of a field that a record has several of, such as `emails`, it is
 /// about one: without `saw` it is added, and without `want` it is removed.
-#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EditField {
     pub field: String,

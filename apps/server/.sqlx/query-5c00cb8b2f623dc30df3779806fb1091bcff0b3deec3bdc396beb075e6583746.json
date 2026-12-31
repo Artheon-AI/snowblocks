@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE changed_records r SET fields=g.fields\n                FROM jsonb_to_recordset($2) g(revision bigint,place int,fields jsonb)\n                WHERE r.workspace_id=$1 AND r.revision=g.revision AND r.place=g.place",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5c00cb8b2f623dc30df3779806fb1091bcff0b3deec3bdc396beb075e6583746"
+}

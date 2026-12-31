@@ -13,7 +13,7 @@ pub(super) async fn spare(
     write: &mut Write,
     kinds: Kinds,
     actor: &Actor,
-    (since, own): (i64, &[i64]),
+    (since, own, run): (i64, &[i64], Uuid),
     found: &Found,
     read: &mut [Read<'_>],
 ) -> Result<(), Failure> {
@@ -50,8 +50,13 @@ pub(super) async fn spare(
         .filter(|id| !changed.contains(id))
         .collect();
     let mut links = Vec::new();
+    let mut entries = std::collections::HashSet::new();
     for kind in kinds {
-        links.extend(kind.linked_to(write.db(), actor.workspace, &going).await?);
+        let keeps = kind.linked_to(write.db(), actor.workspace, &going).await?;
+        if kind.about().is_some() {
+            entries.extend(keeps.iter().map(|(from, _)| *from));
+        }
+        links.extend(keeps);
     }
     // Whoever got the link in the same change gives it back now, unless something changed there.
     let gives_back = |from: Uuid, to: Uuid| {
@@ -71,15 +76,21 @@ pub(super) async fn spare(
     };
     links.retain(|(from, to)| !going.contains(from) && !gives_back(*from, *to));
     let (from, to): (Vec<_>, Vec<_>) = links.into_iter().unzip();
-    let linked = sqlx::query_scalar!(
-        r#"SELECT DISTINCT l.record AS "record!" FROM unnest($2::uuid[], $3::uuid[]) AS l (by, record)
+    let linked = sqlx::query!(
+        r#"SELECT DISTINCT l.record AS "record!", l.by AS "source!" FROM unnest($2::uuid[], $3::uuid[]) AS l (by, record)
         JOIN changed_records r ON r.workspace_id = $1 AND r.record_id = l.by AND r.revision >= $4
-        WHERE r.what = 'added' OR r.fields @> jsonb_build_array(
-            jsonb_build_object('after', jsonb_build_object('id', l.record)))"#,
+        -- Earlier saves of this very undo already put their additions in the trash.
+        WHERE NOT EXISTS (SELECT FROM changed_records a
+            JOIN record_changes u ON u.workspace_id=$1 AND u.undoes=a.revision AND u.run=$5
+            JOIN changed_records d ON d.workspace_id=$1 AND d.revision=u.revision
+                AND d.record_id=a.record_id AND d.what='deleted'
+            WHERE a.workspace_id=$1 AND a.record_id=l.by AND a.what='added' AND in_force($1,u.revision))
+        AND (r.what = 'added' OR r.fields @> jsonb_build_array(
+            jsonb_build_object('after', jsonb_build_object('id', l.record))))"#,
         actor.workspace,
         &from,
         &to,
-        since,
+        since,run,
     )
     .fetch_all(write.db())
     .await?;
@@ -87,7 +98,13 @@ pub(super) async fn spare(
         let Some(id) = one.asked.id else { continue };
         if changed.contains(&id) {
             one.stays(Stays::Changed);
-        } else if linked.contains(&id) {
+        } else if one.asked.kind.person().is_some()
+            && linked
+                .iter()
+                .any(|link| link.record == id && entries.contains(&link.source))
+        {
+            one.stays(Stays::About);
+        } else if linked.iter().any(|link| link.record == id) {
             one.stays(Stays::Linked);
         }
     }

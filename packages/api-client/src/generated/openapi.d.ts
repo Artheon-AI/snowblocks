@@ -2945,9 +2945,15 @@ export interface components {
         };
         /** @description The texts that would still have a part of a name. */
         Mentions: {
+            /** @description Records that would be erased with the requested ones, by kind. */
+            along: {
+                [key: string]: number;
+            };
             count: number;
             /** @description The first 50. */
             mentions: components["schemas"]["Mention"][];
+            /** @description Uploads that also belong to other records. A person should check their contents. */
+            shared: components["schemas"]["SharedUpload"][];
         };
         /** @description A version that somebody could update to. All of it is from a list that we signed. */
         NewerVersion: {
@@ -3759,6 +3765,11 @@ export interface components {
             trash?: boolean | null;
             /** @description ID returned by uploadFile, supplied once alongside add for a new file. */
             upload?: string | null;
+            /**
+             * Format: int64
+             * @description Version on which this edit began. An intervening erase requires a fresh read.
+             */
+            version?: number | null;
         };
         SaveRecords: {
             /**
@@ -3894,6 +3905,10 @@ export interface components {
             version: number;
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        SharedUpload: {
+            id: string;
+            name: string;
+        };
         SignIn: {
             /**
              * @description Only from an app that keeps its session itself: 128 random bits in lowercase hexadecimal,
@@ -3978,6 +3993,7 @@ export interface components {
             option?: components["schemas"]["OptionName"] | null;
             /** @description What the undo wanted there. None if it wanted nothing there. */
             want?: unknown;
+            why?: string | null;
         };
         /** @enum {string} */
         StayedOfChange: "all" | "some";
@@ -3985,7 +4001,7 @@ export interface components {
          * @description Why it stays.
          * @enum {string}
          */
-        StaysBecause: "changed" | "taken" | "missing" | "invalid" | "trashed" | "erased" | "linked" | "holds" | "last";
+        StaysBecause: "changed" | "taken" | "missing" | "invalid" | "trashed" | "erased" | "about" | "linked" | "holds" | "last";
         /** @description An address that somebody else has now. */
         TakenValue: {
             field: string;

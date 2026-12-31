@@ -88,7 +88,10 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   const nothing = await says(2, { state: "not_running" }, ["dev", "doctor"]);
   assert.match(nothing.next!, /just fresh/);
   await says(2, { error: "not_running" }, ["dev", "seed"]);
-  let running = await launch(a, port);
+  const files = path.join(own, ".data/files");
+  mkdirSync(files, { mode: 0o700 });
+  const start = () => launch(a, port, undefined, undefined, { SNOWBLOCKS_FILES: files });
+  let running = await start();
   await says(1, { state: "not_seeded" }, ["dev", "doctor"]);
   await says(2, { error: "not_signed_in" }, ["api", "listWorkspaces", "--as", "nora"]);
 
@@ -309,7 +312,13 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   );
 
   // Deals have a past. One was lost and opened again, and all that says when agrees on the days.
-  type Event = { at: string; person: { username: string } };
+  type Event = {
+    id: string;
+    at: string;
+    person: { username: string };
+    fields: { field: string; after: unknown }[];
+    agent: string | null;
+  };
   const halls = ["Tarn Outdoor, climbing halls", "-w", "Tidewell", "--as", "mia"];
   const { entries } = await done<{ entries: Event[] }>(["record", "history", ...halls]);
   const ago = (at: string) =>
@@ -322,6 +331,96 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     ...["record", "show", ...halls],
   ]);
   assert.equal(shown.created_at, entries.at(-1)!.at);
+
+  const viewer = ["-w", "Tidewell", "--as", "mia"];
+  // Tasks due on the same day stay in the order in which they were written.
+  const grouped = await done<{ days: { before: number; today: number }; records: Known[] }>([
+    "api",
+    "listRecords",
+    "--kind",
+    "task",
+    "--by-day",
+    "true",
+    "--sort",
+    '[{"field":"due"},{"field":"created_at"}]',
+    "--where",
+    '[{"field":"finished_at","is":"empty"}]',
+    ...viewer,
+  ]);
+  const { before: overdue, today: dueToday } = grouped.days;
+  assert.deepEqual(
+    grouped.records.slice(overdue, overdue + dueToday).map(({ name }) => name),
+    ["Answer Callum on quarterly billing", "Write up what Ruben asked about billing"],
+  );
+
+  const finished = ["Send Hanne the renewal papers", ...viewer];
+  const { record: task } = await done<{ record: { created_at: string; finished_at: string } }>([
+    ...["record", "show", ...finished],
+  ]);
+  const { entries: worked } = await done<{ entries: Event[] }>(["record", "history", ...finished]);
+  assert.deepEqual(
+    worked.map(({ at, person }) => [at, person.username]),
+    [
+      [task.finished_at, "felix"],
+      [task.created_at, "felix"],
+    ],
+  );
+  assert.equal(ago(task.finished_at), 16);
+
+  const finish = worked[0]!.fields.find(({ field }) => field === "finished_at");
+  assert.equal(finish?.after, task.finished_at);
+  const { entries: activity } = await done<{ entries: Event[] }>([
+    ...["record", "history", "Frostholmen Cold Storage", "--show", "task", ...viewer],
+  ]);
+  assert.equal(activity[0]!.at, task.finished_at);
+
+  const roster = ["Importing the warehouse roster", ...viewer];
+  const { entries: versions } = await done<{ entries: Event[] }>(["record", "history", ...roster]);
+  assert.deepEqual(
+    versions.map(({ at, person }) => [ago(at), person.username]),
+    [
+      [14, "nora"],
+      [15, "adam"],
+    ],
+  );
+  type Note = { created_at: string; mentions: { name: string }[] };
+  const { record: note } = await done<{ record: Note }>(["record", "show", ...roster]);
+  assert.equal(note.created_at, versions[1]!.at);
+  assert.deepEqual(note.mentions.map(({ name }) => name).sort(), [
+    "Adam",
+    "Fenna Bos",
+    "Halden Robotics",
+    "Halden Robotics, pilot",
+  ]);
+  const { entries: research } = await done<{ entries: Event[] }>([
+    ...["record", "history", "Kestrel before the demo", ...viewer],
+  ]);
+  assert.equal(research[0]!.agent, (await agents("nora"))[0]);
+
+  const contract = "Northgate contract 2026.pdf";
+  await done(["file", "get", contract, "--to", own, ...viewer]);
+  assert.deepEqual(
+    readFileSync(path.join(own, contract)),
+    readFileSync(path.join("apps/cli-dev/src/seed/files", contract)),
+  );
+  for (const [kind, example] of [
+    ["task", "Send prislisten til Bjørn"],
+    ["note", "Brød til kafeen"],
+    ["file", "Levering.txt"],
+  ] as const) {
+    const bakery = await records(kind, "Oatfield Bakery", "nora");
+    assert(bakery.some(({ name }) => name === example));
+    assert(!(await records(kind, "Tidewell", "nora")).some(({ name }) => name === example));
+  }
+
+  // A later save must still be able to undo a finish from the past.
+  await done(["record", "undo", worked[0]!.id, "-w", "Tidewell", "--as", "felix"]);
+  const reopened = await done<{ record: { finished_at?: string } }>([
+    "record",
+    "show",
+    ...finished,
+  ]);
+  assert(!reopened.record.finished_at);
 
   // Adam signs in with both of his names, as in a browser.
   const { instance_id } = await readiness(url);
@@ -430,7 +529,7 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   a.start();
   await running.stop();
   a.reset();
-  running = await launch(a, port);
+  running = await start();
   await says(1, { state: "not_seeded" }, ["dev", "doctor"]);
   await says(0, { changed: true }, ["dev", "seed"]);
   assert.deepEqual(await seen(), first);

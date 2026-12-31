@@ -2,7 +2,7 @@
 //! about them since. Everybody here is invented, and nobody can be reached at these numbers.
 use serde::Deserialize;
 use serde_json::{Value, json};
-use snowblocks_cli::{Outcome, new_id, once};
+use snowblocks_cli::{Caller, Outcome, new_id, once};
 use snowblocks_server::api::{EditField, SaveRecord, SaveRecords};
 
 use super::Seed;
@@ -173,13 +173,31 @@ pub(super) async fn save(
     workspace: &'static str,
     records: Vec<SaveRecord>,
 ) -> Result<String, Outcome> {
+    let caller = seed.ours.seat(seed.app, person).await?;
+    save_as(
+        seed,
+        &caller,
+        seed.within(person, workspace).await?,
+        records,
+        None,
+    )
+    .await
+}
+
+pub(super) async fn save_as(
+    seed: &Seed<'_>,
+    caller: &Caller,
+    workspace: snowblocks_server::api::WorkspaceContext,
+    records: Vec<SaveRecord>,
+    agent: Option<String>,
+) -> Result<String, Outcome> {
     let save = SaveRecords {
-        workspace: seed.within(person, workspace).await?,
+        workspace,
         operation_id: once().map_err(Outcome::NotRun)?,
-        agent: None,
+        agent,
         records,
         worth: false,
     };
-    let saved: Saved = seed.call("saveRecords", Some(person), &save).await?;
+    let saved: Saved = seed.call_as("saveRecords", Some(caller), &save).await?;
     Ok(saved.mark)
 }

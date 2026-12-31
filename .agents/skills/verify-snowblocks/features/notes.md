@@ -34,6 +34,8 @@ just snowblocks record history "$NOTE" -w Tidewell --as nora
 
 The list says **Untitled** and shows the first words. Only the direct read has `text`. The history names Felix and the title. The note stays.
 
+After `just fresh`, look at **Importing the warehouse roster** on Halden Robotics. Adam wrote it first and Nora changed it. It mentions a contact, company, deal and member. **Kestrel before the demo** was written by Nora’s agent. Fenna Bos has an untitled note. In Oatfield Bakery, Oscar wrote **Brød til kafeen** about Kvernmill and the deal for its café.
+
 ### Formatting, merging and stretches of writing
 
 To try two writers on one text, use a fresh title and keep the first version.

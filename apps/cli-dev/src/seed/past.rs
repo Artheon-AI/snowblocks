@@ -84,7 +84,8 @@ impl Past {
 }
 
 /// What else says when a change was. `$1` is the workspace, and `$2` has the marks of the changes.
-const FOLLOWS: [&str; 5] = [
+const FOLLOWS: [&str; 6] = [
+    ENTRIES,
     "UPDATE deal_stays s SET entered_at = c.at FROM record_changes c
         WHERE c.workspace_id = $1::uuid AND c.mark = ANY($2::uuid[])
             AND s.workspace_id = c.workspace_id AND s.revision = c.revision",
@@ -112,6 +113,48 @@ const FOLLOWS: [&str; 5] = [
             AND e.rate_by IS DISTINCT FROM 'bank'
             AND e.workspace_id = c.workspace_id AND e.revision = c.revision",
 ];
+
+// A task can be part of a deal's change. Only finished tasks have a place in the
+// timeline, and the finish is also a field in the history that an undo compares.
+// Each example is added once and can be finished or deleted once.
+const ENTRIES: &str = "WITH events AS (
+        SELECT a.record_id AS id, a.kind, a.what, a.revision, c.at, a.fields
+        FROM record_changes c JOIN changed_records a USING (workspace_id, revision)
+        WHERE c.workspace_id = $1::uuid AND c.mark = ANY($2::uuid[])
+            AND a.kind IN ('task', 'note', 'file')
+    ), times AS (
+        SELECT id, kind, min(at) FILTER (WHERE what = 'added') AS added,
+            min(at) FILTER (WHERE what = 'deleted') AS deleted,
+            min(at) FILTER (WHERE fields @> '[{\"field\":\"finished_at\"}]') AS finished
+        FROM events GROUP BY id, kind
+    ), tasks_set AS (
+        UPDATE tasks t SET created_at = s.added, finished_at = s.finished, trashed_at = s.deleted
+        FROM times s WHERE t.workspace_id = $1::uuid AND t.id = s.id
+    ), steps AS (
+        UPDATE entry_about a SET task_created_at = s.added
+        FROM times s WHERE a.workspace_id = $1::uuid AND a.task_id = s.id
+    ), finishes AS (
+        UPDATE changed_records r SET fields = jsonb_set(r.fields,
+            ARRAY[(f.n - 1)::text, 'after'], to_jsonb(moment(e.at)))
+        FROM events e, jsonb_array_elements(e.fields) WITH ORDINALITY AS f(value, n)
+        WHERE r.workspace_id = $1::uuid AND r.record_id = e.id AND r.revision = e.revision
+            AND f.value->>'field' = 'finished_at'
+    ), notes_set AS (
+        UPDATE notes n SET created_at = s.added, trashed_at = s.deleted
+        FROM times s WHERE n.workspace_id = $1::uuid AND n.id = s.id
+    ), mentions AS (
+        UPDATE note_mentions m SET gone_at = e.at
+        FROM events e WHERE m.workspace_id = $1::uuid AND m.note_id = e.id AND m.gone_in = e.revision
+    ), files_set AS (
+        UPDATE files f SET created_at = s.added, trashed_at = s.deleted
+        FROM times s WHERE f.workspace_id = $1::uuid AND f.id = s.id
+        RETURNING f.content_id, f.created_at
+    ), uploads AS (
+        UPDATE file_contents b SET sent_at = f.created_at, used_at = f.created_at
+        FROM files_set f WHERE b.workspace_id = $1::uuid AND b.id = f.content_id
+    )
+    UPDATE timeline t SET happened_at = CASE WHEN s.kind = 'task' THEN s.finished ELSE s.added END
+    FROM times s WHERE t.workspace_id = $1::uuid AND t.entry_id = s.id";
 
 /// The disposable database of this checkout, while an instance uses it.
 pub(super) struct Own {

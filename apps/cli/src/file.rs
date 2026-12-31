@@ -61,7 +61,11 @@ async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
     shared::attach(work.shared(), &place, &about, &files).await
 }
 
-pub(crate) async fn upload(
+/// Send a local file and return its name and the upload ID for the record save.
+///
+/// # Errors
+/// Returns the problem with the path, the transfer or the response.
+pub async fn upload(
     app: &App<'_>,
     session: &Session,
     context: &Value,

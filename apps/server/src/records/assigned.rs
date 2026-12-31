@@ -11,10 +11,11 @@ use super::kind::{Kinds, Pending};
 use crate::accounts::Named;
 use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest, id};
 
+type Owned = for<'a> fn(&'a mut PgConnection, Uuid, Uuid, i64) -> Pending<'a, (i64, Vec<Uuid>)>;
+
 pub(crate) struct Assignment {
     pub(crate) field: &'static str,
-    pub(crate) owned:
-        for<'a> fn(&'a mut PgConnection, Uuid, Uuid, i64) -> Pending<'a, (i64, Vec<Uuid>)>,
+    pub(crate) owned: Owned,
 }
 
 /// Keep the table and column names as literals so that the compiler checks
@@ -106,9 +107,11 @@ pub(super) async fn count(
         .zip(actor.role.filter(|r| r.manages()))
         .ok_or(Failure::Forbidden)?;
     let found = sqlx::query!(
-        r#"SELECT a.id, a.username, a.name, m.id AS "membership?", m.role AS "role?: Role"
+        r#"SELECT a.id AS "id!", a.username AS "username!", a.name AS "name!",
+            m.id AS "membership?", m.role AS "role?: Role"
         FROM accounts a LEFT JOIN memberships m ON m.workspace_id=$1 AND m.account_id=a.id
-        WHERE a.id=$2 OR m.id=$2 OR lower(a.username)=lower($3)"#,
+        WHERE a.id=$2 OR m.id=$2 OR lower(a.username)=lower($3)
+        ORDER BY CASE WHEN a.id=$2 THEN 0 WHEN m.id=$2 THEN 1 ELSE 2 END LIMIT 1"#,
         here,
         id(&input.member),
         input.member

@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.username, a.name, m.id AS \"membership?\", m.role AS \"role?: Role\"\n        FROM accounts a LEFT JOIN memberships m ON m.workspace_id=$1 AND m.account_id=a.id\n        WHERE a.id=$2 OR m.id=$2 OR lower(a.username)=lower($3)",
+  "query": "SELECT a.id AS \"id!\", a.username AS \"username!\", a.name AS \"name!\",\n            m.id AS \"membership?\", m.role AS \"role?: Role\"\n        FROM accounts a LEFT JOIN memberships m ON m.workspace_id=$1 AND m.account_id=a.id\n        WHERE a.id=$2 OR m.id=$2 OR lower(a.username)=lower($3)\n        ORDER BY CASE WHEN a.id=$2 THEN 0 WHEN m.id=$2 THEN 1 ELSE 2 END LIMIT 1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "username",
+        "name": "username!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,7 +27,7 @@
       },
       {
         "ordinal": 2,
-        "name": "name",
+        "name": "name!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -70,9 +70,9 @@
       false,
       false,
       false,
-      true,
-      true
+      false,
+      false
     ]
   },
-  "hash": "2481dcae37ee6b33e854d67ba143f5481b47f2cb478bbdd0530a6f69886f396f"
+  "hash": "4220892442ce310acd4eb88eb80676e109ee56ab12c2c3292d442ece6a714be4"
 }

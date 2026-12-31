@@ -93,6 +93,35 @@ async fn only_a_manager_of_this_person_can_count_what_goes_over() {
         .await;
     assert_eq!(outside, unknown);
     assert!(unknown["person"].is_null());
+    let give =
+        || json!({"from":editor.account,"to":owner.account,"operation_id":uuid::Uuid::new_v4()});
+    let part = office.ok(admin, "records/hand-over", give()).await;
+    assert_eq!(part["moved"], json!({"company":1,"deal":1,"task":1}));
+    let finished = rows[1]["id"].as_str().unwrap();
+    assert_eq!(
+        office.read(owner, finished).await["owner"],
+        json!(editor.account)
+    );
+    assert_eq!(office.ok(owner, path, ask.clone()).await, unknown);
+
+    let restored = rows[2]["id"].as_str().unwrap();
+    office
+        .save(
+            owner,
+            json!([{"kind":"contact","id":restored,"trash":false}]),
+        )
+        .await;
+    assert_eq!(
+        office.read(owner, restored).await["owner"],
+        json!(editor.account)
+    );
+    assert_eq!(office.ok(owner, path, ask).await["counts"]["contact"], 1);
+    let later = office.ok(owner, "records/hand-over", give()).await;
+    assert_eq!(later["moved"], json!({"contact":1}));
+    assert_eq!(
+        office.read(owner, restored).await["owner"],
+        json!(owner.account)
+    );
 }
 
 #[tokio::test]
@@ -283,6 +312,71 @@ async fn the_handover_keeps_a_made_reminder_with_its_source_and_counts_it_once()
     let history = office.history(owner, reminder).await;
     assert_eq!(history.len(), 2);
     assert_eq!(history[0]["id"], second["mark"]);
+    office
+        .save(
+            owner,
+            json!([{"kind":"deal","id":deal,"edit":[
+                {"field":"owner","saw":owner.account,"want":admin.account}
+            ]}]),
+        )
+        .await;
+    assert_eq!(
+        office.read(owner, reminder).await["owner"],
+        json!(owner.account)
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn giving_a_reminder_back_to_its_first_owner_is_still_a_manual_assignment() {
+    use super::super::native_blocks::deals::Options;
+    let office = Office::open().await;
+    let (owner, admin) = (&office.business.owner, &office.business.admin);
+    let editor = joins(&office.db, &office.business, "editor").await;
+    let stages = Options::of(&office, "stage").await;
+    let reasons = Options::of(&office, "lost_because").await;
+    let made = office
+        .save(
+            owner,
+            json!([{"kind":"deal","add":{
+                "name":"Pilot","company":{"new":"Aster"},"stage":stages.id("Lost"),
+                "lost_because":reasons.id("Price"),"try_again_on":"2030-03-04"
+            }}]),
+        )
+        .await;
+    let deal = &made["records"][0]["id"];
+    let reminder = made["also"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["kind"] == "task")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap();
+    office
+        .save(
+            owner,
+            json!([{"kind":"task","id":reminder,"edit":[
+                {"field":"owner","saw":owner.account,"want":editor.account}
+            ]}]),
+        )
+        .await;
+    let (status, _) = office
+        .post(
+            admin,
+            "members/remove",
+            json!({"membership_id":editor.membership}),
+        )
+        .await;
+    assert_eq!(status, 204);
+    let part = office
+        .ok(
+            admin,
+            "records/hand-over",
+            json!({"from":editor.account,"to":owner.account,"operation_id":uuid::Uuid::new_v4()}),
+        )
+        .await;
+    assert_eq!(part["moved"], json!({"task":1}));
     office
         .save(
             owner,

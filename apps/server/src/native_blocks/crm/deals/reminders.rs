@@ -326,7 +326,8 @@ impl Rule {
             if memory.title.as_deref() == Some(said(&task.fields, &Field::once("title"))) {
                 pass("title", title.into());
             }
-            if memory.owner == owner(task)
+            if !memory.assigned
+                && memory.owner == owner(task)
                 && let Some(who) = who
             {
                 pass("owner", json!(who));
@@ -359,6 +360,7 @@ struct Memory {
     owner: Option<Uuid>,
     title: Option<String>,
     automatic: bool,
+    assigned: bool,
 }
 
 async fn memory(
@@ -374,7 +376,19 @@ async fn memory(
         r#"SELECT m.deal_id AS "deal_id!",m.task_id AS "task_id?",day(m.made_for) AS "made_for!",
             day((m.made_for + interval '1 month')::date) AS "longer!",
             day(v.due) AS "due?",v.owner AS "owner?",v.title AS "title?",
-            coalesce(last.automatic,false) AS "automatic!"
+            coalesce(last.automatic,false) AS "automatic!",
+            -- A handover can give a task back to its first owner. Matching
+            -- the last automatic value alone would make it follow again.
+            coalesce((SELECT r.effect IS NULL FROM changed_records r
+                JOIN record_changes c ON c.workspace_id=$1 AND c.revision=r.revision
+                WHERE r.workspace_id=$1 AND r.record_id=m.task_id AND r.what='edited'
+                    AND r.fields @> '[{"field":"owner"}]' AND c.undoes IS NULL AND c.part_of IS NULL
+                    AND (in_force($1,r.revision) OR EXISTS (
+                        SELECT FROM record_changes u JOIN record_undo_kept k
+                            ON k.workspace_id=$1 AND k.run=u.run AND k.record_id=r.record_id
+                        WHERE u.workspace_id=$1 AND u.undoes=r.revision AND k.field='owner'
+                            AND r.revision=ANY(k.changes) AND in_force($1,u.revision)))
+                ORDER BY r.revision DESC LIMIT 1), false) AS "assigned!"
         FROM unnest($2::uuid[]) d(id)
         CROSS JOIN LATERAL (SELECT number FROM deal_stays s WHERE s.workspace_id=$1
             AND s.deal_id=d.id AND s.counts ORDER BY number DESC LIMIT 1) s

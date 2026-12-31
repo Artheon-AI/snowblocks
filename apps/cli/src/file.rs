@@ -144,13 +144,17 @@ pub(crate) async fn download(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let cannot = |error: io::Error| {
+        let why = match error.kind() {
+            io::ErrorKind::AlreadyExists => "Something has that name already.".to_owned(),
+            _ => error.to_string(),
+        };
         Problem::new(
             "cannot_save",
-            format!("Cannot save {}. {error}", path.display()),
+            format!("Cannot save {}. {why}", path.display()),
             "Give a new path or another folder with --to.",
         )
     };
-    let mut temporary = tempfile::NamedTempFile::new_in(folder).map_err(cannot)?;
+    let mut temporary = beside(folder).map_err(cannot)?;
     let mut response = app
         .transfer(session, context, Some(&record["id"]), None)
         .await?;
@@ -182,6 +186,14 @@ pub(crate) async fn download(
     Ok(json!({"path":path,"id":record["id"],"size":size}))
 }
 
+/// With the permissions of any new file here. A temporary one would stay private to its owner.
+fn beside(folder: &Path) -> io::Result<tempfile::NamedTempFile> {
+    use std::os::unix::fs::PermissionsExt;
+    tempfile::Builder::new()
+        .permissions(std::fs::Permissions::from_mode(0o666))
+        .tempfile_in(folder)
+}
+
 // The final name only appears once the download is whole, even if another
 // process has picked that name in the meantime.
 fn publish(temporary: tempfile::NamedTempFile, path: &Path) -> io::Result<()> {
@@ -199,8 +211,12 @@ mod tests {
     fn a_file_created_during_the_download_keeps_its_name_and_content() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("offer");
-        let later = tempfile::NamedTempFile::new_in(&folder).unwrap();
+        let later = beside(folder.path()).unwrap();
         std::fs::write(&path, "first").unwrap();
+        assert_eq!(
+            later.as_file().metadata().unwrap().permissions(),
+            path.metadata().unwrap().permissions()
+        );
         assert_eq!(
             publish(later, &path).unwrap_err().kind(),
             io::ErrorKind::AlreadyExists

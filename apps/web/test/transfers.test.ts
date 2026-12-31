@@ -57,7 +57,7 @@ test("the native side gets the bytes as they are, and says how far it is", async
 
 test("whoever stops one tells the native side which", async () => {
   const stopping = new AbortController();
-  let fail = (_: unknown) => {};
+  let fail: (reason: string) => void = () => {};
   answer = ({ command }) =>
     command === "stop_file"
       ? Promise.resolve(fail("stopped"))

@@ -242,7 +242,7 @@ export function TasksOfRecord({ id }: { id: string }) {
       ) : (
         <p
           role="status"
-          className="flex min-h-[calc(var(--ctl-sm)+var(--space-2))] items-center pb-(--space-2) text-text-2 tabular-nums"
+          className="flex min-h-(--ctl-sm) items-center pb-(--space-2) text-text-2 tabular-nums"
         >
           {says()}
         </p>

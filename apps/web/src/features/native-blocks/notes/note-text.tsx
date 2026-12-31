@@ -12,20 +12,26 @@ type Look = {
   /** A record that is mentioned leads to its page. */
   opens?: boolean;
 };
-/** Whoever is mentioned. A member has no page, and what was erased none any more. */
-function Mentioned({ piece, nameOf, opens }: Look & { piece: Mention }) {
+type OfMention = { piece: Mention; nameOf: NameOf };
+/** Whoever is mentioned. */
+const Mentioned = ({ piece, nameOf }: OfMention) => (
+  <span data-mention={`${piece.mention}:${piece.id}`}>{nameIn(nameOf, piece)}</span>
+);
+/** The same with a way to its page. A member has none, and what was erased none any more. */
+function Opens({ piece, nameOf }: OfMention) {
   const link = useRecordLink(piece.mention, piece.id);
-  const name = nameOf(piece);
-  const said = { "data-mention": `${piece.mention}:${piece.id}` };
-  const words = nameIn(nameOf, piece);
-  return opens && name !== undefined && "href" in link ? (
-    <a {...{ ...said, ...link }}>{words}</a>
-  ) : (
-    <span {...said}>{words}</span>
+  if (nameOf(piece) === undefined || !("href" in link)) return <Mentioned {...{ piece, nameOf }} />;
+  return (
+    <a data-mention={`${piece.mention}:${piece.id}`} {...link}>
+      {nameIn(nameOf, piece)}
+    </a>
   );
 }
 function Words({ piece, ...look }: Look & { piece: Piece }) {
-  let words = isMention(piece) ? <Mentioned {...{ piece, ...look }} /> : <>{piece.text}</>;
+  const { opens, nameOf } = look;
+  let words = <>{!isMention(piece) && piece.text}</>;
+  if (isMention(piece))
+    words = opens ? <Opens {...{ piece, nameOf }} /> : <Mentioned {...{ piece, nameOf }} />;
   if (piece.italic) words = <em>{words}</em>;
   if (piece.bold) words = <strong>{words}</strong>;
   return !isMention(piece) && piece.link ? (

@@ -43,6 +43,10 @@ just snowblocks record history "$TASK" -w Tidewell --as nora
 
 The list finds the task. Its page in the terminal names both records and Nora. The history starts with the return from the trash. The task, deal and contact stay.
 
+After `just fresh`, open **Everyone’s** in Tidewell. In **Today**, “Answer Callum on quarterly billing” comes before “Write up what Ruben asked about billing”. The latter names Halden Robotics first and Ruben de Wit second. **Show done** opens four tasks. The newest is “Reply to Kestrel about security”. The pilot at Halden has a next step and Tarn Outdoor has none.
+
+As Nora, switch to Oatfield Bakery. Oscar has “Send prislisten til Bjørn” for today.
+
 ### A line with a day and a person
 
 ### Finishing, reopening and the next step

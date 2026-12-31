@@ -10,8 +10,8 @@ use url::{Url, form_urlencoded};
 use super::Seed;
 
 /// Whose it is, and what the program calls itself, with the name of its entry.
-const PERSON: &str = "nora";
-const NAME: &str = "Claude Code (snowblocks)";
+pub(super) const PERSON: &str = "nora";
+pub(super) const NAME: &str = "Claude Code (snowblocks)";
 
 /// The version of the Model Context Protocol that it speaks.
 const PROTOCOL: &str = "2026-07-28";
@@ -30,7 +30,7 @@ pub(super) struct Agent {
 
 impl Agent {
     /// Use one tool, as the program would.
-    pub(super) async fn call(&self, tool: &str, arguments: Value) -> Result<(), Outcome> {
+    pub(super) async fn call(&self, tool: &str, arguments: Value) -> Result<String, Outcome> {
         let method = "tools/call";
         let body = json!({
             "jsonrpc": "2.0",
@@ -60,7 +60,10 @@ impl Agent {
         if said["result"]["structuredContent"].is_null() || said["result"]["isError"] == true {
             return Err(broken(format!("{tool} answered {said}")));
         }
-        Ok(())
+        said["result"]["structuredContent"]["change"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| broken("it made no change"))
     }
 }
 

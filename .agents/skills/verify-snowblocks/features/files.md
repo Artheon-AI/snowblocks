@@ -30,6 +30,8 @@ just snowblocks record list file -w Tidewell --as nora
 
 The fields include **Name**, **About**, **Size** and **Type**. A name alone gives directions to `file add`.
 
+After `just fresh`, look at **Northgate contract 2026.pdf** on Northgate Freight. Its three pages include Czech text. Halden Robotics has **Warehouse 2.png**, a spreadsheet, a CSV and a text file. Its pilot deal has the Word document **Pilot terms, draft.docx**. In Oatfield Bakery, Kvernmill has **Levering.txt**.
+
 ### Uploading and downloading
 
 ```sh

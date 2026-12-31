@@ -19,6 +19,7 @@ import { Details } from "./details";
 import { Head } from "./head";
 import { InTheTrash } from "./in-the-trash";
 import { allOf, recordKinds } from "./kinds";
+import { NoteCount, NotesOfRecord } from "./notes-of-record";
 import { Overview } from "./overview";
 
 /**
@@ -36,16 +37,23 @@ const others: Record<RecordKind, (id: string, hasKeys: boolean, isTrashed: boole
             shows: <CompanyContacts company={id} hasKeys={hasKeys} />,
           },
           dealsOf("company", id),
+          notesOf(id),
         ],
-  contact: (id, _, isTrashed) => (isTrashed ? [] : [dealsOf("contact", id)]),
-  deal: (id) => [
+  contact: (id, _, isTrashed) => (isTrashed ? [] : [dealsOf("contact", id), notesOf(id)]),
+  deal: (id, _, isTrashed) => [
     {
       name: "Contacts",
       count: <DealContactCount deal={id} />,
       shows: <ContactsOfDeal deal={id} />,
     },
+    ...(isTrashed ? [] : [notesOf(id)]),
   ],
 };
+const notesOf = (id: string): Part => ({
+  name: "Notes",
+  count: <NoteCount id={id} />,
+  shows: <NotesOfRecord id={id} />,
+});
 const dealsOf = (kind: RecordKind, id: string): Part => ({
   name: "Deals",
   count: <DealCount {...{ kind, id }} />,

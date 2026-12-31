@@ -6,8 +6,11 @@ import type { FieldProblem, Problem, RecordData, Writes } from "./types";
 /** An editor that holds a text itself. */
 export type Hand = {
   text: () => string;
-  /** False while it cannot, because somebody is in the middle of a letter. */
-  take: (text: string) => boolean;
+  /**
+   * False while it cannot, because somebody is in the middle of a letter. `isOwn` is for what they
+   * chose themselves, which they can take back.
+   */
+  take: (text: string, isOwn?: boolean) => boolean;
 };
 type Sending = {
   /** Asked again after a lost answer, it is the very same request. */
@@ -28,6 +31,8 @@ export type KeptWriting = {
   isRestored?: boolean | undefined;
   /** Somebody erased the record. Only what this person wrote is left. */
   isGone?: boolean | undefined;
+  /** The record on whose page they wrote it. */
+  on?: string | undefined;
 };
 /** Where that is, so that it is there again after a reload. */
 export type KeptWritings = {
@@ -140,13 +145,14 @@ export function createWriting({
       counted();
     }
     told.tell(one.id);
+    if (one.isGone) told.tell("gone");
   }
   function keep(one: Writing) {
     clearTimeout(one.stores);
     one.stores = undefined;
     if (isOver) return;
-    const { kind, id, version, own, sent, refused, isRestored, isGone } = one;
-    if (isDirty(one)) kept.set({ kind, id, version, own, sent, refused, isRestored, isGone });
+    const { kind, id, version, own, sent, refused, isRestored, isGone, on } = one;
+    if (isDirty(one)) kept.set({ kind, id, version, own, sent, refused, isRestored, isGone, on });
     else kept.delete(id);
   }
   function keepSoon(one: Writing) {
@@ -161,10 +167,10 @@ export function createWriting({
     }
   }
   /** Put other texts there. Nothing of it is done if an editor cannot take them now. */
-  function put(one: Writing, next: Record<string, Own>) {
+  function put(one: Writing, next: Record<string, Own>, isOwn = false) {
     for (const [field, hand] of one.hands) {
       const [was, is] = [one.own[field]?.mine, next[field]?.mine];
-      if (is !== undefined && is !== was && !hand.take(is)) return false;
+      if (is !== undefined && is !== was && !hand.take(is, isOwn)) return false;
     }
     one.own = next;
     return true;
@@ -348,8 +354,9 @@ export function createWriting({
   return {
     load,
     /** Somebody writes in this record until the returned function is called. */
-    open(kind: string, id: string) {
+    open(kind: string, id: string, on?: string) {
       const one = begin(kind, id);
+      one.on = on;
       one.viewers++;
       show();
       store.load();
@@ -373,8 +380,15 @@ export function createWriting({
         if (one.hands.get(field) === hand) one.hands.delete(field);
       };
     },
+    /** Those that were erased, with something that this person wrote on the page of this record. */
+    goneOn(on: string) {
+      const gone = [...all.values()].filter((one) => one.on === on && one.isGone && isDirty(one));
+      return gone.map(({ id }) => id).join(" ");
+    },
+    watchGone: (changed: () => void) => told.watch("gone", changed),
     /** What this person sees in a field. */
     text: (id: string, field: string) => all.get(id)?.own[field]?.mine,
+    saved: (id: string, field: string) => all.get(id)?.own[field]?.saved,
     type(id: string, field: string, text: string) {
       const one = all.get(id);
       const own = one?.own[field];
@@ -399,7 +413,7 @@ export function createWriting({
       if (!one || !own) return;
       pull(one);
       const next = rules(one.kind)[field]!.choose(one.own[field]!, at, choice);
-      if (!put(one, { ...one.own, [field]: next })) return;
+      if (!put(one, { ...one.own, [field]: next }, choice === "saved")) return;
       one.last = undefined;
       changed(one);
       send(one);

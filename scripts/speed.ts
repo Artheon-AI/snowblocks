@@ -14,13 +14,15 @@ import { setTimeout as delay } from "node:timers/promises";
 import { asOurselves, isRootless } from "./docker.ts";
 import { portProblem } from "./ports.ts";
 import { ask, at, type Context, pick, round, save, server } from "./speed/asking.ts";
+import { activity } from "./speed/activity.ts";
 import { dealRequests, lostOf, type Request } from "./speed/deals.ts";
 import { longHistory } from "./speed/history.ts";
 
 // Measures the limits of docs/adr/0019-lists-of-any-size.md over HTTP: a release build of the
 // server and its PostgreSQL share two processors and 4 GB in one container, with 100,000 contacts,
 // 20,000 companies and 25,000 deals, while eight people work and an import runs into another
-// workspace. At the end it measures by itself what a long history makes slower.
+// workspace. At the end it measures a long history and the activity of one big company (ADR 25).
+// With --activity it fills the workspace and runs just the latter measurement.
 //
 // What asks runs outside of the container. It takes none of the two processors on a Mac, whose
 // Docker has a machine of its own, and says so elsewhere. Everything here is made and removed by
@@ -216,21 +218,38 @@ async function start() {
     "-e",
     `SNOWBLOCKS_${key}=${String(value)}`,
   ]);
-  run("docker", [
-    ...["exec", "--detach", "--user", "postgres", ...env, name],
-    ...["sh", "-c", `exec taskset ${two.join(" ")} snowblocks-server >/tmp/server.log 2>&1`],
-  ]);
-  let instance = "";
-  await until("Snowblocks", async () => {
-    const answer = (await (await fetch(`${server.address}/api/readiness`)).json()) as {
-      instance_id?: string;
-    };
-    if (!answer.instance_id) throw new Error(JSON.stringify(answer));
-    instance = answer.instance_id;
-  });
+  async function launch() {
+    run("docker", [
+      ...["exec", "--detach", "--user", "postgres", ...env, name],
+      ...[
+        "sh",
+        "-c",
+        `echo $$ > /tmp/server.pid; exec taskset ${two.join(" ")} snowblocks-server >>/tmp/server.log 2>&1`,
+      ],
+    ]);
+    let instance = "";
+    await until("Snowblocks", async () => {
+      const answer = (await (await fetch(`${server.address}/api/readiness`)).json()) as {
+        instance_id?: string;
+      };
+      if (!answer.instance_id) throw new Error(JSON.stringify(answer));
+      instance = answer.instance_id;
+    });
+    return instance;
+  }
+  const instance = await launch();
+  const restart = async () => {
+    const pid = inside([name, "cat", "/tmp/server.pid"]);
+    inside([name, "sh", "-c", 'kill -TERM "$1"', "stop", pid]);
+    await until("Server shutdown", () =>
+      Promise.resolve(inside([name, "test", "!", "-d", `/proc/${pid}`])),
+    );
+    await launch();
+  };
   const code = `snowblocks-server --issue-setup-code /tmp/code >/dev/null && cat /tmp/code`;
   return {
     instance,
+    restart,
     code: inside(["--user", "postgres", ...env, name, "sh", "-c", code]),
   };
 }
@@ -695,7 +714,7 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     console.log(
       `It may take time from those two here. Start it with taskset -c 2-${String(cpus().length - 1)} to prevent that.`,
     );
-  const { instance, code } = await start();
+  const { instance, code, restart } = await start();
   sessions = path.resolve(
     ".data/snowblocks/sessions",
     new URL(server.address).host.replaceAll(/[.:]/g, (sign) => (sign === "." ? "%2E" : "%3A")),
@@ -715,7 +734,9 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     kind: "contact",
   });
   const { half, quarter } = await mixes(people[0]!);
-  if (hasBrowser) {
+  if (process.argv.includes("--activity")) {
+    met = await activity(owner, sql, restart);
+  } else if (hasBrowser) {
     await settle();
     const alone = await load(people, importer, ids, half, seconds * 2);
     report("The load without the browser", alone, true);
@@ -754,6 +775,7 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     );
     await settle();
     if (!(await longHistory(owner, await lostOf(owner), often))) met = false;
+    if (!(await activity(owner, sql, restart))) met = false;
   }
   console.log(
     `\n${String(imported)} contacts were imported meanwhile. ${sql("SELECT pg_size_pretty(pg_database_size('snowblocks'))")} in all.`,

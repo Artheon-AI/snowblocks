@@ -1,0 +1,74 @@
+-- Add a long timeline to the large workspace. One company gathers 500 people and 100 deals.
+-- There are other entries throughout the workspace, including 100,000 open tasks.
+SET statement_timeout = 0;
+CREATE TEMP TABLE subjects AS
+    SELECT row_number() OVER (ORDER BY kind,id) AS n, id, kind FROM (
+        (SELECT id, 'contact' AS kind FROM contacts WHERE workspace_id = :'workspace'
+            AND trashed_at IS NULL ORDER BY id LIMIT 500)
+        UNION ALL (SELECT id, 'deal' FROM deals WHERE workspace_id = :'workspace'
+            AND trashed_at IS NULL ORDER BY id LIMIT 100)
+    ) s;
+INSERT INTO contact_companies (workspace_id, contact_id, company_id)
+    SELECT :'workspace', id, :'company' FROM subjects WHERE kind = 'contact';
+UPDATE deals SET company = :'company' WHERE workspace_id = :'workspace'
+    AND id IN (SELECT id FROM subjects WHERE kind = 'deal');
+SELECT 35000 - count(*) AS edits FROM changed_records WHERE workspace_id = :'workspace'
+    AND (record_id IN (SELECT id FROM subjects) OR record_id = :'company') \gset
+
+-- The first 12,000 point into this company. A third of them reach it twice.
+SELECT now() AS origin \gset
+CREATE TEMP TABLE entries AS
+    SELECT n, gen_random_uuid() AS id, CASE
+        WHEN n <= 12000 THEN (ARRAY['task','note','file'])[1+n%3]
+        WHEN n <= 408000 THEN 'task' WHEN n <= 584000 THEN 'note' ELSE 'file' END AS kind,
+        :'origin'::timestamptz - (n%12000) * interval '3 seconds' AS at,
+        n > 308000 AND n <= 408000 AS open
+    FROM generate_series(1,613000) n;
+INSERT INTO tasks (workspace_id,id,version,title,added_by,created_at,finished_at,finished_by,search)
+    SELECT :'workspace',id,1,'Call',:'person',at - interval '1 day',
+        CASE WHEN NOT open THEN at END,CASE WHEN NOT open THEN :'person'::uuid END,'call'
+    FROM entries WHERE kind = 'task';
+INSERT INTO notes (workspace_id,id,version,title,added_by,created_at,search)
+    SELECT :'workspace',id,1,'Visit',:'person',at,'visit' FROM entries WHERE kind = 'note';
+INSERT INTO file_contents (workspace_id,id,size,media_type,sha256,sent_by,used_at)
+    SELECT :'workspace',id,0,'text/plain',sha256(''::bytea),:'person',at FROM entries WHERE kind = 'file';
+INSERT INTO files (workspace_id,id,version,name,content_id,added_by,created_at,search)
+    SELECT :'workspace',id,1,'Visit.txt',id,:'person',at,'visit.txt' FROM entries WHERE kind = 'file';
+INSERT INTO record_counts (workspace_id,kind,count)
+    SELECT :'workspace',kind,count(*) FROM entries GROUP BY kind
+    ON CONFLICT (workspace_id,kind) DO UPDATE SET count = record_counts.count + excluded.count;
+
+CREATE TEMP TABLE others AS
+    SELECT row_number() OVER (ORDER BY id) AS n, id FROM contacts WHERE workspace_id = :'workspace'
+        AND trashed_at IS NULL AND id NOT IN (SELECT id FROM subjects);
+SELECT count(*) AS others FROM others \gset
+CREATE TEMP TABLE links AS
+    SELECT e.*, CASE WHEN s.kind = 'contact' THEN s.id END AS contact,
+        CASE WHEN s.kind = 'deal' THEN s.id END AS deal
+    FROM entries e JOIN subjects s ON s.n = 1 + e.n%600 WHERE e.n <= 12000
+    UNION ALL SELECT e.*,s.id,NULL FROM entries e JOIN subjects s ON s.n = 1 + (e.n+1)%500 WHERE e.n <= 4000
+    UNION ALL SELECT e.*,o.id,NULL FROM entries e JOIN others o ON o.n = 1 + e.n%:others WHERE e.n > 12000;
+INSERT INTO entry_about (workspace_id,task_id,note_id,file_id,contact_id,deal_id,open)
+    SELECT :'workspace',CASE WHEN kind='task' THEN id END,CASE WHEN kind='note' THEN id END,
+        CASE WHEN kind='file' THEN id END,contact,deal,CASE WHEN kind='task' THEN open END FROM links;
+INSERT INTO timeline (workspace_id,kind,entry_id,contact_id,deal_id,about,mentioned,happened_at)
+    SELECT :'workspace',kind,id,contact,deal,true,false,at FROM links WHERE NOT open;
+
+-- Interleave edits of this company with changes elsewhere. The counts include its original changes.
+SELECT revision AS base FROM record_revisions WHERE workspace_id = :'workspace' \gset
+CREATE TEMP TABLE edits AS
+    SELECT row_number() OVER (ORDER BY slot) AS n, id, kind FROM (
+        SELECT i::float/:edits AS slot, s.id, s.kind FROM generate_series(1,:edits) g(i)
+            JOIN subjects s ON s.n = 1+i%600
+        UNION ALL SELECT (i-0.5)/360000, o.id,'contact' FROM generate_series(1,360000) g(i)
+            JOIN others o ON o.n = 1+i%:others
+    ) e;
+INSERT INTO record_changes (workspace_id,revision,operation_id,request,account_id,source,at)
+    SELECT :'workspace',:base+n,'speed-'||n,'',:'person','browser',:'origin'::timestamptz-(613000+:edits+360000-n)*interval '0.1 seconds'
+    FROM generate_series(1,613000+:edits+360000) n;
+INSERT INTO changed_records (workspace_id,revision,place,kind,record_id,version,what)
+    SELECT :'workspace',:base+n,0,kind,id,1,'added' FROM entries;
+INSERT INTO changed_records (workspace_id,revision,place,kind,record_id,version,what,fields)
+    SELECT :'workspace',:base+613000+n,0,kind,id,1+row_number() OVER (PARTITION BY id ORDER BY n),
+        'edited','[{"field":"location","before":"Bridge","after":"Hill"}]'::jsonb FROM edits;
+UPDATE record_revisions SET revision = :base+613000+:edits+360000 WHERE workspace_id = :'workspace';

@@ -647,6 +647,13 @@ fn name_after(before: &Value, replaced: &Value) -> String {
         let one = replaced.find(|one| one["field"] == field);
         text(one.map_or(&before[field], |one| &one["after"]))
     };
+    if matches!(text(&before["kind"]), "task" | "note") {
+        return match after("title") {
+            "" => "Untitled",
+            title => title,
+        }
+        .to_owned();
+    }
     let whole = [after("first_name"), after("last_name")].join(" ");
     match whole.trim() {
         "" => after("name").to_owned(),

@@ -1,14 +1,19 @@
 //! The CRM: the kinds of records that it has, and its settings. `src/records` saves and lists the
 //! records.
+mod about;
 mod companies;
 mod contacts;
 mod deals;
+mod entries;
+mod files;
 mod http;
+mod notes;
 mod order;
 mod pipeline;
 mod rates;
 mod settings;
 mod stages;
+mod tasks;
 
 pub(crate) use self::http::routes;
 pub(crate) use self::rates::ask_daily;
@@ -19,7 +24,14 @@ pub(crate) use self::settings::{change as change_settings, read as settings};
 use crate::records::{Description, Kinds, LONGEST_TEXT, Start, Type};
 
 /// Their order is the one in which a save locks them.
-pub(crate) const KINDS: Kinds = &[&companies::Companies, &contacts::Contacts, &deals::Deals];
+pub(crate) const KINDS: Kinds = &[
+    &companies::Companies,
+    &contacts::Contacts,
+    &deals::Deals,
+    &tasks::Tasks,
+    &notes::Notes,
+    &files::Files,
+];
 
 // The fields that several kinds have in common. A contact shows the status of its main
 // company, so both have the same options.

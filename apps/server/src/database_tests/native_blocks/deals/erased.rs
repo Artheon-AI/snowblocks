@@ -250,9 +250,9 @@ async fn whoever_deletes_somebody_hears_what_stays() {
     assert_eq!(stays(&berg).await, json!({}));
     trash(office, "company", &berg, true).await;
     trash(office, "contact", nora, true).await;
-    let left = json!({ "company": 0, "contact": 1, "deal": 1 });
+    let left = json!({ "company": 0, "contact": 1, "deal": 1, "task": 0, "note": 0, "file": 0 });
     assert_eq!(stays(&berg).await[&berg], left);
-    let left = json!({ "company": 0, "contact": 0, "deal": 2 });
+    let left = json!({ "company": 0, "contact": 0, "deal": 2, "task": 0, "note": 0, "file": 0 });
     assert_eq!(stays(nora).await[nora], left);
 }
 

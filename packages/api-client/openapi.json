@@ -10307,6 +10307,13 @@
               "kind": {
                 "type": "string"
               },
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "For a link to several kinds each value gives both its kind and its ID."
+              },
               "ordered": {
                 "type": "boolean",
                 "description": "The list is in the order in which they were added, and each has its `place` there, which\ncan be left out. False if it is not there."
@@ -12845,6 +12852,7 @@
       "RecordProblemReason": {
         "type": "string",
         "enum": [
+          "comes_later",
           "invalid",
           "removed",
           "too_many",

@@ -123,7 +123,12 @@ async fn exactly(
         } else {
             add["name"] = wanted.into();
         }
-        let input = json!({ "workspace": place.context, "draft": { "kind": kind, "add": add } });
+        // A shared title is never a reason to suggest a duplicate. Look up the name directly.
+        let input = if matches!(*kind, "task" | "note" | "file") {
+            json!({ "workspace": place.context, "called": { "kind": kind, "name": wanted } })
+        } else {
+            json!({ "workspace": place.context, "draft": { "kind": kind, "add": add } })
+        };
         let said = work.look("findSimilar", input).await?;
         for one in all(&said["similar"][0]["records"]) {
             if !alike.iter().any(|known| known["id"] == one["id"]) {

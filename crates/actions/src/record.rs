@@ -30,11 +30,11 @@ const EDITORS: &str = "Only the Owner, Admins and Editors of a workspace can cha
 const ERASERS: &str = "Only the Owner and Admins of a workspace can erase records for good.";
 
 /// Every kind of record that the API has.
-const KINDS: &[&str] = &["contact", "company", "deal"];
+const KINDS: &[&str] = &["contact", "company", "deal", "task", "note", "file"];
 
 pub const GROUP: Group = Group {
     name: "record",
-    about: "Lists, adds, changes, deletes and brings back the records of a workspace: contacts, companies and deals.",
+    about: "Work with contacts, companies, deals, tasks, notes and files.",
     actions: &[
         LIST, SHOW, ADD, EDIT, REMOVE, RESTORE, UNDO, ERASE, HISTORY, FIELDS,
     ],
@@ -74,14 +74,14 @@ const CURSOR: Argument = Argument::text("cursor", "CURSOR", "From the last answe
 
 pub const LIST: Action = Action {
     name: "list",
-    about: "Lists the records of one kind by name, 50 at a time, then a cursor.",
-    more: "{record fields} has the operators for where.",
+    about: "Lists records by name, 50 per page.",
+    more: "{record fields} has the operators for where. For full notes use {record show}.",
     arguments: &[
         KIND,
         Argument::text(
             "search",
             "WORDS",
-            "In names, addresses, phones, websites, company and contacts",
+            "Names, addresses, phones, websites, links and note text",
         ),
         Argument::new(
             "where",
@@ -125,12 +125,10 @@ pub const SHOW: Action = Action {
 pub const ADD: Action = Action {
     name: "add",
     about: "Adds up to 500 records of one kind.",
-    more: "{record fields} says what they can have. Options, people and companies go by name \
-           and have to be there. new_company and new_contact add one that nobody has yet, in the \
-           same change. The company of an email address is added by itself. also has them. A deal \
-           is about a company or a contact, and without a name it is called like them. Its value \
-           is such as 18k or 1,500 + 600/month for 24 months. similar \
-           names records that may be the same.",
+    more: "See {record fields}. Use existing names or new_company and new_contact. Email can add \
+           a company. also lists additions, similar lists possible duplicates. A deal needs a company \
+           or contact and can take its name. Example value 1,500 + 600/month for 24 months. \
+           Tasks take title, due, owner and about. Notes take title, text and about.",
     arguments: &[
         KIND,
         Argument::new(
@@ -152,10 +150,9 @@ pub const ADD: Action = Action {
 pub const EDIT: Action = Action {
     name: "edit",
     about: "Changes records and says what it replaced.",
-    more: "Always give the version that you read. If someone changed the same field since, \
-           nothing is saved. new_company and new_contact go under set. The stage of a deal wins, \
-           loses or opens it again. Lost needs lost_because. A win can make its company a customer, \
-           which also has.",
+    more: "Give the version read. Conflicting edits save nothing. Put new_company and new_contact \
+           under set. Stage wins, loses or reopens a deal. Lost needs lost_because. A win can make \
+           its company a customer (see also).",
     arguments: &[Argument::new(
         "records",
         "FIELD=VALUE",
@@ -253,10 +250,9 @@ pub const ERASE: Action = Action {
 
 pub const HISTORY: Action = Action {
     name: "history",
-    about: "Lists who changed what, when and what was there before.",
-    more: "Newest first, 25 at a time, then a cursor. A run is what an agent did without a break of \
-           10 minutes. Everything lists only its newest change. A company has those of \
-           its contacts too.",
+    about: "Shows changes, dates, authors and past values.",
+    more: "Newest first, 25 per page. A run groups agent changes less than 10 minutes apart. \
+           All records shows each run once. A company includes its contacts.",
     arguments: &[
         Argument::text(
             "record",
@@ -275,7 +271,7 @@ pub const HISTORY: Action = Action {
 
 pub const FIELDS: Action = Action {
     name: "fields",
-    about: "Lists the fields of one kind, with those of your team.",
+    about: "Lists fields, including your team's.",
     more: "",
     arguments: &[KIND],
     in_workspace: true,
@@ -538,6 +534,10 @@ fn part(part: &Value) -> Value {
 fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
     let mut said = field.clone();
     let mut link = "A name or an ID".to_owned();
+    if let Some(kinds) = field["kinds"].as_array() {
+        let kinds: Vec<_> = kinds.iter().map(text).collect();
+        link = format!("Name or ID of a {}", kinds.join(", "));
+    }
     let keys = all(&field["parts"])
         .iter()
         .map(|part| text(&part["called"]));

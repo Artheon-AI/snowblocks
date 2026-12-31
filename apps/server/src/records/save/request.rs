@@ -186,6 +186,8 @@ pub(crate) struct Changed {
 #[serde(rename_all = "snake_case")]
 #[schema(as = RecordProblemReason)]
 pub(crate) enum Reason {
+    /// This kind cannot be added yet.
+    ComesLater,
     /// The field cannot have this value, or this kind has no such field.
     #[default]
     Invalid,

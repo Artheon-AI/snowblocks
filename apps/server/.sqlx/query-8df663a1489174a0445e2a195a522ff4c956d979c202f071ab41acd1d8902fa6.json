@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tasks (workspace_id, id, version, title, search, by_server)\n        VALUES ($1,gen_random_uuid(),1,'Renew','renew',$2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8df663a1489174a0445e2a195a522ff4c956d979c202f071ab41acd1d8902fa6"
+}

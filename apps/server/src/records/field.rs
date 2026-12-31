@@ -43,6 +43,8 @@ pub(crate) struct Description {
     pub(crate) made: Option<Made>,
     /// Whether a search looks in it. It always does in what somebody is found by.
     pub(crate) searched: bool,
+    /// Preserve whitespace and give only the first words in activity.
+    pub(crate) document: bool,
     pub(crate) stored: Stored,
     /// How a list finds a text in what its cell shows, if that is not its value or takes long.
     pub(crate) says: Option<Says>,
@@ -254,6 +256,7 @@ impl Description {
             starts: Start::Empty,
             made: None,
             searched: false,
+            document: false,
             stored: Stored::Column,
             says: None,
         }
@@ -287,6 +290,11 @@ impl Description {
 
     pub(crate) const fn follows(mut self) -> Self {
         self.made = Some(Made::Read);
+        self
+    }
+
+    pub(crate) const fn document(mut self) -> Self {
+        self.document = true;
         self
     }
 
@@ -354,6 +362,12 @@ impl Description {
         all: &[Self],
         value: &Value,
     ) -> Result<(Field, Option<Value>), Invalid> {
+        if self.document
+            && let Type::Text { longest, .. } = self.is
+        {
+            let text = value::document(value, longest)?;
+            return Ok((self.field(String::new()), text.map(Into::into)));
+        }
         match self.is.read(all, value)? {
             Some(Read { key, value }) => Ok((self.field(key), Some(value))),
             // Without a value nobody can tell which one it is.

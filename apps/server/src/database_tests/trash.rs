@@ -425,7 +425,8 @@ async fn nothing_is_left_of_what_was_erased() {
     ]);
     let edited = office.save(owner, edits).await;
     assert_eq!(edited["revision"], 7, "{edited}");
-    let all = json!([id, company, deal]);
+    let [task, note, kept] = entries_about(&office, word, id, company, deal).await;
+    let all = json!([id, company, deal, task, note]);
     let (status, answer) = office
         .post(
             owner,
@@ -445,7 +446,13 @@ async fn nothing_is_left_of_what_was_erased() {
     let undo = json!({ "operation_id": Uuid::new_v4(), "id": edited["mark"] });
     let undone = office.ok(owner, "records/undo", undo).await;
     assert_eq!(undone["stayed_count"], 1, "{undone}");
-    let gone = [("contact", id), ("company", company), ("deal", deal)];
+    let gone = [
+        ("contact", id),
+        ("company", company),
+        ("deal", deal),
+        ("task", &task),
+        ("note", &note),
+    ];
     let gone = gone.map(|(kind, id)| trash(kind, id));
     office.save(owner, json!(gone)).await;
     assert!(places_with(&office, word).await.len() >= 5);
@@ -462,23 +469,11 @@ async fn nothing_is_left_of_what_was_erased() {
     let read = office.ok(owner, "records/read", json!({ "ids": all }));
     assert_eq!(read.await["records"], json!([]));
 
-    // It says when it was here and who did what, and nothing else.
-    let history = office.history(owner, id.as_str().unwrap()).await;
-    let what: Vec<_> = history.iter().map(|one| &one["what"]).collect();
-    assert_eq!(what, ["erased", "deleted", "edited", "edited", "added"]);
-    assert!(history.iter().all(|one| one["fields"] == json!([])));
-    // The ID and the operation are used up.
-    let mut again = nora.clone();
-    again["id"] = id.clone();
-    assert_eq!(
-        office.refused(owner, json!([again])).await[0]["reason"],
-        "used"
-    );
-    let (status, answer) = office.post(owner, "records/save", adding).await;
-    assert_eq!(
-        (status, &answer["error"]),
-        (StatusCode::CONFLICT, &"operation_reused".into())
-    );
+    let kept = office.read(owner, kept.as_str().unwrap()).await;
+    assert_eq!(kept["text"], "Kept");
+    assert!(kept.get("about").is_none());
+
+    only_history_stays(&office, id, nora, adding).await;
 
     // Whoever has another company is at that one now, and that is news.
     let now = office.read(owner, both.as_str().unwrap()).await;
@@ -731,4 +726,46 @@ async fn the_count_of_a_list_stays_true_in_every_way_a_record_comes_and_goes() {
     }
     tidying.abort();
     counted(&office, left, places + 1).await;
+}
+
+async fn entries_about(
+    office: &Office,
+    word: &str,
+    id: &Value,
+    company: &Value,
+    deal: &Value,
+) -> [Value; 3] {
+    let owner = &office.business.owner;
+    let about = json!([{"kind":"contact","id":id},{"kind":"company","id":company},{"kind":"deal","id":deal}]);
+    let entries = office
+        .save(
+            owner,
+            json!([
+                {"kind":"task", "add":{"title":word,"about":about}},
+                {"kind":"note", "add":{"title":word,"text":word,"about":about}},
+                {"kind":"note", "add":{"text":"Kept","about":about}}
+            ]),
+        )
+        .await;
+    [0, 1, 2].map(|i: usize| entries["records"][i]["id"].clone())
+}
+
+async fn only_history_stays(office: &Office, id: &Value, mut nora: Value, adding: Value) {
+    let owner = &office.business.owner;
+    // It says when it was here and who did what, and nothing else.
+    let history = office.history(owner, id.as_str().unwrap()).await;
+    let what: Vec<_> = history.iter().map(|one| &one["what"]).collect();
+    assert_eq!(what, ["erased", "deleted", "edited", "edited", "added"]);
+    assert!(history.iter().all(|one| one["fields"] == json!([])));
+    // The ID and the operation are used up.
+    nora["id"] = id.clone();
+    assert_eq!(
+        office.refused(owner, json!([nora])).await[0]["reason"],
+        "used"
+    );
+    let (status, answer) = office.post(owner, "records/save", adding).await;
+    assert_eq!(
+        (status, &answer["error"]),
+        (StatusCode::CONFLICT, &"operation_reused".into())
+    );
 }

@@ -212,7 +212,7 @@ impl Reading {
         };
         let runs: Vec<_> = live.iter().map(|run| run.run).collect();
         let rows = sqlx::query!(
-            r#"SELECT v.run AS "run!", v.record_id AS "record!", v.field AS "field!",
+            r#"SELECT v.run AS "run!", v.kind AS "kind!", v.record_id AS "record!", v.field AS "field!",
                 v.parts AS "parts!: Json<Vec<Replaced>>", moment(v.at) AS "at!", v.stands AS "stands!"
             FROM run_values($1, $2, $3, $4, $5) v
             WHERE v.what = 'edited' AND NOT v.hidden ORDER BY v.came"#,
@@ -225,7 +225,8 @@ impl Reading {
         .fetch_all(self.write.db())
         .await?;
         let mut found: BTreeMap<_, Vec<RunValue>> = BTreeMap::new();
-        for row in rows {
+        for mut row in rows {
+            super::answer::shorten(kinds, &row.kind, &mut row.parts.0);
             let values = found.entry((row.run, row.record)).or_default();
             values.push(RunValue {
                 field: row.field,
@@ -335,7 +336,12 @@ pub(super) async fn read(
     });
     let next = next.as_ref().map(Cursor::text).transpose()?;
     rows.truncate(page);
-    let records: Vec<_> = rows.into_iter().map(|(_, one)| one).collect();
+    let mut records: Vec<_> = rows.into_iter().map(|(_, one)| one).collect();
+    for record in &mut records {
+        for value in &mut record.values {
+            super::answer::shorten(kinds, &record.kind, &mut value.parts);
+        }
+    }
     let own: Vec<_> = records.iter().map(|one| one.id).collect();
     let own = reading.records(kinds, &own).await?;
     let known = own.keys().copied().collect();

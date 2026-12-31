@@ -99,6 +99,7 @@ impl Shape {
                     starts: Start::Empty,
                     made: None,
                     searched: false,
+                    document: false,
                     stored: Stored::Own,
                     says: None,
                 });
@@ -237,9 +238,7 @@ enum DescribedType {
     /// `id` of a record of this kind, and each of `parts` as it is `called`.
     Link {
         kind: &'static str,
-        // Only the test kind offers this field. Publish it in the schema with the first
-        // public field that takes a kind beside each ID.
-        #[schema(ignore)]
+        /// For a link to several kinds each value gives both its kind and its ID.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         kinds: Vec<&'static str>,
         /// The list is in the order in which they were added, and each has its `place` there, which

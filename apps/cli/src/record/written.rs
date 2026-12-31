@@ -26,7 +26,25 @@ pub(crate) fn typed(values: &mut Values, name: &str, edits: bool) -> Result<Valu
         return from_input();
     }
     if !edits {
-        return Ok(json!([written(&words, &["="])?.remove("=")]));
+        let titled = values
+            .get("kind")
+            .is_some_and(|kind| kind == "task" || kind == "note");
+        let title = words.first().filter(|word| titled && !word.contains('='));
+        let rest = &words[usize::from(title.is_some())..];
+        let mut fields = written(rest, &["="])?
+            .remove("=")
+            .unwrap_or_else(|| json!({}));
+        if let Some(title) = title {
+            if fields.get("title").is_some() {
+                return Err(Problem::new(
+                    "usage",
+                    "There are two titles.",
+                    "Give the title once.",
+                ));
+            }
+            fields["title"] = (*title).into();
+        }
+        return Ok(json!([fields]));
     }
     let mut parts = written(&words, &["+=", "-=", "="])?;
     let mut one = Map::new();
@@ -80,7 +98,10 @@ fn written(words: &[&str], signs: &[&'static str]) -> Result<Map<String, Value>,
             return Err(Problem::new("usage", message, "Write FIELD=VALUE."));
         };
         // A company with a job title, for example.
-        let object = serde_json::from_str(value).ok().filter(Value::is_object);
+        let object = (field != "text" && field != "title")
+            .then(|| serde_json::from_str(value).ok())
+            .flatten()
+            .filter(Value::is_object);
         let value = object.unwrap_or_else(|| value.into());
         let fields = all.entry(sign).or_insert_with(|| json!({}));
         fields[field] = match fields[field].take() {

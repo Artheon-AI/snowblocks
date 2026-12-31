@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM tasks WHERE workspace_id = $1 AND alike = plain($2) AND (alike <> '' OR name = $2)\n                    ORDER BY trashed_at IS NOT NULL, lower(name) <> lower($2), id LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tasks",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e053d2e5a294e6bbd519cd9d9c0e817ba9859cb259a9dcb8dbc4b7e21a1432c3"
+}

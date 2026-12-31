@@ -131,11 +131,24 @@ impl Reading {
     }
 
     /// Those of these records that are there, whatever kind they are.
+    /// Most answers need only the short form.
     pub(super) async fn records(
         &mut self,
         kinds: Kinds,
         ids: &[Uuid],
     ) -> Result<HashMap<Uuid, (&'static dyn Kind, Loaded)>, Failure> {
+        self.load(kinds, ids, false).await
+    }
+
+    pub(super) async fn load(
+        &mut self,
+        kinds: Kinds,
+        ids: &[Uuid],
+        whole: bool,
+    ) -> Result<HashMap<Uuid, (&'static dyn Kind, Loaded)>, Failure> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
         let names = sqlx::query_scalar!(
             "SELECT DISTINCT kind FROM changed_records
             WHERE workspace_id = $1 AND record_id = ANY($2) AND what = 'added'",
@@ -146,7 +159,12 @@ impl Reading {
         .await?;
         let mut records = HashMap::new();
         for kind in names.iter().filter_map(|name| find(kinds, name)) {
-            for record in kind.load(self.write.db(), self.workspace, ids).await? {
+            let records_of_kind = if whole {
+                kind.load(self.write.db(), self.workspace, ids)
+            } else {
+                kind.summary(self.write.db(), self.workspace, ids)
+            };
+            for record in records_of_kind.await? {
                 records.insert(record.id, (kind, record));
             }
         }
@@ -175,7 +193,7 @@ impl Reading {
             let kind = find(kinds, kind).ok_or(Failure::Unavailable)?;
             let mut ids: Vec<_> = ids.into_iter().collect();
             ids.sort();
-            let loaded = kind.load(self.write.db(), self.workspace, &ids).await?;
+            let loaded = kind.summary(self.write.db(), self.workspace, &ids).await?;
             linked.extend(loaded.iter().map(|record| Record::new(kind, record)));
         }
         Ok(linked)
@@ -228,4 +246,21 @@ pub(super) fn values<'a>(records: &'a [(&'static dyn Kind, Loaded)]) -> Vec<Said
         all.extend(fields.map(|(field, value)| (*kind, &*field.name, value)));
     }
     all
+}
+
+/// A change still names the field, but its values in activity are excerpts.
+pub(super) fn shorten(kinds: Kinds, name: &str, changes: &mut [super::save::Replaced]) {
+    let Some(kind) = find(kinds, name) else {
+        return;
+    };
+    for change in changes {
+        if described(kind.fields(), &change.field).is_some_and(|field| field.document) {
+            for value in change.before.iter_mut().chain(&mut change.after) {
+                if let Some(text) = value.as_str() {
+                    let excerpt: String = text.chars().take(160).collect();
+                    *value = serde_json::json!({"partial": true, "excerpt": excerpt});
+                }
+            }
+        }
+    }
 }

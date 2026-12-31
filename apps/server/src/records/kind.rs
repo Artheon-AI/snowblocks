@@ -440,6 +440,11 @@ pub(crate) trait Kind: Sync {
     /// Such as `contact`.
     fn name(&self) -> &'static str;
 
+    /// Whether a new record can be added through an ordinary save.
+    fn accepts_addition(&self) -> bool {
+        true
+    }
+
     /// Where a list finds its records.
     fn table(&self) -> Table;
 
@@ -535,6 +540,16 @@ pub(crate) trait Kind: Sync {
         ids: &'a [Uuid],
     ) -> Pending<'a, Vec<Loaded>>;
 
+    /// A linked answer or activity only needs the beginning of a long text.
+    fn summary<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        ids: &'a [Uuid],
+    ) -> Pending<'a, Vec<Loaded>> {
+        self.load(db, workspace, ids)
+    }
+
     /// Write these records and where they link to, sorted by ID. The one with version 1 is new.
     /// The engine writes `identities` itself.
     fn write<'a>(
@@ -593,6 +608,18 @@ pub(crate) trait Kind: Sync {
         _db: &'a mut PgConnection,
         _workspace: Uuid,
         _id: Uuid,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Exact title matches for a kind where a shared title never suggests a duplicate.
+    /// Only a lookup by name asks for these.
+    fn titled<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _name: &'a str,
+        _limit: i64,
     ) -> Pending<'a, Vec<Uuid>> {
         Box::pin(async { Ok(Vec::new()) })
     }

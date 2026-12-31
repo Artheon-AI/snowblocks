@@ -2498,6 +2498,8 @@ export interface components {
              */
             adds?: string | null;
             kind: string;
+            /** @description For a link to several kinds each value gives both its kind and its ID. */
+            kinds?: string[];
             /**
              * @description The list is in the order in which they were added, and each has its `place` there, which
              *     can be left out. False if it is not there.
@@ -3340,7 +3342,7 @@ export interface components {
             want?: unknown;
         };
         /** @enum {string} */
-        RecordProblemReason: "invalid" | "removed" | "too_many" | "changed" | "taken" | "missing" | "used" | "trashed" | "erased" | "not_trashed";
+        RecordProblemReason: "comes_later" | "invalid" | "removed" | "too_many" | "changed" | "taken" | "missing" | "used" | "trashed" | "erased" | "not_trashed";
         /** @description What all records of a list are worth together, in the currency of the workspace. */
         RecordSums: {
             currency: string;

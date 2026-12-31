@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH given AS (SELECT g.*,\n                fold(CASE WHEN title IS NULL THEN 'Untitled ' ELSE '' END || g.search) AS words\n            FROM jsonb_to_recordset($2) AS g (id uuid, version bigint, title text, text text,\n                added_by uuid, added_with text, own jsonb, trashed_at timestamptz, search text)),\n            changed AS (UPDATE notes n SET version = g.version, title = g.title, text = g.text,\n                own = g.own, trashed_at = g.trashed_at, search = g.words\n                FROM given g WHERE n.workspace_id = $1 AND n.id = g.id AND g.version > 1)\n        INSERT INTO notes (workspace_id, id, version, title, text, added_by, added_with,\n            own, trashed_at, search)\n        SELECT $1, g.id, g.version, g.title, g.text, g.added_by, g.added_with, g.own,\n            g.trashed_at, g.words\n        FROM given g WHERE g.version = 1 ORDER BY g.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "697334074ca7a7d4453ce728ae05fdfc65da61750515c36d8e9f3fcb6411585b"
+}

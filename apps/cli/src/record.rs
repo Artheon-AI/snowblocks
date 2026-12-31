@@ -52,6 +52,8 @@ pub(crate) const GROUP: Group = Group {
             "Write a field again for each of its values. With - instead of them it reads a\n\
              list of records as JSON from standard input.\n\n\
              Examples:\n  \
+             NAME record add task \"Send proposal\" due=2027-03-12 about=Lind owner=nora\n  \
+             NAME record add note \"First meeting\" about=Lind text=\"Call in March.\"\n  \
              NAME record add contact name=\"Nora Lind\" emails=nora@lind.example\n  \
              NAME record add contact name=\"Omar Berg\" new_company=Berg\n  \
              NAME record add company name=Lind domains=lind.example status=Customer\n  \
@@ -187,6 +189,7 @@ fn said_as(value: &Value, reads: &Value) -> String {
             };
             called(value) + left
         }
+        Value::Object(_) if value["partial"] == true => excerpt(value),
         // Only money has a currency.
         Value::Object(one) if one.contains_key("currency") => priced(value),
         Value::Object(_) => {
@@ -296,6 +299,11 @@ fn records(answer: &Value) -> &[Value] {
     answer["records"].as_array().map_or(&[], Vec::as_slice)
 }
 
+fn excerpt(record: &Value) -> String {
+    let line = |text: &str| format!("{}…", text.replace(['\n', '\t'], " "));
+    record["excerpt"].as_str().map_or_else(String::new, line)
+}
+
 fn listed(answer: &Value, here: &Here) -> Text {
     let kind = text(&answer["kind"]);
     let records = records(answer);
@@ -319,7 +327,10 @@ fn listed(answer: &Value, here: &Here) -> Text {
             let since = since.map(|at| format!("since {}", time(at)));
             // Two deals can have one name.
             let value = total(&record["value"]);
+            let words = excerpt(record);
             let about = [
+                &words,
+                text(&record["due"]),
                 text(&record["stage"]),
                 &value,
                 text(&record["company"]["name"]),
@@ -352,10 +363,11 @@ fn listed(answer: &Value, here: &Here) -> Text {
         None if trash => list.next(&here.command("record restore ID")),
         None if rows.is_empty() => {
             // A deal is about somebody.
-            let about = if kind == "deal" {
-                "new_company"
-            } else {
-                "name"
+            let about = match kind {
+                "deal" => "new_company",
+                "note" | "task" => "title",
+                "file" => return list,
+                _ => "name",
             };
             list.next(&here.command(&format!("record add {kind} {about}=NAME")))
         }
@@ -371,7 +383,7 @@ fn shown(answer: &Value, here: &Here) -> Text {
     for one in labels {
         let field = text(&one[0]);
         // The title says it.
-        if field == "name" {
+        if matches!(field, "name" | "title") {
             continue;
         }
         let value = match text(&record[field]) {

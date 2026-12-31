@@ -1,5 +1,5 @@
 import { Trash2 } from "lucide-react";
-import { useState, type Ref } from "react";
+import { useRef, useState, type Ref } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { AddOne } from "@/features/records/about";
@@ -52,6 +52,9 @@ export function TaskLine({
   const { records, canEdit } = useSource();
   const task = useSeen(records, id) as TaskData | undefined;
   const [isEditing, setEditing] = useState(false);
+  /** Whoever left the field with a key goes on from the title. */
+  const [isBack, setBack] = useState(false);
+  const named = useRef<HTMLButtonElement>(null);
   // What was refused stands here still, with the reason below it.
   const cell = useCell(records, { kind: "task", id, column: "line" });
   const is = useColumn(records, aboutOf(id))?.is;
@@ -103,7 +106,13 @@ export function TaskLine({
         )}
         <Tick {...{ id, title }} isDone={!!finished} />
         {isEditing ? (
-          <EditTask {...{ id }} done={() => setEditing(false)} />
+          <EditTask
+            {...{ id }}
+            done={(isByKey) => {
+              setBack(isByKey);
+              setEditing(false);
+            }}
+          />
         ) : (
           <>
             <span
@@ -116,7 +125,9 @@ export function TaskLine({
               {canEdit ? (
                 <button
                   type="button"
+                  ref={named}
                   title={title}
+                  autoFocus={isBack}
                   onClick={() => setEditing(true)}
                   className={cn(
                     "max-w-full min-w-0 truncate rounded-sm text-left",
@@ -148,7 +159,11 @@ export function TaskLine({
               is?.type === "link" && (
                 <AddOne
                   is={is}
-                  add={(one) => records.set(aboutOf(id), one.id)}
+                  add={(one) => {
+                    records.set(aboutOf(id), one.id);
+                    // The "+" goes, and whoever used it goes on in the same line.
+                    setTimeout(() => named.current?.focus());
+                  }}
                   // Without a pointer it is there once something in the line has the keyboard.
                   className="opacity-0 group-focus-within/task:opacity-100 group-hover/task:opacity-100 aria-expanded:opacity-100 @max-lg:hidden @max-lg:group-focus-within/task:flex"
                 />

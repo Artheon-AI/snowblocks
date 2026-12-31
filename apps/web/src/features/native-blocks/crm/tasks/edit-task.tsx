@@ -12,7 +12,7 @@ import { readChange, writeLine, type Said } from "./line";
  * and Esc leaves the task as it was. Until somebody types, the field says what a colleague makes of
  * the task meanwhile.
  */
-export function EditTask({ id, done }: { id: string; done: () => void }) {
+export function EditTask({ id, done }: { id: string; done: (isByKey: boolean) => void }) {
   const { records, zone } = useSource();
   const today = useToday(zone);
   /** Its words are those of the day on which it opened, also after midnight. */
@@ -33,12 +33,12 @@ export function EditTask({ id, done }: { id: string; done: () => void }) {
     setTyped({ text, was });
     records.type(at, textOfTask(readChange(text, was, now)));
   }
-  function leave(isSaved: boolean) {
+  function leave(isSaved: boolean, isByKey = false) {
     if (isOver.current) return;
     isOver.current = true;
     if (isSaved) records.leave(at);
     else records.cancel(at);
-    done();
+    done(isByKey);
   }
   return (
     <input
@@ -55,7 +55,7 @@ export function EditTask({ id, done }: { id: string; done: () => void }) {
         event.stopPropagation();
         if (event.key !== "Enter" && event.key !== "Escape") return;
         event.preventDefault();
-        leave(event.key === "Enter");
+        leave(event.key === "Enter", true);
       }}
       className="h-(--ctl-sm) min-w-0 flex-1 rounded-md bg-popover px-1.5 outline-2 outline-ring outline-solid max-sm:h-9 max-sm:text-base"
     />

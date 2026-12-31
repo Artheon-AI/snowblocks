@@ -299,6 +299,8 @@ const partsOf = (text: string) =>
     .filter(Boolean);
 const isLarge = (word: string) => /^[\p{Lu}\p{Lt}]/u.test(word);
 
+/** No name has a longer word, and the server refuses to look for one. */
+const LONGEST = 60;
 /**
  * The words of a line that can name a record, without accents and capital letters. A page asks for
  * records with these, and `recordIn` then chooses among them. Where one word finds more than an answer
@@ -308,7 +310,12 @@ export function namesIn({ rest }: Pick<Read, "rest">): string[] {
   const large = partsOf(rest).flatMap((word, at) => {
     const plain = fold(word);
     // "Call them" is about nobody who is called so.
-    return !isLarge(word) || plain.length < 3 || (at === 0 && common.has(plain)) ? [] : [plain];
+    return !isLarge(word) ||
+      plain.length < 3 ||
+      plain.length > LONGEST ||
+      (at === 0 && common.has(plain))
+      ? []
+      : [plain];
   });
   return [...new Set(large)];
 }

@@ -71,7 +71,7 @@ export function NewInCrm({ picked }: { picked: () => void }) {
             <Menu.Group>
               <MenuLabel>New in CRM</MenuLabel>
               {kindsWith("window").map((kind) => {
-                const { icon: Icon, one, key } = allKinds[kind];
+                const { icon, adds: Icon = icon, one, key } = allKinds[kind];
                 return (
                   <MenuItem
                     key={kind}

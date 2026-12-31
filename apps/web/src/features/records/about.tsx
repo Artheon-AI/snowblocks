@@ -1,12 +1,12 @@
 import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
-import { ComboboxList, ComboboxRoot, ComboboxTrigger, type Item } from "@/components/ui/combobox";
+import { ComboboxList, ComboboxRoot, ComboboxTrigger } from "@/components/ui/combobox";
 import { cn } from "@/lib/utils";
 import { kindsOf } from "@/sync/records/columns";
 import type { FieldType, Named } from "@/sync/records/types";
 import { useShown } from "@/sync/records/use-records";
-import { useOffer } from "./picker";
+import { useOffer, type Offered } from "./picker";
 import { RecordLink } from "./record-link";
 import { useShownLines, useSource } from "./source";
 
@@ -115,9 +115,8 @@ export function AddOne({
         setOpen(open);
         setText("");
       }}
-      onValueChange={(next: Item | null) => {
-        const kind = next && records.get(next.value)?.kind;
-        if (kind) add({ kind, id: next.value });
+      onValueChange={(next: Offered | null) => {
+        if (next?.kind) add({ kind: next.kind, id: next.value });
       }}
     >
       <ComboboxTrigger

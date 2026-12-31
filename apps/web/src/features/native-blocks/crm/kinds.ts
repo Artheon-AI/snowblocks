@@ -5,6 +5,7 @@ import {
   FileText,
   Handshake,
   NotebookPen,
+  SquareCheck,
   UserRound,
   Users,
   type LucideIcon,
@@ -26,6 +27,8 @@ type SaidOfKind = KindLook & {
   /** What its cells say, and which of them belong together. */
   cells: Kind;
   one: string;
+  /** Its mark where somebody adds one, if that is another one. */
+  adds?: LucideIcon;
   /** The letter that adds one wherever somebody is in the CRM. */
   key?: string;
   /**
@@ -131,7 +134,15 @@ export const recordKinds: Record<RecordKind, AboutKind> = {
 };
 /** Those that are about the others. Each is an icon and a name where somebody sees one of them. */
 const entries: Record<Exclude<KindName, RecordKind>, SaidOfKind> = {
-  task: { cells: tasks, one: "Task", many: "Tasks", icon: Check, isBare: true, key: "T" },
+  task: {
+    cells: tasks,
+    one: "Task",
+    many: "Tasks",
+    icon: Check,
+    isBare: true,
+    adds: SquareCheck,
+    key: "T",
+  },
   note: { cells: notes, one: "Note", many: "Notes", icon: NotebookPen, isBare: true },
   file: { cells: files, one: "File", many: "Files", icon: FileText, isBare: true },
 };

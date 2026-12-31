@@ -42,8 +42,10 @@ import { Dot, isStatus, MarkOf, Value } from "./value";
 /** So long nobody types before records are looked for. */
 const PAUSE = 150;
 
+/** Of a record it says the kind, because one that just changed can be unknown here for a moment. */
+export type Offered = Item & { kind?: string };
 type Offer = {
-  items: Item[];
+  items: Offered[];
   /** Below the list: that it is not all, or not there. */
   status?: string | undefined;
 };
@@ -135,10 +137,10 @@ export function useOffer(
     const among = (kind: string, id: string) =>
       (looks[kind]?.isPerson && noteOf(source, kind, id)) ||
       `${kind[0]!.toUpperCase()}${kind.slice(1)}`;
-    const items: Item[] = found.found
+    const items: Offered[] = found.found
       .filter(({ id, name }) => !taken.includes(id) && (!isLast || fits(name, text)))
       .map(({ id, kind, name }) => ({
-        ...{ value: id, label: name || "No name" },
+        ...{ value: id, label: name || "No name", kind },
         mark: <RecordMark kind={kind} name={name || "No name"} />,
         note: severalKinds ? among(kind, id) : noteOf(source, kind, id),
       }));

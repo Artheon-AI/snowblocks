@@ -7,6 +7,9 @@ import { cn } from "@/lib/utils";
 import type { Sent } from "@/sync/records/lines";
 import { useLine } from "./lines";
 
+/** The reason has to be seen beside it, however long the name is. */
+const shortened = (name: string) => (name.length > 80 ? `${name.slice(0, 80).trimEnd()}…` : name);
+
 /** Those that somebody added in a line or a form and that are not saved, with what to do about each. */
 export function NotAdded({
   line,
@@ -34,13 +37,18 @@ export function NotAdded({
         role="alert"
         className={cn(
           "flex min-h-(--line-h) items-center gap-2",
-          isNarrow && "flex-wrap",
+          isNarrow ? "flex-wrap" : "max-sm:flex-wrap max-sm:py-(--space-1-5)",
           className,
         )}
       >
         <span aria-hidden className="mx-[5px] size-1.5 shrink-0 rounded-full bg-mark-amber" />
-        <span className={cn("min-w-0 flex-1", isNarrow ? "basis-4/5 text-pretty" : "truncate")}>
-          <span className="font-medium">{it.called}</span>{" "}
+        <span
+          className={cn(
+            "min-w-0 flex-1 text-pretty wrap-anywhere",
+            isNarrow ? "basis-4/5" : "max-sm:basis-4/5",
+          )}
+        >
+          <span className="font-medium">{shortened(it.called)}</span>{" "}
           <span className="text-text-2">{it.problem}</span>
         </span>
         {(it.isUnknown || it.ready) && (

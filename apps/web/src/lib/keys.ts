@@ -25,7 +25,9 @@ export const isUnder = (window: Element) =>
 /** Whether a key belongs to what somebody types in. */
 export const isTyping = ({ target }: Event) =>
   target instanceof HTMLElement &&
-  !!target.closest("input:not([type=checkbox]), textarea, [contenteditable], [role=listbox]");
+  !!target.closest(
+    "input:not([type=checkbox], [type=radio]), textarea, [contenteditable], [role=listbox]",
+  );
 /** Whether a key belongs to what somebody types in, or to a window that is open. */
 export const isElsewhere = (event: Event, isInPeek = false) =>
   hasWindow(isInPeek) || isTyping(event);

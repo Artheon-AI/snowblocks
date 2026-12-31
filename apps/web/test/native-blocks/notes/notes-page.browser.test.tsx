@@ -168,6 +168,21 @@ it("has the newest one open, and one step back leaves all that were opened after
   await expect.element(title).toHaveValue("First call");
 });
 
+it("says how many there are only once it knows", async () => {
+  await open();
+  await says("3");
+  const status = page.getByText("3", { exact: true }).element();
+  const said = new Set<string | null>();
+  const watch = new MutationObserver(() => said.add(status.textContent));
+  watch.observe(status, { subtree: true, childList: true, characterData: true });
+  await search.fill("nine");
+  await says("1 of 3");
+  await search.fill("");
+  await says("3");
+  watch.disconnect();
+  expect([...said]).toEqual(["1 of 3", "3"]);
+});
+
 it("opens the first of what is left once they look for something else, and says that there is none", async () => {
   const p = await open();
   await expect.element(title).toHaveValue("First call");

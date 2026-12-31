@@ -17,7 +17,6 @@ import type { By, Named, Writer } from "@/sync/records/types";
 import { useOf, useShown } from "@/sync/records/use-records";
 import type { AllNotes } from "./all-notes";
 import type { Asked } from "./kept";
-import { counted } from "./notes-of";
 
 const chip =
   "flex h-(--ctl-xs) min-w-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-text-2 hover:bg-(--wash-hover) hover:text-foreground aria-expanded:bg-(--wash-on) max-sm:h-9";
@@ -26,7 +25,7 @@ const chip =
 export function NotesHead({
   asked,
   ask,
-  notes: { count, total, writers, isAll },
+  notes: { said, writers },
   add,
 }: {
   asked: Asked;
@@ -84,11 +83,7 @@ export function NotesHead({
           role="status"
           className="ml-auto shrink-0 pr-1 text-xs whitespace-nowrap text-text-3 tabular-nums"
         >
-          {isAll
-            ? total !== undefined && counted(total)
-            : count !== undefined &&
-              total !== undefined &&
-              `${counted(count)} of ${counted(total)}`}
+          {said}
         </span>
       </div>
     </div>

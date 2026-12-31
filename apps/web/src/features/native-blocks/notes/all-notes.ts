@@ -4,7 +4,7 @@ import { useSource } from "@/features/records/source";
 import type { Query } from "@/sync/records/types";
 import { useChangingList } from "@/sync/records/use-records";
 import { isAsking, type Asked } from "./kept";
-import { newest, useOwn } from "./notes-of";
+import { counted, newest, useOwn } from "./notes-of";
 
 /** The page on which somebody begins a note that is about nothing yet. No record has this ID. */
 export const NOTES = "notes";
@@ -55,13 +55,23 @@ export function useAllNotes(asked: Asked, open: string | undefined) {
   const rows = useMemo(() => (row < 0 ? all : all.toSpliced(row, 0, open!)), [all, row, open]);
   const isSettled = rested.search === asked.search && !found.isReading && count !== undefined;
   const { overall } = found;
+  /** Of everybody and about anything. */
+  const total = overall && overall.count + more;
+  const says =
+    total === undefined || count === undefined
+      ? undefined
+      : isAll
+        ? counted(total)
+        : `${counted(count)} of ${counted(total)}`;
+  // While others are looked for, the number is still of those that were there.
+  const [said, setSaid] = useState(says);
+  if (isSettled && said !== says) setSaid(says);
   return {
     ...{ list, rows, count, own, gone, isSettled, isAll, query: list.query },
     failed: found.failed,
     lines: found.lines,
     writers: overall?.writers,
-    /** Of everybody and about anything. */
-    total: overall && overall.count + more,
+    ...{ total, said },
     /** There are more than the ones whose IDs are here. */
     isLonger: found.ids.length < (found.count ?? 0),
   };

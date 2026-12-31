@@ -278,6 +278,7 @@ export function createStore({
       seen = news.known ? seen.filter(({ mark }) => !known.includes(mark)) : [];
       if (news.known) {
         for (const { id } of news.changed) heard.set(id, news.revision);
+        for (const id of news.steps ?? []) heard.set(id, news.revision);
         for (const kind of news.many) many.set(kind, news.revision);
         const seen = inSight();
         const gone = [...held.keys()].filter((id) => !seen.has(id) && isOld(id));

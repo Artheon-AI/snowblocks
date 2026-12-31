@@ -226,6 +226,7 @@ export function createBoard(
   }
 
   return {
+    kind: query.kind,
     query,
     get: () => now,
     watch: (changed: () => void) => watch("board", changed),

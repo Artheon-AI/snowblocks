@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT d.id FROM entry_about a\n                JOIN deals d ON d.workspace_id = $1 AND d.id = a.deal_id\n                WHERE a.workspace_id = $1 AND a.task_id = ANY($2)\n                    AND d.closed IS NULL AND d.trashed_at IS NULL\n                    AND NOT EXISTS (SELECT FROM entry_about b WHERE b.workspace_id = $1\n                        AND b.deal_id = d.id AND b.open)\n                ORDER BY d.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9b6a51ef8d9ec22c4c817d28577b661a470025b77be4bd016d57b0d907e0161a"
+}

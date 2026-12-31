@@ -30,7 +30,7 @@ pub struct SaveRecords {
     pub worth: bool,
 }
 
-/// One record, with one of `add`, `edit`, `trash` and `place`. Beside an `edit` there can be a `place`.
+/// One record, with one of `add`, `edit`, `trash`, `finish` and `place`. Beside an `edit` there can be a `place`.
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SaveRecord {
@@ -51,6 +51,9 @@ pub struct SaveRecord {
     /// `true` puts it in the trash. It keeps everything that it says, and others can have its
     /// addresses. `false` brings it back, without those that somebody else has by then.
     pub trash: Option<bool>,
+    /// Finish an open record, or reopen a finished one. The server supplies the time and person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish: Option<bool>,
     /// Where its card goes in its column of the board, once everything else of the save is done. The
     /// first one writes the order of the whole column as it stands. It is no part of the record: that
     /// gets no other version for it, and no history. A column of what has ended has no order by hand,
@@ -86,6 +89,10 @@ pub(crate) struct Saved {
     /// changed because of them, such as a company that is a customer now. One that somebody named as
     /// `new` is missing here if it was there by then.
     pub(crate) also: Vec<SavedRecord>,
+    /// Open records that lost their last step in this save. Each ID appears once.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(value_type = Vec<String>, required = false)]
+    pub(crate) without_next_step: Vec<Uuid>,
     /// What the records are worth together now, if somebody asked for it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) sums: Option<Sums>,
@@ -99,6 +106,7 @@ impl Saved {
             sums: None,
             records,
             also: vec![],
+            without_next_step: vec![],
         }
     }
 }

@@ -69,11 +69,11 @@ pub(super) async fn write(
                 AND a.entry_id = ANY($2) AND NOT EXISTS
                     (SELECT FROM given g WHERE g.entry = a.entry_id AND g.id = a.target))
         INSERT INTO entry_about AS a (workspace_id, task_id, note_id, file_id,
-            company_id, contact_id, deal_id, due, open)
+            company_id, contact_id, deal_id, due, open, task_created_at)
         SELECT $1, CASE WHEN $4 = 'task' THEN g.entry END, CASE WHEN $4 = 'note' THEN g.entry END,
             CASE WHEN $4 = 'file' THEN g.entry END, CASE WHEN g.kind = 'company' THEN g.id END,
             CASE WHEN g.kind = 'contact' THEN g.id END, CASE WHEN g.kind = 'deal' THEN g.id END,
-            t.due, CASE WHEN t.id IS NOT NULL THEN t.finished_at IS NULL AND t.trashed_at IS NULL END
+            t.due, CASE WHEN t.id IS NOT NULL THEN t.finished_at IS NULL AND t.trashed_at IS NULL END, t.created_at
         FROM given g LEFT JOIN tasks t ON $4 = 'task' AND t.workspace_id = $1 AND t.id = g.entry
         ORDER BY g.entry, g.id ON CONFLICT (workspace_id, entry_id, target) DO UPDATE
             SET due = excluded.due, open = excluded.open

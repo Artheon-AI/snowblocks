@@ -19,27 +19,42 @@ pub(super) fn asked(kinds: Kinds, records: &[SaveRecord], most: usize) -> Option
     }
     let mut ids = HashSet::new();
     let all = records.iter().enumerate().map(|(at, record)| {
-        let (id, given) = match (&record.add, &record.edit, record.trash) {
-            (Some(add), None, None) => {
-                let id = match &record.id {
-                    Some(id) => known_id(id)?,
-                    None => new_id()?,
-                };
-                (Some(id), Given::Add(add))
-            }
-            (None, Some(edits), None) if !edits.is_empty() => {
-                (known_id(record.id.as_ref()?), Given::Change(edits, None))
-            }
-            (None, None, Some(trash)) => {
-                let to = if trash { Move::ToTrash } else { Move::Back };
-                (known_id(record.id.as_ref()?), Given::Change(&[], Some(to)))
-            }
-            (None, None, None) if record.place.is_some() => {
-                (known_id(record.id.as_ref()?), Given::Change(&[], None))
-            }
-            _ => return None,
-        };
         let kind = find(kinds, &record.kind)?;
+        let (id, given) = if let Some(finish) = record.finish {
+            if record.add.is_some()
+                || record.edit.is_some()
+                || record.trash.is_some()
+                || record.place.is_some()
+            {
+                return None;
+            }
+            let (at, by) = kind.completion()?;
+            (
+                known_id(record.id.as_ref()?),
+                Given::Finish { finish, at, by },
+            )
+        } else {
+            match (&record.add, &record.edit, record.trash) {
+                (Some(add), None, None) => {
+                    let id = match &record.id {
+                        Some(id) => known_id(id)?,
+                        None => new_id()?,
+                    };
+                    (Some(id), Given::Add(add))
+                }
+                (None, Some(edits), None) if !edits.is_empty() => {
+                    (known_id(record.id.as_ref()?), Given::Change(edits, None))
+                }
+                (None, None, Some(trash)) => {
+                    let to = if trash { Move::ToTrash } else { Move::Back };
+                    (known_id(record.id.as_ref()?), Given::Change(&[], Some(to)))
+                }
+                (None, None, None) if record.place.is_some() => {
+                    (known_id(record.id.as_ref()?), Given::Change(&[], None))
+                }
+                _ => return None,
+            }
+        };
         let fits = kind.board().is_some() && record.add.is_none() && record.trash.is_none();
         if record.place.is_some() && !fits {
             return None;
@@ -95,6 +110,7 @@ pub(super) fn read<'a>(
                 }
                 What::Add(added)
             }
+            Given::Finish { .. } => What::Change(Vec::new(), None),
             Given::Change(edits, moves) => {
                 // What only the save says is in the history too, and an undo puts it back.
                 let made = one.yields == Yields::Everything;

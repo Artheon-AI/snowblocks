@@ -153,6 +153,8 @@ pub(crate) struct DescribeFields {
 #[derive(Serialize, ToSchema)]
 #[schema(as = FieldDescriptions)]
 pub(crate) struct Described {
+    /// Today in the workspace, for reading days such as Friday.
+    today: String,
     /// In the order in which people read them.
     fields: Vec<DescribedField>,
 }
@@ -332,5 +334,6 @@ pub(super) async fn describe(
     let fields = all.iter().map(|one| DescribedField::new(all, one));
     Ok(Described {
         fields: fields.collect(),
+        today: shape.today,
     })
 }

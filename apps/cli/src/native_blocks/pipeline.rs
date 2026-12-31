@@ -92,13 +92,18 @@ fn shown(answer: &Value, here: &Here) -> Text {
         }
         rows.extend(all(&stage["first"]).map(|deal| {
             let value = total(&deal["value"]);
-            let about = [text(&deal["company"]["name"]), &value];
+            let about = [
+                text(&deal["company"]["name"]),
+                &value,
+                text(&deal["next_step"]["name"]),
+                text(&deal["next_step"]["due"]),
+            ];
             let about = about.into_iter().filter(|one| !one.is_empty());
             Row::new(name(deal), &about.collect::<Vec<_>>().join(", ")).inside(true)
         }));
     }
     let list = format!("record list deal{}", asked(answer));
-    Text::title(&title, "")
+    crate::record::dated(Text::title(&title, ""), answer)
         .rows(&rows)
         .next(&here.command(&list))
 }

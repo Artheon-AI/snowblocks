@@ -17,6 +17,11 @@ In the terminal use the kind `task`. An agent uses the same kind.
 
 Use the [commands and tools of all records](contacts.md#commands-and-tools).
 
+| Command | Tool |
+| --- | --- |
+| `task finish` | `task_finish` |
+| `task reopen` | `task_reopen` |
+
 ## Driving it
 
 ```sh
@@ -36,6 +41,16 @@ The list finds the task. Its page in the terminal names both records and Nora. T
 ### A line with a day and a person
 
 ### Finishing, reopening and the next step
+
+```sh
+just snowblocks record edit "$TASK" due=friday -w Tidewell --as nora
+just snowblocks record list deal --where "next_step is filled in" --sort next_step -w Tidewell --as nora
+just snowblocks task finish "$TASK" -w Tidewell --as felix
+just snowblocks task finish "$TASK" -w Tidewell --as nora
+just snowblocks task reopen "$TASK" -w Tidewell --as nora
+```
+
+The edit names the date of the next Friday in the workspace. The deal shows Call Ada. Only the first finish names Harbour visit as a deal left without a next step. Reopening brings the step back.
 
 ### Trying again after a loss
 

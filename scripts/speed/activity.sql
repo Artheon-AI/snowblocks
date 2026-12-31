@@ -48,9 +48,10 @@ CREATE TEMP TABLE links AS
     FROM entries e JOIN subjects s ON s.n = 1 + e.n%600 WHERE e.n <= 12000
     UNION ALL SELECT e.*,s.id,NULL FROM entries e JOIN subjects s ON s.n = 1 + (e.n+1)%500 WHERE e.n <= 4000
     UNION ALL SELECT e.*,o.id,NULL FROM entries e JOIN others o ON o.n = 1 + e.n%:others WHERE e.n > 12000;
-INSERT INTO entry_about (workspace_id,task_id,note_id,file_id,contact_id,deal_id,open)
+INSERT INTO entry_about (workspace_id,task_id,note_id,file_id,contact_id,deal_id,open,task_created_at)
     SELECT :'workspace',CASE WHEN kind='task' THEN id END,CASE WHEN kind='note' THEN id END,
-        CASE WHEN kind='file' THEN id END,contact,deal,CASE WHEN kind='task' THEN open END FROM links;
+        CASE WHEN kind='file' THEN id END,contact,deal,CASE WHEN kind='task' THEN open END,
+        CASE WHEN kind='task' THEN at - interval '1 day' END FROM links;
 INSERT INTO timeline (workspace_id,kind,entry_id,contact_id,deal_id,about,mentioned,happened_at)
     SELECT :'workspace',kind,id,contact,deal,true,false,at FROM links WHERE NOT open;
 

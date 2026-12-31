@@ -167,13 +167,13 @@ impl Statement {
         match day {
             Day::Given(day) => self.bind(day.clone()).sql("::text::date"),
             Day::Ago(days) => {
-                self.sql("(statement_timestamp() AT TIME ZONE ").sql(ZONE);
+                self.sql("(now() AT TIME ZONE ").sql(ZONE);
                 self.sql(")::date - ").bind(*days)
             }
             Day::After(day) => self.bind(day.clone()).sql("::text::date + 1"),
             Day::Begins((unit, long), by) => {
                 self.sql("(date_trunc(").sql(unit);
-                self.sql(", statement_timestamp() AT TIME ZONE ").sql(ZONE);
+                self.sql(", now() AT TIME ZONE ").sql(ZONE);
                 self.sql(") + ").bind(*by).sql(" * ").sql(long);
                 self.sql(")::date")
             }
@@ -246,8 +246,8 @@ mod tests {
         let bound = all.0.build().take_arguments().unwrap().unwrap();
         // Nothing but the clock and the time zone is another one.
         let sql = all.0.into_string();
-        assert_eq!(sql.contains("statement_timestamp()"), sql.contains(ZONE));
-        let sql = sql.replace("statement_timestamp()", &format!("timestamptz '{now}'"));
+        assert_eq!(sql.contains("now()"), sql.contains(ZONE));
+        let sql = sql.replace("now()", &format!("timestamptz '{now}'"));
         let sql = sql.replace(ZONE, "'Europe/Prague'");
         let mut asked = QueryBuilder::<Postgres>::with_arguments(sql, bound);
         asked.build_query_as().fetch_one(db).await.unwrap()

@@ -10,6 +10,7 @@ version.workspace = true
 [dependencies]
 getrandom.workspace = true
 imara-diff.workspace = true
+jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 snowblocks-local.workspace = true

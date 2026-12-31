@@ -19,6 +19,8 @@ const PLACE: &str = "place";
 
 #[derive(Clone, Debug)]
 pub(crate) struct Link {
+    /// A derived link sorted by the day of its target. Only its presence can be filtered.
+    pub(crate) by_day: bool,
     first: &'static str,
     others: &'static [&'static str],
     /// What it says about both ends. A list sorts and filters by each like by a field.
@@ -65,6 +67,7 @@ impl Link {
             others,
             parts: Cow::Borrowed(parts),
             ordered: false,
+            by_day: false,
             adds: None,
         }
     }
@@ -89,6 +92,11 @@ impl Link {
     /// Whoever writes a name under this word adds the other record in the same save.
     pub(crate) const fn adds(mut self, word: &'static str) -> Self {
         self.adds = Some(word);
+        self
+    }
+
+    pub(crate) const fn by_day(mut self) -> Self {
+        self.by_day = true;
         self
     }
 

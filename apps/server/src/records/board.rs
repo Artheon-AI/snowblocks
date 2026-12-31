@@ -84,6 +84,7 @@ pub(crate) struct ReadBoard {
     reading: Reading,
     shape: Shape,
     depends_on: BTreeSet<&'static str>,
+    uses_today: bool,
 }
 
 impl ReadBoard {
@@ -103,6 +104,7 @@ impl ReadBoard {
             shape: Shape::read(reading.write.db(), kinds, reading.workspace).await?,
             reading,
             depends_on: BTreeSet::new(),
+            uses_today: false,
         })
     }
 
@@ -131,6 +133,7 @@ impl ReadBoard {
         if query.takes_all() {
             return Ok(None);
         }
+        self.uses_today |= query.uses_today;
         self.depends_on.extend(query.depends_on());
         Ok(Some(query.every(db, workspace).await?))
     }
@@ -148,6 +151,7 @@ impl ReadBoard {
         let (cuts, of): (Vec<_>, Vec<_>) = by.into_iter().unzip();
         let asked = cards.asked(&self.board, &cuts);
         let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
+        self.uses_today |= query.uses_today;
         self.depends_on.extend(query.depends_on());
         let mut parts = query.parts(db, workspace, of, more_than(limit)).await?;
         let mut heads = HashMap::new();
@@ -172,6 +176,7 @@ impl ReadBoard {
         }];
         let asked = cards.asked(&self.board, &columns);
         let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
+        self.uses_today |= query.uses_today;
         self.depends_on.extend(query.depends_on());
         query.counts(db, workspace).await
     }
@@ -186,6 +191,7 @@ impl ReadBoard {
         let fields = self.shape.of(self.kind);
         let asked = cards.asked(&self.board, &[]);
         let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
+        self.uses_today |= query.uses_today;
         self.depends_on.extend(query.depends_on());
         let limit = usize::try_from(MOST_IDS).unwrap_or_default();
         let most = more_than(limit);
@@ -236,6 +242,10 @@ impl ReadBoard {
     /// The kinds whose records decide what was read so far.
     pub(crate) fn depends_on(&self) -> Vec<&'static str> {
         self.depends_on.iter().copied().collect()
+    }
+
+    pub(crate) fn for_day(&self, order_uses_today: bool) -> Option<String> {
+        (order_uses_today || self.uses_today).then(|| self.shape.today.clone())
     }
 
     /// The revision of all that was read, and its mark.

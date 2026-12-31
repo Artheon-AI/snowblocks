@@ -15,7 +15,7 @@ pub(super) const DAYS: Description = Description::new("days_in_stage", "Days in 
     .elsewhere(Elsewhere {
         joins: &["LEFT JOIN (SELECT l.deal_id,
                     w.today - (l.entered_at AT TIME ZONE w.time_zone)::date AS days
-                FROM (SELECT time_zone, (statement_timestamp() AT TIME ZONE time_zone)::date AS today
+                FROM (SELECT time_zone, (now() AT TIME ZONE time_zone)::date AS today
                         FROM workspaces WHERE id = $1 OFFSET 0) w,
                     (SELECT DISTINCT ON (s.deal_id) s.deal_id, s.entered_at FROM deal_stays s
                         WHERE s.workspace_id = $1 AND s.counts

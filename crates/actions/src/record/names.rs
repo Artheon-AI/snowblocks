@@ -19,6 +19,8 @@ pub(crate) struct Names<'p> {
     fields: HashMap<String, Vec<Value>>,
     /// Everybody in the workspace, once somebody was looked for by name.
     members: Option<Vec<Value>>,
+    pub(super) today: String,
+    pub(crate) days: Vec<Value>,
     /// By the ID of their account, also those who left.
     people: HashMap<String, Value>,
     /// Records by their ID.
@@ -67,6 +69,8 @@ impl<'p> Names<'p> {
             place,
             fields: HashMap::new(),
             members: None,
+            today: String::new(),
+            days: Vec::new(),
             people: HashMap::new(),
             records: HashMap::new(),
             worth: None,
@@ -84,6 +88,9 @@ impl<'p> Names<'p> {
         if !self.fields.contains_key(kind) {
             let input = json!({ "workspace": self.place.context, "kind": kind });
             let mut said = work.look("describeFields", input).await?;
+            if self.today.is_empty() {
+                self.today = text(&said["today"]).to_owned();
+            }
             let fields = said["fields"].as_array_mut().map(std::mem::take);
             self.fields
                 .insert(kind.to_owned(), fields.unwrap_or_default());
@@ -193,6 +200,28 @@ impl<'p> Names<'p> {
     }
 
     /// One value as the API takes it.
+    pub(crate) fn dated(self, list: &Value, answer: &mut Value) {
+        if let Some(day) = list.get("for_day") {
+            answer["for_day"] = day.clone();
+        }
+        if !self.days.is_empty() {
+            answer["days"] = self.days.into();
+            answer["for_day"] = self.today.into();
+        }
+    }
+
+    pub(super) fn day(&mut self, field: &Value, given: &Value) -> Result<Value, Problem> {
+        let written = text(given);
+        let day = super::days::read(written, &self.today)?;
+        if day != written {
+            let item = json!({"field":field["field"],"written":written,"day":day});
+            if !self.days.contains(&item) {
+                self.days.push(item);
+            }
+        }
+        Ok(day.into())
+    }
+
     pub(crate) async fn value(
         &mut self,
         work: &mut Work<'_>,
@@ -204,6 +233,7 @@ impl<'p> Names<'p> {
             return Ok(Value::Null);
         }
         match text(&field["type"]) {
+            "date" if !self.only_asks => Ok(self.day(field, given)?),
             "choice" => Ok(chosen(field, given, self.only_asks)?),
             "person" => self.person(work, given).await,
             "link" => self.link(work, field, given).await,
@@ -410,6 +440,11 @@ impl<'p> Names<'p> {
             ),
             "link" => {
                 let mut link = self.name_of(value);
+                if key == "next_step"
+                    && let Some(due) = self.record_of(&value["id"]).and_then(|r| r.get("due"))
+                {
+                    link["due"] = due.clone();
+                }
                 for part in all(&field["parts"]) {
                     let key = text(&part["called"]);
                     if let Some(said) = value.get(key) {

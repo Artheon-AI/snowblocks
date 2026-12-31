@@ -108,6 +108,7 @@ fn fits<'a>(all: &'a [Description], one: &Condition) -> Result<Fits<'a>, Failure
 
 /// A list, read and ready to be asked for.
 pub(super) struct Query<'a> {
+    pub(super) uses_today: bool,
     kind: &'static dyn Kind,
     /// The first one counts most. There is always one.
     order: Vec<By<'a>>,
@@ -295,9 +296,17 @@ impl<'a> Query<'a> {
             && asked.any.is_empty()
             && asked.board.among.is_none()
             && (asked.sort.is_empty() || !order.iter().any(is_elsewhere));
+        let uses_today = shown.iter().any(|cell| matches!(cell.is, Type::Days))
+            || order.iter().any(|by| matches!(by.is, Type::Days))
+            || conditions
+                .iter()
+                .chain(&any)
+                .chain(cuts.iter().filter_map(|(_, when)| when.as_ref()))
+                .any(Fits::uses_today);
         let seen = Seen::read(db, workspace, shown, search.trim(), asked.time_zone).await?;
         Ok(Self {
             kind,
+            uses_today: uses_today || seen.as_ref().is_some_and(Seen::uses_today),
             order,
             conditions,
             any,

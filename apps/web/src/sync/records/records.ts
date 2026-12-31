@@ -1,14 +1,15 @@
-import { addDays, daysSince, today, todayIn, type Days } from "@/lib/days";
+import { daysSince, today, todayIn } from "@/lib/days";
 import type { Transfers } from "@/sync/transfers/types";
 import { saidBy } from "./said-by";
 import { createActs } from "./acts";
 import type { Move } from "./moves";
 import { createBoard, plainBoard, type Board } from "./board";
-import { calledBy, cellsOf, columnOf, textsOf } from "./columns";
+import { calledBy, cellOf, columnOf, textsOf } from "./columns";
 import { createEdits, type At } from "./edits";
 import { createFind } from "./find";
 import { createHits, type Hits } from "./hits";
 import { keep } from "./looked-at";
+import { createKinds } from "./kinds";
 import { createLines } from "./lines";
 import { createFields } from "./fields";
 import { createList, plainQuery, type List } from "./list";
@@ -19,24 +20,24 @@ import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
 import type { Undos } from "./undos";
 import { createUploads } from "./uploads";
-import { createWriting, type KeptWritings } from "./writing";
+import { createWriting } from "./writing";
+import type { Adds, KeptWritings } from "./written";
 import type {
   About,
   Adding,
   Column,
   Field,
   Kind,
+  Named,
   News,
   OwnRun,
   Query,
   RecordData,
   Relied,
   Requests,
-  Words,
   Writes,
 } from "./types";
 
-const noWords: Record<string, Words> = {};
 const noWritings: KeptWritings & Writes = {
   ...{ all: () => [], set: () => {}, delete: () => {} },
   write: () => Promise.resolve(undefined),
@@ -145,10 +146,16 @@ export function createRecords(
       changed(id);
     },
   });
+  /** What people chose for a new record while it was saved, until somebody knows its fields. */
+  let linking: { record: Named; adds: Adds }[] = [];
   const { fields, options, learn, ...learning } = createFields({
     ask: requests.fields,
-    told: () => told.tell("fields"),
+    told() {
+      link();
+      told.tell("fields");
+    },
   });
+  const { of: kindOf, answers } = createKinds(kinds, fields);
   const columns = new Map<string, { of: Field[] | undefined; column: Column | undefined }>();
   /** What a cell is about. Nothing as long as nobody knows the fields of its kind. */
   function column({ kind, column: name }: Pick<At, "kind" | "column">) {
@@ -176,9 +183,32 @@ export function createRecords(
   });
   store.show(edits.needed, true);
   const writing = createWriting({
-    ...{ store, write: writings.write, kept: writings, counted: () => count() },
+    ...{ store, kept: writings, counted: () => count() },
     rules: (kind) => kindOf(kind)?.writes ?? {},
+    async write(operation, kind, id, what, isLast) {
+      const answer = await writings.write(operation, kind, id, what, isLast);
+      if ("add" in what && answer && "version" in answer) admit([id]);
+      return answer;
+    },
+    began: (operation, of) => acts.wrote(operation, of),
+    ended: (operation, mark) => acts.ended(operation, mark),
+    // What stands there now is saved as in any other cell, once somebody knows the fields.
+    spokeSince(record, adds) {
+      linking.push({ record, adds });
+      link();
+      if (linking.length) void learn(record.kind);
+    },
   });
+  function link() {
+    const ready = linking.filter(({ record }) => fields.has(record.kind));
+    linking = linking.filter((one) => !ready.includes(one));
+    for (const { record, adds } of ready)
+      for (const [field, those] of Object.entries(adds))
+        if (Array.isArray(those)) {
+          const ids = those.map(({ id }: Named) => id);
+          edits.set({ ...record, column: cellOf.all(field) }, ids.join("\n"));
+        }
+  }
   /** What a move changes in a record, as far as the page can say. */
   function broughtBy(move: Omit<Move, "ids">, id: string) {
     const record = edits.seen(id);
@@ -195,6 +225,8 @@ export function createRecords(
     ...{ store, requests, undos, options, wake: () => ask() },
     edits: {
       ...edits,
+      // Their last words are saved before it goes to the trash, and are there again when it is back.
+      settled: (id) => Promise.all([edits.settled(id), writing.settled(id)]).then(() => undefined),
       hold: (by, move, ids) =>
         edits.hold(
           by,
@@ -255,13 +287,15 @@ export function createRecords(
         ...{ brought: others[0], isSeen, says },
         stands: typeof stands === "string" ? stands : undefined,
       });
-      const ids = [id, ...others.map((one) => one.id)];
-      lists.forEach((list) => list.admit(ids));
-      boards.forEach((board) => board.refresh());
-      // The lists learn of it by the news.
-      wake();
+      admit([id, ...others.map((one) => one.id)]);
     }
     return answer;
+  }
+  /** This person added these. The lists learn of it by the news. */
+  function admit(ids: string[]) {
+    lists.forEach((list) => list.admit(ids));
+    boards.forEach((board) => board.refresh());
+    wake();
   }
   const uploads = createUploads({
     transfers,
@@ -274,7 +308,6 @@ export function createRecords(
 
   /** Ask at once what changed. */
   const wake = () => ask();
-  const kindOf = (kind: string) => kinds.find(({ name }) => name === kind);
   /** The option that a record has in this field. */
   const optionOf = (record: RecordData, field: string) =>
     optionIn(record.kind, field, (record as Record<string, unknown>)[field]);
@@ -360,17 +393,7 @@ export function createRecords(
     /** What the option of a choice is called, also one that the team removed meanwhile. */
     optionName: ({ kind, column }: Pick<At, "kind" | "column">, id = "") =>
       optionIn(kind, column, id)?.name ?? "another stage",
-    /** The cell that says more about one of this kind where people choose one by its name. */
-    besideName: (kind: string) => kinds.find(({ name }) => name === kind)?.beside,
-    /** The cells that a table of this kind can have a column of. */
-    cellsOf: (kind: string) =>
-      cellsOf(
-        kinds.find(({ name }) => name === kind)!,
-        fields.get(kind) ?? [],
-      ),
-    /** Of which record a cell shows something, if it is not its own. */
-    borrows: ({ kind, column }: Pick<At, "kind" | "column">) =>
-      kinds.find(({ name }) => name === kind)?.borrows?.[column],
+    ...answers,
     /** Why nobody can change this cell while its record is as it is, or nothing if they can. */
     barred({ kind, id, column }: At) {
       const only = kindOf(kind)?.only?.[column];
@@ -382,25 +405,6 @@ export function createRecords(
     },
     /** The cell in which somebody changes what this one shows: all values, where they are chosen together. */
     changedIn: (at: At): At => ({ ...at, column: column(at)!.all ?? at.column }),
-    /** How a sentence says what a change did to the fields of a kind, see `Words`. */
-    words: (kind: string) => kindOf(kind)?.words ?? noWords,
-    /** The column whose amounts a table of this kind adds up. */
-    sumOf: (kind: string) => kindOf(kind)?.sum,
-    /** Whether a cell depends on how its record is. */
-    depends: ({ kind, column }: Pick<At, "kind" | "column">) => !!kindOf(kind)?.only?.[column],
-    /** The first and the last day that a cell can say, from the day that it is. */
-    daysOf({ kind, column }: Pick<At, "kind" | "column">, today: string): Days {
-      const { field = "", operators = [] } =
-        fields.get(kind)?.find((one) => one.field === column) ?? {};
-      if (kindOf(kind)?.ahead?.includes(field)) return { first: addDays(today, 1) };
-      // A list can be asked for the days that come, unless none of them ever does.
-      return operators.length && !operators.includes("in_next") ? { last: today } : {};
-    },
-    /** What to say to whoever emptied this cell, if another one says nothing either. */
-    together: ({ kind, column }: Pick<At, "kind" | "column">) => {
-      const { fields: of, says } = kindOf(kind)?.together ?? {};
-      return of?.includes(column.replace(/\W.*$/s, "")) ? says : undefined;
-    },
     /** A record with what this person did to it. The same object while it says the same. */
     seen: seenOf,
     /** What a cell says beside its value. `zone` is the one of the workspace. */

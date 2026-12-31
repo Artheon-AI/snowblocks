@@ -15,7 +15,7 @@ import { useSource } from "@/features/records/source";
 import type { Choice, Question } from "@/sync/records/together";
 import type { RecordData } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
-import type { Written } from "@/sync/records/writing";
+import type { Written } from "@/sync/records/written";
 import type { NameOf } from "./names";
 import { NoteEditor } from "./note-editor";
 import { NoteText } from "./note-text";

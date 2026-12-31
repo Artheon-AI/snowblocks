@@ -316,8 +316,8 @@ export function requestsOf(
         return undefined;
       }
     },
-    async write(operation_id, kind, id, edit, isLast = false) {
-      const body = { workspace, operation_id, records: [{ kind, id, edit }] };
+    async write(operation_id, kind, id, what, isLast = false) {
+      const body = { workspace, operation_id, records: [{ kind, id, ...what }] };
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
           ...options(15_000),

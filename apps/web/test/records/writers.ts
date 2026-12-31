@@ -2,17 +2,26 @@ import { byLines } from "../../src/features/native-blocks/notes/together";
 import { createStore } from "../../src/sync/records/store";
 import { byValue } from "../../src/sync/records/together";
 import type { Problem, RecordData, Writes } from "../../src/sync/records/types";
-import { createWriting, type KeptWriting } from "../../src/sync/records/writing";
+import { createWriting } from "../../src/sync/records/writing";
+import type { KeptWriting } from "../../src/sync/records/written";
 import { mergeThere } from "../native-blocks/notes/server";
 import { settled } from "./page";
 
-const id = "note-1";
-type Note = { version: number; title: string; text: string; trashed_at?: string | undefined };
+type Note = {
+  version: number;
+  title: string;
+  text: string;
+  about?: unknown;
+  trashed_at?: string | undefined;
+};
 type Answer = Awaited<ReturnType<Writes["write"]>>;
 
-/** One note on a server that saves as `save.rs` does, for several people. */
-export function writers(title = "Call", text = "one\n\ntwo\n\nthree") {
-  let note: Note | undefined = { version: 1, title, text };
+/** One note on a server that saves as `save.rs` does, for several people. Without a title there is none yet. */
+export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthree") {
+  let id = "note-1";
+  let note: Note | undefined = title === null ? undefined : { version: 1, title, text };
+  /** How many notes were ever added. */
+  let added = 0;
   let revision = 1;
   let life = "first";
   const mark = () => `${life} ${String(revision)}`;
@@ -23,9 +32,9 @@ export function writers(title = "Call", text = "one\n\ntwo\n\nthree") {
     note = { ...note!, ...next, version: note!.version + 1 };
     revision++;
   }
-  const save: Writes["write"] = (operation, _, __, edit) => {
+  const save: Writes["write"] = (operation, _, of, what) => {
     const known = done.get(operation);
-    const request = JSON.stringify(edit);
+    const request = JSON.stringify(what);
     if (known)
       return Promise.resolve(
         known.request === request
@@ -33,6 +42,17 @@ export function writers(title = "Call", text = "one\n\ntwo\n\nthree") {
           : { problems: [{ problem: "operation_reused" as Problem }] },
       );
     const refuse = (problem: Problem, field?: string) => ({ problems: [{ problem, field }] });
+    if ("add" in what) {
+      const { title, text, about } = what.add as Partial<Note>;
+      if (JSON.stringify(about ?? "").includes("erased"))
+        return Promise.resolve(refuse("missing", "about"));
+      note = { version: 1, title: title ?? "", text: text ?? "", about };
+      [id, revision, added] = [of, revision + 1, added + 1];
+      const answer: Answer = { version: 1, revision, mark: mark(), conflicts: [] };
+      done.set(operation, { request, answer });
+      return Promise.resolve(answer);
+    }
+    const { edit } = what;
     if (!note) return Promise.resolve(refuse("missing"));
     if (note.trashed_at) return Promise.resolve(refuse("trashed"));
     const next: Partial<Note> = {};
@@ -62,8 +82,8 @@ export function writers(title = "Call", text = "one\n\ntwo\n\nthree") {
 
   /** Somebody's page. `kept` is what their tab still has after a reload. */
   function page(kept = new Map<string, string>()) {
-    const asked: { operation: string; edit: Record<string, unknown>[] }[] = [];
-    const heard = { unsaved: 0 };
+    const asked: ({ operation: string } & Parameters<Writes["write"]>[3])[] = [];
+    const heard = { unsaved: 0, began: [] as string[], ended: [] as string[], since: "" };
     /** What becomes of the next requests. */
     let line: "fine" | "loses the request" | "loses the answer" | "waits" = "fine";
     let waiting: (() => void)[] = [];
@@ -85,12 +105,16 @@ export function writers(title = "Call", text = "one\n\ntwo\n\nthree") {
     const writing = createWriting({
       store,
       rules: () => ({ title: byValue((text) => text.trim()), text: byLines }),
-      async write(operation, kind, of, edit) {
-        asked.push({ operation, edit });
+      began: (operation, { isNew }) =>
+        heard.began.push(`${isNew ? "added" : "changed"} ${operation}`),
+      ended: (operation, mark = "nothing") => heard.ended.push(`${mark} ${operation}`),
+      spokeSince: (_, adds) => (heard.since = JSON.stringify(adds)),
+      async write(operation, kind, of, what) {
+        asked.push({ operation, ...what });
         if (line === "loses the request") return undefined;
         if (refusal) return refusal;
         const how = line;
-        const answer = await save(operation, kind, of, edit);
+        const answer = await save(operation, kind, of, what);
         if (how === "waits") await new Promise<void>((go) => waiting.push(go));
         return how === "loses the answer" ? undefined : answer;
       },
@@ -107,6 +131,11 @@ export function writers(title = "Call", text = "one\n\ntwo\n\nthree") {
     let isComposing = false;
     const one = {
       ...{ asked, kept, heard, writing, store },
+      /** Begin a note about these. */
+      async start(...about: string[]) {
+        id = writing.start("note", "contact-1", { about });
+        await one.open();
+      },
       async open() {
         close = writing.open("note", id, "contact-1");
         await settled();
@@ -172,6 +201,7 @@ export function writers(title = "Call", text = "one\n\ntwo\n\nthree") {
   return {
     page,
     note: () => note,
+    added: () => added,
     /** Somebody without a page, such as an agent. */
     async other(next: Partial<Note>, isHeard = true) {
       change(next);

@@ -572,6 +572,14 @@ export function createActs({
       // Meanwhile they can have taken it back.
       void isSeen().then((isIt) => !isIt && done.all.some(({ id }) => id === mark) && say());
     },
+    /**
+     * They write in a record that saves itself, and this names the save. What they wrote before they
+     * deleted it is taken back after that.
+     */
+    wrote(id: string, { isNew, ...record }: Named & { isNew: boolean }) {
+      done = steps.wrote(done, { id, what: { did: isNew ? "added" : "changed", ...record } });
+      made();
+    },
     /** They left something else in a cell. */
     edited(id: string, at: At) {
       done = steps.add(done, { id, what: { did: "edited", at } });

@@ -1,85 +1,9 @@
 import { retryAfter, type Store } from "./store";
 import { createTold } from "./told";
-import type { Choice, Own, Question, Sent, Together } from "./together";
-import type { FieldProblem, Problem, RecordData, Writes } from "./types";
-
-/** An editor that holds a text itself. */
-export type Hand = {
-  text: () => string;
-  /**
-   * False while it cannot, because somebody is in the middle of a letter. `isOwn` is for what they
-   * chose themselves, which they can take back.
-   */
-  take: (text: string, isOwn?: boolean) => boolean;
-};
-type Sending = {
-  /** Asked again after a lost answer, it is the very same request. */
-  operation: string;
-  fields: Record<string, Sent>;
-};
-/** What is kept of a record that somebody writes in, until the server has all of it. */
-export type KeptWriting = {
-  kind: string;
-  id: string;
-  /** The version that `own` knows. */
-  version: number;
-  own: Record<string, Own>;
-  sent?: Sending | undefined;
-  /** Fields that were refused, as they were sent. They go again once they say something else. */
-  refused?: Record<string, { want: string; problem: Problem }> | undefined;
-  /** The database went back to a copy, so its person says which text counts. */
-  isRestored?: boolean | undefined;
-  /** Somebody erased the record. Only what this person wrote is left. */
-  isGone?: boolean | undefined;
-  /** The record on whose page they wrote it. */
-  on?: string | undefined;
-};
-/** Where that is, so that it is there again after a reload. */
-export type KeptWritings = {
-  all: () => KeptWriting[];
-  set: (writing: KeptWriting) => void;
-  delete: (id: string) => void;
-};
-type Writing = KeptWriting & {
-  viewers: number;
-  hands: Map<string, Hand>;
-  /** The request on its way. */
-  asking?: Sending | undefined;
-  /** It may have arrived before. */
-  isAgain?: boolean | undefined;
-  /** It is saved as this version, which is not read yet. */
-  answer?: { version: number; conflicts: Conflicts } | undefined;
-  /** What was saved last. The same again would change nothing. */
-  last?: string | undefined;
-  /** Why nothing of it can be saved now. */
-  stopped?: Problem | undefined;
-  /** Somebody else was first, so this version has to be read before anything is sent. */
-  least: number;
-  failures: number;
-  isSlow?: boolean | undefined;
-  /** To be saved once they rest. */
-  rest?: Timer;
-  retry?: Timer;
-  slow?: Timer;
-  takes?: Timer;
-  stores?: Timer;
-};
-type Timer = ReturnType<typeof setTimeout> | undefined;
-type Conflicts = Extract<Awaited<ReturnType<Writes["write"]>>, { version: number }>["conflicts"];
-
-/** What a page says about a text that somebody writes. */
-export type Written = {
-  isRead: boolean;
-  /** The server does not have all of it, and it takes longer than usual. */
-  isUnsaved: boolean;
-  /** Why nothing of it can be saved. */
-  problem?: Problem | undefined;
-  /** By the field. */
-  refused: Record<string, Problem>;
-  questions: Record<string, Question[]>;
-  isRestored: boolean;
-  isGone: boolean;
-};
+import type { Choice, Own, Sent, Together } from "./together";
+import type { FieldProblem, RecordData, Writes } from "./types";
+import { nothing } from "./written";
+import type { Adds, Hand, KeptWriting, KeptWritings, Sending, Writing, Written } from "./written";
 
 /** Whoever types saves after resting for so long. */
 const REST = 2_000;
@@ -89,10 +13,6 @@ const SLOW = 2_000;
 const STORE = 250;
 const says = (record: RecordData, field: string) =>
   ((record as unknown as Record<string, unknown>)[field] as string | null | undefined) ?? "";
-const nothing: Written = {
-  ...{ isRead: false, isUnsaved: false, refused: {}, questions: {} },
-  ...{ isRestored: false, isGone: false },
-};
 const dirtyCount = (all: Iterable<Writing>, isDirty: (one: Writing) => boolean) =>
   [...all].filter(isDirty).length;
 
@@ -107,6 +27,9 @@ export function createWriting({
   write,
   kept,
   counted,
+  began,
+  ended,
+  spokeSince,
 }: {
   store: Store;
   /** How the texts of a kind are put together, by the field. */
@@ -115,13 +38,21 @@ export function createWriting({
   kept: KeptWritings;
   /** Another number of them has something that is not known to be saved. */
   counted: () => void;
+  /** This operation goes out for the first time, and `ended` with what the history calls it. */
+  began: (operation: string, of: { kind: string; id: string; isNew: boolean }) => void;
+  ended: (operation: string, mark?: string) => void;
+  /** They said something else beside the texts while the first save was on its way. */
+  spokeSince: (of: { kind: string; id: string }, adds: Adds) => void;
 }) {
   const told = createTold();
   const all = new Map<string, Writing>();
   const states = new Map<string, Written>();
   let unsaved = 0;
   let isOver = false;
-  const shown = () => [...all.keys()];
+  /** Whoever waits until nothing of a record is on its way, by its ID. */
+  const waiting = new Map<string, (() => void)[]>();
+  // The server knows nothing of one that has no letter yet.
+  const shown = () => [...all.values()].flatMap(({ id, adds }) => (adds ? [] : [id]));
   const show = () => (hide ??= store.show(shown, true));
   let hide: (() => void) | undefined;
 
@@ -146,13 +77,22 @@ export function createWriting({
     }
     told.tell(one.id);
     told.tell("left");
+    // The next save of it goes in the same moment.
+    if (waiting.has(one.id))
+      queueMicrotask(() => {
+        if (all.get(one.id)?.sent) return;
+        const those = waiting.get(one.id) ?? [];
+        waiting.delete(one.id);
+        those.forEach((go) => go());
+      });
   }
   function keep(one: Writing) {
     clearTimeout(one.stores);
     one.stores = undefined;
     if (isOver) return;
-    const { kind, id, version, own, sent, refused, isRestored, isGone, on } = one;
-    if (isDirty(one)) kept.set({ kind, id, version, own, sent, refused, isRestored, isGone, on });
+    const { kind, id, version, own, sent, refused, isRestored, isGone, adds, on } = one;
+    const now = { kind, id, version, own, sent, refused, isRestored, isGone, adds, on };
+    if (isDirty(one)) kept.set(now);
     else kept.delete(id);
   }
   function keepSoon(one: Writing) {
@@ -178,6 +118,7 @@ export function createWriting({
 
   /** Take in what the server has, once nothing is on its way that could be a part of it. */
   function fold(one: Writing) {
+    if (one.adds) return;
     if (store.isGone(one.id)) return gone(one);
     const record = store.get(one.id);
     if (!record || record.partial || one.isGone) return;
@@ -238,6 +179,8 @@ export function createWriting({
       return;
     }
     if (one.stopped || one.isRestored || one.isGone || one.version < one.least) return;
+    // Its first save is read before the next one goes.
+    if (!one.adds && !one.version) return;
     pull(one);
     const fields: Record<string, Sent> = {};
     for (const [field, rule] of fieldsOf(one)) {
@@ -248,8 +191,10 @@ export function createWriting({
     const what = JSON.stringify(fields);
     if (!Object.keys(fields).length || one.last === what) return changed(one);
     one.last = what;
-    one.sent = { operation: crypto.randomUUID(), fields };
+    const { kind, id, adds } = one;
+    one.sent = { operation: crypto.randomUUID(), fields, ...(adds && { adds }) };
     one.isAgain = false;
+    began(one.sent.operation, { kind, id, isNew: !!adds });
     changed(one);
     void ask(one, isLast);
   }
@@ -265,10 +210,20 @@ export function createWriting({
       one.isSlow = true;
       changed(one);
     }, SLOW);
-    const edit = Object.entries(sent.fields).map(([field, { saw, want }]) => ({
-      ...{ field, saw: saw || null, want: want || null },
-    }));
-    const answer = await write(sent.operation, one.kind, one.id, edit, isLast);
+    const all = Object.entries(sent.fields);
+    const what = sent.adds
+      ? {
+          add: {
+            ...sent.adds,
+            ...Object.fromEntries(all.map(([field, { want }]) => [field, want])),
+          },
+        }
+      : {
+          edit: all.map(([field, { saw, want }]) => ({
+            ...{ field, saw: saw || null, want: want || null },
+          })),
+        };
+    const answer = await write(sent.operation, one.kind, one.id, what, isLast);
     if (one.asking === sent) one.asking = undefined;
     // It is erased, or another history counts by now.
     if (isOver || one.sent !== sent) return;
@@ -286,22 +241,35 @@ export function createWriting({
       if (one.refused)
         one.refused = without(one.refused, (field) => field in sent.fields && !!sent.fields[field]);
       if (revision && mark) store.rely({ revision, mark });
+      ended(sent.operation, mark);
+      const { adds } = one;
+      one.adds = undefined;
       changed(one);
+      if (JSON.stringify(adds) !== JSON.stringify(sent.adds))
+        spokeSince({ kind: one.kind, id: one.id }, adds!);
       fold(one);
       if (one.answer) store.reread(one.id);
       return;
     }
     refuse(one, sent, answer.problems);
   }
-  function refuse(one: Writing, { fields }: Sending, problems: FieldProblem[]) {
+  function refuse(one: Writing, { operation, fields, adds }: Sending, problems: FieldProblem[]) {
     one.sent = one.last = undefined;
+    ended(operation);
+    // The words count more than whom they are about, who can be gone by now.
+    const beside = problems.filter(({ field }) => field && adds && field in adds);
+    if (one.adds && beside.length) {
+      one.adds = without(one.adds, (field) => beside.some((problem) => problem.field === field));
+      changed(one);
+      return onward(one);
+    }
     const inFields = problems.filter(({ field }) => field && field in fields);
     for (const { field, problem } of inFields)
       if (problem === "changed") one.least = one.version + 1;
       else one.refused = { ...one.refused, [field!]: { want: fields[field!]!.want, problem } };
     if (!inFields.length) one.stopped = problems[0]!.problem;
     changed(one);
-    store.reread(one.id);
+    if (!one.adds) store.reread(one.id);
     fold(one);
     if (inFields.length) onward(one);
   }
@@ -319,13 +287,16 @@ export function createWriting({
     for (const one of kept.all()) {
       const made = Object.assign(begin(one.kind, one.id), one);
       made.isAgain = !!made.sent;
+      made.isOwn = made.isNew = !!made.adds;
       if (made.sent) made.failures = 1;
     }
     if (!all.size) return;
     unsaved = dirtyCount(all.values(), isDirty);
     counted();
     show();
-    all.forEach((one) => one.sent && void ask(one));
+    for (const one of all.values())
+      if (one.sent) void ask(one);
+      else if (one.adds) send(one);
   }
 
   function look(id: string): Written {
@@ -342,7 +313,8 @@ export function createWriting({
       return own && rules(one.kind)[field]!.sending(own)?.want === want;
     });
     return {
-      isRead: !!one.version || !!one.isGone,
+      isUnborn: !!one.adds,
+      isRead: !!one.version || !!one.isGone || !!one.isOwn,
       isUnsaved: isDirty(one) && (one.failures > 0 || !!one.isSlow || !!one.stopped),
       problem: isDirty(one) ? one.stopped : undefined,
       refused: Object.fromEntries(refused.map(([field, { problem }]) => [field, problem])),
@@ -353,6 +325,57 @@ export function createWriting({
 
   return {
     load,
+    /**
+     * Somebody begins a new record on the page of another one. Nobody hears of it before its first
+     * letter, and without one it is gone once they leave it.
+     */
+    start(kind: string, on: string, adds: Adds) {
+      const one = begin(kind, crypto.randomUUID());
+      const nothing = { base: "", saved: "", mine: "" };
+      one.own = Object.fromEntries(fieldsOf(one).map(([field]) => [field, nothing]));
+      Object.assign(one, { on, adds, isOwn: true, isNew: true });
+      told.tell("left");
+      return one.id;
+    },
+    /** What a new one says beside its texts, until the server has it. */
+    beside: (id: string) => all.get(id)?.adds,
+    /** Say something else there. False once that is a change like any other. */
+    say(id: string, adds: Adds) {
+      const one = all.get(id);
+      if (!one?.adds) return false;
+      one.adds = { ...one.adds, ...adds };
+      changed(one);
+      return true;
+    },
+    /**
+     * Those that this person began on the page of this record and that no list has shown yet, the
+     * newest first. `isWritten` is for those with a letter, which are the only ones that count.
+     */
+    newOn(on: string, isWritten = false) {
+      const isHere = (one: Writing) =>
+        !!one.isNew && one.on === on && !one.isGone && one.stopped !== "trashed";
+      const isThere = (one: Writing) => !one.adds || isDirty(one);
+      const those = [...all.values()].filter((one) => isHere(one) && (!isWritten || isThere(one)));
+      return those
+        .map(({ id }) => id)
+        .toReversed()
+        .join(" ");
+    },
+    /** A list shows these, and says from now on whether they are there. */
+    listed(ids: string[]) {
+      const those = ids.flatMap((id) => (all.get(id)?.isNew ? [all.get(id)!] : []));
+      those.forEach((one) => (one.isNew = false));
+      if (those.length) told.tell("left");
+    },
+    /** Done once the server has what they wrote in it, or cannot have it now. */
+    settled(id: string) {
+      const one = all.get(id);
+      if (one) send(one);
+      if (!one?.sent) return Promise.resolve();
+      return new Promise<void>((go) => {
+        waiting.set(id, [...(waiting.get(id) ?? []), go]);
+      });
+    },
     /** Somebody writes in this record until the returned function is called. */
     open(kind: string, id: string, on?: string) {
       const one = begin(kind, id);
@@ -407,7 +430,8 @@ export function createWriting({
       one.last = undefined;
       if (one.stopped !== "trashed") one.stopped = undefined;
       clearTimeout(one.rest);
-      one.rest = setTimeout(() => send(one), REST);
+      // From its first letter a new one is there, and what follows goes once they rest.
+      one.rest = setTimeout(() => send(one), one.adds && !one.sent ? 0 : REST);
       changed(one);
       // The last letters can come after they left.
       if (!one.viewers) send(one);
@@ -470,6 +494,13 @@ export function createWriting({
       for (const one of all.values()) {
         if (one.isGone) continue;
         pull(one);
+        if (one.adds) {
+          // It was in no history, so there is nothing to choose from.
+          one.sent = one.last = undefined;
+          clearTimeout(one.retry);
+          send(one);
+          continue;
+        }
         one.isRestored = isDirty(one);
         one.sent = one.answer = one.refused = one.last = one.stopped = undefined;
         [one.version, one.least, one.failures, one.isSlow] = [0, 0, 0, false];

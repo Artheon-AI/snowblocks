@@ -8,29 +8,29 @@ import { Face, whoIs } from "@/features/records/who";
 import { cn } from "@/lib/utils";
 import { useColumn } from "@/sync/records/use-records";
 
-/** Whose task it is: their picture, or an empty round mark. The tooltip has the name. */
-export function OwnerOf({
-  owner,
-  isPlain = false,
-}: {
-  owner: string | null | undefined;
-  /** The tooltip is that of the button around it. */
-  isPlain?: boolean;
-}) {
+function useOwner(owner: string | null | undefined) {
   const source = useSource();
   const found = owner ? personIn(source, owner) : undefined;
+  const name = found
+    ? `${calledAmong(source.people, found.person)}${found.left ? " (left)" : ""}`
+    : "Nobody";
+  return { found, name };
+}
+
+/** Whose task it is: their picture, or an empty round mark. The tooltip has the name. */
+export function OwnerOf({ owner }: { owner: string | null | undefined }) {
+  const { found, name } = useOwner(owner);
   if (!found)
     return (
       <span
         role="img"
-        aria-label="Nobody"
-        title={isPlain ? undefined : "Nobody"}
+        aria-label={name}
+        title={name}
         className="size-5 shrink-0 rounded-full border border-dashed border-hair-3"
       />
     );
-  const name = `${calledAmong(source.people, found.person)}${found.left ? " (left)" : ""}`;
   return (
-    <span className="flex shrink-0 items-center gap-1.5" title={isPlain ? undefined : name}>
+    <span className="flex shrink-0 items-center gap-1.5" title={name}>
       {found.left && (
         <span aria-hidden className="text-xs text-text-3">
           left
@@ -46,6 +46,7 @@ export function OwnerOf({
 /** The same for whoever can give the task to somebody else. */
 export function OwnerButton({ id, owner }: { id: string; owner: string | null | undefined }) {
   const { records } = useSource();
+  const { name } = useOwner(owner);
   const [isOpen, setOpen] = useState(false);
   const at = { kind: "task", id, column: "owner" };
   const is = useColumn(records, at)?.is;
@@ -55,10 +56,10 @@ export function OwnerButton({ id, owner }: { id: string; owner: string | null | 
     <Popover open={isOpen} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-label="Assign"
-        title="Assign"
+        aria-description={name}
         className="relative rounded-full max-sm:after:absolute max-sm:after:-inset-2.5"
       >
-        <OwnerOf owner={owner} isPlain />
+        <OwnerOf owner={owner} />
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Owner" className="w-52">
         <PickMany

@@ -1,7 +1,11 @@
 import { kinds } from "../../src/features/native-blocks/crm/kinds";
 import type { Hands } from "../../src/lib/hands";
+import { contactFields } from "../native-blocks/crm/contact-fields";
 import { createRecords } from "../../src/sync/records/records";
 import type {
+  Added,
+  Adding,
+  EditField,
   Field,
   News,
   Problem,
@@ -73,6 +77,11 @@ export function tasksOn(
   const asked: string[] = [];
   const before = new Map<string, Kept[]>();
   const answers = new Map<string, unknown>();
+  /** Every save of new ones, and every change of one, as it arrived. */
+  const adds: { operation: string; all: Adding[] }[] = [];
+  const edits: { id: string; edit: EditField[] }[] = [];
+  let isMute = false;
+  let refusesNew: Added | undefined;
   let isDeaf = false;
   let refuses: Problem | undefined;
   let held: (() => void)[] | undefined;
@@ -112,10 +121,63 @@ export function tasksOn(
   }
   const nothing = () => Promise.resolve(undefined);
   const requests: Requests = {
-    ...{ hits: nothing, board: nothing, column: nothing, similar: nothing, save: nothing },
-    ...{ add: nothing, change: nothing, option: nothing, put: nothing, run: nothing },
+    ...{ hits: nothing, board: nothing, column: nothing, similar: nothing },
+    ...{ change: nothing, option: nothing, put: nothing, run: nothing },
     ...{ keepRun: nothing, mentions: nothing, stays: nothing, history: nothing, erase: nothing },
+    save(operation, _, id, edit) {
+      edits.push({ id, edit });
+      if (!answers.has(operation)) {
+        const now = all.get(id)! as Kept & Record<string, unknown>;
+        // As on the server, a task in the trash and a value that is another one now refuse all of it.
+        const says = (value: unknown) => JSON.stringify(value || null);
+        const isOther = edit.some(
+          ({ field, saw, want }) =>
+            field !== "about" && ![says(saw), says(want)].includes(says(now[field])),
+        );
+        if (now.trashed_at) return answer({ problem: "trashed" as const });
+        if (isOther) return answer({ problem: "changed" as const });
+        change([id], (task) =>
+          edit.reduce<Task>((task, { field, saw, want }) => {
+            // What a task is about is changed one by one.
+            const one = (want ?? saw) as { kind: string; id: string };
+            const others = (task.about ?? []).filter(({ id }) => id !== one?.id);
+            if (field === "about") return { ...task, about: want ? [...others, one] : others };
+            const { [field]: _, ...rest } = task as Task & Record<string, unknown>;
+            return (want ? { ...rest, [field]: want } : rest) as Task;
+          }, task),
+        );
+        answers.set(operation, { ...point(), version: all.get(id)!.version });
+      }
+      return answer(answers.get(operation) as { version: number });
+    },
+    add(operation, ones) {
+      adds.push({ operation, all: ones });
+      if (refusesNew) return answer(refusesNew);
+      if (!answers.has(operation)) {
+        revision++;
+        ones.forEach(({ id, add }) => put({ owner: "nora", ...add, id } as Task));
+        answers.set(operation, { also: [], ...point() });
+      }
+      return answer(answers.get(operation) as Added);
+    },
     list(query) {
+      if (query.kind !== "task") {
+        asked.push(`find ${query.kind}`);
+        const has = (name: string, text: unknown) =>
+          name.toLowerCase().includes(String(text).toLowerCase());
+        const records = others.filter(
+          ({ kind, name }) =>
+            kind === query.kind &&
+            has(name, query.search ?? "") &&
+            (!query.any || query.any.some(({ value }) => has(name, value))),
+        );
+        return isMute
+          ? nothing()
+          : answer({
+              ...{ ...point(), records, count: records.length, next: null, linked: [] },
+              ...{ people: people as [], depends_on: [query.kind] },
+            });
+      }
       const found = order(query);
       asked.push(query.count_only ? "count" : "list");
       const dues = found.map(({ due }) => due);
@@ -195,14 +257,15 @@ export function tasksOn(
       }
       return answer(answers.get(operation) as never);
     },
-    fields: (kind) => Promise.resolve(kind === "task" ? taskFields : []),
+    fields: (kind) =>
+      Promise.resolve(kind === "task" ? taskFields : kind === "contact" ? contactFields : []),
   };
   const records = createRecords(kinds, requests, {
     ...{ restored: () => {}, unsaved: () => {} },
     ...how,
   });
   return {
-    ...{ records, asked, all },
+    ...{ records, asked, all, adds, edits },
     /** Another day began on the clock of the server. */
     dayIs: (next: string) => void (today = next),
     /** What a colleague does. The page hears of it with the next news. */
@@ -212,9 +275,12 @@ export function tasksOn(
       put(task);
     },
     news() {
-      const changed = [...all.values()].map(({ id }) => ({ kind: "task", id }));
+      const changed = [...[...all.values()].map(({ id }) => ({ kind: "task", id })), ...others];
       records.hear(records.point(), { ...point(), known: true, changed, many: [] } as News);
     },
+    /** No search for a record gets an answer. */
+    mute: (is: boolean) => void (isMute = is),
+    refuseNew: (answer?: Added) => void (refusesNew = answer),
     deaf: (is: boolean) => void (isDeaf = is),
     refuse: (problem?: Problem) => void (refuses = problem),
     hold: () => void (held = []),

@@ -69,11 +69,14 @@ async function open({
   run,
   did = [],
   isTrash = false,
+  answered = Promise.resolve(),
 }: {
   entries?: object[];
   run?: Partial<RunChanges>;
   did?: RunCount[];
   isTrash?: boolean;
+  /** A direct read has its answer then. */
+  answered?: Promise<void>;
 } = {}) {
   const asked: unknown[] = [];
   const opened: Opened[] = [];
@@ -100,10 +103,11 @@ async function open({
         const list = { records: those, count: those.length, next: null, depends_on: [kind] };
         return Promise.resolve({ ...point, linked: [], people: [], ...list });
       },
-      read(ids) {
+      async read(ids) {
         asked.push(["read", ...ids]);
+        await answered;
         const those = [...all, ...others].filter(({ id }) => ids.includes(id));
-        return Promise.resolve({ ...point, records: those, linked: [], people: [] });
+        return { ...point, records: those, linked: [], people: [] };
       },
       save(_, __, ___, edits) {
         asked.push(["save", edits]);
@@ -349,10 +353,17 @@ it("counts what an agent did with tasks and notes, behind the others, and takes 
 });
 
 it("reads all of a note before it shows its text, and shows what it is about", async () => {
-  const p = await open();
+  let answer = () => {};
+  const p = await open({ answered: new Promise((resolve) => (answer = resolve)) });
   p.records.list({ kind: "note" }).show();
   const [body, them] = [document.querySelectorAll("dd")[0]!, document.querySelectorAll("dd")[1]!];
+  // The list brought its first words. They are not its text, and nobody edits them.
+  await expect.poll(() => p.records.get(terms)?.excerpt).toBe(LONG.slice(0, 160));
+  await expect.poll(() => body.textContent).toBe("Loading…");
+  expect(button("Change text").query()).toBeNull();
+  answer();
   await expect.poll(() => body.textContent).toContain(LONG);
+  await expect.element(button("Change text")).toBeInTheDocument();
   await expect.poll(() => them.textContent).toBe("BBerg Interiors");
   // One of several kinds is found by its name, and each has the look of its own kind.
   (button("Change about").element() as HTMLElement).click();

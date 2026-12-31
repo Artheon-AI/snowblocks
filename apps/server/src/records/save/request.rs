@@ -7,6 +7,8 @@ use serde_json::{Map, Value};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::whose::lost;
+use super::{Done, Happens};
 use crate::accounts::Named;
 use crate::platform::{Failure, WorkspaceContext};
 use crate::records::kind::Place;
@@ -256,6 +258,25 @@ impl IntoResponse for Unsaved {
         match self {
             Self::Refused(refused) => (StatusCode::CONFLICT, Json(refused)).into_response(),
             Self::Failed(failure) => failure.into_response(),
+        }
+    }
+}
+
+impl Done {
+    pub(super) fn answer(&self) -> SavedRecord {
+        SavedRecord {
+            kind: self.kind.name().to_owned(),
+            id: self.record.id,
+            version: self.record.version,
+            taken: if self.happens == Happens::Restored {
+                lost(self.kind, &self.replaced)
+            } else {
+                Vec::new()
+            },
+            replaced: self.replaced.clone(),
+            conflicts: Vec::new(),
+            follows: self.follows.clone(),
+            stood: None,
         }
     }
 }

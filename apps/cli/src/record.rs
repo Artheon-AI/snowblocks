@@ -1,6 +1,7 @@
 //! The group `record` in a terminal: how somebody writes a record, and how they read the answers.
 //! What each command does is in `crates/actions`.
 mod asked;
+mod edit;
 mod history;
 mod written;
 
@@ -13,6 +14,7 @@ use snowblocks_actions::words::time;
 
 pub(crate) use self::asked::asked;
 use self::asked::asked_about;
+use self::edit::edited;
 use self::history::{history, undone};
 pub(crate) use self::written::typed;
 use crate::ask::text;
@@ -510,33 +512,6 @@ fn changes(answer: &Value, fields: &Value) -> Vec<Row> {
         Row::new(label(answer, field), &format!("{before} → {after}"))
     })
     .collect()
-}
-
-fn edited(answer: &Value, here: &Here) -> Text {
-    let records = records(answer);
-    let next = match records {
-        [record] => format!("record show {}", text(&record["id"])),
-        _ => "record show ID".to_owned(),
-    };
-    let says = |record: &Value| {
-        if changes(answer, &record["replaced"]).is_empty() {
-            format!("{} said this already", name(record))
-        } else {
-            let version = &record["version"];
-            format!("Changed {}, which is version {version} now", name(record))
-        }
-    };
-    let changes = |record: &Value| changes(answer, &record["replaced"]);
-    let done = if let [record] = records {
-        Text::done(&says(record)).rows(&changes(record))
-    } else {
-        let many = Text::done(&format!("Saved {} records", records.len()));
-        let all = records.iter();
-        all.fold(many, |text, one| text.line(&says(one)).rows(&changes(one)))
-    };
-    let done = done.rows(&also(answer).collect::<Vec<_>>());
-    let done = also_changed(done, answer);
-    done.next(&here.command(&next))
 }
 
 fn removed(answer: &Value, here: &Here) -> Text {

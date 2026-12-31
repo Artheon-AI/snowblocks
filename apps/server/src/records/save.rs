@@ -48,7 +48,7 @@ use self::newcomers::newcomers;
 use self::read::{asked, read};
 use self::repeated::{earlier, requested};
 use self::store::store;
-use self::whose::{lost, refused, whose};
+use self::whose::{refused, whose};
 use super::field::{Description, Type, find as described};
 use super::kind::{Change, Field, Fields, Follows, Kind, Kinds, Loaded, Place};
 use super::query::{Sums, together};
@@ -739,22 +739,5 @@ impl Done {
             &self.record.fields,
             self.record.trashed_at.as_ref(),
         )
-    }
-
-    fn answer(&self) -> SavedRecord {
-        SavedRecord {
-            kind: self.kind.name().to_owned(),
-            id: self.record.id,
-            version: self.record.version,
-            taken: if self.happens == Happens::Restored {
-                lost(self.kind, &self.replaced)
-            } else {
-                Vec::new()
-            },
-            replaced: self.replaced.clone(),
-            conflicts: Vec::new(),
-            follows: self.follows.clone(),
-            stood: None,
-        }
     }
 }

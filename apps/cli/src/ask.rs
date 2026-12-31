@@ -70,18 +70,16 @@ pub(crate) fn confirm(
         let problem = Problem::new("not_confirmed", message, next);
         Err(problem.with("next_command", command.into()))
     };
+    let gap = if happens.contains('\n') { '\n' } else { ' ' };
+    let next = format!("{happens}{gap}To go ahead, confirm it by name.");
     let wrong = format!("that is not the name {name}");
     if let Some(given) = given {
         if same(given, name) {
             return Ok(());
         }
-        return stop(
-            &wrong,
-            &format!("{happens} To go ahead, confirm it by name."),
-        );
+        return stop(&wrong, &next);
     }
     if !asks {
-        let next = format!("{happens} To go ahead, confirm it by name.");
         return stop("nobody confirmed it", &next);
     }
     let mut question = Text::default().line(happens);

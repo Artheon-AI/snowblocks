@@ -5,6 +5,7 @@
 //! `found_with` below puts it together. What it consists of is in `query/`: the conditions, what
 //! somebody looks for, and the order, which all write into the one `Statement`.
 mod condition;
+mod named;
 mod order;
 mod search;
 mod sparse;
@@ -21,6 +22,7 @@ use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
 use self::condition::{Fits, Test};
+use self::named::{BEGINS, Named};
 use self::order::{By, Listed};
 use self::search::{Cell, Seen, Word};
 use self::statement::Statement;
@@ -120,6 +122,7 @@ pub(super) struct Query<'a> {
     /// One of these is enough. Without any they say nothing.
     any: Vec<Fits<'a>>,
     words: Vec<Word>,
+    named: Option<Named>,
     /// Only these, which somebody else looked for.
     among: Option<Vec<Uuid>>,
     seen: Option<Seen<'a>>,
@@ -170,6 +173,8 @@ struct Keyed {
 /// What a request says about a list, beside whose it is.
 pub(super) struct Asked<'a> {
     pub(super) search: Option<&'a str>,
+    /// How words of the name begin.
+    pub(super) named: Option<&'a str>,
     /// The search looks at what these fields say as well.
     pub(super) shown: &'a [String],
     pub(super) time_zone: Option<&'a str>,
@@ -237,7 +242,7 @@ impl<'a> Query<'a> {
             is: kept(all, field),
             descending,
         };
-        let order = match asked.sort {
+        let mut order = match asked.sort {
             [] if asked.trash => vec![by(&TRASHED, true)],
             [] if !asked.board.order.is_empty() => {
                 let rule = asked.board.order.iter();
@@ -271,11 +276,11 @@ impl<'a> Query<'a> {
             Ok((field(cut.field)?, when))
         });
         let cuts = cuts.collect::<Result<Vec<_>, Failure>>()?;
-        let search = asked.search.unwrap_or_default();
-        if search.chars().count() > LONGEST_NAME {
+        let typed = [asked.named, asked.search].map(Option::unwrap_or_default);
+        if typed.iter().any(|one| one.chars().count() > LONGEST_NAME) {
             return Err(Failure::InvalidRequest);
         }
-        let search = search.replace(char::is_control, " ");
+        let typed = typed.map(|one| one.replace(char::is_control, " "));
         let every = conditions.iter_mut().chain(&mut any);
         let texts = every.filter_map(|one| match &mut one.test {
             Test::Contains(text) => Some(text),
@@ -283,9 +288,9 @@ impl<'a> Query<'a> {
         });
         let texts: Vec<_> = texts.collect();
         let mut folded = Vec::new();
-        if !texts.is_empty() || !search.trim().is_empty() {
+        if !texts.is_empty() || typed.iter().any(|one| !one.trim().is_empty()) {
             let mut plain: Vec<_> = texts.iter().map(|text| (**text).clone()).collect();
-            plain.push(search);
+            plain.extend(typed);
             folded = sqlx::query_scalar!(
                 r#"SELECT fold(g.text) AS "text!" FROM unnest($1::text[]) WITH ORDINALITY g (text, at)
                 ORDER BY g.at"#,
@@ -295,12 +300,17 @@ impl<'a> Query<'a> {
             .await?;
         }
         let search = folded.pop().unwrap_or_default();
+        let named = Named::read(kind, &folded.pop().unwrap_or_default());
+        if named.is_some() {
+            order.insert(0, by(&BEGINS, false));
+        }
         for (text, folded) in texts.into_iter().zip(folded) {
             *text = folded;
         }
         let words: BTreeSet<_> = search.split_whitespace().collect();
         let is_elsewhere = |by: &By<'_>| matches!(by.field.stored, Stored::Elsewhere(_));
         let plain = words.is_empty()
+            && named.is_none()
             && asked.conditions.is_empty()
             && asked.any.is_empty()
             && asked.board.among.is_none()
@@ -321,6 +331,7 @@ impl<'a> Query<'a> {
             conditions,
             any,
             words: words.into_iter().map(Word::new).collect(),
+            named,
             among: asked.board.among.map(<[_]>::to_vec),
             seen,
             trash: asked.trash,
@@ -339,6 +350,7 @@ impl<'a> Query<'a> {
         self.conditions.is_empty()
             && self.any.is_empty()
             && self.words.is_empty()
+            && self.named.is_none()
             && self.among.is_none()
     }
 
@@ -410,7 +422,10 @@ impl<'a> Query<'a> {
         all.sql("SELECT r.id");
         for (at, by) in order.iter().enumerate() {
             all.sql(", ");
-            by.key(all, at)?;
+            match &self.named {
+                Some(named) if at == 0 => named.key(all)?,
+                _ => by.key(all, at)?,
+            }
             all.sql(" AS k").at(at);
         }
         for (at, (field, when)) in self.cuts.iter().enumerate() {
@@ -471,6 +486,9 @@ impl<'a> Query<'a> {
             all.sql(" AND r.id IN (SELECT unnest(")
                 .bind(among.clone())
                 .sql("))");
+        }
+        if let Some(named) = &self.named {
+            named.write(all);
         }
         self.narrow(all)?;
         let Some(seen) = &self.seen else {

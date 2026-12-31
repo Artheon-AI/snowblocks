@@ -64,6 +64,7 @@ pub(super) async fn subjects(
         let of = find(kinds, name).ok_or(Failure::Unavailable)?;
         let asked = |among| Asked {
             search: input.search.as_deref(),
+            named: None,
             shown: &[],
             time_zone: None,
             sort: &[],

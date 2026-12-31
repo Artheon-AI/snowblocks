@@ -440,6 +440,11 @@ pub(crate) trait Kind: Sync {
     /// Where a list finds its records.
     fn table(&self) -> Table;
 
+    /// What people call a record, as the index `…_named` in the migration has it.
+    fn goes_by(&self) -> &'static str {
+        "r.name"
+    }
+
     /// Which of the proposed references may stay in this document. Keep their
     /// targets until the transaction has saved the document and its links.
     fn mention_targets<'a>(

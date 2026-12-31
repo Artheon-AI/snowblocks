@@ -2884,6 +2884,12 @@ export interface components {
              */
             lines?: boolean;
             /**
+             * @description The beginnings of words that its name has, in any order: `ines cas` for Ines Castell. Those
+             *     whose name begins with the first one come first, and then `sort` counts. Nothing else is
+             *     looked into.
+             */
+            named?: string | null;
+            /**
              * @description Whether to say as well how many records the kind has outside of the trash and who added them,
              *     whatever else this asks for.
              */

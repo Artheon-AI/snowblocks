@@ -12,7 +12,11 @@ use crate::records::field::{Description, Stored, Type};
 
 /// A pattern for `LIKE` that finds this text anywhere.
 pub(super) fn anywhere(text: &str) -> String {
-    let mut pattern = String::from("%");
+    beginning("%", text)
+}
+/// One that finds this text behind `start`, which is a pattern itself.
+pub(super) fn beginning(start: &str, text: &str) -> String {
+    let mut pattern = String::from(start);
     for letter in text.chars() {
         if matches!(letter, '%' | '_' | '\\') {
             pattern.push('\\');

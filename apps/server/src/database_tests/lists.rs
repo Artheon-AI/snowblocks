@@ -1,6 +1,7 @@
 //! The lists of contacts, companies and deals in every order and with every filter, as a program asks the
 //! routes for them.
 mod every_field;
+mod named;
 
 use std::collections::HashSet;
 

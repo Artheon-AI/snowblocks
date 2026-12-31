@@ -11678,6 +11678,14 @@
             "type": "boolean",
             "description": "Whether to say what the line about a long text is, where that is not its first words: these\nwithout a greeting, or the words around what `search` looks for."
           },
+          "named": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The beginnings of words that its name has, in any order: `ines cas` for Ines Castell. Those\nwhose name begins with the first one come first, and then `sort` counts. Nothing else is\nlooked into.",
+            "maxLength": 200
+          },
           "overall": {
             "type": "boolean",
             "description": "Whether to say as well how many records the kind has outside of the trash and who added them,\nwhatever else this asks for."

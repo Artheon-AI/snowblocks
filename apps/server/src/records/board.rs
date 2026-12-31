@@ -38,6 +38,7 @@ impl<'a> Cards<'a> {
     const fn asked(self, board: &Board, cuts: &'a [Cut]) -> Asked<'a> {
         Asked {
             search: self.search,
+            named: None,
             shown: &[],
             time_zone: None,
             sort: self.sort,

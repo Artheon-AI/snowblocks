@@ -40,6 +40,12 @@ pub(crate) struct ListRecords {
     #[serde(default)]
     #[schema(max_length = 200)]
     search: Option<String>,
+    /// The beginnings of words that its name has, in any order: `ines cas` for Ines Castell. Those
+    /// whose name begins with the first one come first, and then `sort` counts. Nothing else is
+    /// looked into.
+    #[serde(default)]
+    #[schema(max_length = 200)]
+    named: Option<String>,
     /// The fields that a table shows, `name` among them. The search then finds the records where
     /// one of these cells has all of it, as people read it there: the name of an owner, or
     /// `yesterday`.
@@ -226,6 +232,7 @@ impl ListRecords {
     fn asked(&self) -> Asked<'_> {
         Asked {
             search: self.search.as_deref(),
+            named: self.named.as_deref(),
             shown: &self.shown,
             time_zone: self.time_zone.as_deref(),
             sort: &self.sort,

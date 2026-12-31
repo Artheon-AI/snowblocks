@@ -100,6 +100,9 @@ export async function browserAllNotes(database: Postgres, chromium: Browser) {
     await alex.row("First visit").getByText("Frida").waitFor();
     await alex.search.fill("frida");
     await alex.counts(`1 of ${String(NOTES + 2)}`);
+    // Its writer is found by name too, together with a word of the text.
+    await alex.search.fill("winter alex");
+    await alex.row("First visit").waitFor();
     await alex.search.fill("");
     await alex.page.getByRole("combobox", { name: "About anything" }).click();
     await alex.page.keyboard.type("berg");

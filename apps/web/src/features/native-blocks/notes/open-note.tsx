@@ -2,10 +2,10 @@ import { Trash2 } from "lucide-react";
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useSyncExternalStore,
   type ReactNode,
-  type RefObject,
 } from "react";
 
 import { RestoreButton } from "@/features/records/erase";
@@ -31,10 +31,15 @@ export function OpenNote({ id, on, gone }: { id: string; on: string; gone: () =>
   const isNone = useOf(records, id, () => records.isGone("note", id));
   /** The cursor is in the title or the text. */
   const isWriting = useRef(false);
+  const wasWriting = () => {
+    const was = isWriting.current;
+    isWriting.current = false;
+    return was;
+  };
   const trashedAt = useOf(records, id, () => records.get(id)?.trashed_at ?? undefined);
   if ((isNone && !isUnborn) || isGone)
     return (
-      <Ended wasWriting={isWriting}>
+      <Ended wasWriting={wasWriting}>
         <p role="status" className="text-text-2">
           This note is not here any more, or it never was.
         </p>
@@ -43,7 +48,7 @@ export function OpenNote({ id, on, gone }: { id: string; on: string; gone: () =>
     );
   if (trashedAt)
     return (
-      <Ended key="trash" wasWriting={isWriting}>
+      <Ended key="trash" wasWriting={wasWriting}>
         <InTrash {...{ id, trashedAt }} />
         {isLeft && <LeftNote id={id} />}
         <Fixed when>
@@ -65,12 +70,12 @@ export function OpenNote({ id, on, gone }: { id: string; on: string; gone: () =>
  * Nobody can write in it any more. Whoever just did may still be typing, so the keyboard stays
  * here, and their letters are no keys of the page.
  */
-function Ended({ wasWriting, children }: { wasWriting: RefObject<boolean>; children: ReactNode }) {
+function Ended({ wasWriting, children }: { wasWriting: () => boolean; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (wasWriting.current) continueHere(box.current);
-    wasWriting.current = false;
-  }, [wasWriting]);
+  const goOn = useEffectEvent(() => {
+    if (wasWriting()) continueHere(box.current);
+  });
+  useEffect(() => goOn(), []);
   return (
     <div
       ref={box}

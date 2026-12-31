@@ -108,11 +108,7 @@ fn destination(to: &Path, name: &str) -> PathBuf {
     if !to.is_dir() {
         return to.to_owned();
     }
-    let unsafe_name = name.trim_matches(['.', ' ']).is_empty()
-        || name.contains(['/', '\\', ':'])
-        || name.chars().any(char::is_control)
-        || name.len() > 255;
-    to.join(if unsafe_name { "download" } else { name })
+    to.join(shared::download_name(name))
 }
 
 async fn get(work: &mut Work<'_>) -> Result<Value, Outcome> {
@@ -230,6 +226,14 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         for unsafe_name in [
             "../other",
+            "CON.pdf",
+            "a.",
+            "a ",
+            "COM¹.log",
+            "lpt9 .pdf",
+            "clock?.txt",
+            "Nul",
+            "x:stream",
             "/",
             "...",
             "\nnew",

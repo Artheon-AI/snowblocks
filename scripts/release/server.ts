@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 
 import { readPasted } from "../../apps/web/src/lib/invitation.ts";
 import { savesContacts } from "./contacts.ts";
+import { addsFile, readsFile } from "./files.ts";
 import { address } from "./internet.ts";
 import type { Answer, Machine, User } from "./machine.ts";
 import { installed, type Place, ruled } from "./on-machine.ts";
@@ -309,7 +310,8 @@ export async function hasATeam({ machine }: Place, ines: Account) {
   await send("/api/accounts/administrators", { actor, password, account_id: noor["account_id"] });
   const workspace = { actor, workspace_id, membership_id };
   await savesContacts(machine, session.cookie, workspace);
-  return { cookies: { ines: session.cookie, ...cookies }, workspace };
+  const file = await addsFile(machine, session.cookie, workspace);
+  return { cookies: { ines: session.cookie, ...cookies }, workspace, file };
 }
 const signedIn = async (machine: Machine, cookie: string) =>
   (await visit(machine, "/api/readiness", { cookie })).json()["status"] !== "session_ended";
@@ -321,7 +323,7 @@ const accounts = (name: string) => `runuser -u snowblocks-database -- \\
 /** One of several administrators gets in again, and nobody else notices. */
 async function recovers(place: Place, ines: Account, how: "typed" | "read") {
   const { machine } = place;
-  const { cookies } = await hasATeam(place, ines);
+  const { cookies, workspace, file } = await hasATeam(place, ines);
   const others = await ruled(machine, accounts("ines"));
   for (const name of ["noor", "tom"]) assert(others.includes(`'${name}'`), others);
 
@@ -368,7 +370,12 @@ async function recovers(place: Place, ines: Account, how: "typed" | "read") {
     await signIn(machine, { ...ines, username: name, password: `${password} ${name}` });
   }
   assert.equal(await ruled(machine, accounts("ines")), others);
-  return { secrets: [next, ...Object.values(cookies)], account: { ...ines, password: next } };
+  return {
+    secrets: [next, ...Object.values(cookies)],
+    account: { ...ines, password: next },
+    workspace,
+    file,
+  };
 }
 
 /** Whatever went through the services, also while one of them could not do its work. */
@@ -412,7 +419,7 @@ const own = [
 async function removes(
   place: Place,
   before: string,
-  account: Account,
+  { account, workspace, file }: Awaited<ReturnType<typeof recovers>>,
   setup: () => Promise<unknown>,
   how: "typed" | "read",
 ) {
@@ -424,7 +431,7 @@ async function removes(
     machine.terminal(command(words), answers, "owner");
 
   const unsure = await refuses(place, "uninstall", "not_confirmed", "server uninstall --yes");
-  assert.match(unsure.next, /data stays in \/var\/lib\/snowblocks/);
+  assert.match(unsure.next, /database and files stay in \/var\/lib\/snowblocks/);
   await isWell(place);
   if (how === "read") {
     // The program becomes an administrator on the way, and still knows where this person has them.
@@ -453,14 +460,15 @@ async function removes(
   const kept = "stat -c '%n %U %a' /var/lib/snowblocks/*";
   assert.equal(
     await ruled(machine, kept),
-    "/var/lib/snowblocks/postgres root 700\n/var/lib/snowblocks/web root 700",
+    "/var/lib/snowblocks/files root 700\n/var/lib/snowblocks/postgres root 700\n/var/lib/snowblocks/web root 700",
   );
   const gone = await refuses(place, "status", "not_set_up", "--delete-data", { user: "person" });
   assert.match(gone.next, /still in \/var\/lib\/snowblocks/);
 
   await setup();
   assert.equal(await ruled(machine, inode), database, "It made another database");
-  await signIn(machine, account);
+  const { cookie } = await signIn(machine, account);
+  await readsFile(machine, cookie, workspace, file);
 
   // Now with files of somebody else among ours.
   await ruled(
@@ -476,7 +484,7 @@ async function removes(
     "not_confirmed",
     `server uninstall --delete-data --confirm ${address}`,
   );
-  assert.match(risk.next, /every account, workspace and block/);
+  assert.match(risk.next, /every account, workspace, block and file/);
   await refuses(place, "uninstall --delete-data --confirm snowblocks", "not_confirmed", address);
   await refuses(place, "uninstall --delete-data --yes", "usage", "--help");
   await isWell(place);
@@ -542,7 +550,7 @@ export async function looksAfter(
   const used = readPasted(link)!.link!.secret;
   await keepsSecrets(place, recovered.account, [...recovered.secrets, used]);
   await startsWithTheMachine(place, setup);
-  await removes(place, before, recovered.account, setup, how);
+  await removes(place, before, recovered, setup, how);
 }
 
 /** Before there is an account. The link of setup ends with the new one. */

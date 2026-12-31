@@ -50,12 +50,12 @@ fn all(layout: &Layout) -> io::Result<Vec<(u64, PathBuf)>> {
     Ok(found)
 }
 
-/// All that people would lose if it was deleted, some of which may not be there: the database, the
-/// certificates, the copies and what an update that failed left behind.
+/// All that people would lose if it was deleted, some of which may not be there: the database,
+/// files, certificates, the copies and what an update that failed left behind.
 pub(crate) fn with_data(layout: &Layout) -> Vec<PathBuf> {
     let copies = all(layout).unwrap_or_default().into_iter();
     let copies = copies.map(|(_, path)| path).chain(leftovers(layout));
-    [layout.database(), layout.web()]
+    [layout.database(), layout.files(), layout.web()]
         .into_iter()
         .chain(copies)
         .collect()
@@ -226,7 +226,7 @@ mod tests {
             socket: place.join("run"),
             whole: None,
         };
-        for (name, text) in [("postgres", "new"), ("copy", "old")] {
+        for (name, text) in [("postgres", "new"), ("copy", "old"), ("files", "file")] {
             fs::create_dir_all(place.join(name)).unwrap();
             fs::write(place.join(name).join("data"), text).unwrap();
         }
@@ -243,6 +243,9 @@ mod tests {
         put_back(&layout, "copy").unwrap();
         let data = fs::read_to_string(layout.database().join("data"));
         assert_eq!(data.unwrap(), "old");
+        let files = place.join("files");
+        assert_eq!(fs::read_to_string(files.join("data")).unwrap(), "file");
+        assert!(with_data(&layout).contains(&files));
         fs::remove_dir_all(&place).unwrap();
     }
 }

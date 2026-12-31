@@ -79,7 +79,7 @@ pub fn set_up(system: &dyn System) -> Result<Option<Plan>, Problem> {
 /// Whether data of a server is here, also when the server is gone.
 pub fn has_data(system: &dyn System) -> bool {
     let layout = system.layout();
-    layout.database().exists() || layout.web().exists()
+    layout.database().exists() || layout.files().exists() || layout.web().exists()
 }
 
 fn services(plan: &Plan) -> Vec<Who> {
@@ -441,7 +441,7 @@ pub fn recover(
 /// What is left after the server was removed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Left {
-    /// The database and the certificates are still here.
+    /// The database, files and certificates are still here.
     pub data: bool,
     /// Files that others put beside ours, which nobody touched.
     pub others: Vec<PathBuf>,

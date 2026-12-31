@@ -171,16 +171,17 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
     let versions = Versions::new(config);
     let (looks, bank) = (versions.clone(), Bank::new(config));
     let store = uploads::Store::new(config.files.clone());
+    let old_compose = config.runs_in == config::RunsIn::Compose && config.files.is_none();
     let database = Database::start(
         config.database_socket.clone(),
         |pool| async move {
             // `follow` tries again.
             let _ = address::learn(&pool, &known).await;
         },
-        |database| async move {
+        move |database| async move {
             tokio::join!(
                 accounts::tidy(database.clone()),
-                uploads::tidy(database.clone(), store),
+                uploads::tidy(database.clone(), store, old_compose),
                 records::tidy(database.clone(), crm::KINDS),
                 platform::count_again(database.clone()),
                 address::follow(database.clone(), followed),

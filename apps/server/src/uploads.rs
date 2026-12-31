@@ -81,7 +81,15 @@ impl Store {
     }
 }
 
-pub(crate) async fn tidy(db: Database, store: Store) {
+pub(crate) async fn tidy(db: Database, store: Store, old_compose: bool) {
+    if old_compose {
+        tracing::info!(
+            "Snowblocks is running without files. In compose.yaml, under services.snowblocks, \
+             add SNOWBLOCKS_FILES: /files to environment and - files:/files to volumes. \
+             Add files: under the top-level volumes, then run docker compose up --detach --wait."
+        );
+        return;
+    }
     loop {
         if store.clean_up().await.is_err() {
             tracing::warn!(

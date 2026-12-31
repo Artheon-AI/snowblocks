@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
 import { contacts } from "./contacts.ts";
+import { readsFile } from "./files.ts";
 import { done, type Place, ruled } from "./on-machine.ts";
 import { command, hasATeam, server } from "./server.ts";
 import { versionAfter } from "./version.ts";
@@ -39,6 +40,7 @@ export type Used = {
   account: Account;
   cookie: string;
   workspace: Context;
+  file: Awaited<ReturnType<typeof hasATeam>>["file"];
   /** Run it as whoever the server belongs to. */
   rule: (script: string) => Promise<string>;
   /** Its folders, as words for a shell. */
@@ -53,11 +55,11 @@ export const versions = { old: "", new: "" };
 
 export async function uses(place: Place, account: Account): Promise<Used> {
   const { machine } = place;
-  const { cookies, workspace } = await hasATeam(place, account);
+  const { cookies, workspace, file } = await hasATeam(place, account);
   const mac = machine.name === "mac";
   const top = '"$HOME/Library/Application Support/$SNOWBLOCKS_OWN_SERVER"';
   const used: Used = {
-    ...{ place, account, cookie: cookies.ines, workspace },
+    ...{ place, account, cookie: cookies.ines, workspace, file },
     rule: (script) => (mac ? done(machine, script) : ruled(machine, script)),
     programs: mac ? `${top}/programs` : "/opt/snowblocks",
     data: mac ? `${top}/data` : "/var/lib/snowblocks",
@@ -123,6 +125,7 @@ export async function everything(used: Used) {
   const rows = (table: string) => dump.match(new RegExp(`INTO public\\.${table} `, "g"))?.length;
   assert.deepEqual([rows("accounts"), rows("layouts")], [3, 1], said);
   assert(rows("blocks")! >= 3, said);
+  await readsFile(used.place.machine, used.cookie, used.workspace, used.file);
   const names = await contacts(used.place.machine, used.cookie, used.workspace);
   return { dump, seen: JSON.stringify([await blocks(used), names]) };
 }
@@ -162,7 +165,7 @@ export async function isWhole(used: Used, version: string, copies: number) {
   if (version === versions.old) assert(!links.includes(versions.new), links);
   const kept = (await rule(`ls -A ${data}`)).split("\n");
   const others = kept.filter((name) => !name.startsWith("postgres.before-"));
-  assert.deepEqual(others, ["postgres", "requests", "web"], "Something half is left");
+  assert.deepEqual(others, ["files", "postgres", "requests", "web"], "Something half is left");
   assert.equal(kept.length - others.length, copies, kept.join());
   assert.equal(await rule(`ls -A ${data}/requests ${used.settings}/requests | grep -v : ; :`), "");
   const { closed } = await read(used);

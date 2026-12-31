@@ -268,6 +268,10 @@ impl System for Mac {
         // Snowblocks is in the group of the database.
         self.folder(&layout.socket, Some(Who::Database), 0o750)
             .map_err(failed)?;
+        if crate::files::prepare_files(layout).map_err(failed)? {
+            self.hand_over(&layout.files(), Who::Server)
+                .map_err(failed)?;
+        }
         let database = layout.database();
         // From an installation that was removed, whose user had another number.
         if database.exists() {

@@ -1,11 +1,34 @@
-# Go back to a copy of the database
+# Move Snowblocks or go back to a copy
 
 Snowblocks has no backup or restore command yet. This is what whoever replaces the database with an earlier copy has to do, and what a future command must do for them. The copy can be the data directory of a stopped PostgreSQL server or a dump loaded into an empty database.
+
+**A backup is complete only with the database and the folder of files.** The database knows the names and who may read each file. The folder holds the contents. Keep both private, together and away from this machine.
+
+## Make a copy or move to another machine
+
+1. Ask everyone to save, then stop Snowblocks. Use `snowblocks server stop` on a server from setup, **Stop** for a server of your own on a Mac, or `just stop` in a checkout. For Docker use [the Compose commands](compose.md#copy-or-move-it).
+2. Copy the stopped `postgres` folder **first**, or make a dump with PostgreSQL running alone. **Then** copy the whole `files` folder, including hidden files. Use `cp -a` into a new, private folder for each backup. A file added in between can then only be extra. In the other order the database can name a file that never made it into the copy. Also save `web` if you keep certificates.
+3. For a move, set up the destination in private and stop it. Keep the original stopped. Set aside the destination's empty database and folder of files. Put the copied database in place first, then its own copy of `files`. Keep permissions and give each folder to its account below. Never point two copies at the same folder, even briefly. A deletion in one could then lose a file in the other.
+4. For a move of the latest data with no changes since the copy, start only the destination. Sign in, open a record and download a file before retiring the source. For an earlier copy, follow the steps below **before starting Snowblocks**.
+
+| Installation | Folder containing `postgres` and `files` | Owner of `postgres` | Owner of `files` |
+| --- | --- | --- | --- |
+| Linux | `/var/lib/snowblocks` | `snowblocks-database` | `snowblocks` |
+| Mac, system services | `/Library/Application Support/Snowblocks/data` | `_snowblocks_database` | `_snowblocks` |
+| Mac, this person only | `~/Library/Application Support/ai.artheon.snowblocks.own/data` | You | You |
+| Checkout | `.data` | You | You |
+
+For an external database use its dump and the folder named by `SNOWBLOCKS_FILES`. For a backup from before Snowblocks supported files there is only the database.
+
+## Go back to a copy of the database
 
 A copied data directory only starts with the same major version of PostgreSQL that made it. A dump also loads into a newer one. Either way, use a build of Snowblocks that is at least as new as the one that last ran on the copy. A newer build migrates the copy when it starts, and an older one refuses to start. A copy from before the first release cannot be used any more.
 
 1. **Stop Snowblocks** before you replace anything, and never run it on the old database and the copy at the same time. Both would claim to be the same instance.
 2. **Replace the whole database**, every table together. See [Open the database while Snowblocks is stopped](#open-the-database-while-snowblocks-is-stopped). Blocks, layouts, records, positions and the changes behind them are only right with each other. If the one that you replace still opens, first ask it who changed their password since, as in step 3, and [who was erased since](#erase-again-who-was-erased-since). Once it is moved away, you would have to put it back for that.
+
+   **Then put the matching folder of files in place.** Set the current one aside first and keep it. If you have only an update's database copy, leave the current folder in place. Files added since stay on disk without their records. A file erased since may already be gone. A version from before files ignores the folder. Leave it there for the next update.
+
 3. **End every session and whatever else lets someone in** in the copy before you start Snowblocks. A copy brings back sessions that ended after it was made, a code for the first setup that someone may still have, and links to join or to set a new password that were used, replaced or cancelled since:
 
    ```sql
@@ -93,7 +116,7 @@ If one ID is answered with `no_record`, nothing is done with the others either. 
 
 ## Open the database while Snowblocks is stopped
 
-`just server` and `just dev` keep the database in `.data/postgres` and stop PostgreSQL when Snowblocks stops. A copy of that folder is only good if you make it after that. To go back to one, move the current folder away, keep it, and put the copy in its place.
+`just server` and `just dev` keep the database in `.data/postgres` and stop PostgreSQL when Snowblocks stops. A copy of that folder is only good if you make it after that. To go back to one, set aside the current folders and put back `.data/postgres` first, then `.data/files`.
 
 Then start PostgreSQL alone, in the same checkout. Set `bin` to the folder with `pg_ctl` for the version in `.data/postgres/PG_VERSION`, such as `/usr/lib/postgresql/16/bin` on Debian or Ubuntu, or `/opt/homebrew/opt/postgresql@17/bin` with Homebrew.
 
@@ -144,7 +167,7 @@ sudo -u _snowblocks /opt/homebrew/opt/libpq/bin/psql -h '/Library/Application Su
 
 Afterwards `snowblocks server start` starts the rest.
 
-To go back to a copy of the folder with the data, stop the database too, move `postgres` in that folder away and keep it, and put the copy in its place with `sudo cp -a`, which keeps the account that it belongs to. If that is another one now, give it to `snowblocks-database`, on a Mac `_snowblocks_database`, with `sudo chown -R`. Then start only the database again for the SQL on this page. Do not run `snowblocks setup` before that. It starts Snowblocks as well, and whoever had a session in the copy is signed in again.
+To go back to a copy of the folder with the data, stop the database too, move `postgres` in that folder away and keep it, and put the copy in its place with `sudo cp -a`, which keeps the account that it belongs to. If that is another one now, give it to `snowblocks-database`, on a Mac `_snowblocks_database`, with `sudo chown -R`. Then put back `files` the same way, owned by `snowblocks` or `_snowblocks`, unless you are keeping the current folder. Only its owner should have access (`0700`). Start only the database again for the SQL on this page. Do not run `snowblocks setup` before that. It starts Snowblocks as well, and whoever had a session in the copy is signed in again.
 
 To load a dump instead, let the account of the database make an empty one, and load it as Snowblocks. On Linux:
 
@@ -154,7 +177,7 @@ sudo -u snowblocks-database psql -h /run/snowblocks -U postgres postgres \
 sudo -u snowblocks psql -h /run/snowblocks -v ON_ERROR_STOP=1 snowblocks <DUMP.sql
 ```
 
-With Docker Compose, `docker compose stop snowblocks` leaves the database running, and `docker compose exec database psql -U snowblocks snowblocks` opens it.
+With [Docker Compose](compose.md#copy-or-move-it), `docker compose stop snowblocks` leaves the database running, and `docker compose exec database psql -U snowblocks snowblocks` opens it.
 
 ## What needs no reset
 

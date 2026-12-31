@@ -25,10 +25,11 @@ pub(super) fn unit_text(layout: &Layout, service: &Service) -> String {
             // It also waits by itself. This is so that it ends first.
             format!("Wants={db}\nAfter={db}\n", db = self::unit(Who::Database)),
             format!(
-                // The one thing on the disk that it may change. Without the folder it runs too.
-                "ReadWritePaths=-{}\n\
+                // Either folder may be missing. Records still work.
+                "ReadWritePaths=-{} -{}\n\
                  RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\nCapabilityBoundingSet=\n",
-                layout.requests()[0].display()
+                layout.requests()[0].display(),
+                layout.files().display(),
             ),
         ),
         Who::Web => (

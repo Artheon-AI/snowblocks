@@ -34,6 +34,8 @@ type Result = {
   /** What kind of thing it is. */
   kind: string;
   description: ReactNode;
+  /** The letter that does the same without the search. */
+  key?: string | undefined;
   icon: ReactNode;
   run: (newTab: boolean) => void;
   place?: Place;
@@ -86,7 +88,6 @@ export function useResults(
   });
   const newOnes = useNewOnes(hide);
   const items: Result[] = [
-    // Without a word there are enough of them.
     ...(term ? newOnes() : []),
     ...(list.blocks ?? []).map((block) => ({
       ...go(blockPlace(block.block_id)),
@@ -228,9 +229,11 @@ export function useResults(
   // Somebody whom nobody has yet can be added at once.
   const unknown = isNothing && term.length > 1 ? query.trim() : "";
   const named: Result[] = useNobody(records, unknown) ? newOnes(unknown) : [];
-  const results = [...visited, ...others, ...further, ...named];
+  const commands: Result[] = term ? [] : newOnes();
+  const results = [...visited, ...commands, ...others, ...further, ...named];
   const groups = [
     { label: "Recent", items: visited },
+    { label: "Commands", items: commands },
     { label: visited.length ? "Everything else" : undefined, items: others },
     { label: undefined, items: [...further, ...named] },
   ];

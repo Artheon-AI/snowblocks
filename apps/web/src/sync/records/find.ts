@@ -1,7 +1,7 @@
 import { calledBy } from "./columns";
 import { plainQuery } from "./list";
 import type { Store } from "./store";
-import type { Requests } from "./types";
+import type { Query, RecordData, Requests } from "./types";
 
 /** The server reads no longer search. */
 const LONGEST = 200;
@@ -44,5 +44,13 @@ export function createFind({ store, requests }: { store: Store; requests: Reques
     const records = [...found, ...(others?.records ?? [])];
     return { found: records.map((one) => ({ id: one.id, kind, name: calledBy(one) })), isAll };
   }
-  return { find, findAny };
+  /** The first rows of a list, asked for once, and how many it has. Nobody keeps it up to date. */
+  async function firstOf(query: Query): Promise<{ rows: RecordData[]; count: number } | undefined> {
+    const began = store.history();
+    const list = await requests.list(plainQuery(query));
+    if (!list || began !== store.history()) return undefined;
+    store.take(list);
+    return { rows: list.records, count: list.count };
+  }
+  return { find, findAny, firstOf };
 }

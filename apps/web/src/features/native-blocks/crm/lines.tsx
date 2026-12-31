@@ -11,29 +11,31 @@ import {
 
 import { useTell } from "@/features/records/messages";
 import { invalid } from "@/features/records/refused";
-import type { RecordKind } from "@/lib/place";
 import { textOf } from "@/sync/records/columns";
 import { emptyLine, type Line, type Sent } from "@/sync/records/lines";
 import type { RecordsOfPage } from "@/sync/records/records";
 
 type Lines = {
-  of: (kind: RecordKind) => Line;
-  type: (kind: RecordKind, text: string) => void;
+  of: (name: string) => Line;
+  type: (name: string, text: string, form?: unknown) => void;
   save: (it: Sent) => Promise<void>;
   drop: (it: Sent) => void;
   /** The line is on screen until the answer is called. */
-  show: (kind: RecordKind) => () => void;
+  show: (name: string) => () => void;
 };
 const InLines = createContext<Lines | null>(null);
-/** The line that adds one of this kind, wherever somebody went in between. */
-export function useLine(kind: RecordKind) {
+/**
+ * The line that adds one, wherever somebody went in between. It is called like the kind, or has a
+ * name of its own where there are several for one kind.
+ */
+export function useLine(name: string) {
   const lines = use(InLines);
   if (!lines) throw new Error("This is only inside of KeepsLines");
   const { show } = lines;
-  useEffect(() => show(kind), [show, kind]);
+  useEffect(() => show(name), [show, name]);
   return {
-    ...lines.of(kind),
-    setText: (text: string) => lines.type(kind, text),
+    ...lines.of(name),
+    setText: (text: string, form?: unknown) => lines.type(name, text, form),
     save: lines.save,
     drop: lines.drop,
   };
@@ -75,19 +77,19 @@ export function KeepsLines({
   const say = useTell();
   const lined = records?.lines;
   const all = useSyncExternalStore(lined?.watch ?? never, lined?.all ?? none);
-  const shown = useRef(new Set<RecordKind>());
+  const shown = useRef(new Set<string>());
   const latest = useRef(say);
   useEffect(() => void (latest.current = say));
-  const show = useCallback((kind: RecordKind) => {
-    shown.current.add(kind);
-    return () => void shown.current.delete(kind);
+  const show = useCallback((name: string) => {
+    shown.current.add(name);
+    return () => void shown.current.delete(name);
   }, []);
   const lines = useMemo(() => {
-    const change = (kind: RecordKind, next: (line: Line) => Partial<Line>) =>
-      records?.lines.change(kind, next);
-    const kindOf = (it: Sent) => it.one.kind as RecordKind;
+    const change = (name: string, next: (line: Line) => Partial<Line>) =>
+      records?.lines.change(name, next);
+    const lineOf = (it: Sent) => it.from ?? it.one.kind;
     const put = (it: Sent) =>
-      change(kindOf(it), ({ sent }) => {
+      change(lineOf(it), ({ sent }) => {
         const isThere = sent.some(({ operation }) => operation === it.operation);
         return {
           sent: isThere
@@ -96,16 +98,17 @@ export function KeepsLines({
         };
       });
     const drop = ({ operation, ...it }: Sent) =>
-      change(kindOf({ operation, ...it }), ({ sent }) => ({
+      change(lineOf({ operation, ...it }), ({ sent }) => ({
         sent: sent.filter((one) => one.operation !== operation),
       }));
-    async function save(it: Sent) {
+    async function save(given: Sent) {
+      let it = given;
       const { kind, id } = it.one;
-      const sent = { ...it, problem: undefined, has: undefined, isUnknown: false };
+      let sent = { ...it, problem: undefined, has: undefined, isUnknown: false };
       /** Whoever is elsewhere hears of it all the same, and finds it here. */
       function fail(problem: string, why: Partial<Sent> = {}) {
         put({ ...sent, problem, ...why });
-        if (shown.current.has(kindOf(it))) return;
+        if (shown.current.has(lineOf(it))) return;
         latest.current(
           why.isUnknown
             ? `Could not confirm that ${it.called} was added.`
@@ -114,8 +117,16 @@ export function KeepsLines({
       }
       if (!records) return;
       put(sent);
+      if (it.ready) {
+        const one = await it.ready();
+        if (!one) return fail("Could not find out what it is about.");
+        it = { ...it, one, ready: undefined };
+        sent = { ...sent, one, ready: undefined };
+      }
       const result = await records.add(it.operation, [it.one], {
-        ...(it.says ? { says: it.says } : { isSeen: () => comesInSight(id) }),
+        ...(it.says
+          ? { says: it.says }
+          : { isSeen: () => (kind === "task" ? Promise.resolve(true) : comesInSight(id)) }),
       });
       if (!result) return fail("Could not confirm that this was saved.", { isUnknown: true });
       if ("also" in result) return drop(it);
@@ -136,8 +147,8 @@ export function KeepsLines({
     () => ({
       ...lines,
       show,
-      of: (kind) => all[kind] ?? emptyLine,
-      type: (kind, text) => lines.change(kind, () => ({ text })),
+      of: (name) => all[name] ?? emptyLine,
+      type: (name, text, form) => lines.change(name, () => ({ text, form })),
     }),
     [lines, show, all],
   );

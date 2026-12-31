@@ -147,7 +147,7 @@ export function QuickDeal({
       className="flex pop-in flex-col gap-1.5 rounded-lg border border-hair-3 bg-card p-(--space-2) shadow-(--sh-card)"
     >
       <NotAdded
-        kind="deal"
+        line="deal"
         isNarrow
         isFree={!whom && !text}
         change={({ form }) => {

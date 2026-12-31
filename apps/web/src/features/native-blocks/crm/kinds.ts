@@ -5,6 +5,7 @@ import {
   FileText,
   Handshake,
   NotebookPen,
+  SquareCheck,
   UserRound,
   Users,
   type LucideIcon,
@@ -26,6 +27,10 @@ type SaidOfKind = KindLook & {
   /** What its cells say, and which of them belong together. */
   cells: Kind;
   one: string;
+  /** Its mark where somebody adds one, if that is another one. */
+  adds?: LucideIcon;
+  /** The letter that adds one wherever somebody is in the CRM. */
+  key?: string;
   /**
    * What goes with one that is erased, and what does not. Without it only the one itself goes, and
    * nobody has to type its name.
@@ -129,7 +134,15 @@ export const recordKinds: Record<RecordKind, AboutKind> = {
 };
 /** Those that are about the others. Each is an icon and a name where somebody sees one of them. */
 const entries: Record<Exclude<KindName, RecordKind>, SaidOfKind> = {
-  task: { cells: tasks, one: "Task", many: "Tasks", icon: Check, isBare: true },
+  task: {
+    cells: tasks,
+    one: "Task",
+    many: "Tasks",
+    icon: Check,
+    isBare: true,
+    adds: SquareCheck,
+    key: "T",
+  },
   note: { cells: notes, one: "Note", many: "Notes", icon: NotebookPen, isBare: true },
   file: { cells: files, one: "File", many: "Files", icon: FileText, isBare: true },
 };
@@ -145,7 +158,7 @@ export const allOf = (kind: RecordKind) => ({
 /** What the records on this page can say. */
 export const kinds: Kind[] = everyKind.map((kind) => allKinds[kind].cells);
 
-/** All that somebody can add in a window, such as "company or contact". */
+/** The kinds that have a table, such as "company or contact". */
 export const anyKind = new Intl.ListFormat("en-GB", { type: "disjunction" }).format(
-  kindsWith("window").map((kind) => allKinds[kind].one.toLowerCase()),
+  kindNames.map((kind) => allKinds[kind].one.toLowerCase()),
 );

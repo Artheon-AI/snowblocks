@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { CircleHelp } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { useRef, type ComponentProps, type ReactNode } from "react";
 
 import { Rail } from "@/features/rail/rail";
 import { currentTile, tile } from "@/features/rail/rail-blocks";
@@ -28,9 +28,15 @@ export function PhoneMenu({
   notice: ReactNode;
   finalFocus: () => HTMLElement | null;
 }) {
+  const popup = useRef<HTMLDivElement>(null);
   return (
     <Dialog.Popup
-      finalFocus={finalFocus}
+      ref={popup}
+      // A window that opened from here has the keyboard already.
+      finalFocus={() => {
+        const other = document.activeElement?.closest('[role="dialog"]');
+        return other && other !== popup.current ? false : finalFocus();
+      }}
       className="window-top fixed inset-y-0 left-0 flex max-w-[calc(100vw-2rem)] bg-frame shadow-(--sh-pop)"
     >
       <Dialog.Title className="sr-only">Navigation</Dialog.Title>

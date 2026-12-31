@@ -9,6 +9,8 @@ type Sent = {
   all: Adding[];
   /** What the page says once it is there, if that is more than that it is added. */
   says?: string;
+  /** Whoever sends it says so by itself. */
+  isSilent?: boolean;
 };
 type Refused = Extract<Added, { problem: unknown }>;
 
@@ -23,9 +25,12 @@ export function useSending() {
     /** Without anything it sends what was sent before. Nothing comes back while nobody knows. */
     async send(next?: Sent): Promise<{ id: string } | Refused | undefined> {
       if (next) sent.current = { operation: crypto.randomUUID(), ...next };
-      const { operation, all, says } = sent.current!;
+      const { operation, all, says, isSilent } = sent.current!;
       setState("saving");
-      const result = await records.add(operation, all, { says });
+      const result = await records.add(operation, all, {
+        says,
+        ...(isSilent && { isSeen: () => Promise.resolve(true) }),
+      });
       if (!result) {
         setState("unknown");
         return undefined;

@@ -62,11 +62,14 @@ export function Notice({
   at,
   cell,
   column,
+  says,
   done,
 }: {
   at: At;
   cell: Cell;
   column: Column;
+  /** The text of the cell in words, where it is not one value. */
+  says?: ((text: string) => string) | undefined;
   /** They chose, so the keyboard goes back to where it was. `typing` goes on with their text. */
   done: (typing: boolean) => void;
 }) {
@@ -87,7 +90,7 @@ export function Notice({
   return (
     <div className="flex cursor-default flex-col gap-2 text-sm font-normal whitespace-normal">
       <p role="status" className="text-pretty wrap-anywhere">
-        {reasonFor(cell, column, words, source.people, records.together(at))}
+        {reasonFor(cell, column, says ?? words, source.people, records.together(at))}
       </p>
       <div className="flex flex-wrap justify-end gap-2">
         {cell.state === "unknown" ? (

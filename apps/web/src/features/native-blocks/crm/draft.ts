@@ -1,4 +1,4 @@
-import type { KindWith } from "@/lib/kinds";
+import type { RecordKind } from "@/lib/place";
 import { leadsTo } from "@/sync/records/newcomers";
 import type { Adding, RecordData } from "@/sync/records/types";
 import { companies } from "./companies";
@@ -7,8 +7,8 @@ import { dealMaking } from "./deals/deal-draft";
 import type { Around, Draft, Known, Making } from "./making";
 import { readCompany, readContact } from "./naming";
 
-/** The kinds that somebody can add in a window. */
-type Added = KindWith<"window">;
+/** The kinds with a form of several fields. A task is one line, which `tasks/new-task.tsx` reads. */
+type Added = RecordKind;
 
 /** For whoever names no record that is there. */
 const nothing: Around = { called: () => undefined, fields: () => undefined };

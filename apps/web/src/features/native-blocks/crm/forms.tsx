@@ -1,5 +1,7 @@
+import { Dialog } from "@base-ui/react/dialog";
 import type { FC } from "react";
 
+import { Scrim } from "@/components/window";
 import { RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import { bareAddress } from "@/lib/links";
@@ -9,6 +11,7 @@ import { newName } from "@/sync/records/newcomers";
 import { AddRecord, type Adds, type Form } from "./add-record";
 import { NewDeal } from "./deals/new-deal";
 import { Chosen, Line } from "./fields";
+import { NewTask } from "./tasks/new-task";
 
 function CompanyFields({ draft, read, line, typeOf }: Parameters<Form["Fields"]>[0]) {
   const { me } = useSource();
@@ -103,9 +106,34 @@ const contact: Form = {
       : undefined,
 };
 
-/** The window that adds a record of each kind. */
 export const windows: Record<KindWith<"window">, FC<Adds>> = {
   company: (props) => <AddRecord kind="company" form={company} {...props} />,
   contact: (props) => <AddRecord kind="contact" form={contact} {...props} />,
   deal: NewDeal,
+  task: NewTask,
 };
+
+/** What the window for a new one is told, whether its code is here or not. */
+export type NewOneProps = Adds & {
+  kind: KindWith<"window">;
+  isOpen: boolean;
+  /** Another number each time that somebody opens it, which begins with nothing typed. */
+  opened: number;
+};
+/** The window that adds a record of this kind. */
+export function NewOne({ kind, isOpen, opened, ...props }: NewOneProps) {
+  const Window = windows[kind];
+  return (
+    <Dialog.Root
+      open={isOpen}
+      // A stray click must not throw away what someone typed.
+      disablePointerDismissal
+      onOpenChange={(open) => !open && props.close()}
+    >
+      <Dialog.Portal>
+        <Scrim />
+        <Window key={opened} {...props} />
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

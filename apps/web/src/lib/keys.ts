@@ -25,10 +25,14 @@ export const isUnder = (window: Element) =>
 /** Whether a key belongs to what somebody types in. */
 export const isTyping = ({ target }: Event) =>
   target instanceof HTMLElement &&
-  !!target.closest("input:not([type=checkbox]), textarea, [contenteditable], [role=listbox]");
+  !!target.closest(
+    "input:not([type=checkbox], [type=radio]), textarea, [contenteditable], [role=listbox]",
+  );
 /** Whether a key belongs to what somebody types in, or to a window that is open. */
 export const isElsewhere = (event: Event, isInPeek = false) =>
   hasWindow(isInPeek) || isTyping(event);
+/** Whether it ends or changes a word that is being composed. Safari marks only the key by its code. */
+export const isComposing = (event: KeyboardEvent) => event.isComposing || event.keyCode === 229;
 /** ⌘Z, or Ctrl and Z. */
 export const isUndoKey = ({ key, metaKey, ctrlKey, altKey, shiftKey }: KeyboardEvent) =>
   key.toLowerCase() === "z" && metaKey !== ctrlKey && !altKey && !shiftKey;

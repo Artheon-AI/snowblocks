@@ -50,6 +50,13 @@ As Nora, switch to Oatfield Bakery. Oscar has “Send prislisten til Bjørn” f
 
 ### A line with a day and a person
 
+In the app a task is one line that says what, about whom and when: "Send proposal to Halden, Friday". What was understood stands at the end of the line before Enter.
+
+- The day is at the end or the beginning, or behind "on", "by" or "until". "Slides for Friday" keeps its words and still gets the day. A line that says no day has none.
+- A name counts with a capital letter. Of several with that name one with an open deal comes first, and the mark and the name at the end say which one it is.
+- Whatever somebody chooses there wins over the words. A day that they take off stays in the words.
+- Whoever presses Enter before the name was looked for waits for nothing: the line is free, and the task is saved once the answer is here. Without an answer it comes back below the line and is not saved, because nobody guesses.
+
 ### Finishing, reopening and the next step
 
 ```sh
@@ -80,9 +87,21 @@ As Nora open **Tasks**. Under **Whose tasks** choose **Yours** or **Everyone’s
 - Point at a line, or give it the keyboard, for **Delete Call the port** and **Select Call the port**.
 - J, K and the arrows go from line to line. X ticks a line, and Shift with X all from the last one. Escape clears that. Enter opens the record of the task, and Space shows it beside the page. No key finishes a task.
 
-As Mia, who only reads, the page has no button but **Show done**.
+As Mia, who only reads, the page has no button but **Show done**, and neither N nor T does anything.
 
 ### Adding and changing a task
+
+As Nora open **Tasks** and press N.
+
+- Type `Call Ada West, tomorrow`. Ada West and **Tomorrow** stand at the end. Enter adds it, and the line is empty and keeps the keyboard. Type the next one at once.
+- **Not about Ada West** and **No date** take one off. **Add a contact, company or deal** and **Add a date** choose another one. Esc empties the line.
+- Press the title of a task. It is a field with "Call Ada West, Tomorrow", all of it selected. Enter and leaving it save both as one change, Esc leaves it as it was, and Ctrl+Z takes back both. Without the day in it the task has none.
+- Press the day for the small window: type a day, or choose one. Press the picture for the members. A task about nothing has a plus once somebody points at it or its line has the keyboard.
+- T opens **New task** on every page of the CRM, about the record that is open, beside the page, or on the card with the keyboard. **Task** under **New in CRM** and **New task** in Cmd+K open it empty or about that record. **Open** in the message leads to the record of the new task.
+- With a record beside the page N opens that window too.
+- **New deal** has **Next step** as its last field. The deal and its step are one save: one line in Recent changes, one Undo, and the task belongs to the owner of the deal.
+
+What is not saved stays: a task that was refused stands below the line with the reason and **Edit**, one without an answer has **Try again** and is never added twice. If a colleague changed the same words, the line asks whose count. If they deleted the task, the words stand above the list.
 
 ### Going through tasks and changing several
 

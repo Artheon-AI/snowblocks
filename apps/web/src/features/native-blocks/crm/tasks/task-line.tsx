@@ -1,13 +1,18 @@
 import { Trash2 } from "lucide-react";
-import type { Ref } from "react";
+import { useRef, useState, type Ref } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
+import { AddOne } from "@/features/records/about";
+import { needsYou } from "@/features/records/notice";
 import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
-import { useSeen } from "@/sync/records/use-records";
+import { readTask } from "@/features/native-blocks/crm/entries";
+import { useCell, useColumn, useSeen } from "@/sync/records/use-records";
+import { EditTask } from "./edit-task";
 import { TaskAbout } from "./task-about";
+import { TaskNotices } from "./task-notices";
 import { TaskDay } from "./task-day";
-import { AddedBy, OwnerOf } from "./task-people";
+import { AddedBy, OwnerButton, OwnerOf } from "./task-people";
 import type { TaskData } from "./tasks-of";
 import { Tick } from "./tick";
 
@@ -19,6 +24,10 @@ export type Picking = {
   /** Missing for whoever only reads. */
   pick: ((id: string, isStretch: boolean) => void) | undefined;
 };
+
+const row = "flex min-h-(--line-h) items-center gap-(--space-2-5)";
+/** All that a task is about, as one cell. */
+const aboutOf = (id: string) => ({ kind: "task", id, column: "about*" });
 
 /**
  * A task as one line, the same wherever tasks are: the box that finishes it, what it is about, its
@@ -42,6 +51,13 @@ export function TaskLine({
 }) {
   const { records, canEdit } = useSource();
   const task = useSeen(records, id) as TaskData | undefined;
+  const [isEditing, setEditing] = useState(false);
+  /** Whoever left the field with a key goes on from the title. */
+  const [isBack, setBack] = useState(false);
+  const named = useRef<HTMLButtonElement>(null);
+  // What was refused stands here still, with the reason below it.
+  const cell = useCell(records, { kind: "task", id, column: "line" });
+  const is = useColumn(records, aboutOf(id))?.is;
   const own = {
     ref: line,
     "data-id": id,
@@ -49,72 +65,128 @@ export function TaskLine({
     ...(picking && { "data-task": id, "data-spot": id, tabIndex: -1 }),
   };
   const look = cn(
-    "group/task relative flex min-h-(--line-h) items-center gap-(--space-2-5) border-b border-hair -outline-offset-2 hover:bg-(--wash-hover) focus-visible:bg-(--wash-hover)",
+    "group/task relative border-b border-hair -outline-offset-2 hover:bg-(--wash-hover) focus-visible:bg-(--wash-hover)",
     picking?.isPicked && "bg-(--wash-on) hover:bg-(--wash-on)",
     className,
   );
   if (!task)
     return (
       <li {...own} aria-label="Loading…" className={look}>
-        <span className="skeleton size-4 shrink-0 rounded-full" />
-        <span className="skeleton h-3 w-48 rounded-xs" />
+        <div className={row}>
+          <span className="skeleton size-4 shrink-0 rounded-full" />
+          <span className="skeleton h-3 w-48 rounded-xs" />
+        </div>
       </li>
     );
-  const { due, owner, finished_at: finished, added_by: by, added_with: agent } = task;
-  const title = task.title || "No name";
+  const { owner, finished_at: finished, added_by: by, added_with: agent } = task;
+  const said = needsYou(cell)
+    ? readTask(cell.text)
+    : { title: task.title, day: task.due ?? undefined };
+  const { day: due } = said;
+  const title = said.title || "No name";
   const about = (task.about ?? []).filter((one) => one.id !== without);
   const { isPicked = false, isPicking = false, pick } = picking ?? {};
   return (
     <li {...own} {...(picking && { "aria-label": title })} className={look}>
-      {pick && (
-        <span
-          className={cn(
-            "grid shrink-0 place-items-center @lg:absolute @lg:inset-y-0 @lg:-left-8 @lg:w-8 @lg:opacity-0 @lg:group-focus-within/task:opacity-100 @lg:group-hover/task:opacity-100 @lg:group-focus/task:opacity-100",
-            isPicking && "@lg:opacity-100",
-            !isPicking && "@max-lg:hidden",
-          )}
-        >
-          <Checkbox
-            checked={isPicked}
-            aria-label={`Select ${title}`}
-            onClick={(event) => pick(id, event.shiftKey)}
-          />
-        </span>
-      )}
-      <Tick {...{ id, title }} isDone={!!finished} />
-      <span
-        className={cn(
-          "flex min-w-0 items-center gap-x-(--space-2-5)",
-          // On the page of all tasks a narrow line still says what it is about.
-          picking && "@max-lg:flex-col @max-lg:items-start @max-lg:py-(--space-2)",
-        )}
-      >
-        <span
-          title={title}
-          className={cn("max-w-full min-w-0 truncate", finished && "text-text-3 line-through")}
-        >
-          {title}
-        </span>
-        {about.length > 0 && (
-          <TaskAbout about={about} {...(!picking && { className: "@max-lg:hidden" })} />
-        )}
-      </span>
-      <AddedBy {...{ by, agent }} />
-      <span className="ml-auto flex shrink-0 items-center gap-2">
-        {canEdit && (
-          <button
-            type="button"
-            aria-label={`Delete ${title}`}
-            title="Delete"
-            onClick={() => records.delete({ kind: "task", id })}
-            className="relative hidden size-(--ctl-xs) place-items-center rounded-md text-icon group-focus-within/task:grid group-hover/task:grid hover:text-foreground max-sm:after:absolute max-sm:after:-inset-2.5"
+      <div className={row}>
+        {pick && (
+          <span
+            className={cn(
+              "grid shrink-0 place-items-center @lg:absolute @lg:inset-y-0 @lg:-left-8 @lg:w-8 @lg:opacity-0 @lg:group-focus-within/task:opacity-100 @lg:group-hover/task:opacity-100 @lg:group-focus/task:opacity-100",
+              isPicking && "@lg:opacity-100",
+              !isPicking && "@max-lg:hidden",
+            )}
           >
-            <Trash2 aria-hidden className="size-3.5" />
-          </button>
+            <Checkbox
+              checked={isPicked}
+              aria-label={`Select ${title}`}
+              onClick={(event) => pick(id, event.shiftKey)}
+            />
+          </span>
         )}
-        <TaskDay {...{ due, finished }} />
-        <OwnerOf owner={owner} />
-      </span>
+        <Tick {...{ id, title }} isDone={!!finished} />
+        {isEditing ? (
+          <EditTask
+            {...{ id }}
+            done={(isByKey) => {
+              setBack(isByKey);
+              setEditing(false);
+            }}
+          />
+        ) : (
+          <>
+            <span
+              className={cn(
+                "flex min-w-0 items-center gap-x-(--space-2-5)",
+                // On the page of all tasks a narrow line still says what it is about.
+                picking && "@max-lg:flex-col @max-lg:items-start @max-lg:py-(--space-2)",
+              )}
+            >
+              {canEdit ? (
+                <button
+                  type="button"
+                  ref={named}
+                  title={title}
+                  autoFocus={isBack}
+                  onClick={() => setEditing(true)}
+                  className={cn(
+                    "max-w-full min-w-0 truncate rounded-sm text-left",
+                    finished && "text-text-3 line-through",
+                  )}
+                >
+                  {title}
+                </button>
+              ) : (
+                <span
+                  title={title}
+                  className={cn(
+                    "max-w-full min-w-0 truncate",
+                    finished && "text-text-3 line-through",
+                  )}
+                >
+                  {title}
+                </span>
+              )}
+              {about.length > 0 && (
+                <TaskAbout about={about} {...(!picking && { className: "@max-lg:hidden" })} />
+              )}
+            </span>
+            <AddedBy {...{ by, agent }} />
+            {canEdit &&
+              !task.about?.length &&
+              !finished &&
+              without === undefined &&
+              is?.type === "link" && (
+                <AddOne
+                  is={is}
+                  add={(one) => {
+                    records.set(aboutOf(id), one.id);
+                    // The "+" goes, and whoever used it goes on in the same line.
+                    setTimeout(() => named.current?.focus());
+                  }}
+                  // Without a pointer it is there once something in the line has the keyboard.
+                  className="opacity-0 group-focus-within/task:opacity-100 group-hover/task:opacity-100 aria-expanded:opacity-100 @max-lg:hidden @max-lg:group-focus-within/task:flex"
+                />
+              )}
+          </>
+        )}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {canEdit && (
+            <button
+              type="button"
+              aria-label={`Delete ${title}`}
+              title="Delete"
+              onClick={() => records.delete({ kind: "task", id })}
+              className="relative hidden size-(--ctl-xs) place-items-center rounded-md text-icon group-focus-within/task:grid group-hover/task:grid hover:text-foreground max-sm:after:absolute max-sm:after:-inset-2.5"
+            >
+              <Trash2 aria-hidden className="size-3.5" />
+            </button>
+          )}
+          <TaskDay {...{ due, finished }} id={canEdit ? id : undefined} />
+          {canEdit ? <OwnerButton {...{ id, owner }} /> : <OwnerOf owner={owner} />}
+        </span>
+      </div>
+      {canEdit && <TaskNotices id={id} />}
     </li>
   );
 }

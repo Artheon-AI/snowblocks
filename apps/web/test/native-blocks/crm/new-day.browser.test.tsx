@@ -98,3 +98,17 @@ it("reads a day as it was meant when somebody typed it, also after midnight", as
   await page.getByRole("button", { name: "Tomorrow" }).click();
   expect(picked).toEqual(["2027-03-28", "2027-03-29"]);
 });
+
+it("keeps the day that somebody typed for a task, also when they press Enter after midnight", async () => {
+  const p = await open();
+  await page.getByRole("textbox", { name: "Add a task" }).click();
+  await userEvent.keyboard("Tidy up, tomorrow");
+  await page.getByRole("button", { name: "Call Beth", exact: true }).click();
+  await userEvent.keyboard("Call Bo, tomorrow");
+  wake();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => p.all.get("call")).toMatchObject({ title: "Call Bo", due: "2027-03-28" });
+  await page.getByRole("textbox", { name: "Add a task" }).click();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => p.adds[0]?.all[0]!.add).toEqual({ title: "Tidy up", due: "2027-03-28" });
+});

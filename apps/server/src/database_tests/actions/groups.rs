@@ -587,6 +587,14 @@ async fn addresses_are_the_same_inside_as_over_http() {
 async fn the_handover_command_and_tool_remove_first_and_can_resume_after_a_leave() {
     let sides = Sides::start().await;
     let admin = sides.admin();
+    // A terminal can name the program that runs it. Only a terminal session may do so.
+    sqlx::query!(
+        "UPDATE sessions SET kind = 'terminal' WHERE account_id = $1",
+        sides.here.admin.account
+    )
+    .execute(sides.db.pool().unwrap())
+    .await
+    .unwrap();
     for later in [false, true] {
         let (editor, name) = sides.joins("editor").await;
         for token in [&editor.typist, &editor.agent] {

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO file_pass_about (workspace_id,digest,company_id,contact_id,deal_id)\n                SELECT $1,$2,b.id,c.id,d.id FROM jsonb_to_recordset($3) t(kind text,id uuid)\n                LEFT JOIN companies b ON t.kind='company' AND b.workspace_id=$1 AND b.id=t.id AND b.trashed_at IS NULL\n                LEFT JOIN contacts c ON t.kind='contact' AND c.workspace_id=$1 AND c.id=t.id AND c.trashed_at IS NULL\n                LEFT JOIN deals d ON t.kind='deal' AND d.workspace_id=$1 AND d.id=t.id AND d.trashed_at IS NULL\n                WHERE coalesce(b.id,c.id,d.id) IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5fb14473bdcd46dc9c3becca6075d13b28b5c5fb53f3a84e72b46c5edd1eb68d"
+}

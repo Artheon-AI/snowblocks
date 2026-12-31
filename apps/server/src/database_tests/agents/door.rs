@@ -28,7 +28,7 @@ pub(super) const CALLBACK: &str = "http://127.0.0.1:49321/callback";
 #[derive(Clone)]
 pub(super) struct Door {
     pub(super) db: Database,
-    router: Router,
+    pub(super) router: Router,
     /// Behind `/mcp`, where the network does not lead.
     pub(super) inside: Router,
     pub(super) origins: Origins,
@@ -60,6 +60,13 @@ impl Door {
     /// Also at this address, which the operator set. It has a database of its own, because all
     /// agents of an instance share their limits.
     pub(super) async fn at(public: Option<&str>) -> Self {
+        Self::configured(public, None).await
+    }
+
+    pub(super) async fn configured(
+        public: Option<&str>,
+        files: Option<std::path::PathBuf>,
+    ) -> Self {
         let (place, _) = empty(&MIGRATOR).await;
         let db = operator(&place).await.unwrap();
         // Until then an instance says of nobody who they are.
@@ -67,7 +74,14 @@ impl Door {
             .execute(db.pool().unwrap())
             .await
             .unwrap();
-        let config = ServerConfig::from_vars(|_| None).unwrap();
+        let mut config = ServerConfig::from_vars(|_| None).unwrap();
+        config.files = files;
+        if config.files.is_some() {
+            crate::uploads::Store::new(config.files.clone())
+                .start(db.pool().unwrap())
+                .await
+                .unwrap();
+        }
         let public = public.map(|origin| PublicOrigin::parse(origin).unwrap());
         let origins = Origins::new(public, None);
         Self {

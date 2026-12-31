@@ -14,7 +14,11 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
-use super::Store;
+use super::{
+    Store,
+    pass::{Issuer, Sending},
+};
+use crate::origin::Site;
 use crate::platform::{
     Database, Failure, Role, Turn, WorkspaceContext, digest, id, request, session_token,
 };
@@ -28,7 +32,8 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
 pub(crate) fn transfers(route: &str) -> bool {
     matches!(
         route,
-        "/api/workspaces/{workspace_id}/files/upload"
+        "/api/agent-files/upload"
+            | "/api/workspaces/{workspace_id}/files/upload"
             | "/api/workspaces/{workspace_id}/files/download"
     )
 }
@@ -61,6 +66,8 @@ async fn upload(
     Extension(store): Extension<Store>,
     Path(destination): Path<String>,
     headers: HeaderMap,
+    Extension(site): Extension<Site>,
+    sending: Option<Extension<Sending>>,
     body: Body,
 ) -> impl IntoResponse {
     let result = async {
@@ -72,10 +79,19 @@ async fn upload(
             .ok_or(Failure::InvalidRequest)?;
         let context = context.at(&destination)?;
         context.allows(&db, token, Role::edits).await?;
+        if let Some(Extension(sending)) = sending {
+            let reply = Issuer {
+                db: &db,
+                context: &context,
+                token,
+                site: &site,
+            }
+            .upload(sending)
+            .await?;
+            return Ok(Json(reply).into_response());
+        }
         let workspace = id(&destination).ok_or(Failure::InvalidRequest)?;
-        let mut random = [0; 16];
-        getrandom::fill(&mut random).map_err(|_| Failure::Unavailable)?;
-        let upload = uuid::Builder::from_random_bytes(random).into_uuid();
+        let upload = new_id()?;
         let (data, _writing) = store
             .write(instance, workspace, upload, body, Duration::from_secs(30))
             .await?;
@@ -83,21 +99,9 @@ async fn upload(
         // the complete bytes. Only the database can tell whether they are still needed.
         let mut turn = Turn::take(&db, &context, token, Role::edits).await?;
         let account = turn.account;
-        sqlx::query!(
-            "WITH known AS (DELETE FROM unknown_files WHERE workspace_id=$1 AND content_id=$2)
-            INSERT INTO file_contents (workspace_id, id, size, media_type, sha256, sent_by)
-            VALUES ($1,$2,$3,$4,$5,$6)",
-            workspace,
-            upload,
-            data.size,
-            data.media_type,
-            data.checksum,
-            account
-        )
-        .execute(turn.db())
-        .await?;
+        register(turn.db(), workspace, upload, &data, account).await?;
         turn.commit().await?;
-        Ok::<_, Failure>(Json(Uploaded { upload }))
+        Ok::<_, Failure>(Json(Uploaded { upload }).into_response())
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -128,9 +132,10 @@ async fn download(
     Extension(store): Extension<Store>,
     Path(destination): Path<String>,
     headers: HeaderMap,
+    Extension(site): Extension<Site>,
     body: Bytes,
 ) -> impl IntoResponse {
-    let result = contents(db, store, &destination, &headers, &body).await;
+    let result = contents(db, store, &destination, &headers, &body, &site).await;
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
@@ -140,6 +145,7 @@ async fn contents(
     destination: &str,
     headers: &HeaderMap,
     body: &[u8],
+    site: &Site,
 ) -> Result<Response, Failure> {
     let (instance, input): (_, Download) = request(db.id(), headers, body)?;
     let token = session_token(instance, headers).ok_or(Failure::FileUnavailable)?;
@@ -152,9 +158,9 @@ async fn contents(
             r#"WITH member AS MATERIALIZED (
                 SELECT workspace_id FROM active_membership($1,$2,$3,$4,$5)
                 WHERE membership_id IS NOT NULL)
-            SELECT f.workspace_id, f.content_id, f.size, f.sha256 FROM member
+            SELECT f.workspace_id, f.content_id, f.size, f.sha256, f.name, f.media_type FROM member
             CROSS JOIN LATERAL (
-                SELECT r.workspace_id, r.content_id, c.size, c.sha256
+                SELECT r.workspace_id, r.content_id, c.size, c.sha256, r.name, c.media_type
                 FROM files r JOIN file_contents c ON (c.workspace_id,c.id) = (r.workspace_id,r.content_id)
                 WHERE r.workspace_id = member.workspace_id AND r.id = $6 LIMIT 1
             ) f"#,
@@ -171,8 +177,26 @@ async fn contents(
     let body = store
         .read(row.workspace_id, row.content_id, row.size)
         .await?;
-    let checksum = format!("sha-256=:{}:", BASE64_STANDARD.encode(row.sha256));
-    Ok((
+    if crate::platform::is_inside(token) {
+        let mut reply = super::words::read(body, &row.media_type, row.name).await?;
+        if reply["written"]["text"].is_null() || !reply["shown"].is_null() {
+            Issuer {
+                db: &db,
+                context: &context,
+                token,
+                site,
+            }
+            .download(&input.id, &mut reply)
+            .await?;
+        }
+        return Ok(Json(reply).into_response());
+    }
+    Ok(attachment(body, row.size, &row.sha256))
+}
+
+pub(super) fn attachment(body: Body, size: i64, sha256: &[u8]) -> Response {
+    let checksum = format!("sha-256=:{}:", BASE64_STANDARD.encode(sha256));
+    (
         [
             (header::CONTENT_TYPE, "application/octet-stream"),
             (header::CONTENT_DISPOSITION, "attachment"),
@@ -181,10 +205,39 @@ async fn contents(
                 "default-src 'none'; frame-ancestors 'none'; sandbox",
             ),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-            (header::CONTENT_LENGTH, &row.size.to_string()),
+            (header::CONTENT_LENGTH, &size.to_string()),
             (header::HeaderName::from_static("content-digest"), &checksum),
         ],
         body,
     )
-        .into_response())
+        .into_response()
+}
+
+pub(super) async fn register(
+    db: &mut sqlx::PgConnection,
+    workspace: Uuid,
+    upload: Uuid,
+    data: &super::receive::Received,
+    account: Uuid,
+) -> Result<(), Failure> {
+    sqlx::query!(
+        "WITH known AS (DELETE FROM unknown_files WHERE workspace_id=$1 AND content_id=$2)
+            INSERT INTO file_contents (workspace_id, id, size, media_type, sha256, sent_by)
+            VALUES ($1,$2,$3,$4,$5,$6)",
+        workspace,
+        upload,
+        data.size,
+        data.media_type,
+        data.checksum,
+        account
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+pub(super) fn new_id() -> Result<Uuid, Failure> {
+    let mut random = [0; 16];
+    getrandom::fill(&mut random).map_err(|_| Failure::Unavailable)?;
+    Ok(uuid::Builder::from_random_bytes(random).into_uuid())
 }

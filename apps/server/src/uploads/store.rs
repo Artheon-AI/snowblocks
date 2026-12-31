@@ -126,6 +126,17 @@ impl Store {
         body: Body,
         idle: Duration,
     ) -> Result<(Received, tokio::fs::File), Failure> {
+        let staged = self.stage(instance, workspace, body, idle).await?;
+        staged.publish(self, instance, workspace, id).await
+    }
+
+    pub(super) async fn stage(
+        &self,
+        instance: &str,
+        workspace: Uuid,
+        body: Body,
+        idle: Duration,
+    ) -> Result<Staged, Failure> {
         let (store, owner) = (self.clone(), instance.to_owned());
         let (root, temporary, file) = spawn_blocking(move || {
             let root = store.lock(&owner)?;
@@ -144,17 +155,12 @@ impl Store {
         let received = receive::into(body, &mut file, idle).await?;
         file.flush().await.map_err(folder_error)?;
         file.sync_all().await.map_err(folder_error)?;
-        let (store, owner) = (self.clone(), instance.to_owned());
-        spawn_blocking(move || {
-            store.recheck(&root, &owner)?;
-            let dir = dir::workspace(&root, workspace).map_err(folder_error)?;
-            temporary
-                .publish(&dir, &id.to_string())
-                .map_err(folder_error)
+        Ok(Staged {
+            root,
+            temporary,
+            received,
+            file,
         })
-        .await
-        .map_err(|_| Failure::Unavailable)??;
-        Ok((received, file))
     }
 
     pub(super) async fn read(&self, workspace: Uuid, id: Uuid, size: i64) -> Result<Body, Failure> {
@@ -174,6 +180,42 @@ impl Store {
             tokio::fs::File::from_std(file),
             64 * 1024,
         )))
+    }
+}
+
+/// The partial name and lock go away together on a refusal.
+pub(super) struct Staged {
+    root: File,
+    temporary: Temporary,
+    received: Received,
+    file: tokio::fs::File,
+}
+
+impl Staged {
+    pub(super) async fn publish(
+        self,
+        store: &Store,
+        instance: &str,
+        workspace: Uuid,
+        id: Uuid,
+    ) -> Result<(Received, tokio::fs::File), Failure> {
+        let Self {
+            root,
+            temporary,
+            received,
+            file,
+        } = self;
+        let (store, owner) = (store.clone(), instance.to_owned());
+        spawn_blocking(move || {
+            store.recheck(&root, &owner)?;
+            let dir = dir::workspace(&root, workspace).map_err(folder_error)?;
+            temporary
+                .publish(&dir, &id.to_string())
+                .map_err(folder_error)
+        })
+        .await
+        .map_err(|_| Failure::Unavailable)??;
+        Ok((received, file))
     }
 }
 

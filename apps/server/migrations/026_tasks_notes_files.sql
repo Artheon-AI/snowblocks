@@ -438,6 +438,9 @@ CREATE TABLE unknown_files (
 ALTER TABLE memberships ADD UNIQUE (workspace_id, id, account_id);
 ALTER TABLE agents ADD UNIQUE (id, account_id);
 CREATE TABLE file_passes (
+    -- An upload starts its operation and joins a run before its bytes arrive.
+    operation_id uuid NOT NULL DEFAULT gen_random_uuid(),
+    run uuid,
     digest bytea PRIMARY KEY CHECK (octet_length(digest) = 32),
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
     membership_id uuid NOT NULL,
@@ -462,6 +465,8 @@ CREATE INDEX file_passes_file ON file_passes (workspace_id, file_id);
 CREATE INDEX file_passes_expires ON file_passes (expires_at);
 CREATE INDEX file_passes_agent ON file_passes (agent_id);
 CREATE INDEX file_passes_member ON file_passes (membership_id);
+CREATE INDEX file_passes_pending ON file_passes (workspace_id, account_id, expires_at)
+    WHERE used_at IS NULL AND run IS NOT NULL;
 
 CREATE TABLE file_pass_about (
     workspace_id uuid NOT NULL,

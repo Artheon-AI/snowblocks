@@ -50,5 +50,6 @@ pub use self::kind::Place;
 pub use self::save::{EditField, SaveRecord, SaveRecords};
 /// For the tests, which write as people do.
 #[cfg(test)]
-pub(crate) use self::save::{Saved, Unsaved, save};
+pub(crate) use self::save::{Saved, save};
+pub(crate) use self::save::{Unsaved, deliver};
 pub(crate) use self::save::{make_for_existing, tidy};

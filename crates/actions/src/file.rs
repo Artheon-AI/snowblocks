@@ -76,8 +76,16 @@ pub fn with_suffix(name: &str, suffix: &str) -> String {
     format!("{kept}{suffix}{ending}")
 }
 
-const LOCAL: Run =
-    Run::InATerminal("This takes a local path. Agents have no file transfer tool yet.");
+pub const TEXT_LIMIT: usize = 20_000;
+
+const ABOUT: Argument = Argument::text(
+    "about",
+    "RECORD",
+    "ID, link or name of a contact, company or deal",
+)
+.needed(Need::Required);
+const FILE: Argument =
+    Argument::text("file", "FILE", "ID or name of the file").needed(Need::Required);
 
 pub const GROUP: Group = Group {
     name: "file",
@@ -117,6 +125,8 @@ pub const GROUP: Group = Group {
     ],
 };
 
+const EDITORS: &str = "Only the Owner, Admins and Editors can add files.";
+
 pub const ADD: Action = Action {
     name: "add",
     about: "Adds one or more files to a contact, company or deal.",
@@ -129,26 +139,33 @@ pub const ADD: Action = Action {
             "Files on this machine, up to 25 MB each",
         )
         .needed(Need::Required),
-        Argument::text(
-            "about",
-            "RECORD",
-            "ID, link or name of a contact, company or deal",
-        )
-        .needed(Need::Required),
+        ABOUT,
     ],
     in_workspace: true,
     operations: &["uploadFile", "saveRecords"],
     effect: Effect::Changes,
-    who: "Only the Owner, Admins and Editors can add files.",
+    who: EDITORS,
     look: Some("record list file"),
-    run: LOCAL,
+    run: Run::Transfer(
+        |work| Box::pin(add(work)),
+        &[
+            Argument::text("name", "NAME", "File name, no path").needed(Need::Required),
+            ABOUT,
+            Argument::new("also", "RECORD", Kind::Texts, "Other records"),
+            Argument::text(
+                "text",
+                "TEXT",
+                "Up to 20000 characters. Omit for a terminal command",
+            ),
+        ],
+    ),
 };
 pub const GET: Action = Action {
     name: "get",
     about: "Downloads one file without replacing anything.",
     more: "",
     arguments: &[
-        Argument::text("file", "FILE", "ID or name of the file").needed(Need::Required),
+        FILE,
         Argument::text(
             "to",
             "PATH",
@@ -160,8 +177,68 @@ pub const GET: Action = Action {
     effect: Effect::Reads,
     who: MEMBERS,
     look: None,
-    run: LOCAL,
+    run: Run::Transfer(|work| Box::pin(get(work)), &[FILE]),
 };
+
+async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let place = work.workspace().await?;
+    let mut about = vec![resolve(work, &place, true).await?];
+    let others = work.texts("also");
+    if others.len() >= 50 {
+        return Err(Problem::new("usage", "Too many records.", "Give up to 50 records.").into());
+    }
+    for other in others {
+        let one = lookup(work, &place, true, other).await?;
+        if !about.contains(&one) {
+            about.push(one);
+        }
+    }
+    let name = work.text("name").unwrap_or_default();
+    if name.trim().is_empty() || name.chars().count() > 255 || name.chars().any(char::is_control) {
+        return Err(Problem::new(
+            "invalid_name",
+            "The file needs a name.",
+            "Give one line of 1 to 255 characters.",
+        )
+        .into());
+    }
+    let text = work.text("text");
+    if text.is_some_and(|s| s.chars().count() > TEXT_LIMIT) {
+        return Err(Problem::new(
+            "text_too_long",
+            "The most is 20,000 characters.",
+            "With a terminal, omit text for an upload command.",
+        )
+        .into());
+    }
+    let result = work
+        .call(
+            "uploadFile",
+            json!({"workspace":place.context,"name":name,"about":about,"text":text}),
+        )
+        .await?;
+    if let Some(upload) = result["upload"].as_str() {
+        save(
+            work,
+            &place,
+            &about,
+            &[(name.to_owned(), upload.to_owned())],
+        )
+        .await
+    } else {
+        Ok(result)
+    }
+}
+
+async fn get(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let place = work.workspace().await?;
+    let record = resolve(work, &place, false).await?;
+    work.call(
+        "downloadFile",
+        json!({"workspace":place.context,"id":record["id"]}),
+    )
+    .await
+}
 
 pub fn needs_upload() -> Problem {
     Problem::new(
@@ -176,13 +253,24 @@ pub fn needs_upload() -> Problem {
 /// # Errors
 /// Fails if the record is ambiguous, inaccessible or of the wrong kind.
 pub async fn resolve(work: &mut Work<'_>, place: &Place, about: bool) -> Result<Value, Outcome> {
-    let (argument, kinds): (_, &[&str]) = if about {
-        work.changes(place, ADD.who)?;
-        ("about", &["contact", "company", "deal"])
+    let given = work
+        .text(if about { "about" } else { "file" })
+        .unwrap_or_default();
+    lookup(work, place, about, given).await
+}
+
+async fn lookup(
+    work: &mut Work<'_>,
+    place: &Place,
+    about: bool,
+    given: &str,
+) -> Result<Value, Outcome> {
+    let kinds: &[&str] = if about {
+        work.changes(place, EDITORS)?;
+        &["contact", "company", "deal"]
     } else {
-        ("file", &["file"])
+        &["file"]
     };
-    let given = work.text(argument).unwrap_or_default();
     let (id, _) = find::found(work, place, kinds, given).await?;
     let result = read(work, place, &[&Value::from(id)], None).await?;
     let record = &result["records"][0];
@@ -211,11 +299,20 @@ pub async fn attach(
     about: &Value,
     files: &[(String, String)],
 ) -> Result<Value, Outcome> {
+    save(work, place, std::slice::from_ref(about), files).await
+}
+
+async fn save(
+    work: &mut Work<'_>,
+    place: &Place,
+    about: &[Value],
+    files: &[(String, String)],
+) -> Result<Value, Outcome> {
     let records: Vec<_> = files
         .iter()
         .map(|(name, upload)| {
             json!({
-                "kind":"file","upload":upload,"add":{"name":name,"about":[about]}
+                "kind":"file","upload":upload,"add":{"name":name,"about":about}
             })
         })
         .collect();

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file_passes SET expires_at=expires_at-make_interval(mins=>$1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bd0217e5294aea8526d00b0bd0a9a1fd54ebe52795c1d1b2b9d0e3e262e7ee9c"
+}

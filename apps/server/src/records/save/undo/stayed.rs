@@ -215,11 +215,7 @@ pub(super) async fn answer(
         erased: gone,
         people: reading.people(&shape, &values).await?,
         linked,
-        not_returned: if counts.stayed == 0 {
-            Vec::new()
-        } else {
-            not_returned(reading, kinds, &shape, run).await?
-        },
+        not_returned: not_returned(reading, kinds, &shape, run, counts.stayed).await?,
         stayed_count: counts.stayed,
         stayed,
         revision: reading.revision,
@@ -336,7 +332,11 @@ async fn not_returned(
     kinds: Kinds,
     shape: &Shape,
     run: Uuid,
+    stayed: i64,
 ) -> Result<Vec<NotReturned>, Failure> {
+    if stayed == 0 {
+        return Ok(Vec::new());
+    }
     let rows = sqlx::query!(
         r#"SELECT kind, field, want AS "want!", count(*) AS "count!"
         FROM record_undo_kept WHERE workspace_id=$1 AND run=$2 AND because='missing'

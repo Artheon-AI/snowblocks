@@ -1,6 +1,6 @@
 //! One part of a handover is an ordinary change. A workspace turn keeps the
 //! team still, but other saves can keep editing the records until we hold them.
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -82,6 +82,14 @@ pub(crate) async fn hand_over(
         *moved.entry(one.kind.name().to_owned()).or_default() += 1;
     }
     let mark = if done.is_empty() {
+        // Even when a colleague moved everything, the counts of all kinds
+        // must agree on one revision. A nonempty save holds it below.
+        sqlx::query!(
+            "SELECT revision FROM record_revisions WHERE workspace_id=$1 FOR UPDATE",
+            here
+        )
+        .fetch_optional(write.db())
+        .await?;
         None
     } else {
         let (_, mark) = write_change(
@@ -168,7 +176,7 @@ async fn transfer(
         kinds,
         &shape,
         &read_first,
-        &Default::default(),
+        &BTreeSet::new(),
     )
     .await?;
     let chosen = choose(kinds, &proposed, &found, from);

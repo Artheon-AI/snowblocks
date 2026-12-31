@@ -141,7 +141,7 @@ pub(super) async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
         confirm(work, &place, person, to.as_ref(), total(&before["counts"]))?;
         let mut input = json!({"workspace":place.context,"membership_id":person["membership_id"]});
         if let Some(to) = &to {
-            input["records_to"] = to["account_id"].clone()
+            input["records_to"] = to["account_id"].clone();
         }
         work.call("removeMember", input).await?;
     }
@@ -177,7 +177,7 @@ pub(super) async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
             Err(failed) => return Err(stopped(work, &place, answer, failed).await),
         }
         if total(&answer["left"]) > 0 {
-            resume(work, &mut answer)
+            resume(work, &mut answer);
         }
     }
     Ok(answer)

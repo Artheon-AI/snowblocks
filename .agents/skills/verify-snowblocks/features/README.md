@@ -15,7 +15,7 @@
 | [Contacts and companies](contacts.md) | The table of the people a workspace knows, adding, editing and following them and their companies, conflicts, look-alikes, and who changed them |
 | [Deals](deals.md) | What the team hopes to sell, to whom and how far it is: adding, moving through the stages, roles, who was faster |
 | [Tasks](tasks.md) | Who has to do what, on which day and about whom |
-| [Notes](notes.md) | Write and find a note, with or without a title |
+| [Notes](notes.md) | Write a note, and find it among all of them |
 | [Files](files.md) | File records and what they are about |
 | [Connecting the desktop app](desktop-connection.md) | Approving the app, its session, several instances |
 | [Snowblocks on this machine](this-machine.md) | Setting it up from the desktop app, starting at login, stopping and removing it |
@@ -48,6 +48,7 @@ Write commands in full, with `just snowblocks` in front. Use the commands for pe
 | `dismissVersionNotice` | Only the notice in the app calls it. `version show` says the same at any time. |
 | `proveDomain` | `address use` and the settings fetch it at the domain that is checked. It answers nowhere else. |
 | `findInRecords` | Only the search in a table calls it, for the cells that it marks. `record list` with a search finds the records. |
+| `findSubjects` | Only **About anything** on the page with all notes calls it, for the names that it offers. `record list` finds the same records. |
 | `readRun` | Only the window with what an agent changed calls it. `record history` with the run has the same changes one by one. |
 | `keepRun` | Only that window and the line over the pages call it, for whoever's agent it was. |
 | `allowCertificate` | Only a proxy on the machine of the instance asks it. |

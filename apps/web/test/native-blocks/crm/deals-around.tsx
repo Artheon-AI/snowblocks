@@ -208,6 +208,7 @@ export async function open({
         option: nothing,
         mentions: nothing,
         stays: nothing,
+        subjects: nothing,
       },
       move: nothing,
       save(_, __, id, edit) {

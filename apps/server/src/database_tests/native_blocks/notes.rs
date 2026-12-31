@@ -1,4 +1,5 @@
 //! Only a direct read of the record gets its text.
+mod all;
 mod append;
 mod mentions;
 mod stretches;

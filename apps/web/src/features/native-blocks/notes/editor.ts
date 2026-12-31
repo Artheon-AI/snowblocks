@@ -51,6 +51,8 @@ function scroller(element: Element): Element | null {
       return one;
   return document.scrollingElement;
 }
+/** The tools can stand over the text, and no cursor goes under them. */
+const beside = { top: 56, right: 0, bottom: 8, left: 0 };
 /** The tick box at this place of the screen. */
 function boxAt({ target, clientX }: MouseEvent) {
   const line = target instanceof Element && target.closest("ul[data-ticks] > li");
@@ -92,6 +94,8 @@ export function edit(place: HTMLElement, wanted: Wanted) {
         doc: docOf(read(wanted.text)),
         plugins: [...editing(), history({ newGroupDelay: piece }), choices],
       }),
+      scrollThreshold: beside,
+      scrollMargin: beside,
       attributes: {
         role: "textbox",
         "aria-multiline": "true",

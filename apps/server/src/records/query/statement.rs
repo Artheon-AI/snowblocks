@@ -68,6 +68,11 @@ impl Statement {
         self.0.build_query_as()
     }
 
+    /// Being exactly this text.
+    pub(super) fn equals(&mut self, text: &str) {
+        self.sql(" = ").bind(text.to_owned());
+    }
+
     /// Whether this text has one of these in it.
     pub(super) fn like(&mut self, column: &'static str, ways: &[String]) -> &mut Self {
         self.sql("(");

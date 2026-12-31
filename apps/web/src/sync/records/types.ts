@@ -331,7 +331,17 @@ export type Requests = {
   hits: (query: Query, cursor?: string) => Promise<Schemas["RecordHits"] | undefined>;
   /** Up to 100 at a time. */
   /** `isShort` is for whoever needs only the first words of a long text. */
-  read: (ids: string[], isShort?: boolean) => Promise<Records | undefined>;
+  read: (
+    ids: string[],
+    isShort?: boolean,
+    /** Say as well what the line about a long text is, for whoever looks for these words. */
+    lines?: string,
+  ) => Promise<(Records & { lines?: Record<string, string> }) | undefined>;
+  /** Whom records of a kind can be about. Those that have some come first. */
+  subjects: (
+    kind: string,
+    search: string,
+  ) => Promise<(Records & Pick<Schemas["RecordSubjects"], "having">) | undefined>;
   save: (
     operation: string,
     kind: string,
@@ -393,6 +403,8 @@ export type Requests = {
  * ID it is everything.
  */
 export type About = { kind?: string; id?: string; fields?: string[] };
+/** A person by themselves, or an agent for them. */
+export type Writer = Schemas["RecordWriter"];
 /** Which list it is: every record of a kind that fits, in an order. By name if it says none. */
 export type Query = {
   kind: string;
@@ -403,6 +415,12 @@ export type Query = {
   /** Of these one is enough, beside all of `where`. */
   any?: Schemas["FilterCondition"][];
   search?: string;
+  /** Only what this one added, by themselves or an agent for them. */
+  by?: Writer;
+  /** Say as well how many there are of the kind, and who added them. */
+  overall?: boolean;
+  /** Say what the line about a long text is, where its first words are not. */
+  lines?: boolean;
   /**
    * The fields that a table shows. The search then also finds what people read there, such as the
    * name of an owner.

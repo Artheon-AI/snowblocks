@@ -32,7 +32,7 @@ import { useCrm } from "./around";
 import { allOf, recordKinds } from "./kinds";
 import { Overview } from "./overview";
 import { OnPage } from "./on-page";
-import { useKeys } from "./use-keys";
+import { useKeys } from "@/features/records/use-keys";
 
 /**
  * What the page of a kind has beside its overview and the activity. The keys can be for something

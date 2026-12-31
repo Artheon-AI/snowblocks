@@ -13,6 +13,7 @@ import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { blockIn } from "@/lib/place";
 import { HelpPage } from "./help-page";
 import { HomePage } from "./home-page";
+import { NotesPage } from "./joined";
 import { crm, sectionOf } from "./places";
 import { StartPage } from "./start";
 import type { WindowName } from "./window-frame";
@@ -113,6 +114,7 @@ export function OpenPage({
     return (
       <CrmPage
         {...{ nav, views, headEnd, side, trash }}
+        Notes={NotesPage}
         records={list.records}
         covered={isCovered}
       />

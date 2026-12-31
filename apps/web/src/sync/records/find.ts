@@ -52,5 +52,13 @@ export function createFind({ store, requests }: { store: Store; requests: Reques
     store.take(list);
     return { rows: list.records, count: list.count };
   }
-  return { find, findAny, firstOf };
+  /** Whom records of a kind can be about, in the order of the server. */
+  async function subjects(kind: string, text: string) {
+    const began = store.history();
+    const answer = await requests.subjects(kind, text.slice(0, LONGEST));
+    if (!answer || began !== store.history()) return undefined;
+    store.take(answer);
+    return answer.records.map((one) => ({ id: one.id, kind: one.kind, name: calledBy(one) }));
+  }
+  return { find, findAny, firstOf, subjects };
 }

@@ -1498,6 +1498,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/records/subjects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finds whom the records of a kind can be about, first the ones that have some. */
+        post: operations["findSubjects"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/records/undo": {
         parameters: {
             query?: never;
@@ -1679,6 +1696,13 @@ export interface components {
             goes_to?: string | null;
             /** @description The program says so, and nobody checked it. */
             name: string;
+        };
+        /** @description The whole kind outside of the trash, from the same moment as the list beside it. */
+        AllRecords: {
+            /** Format: int64 */
+            count: number;
+            /** @description Everybody who added one of them. */
+            writers: components["schemas"]["RecordWriter"][];
         };
         AnswerAgent: {
             actor: components["schemas"]["AccountContext"];
@@ -2661,6 +2685,13 @@ export interface components {
             ids?: string[] | null;
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        FindSubjects: {
+            /** @description The kind that is about others, such as `note`. */
+            kind: string;
+            /** @description Words that all have to be in what they are found by, as in a list. */
+            search?: string | null;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         Folder: {
             /** @description Block IDs in the member's order, never none. */
             blocks: string[];
@@ -2900,6 +2931,7 @@ export interface components {
         ListRecords: {
             /** @description Of these one is enough, beside all of `where`. Both together are up to 20. */
             any?: components["schemas"]["FilterCondition"][];
+            by?: components["schemas"]["RecordWriter"] | null;
             /**
              * @description Whether to say how many are before today, today, later and without a day. Only for a list
              *     that a day orders first, the earliest one at the top, so that these stand one after the other.
@@ -2917,6 +2949,16 @@ export interface components {
              *     the whole list.
              */
             limit?: number | null;
+            /**
+             * @description Whether to say what the line about a long text is, where that is not its first words: these
+             *     without a greeting, or the words around what `search` looks for.
+             */
+            lines?: boolean;
+            /**
+             * @description Whether to say as well how many records the kind has outside of the trash and who added them,
+             *     whatever else this asks for.
+             */
+            overall?: boolean;
             /** @description Whether to say what agents changed on them, for the line on each. */
             runs?: boolean;
             /**
@@ -3290,6 +3332,11 @@ export interface components {
         ReadRecords: {
             /** @description Of any kinds. */
             ids: string[];
+            /**
+             * @description What somebody looks for, or an empty text, to say what the line about a long text is, as in a
+             *     list.
+             */
+            lines?: string | null;
             /** @description Whether to say what agents changed on them, for the line on each. */
             runs?: boolean;
             /** @description Whether the first words of a long text are enough, as in a list. Not together with a version. */
@@ -3492,12 +3539,20 @@ export interface components {
             depends_on: string[];
             /** @description The workspace day, only when it decided what was shown or in which order. */
             for_day?: string | null;
+            /**
+             * @description The lines about these records, by their ID, if somebody asked for them. One is left out if
+             *     its first words are the line.
+             */
+            lines?: {
+                [key: string]: string;
+            };
             /** @description The records that those link to. */
             linked: components["schemas"]["Record"][];
             /** @description Names this revision in this history. */
             mark: string;
             /** @description Where to go on. None after the last one. */
             next?: string | null;
+            overall?: components["schemas"]["AllRecords"] | null;
             /** @description Everybody whom the fields of the records name. */
             people: components["schemas"]["RecordPerson"][];
             /** @description The next ones, in their order. */
@@ -3587,6 +3642,22 @@ export interface components {
         };
         /** @enum {string} */
         RecordProblemReason: "invalid" | "removed" | "too_many" | "changed" | "taken" | "missing" | "used" | "trashed" | "erased" | "not_trashed";
+        RecordSubjects: {
+            /**
+             * @description How many of these have something, a company also through its contacts and deals. They come
+             *     first.
+             */
+            having: number;
+            /** @description The records that those link to. */
+            linked: components["schemas"]["Record"][];
+            mark: string;
+            /** @description Everybody whom the fields of the records name. */
+            people: components["schemas"]["RecordPerson"][];
+            /** @description Up to 60, the ones with something and the others each by name, whatever kind they are. */
+            records: components["schemas"]["Record"][];
+            /** Format: int64 */
+            revision: number;
+        };
         /** @description What all records of a list are worth together, in the currency of the workspace. */
         RecordSums: {
             currency: string;
@@ -3600,7 +3671,18 @@ export interface components {
              */
             without_rate: number;
         };
+        /** @description Somebody who adds records: a person by themselves, or an agent for them. */
+        RecordWriter: {
+            /** @description The name of the agent. None if they did it themselves. */
+            agent?: string | null;
+            /** @description The ID of their account. */
+            person: string;
+        };
         Records: {
+            /** @description The lines about these records, by their ID, as in a list. */
+            lines?: {
+                [key: string]: string;
+            };
             /** @description The records that those link to, as they are now. */
             linked: components["schemas"]["Record"][];
             mark: string;
@@ -9836,6 +9918,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimilarRecords"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    findSubjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindSubjects"];
+            };
+        };
+        responses: {
+            /** @description The first 60, and how many of these have something. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordSubjects"];
                 };
             };
             400: {

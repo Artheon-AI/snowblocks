@@ -23,6 +23,9 @@ export function startNote(records: RecordsOfPage, { kind, id }: Named) {
   const [record, field] = [records.seen(id), companyIn[kind as RecordKind]];
   const [company] = record && field ? textsOf(record, field) : [];
   const isThere = company && !records.isMissing(company) && !records.get(company)?.trashed_at;
-  const about = [{ kind, id }, ...(isThere ? [{ kind: "company", id: company }] : [])];
-  fresh = records.writing.start("note", id, { about });
+  beginNote(records, id, [{ kind, id }, ...(isThere ? [{ kind: "company", id: company }] : [])]);
+}
+/** Begin one on the page `on`, about these. It opens there with the cursor in its title. */
+export function beginNote(records: RecordsOfPage, on: string, about: Named[]) {
+  return (fresh = records.writing.start("note", on, { about }));
 }

@@ -90,6 +90,7 @@ async function open(
       keepRun: () => Promise.resolve(undefined),
       mentions: () => Promise.resolve(mentions()),
       stays: () => Promise.resolve({}),
+      subjects: () => Promise.resolve(undefined),
       erase: (_, id) => {
         asked.push(["erase", id]);
         return Promise.resolve(refuses ? { problem: refuses } : leave(id));

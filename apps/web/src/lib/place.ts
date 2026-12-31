@@ -35,10 +35,12 @@ export type Place =
   | RecordsPlace
   | ViewPlace
   | "crm-tasks"
+  | "crm-notes"
   | "crm-changes"
   | `crm-changes-${string}`
   | `block-${string}`
-  | `record-${RecordKind}-${string}`;
+  | `record-${RecordKind}-${string}`
+  | `record-note-${string}`;
 export function isPlace(value: unknown): value is Place {
   return (
     value === "home" ||
@@ -46,12 +48,14 @@ export function isPlace(value: unknown): value is Place {
     value === "help" ||
     value === "shortcuts" ||
     value === "crm-tasks" ||
+    value === "crm-notes" ||
     value === "crm-changes" ||
     pages.some(([, page]) => page === value) ||
     (typeof value === "string" &&
       (viewPlaces.has(value) ||
         (value.startsWith("block-") && uuid.test(value.slice(6))) ||
         !!recordIn(value) ||
+        !!noteIn(value) ||
         !!changesIn(value)))
   );
 }
@@ -65,10 +69,17 @@ export function recordIn(place: string): { kind: RecordKind; id: string } | unde
   const [, kind, id = ""] = record.exec(place) ?? [];
   return kind && uuid.test(id) ? { kind: kind as RecordKind, id } : undefined;
 }
+/** A note is open on the page with all of them, whoever leads there. */
+export const notePlace = (id: string): Place => `record-note-${id}`;
+export function noteIn(place: string) {
+  const [, id = ""] = /^record-note-(.*)$/s.exec(place) ?? [];
+  return uuid.test(id) ? id : undefined;
+}
 /** Only the pages that show records can have one over them. */
 export const isUnderRecords = (place: Place) => /^(crm|record)-/.test(place);
 /** The page that a tab of it belongs to. Any other place is one itself. */
-export const pageOf = (place: Place): Place => viewPlaces.get(place)?.page ?? place;
+export const pageOf = (place: Place): Place =>
+  noteIn(place) ? "crm-notes" : (viewPlaces.get(place)?.page ?? place);
 /** Which tab of its page it is, if the place says one. */
 export const viewIn = (place: Place) => viewPlaces.get(place)?.view;
 export const viewPlace = (page: RecordsPlace, view: string) => `${page}-${view}` as Place;

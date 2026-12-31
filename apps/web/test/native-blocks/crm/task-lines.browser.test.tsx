@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
 import { TasksPage } from "@/features/native-blocks/crm/tasks/tasks-page";
-import { useUndoKey } from "@/features/native-blocks/crm/use-keys";
+import { useUndoKey } from "@/features/records/use-keys";
 import { useUndoLast } from "@/features/records/messages";
 import { addDays, today } from "@/lib/days";
 import type { RecordData } from "@/sync/records/types";

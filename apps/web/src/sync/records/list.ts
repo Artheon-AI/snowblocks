@@ -25,7 +25,13 @@ export type Listed = {
   sums?: Sums | undefined;
   /** How many are on which side of today, for a list that asks for it. They stand in this order. */
   days?: Days | undefined;
+  /** How many there are of the kind and who added them, for a list that asks for it. */
+  overall?: Overall | undefined;
+  /** What the line about a record says, where that is not its first words. */
+  lines?: Lines | undefined;
 };
+export type Overall = components["schemas"]["AllRecords"];
+type Lines = Record<string, string>;
 export type Days = components["schemas"]["RecordDays"];
 type Side = keyof Days;
 const sides: Side[] = ["before", "today", "after", "without"];
@@ -40,9 +46,12 @@ function sidesOf(ids: string[], days: Days) {
   return all;
 }
 export type Sums = components["schemas"]["RecordSums"];
+/** What says the same stays the same object, so nothing is drawn again for it. */
+const same = <T>(next: T, now: T) => (JSON.stringify(next) === JSON.stringify(now) ? now : next);
 /** The same list has the same text, however somebody asks for it. */
 export function plainQuery(query: Query): Query {
   const { kind, sort, where, any, search, shown, trash, by_day, count_only, limit } = query;
+  const { by: writer, overall, lines } = query;
   const text = search?.trim();
   const by = (sort ?? []).map(({ field, descending }) => ({ field, descending: !!descending }));
   // By name alone is how it is without an order. Several can have the same one, or none.
@@ -58,6 +67,9 @@ export function plainQuery(query: Query): Query {
     ...(by_day && { by_day }),
     ...(count_only && { count_only }),
     ...(limit && { limit }),
+    ...(writer && { by: { person: writer.person, ...(writer.agent && { agent: writer.agent }) } }),
+    ...(overall && { overall }),
+    ...(lines && { lines }),
   };
 }
 /** Why somebody holds a list, for the night in which its day ends. */
@@ -69,6 +81,8 @@ export type Hold = {
 };
 /** So close to the last known ID the next ones are asked for. */
 const NEAR = 500;
+/** So many records can be asked for at once. */
+const MOST = 100;
 type Found = {
   ids: string[];
   count: number;
@@ -78,6 +92,7 @@ type Found = {
   day: Day | undefined;
   /** The day for which the server worked it out. The page can have gone on from there. */
   said: Day | undefined;
+  overall?: Overall | undefined;
 };
 
 /**
@@ -91,7 +106,7 @@ export function createList(
     requests,
     store,
     day,
-  }: { requests: Pick<Requests, "list" | "ids">; store: Store; day: DayOfList },
+  }: { requests: Pick<Requests, "list" | "ids" | "read">; store: Store; day: DayOfList },
 ) {
   const { tell, watch } = createTold();
   const told = () => tell("list");
@@ -125,6 +140,10 @@ export function createList(
   const leaving = new Map<string, { isTaken: boolean }>();
   /** Records that this person added, until they are in it. */
   const added = new Set<string>();
+  /** Those whose lines are known, or are on their way. */
+  let described = new Set<string>();
+  /** Those about which the server said that, or could not. */
+  let answered = new Set<string>();
   /** Whoever asked for the order of now, until it runs, and then until it is here. */
   const asking: (() => void)[] = [];
   const answering: (() => void)[] = [];
@@ -155,7 +174,13 @@ export function createList(
       ...(id === undefined ? [] : [id]),
       ...(behind.get(id) ?? []),
     ]);
-    set({ ids, count: now.count! + ids.length - now.ids.length, days: daysOf(ids) });
+    set({ ids, count: now.count! + ids.length - now.ids.length, days: daysOf(ids), ...ofAll(ids) });
+  }
+  /** What this person adds, deletes or takes back is one more or less of all as well. */
+  function ofAll(ids: string[]): Pick<Listed, "overall"> {
+    const { overall } = now;
+    if (!overall) return {};
+    return { overall: { ...overall, count: overall.count + ids.length - now.ids.length } };
   }
   /** How many are on which side of today once these are in it. */
   function daysOf(ids: string[]) {
@@ -231,9 +256,11 @@ export function createList(
     }
     waiting = undefined;
     shownFor = found.day;
-    if (isSame && !isLonger) return set({ isWaiting: false });
+    // How many there are of all belongs to this count, and to no later one.
+    const overall = same(found.overall, now.overall);
+    if (isSame && !isLonger) return set({ overall, isWaiting: false });
     next = found.next;
-    set({ ids: found.ids, count: found.count, days: found.days, isWaiting: false });
+    set({ ids: found.ids, count: found.count, days: found.days, overall, isWaiting: false });
   }
   const runner = createRunner({
     store,
@@ -263,12 +290,19 @@ export function createList(
     needs = first.depends_on;
     const sums = first.sums ?? undefined;
     if (JSON.stringify(sums) !== JSON.stringify(now.sums)) set({ sums });
+    if (query.lines) {
+      const ids = first.records.map(({ id }) => id);
+      described = new Set(ids);
+      answered = new Set(ids);
+      learn(ids, first.lines);
+    }
     const { count } = first;
     let found: Found = {
       ...{ ids: first.records.map((r) => r.id), count },
       // Nobody goes on from a few.
       next: (!query.limit && first.next) || undefined,
       days: first.days ?? undefined,
+      overall: first.overall ?? undefined,
       ...{ day: first.for_day ?? undefined, said: first.for_day ?? undefined },
     };
     // Somebody waits for the first rows, and the IDs only say how it goes on.
@@ -285,6 +319,29 @@ export function createList(
       found = more;
     } while (found.next && found.ids.length < known);
     return found;
+  }
+  /** These have these lines now. One without a line begins with its first words. */
+  function learn(ids: string[], lines: Lines = {}) {
+    const next = { ...now.lines };
+    for (const id of ids) {
+      delete next[id];
+      if (lines[id] !== undefined) next[id] = lines[id];
+    }
+    set({ lines: next });
+  }
+  /** Ask for the lines about those that somebody is about to see. It brings their records too. */
+  async function describe(ids: string[]) {
+    const those = ids.filter((id) => !described.has(id)).slice(0, MOST);
+    if (!query.lines || !those.length) return;
+    const asked = described;
+    those.forEach((id) => asked.add(id));
+    const answer = await requests.read(those, true, query.search ?? "");
+    // It ran again meanwhile, and whoever looks asks again after that.
+    if (asked !== described) return;
+    if (answer) store.take(answer, those);
+    those.forEach((id) => answered.add(id));
+    if (answer) learn(those, answer.lines);
+    else told();
   }
   async function rest(known: Found, isLate: () => boolean): Promise<Found | undefined> {
     if (!known.next) return known;
@@ -333,7 +390,7 @@ export function createList(
 
   /** This is the order and the count as they are, and what came meanwhile can say the same now. */
   function change(ids: string[]) {
-    set({ ids, count: now.count! + ids.length - now.ids.length, days: daysOf(ids) });
+    set({ ids, count: now.count! + ids.length - now.ids.length, days: daysOf(ids), ...ofAll(ids) });
     if (waiting) apply(waiting);
   }
   /** This person deleted these. Their rows go, also while the others are held. */
@@ -455,6 +512,9 @@ export function createList(
       });
     },
     reach,
+    describe,
+    /** Whether the line about it was asked for, and its record came with that or did not come. */
+    isAnswered: (id: string) => answered.has(id),
     /** Records of these kinds changed. */
     hear(kinds: string[]) {
       if (!needs || kinds.some((kind) => needs!.includes(kind))) runner.hear();

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { useActs, useOf, useSeen, useShown } from "@/sync/records/use-records";
 import { DayOf } from "./task-day";
 import type { TaskData } from "./tasks-of";
-import { createLineHeights, useLines } from "./use-lines";
+import { createLineHeights, useLines } from "@/features/records/use-lines";
 import { besideOf, dueOf, standingOf, type Walk } from "./walk";
 
 /** Every task that they go through, with what became of it. A press goes to it. */

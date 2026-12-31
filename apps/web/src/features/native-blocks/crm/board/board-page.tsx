@@ -19,7 +19,7 @@ import { QuickDeal } from "@/features/native-blocks/crm/deals/quick-deal";
 import { Failed, Loading, Nothing } from "@/features/native-blocks/crm/list-states";
 import { NotSaved } from "@/features/native-blocks/crm/not-saved";
 import { PageBars } from "@/features/native-blocks/crm/page-bars";
-import { useKeys } from "@/features/native-blocks/crm/use-keys";
+import { useKeys } from "@/features/records/use-keys";
 import { useIsEmpty, type Looking, type PageProps } from "@/features/native-blocks/crm/use-view";
 import { usual } from "./card-shows";
 import { useInSight } from "./in-sight";

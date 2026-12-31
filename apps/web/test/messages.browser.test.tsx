@@ -7,7 +7,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
 import { kinds, recordKinds } from "@/features/native-blocks/crm/kinds";
-import { useUndoKey } from "@/features/native-blocks/crm/use-keys";
+import { useUndoKey } from "@/features/records/use-keys";
 import { Messages, useUndoLast } from "@/features/records/messages";
 import { RecordsProvider } from "@/features/records/source";
 import { useShortcuts } from "@/features/shell/use-shortcuts";
@@ -94,6 +94,7 @@ async function open(
       },
       list: nothing,
       stays: (id) => Promise.resolve(stays[id]),
+      subjects: () => Promise.resolve(undefined),
       save: () => Promise.resolve({ version: 2, revision: 2, mark: "two" }),
       read: () => Promise.resolve({ ...point, records: [ada, other, berg, ...others], ...nobody }),
       fields: () => Promise.resolve(fields),

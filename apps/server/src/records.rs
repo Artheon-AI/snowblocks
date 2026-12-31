@@ -14,6 +14,7 @@ mod gone;
 mod history;
 mod http;
 mod kind;
+mod lines;
 mod list;
 mod mentions;
 mod news;
@@ -24,6 +25,7 @@ mod runs;
 mod save;
 mod shape;
 mod similar;
+mod subjects;
 mod traces;
 
 pub(crate) use self::{

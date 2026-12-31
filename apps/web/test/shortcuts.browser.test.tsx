@@ -2,7 +2,7 @@ import { userEvent } from "vitest/browser";
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 
-import { useUndoKey } from "@/features/native-blocks/crm/use-keys";
+import { useUndoKey } from "@/features/records/use-keys";
 import { useShortcuts } from "@/features/shell/use-shortcuts";
 
 afterEach(() => cleanup());

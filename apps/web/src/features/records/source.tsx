@@ -180,8 +180,11 @@ export function useShown(is: FieldType, text: string) {
   return useOf(records, text, () => isTrashed(records, is, text)) ? "" : text;
 }
 
-/** The lines of a cell with all values, without those that lead to a record in the trash. */
-export function useShownLines(is: FieldType, text: string): string[] {
+/**
+ * The lines of a cell with all values, without those that lead to a record in the trash or, with
+ * `hasTrashed`, only without the erased ones.
+ */
+export function useShownLines(is: FieldType, text: string, hasTrashed = false): string[] {
   const { records } = useSource();
   const watch = useCallback(
     (changed: () => void) => {
@@ -190,7 +193,9 @@ export function useShownLines(is: FieldType, text: string): string[] {
     },
     [records, text],
   );
-  const read = () => linesOf(text).filter((one) => !isTrashed(records, is, one));
+  const isOut = (one: string) =>
+    hasTrashed ? records.isMissing(one) : isTrashed(records, is, one);
+  const read = () => linesOf(text).filter((one) => !isOut(one));
   return linesOf(useSyncExternalStore(watch, () => read().join("\n")));
 }
 

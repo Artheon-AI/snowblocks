@@ -7,6 +7,7 @@ export const tasks: Kind = {
   name: "task",
   links,
   words: {
+    due: { what: "due day" },
     // Whoever finishes it is the one who did that change.
     finished_at: {
       set: "finished {it}",

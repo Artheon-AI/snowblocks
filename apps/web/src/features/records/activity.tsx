@@ -7,9 +7,9 @@ import type { RecordsOfPage } from "@/sync/records/records";
 import type { About, Change } from "@/sync/records/types";
 import { useShown, useTimeline } from "@/sync/records/use-records";
 import { namedIn } from "./changes";
-import { Entry, keyOf, Run, SaysDay, undoneBy, type Edited } from "./entry";
+import { Entry, keyOf, Run, SaysDay, undoneBy, type Edited, kindAmong } from "./entry";
 import { useSource } from "./source";
-import { Face } from "./who";
+import { Doer } from "./who";
 
 /** Learns what the records of these kinds can say. A line about several of them names the fields. */
 function useAllFields(records: RecordsOfPage, all: Change[]) {
@@ -130,7 +130,7 @@ export function Activity({
                       className="absolute top-6 bottom-0 left-2.5 w-px -translate-x-1/2 bg-hair"
                     />
                   )}
-                  <Face entry={entry} />
+                  <Doer entry={entry} kind={kindAmong(entries, about)} />
                   {entries.length > 1 ? (
                     <Run {...{ entries: entries as Edited[], about, all: known }} />
                   ) : (

@@ -13,7 +13,7 @@ import { inWords, numbered, partsOf, whatOf, type Part } from "./changes";
 import { useRecordLink } from "./record-link";
 import { Did, isLong, Listed, Named, Said, Saved, Whole } from "./sentence";
 import { useSource } from "./source";
-import { Face, Who, whoIs } from "./who";
+import { Doer, Who, whoIs } from "./who";
 
 /** Whether an entry is one of a few without headings. It says its day, and leaves out the rest. */
 export const SaysDay = createContext(false);
@@ -22,6 +22,21 @@ export type Edited = Extract<Change, { entry: "change" }>;
 /** Records that were saved together have the ID of their change in common. */
 export const keyOf = (entry: Change) =>
   `${entry.id} ${entry.entry === "change" ? entry.record_id : ""}`;
+
+/** Everywhere, the changes of an agent in one run are one line. */
+const runIn = ({ of_run }: Change, about: About) =>
+  !about.kind && !about.id && (of_run?.changes ?? 0) > 1 ? of_run : undefined;
+/** The kind that all of one line is about. None where it is about several, or nobody can tell. */
+export function kindAmong(entries: Change[], about: About) {
+  const kinds = entries.flatMap((entry) => {
+    if (runIn(entry, about)) return [""];
+    if (entry.entry === "change") return [entry.kind];
+    return entry.entry === "save" && entry.count === entry.records.length
+      ? entry.records.map(({ kind }) => kind)
+      : [""];
+  });
+  return kinds.every((kind) => kind === kinds[0]) ? kinds[0] : undefined;
+}
 
 /** What it did to records, if it did. */
 const wholeOf = (entry: Change) =>
@@ -72,7 +87,7 @@ export function Run({ entries, about, all }: { entries: Edited[]; about: About; 
         <ul className="flex flex-col gap-(--space-2) py-1">
           {entries.map((entry) => (
             <li key={keyOf(entry)} className="group/item flex gap-2">
-              <Face entry={entry} />
+              <Doer entry={entry} kind={entry.kind} />
               <Entry {...{ entry, about }} by={undoneBy(entry, all)} />
             </li>
           ))}
@@ -139,8 +154,7 @@ export function Entry({
   const isMissing = useOf(records, only, () => !!only && records.isMissing(only));
   const isErased = isMissing || wholeOf(entry) === "erased";
   /** In the list of everything it stands for its whole run. People look at that before they undo it. */
-  const run =
-    !about.kind && !about.id && (entry.of_run?.changes ?? 0) > 1 ? entry.of_run! : undefined;
+  const run = runIn(entry, about);
   /** The page of a change has the buttons for all of it above. */
   const isOwn = entry.id === about.id;
   const isBrief = use(SaysDay);

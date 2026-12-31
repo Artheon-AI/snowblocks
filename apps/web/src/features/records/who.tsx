@@ -3,6 +3,7 @@ import { Bot } from "lucide-react";
 import { calledAmong, PersonPicture, type People } from "@/components/person";
 import { cn } from "@/lib/utils";
 import type { By } from "@/sync/records/types";
+import { useLook } from "./record-mark";
 import { useSource } from "./source";
 
 /** The same in plain words, for people who know these. */
@@ -21,6 +22,25 @@ export function Who({ entry: { person, agent } }: { entry: By }) {
     <>
       <b className="font-medium text-foreground">{agent}</b> for {name}
     </>
+  );
+}
+/**
+ * Whoever did it. A small sign says that it was about tasks or the like, which people do and
+ * write, and which have no mark of their own in the sentence.
+ */
+export function Doer({ entry, kind }: { entry: By; kind: string | undefined }) {
+  const { icon: Icon, isBare } = useLook(kind) ?? {};
+  if (!Icon || !isBare) return <Face entry={entry} />;
+  return (
+    <span className="relative size-5 shrink-0">
+      <Face entry={entry} />
+      <span
+        aria-hidden
+        className="absolute -right-1.5 -bottom-1 grid size-3.5 place-items-center rounded-full bg-panel text-icon"
+      >
+        <Icon className="size-2.5" />
+      </span>
+    </span>
   );
 }
 /** Their picture, or the sign of an agent. */

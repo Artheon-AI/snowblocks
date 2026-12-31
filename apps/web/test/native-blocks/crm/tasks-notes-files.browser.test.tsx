@@ -262,9 +262,16 @@ it("says in Recent changes what happened to a task and a note, by names that lea
     ["note", terms, "deleted", []],
   ];
   const p = await open({
-    entries: all.map(([kind, record_id, what, fields], at) => ({
-      ...{ ...made, id: `m${String(at)}`, revision: 90 - at, kind, record_id, what, fields },
-    })),
+    entries: [
+      ...all.map(([kind, record_id, what, fields], at) => ({
+        ...{ ...made, id: `m${String(at)}`, revision: 90 - at, kind, record_id, what, fields },
+      })),
+      // Only the last change of what an agent did stands here, and the others can be about another kind.
+      {
+        ...{ ...made, id: "last", revision: 9, kind: "note", record_id: terms, what: "added" },
+        ...{ fields: [], run: "one", agent: "Helper", of_run: { changes: 2, in_force: 2 } },
+      },
+    ],
   });
   const lines = () =>
     [...document.querySelectorAll('[aria-label="Activity"] p')].map((one) => one.textContent);
@@ -278,12 +285,20 @@ it("says in Recent changes what happened to a task and a note, by names that lea
       "Nora Berg changed the text of Terms",
       "Nora Berg added the contact Ada Holm for Terms",
       "Nora Berg moved Terms to the trash",
+      "Helper for Nora Berg made 2 changes",
     ]);
+  // The sign of the kind stands at the picture of whoever did it.
+  const signs = page.getByRole("list", { name: "Activity" }).getByRole("listitem").elements();
+  const [check, book] = ["lucide-check", "lucide-notebook-pen"];
+  expect(signs.map(iconOf)).toEqual([check, check, check, book, book, book, book, "lucide-bot"]);
   const links = page.getByRole("list", { name: "Activity" }).getByRole("link");
-  expect(links.elements().map((one) => one.textContent)).toEqual(["Ada Holm"]);
+  expect(links.elements().map((one) => one.textContent)).toEqual([
+    "Ada Holm",
+    "Show all 2 changes",
+  ]);
   // The rest of the text is not here, so nothing offers to show it.
   expect(button("Show all of it").query()).toBeNull();
-  await links.click();
+  await links.first().click();
   expect(p.opened).toEqual([{ place: `record-contact-${ada}` }]);
 });
 

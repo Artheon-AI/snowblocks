@@ -1,11 +1,12 @@
 //! In which order a list has its records, and where it goes on.
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::PgConnection;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::Query;
-use super::statement::Statement;
+use super::statement::{Day, Has, Statement};
 use crate::platform::Failure;
 use crate::records::cursor::Cursor;
 use crate::records::field::{Choice, Description, Stored, Type};
@@ -34,6 +35,17 @@ pub(super) struct By<'a> {
     pub(super) field: &'a Description,
     pub(super) is: &'a Type,
     pub(super) descending: bool,
+}
+
+/// How many records of a list are before today, today, later and without a day. In a list that this
+/// day orders they stand in this order, so the numbers also say where each part begins.
+#[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]
+#[schema(as = RecordDays)]
+pub(crate) struct Days {
+    before: i64,
+    today: i64,
+    after: i64,
+    without: i64,
 }
 
 /// A part of a list, with where it goes on.
@@ -163,6 +175,29 @@ impl Query<'_> {
             }
         }
         Ok(())
+    }
+
+    /// How the day that orders it splits the whole list, by the day of the workspace.
+    pub(in crate::records) async fn days(
+        &self,
+        db: &mut PgConnection,
+        workspace: Uuid,
+    ) -> Result<Days, Failure> {
+        let by = &self.order[0];
+        if by.descending || by.field.date().is_none() {
+            return Err(Failure::InvalidRequest);
+        }
+        let today = Day::Ago(0);
+        let mut all = self.found(workspace)?;
+        all.sql(", day AS MATERIALIZED (SELECT ")
+            .day(Has::Date, &today)
+            .sql(
+                " AS today) SELECT count(*) FILTER (WHERE f.k0 < d.today) AS before,
+            count(*) FILTER (WHERE f.k0 = d.today) AS today,
+            count(*) FILTER (WHERE f.k0 > d.today) AS after,
+            count(*) FILTER (WHERE f.k0 IS NULL) AS without FROM found f, day d",
+            );
+        Ok(all.build_query_as().persistent(false).fetch_one(db).await?)
     }
 
     /// The order of the list, for the rows with this name.

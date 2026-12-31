@@ -15,6 +15,7 @@ mod pictures;
 mod platform;
 mod records;
 mod router;
+mod uploads;
 mod versions;
 mod web;
 mod workspaces;
@@ -169,6 +170,7 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
     let (known, followed) = (origins.clone(), origins.clone());
     let versions = Versions::new(config);
     let (looks, bank) = (versions.clone(), Bank::new(config));
+    let store = uploads::Store::new(config.files.clone());
     let database = Database::start(
         config.database_socket.clone(),
         |pool| async move {
@@ -178,6 +180,7 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
         |database| async move {
             tokio::join!(
                 accounts::tidy(database.clone()),
+                uploads::tidy(database.clone(), store),
                 records::tidy(database.clone(), crm::KINDS),
                 platform::count_again(database.clone()),
                 address::follow(database.clone(), followed),

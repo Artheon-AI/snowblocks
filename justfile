@@ -68,7 +68,7 @@ check-queries:
 dev:
     exec bun run scripts/dev.ts
 
-# Start over: delete this checkout's development database, start Snowblocks and fill it with example companies. Asks nothing.
+# Start over: delete this checkout's development database and files, start Snowblocks and fill it with example companies. Asks nothing.
 fresh:
     exec bun run scripts/dev.ts --fresh
 
@@ -80,8 +80,8 @@ stop:
 server:
     exec bun run scripts/dev.ts --server-only
 
-# Delete the development database of this checkout, so that just dev starts from scratch.
-[confirm("Delete every account and workspace in the development database of this checkout? [y/N]")]
+# Delete the development database and files of this checkout, so that just dev starts from scratch.
+[confirm("Delete every account, workspace and file in this development checkout? [y/N]")]
 reset-db:
     bun scripts/local.ts reset
 

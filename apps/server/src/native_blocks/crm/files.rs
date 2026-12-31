@@ -8,13 +8,19 @@ use uuid::Uuid;
 
 use super::{ADDED_BY, ADDED_WITH, CREATED, about, entries};
 use crate::records::{
-    Around, Description, Field, Fields, Kind, Loaded, Pending, Row, Table, Type, said,
+    Around, Description, Elsewhere, Field, Fields, Kind, Loaded, Pending, Row, Table, Type, said,
 };
 
 const FIELDS: &[Description] = &[
     Description::new("name", "Name", Type::line(255))
         .searched()
         .needed(),
+    Description::new("size", "Size", Type::Count).made().elsewhere(Elsewhere::value(
+        "(SELECT c.size FROM file_contents c WHERE c.workspace_id = r.workspace_id AND c.id = r.content_id)"
+    )),
+    Description::new("media_type", "Type", Type::line(255)).made().elsewhere(Elsewhere::value(
+        "(SELECT c.media_type FROM file_contents c WHERE c.workspace_id = r.workspace_id AND c.id = r.content_id)"
+    )),
     about::ABOUT,
     CREATED,
     ADDED_BY,
@@ -58,8 +64,8 @@ impl Kind for Files {
     entries::table!("files");
     about::links!("files", "file_id");
 
-    fn accepts_addition(&self) -> bool {
-        false
+    fn needs_upload(&self) -> bool {
+        true
     }
 
     fn load<'a>(

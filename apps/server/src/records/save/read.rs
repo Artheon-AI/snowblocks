@@ -77,9 +77,6 @@ pub(super) fn read<'a>(
         let (mut brings, mut kept) = (None, Vec::new());
         let what = match one.given {
             Given::Add(given) => {
-                if !one.kind.accepts_addition() {
-                    problems.push(one.problem(Reason::ComesLater));
-                }
                 let mut added = added(fields, given, &mut wrong);
                 start(fields.iter(), given, actor, &mut added);
                 if let Some((field, of, domain, written)) = whom_it_brings(fields, given, &added) {

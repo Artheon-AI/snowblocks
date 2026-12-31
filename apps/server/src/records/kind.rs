@@ -440,9 +440,9 @@ pub(crate) trait Kind: Sync {
     /// Such as `contact`.
     fn name(&self) -> &'static str;
 
-    /// Whether a new record can be added through an ordinary save.
-    fn accepts_addition(&self) -> bool {
-        true
+    /// Whether adding a record consumes one upload.
+    fn needs_upload(&self) -> bool {
+        false
     }
 
     /// Where a list finds its records.

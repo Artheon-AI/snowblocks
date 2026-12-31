@@ -92,7 +92,12 @@ impl Asked<'_> {
         match reason {
             // It says so before it looks at anything else, so this try did nothing.
             Some(UPDATING) if status == 503 => Outcome::NotRun(updating()),
-            Some(reason) if (400..500).contains(&status) => {
+            Some(reason)
+                if (400..500).contains(&status)
+                    || (status == 503
+                        && reason == "no_file_folder"
+                        && matches!(self.operation.id.as_str(), "uploadFile" | "downloadFile")) =>
+            {
                 let (message, next) = self.explained(reason, status);
                 Outcome::Refused {
                     reason: reason.to_owned(),

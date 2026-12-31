@@ -18,7 +18,7 @@ clap.workspace = true
 keyring-core.workspace = true
 native-tls.workspace = true
 open.workspace = true
-reqwest = { workspace = true, features = ["native-tls"] }
+reqwest = { workspace = true, features = ["native-tls", "stream"] }
 rustix = { workspace = true, features = ["fs"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -28,7 +28,8 @@ snowblocks-actions.workspace = true
 snowblocks-local.workspace = true
 snowblocks-release.workspace = true
 snowblocks-setup.workspace = true
-tokio.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["fs"] }
 unicode-width.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

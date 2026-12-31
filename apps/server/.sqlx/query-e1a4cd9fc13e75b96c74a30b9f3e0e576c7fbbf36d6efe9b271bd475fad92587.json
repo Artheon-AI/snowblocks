@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM removed_files WHERE workspace_id = $1 AND content_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e1a4cd9fc13e75b96c74a30b9f3e0e576c7fbbf36d6efe9b271bd475fad92587"
+}

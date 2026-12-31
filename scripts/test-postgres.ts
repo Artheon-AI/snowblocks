@@ -32,10 +32,12 @@ async function freePort() {
 const root = process.cwd();
 const temp = mkdtempSync("/tmp/snowblocks-supervisor-");
 const data = path.join(temp, ".data/postgres");
+const files = path.join(temp, ".data/files");
 const pid = path.join(data, "postmaster.pid");
 const env = { ...process.env };
 delete env.SNOWBLOCKS_DATABASE_SOCKET;
 delete env.SNOWBLOCKS_PUBLIC_ORIGIN;
+delete env.SNOWBLOCKS_FILES;
 try {
   const versions = path.join(temp, "versions");
   const server = path.join(versions, "16/bin");
@@ -117,13 +119,20 @@ try {
     assert.match(reset("y\n").stderr, /Stop just dev first/);
     assert.equal(first.sql("SELECT count(*) FROM kept"), "0");
     first.stop();
-    for (const name of ["SNOWBLOCKS_DATABASE_SOCKET", "SNOWBLOCKS_PUBLIC_ORIGIN"])
+    for (const name of [
+      "SNOWBLOCKS_DATABASE_SOCKET",
+      "SNOWBLOCKS_PUBLIC_ORIGIN",
+      "SNOWBLOCKS_FILES",
+    ])
       assert.match(reset("y\n", { [name]: "set" }).stderr, new RegExp(`${name} is set`));
     assert.notEqual(reset("n\n").status, 0);
     assert(existsSync(data), "A refused reset deleted the database");
     // A crash leaves this file behind, here with the ID of a process that has ended.
     writeFileSync(pid, `${String(spawnSync("true").pid)}\n`);
+    mkdirSync(files, { recursive: true });
+    writeFileSync(path.join(files, "kept"), "ours");
     assert.equal(reset("y\n").status, 0);
+    assert(!existsSync(files));
     assert(!existsSync(data));
     first.start();
     assert.equal(first.sql("SELECT to_regclass('kept') IS NULL"), "t");
@@ -194,7 +203,11 @@ try {
     // Settings of a real instance stop it before it deletes anything.
     const marker = path.join(data, "untouched");
     writeFileSync(marker, "");
-    for (const name of ["SNOWBLOCKS_DATABASE_SOCKET", "SNOWBLOCKS_PUBLIC_ORIGIN"]) {
+    for (const name of [
+      "SNOWBLOCKS_DATABASE_SOCKET",
+      "SNOWBLOCKS_PUBLIC_ORIGIN",
+      "SNOWBLOCKS_FILES",
+    ]) {
       const refused = just("fresh", { [name]: "set" });
       assert.notEqual(refused.status, 0);
       assert.match(refused.stderr, new RegExp(`${name} is set.*Nothing was deleted`));
@@ -209,7 +222,21 @@ try {
     rmSync(data);
     renameSync(theirs, data);
 
+    const otherFiles = path.join(temp, "other-files");
+    mkdirSync(otherFiles);
+    writeFileSync(path.join(otherFiles, "kept"), "theirs");
+    symlinkSync(otherFiles, files);
+    for (const command of ["fresh", "--yes reset-db"]) {
+      assert.match(just(command).stderr, /leads out of this checkout. Nothing was deleted/);
+      assert(existsSync(marker));
+    }
+    rmSync(files);
+    mkdirSync(files);
+    writeFileSync(path.join(files, "old"), "");
     const running = await begin("fresh");
+    assert(!existsSync(path.join(files, "old")));
+    assert(existsSync(files));
+    assert.equal(readFileSync(path.join(otherFiles, "kept"), "utf8"), "theirs");
     assert(!existsSync(marker), "The old database is still there");
     const before = await installation();
     assert(await answers(webPort));

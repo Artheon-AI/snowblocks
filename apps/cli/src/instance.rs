@@ -54,7 +54,6 @@ impl Instance {
         let mut client = Client::builder()
             .redirect(redirect::Policy::none())
             .connect_timeout(Duration::from_secs(5))
-            .timeout(PATIENCE)
             .user_agent("snowblocks");
         if address.local {
             client = client.no_proxy();
@@ -76,6 +75,68 @@ impl Instance {
         self.url.authority()
     }
 
+    fn request(
+        &self,
+        operation: &Operation,
+        request: &Request,
+        session: Option<&Session>,
+    ) -> reqwest::RequestBuilder {
+        let method = Method::from_bytes(operation.method.as_bytes()).unwrap_or(Method::POST);
+        let call = self
+            .client
+            .request(method, operation.address(&self.url, request));
+        match session {
+            Some(Session::Cookie(cookie)) => call.header(COOKIE, cookie),
+            Some(Session::Token(token)) => call.bearer_auth(token),
+            None => call,
+        }
+    }
+
+    /// The same address and credentials as a JSON request, without a total deadline.
+    pub(crate) async fn transfer(
+        &self,
+        operation: &Operation,
+        session: &Session,
+        context: &Value,
+        id: Option<&Value>,
+        file: Option<tokio::fs::File>,
+    ) -> Result<reqwest::Response, Outcome> {
+        let values = snowblocks_actions::Values::from_iter([
+            ("workspace_id".to_owned(), context["workspace_id"].clone()),
+            ("workspace".to_owned(), context.clone()),
+            ("id".to_owned(), id.cloned().unwrap_or_default()),
+        ]);
+        let request = operation.request(&values);
+        let call = self.request(operation, &request, Some(session));
+        let call = if let Some(file) = file {
+            call.header("snowblocks-workspace", context.to_string())
+                .header(CONTENT_TYPE, "application/octet-stream")
+                .body(file)
+        } else {
+            call.header(CONTENT_TYPE, "application/json")
+                .body(request.body.unwrap_or_default().to_string())
+        };
+        let response = call.send().await.map_err(|error| {
+            if error.is_connect() || error.is_builder() {
+                self.nobody(&error)
+            } else {
+                Problem::new(
+                    "transfer_failed",
+                    "The connection broke off.",
+                    "Check the connection and try again.",
+                )
+            }
+        })?;
+        let status = response.status().as_u16();
+        if status == 200 {
+            return Ok(response);
+        }
+        let voice = Spoken::about(self.words, &operation.id);
+        let asked = asked(&voice, operation, true);
+        let body = response.text().await.unwrap_or_default();
+        Err(read(&asked, status, &body))
+    }
+
     /// What became of it, and the session if one began. That is never in the outcome.
     pub(crate) async fn send(
         &self,
@@ -85,15 +146,7 @@ impl Instance {
     ) -> (Outcome, Option<Session>) {
         let voice = Spoken::about(self.words, &operation.id);
         let asked = asked(&voice, operation, session.is_some());
-        let method = Method::from_bytes(operation.method.as_bytes()).unwrap_or(Method::POST);
-        let mut call = self
-            .client
-            .request(method, operation.address(&self.url, request));
-        call = match session {
-            Some(Session::Cookie(cookie)) => call.header(COOKIE, cookie),
-            Some(Session::Token(token)) => call.bearer_auth(token),
-            None => call,
-        };
+        let mut call = self.request(operation, request, session).timeout(PATIENCE);
         if let Some(body) = &request.body {
             let body = body.to_string();
             if body.len() > TEXT || REMOVE_MUCH.contains(&&*operation.id) {

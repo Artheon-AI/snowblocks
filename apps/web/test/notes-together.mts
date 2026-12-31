@@ -330,6 +330,14 @@ export async function browserNotesTogether(database: Postgres, chromium: Browser
         await until(`${name}: left`, async () => (await saved()).text.includes(" half a sen"));
         await cam.open();
         await same(alex, cam);
+
+        // Letters that are still typed once the note is deleted are no keys of the page.
+        await cam.at("Cam begins");
+        await change(north, { kind: "note", id: note, trash: true });
+        await cam.page.getByText("No notes yet").waitFor();
+        await cam.type("nct");
+        await cam.page.getByText("No notes yet").waitFor();
+        assert.equal(await cam.page.getByRole("dialog").count(), 0, name);
         await Promise.all([alex, cam].map(({ context }) => context.close()));
       }),
     );

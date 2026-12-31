@@ -1,0 +1,69 @@
+/** What a page knows of a text that somebody writes. */
+export type Own = {
+  /** What `mine` began from. The same as `saved`, but for what waits for an answer. */
+  base: string;
+  /** What the server has, as far as this page knows. */
+  saved: string;
+  /** What this person sees and writes. */
+  mine: string;
+};
+/** What a save says of a text. */
+export type Sent = {
+  /** The text that was saved then, letter by letter. */
+  saw: string;
+  want: string;
+  /** What this person began from once it is saved. */
+  base: string;
+};
+/** Two people changed the same. One who took it out has nothing there. */
+export type Question = {
+  /** The place among the lines of `mine` that are not empty. Without a line of mine, the gap. */
+  line: number;
+  saved: string | undefined;
+  mine: string | undefined;
+};
+export type Choice = "saved" | "mine" | "both";
+/** A line that the server kept as somebody else saved it. */
+export type Conflict = { saw: string; want?: string | null };
+
+/**
+ * How what somebody writes and what others save become one. All of it can be worked out from what
+ * is given, so nothing here knows of requests or of time.
+ */
+export type Together = {
+  /** What to save now, without what waits for an answer. Nothing if the server has it all. */
+  sending: (own: Own) => Sent | undefined;
+  /** Something else is saved now. */
+  heard: (own: Own, saved: string) => Own;
+  /** A save is done, and this is what the server has now, maybe with later changes in it. */
+  answered: (own: Own, sent: Sent, saved: string, conflicts: Conflict[]) => Own;
+  questions: (own: Own) => Question[];
+  /** Answer one of the questions, by its place among them. */
+  choose: (own: Own, at: number, choice: Choice) => Own;
+};
+
+/** One value, such as a title. Of two only one can stay. */
+export const byValue = (tidy: (text: string) => string): Together => {
+  const isAsked = ({ base, saved, mine }: Own) =>
+    base !== saved && tidy(mine) !== saved && tidy(mine) !== base;
+  const heard = (own: Own, saved: string): Own => {
+    const mine = tidy(own.mine);
+    if (mine === saved) return { base: saved, saved, mine: own.mine };
+    // They changed nothing, or both sides are back where they began.
+    if (mine === own.base) return { base: saved, saved, mine: saved };
+    return { ...own, saved };
+  };
+  return {
+    sending(own) {
+      const [mine, { saved }] = [tidy(own.mine), own];
+      return mine === saved || isAsked(own) ? undefined : { saw: saved, want: mine, base: mine };
+    },
+    heard,
+    answered: ({ mine }, { want }, saved) => heard({ base: want, saved, mine }, saved),
+    questions: (own) => (isAsked(own) ? [{ line: 0, saved: own.saved, mine: own.mine }] : []),
+    choose: ({ saved, mine }, _, choice) => ({
+      ...{ base: saved, saved },
+      mine: choice === "saved" ? saved : mine,
+    }),
+  };
+};

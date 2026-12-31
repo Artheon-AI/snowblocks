@@ -9,7 +9,7 @@ Put a file on a contact, company or deal and get it back.
 
 ## How to get to it
 
-In a terminal and through an agent use the kind `file`.
+On the page of a contact, a company or a deal, the tab **Files**. In a terminal and through an agent use the kind `file`.
 
 ## Commands and tools
 
@@ -46,6 +46,19 @@ Compare the bytes with `cmp README.md .data/Offer.md`. A second download to that
 The checkout uses `.data/files` beside `.data/postgres`. Both go with `just fresh` or `just reset-db`. A standalone server without `SNOWBLOCKS_FILES` still serves records and refuses uploads.
 
 ### Files on a record and previews
+
+Open a deal as nora and as felix, both on **Files**, and as mia, who is a Viewer. Give the input **Files to add** a PDF, a picture and an SVG with a script in it, several at once.
+
+- All three people see the new rows without a reload, the newest first: the name, who added it and when, and the size.
+- mia has no **Add a file**. A record in the trash has no tab **Files**.
+- A press on a row opens a window with **Download** and **Close**. The keyboard starts on **Download**, and goes back to the row after Escape. On a phone the window comes from below.
+- A PDF and a picture are drawn. Everything else says "There is no preview for this kind of file." What counts is **Type**, which the server finds out, and not the name: text called `page.png` has no preview.
+- **Download** saves the same bytes under the same name.
+- Removing the file in another session while its window is open takes its content away and says so.
+
+To see one that does not get there, block `**/files/upload` in the browser and add a file. Its row says why, with **Try again** and **Dismiss**. On another page a message says it, and its **Show** leads to the row. A file above the limit in `catalog/file-limit.json` is refused before it goes anywhere. The browser asks before somebody leaves while a file is on its way or has failed.
+
+`just journey files-browser` does the main way for three people, with a save whose answer gets lost and an access that ends while a file is open.
 
 ### Files in the desktop app
 

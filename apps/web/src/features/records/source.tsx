@@ -32,6 +32,8 @@ type Opened = {
 export type Opening = Opened & {
   /** In a tab of its own. */
   separate?: boolean | undefined;
+  /** The part of its page that it opens at, such as its files. */
+  part?: string | undefined;
 };
 export type OpeningBeside = Opened & {
   /** Once more on the same record closes it. */

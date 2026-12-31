@@ -14,7 +14,14 @@ import { NameOf } from "./record-link";
 import { useSource } from "./source";
 
 /** What a message is about: something that this person did, or that there was nothing to undo. */
-type About = { act?: string; said?: string; why?: string | undefined; step?: string | undefined };
+type About = {
+  act?: string;
+  said?: string;
+  why?: string | undefined;
+  step?: string | undefined;
+  /** What they can do about it. */
+  does?: { name: string; act: () => void } | undefined;
+};
 /** So long a message stays. Pointing at it, or having the keyboard in it, holds it. */
 const LONG_ENOUGH = 10_000;
 /** One that says more than a line. */
@@ -88,6 +95,33 @@ export function useTell() {
     { step, why }: { step?: string | undefined; why?: string | undefined } = {},
   ) => void add({ id: SAID, data: { said, step, why }, timeout: LONG_ENOUGH });
 }
+/** Says what became of something that took its time, and what they can do then. */
+export function useNotice() {
+  const { add, close } = Toast.useToastManager<About>();
+  return useMemo(
+    () => ({
+      close: (id: string) => close(id),
+      /** Another one with the same ID takes its place. It stays until they close it, or it `passes`. */
+      tell: (
+        id: string,
+        {
+          passes,
+          dismissed,
+          ...data
+        }: Pick<About, "why" | "does"> & {
+          said: string;
+          passes?: boolean;
+          dismissed?: () => void;
+        },
+      ) =>
+        void add({
+          ...{ id, data, timeout: passes ? LONG_ENOUGH : 0 },
+          ...(dismissed && { onClose: dismissed }),
+        }),
+    }),
+    [add, close],
+  );
+}
 /** Says that something was done where nobody sees it by itself. A change has an Undo beside it. */
 export function useSay() {
   const { records } = useSource();
@@ -146,6 +180,7 @@ export function Messages() {
       <Toast.Viewport className="fixed inset-x-2 bottom-12 z-60 flex flex-col items-center gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 sm:max-xl:in-[body:has([data-ticked-bar])]:bottom-22">
         {toasts.map((toast) => {
           const act = acts.find(({ id }) => id === toast.data?.act);
+          const { step, does } = toast.data ?? {};
           return (
             <Toast.Root
               key={toast.id}
@@ -159,15 +194,26 @@ export function Messages() {
               ) : toast.data?.said ? (
                 <Bar
                   actions={
-                    toast.data.step && (
+                    does ? (
                       <Action
                         act={() => {
-                          close(SAID);
-                          if (records.lastStep() === toast.data?.step) records.undoLast();
+                          close(toast.id);
+                          does.act();
                         }}
                       >
-                        Undo
+                        {does.name}
                       </Action>
+                    ) : (
+                      step && (
+                        <Action
+                          act={() => {
+                            close(SAID);
+                            if (records.lastStep() === step) records.undoLast();
+                          }}
+                        >
+                          Undo
+                        </Action>
+                      )
                     )
                   }
                 >

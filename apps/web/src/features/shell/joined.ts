@@ -1,6 +1,9 @@
+import { later } from "@/components/later";
 import type { PartOfRecord } from "@/features/native-blocks/crm/around";
 import { kinds as ofCrm } from "@/features/native-blocks/crm/kinds";
-import { NoteCount, NotesOfRecord } from "@/features/native-blocks/notes/notes-of-record";
+import { FileCount } from "@/features/native-blocks/files/file-count";
+import { LostFiles } from "@/features/native-blocks/files/lost-files";
+import { NoteCount } from "@/features/native-blocks/notes/note-count";
 import { byLines } from "@/features/native-blocks/notes/together";
 import { byValue } from "@/sync/records/together";
 
@@ -9,6 +12,14 @@ const writes = { title: byValue((title) => title.trim()), text: byLines };
 /** What all records can say, with what a block knows about writing in its own. */
 export const kinds = ofCrm.map((kind) => (kind.name === "note" ? { ...kind, writes } : kind));
 
+type OfRecord = { id: string };
+const NotesOfRecord = later<OfRecord>("notes", async () => {
+  return (await import("@/features/native-blocks/notes/notes-of-record")).NotesOfRecord;
+});
+const FilesOfRecord = later<OfRecord>("files", async () => {
+  return (await import("@/features/native-blocks/files/files-of-record")).FilesOfRecord;
+});
 export const partsOfRecord: PartOfRecord[] = [
   { name: "Notes", Count: NoteCount, Shows: NotesOfRecord },
+  { name: "Files", Count: FileCount, Shows: FilesOfRecord, Everywhere: LostFiles },
 ];

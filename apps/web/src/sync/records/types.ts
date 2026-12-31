@@ -227,8 +227,13 @@ type Put =
   | { problem: Problem; problems: PutProblem[] };
 type Moved = ({ taken: TakenValue[] } & Partial<RecordPoint>) | { problem: Problem };
 type Erased = RecordPoint | { problem: Problem };
-/** A new record, with an ID of its own from the start. */
-export type Adding = { kind: string; id: string; add: Record<string, unknown> };
+/** A new record, with an ID of its own from the start. `upload` is the content of a new file. */
+export type Adding = {
+  kind: string;
+  id: string;
+  add: Record<string, unknown>;
+  upload?: string;
+};
 /** Who is like a draft, and whom a save would link it to. */
 export type SimilarTo = Pick<Schemas["SimilarRecords"], "similar" | "links_to">;
 /** Nothing more is known of somebody new than what people call them, whatever their fields are. */

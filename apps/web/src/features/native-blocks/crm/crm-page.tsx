@@ -54,7 +54,7 @@ export function CrmPage({
 
 function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   const { canEdit } = useSource();
-  const { trail, isAdding } = useCrm();
+  const { trail, isAdding, openedAt } = useCrm();
   const undoLast = useUndoLast();
   useUndoKey(canEdit ? undoLast : undefined);
   const { active: tab } = nav;
@@ -70,6 +70,11 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
     setLastStep(step);
     const before = way.kept.scenes[step];
     if (before) setPartOfPage(before.part);
+  }
+  const [lastOpened, setLastOpened] = useState<typeof openedAt>();
+  if (lastOpened !== openedAt && openedAt?.place === place) {
+    setLastOpened(openedAt);
+    setPartOfPage(openedAt.part);
   }
   const page = useRef<HTMLDivElement>(null);
   useScene(page, way, { step, place, part: partOfPage });

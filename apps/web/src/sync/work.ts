@@ -94,6 +94,7 @@ export function forgetWork(
 ) {
   for (const [context, work] of worksIn(cache)) {
     if (!work?.records || !ended(context)) continue;
+    work.records.uploads.end();
     const left = work.records.writing.end(ending === "signed out");
     const { actor, workspace_id } = context;
     if (ending === "access ended")

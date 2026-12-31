@@ -163,16 +163,22 @@ it("asks only for an open deal without another step, and never where the finish 
     .element(addingTask)
     .toHaveAttribute("placeholder", expect.stringContaining("Send proposal"));
   await expect.element(addingTask).not.toHaveFocus();
-  for (const [id, does] of [
-    [second, false],
-    [over, false],
-    [pilot, true],
+  for (const [id, name, does] of [
+    [second, "Halden, second site", false],
+    [over, "Halden, first year", false],
+    [pilot, "Halden, pilot", true],
   ] as const) {
     p.go(`record-deal-${id}`);
-    await expect.element(adding).toBeVisible();
-    await expect.poll(() => document.querySelector("[aria-label='Loading tasks…']")).toBeNull();
+    await expect.element(page.getByRole("heading", { name: `Change name ${name}` })).toBeVisible();
+    await tab(/^Tasks/).click();
+    // Now it is known what the deal has.
+    await expect.element(page.getByText(/^(\d open, )?1 done$/)).toBeVisible();
+    await tab(/^Overview/).click();
     await asks(does);
   }
+  p.go(`record-deal-${second}`);
+  await expect.element(page.getByRole("heading", { name: /second site/ })).toBeVisible();
+  p.go(`record-deal-${pilot}`);
   // It waited for this page.
   await expect.element(adding).toHaveFocus();
   await press("Call Beth{Enter}");
@@ -332,8 +338,14 @@ it("keeps what somebody types in a task that a colleague deletes", async () => {
   await button("Send the contract").click();
   const field = page.getByRole("textbox", { name: "Task", exact: true });
   await field.fill("Send the contract to Beth");
+  // The pointer is not about to press there any more.
+  await tab(/^Overview/).hover();
+  const lists = () => p.asked.filter((one) => one === "list").length;
+  const before = lists();
   p.other("contract", { trashed_at: "2026-01-06T10:00:00Z" });
   p.news();
+  await expect.poll(lists).toBeGreaterThan(before);
+  await new Promise((go) => setTimeout(go, 100));
   // It waits as long as the cursor is in it.
   await expect.element(field).toHaveFocus();
   await press("{Enter}");

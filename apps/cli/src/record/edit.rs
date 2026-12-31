@@ -4,7 +4,7 @@ use serde_json::Value;
 use super::{also, also_changed, changes, name, records};
 use crate::ask::text;
 use crate::output::Here;
-use crate::text::Text;
+use crate::text::{Row, Text};
 
 pub(super) fn edited(answer: &Value, here: &Here) -> Text {
     let records = records(answer);
@@ -13,14 +13,27 @@ pub(super) fn edited(answer: &Value, here: &Here) -> Text {
         _ => "record show ID".to_owned(),
     };
     let says = |record: &Value| {
-        if changes(answer, &record["replaced"]).is_empty() {
+        if record["conflicts"].is_array() {
+            format!(
+                "{} has disputed lines. The saved lines stayed and all other changes were saved",
+                name(record)
+            )
+        } else if changes(answer, &record["replaced"]).is_empty() {
             format!("{} said this already", name(record))
         } else {
             let version = &record["version"];
             format!("Changed {}, which is version {version} now", name(record))
         }
     };
-    let changes = |record: &Value| changes(answer, &record["replaced"]);
+    let changes = |record: &Value| {
+        let mut rows = changes(answer, &record["replaced"]);
+        for both in record["conflicts"].as_array().into_iter().flatten() {
+            for (key, label) in [("saw", "Before"), ("saved", "Saved"), ("want", "Yours")] {
+                rows.push(Row::new(label, both[key].as_str().unwrap_or("(deleted)")));
+            }
+        }
+        rows
+    };
     let done = if let [record] = records {
         Text::done(&says(record)).rows(&changes(record))
     } else {

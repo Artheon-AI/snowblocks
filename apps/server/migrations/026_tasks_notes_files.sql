@@ -44,7 +44,8 @@ CREATE TABLE notes (
     name text COLLATE neutral GENERATED ALWAYS AS (coalesce(title, 'Untitled')) STORED,
     alike text COLLATE "C" GENERATED ALWAYS AS (plain(coalesce(title, 'Untitled'))) STORED,
     text text CHECK (char_length(text) <= 50000),
-    excerpt text GENERATED ALWAYS AS (left(text, 160)) STORED,
+    excerpt jsonb NOT NULL DEFAULT '[]',
+    mentions jsonb NOT NULL DEFAULT '[]',
     own jsonb NOT NULL DEFAULT '{}',
     created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     added_by uuid NOT NULL REFERENCES accounts,
@@ -160,6 +161,28 @@ CREATE FUNCTION task_row(t tasks) RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 
             'created_at', moment(t.created_at), 'added_by', t.added_by, 'added_with', t.added_with))
 $$;
 
+-- Kind and ID are all that the document remembers. In particular a guessed
+-- account ID never names somebody outside this workspace.
+CREATE FUNCTION document_name(w uuid, target jsonb) RETURNS text LANGUAGE sql STABLE AS $$
+    SELECT coalesce(CASE target->>'mention'
+        WHEN 'company' THEN (SELECT name FROM companies
+            WHERE workspace_id = w AND id = (target->>'id')::uuid AND trashed_at IS NULL)
+        WHEN 'contact' THEN (SELECT coalesce(name, main_email, main_phone) FROM contacts
+            WHERE workspace_id = w AND id = (target->>'id')::uuid AND trashed_at IS NULL)
+        WHEN 'deal' THEN (SELECT name FROM deals
+            WHERE workspace_id = w AND id = (target->>'id')::uuid AND trashed_at IS NULL)
+        WHEN 'member' THEN (SELECT a.name FROM memberships m JOIN accounts a ON a.id = m.account_id
+            WHERE m.workspace_id = w AND m.account_id = (target->>'id')::uuid)
+        END, 'Removed ' || (target->>'mention'))
+$$;
+
+-- A string is a piece of plain text. An object stands for one whole mention.
+CREATE FUNCTION document_excerpt(w uuid, pieces jsonb) RETURNS text LANGUAGE sql STABLE AS $$
+    SELECT left(string_agg(CASE WHEN jsonb_typeof(piece) = 'string' THEN piece #>> '{}'
+        ELSE document_name(w, piece) END, '' ORDER BY at), 160)
+    FROM jsonb_array_elements(pieces) WITH ORDINALITY AS p(piece, at)
+$$;
+
 -- Lists and linked answers only ever ask for the short row.
 CREATE FUNCTION note_row(n notes, whole boolean DEFAULT false)
 RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 AS $$
@@ -167,7 +190,7 @@ RETURNS SETOF json LANGUAGE sql STABLE ROWS 1 AS $$
         'trashed_at', moment(n.trashed_at), 'own', n.own, 'fields', json_build_object(
             'title', n.title, 'text', CASE WHEN whole THEN n.text END,
             'partial', CASE WHEN NOT whole THEN true END,
-            'excerpt', CASE WHEN NOT whole THEN n.excerpt END,
+            'excerpt', CASE WHEN NOT whole THEN document_excerpt(n.workspace_id, n.excerpt) END,
             'about', (SELECT * FROM about_row(n.workspace_id, n.id)),
             'created_at', moment(n.created_at), 'added_by', n.added_by, 'added_with', n.added_with))
 $$;

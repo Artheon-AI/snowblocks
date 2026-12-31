@@ -112,3 +112,38 @@ async fn a_viewer_and_their_agent_see_entries_but_cannot_change_them() {
         assert_eq!(after, seen);
     }
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_agent_replaces_only_the_lines_it_read_and_tools_take_literal_text() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let mine = agent(&door, &business.owner).await;
+    let tool = async |tool: &str, given: Value| call(&door, &mine, tool, given).await.0;
+    let text = "@notes.md\n| <script> |\n| --- |";
+    let add = tool(
+        "record_add",
+        json!({"kind":"note","records":[{"text":text}]}),
+    )
+    .await;
+    let id = add["records"][0]["id"].as_str().unwrap();
+    let show = async || tool("record_show", json!({"record":id})).await["record"].clone();
+    assert_eq!(show().await["text"], text);
+    let edit = async |version: Value, text: &str| {
+        let mut one = json!({"id":id,"set":{"text":text}});
+        if !version.is_null() {
+            one["version"] = version;
+        }
+        tool("record_edit", json!({"records":[one]})).await
+    };
+    let refused = edit(Value::Null, "gone").await;
+    assert_eq!(refused["error"], "no_version", "{refused}");
+    assert_eq!(show().await["text"], text);
+    edit(1.into(), "first\n| <script> |\n| --- |").await;
+    let answer = edit(1.into(), "next\n| letters |\n| --- |").await;
+    assert_eq!(
+        answer["records"][0]["conflicts"][0]["want"], "next",
+        "{answer}"
+    );
+    assert_eq!(show().await["text"], "first\n| letters |\n| --- |");
+}

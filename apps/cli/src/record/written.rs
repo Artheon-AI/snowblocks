@@ -102,7 +102,11 @@ fn written(words: &[&str], signs: &[&'static str]) -> Result<Map<String, Value>,
             .then(|| serde_json::from_str(value).ok())
             .flatten()
             .filter(Value::is_object);
-        let value = object.unwrap_or_else(|| value.into());
+        let value = if field == "text" {
+            document(value)?.into()
+        } else {
+            object.unwrap_or_else(|| value.into())
+        };
         let fields = all.entry(sign).or_insert_with(|| json!({}));
         fields[field] = match fields[field].take() {
             Value::Null => value,
@@ -116,9 +120,49 @@ fn written(words: &[&str], signs: &[&'static str]) -> Result<Map<String, Value>,
     Ok(all)
 }
 
+// This syntax belongs only to a terminal. JSON and tool arguments are already values.
+fn document(value: &str) -> Result<String, Problem> {
+    let next = "Use text=@PATH for a file, text=- for a pipe or @@ for a literal @.";
+    match value.strip_prefix('@') {
+        Some(path) if path.starts_with('@') => Ok(path.into()),
+        Some(path) => std::fs::read_to_string(path).map_err(|why| {
+            Problem::new(
+                "no_input",
+                format!("Could not read {path} as text. {why}"),
+                next,
+            )
+        }),
+        None if value == INPUT => {
+            if io::stdin().is_terminal() {
+                return Err(Problem::new(
+                    "no_input",
+                    "There is nothing on standard input.",
+                    next,
+                ));
+            }
+            input().map_err(|why| Problem::new("no_input", why, next))
+        }
+        None => Ok(value.into()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_terminal_takes_an_at_sign_for_a_path() {
+        let read = |word: &str| written(&[word], &["="]);
+        assert_eq!(read("text=@@someone").unwrap()["="]["text"], "@someone");
+        let refused = read("text=@no-such-notes.md").unwrap_err();
+        assert_eq!(refused.error, "no_input");
+        assert!(refused.next.contains("@@"));
+        let file = read("text=@Cargo.toml").unwrap();
+        assert_eq!(
+            file["="]["text"],
+            std::fs::read_to_string("Cargo.toml").unwrap()
+        );
+    }
 
     #[test]
     fn standard_input_stands_alone() {

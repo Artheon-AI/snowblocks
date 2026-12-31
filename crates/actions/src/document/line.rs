@@ -34,39 +34,39 @@ struct Token {
     paired: usize,
 }
 
-fn tokens(mut line: &str, link: Option<&str>, out: &mut Vec<Token>) {
-    while let Some(c) = line.chars().next() {
+fn tokens(mut input: &str, link: Option<&str>, out: &mut Vec<Token>) {
+    while let Some(c) = input.chars().next() {
         let mut token = Token::default();
-        let mut letters = &line[..c.len_utf8()];
-        let mut rest = &line[letters.len()..];
+        let mut letters = &input[..c.len_utf8()];
+        let mut rest = &input[letters.len()..];
         if c == '\\'
             && let Some(next) = rest.chars().next().filter(|&n| sign(n))
         {
             letters = &rest[..next.len_utf8()];
             rest = &rest[letters.len()..];
         } else if c == '*' {
-            rest = line.trim_start_matches('*');
-            letters = &line[..line.len() - rest.len()];
+            rest = input.trim_start_matches('*');
+            letters = &input[..input.len() - rest.len()];
             if letters.len() <= 3 {
                 token.stars = letters.len();
                 letters = "";
             }
         } else if link.is_none()
             && c == '@'
-            && let Some((who, tail)) = mention(line)
+            && let Some((who, tail)) = mention(input)
         {
             token.piece.mention = Some(who);
             letters = "";
             rest = tail;
         } else if link.is_none()
             && c == '['
-            && let Some((words, url, tail)) = address::link(line)
+            && let Some((words, url, tail)) = address::link(input)
         {
             tokens(words, Some(&url), out);
-            line = tail;
+            input = tail;
             continue;
         }
-        line = rest;
+        input = rest;
         if !letters.is_empty()
             && let Some(last) = out.last_mut()
             && !last.piece.text.is_empty()
@@ -154,7 +154,7 @@ fn join(out: &mut Vec<Piece>, piece: Piece) {
 // Spaces between two words have only the marks common to both ends and
 // every piece of space in between. Leading and trailing spaces disappear.
 fn tidy(pieces: Vec<Piece>) -> Vec<Piece> {
-    let mut out = Vec::new();
+    let mut out: Vec<Piece> = Vec::new();
     let mut spaces = Piece::default();
     for mut piece in pieces {
         let words = piece.text.trim_matches(SPACE);
@@ -162,7 +162,6 @@ fn tidy(pieces: Vec<Piece>) -> Vec<Piece> {
         let after = before + words.len();
         if let Some(last) = out.last() {
             if spaces.text.is_empty() {
-                let last: &Piece = last;
                 spaces.bold = last.bold;
                 spaces.italic = last.italic;
                 spaces.link.clone_from(&last.link);
@@ -188,7 +187,8 @@ fn tidy(pieces: Vec<Piece>) -> Vec<Piece> {
             };
         }
         if before != 0 || after != piece.text.len() {
-            piece.text = words.to_owned();
+            piece.text.truncate(after);
+            piece.text.drain(..before);
         }
         join(&mut out, piece);
     }
@@ -207,7 +207,7 @@ fn tidy(pieces: Vec<Piece>) -> Vec<Piece> {
                             italic: piece.italic,
                             mention: None,
                         },
-                    )
+                    );
                 };
                 part(&piece.text[start..range.start], None);
                 let url = &piece.text[range.clone()];

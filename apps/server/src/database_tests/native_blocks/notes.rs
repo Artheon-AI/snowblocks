@@ -9,7 +9,7 @@ use super::super::undo::undo;
 async fn only_the_open_record_has_the_whole_text() {
     let office = Office::open().await;
     let owner = &office.business.owner;
-    let text = format!("  {}\nA lighthouse\n", "ř".repeat(200));
+    let text = format!("{}\nA lighthouse", "ř".repeat(200));
     let add = json!({"kind":"note","add":{"text":text}});
     let both = office.save(owner, json!([add, add])).await;
     let id = both["records"][0]["id"].as_str().unwrap();
@@ -28,7 +28,7 @@ async fn only_the_open_record_has_the_whole_text() {
     assert!(!list.to_string().contains("lighthouse"));
     let first = &list["records"][0];
     assert_eq!(first["partial"], true);
-    assert_eq!(first["excerpt"], format!("  {}", "ř".repeat(158)));
+    assert_eq!(first["excerpt"], "ř".repeat(160));
     assert!(first.get("text").is_none());
     let changed = office
         .save(
@@ -232,4 +232,100 @@ async fn a_disputed_line_stays_saved_and_a_retry_gets_the_same_answer() {
         assert_eq!(office.ok(other, "records/save", request).await, reply);
     }
     assert_eq!(office.read(owner, id).await["text"], "later");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_words_follow_a_mention_in_lists_search_reads_and_history() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let contact = office.add(owner, json!({"first_name":"Linnea"})).await;
+    let mention = format!("@[contact:{contact}]");
+    let text = format!("# **Meeting**\r\n\r\n[ ] [with](example.org) {mention}");
+    let made = office
+        .save(owner, json!([{"kind":"note","add":{"text":text}}]))
+        .await;
+    let id = made["records"][0]["id"].as_str().unwrap();
+    let canonical = format!("## **Meeting**\n\n- [ ] [with](https://example.org) {mention}");
+    assert_eq!(office.read(owner, id).await["text"], canonical);
+    let list = async |word: &str| {
+        office
+            .ok(owner, "records/list", json!({"kind":"note","search":word}))
+            .await
+    };
+    for excluded in [&contact[..8], "**", "example.org", "@[contact"] {
+        assert_eq!(list(excluded).await["count"], 0, "{excluded}");
+    }
+    assert_eq!(
+        list("Linnea").await["records"][0]["excerpt"],
+        "Meeting with Linnea"
+    );
+    let more = format!("{canonical} now");
+    office
+        .save(
+            owner,
+            json!([{"kind":"note","id":id,"edit":[{"field":"text","saw":canonical,"want":more}]}]),
+        )
+        .await;
+    office.save(owner,json!([{"kind":"contact","id":contact,"edit":[{"field":"first_name","saw":"Linnea","want":"Marigold"}]}])).await;
+    assert_eq!(list("Linnea").await["count"], 0);
+    assert_eq!(
+        list("Marigold").await["records"][0]["excerpt"],
+        "Meeting with Marigold now"
+    );
+    assert_eq!(
+        office.read(owner, id).await["mentions"],
+        json!([{"kind":"contact","id":contact,"name":"Marigold"}])
+    );
+    let history = office.history(owner, id).await;
+    assert_eq!(
+        history[0]["fields"][0]["before"]["excerpt"],
+        "Meeting with Marigold"
+    );
+    office
+        .save(owner, json!([{"kind":"contact","id":contact,"trash":true}]))
+        .await;
+    office
+        .ok(
+            owner,
+            "records/erase",
+            json!({"operation_id":uuid::Uuid::new_v4(),"ids":[contact]}),
+        )
+        .await;
+    assert_eq!(list("Marigold").await["count"], 0);
+    assert_eq!(
+        list("meeting").await["records"][0]["excerpt"],
+        "Meeting with Removed contact now"
+    );
+    assert_eq!(
+        office.read(owner, id).await["mentions"][0]["name"],
+        "Removed contact"
+    );
+    assert!(
+        !serde_json::to_string(&office.history(owner, id).await)
+            .unwrap()
+            .contains("Marigold")
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn fifty_long_notes_send_only_their_first_words() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let text = format!("{}hidden", "a".repeat(49_994));
+    let note = json!({"kind":"note","add":{"text":text}});
+    for _ in 0..5 {
+        office.save(owner, vec![note.clone(); 10].into()).await;
+    }
+    let page = office
+        .ok(
+            owner,
+            "records/list",
+            json!({"kind":"note","search":"hidden"}),
+        )
+        .await;
+    assert_eq!(page["records"].as_array().unwrap().len(), 50);
+    assert!(!page.to_string().contains("hidden"));
+    assert!(page.to_string().len() < 50_000);
 }

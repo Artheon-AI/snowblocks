@@ -95,11 +95,41 @@ pub fn merge(saw: &str, saved: &str, want: &str) -> (String, Vec<Conflict>) {
             line += usize::from(!text.is_empty());
         }
     }
-    (result.join("\n"), conflicts)
+    (super::write(&super::read(&result.join("\n"))), conflicts)
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn additions_at_one_place_follow_save_order_and_lists_get_new_numbers() {
+        for (base, first, next, expected) in [
+            ("", "first", "next", "first\nnext"),
+            ("a\nb", "a\nfirst\nb", "a\nnext\nb", "a\nfirst\nnext\nb"),
+            ("a", "a\nb", "a\nb", "a\nb"),
+            ("a\nb", "a\nB", "a\nB", "a\nB"),
+            (
+                "1. a\n2. b",
+                "1. new\n2. a\n3. b",
+                "1. a\n2. B",
+                "1. new\n2. a\n3. B",
+            ),
+            ("a\nb\nc", "b\nc", "a\nb\nC", "b\nC"),
+        ] {
+            let (merged, disputed) = merge(base, first, next);
+            assert!(disputed.is_empty(), "{disputed:?}");
+            assert_eq!(merged, expected);
+        }
+    }
+
+    #[test]
+    fn deleting_a_line_that_the_other_changed_needs_a_choice() {
+        let (merged, disputed) = merge("a\nb\nc", "a\nc", "A\nB\nc");
+        assert_eq!(merged, "A\nc");
+        assert_eq!(disputed[0].line, 1);
+        assert_eq!(disputed[0].saved, None);
+        assert_eq!(disputed[0].want.as_deref(), Some("B"));
+    }
 
     #[test]
     fn pairs_of_changes_keep_both_writers_words() {

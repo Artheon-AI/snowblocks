@@ -43,7 +43,7 @@ pub(crate) struct Description {
     pub(crate) made: Option<Made>,
     /// Whether a search looks in it. It always does in what somebody is found by.
     pub(crate) searched: bool,
-    /// Preserve whitespace and give only the first words in activity.
+    /// Read and merge as Markdown and give only the first words in activity.
     pub(crate) document: bool,
     pub(crate) stored: Stored,
     /// How a list finds a text in what its cell shows, if that is not its value or takes long.

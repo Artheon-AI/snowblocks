@@ -4,7 +4,11 @@ use std::ops::Range;
 
 const LONGEST: usize = 2000;
 fn gap(c: char) -> bool {
-    matches!(c,'\0'..=' '|'\u{7f}'|'\u{85}'|'\u{a0}'|'\u{1680}'|'\u{2000}'..='\u{200a}'|'\u{2028}'|'\u{2029}'|'\u{202f}'|'\u{205f}'|'\u{3000}'|'\u{feff}')
+    matches!(
+        c,
+        '\0'..=' ' | '\u{7f}' | '\u{85}' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}'
+            | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
+    )
 }
 
 fn prefix(text: &str, start: &str) -> bool {
@@ -111,7 +115,7 @@ pub(super) fn addresses(text: &str) -> Vec<Range<usize>> {
             .saturating_sub(link.matches('(').count());
         while let Some(last) = link.chars().next_back() {
             if extra > 0 && last == ')' {
-                extra -= 1
+                extra -= 1;
             } else if !".,;:!?".contains(last) {
                 break;
             }

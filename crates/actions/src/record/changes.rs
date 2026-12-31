@@ -281,6 +281,22 @@ pub(crate) async fn changed(
         let before = before.get(text(&one["id"])).ok_or_else(|| nowhere(work));
         let before = before.map_err(|problem| about(problem.into(), at, given))?;
         names.describe(work, text(&before["kind"])).await?;
+        if before["kind"] == "note"
+            && one["set"].get("text").is_some()
+            && one["version"].as_u64().is_none()
+        {
+            let next = if work.is_agent() {
+                "Read it with record_show and give its version with the edit."
+            } else {
+                "Read it with record show and give --version NUMBER with the edit."
+            };
+            let problem = Problem::new(
+                "no_version",
+                "Replacing the text requires the version you read.",
+                next,
+            );
+            return Err(about(problem.into(), at, given));
+        }
         let edits = edited(work, &mut names, before, one).await;
         let edits = edits.map_err(|outcome| about(outcome, at, given))?;
         let mut change = json!({ "kind": before["kind"], "id": before["id"], "edit": edits });
@@ -318,6 +334,9 @@ pub(crate) async fn changed(
             "name": name_after(before, &one["replaced"]),
             "replaced": replaced(&names, kind, &one["replaced"]),
         });
+        if one["conflicts"].is_array() {
+            said["conflicts"] = one["conflicts"].clone();
+        }
         if one["stood"].is_object() {
             said["stood"] = one["stood"].clone();
         }

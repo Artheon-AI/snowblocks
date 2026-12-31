@@ -347,7 +347,8 @@ impl<'a> Query<'a> {
                 kinds.extend(link.kinds());
             }
         }
-        if !self.words.is_empty() {
+        // The first words of a document can also show the names of linked records.
+        if !self.words.is_empty() || self.kind.fields().iter().any(|field| field.document) {
             kinds.extend(self.kind.table().beside.iter().map(|one| one.kind));
         }
         kinds.sort_unstable();

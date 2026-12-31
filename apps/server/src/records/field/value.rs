@@ -30,12 +30,15 @@ pub(super) fn lines(value: &Value, longest: usize) -> Result<Option<&str>, Inval
     checked(text, longest)
 }
 
-/// Whitespace around a document can be significant.
-pub(super) fn document(value: &Value, longest: usize) -> Result<Option<&str>, Invalid> {
+/// Check what will actually be stored, including line endings and escapes.
+pub(super) fn document(value: &Value, longest: usize) -> Result<Option<String>, Invalid> {
+    use snowblocks_actions::document::{read, write};
     if value.is_null() {
         return Ok(None);
     }
-    checked(value.as_str().ok_or(Invalid)?, longest)
+    let text = write(&read(value.as_str().ok_or(Invalid)?));
+    checked(&text, longest)?;
+    Ok((!text.is_empty()).then_some(text))
 }
 
 fn checked(text: &str, longest: usize) -> Result<Option<&str>, Invalid> {

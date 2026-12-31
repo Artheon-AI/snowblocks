@@ -10,7 +10,11 @@ use crate::text;
 use crate::work::{Place, Work};
 
 /// The same with the ID of each record that somebody gave by its name, its address or its link.
-pub(super) async fn meant(work: &mut Work<'_>, place: &Place, given: &[Value]) -> Result<Vec<Value>, Outcome> {
+pub(super) async fn meant(
+    work: &mut Work<'_>,
+    place: &Place,
+    given: &[Value],
+) -> Result<Vec<Value>, Outcome> {
     let mut seen = HashSet::new();
     let mut meant = Vec::new();
     let mut names = Names::new(place);

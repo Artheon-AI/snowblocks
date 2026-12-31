@@ -129,6 +129,52 @@ pub fn mentions(blocks: &[Block]) -> impl Iterator<Item = &Mention> {
         .flat_map(|b| b.lines.iter().flatten())
         .filter_map(|p| p.mention.as_ref())
 }
+
+/// The words people see. Only the reader can supply a name, so preserve each
+/// mention as a single reference in the first words, and search names separately.
+pub struct Words {
+    pub search: String,
+    pub excerpt: Vec<serde_json::Value>,
+}
+
+pub fn words(blocks: &[Block]) -> Words {
+    let mut search = String::new();
+    let mut excerpt = Vec::new();
+    let mut left = 160;
+    let mut part = String::new();
+    for line in blocks.iter().flat_map(|b| &b.lines) {
+        if !search.is_empty() {
+            search.push(' ');
+            if left > 0 {
+                part.push(' ');
+                left -= 1;
+            }
+        }
+        for piece in line {
+            if let Some(who) = &piece.mention {
+                search.push(' ');
+                if left > 0 {
+                    if !part.is_empty() {
+                        excerpt.push(std::mem::take(&mut part).into());
+                    }
+                    excerpt.push(serde_json::json!(who));
+                    left -= 1;
+                }
+            } else {
+                search.push_str(&piece.text);
+                for c in piece.text.chars().take(left) {
+                    part.push(c);
+                    left -= 1;
+                }
+            }
+        }
+    }
+    if !part.is_empty() {
+        excerpt.push(part.into());
+    }
+    Words { search, excerpt }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

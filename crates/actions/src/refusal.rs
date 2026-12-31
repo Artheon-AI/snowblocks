@@ -95,7 +95,7 @@ impl Asked<'_> {
             Some(reason)
                 if (400..500).contains(&status)
                     || (status == 503
-                        && reason == "no_file_folder"
+                        && matches!(reason, "no_file_folder" | "no_room")
                         && matches!(self.operation.id.as_str(), "uploadFile" | "downloadFile")) =>
             {
                 let (message, next) = self.explained(reason, status);

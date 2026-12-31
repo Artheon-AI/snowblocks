@@ -22,6 +22,8 @@ export const whyOf: Record<TransferProblem, string> = {
 /** Why a file is not on its record. */
 export function whyNot({ problem, about, size }: Upload) {
   if (!problem) return "";
+  if (problem.of === "content" && problem.is === "not_saved")
+    return "This server has no room for more files.";
   if (problem.of === "content")
     return problem.is === "too_large"
       ? `It has ${String(Math.ceil(size / 1024 / 1024))} MB, and ${most} MB is the most.`

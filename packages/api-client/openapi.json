@@ -10054,6 +10054,20 @@
           },
           {
             "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "no_room"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Nothing here can update this instance: its image comes from Docker Compose, or somebody\nbuilt it.",
             "required": [
               "error"
@@ -10617,6 +10631,34 @@
             }
           }
         ]
+      },
+      "FileProblem": {
+        "type": "string",
+        "description": "The only information about the disk that goes into public readiness.",
+        "enum": [
+          "missing",
+          "empty",
+          "unmarked",
+          "foreign",
+          "invalid",
+          "read_only",
+          "full"
+        ]
+      },
+      "FileWarning": {
+        "type": "object",
+        "required": [
+          "reason",
+          "advice"
+        ],
+        "properties": {
+          "advice": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FileProblem"
+          }
+        }
       },
       "FilterCondition": {
         "type": "object",
@@ -12557,6 +12599,16 @@
               "status"
             ],
             "properties": {
+              "files": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FileProblem"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "instance_id": {
                 "type": "string"
               },
@@ -12575,6 +12627,16 @@
               "status"
             ],
             "properties": {
+              "files": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FileProblem"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "instance_id": {
                 "type": "string"
               },
@@ -12593,6 +12655,16 @@
               "status"
             ],
             "properties": {
+              "files": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FileProblem"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "instance_id": {
                 "type": "string"
               },
@@ -12616,6 +12688,16 @@
             "properties": {
               "account_id": {
                 "type": "string"
+              },
+              "files": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FileProblem"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "instance_id": {
                 "type": "string"
@@ -12646,6 +12728,16 @@
             "properties": {
               "account_id": {
                 "type": "string"
+              },
+              "files": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FileProblem"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "instance_id": {
                 "type": "string"
@@ -15070,6 +15162,17 @@
           "daily": {
             "type": "boolean",
             "description": "Whether the server looks for a newer version once a day."
+          },
+          "files": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FileWarning",
+                "description": "What an administrator should tell the operator if uploads are unavailable."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "last": {
             "oneOf": [

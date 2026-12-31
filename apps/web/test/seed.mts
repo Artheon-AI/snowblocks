@@ -529,6 +529,9 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   a.start();
   await running.stop();
   a.reset();
+  // Like just fresh, start both parts of the new instance over.
+  rmSync(files, { recursive: true });
+  mkdirSync(files, { mode: 0o700 });
   running = await start();
   await says(1, { state: "not_seeded" }, ["dev", "doctor"]);
   await says(0, { changed: true }, ["dev", "seed"]);

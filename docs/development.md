@@ -46,6 +46,8 @@ Each checkout has its own database, and its ports are in its `.env`. In a Git wo
 
 ### PostgreSQL
 
+For a [move](restore.md#make-a-copy-or-move-to-another-machine), include the hidden `.snowblocks` mark. If `just snowblocks dev doctor` warns about files, [check the disk and backup](restore.md#if-the-folder-of-files-is-wrong). In a disposable checkout `just fresh` starts both the database and files over.
+
 It starts and stops with Snowblocks, keeps its data in `.data/postgres` and listens only on a private socket. Uploaded files live in `.data/files`. For a [backup or move](restore.md), run `just stop`, copy `.data/postgres` first and then `.data/files`. Each copy needs its own folder. Both go with `just fresh` or `just reset-db`. There is no service or password to set up.
 
 - **Several versions are installed.** `SNOWBLOCKS_PG_BIN=/usr/lib/postgresql/16/bin just dev` chooses one. A database keeps the major version that made it.

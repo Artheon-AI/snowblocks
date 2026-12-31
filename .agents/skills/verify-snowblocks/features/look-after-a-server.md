@@ -28,6 +28,7 @@ Whoever [set up a server](setup-a-server.md) sees whether it runs, starts and st
 | `server autostart` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
 | `server setup-code` | None. It lets someone create the first account, and only people decide who signs in. |
 | `server recover` | None. It gives a way to sign in, and only people decide who has one. |
+| `server go-on-without-files` | None. Only the operator can choose a replacement folder on this machine. |
 | `server uninstall` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
 | `server update` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
 
@@ -53,6 +54,8 @@ The suite uses the released program after each setup, as a script on some system
 ```sh
 just test-release debian-12 debian-13
 ```
+
+In a disposable installation [check the folder](../../../../docs/restore.md#if-the-folder-of-files-is-wrong). With a replacement folder, `snowblocks server status` should explain the warning. Run `snowblocks server go-on-without-files` and cancel once. Check the counts before confirming. Upload again without restarting. Repeating the command should change nothing.
 
 It stops, breaks and removes each service and follows what `status` advises, restarts the machine with `autostart off` and `on`, reads all logs for passwords, links and sessions, and compares the other accounts before and after `recover`. Before setup it puts another PostgreSQL, another Caddy and files with similar names on the machine. After `uninstall` the whole system has to look as it did then, and the neighbours answer without having been restarted.
 

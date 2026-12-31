@@ -527,6 +527,34 @@ pub(crate) fn as_server(system: &dyn System, plan: &Plan) -> Command {
     command
 }
 
+/// Let the installed server inspect and, after confirmation, mark its own folder.
+/// The account and the settings must be exactly the ones used by the service.
+///
+/// # Errors
+/// Returns the server's explanation when it cannot proceed.
+pub fn go_on_without_files(
+    system: &dyn System,
+    plan: &Plan,
+    asks: bool,
+    confirmed: bool,
+) -> Result<String, Problem> {
+    update::check_finished(system.layout())?;
+    let mut command = as_server(system, plan);
+    command.arg("--go-on-without-files");
+    if confirmed {
+        command.args(["--confirm", "go-on"]);
+    } else if asks {
+        command.stdin(Stdio::inherit()).stderr(Stdio::inherit());
+    }
+    finish("Choosing the folder of files", command.output()).map_err(|why| {
+        Problem::new(
+            "files_unavailable",
+            why.message,
+            "Check the folder and your backups before trying again.",
+        )
+    })
+}
+
 /// A new link that makes the first account, which ends every earlier one. None once somebody has
 /// an account, because then setup is closed.
 ///

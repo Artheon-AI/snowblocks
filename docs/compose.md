@@ -135,6 +135,18 @@ docker compose exec -T --user postgres database pg_restore --exit-on-error --dbn
 
 Follow [Go back to a copy](restore.md#go-back-to-a-copy-of-the-database) before you run `docker compose up --detach --wait`. It explains how to end the sessions the copy brings back.
 
+## If files are unavailable
+
+Run `docker compose logs snowblocks` and `docker compose exec snowblocks snowblocks-server --ready`. The container stays healthy when it cannot take files. Check the volume at `/files`, the mount, its owner and the hidden `.snowblocks` mark. A missing, empty, wrong or read-only folder stops uploads and cleanup. On a full disk free space until at least 1 GB is available for uploads. Files still open and expired contents can still go.
+
+Restore the whole volume first if you can. **Only if it is lost**, [prepare a replacement](restore.md#if-the-folder-of-files-is-wrong), then use the running container.
+
+```sh
+docker compose exec snowblocks snowblocks-server --go-on-without-files
+```
+
+Check the counts and type `go-on` to mark this volume. For a script use `exec -T` and append `--confirm go-on`. The command deletes nothing. It takes the volume away from any other instance and lets cleanup resume. After a move, if you see this warning, check that the database and volume came from the same backup before doing anything.
+
 ## Copy or move it
 
 Stop Snowblocks first. Leave the database running for the dump. Keep the dump and archive private, together and off this machine. A complete backup needs both, in this order.

@@ -220,6 +220,18 @@ async fn wipe(
         kind.lock(write.db(), workspace, &all).await?;
         let mut these = kind.load(write.db(), workspace, ids).await?;
         these.retain(|one| one.trashed_at.is_some());
+        if kind.needs_upload() && !left.is_empty() {
+            // Look at the links again after waiting for the records. Something
+            // that still belongs to somebody else loses only the link.
+            let alone =
+                crate::uploads::only_about(write.db(), workspace, &left, &forgets.gone).await?;
+            let extra: Vec<_> = alone
+                .into_iter()
+                .filter(|id| !these.iter().any(|r| r.id == *id))
+                .collect();
+            these.extend(kind.load(write.db(), workspace, &extra).await?);
+            left.retain(|id| !these.iter().any(|r| r.id == *id));
+        }
         let erased: Vec<_> = these.iter().map(|one| one.id).collect();
         about.retain(|id, _| !erased.contains(id));
         if let Some(person) = kind.person() {
@@ -266,7 +278,15 @@ async fn wipe(
     }
     for one in held.iter().rev() {
         if !one.erased.is_empty() {
+            let contents = if one.kind.needs_upload() {
+                crate::uploads::hold_contents(write.db(), workspace, &one.erased).await?
+            } else {
+                Vec::new()
+            };
             one.kind.erase(write.db(), workspace, &one.erased).await?;
+            if !contents.is_empty() {
+                crate::uploads::release_contents(write.db(), workspace, &contents, false).await?;
+            }
         }
     }
     for (one, was) in held.iter().zip(said) {

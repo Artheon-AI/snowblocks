@@ -42,7 +42,7 @@ pub(crate) fn command() -> Command {
 pub(crate) async fn run(app: &App<'_>, ours: &Ours) -> Result<Outcome, Problem> {
     let instance_id = match doctor::look(app, &ours.checkout).await {
         Found::Empty(instance) => instance,
-        Found::Ready => {
+        Found::Ready(_) => {
             return Ok(Outcome::Done(json!({
                 "changed": false,
                 "message": "This instance is seeded already. Nothing was changed.",

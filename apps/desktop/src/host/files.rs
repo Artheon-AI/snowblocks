@@ -276,9 +276,9 @@ async fn receive(mut response: Response, limit: usize) -> Result<Vec<u8>, Failur
         let reply: Value = serde_json::from_slice(&bytes).unwrap_or_default();
         // A proxy can answer too. Only pass known reasons through, never arbitrary text.
         let error = reply["error"].as_str().map(|code| match code {
-            "file_too_large" | "no_file_folder" | "file_missing" | "file_unavailable"
-            | "upload_idle" | "updating" | "unavailable" | "busy" | "unauthorized"
-            | "invalid_request" | "forbidden" => code.to_owned(),
+            "file_too_large" | "no_room" | "no_file_folder" | "file_missing"
+            | "file_unavailable" | "upload_idle" | "updating" | "unavailable" | "busy"
+            | "unauthorized" | "invalid_request" | "forbidden" => code.to_owned(),
             _ => "forbidden".into(),
         });
         return Err(Failure::Server { status, error });

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE installation SET files_marked=true WHERE NOT files_marked",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "d96b564e5e1468ae1f1971267fdef9e7dffdf893211e547774ffc701972028be"
+}

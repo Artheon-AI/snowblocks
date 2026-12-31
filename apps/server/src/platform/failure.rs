@@ -130,6 +130,7 @@ pub(crate) enum Failure {
     FileUnavailable,
     FileMissing,
     NoFileFolder,
+    NoRoom,
     /// Nothing here can update this instance: its image comes from Docker Compose, or somebody
     /// built it.
     NoUpdater,
@@ -229,7 +230,7 @@ impl IntoResponse for Failure {
             | Self::SignInUsed
             | Self::SignInRefused
             | Self::SignInExpired => StatusCode::GONE,
-            Self::NoFileFolder | Self::Updating | Self::Unavailable => {
+            Self::NoRoom | Self::NoFileFolder | Self::Updating | Self::Unavailable => {
                 StatusCode::SERVICE_UNAVAILABLE
             }
         };

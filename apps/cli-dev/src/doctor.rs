@@ -36,7 +36,7 @@ pub(crate) fn command() -> Command {
 
 /// What there is. Everything but the first two is a reason not to use it as it is.
 pub(crate) enum Found {
-    Ready,
+    Ready(Option<snowblocks_server::FileProblem>),
     /// Nobody made an account yet.
     Empty(String),
     /// It has accounts, and this checkout did not finish a seed in it.
@@ -59,9 +59,12 @@ pub(crate) async fn run(app: &App<'_>, checkout: &Checkout, typed: &ArgMatches) 
 fn say(app: &App<'_>, checkout: &Checkout, found: Found) -> Outcome {
     let not_seeded = |message, next| wrong("not_seeded", message, next);
     match found {
-        Found::Ready => {
+        Found::Ready(files) => {
             let web = web();
             let mut next = "just snowblocks dev people lists who you can act as.".to_owned();
+            if let Some(why) = files {
+                next = format!("{} Check .data/files. {next}", why.advice());
+            }
             if web.is_none() {
                 next.push_str(
                     " The web client does not answer. It starts a few seconds after the server. If \
@@ -111,12 +114,20 @@ pub(crate) async fn look(app: &App<'_>, checkout: &Checkout) -> Found {
         Err(Outcome::NotRun(problem)) if problem.error == STARTING => Readiness::Starting,
         Err(_) => Readiness::NeedsAttention,
     };
-    let (instance, empty) = match readiness {
-        Readiness::SetupRequired { instance_id } => (instance_id, true),
-        Readiness::Claimed { instance_id }
-        | Readiness::SessionEnded { instance_id }
-        | Readiness::SignedIn { instance_id, .. }
-        | Readiness::ResumeSetup { instance_id, .. } => (instance_id, false),
+    let (instance, empty, files) = match readiness {
+        Readiness::SetupRequired { instance_id, files } => (instance_id, true, files),
+        Readiness::Claimed {
+            instance_id, files, ..
+        }
+        | Readiness::SessionEnded {
+            instance_id, files, ..
+        }
+        | Readiness::SignedIn {
+            instance_id, files, ..
+        }
+        | Readiness::ResumeSetup {
+            instance_id, files, ..
+        } => (instance_id, false, files),
         Readiness::Starting | Readiness::Updating { .. } => {
             return Found::Unusable(without_database(
                 STARTING,
@@ -164,7 +175,7 @@ pub(crate) async fn look(app: &App<'_>, checkout: &Checkout) -> Found {
         ));
     }
     if checkout.seeded().as_ref() == Some(&instance) {
-        Found::Ready
+        Found::Ready(files)
     } else if empty {
         Found::Empty(instance)
     } else {

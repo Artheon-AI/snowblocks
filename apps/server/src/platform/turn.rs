@@ -55,8 +55,12 @@ pub(crate) struct Write {
 impl Write {
     /// For what no workspace has to wait for. Anything else takes a turn.
     pub(crate) async fn begin(db: &Database) -> Result<Self, Failure> {
+        Self::before_ready(db.pool()?).await
+    }
+
+    pub(crate) async fn before_ready(pool: &sqlx::PgPool) -> Result<Self, Failure> {
         #[expect(clippy::disallowed_methods, reason = "every write begins here")]
-        let transaction = db.pool()?.begin().await?;
+        let transaction = pool.begin().await?;
         Ok(Self {
             transaction,
             watch: Watch(Instant::now()),

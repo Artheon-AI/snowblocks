@@ -73,6 +73,23 @@ impl Inside {
             headers.remove(header::AUTHORIZATION);
             headers.remove(header::COOKIE);
         }
+        if operation.id == "uploadFile" {
+            let context = serde_json::json!({
+                "actor":values["actor"],"membership_id":values["membership_id"],"workspace_id":values["workspace_id"]
+            });
+            headers.insert(
+                "snowblocks-workspace",
+                HeaderValue::from_str(&context.to_string())?,
+            );
+            if let Some(text) = values["text"].as_str() {
+                *request.body_mut() = Body::from(text.to_owned());
+            } else {
+                request.extensions_mut().insert(crate::uploads::Sending {
+                    name: values["name"].as_str().ok_or("Missing name")?.to_owned(),
+                    about: values["about"].clone(),
+                });
+            }
+        }
         Ok(request)
     }
 }

@@ -5,8 +5,11 @@ mod expire;
 mod folder;
 mod http;
 mod operator;
+mod pass;
+pub(crate) use pass::{Delivery, Sending, routes as pass_routes};
 mod receive;
 mod store;
+mod words;
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -67,6 +70,9 @@ pub(crate) async fn tidy(db: Database, store: Store, compose: bool) {
         return;
     }
     loop {
+        if pass::expire(&db).await.is_err() {
+            tracing::warn!("Could not remove expired file passes.");
+        }
         let problem = store.problem(db.id().unwrap_or_default()).await;
         if let Some(why) = problem {
             tracing::warn!(path = ?store.path, "{}", why.instructions(compose));

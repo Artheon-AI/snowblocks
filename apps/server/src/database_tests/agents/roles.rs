@@ -74,6 +74,8 @@ fn steps(
             json!({ "records": [{ "id": contact, "version": 1, "set": { "name": "Nina" } }] }),
             EDITORS,
         ),
+        ("file_add", json!({"name":"Offer","about":contact}), EDITORS),
+        ("file_get", json!({"file":"Terms.pdf"}), EVERYONE),
         ("record_remove", json!({ "records": [contact] }), EDITORS),
         ("record_restore", json!({ "records": [contact] }), EDITORS),
         ("record_undo", json!({ "id": added }), EDITORS),
@@ -135,7 +137,8 @@ async fn invited(door: &Door, owner: &Access) -> Vec<Value> {
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn each_role_gets_its_refusals_with_a_next_step() {
-    let door = Door::at(Some("https://203.0.113.24")).await;
+    let dir = tempfile::tempdir().unwrap();
+    let door = Door::configured(Some("https://203.0.113.24"), Some(dir.path().to_owned())).await;
     // Without a domain there would be nothing to refuse.
     let domain = PublicOrigin::of_domain("blocks.example.com");
     door.origins.set_domain(domain);
@@ -157,6 +160,10 @@ async fn each_role_gets_its_refusals_with_a_next_step() {
         call(&door, &owner, "block_add", docs).await;
         let nora = json!({ "kind": "contact", "records": [{ "name": "Nora" }] });
         let (nora, _) = call(&door, &owner, "record_add", nora).await;
+        let terms =
+            json!({"name":"Terms.pdf","about":nora["records"][0]["id"],"text":"%PDF-terms"});
+        let (_, failed) = call(&door, &owner, "file_add", terms).await;
+        assert!(!failed);
         let invitations = invited(&door, &owner).await;
 
         for (tool, given, expected) in steps(

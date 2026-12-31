@@ -39,7 +39,11 @@ pub(super) fn records<'a>(work: &Work<'a>) -> Result<&'a [Value], Problem> {
 
 pub(super) async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
     if work.text("kind") == Some("file") {
-        return Err(crate::file::needs_upload().into());
+        let mut why = crate::file::needs_upload();
+        if work.is_agent() {
+            why.next = "Use file_add with name and about.".to_owned();
+        }
+        return Err(why.into());
     }
     let given = records(work)?;
     let kind = work.text("kind").unwrap_or_default();

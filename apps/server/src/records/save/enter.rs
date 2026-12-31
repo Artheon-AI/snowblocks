@@ -1,7 +1,8 @@
 //! Who saves: the locks on the workspace, the operation, the session and the membership.
 use uuid::Uuid;
 
-use super::Actor;
+use super::{Actor, Kinds, SaveRecords, Saved, Unsaved, apply};
+use crate::platform::Database;
 use crate::platform::{Failure, LONGEST, Role, WorkspaceContext, Write, digest, valid_name};
 
 /// Who saves. Nothing after `enter` asks for a session.
@@ -116,5 +117,93 @@ impl By<'_> {
             source,
             agent,
         })
+    }
+}
+
+pub(crate) async fn save(
+    bytes: &crate::uploads::Store,
+    db: &Database,
+    kinds: Kinds,
+    mut input: SaveRecords,
+    token: &str,
+    destination: &str,
+) -> Result<Saved, Unsaved> {
+    input.workspace = input.workspace.at(destination)?;
+    apply(bytes, db, kinds, input, Authority::Session(token)).await
+}
+
+pub(crate) async fn deliver(
+    bytes: &crate::uploads::Store,
+    db: &Database,
+    kinds: Kinds,
+    input: SaveRecords,
+    delivery: &mut crate::uploads::Delivery,
+) -> Result<Saved, Unsaved> {
+    apply(bytes, db, kinds, input, Authority::Delivery(delivery)).await
+}
+
+pub(super) enum Authority<'a> {
+    Session(&'a str),
+    Delivery(&'a mut crate::uploads::Delivery),
+}
+
+impl Authority<'_> {
+    pub(super) async fn enter(
+        &mut self,
+        write: &mut Write,
+        bytes: &crate::uploads::Store,
+        workspace: &WorkspaceContext,
+        operation: &str,
+        agent: Option<&str>,
+    ) -> Result<Actor, Failure> {
+        match self {
+            Authority::Session(token) => {
+                By::Person {
+                    workspace,
+                    token,
+                    agent,
+                    may: Role::edits,
+                }
+                .enter(write, operation)
+                .await
+            }
+            Authority::Delivery(delivery) => {
+                let (workspace, account, name) = delivery
+                    .enter(write, bytes, &workspace.actor.instance_id)
+                    .await?;
+                Ok(Actor {
+                    workspace,
+                    account: Some(account),
+                    source: "agent".to_owned(),
+                    agent: Some(name),
+                })
+            }
+        }
+    }
+}
+
+impl Actor {
+    pub(super) async fn run(
+        &self,
+        write: &mut Write,
+        delivery: Option<&crate::uploads::Delivery>,
+    ) -> Result<Option<Uuid>, Failure> {
+        let reserved = match delivery {
+            Some(delivery) => Some(delivery.consume(write).await?),
+            None => None,
+        };
+        let (Some(account), Some(agent)) = (self.account, self.agent.as_deref()) else {
+            return Ok(None);
+        };
+        let run = crate::agents::current_run(
+            write.db(),
+            self.workspace,
+            account,
+            &self.source,
+            agent,
+            reserved,
+        )
+        .await?;
+        Ok(Some(run))
     }
 }

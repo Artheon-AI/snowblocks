@@ -16,7 +16,7 @@ pub(super) struct Received {
     pub checksum: Vec<u8>,
 }
 
-async fn part(body: &mut Body) -> Result<Option<Bytes>, Failure> {
+pub(super) async fn part(body: &mut Body) -> Result<Option<Bytes>, Failure> {
     loop {
         let frame = poll_fn(|cx| Pin::new(&mut *body).poll_frame(cx)).await;
         let Some(frame) = frame.transpose().map_err(|_| Failure::InvalidRequest)? else {

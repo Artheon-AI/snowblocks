@@ -154,7 +154,13 @@ pub(crate) fn inside(
 
     let (router, document) = api().split_for_parts();
     let programs = agents::protocol_routes().route_layer(middleware::from_fn(not_another_page));
-    let router = router.merge(agents::open_routes()).merge(programs);
+    let transfers = uploads::pass_routes()
+        .layer(Extension(crm::KINDS))
+        .route_layer(middleware::from_fn(not_another_page));
+    let router = router
+        .merge(agents::open_routes())
+        .merge(programs)
+        .merge(transfers);
     let router = match &config.web_dir {
         Some(dir) => router.merge(web::client(dir)),
         None => router,

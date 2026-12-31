@@ -78,7 +78,7 @@ async fn a_task_and_a_note_in_a_terminal_and_through_an_agent() {
     .await;
     assert_eq!(file["error"], "upload_required");
     assert!(
-        file["next"].as_str().unwrap().contains("file add"),
+        file["next"].as_str().unwrap().contains("file_add"),
         "{file}"
     );
 }

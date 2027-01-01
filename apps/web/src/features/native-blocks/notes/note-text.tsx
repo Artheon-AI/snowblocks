@@ -3,35 +3,42 @@ import { Fragment } from "react";
 import { OutsideLink } from "@/components/outside";
 import { useRecordLink } from "@/features/records/record-link";
 import { isItem, isMention, type Block, type Line, type Mention, type Piece } from "./format";
-import { nameIn, type NameOf } from "./names";
+import { nameIn, type InTrash, type NameOf } from "./names";
 import { read } from "./read";
 import "./note-text.css";
 
 type Look = {
   nameOf: NameOf;
+  inTrash?: InTrash | undefined;
   /** A record that is mentioned leads to its page. */
   opens?: boolean;
 };
-type OfMention = { piece: Mention; nameOf: NameOf };
+type OfMention = Pick<Look, "nameOf" | "inTrash"> & { piece: Mention };
+/** A record in the trash is paler, and keeps its page as everywhere. */
+const looksOf = (piece: Mention, inTrash: InTrash | undefined) => ({
+  "data-mention": `${piece.mention}:${piece.id}`,
+  ...(inTrash?.(piece) && { "data-trashed": "", title: "In the trash" }),
+});
 /** Whoever is mentioned. */
-const Mentioned = ({ piece, nameOf }: OfMention) => (
-  <span data-mention={`${piece.mention}:${piece.id}`}>{nameIn(nameOf, piece)}</span>
+const Mentioned = ({ piece, nameOf, inTrash }: OfMention) => (
+  <span {...looksOf(piece, inTrash)}>{nameIn(nameOf, piece)}</span>
 );
 /** The same with a way to its page. A member has none, and what was erased none any more. */
-function Opens({ piece, nameOf }: OfMention) {
+function Opens({ piece, nameOf, inTrash }: OfMention) {
   const link = useRecordLink(piece.mention, piece.id);
-  if (nameOf(piece) === undefined || !("href" in link)) return <Mentioned {...{ piece, nameOf }} />;
+  if (nameOf(piece) === undefined || !("href" in link)) return <Mentioned {...{ piece, nameOf, inTrash }} />;
   return (
-    <a data-mention={`${piece.mention}:${piece.id}`} {...link}>
+    <a {...looksOf(piece, inTrash)} {...link}>
       {nameIn(nameOf, piece)}
     </a>
   );
 }
 function Words({ piece, ...look }: Look & { piece: Piece }) {
-  const { opens, nameOf } = look;
+  const { opens, nameOf, inTrash } = look;
+  const of = { nameOf, inTrash };
   let words = <>{!isMention(piece) && piece.text}</>;
   if (isMention(piece))
-    words = opens ? <Opens {...{ piece, nameOf }} /> : <Mentioned {...{ piece, nameOf }} />;
+    words = opens ? <Opens {...{ piece, ...of }} /> : <Mentioned {...{ piece, ...of }} />;
   if (piece.italic) words = <em>{words}</em>;
   if (piece.bold) words = <strong>{words}</strong>;
   return !isMention(piece) && piece.link ? (

@@ -60,5 +60,15 @@ export function createFind({ store, requests }: { store: Store; requests: Reques
     store.take(answer);
     return answer.records.map((one) => ({ id: one.id, kind: one.kind, name: calledBy(one) }));
   }
-  return { find, findAny, firstOf, subjects };
+  /** The first records of a kind whose name has words that begin with these. */
+  async function findNamed(kind: string, text: string, limit: number) {
+    const answer = await firstOf({ kind, named: text.slice(0, LONGEST), limit });
+    if (!answer) return undefined;
+    const { rows, count } = answer;
+    return {
+      found: rows.map((one) => ({ id: one.id, name: calledBy(one) })),
+      isAll: count <= rows.length,
+    };
+  }
+  return { find, findAny, firstOf, findNamed, subjects };
 }

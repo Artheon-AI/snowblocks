@@ -6,6 +6,7 @@ import { rmSync } from "node:fs";
 import { devices, webkit, type Browser, type BrowserContextOptions, type Page } from "playwright";
 
 import type { Asked } from "./notes/asked.ts";
+import { namingChecks } from "./notes/naming.mts";
 import { launch } from "./support.mts";
 import { builtWith } from "./with-page.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -95,7 +96,7 @@ async function noteOn(page: Page, isPhone: boolean) {
       isPhone ? text.tap(place) : text.click(place),
   };
 }
-type Note = Awaited<ReturnType<typeof noteOn>>;
+export type Note = Awaited<ReturnType<typeof noteOn>>;
 
 async function writes({ open, is, type, press, ask }: Note) {
   await open("");
@@ -585,6 +586,7 @@ const checks = [
     takesIn,
   ],
   ...[mentions, withoutKeys, losesNothing, writesALot],
+  ...namingChecks,
 ];
 
 async function checkNotes(

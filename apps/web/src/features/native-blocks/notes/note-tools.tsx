@@ -3,7 +3,6 @@ import {
   Bold,
   Heading,
   Italic,
-  Link,
   List,
   ListChecks,
   ListOrdered,
@@ -15,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { modifier } from "@/lib/keys";
 import { cn } from "@/lib/utils";
 import type { Editor, Shown, Tool } from "./editor";
+import { LinkForm } from "./link-form";
 
 const keyOf = (letter: string) => (modifier() === "⌘" ? `⌘${letter}` : `Ctrl ${letter}`);
 
@@ -86,8 +86,7 @@ export function NoteTools({
         isOn={shown?.kind === "tick"}
         use={use("tick")}
       />
-      {/* The form for an address is not there yet. */}
-      <OneTool icon={Link} label="Link" />
+      <LinkForm editor={editor} />
       <OneTool icon={AtSign} label="Mention" keys="@" use={() => editor.current?.at()} />
     </div>
   );

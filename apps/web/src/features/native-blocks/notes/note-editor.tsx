@@ -28,10 +28,10 @@ export function NoteEditor(props: WritingProps) {
   }, []);
 
   if (Writing) return <Writing {...props} />;
-  const { start, nameOf, children } = props;
+  const { start, nameOf, inTrash, children } = props;
   const text = (
     <>
-      <NoteText text={start} nameOf={nameOf} />
+      <NoteText text={start} {...{ nameOf, inTrash }} />
       {hasFailed && (
         <p role="alert" className="mt-2 text-sm text-text-3">
           The editor did not load. Reload the page to write.

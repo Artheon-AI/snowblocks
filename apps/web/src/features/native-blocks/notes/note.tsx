@@ -15,13 +15,13 @@ import { useOf } from "@/sync/records/use-records";
 import type { Written } from "@/sync/records/written";
 import { Asked, AskedLine, Choose, Restored } from "./asked";
 import { isFresh } from "./fresh";
-import type { NameOf } from "./names";
+import type { InTrash, NameOf } from "./names";
 import { longestText, tooLong, Unsaved } from "./not-saved";
 import { NoteEditor } from "./note-editor";
 import { NoteMeta, TitleLine, type NoteRecord } from "./note-head";
 import { NoteText } from "./note-text";
 import type { NoteHandle } from "./note-writing";
-import { useNames } from "./use-names";
+import { useMentioned } from "./use-names";
 
 const longestTitle = 400;
 const paper = "group/note @container flex min-w-0 flex-col gap-(--space-2)";
@@ -45,7 +45,10 @@ const written = (isLarge: boolean) =>
 export function Note({ id, on, gone, isLarge = false }: About) {
   const { records, canEdit } = useSource();
   const { writing } = records;
-  const nameOf = useNames(id);
+  const mentioned = useMentioned(
+    id,
+    () => writing.text(id, "text") ?? (records.get(id) as NoteRecord | undefined)?.text ?? "",
+  );
   const watch = useCallback((changed: () => void) => writing.watch(id, changed), [writing, id]);
   const state = useSyncExternalStore(watch, () => writing.state(id));
   // Before the editor closes, which it does after what is around it.
@@ -60,7 +63,7 @@ export function Note({ id, on, gone, isLarge = false }: About) {
     return note && !note.partial ? JSON.stringify([note.title ?? "", note.text ?? ""]) : undefined;
   });
   const [title, text] = read ? (JSON.parse(read) as [string, string]) : [];
-  if (canEdit && state.isRead) return <Writing {...{ id, on, gone, isLarge, state, nameOf }} />;
+  if (canEdit && state.isRead) return <Writing {...{ id, on, gone, isLarge, state, ...mentioned }} />;
   if (text === undefined)
     return (
       <p role="status" className="text-text-3">
@@ -76,7 +79,7 @@ export function Note({ id, on, gone, isLarge = false }: About) {
       </TitleLine>
       <NoteMeta {...{ id, on }} />
       <div className={written(isLarge)}>
-        {text ? <NoteText {...{ text, nameOf }} opens /> : <p className="text-text-3">Empty</p>}
+        {text ? <NoteText {...{ text, ...mentioned }} opens /> : <p className="text-text-3">Empty</p>}
       </div>
       {state.isUnsaved && <Unsaved {...{ id, state }} />}
     </article>
@@ -90,7 +93,8 @@ function Writing({
   isLarge = false,
   state,
   nameOf,
-}: About & { state: Written; nameOf: NameOf }) {
+  inTrash,
+}: About & { state: Written; nameOf: NameOf; inTrash: InTrash }) {
   const { records } = useSource();
   const { writing } = records;
   const editor = useRef<NoteHandle>(null);
@@ -177,7 +181,7 @@ function Writing({
         start={writing.text(id, "text") ?? ""}
         label="Note"
         placeholder="Write what was said. Type @ to mention somebody."
-        nameOf={nameOf}
+        {...{ nameOf, inTrash }}
         most={longestText}
         hasFocus={isOnward}
         onChange={(text) => {
@@ -206,7 +210,7 @@ function Writing({
             {isOff && !state.isRestored && <Unsaved {...{ id, state }} />}
             {/* It keeps its place, so nothing moves when somebody begins to write. */}
             {!isLarge && (
-              <div className="pointer-events-none -ml-1 min-h-(--ctl-xs) opacity-0 group-focus-within/note:pointer-events-auto group-focus-within/note:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+              <div className="pointer-events-none -ml-1 min-h-(--ctl-xs) opacity-0 group-focus-within/note:pointer-events-auto group-focus-within/note:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
                 {tools}
               </div>
             )}

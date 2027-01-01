@@ -13,4 +13,13 @@ export type Asked = {
   /** Show the text without the editor as well. */
   read: () => void;
   rename: (contact: string) => void;
+  /** Whoever has this ID is in the trash, or was erased. */
+  trash: (id: string) => void;
+  erase: (id: string) => void;
+  /** How the search for names answers from now on. */
+  server: (how: { delay?: number; fails?: boolean }) => void;
+  /** What was asked for since the last time. */
+  searched: () => string[];
+  /** The pages that were opened since the last time. */
+  opened: () => { place: string; separate?: boolean }[];
 };

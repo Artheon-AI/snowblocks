@@ -64,6 +64,10 @@ export function addressOf(written: string): string | undefined {
     ? link
     : undefined;
 }
+const mailbox = /^[^\s@/:?#]+@[^\s@/:?#]+$/;
+/** The same for what somebody types where an address is asked for, which can be that of a person. */
+export const typedAddress = (typed: string) =>
+  addressOf(mailbox.test(typed) ? `mailto:${typed}` : typed);
 /** Half a letter cannot be sent. */
 export const wellFormed = (text: string) => text.replace(/\p{Surrogate}/gu, "\ufffd");
 /** How many characters it has, counted as the server counts them. */

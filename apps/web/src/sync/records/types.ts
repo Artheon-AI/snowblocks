@@ -415,6 +415,8 @@ export type Query = {
   /** Of these one is enough, beside all of `where`. */
   any?: Schemas["FilterCondition"][];
   search?: string;
+  /** Only those whose name has words that begin with these. Names that begin so stand first. */
+  named?: string;
   /** Only what this one added, by themselves or an agent for them. */
   by?: Writer;
   /** Say as well how many there are of the kind, and who added them. */

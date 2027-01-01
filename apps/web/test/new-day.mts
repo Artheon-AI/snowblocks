@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
 
 import type { Browser } from "playwright";
 
@@ -8,6 +9,8 @@ import { expect, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const hour = 3600_000;
+/** How long the day still lasts there. The zone is 11 hours behind, all year. */
+const leftOfDay = () => 24 * hour - ((Date.now() - 11 * hour) % (24 * hour));
 
 /**
  * Two pages stay open over a night, on machines in other time zones than the workspace. The clock
@@ -16,6 +19,8 @@ const hour = 3600_000;
  */
 export async function browserNewDay(database: Postgres, browser: Browser) {
   const [here, dayAfter] = ["Pacific/Pago_Pago", "Pacific/Tongatapu"];
+  // Another midnight during the test would be one more night.
+  if (leftOfDay() < hour / 30) await delay(leftOfDay());
   const { running, instance_id } = await seedTeam(database, "new-day-browser");
   const origin = await webOrigin("127.0.0.1", running.url);
   const alex = await signIn(running.url, instance_id, "alex");
@@ -104,8 +109,8 @@ export async function browserNewDay(database: Postgres, browser: Browser) {
   await table.cell(bea).waitFor();
   assert.equal(await table.cell(ida).count(), 0);
 
-  // One question was enough, however long the page stays open.
-  await evening.page.clock.fastForward(3 * hour);
+  // One question was enough for this day, however long the page stays open.
+  await evening.page.clock.fastForward(Math.min(3 * hour, leftOfDay() - hour / 60));
   await evening.page.waitForTimeout(500);
   assert.equal(evening.asked() - before, 1);
 }

@@ -312,12 +312,12 @@ async function links(note: Note) {
   await is("word", "nothing typed, nothing done");
   // The browser writes into the text itself, as it does for a drop or a tool of its own.
   for (const [address, becomes] of [
-    ["javascript:alert(1)", "wordhere"],
-    ["https://a.example/", "word[here](https://a.example/)"],
+    ["javascript:alert(1)", "word\n\nhere"],
+    ["https://a.example/", "word\n\n[here](https://a.example/)"],
   ] as const) {
     await open("word");
     await text.locator("p").evaluate((line, address) => {
-      line.insertAdjacentHTML("beforeend", `<a href="${address}">here</a>`);
+      line.insertAdjacentHTML("afterend", `<p><a href="${address}">here</a></p>`);
     }, address);
     await is(becomes, address);
   }

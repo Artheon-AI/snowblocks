@@ -1,9 +1,10 @@
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { calledAmong } from "@/components/person";
 import { useSource } from "@/features/records/source";
 import { Face, whoIs } from "@/features/records/who";
+import { continueHere } from "@/lib/focus";
 import { whenIn } from "@/lib/moments";
 import { useClock } from "@/lib/today";
 import { Note } from "./note";
@@ -23,14 +24,26 @@ export function NoteLine({
   gone: () => void;
 }) {
   const [isOpen, setOpen] = useState(startsOpen);
-  if (!isOpen) return <Closed {...{ id }} open={() => setOpen(true)} />;
+  const arrow = useRef<HTMLButtonElement>(null);
+  const isTurned = useRef(false);
+  // The arrow of the line and the one of the whole note are two buttons, and whoever turned it
+  // goes on with the other one.
+  useLayoutEffect(() => {
+    if (isTurned.current) continueHere(arrow.current);
+  }, [isOpen]);
+  const turn = (open: boolean) => {
+    isTurned.current = true;
+    setOpen(open);
+  };
+  if (!isOpen) return <Closed {...{ id, arrow }} open={() => turn(true)} />;
   return (
     <div className="flex min-w-0 gap-1.5 py-(--space-3)">
       <button
+        ref={arrow}
         type="button"
         aria-label="Close the note"
         aria-expanded
-        onClick={() => setOpen(false)}
+        onClick={() => turn(false)}
         className="relative mt-px grid size-5 shrink-0 cursor-pointer place-items-center rounded-md text-icon hover:bg-(--wash-on) max-sm:before:absolute max-sm:before:-inset-2.5"
       >
         <ChevronRight aria-hidden className="size-3.5 rotate-90" />
@@ -42,7 +55,15 @@ export function NoteLine({
   );
 }
 
-function Closed({ id, open }: { id: string; open: () => void }) {
+function Closed({
+  id,
+  arrow,
+  open,
+}: {
+  id: string;
+  arrow: RefObject<HTMLButtonElement | null>;
+  open: () => void;
+}) {
   const source = useSource();
   const { zone, people } = source;
   const { note, isRead, title, gist, isUnsaved } = useWords(id);
@@ -62,6 +83,7 @@ function Closed({ id, open }: { id: string; open: () => void }) {
       : whoIs(people, writer);
   return (
     <button
+      ref={arrow}
       type="button"
       aria-expanded={false}
       onClick={open}

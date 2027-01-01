@@ -167,7 +167,7 @@ export function Ticked({
       <div
         role="toolbar"
         aria-label={label}
-        // In a narrow window the messages stand above it.
+        // The messages stand above it.
         data-ticked-bar=""
         className="surface-pop pointer-events-auto flex max-w-full pop-in items-center gap-0.5 rounded-xl p-1 max-sm:flex-wrap max-sm:justify-center max-sm:gap-0"
       >

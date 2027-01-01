@@ -185,7 +185,7 @@ export function Messages() {
     <Toast.Portal>
       <Toast.Viewport
         onFocus={wayBack}
-        className="fixed inset-x-2 bottom-12 z-60 flex flex-col items-center gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 max-sm:in-[body:has([data-ticked-bar])]:bottom-28 sm:max-xl:in-[body:has([data-ticked-bar])]:bottom-22"
+        className="fixed inset-x-2 bottom-12 z-60 flex flex-col items-center gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 max-sm:in-[body:has([data-ticked-bar])]:bottom-28 sm:in-[body:has([data-ticked-bar])]:bottom-22"
       >
         {toasts.map((toast) => {
           const act = acts.find(({ id }) => id === toast.data?.act);

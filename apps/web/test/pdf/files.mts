@@ -67,6 +67,7 @@ export const busy = pdf(
         link(580, `/A ${script("action")}`) +
         link(520, "/A << /S /Launch /F (calc.exe) >>") +
         link(460, "/Dest [8 0 R /Fit]") +
+        link(400, "/A << /S /URI /URI (ftp://elsewhere.example/offer) >>") +
         "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (typed) /Rect [40 340 340 380] " +
         `/AA << /K ${script("field")} >> >>` +
         "<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /T (send) /Rect [40 280 340 320] " +

@@ -10,7 +10,7 @@ const day: DayOfList = {
   waits: () => {},
   answered: () => {},
 } as unknown as DayOfList;
-const store = { history: () => 1, take: () => {}, rely: () => {}, get: () => undefined } as never;
+const store = { history: () => 1, take: () => {}, shows: () => {}, get: () => undefined } as never;
 const wait = () => new Promise((go) => setTimeout(go));
 
 /** A list of 120 notes, of which the server says each time which run it is. */

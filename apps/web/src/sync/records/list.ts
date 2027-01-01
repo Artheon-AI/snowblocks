@@ -350,7 +350,7 @@ export function createList(
     const more = await requests.ids(query, known.next);
     // A record that moved meanwhile can be in both.
     if (!more || isLate()) return undefined;
-    store.rely(more);
+    store.shows(more);
     const ids = [...new Set([...known.ids, ...more.ids])];
     const next = more.next ?? undefined;
     // The count is from another moment. Once every ID is here they say it themselves.

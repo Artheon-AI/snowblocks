@@ -58,6 +58,8 @@ export function createStore({
   let again = new Set<string>();
   /** Up to where the page heard of every change. */
   let point: RecordPoint | undefined;
+  /** From here on it heard of them. */
+  let start = Infinity;
   /**
    * What answers were from that came since. A copy of the database can be from after `point` and
    * from before one of these, and then something that the page shows was never there.
@@ -87,9 +89,22 @@ export function createStore({
   function rely({ revision, mark }: RecordPoint) {
     if (!point) {
       point = { revision, mark };
+      start = revision;
       first();
     } else if (![point, ...seen].some((known) => known.mark === mark))
       seen = [...seen, { revision, mark }].slice(-POINTS);
+  }
+
+  /**
+   * The page shows what was there at this revision. The first answers can arrive in another order
+   * than they were made in, and then it has to hear of everything since the oldest one.
+   */
+  function shows({ revision, mark }: RecordPoint) {
+    if (point && revision < start) {
+      seen = [...seen, point].slice(-POINTS);
+      point = undefined;
+    }
+    rely({ revision, mark });
   }
 
   /** An answer named these people. */
@@ -109,7 +124,7 @@ export function createStore({
     { revision, mark, records, linked, people: somebody, worth = {}, runs: ran = {} }: Records,
     asked: string[] = [],
   ) {
-    rely({ revision, mark });
+    shows({ revision, mark });
     for (const person of somebody) people.set(person.account_id, person);
     meet(somebody);
     const own = new Set(records.map(({ id }) => id));
@@ -250,6 +265,7 @@ export function createStore({
     isCurrent: (id: string) => !isOld(id) && !loading.has(id),
     take,
     rely,
+    shows,
     load,
     /** Read it once more, because it was just saved. */
     reread(id: string) {
@@ -299,6 +315,7 @@ export function createStore({
       }
       // Versions of another history say nothing about those here.
       history++;
+      start = news.revision;
       const ids = [...held.keys()];
       [held, heard, many, people] = [new Map(), new Map(), new Map(), new Map()];
       worths = new Map();

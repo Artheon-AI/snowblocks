@@ -187,6 +187,27 @@ test("a change during the first run of a list makes it run again", async () => {
   expect(p.queries).toEqual([{ kind, search: "ada" }]);
 });
 
+test("a list whose first answer is older than that of another one hears what it missed", async () => {
+  const p = page();
+  p.hold();
+  p.list.show();
+  await wait(0);
+  const late = p.later();
+  // Somebody erases one before the page asks for its other list, and that answer comes first.
+  p.remove("id-0");
+  const other = p.records.list({ kind: "contact", search: "o" });
+  other.show();
+  await wait(0);
+  await p.release();
+  await late();
+  for (let i = 0; i < 10; i++) {
+    await p.news();
+    await wait(30_000);
+  }
+  expect(p.list.get().ids).toEqual(["id-1", "id-2"]);
+  expect(p.list.get().count).toBe(2);
+});
+
 test("a list that takes long runs less often", async () => {
   const p = page();
   p.hold();

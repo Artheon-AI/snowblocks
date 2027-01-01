@@ -63,7 +63,7 @@ export function createHits(
   async function read(isLate: () => boolean, before?: Known): Promise<Known | undefined> {
     const found = await requests.hits(query, before?.next);
     if (!found || isLate()) return undefined;
-    store.rely(found);
+    store.shows(found);
     needs = found.depends_on;
     const hits = found.hits.flatMap(({ id, fields }) => fields.map((at) => ({ id, at })));
     return {

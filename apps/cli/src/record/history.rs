@@ -178,6 +178,13 @@ pub(super) fn undone(answer: &Value, here: &Here) -> Text {
         let what = if did == 1 { "It" } else { "They" };
         done = done.line(&format!("{what} {}", did_to_options(answer)));
     }
+    for person in answer["not_returned"].as_array().into_iter().flatten() {
+        done = done.line(&format!(
+            "{} did not go back to {} because they had left",
+            count(&person["count"], "record"),
+            called(person)
+        ));
+    }
     if !stayed.is_empty() {
         let rows: Vec<_> = stayed.iter().map(|one| stays(answer, one)).collect();
         done = done.line("This stays as it is:").rows(&rows);
@@ -213,7 +220,10 @@ fn stays(answer: &Value, one: &Value) -> Row {
         "changed" if whole => "changed since".to_owned(),
         "changed" => format!("says {} now, and said {want}", or_nothing(&one["now"])),
         "taken" => format!("{want} {}", whose(&one["has"])),
-        "missing" => format!("{want} is not here any more"),
+        "missing" => match want.strip_suffix(", who left") {
+            Some(person) => format!("{person} is not in the team any more"),
+            None => format!("{want} is not here any more"),
+        },
         "trashed" => "is in the trash".to_owned(),
         "erased" => "was erased".to_owned(),
         "holds" => format!(

@@ -761,3 +761,52 @@ async fn undo_respects_what_others_wrote_even_in_the_trash() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn undo_names_every_departed_owner_even_beyond_the_sample() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let editor = joins(&office.db, &office.business, "editor").await;
+    let added = office
+        .save(
+            &editor,
+            json!(vec![contact(json!({"first_name":"Ira"})); 21]),
+        )
+        .await;
+    let edits: Vec<_> = added["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| {
+            edit(
+                &one["id"],
+                json!([
+                    {"field":"owner","saw":editor.account,"want":owner.account},
+                    {"field":"first_name","saw":"Ira","want":"Lee"}
+                ]),
+            )
+        })
+        .collect();
+    let changed = office.save(owner, json!(edits)).await;
+    let (_, answer) = office
+        .post(
+            owner,
+            "members/remove",
+            json!({"membership_id":editor.membership}),
+        )
+        .await;
+    assert!(answer.is_null());
+    let back = undo(&office, owner, &changed["mark"]).await;
+    let id = added["records"][0]["id"].as_str().unwrap();
+    let now = office.read(owner, id).await;
+    assert_eq!(now["owner"], json!(owner.account));
+    assert_eq!(now["first_name"], "Ira");
+    assert_eq!(back["stayed_count"], 21);
+    assert_eq!(back["not_returned"][0]["count"], 21);
+    assert_eq!(back["not_returned"][0]["account_id"], json!(editor.account));
+    assert!(back["not_returned"][0]["username"].is_string());
+    let again = undo(&office, owner, &back["undo"]).await;
+    assert_eq!(again["records"], 21);
+    assert_eq!(office.read(owner, id).await["first_name"], "Lee");
+}

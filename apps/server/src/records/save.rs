@@ -25,6 +25,8 @@ mod enter;
 mod erase;
 mod follows;
 mod found;
+mod handover;
+pub(crate) use handover::{HandOver, HandedOver, hand_over};
 mod newcomers;
 mod options;
 mod read;
@@ -568,6 +570,8 @@ pub(super) type Identity = (String, String);
 /// What is there now, held until the save ends.
 struct Found {
     records: HashMap<Uuid, Loaded>,
+    /// Records locked with their source, even if they were also named directly.
+    companions: Vec<(Uuid, &'static str, Uuid)>,
     /// Everything that the save adds or takes away and that identifies somebody, with the record
     /// that has it.
     holders: HashMap<Identity, Option<(String, Uuid)>>,

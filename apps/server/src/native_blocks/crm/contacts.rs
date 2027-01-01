@@ -181,6 +181,8 @@ const FIELDS: &[Description] = &[
 pub(super) struct Contacts;
 
 impl Kind for Contacts {
+    crate::records::assigned!("contacts", "owner");
+
     fn name(&self) -> &'static str {
         "contact"
     }

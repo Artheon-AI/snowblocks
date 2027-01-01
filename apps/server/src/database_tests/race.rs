@@ -5,6 +5,7 @@
 //! It fails without the second statement of a turn, and without either of its share locks.
 //! After a change to `turn.rs`, take each away once and watch that.
 mod erase;
+mod handover;
 mod options;
 pub(super) mod records;
 mod undo;

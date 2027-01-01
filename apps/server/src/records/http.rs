@@ -19,6 +19,8 @@ use super::similar::{self, FindSimilar, Found as Similar};
 use super::subjects::{self, FindSubjects, Subjects};
 use crate::platform::{Database, Failure, readable, request, session_token};
 
+mod handover;
+
 /// Whoever adds these gives them the kinds in an `Extension`.
 pub(crate) fn routes() -> OpenApiRouter<Database> {
     OpenApiRouter::new()
@@ -26,6 +28,8 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
             // Room for 500 records with everything that people type into them.
             routes!(save_records).layer(DefaultBodyLimit::max(1024 * 1024)),
         )
+        .routes(routes!(handover::count_assigned))
+        .routes(routes!(handover::hand_over))
         .routes(routes!(undo_records))
         .routes(routes!(change_option))
         // A place in a list has what the list is sorted by, such as a long description.

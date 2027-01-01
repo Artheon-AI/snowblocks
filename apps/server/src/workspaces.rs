@@ -5,6 +5,7 @@ mod http;
 mod invitations;
 mod members;
 mod name;
+pub(crate) use members::recipient;
 mod ownership;
 mod settings;
 

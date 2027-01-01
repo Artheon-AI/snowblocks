@@ -77,6 +77,19 @@ Lena has an account, is signed in and is a Viewer. She stays until the next `jus
 
 In a browser as `adam`, **Invite a teammate** has **Role for the invitation** and **Create link**. Open the address in **Link for an Editor** in a session where nobody is signed in. **Join Tidewell** names Adam and the role. Fill **Username**, **Email address** and **Password** and choose **Create account and join**. The new member lands in Tidewell, and Adam's open settings show them under **Team** and **Accepted by** under **Invitations** without a reload. They are named by their username until they choose a name, as [sign-in and sessions](sign-in-and-sessions.md) shows. Change **Role of** that member to Admin, and **Edit** appears on the page of every block. After **Remove**, their page says **Your access to this workspace ended**.
 
+### Hand over records
+
+```sh
+just snowblocks member list --records-of felix -w Tidewell --as nora
+just snowblocks member remove felix --records-to nora -w Tidewell --as nora
+just snowblocks member remove felix --records-to nora --confirm felix -w Tidewell --as nora
+just snowblocks member remove felix --records-to nora -w Tidewell --as adam
+```
+
+Choose an Editor, Admin or Owner from the team, or `me`. The first answer counts each kind, the second asks before removing anyone. Access ends before the first save of up to 500. Interrupt after that save and the last command finishes what is left. If everything went over, it says there is no such member. The tools take `records_of` on `member_list` and `records_to` on `member_remove`.
+
+Without a choice, records and open tasks stay with the person who left. The answer says how many and how to hand them over later. Finished tasks and the trash stay with them either way. Check the history as the new owner. An undo names the former owner and counts what could not go back in `not_returned`. Invite the person again and a different part can go back.
+
 ## Gotchas
 
 - The link is only in the answer that made it. `invite renew` gives another one, and the record hides both.

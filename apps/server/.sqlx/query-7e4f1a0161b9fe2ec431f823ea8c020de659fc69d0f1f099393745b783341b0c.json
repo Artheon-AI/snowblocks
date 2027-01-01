@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH owned AS (SELECT id FROM deals WHERE workspace_id=$1 AND trashed_at IS NULL AND owner=$2) SELECT count(*) AS \"count!\", ARRAY(SELECT id FROM owned ORDER BY id LIMIT $3) AS \"ids!\" FROM owned",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "ids!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "7e4f1a0161b9fe2ec431f823ea8c020de659fc69d0f1f099393745b783341b0c"
+}

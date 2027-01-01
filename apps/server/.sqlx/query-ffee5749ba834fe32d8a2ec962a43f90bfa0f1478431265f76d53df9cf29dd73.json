@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT role AS \"role: Role\" FROM memberships\n        WHERE id = $1 AND workspace_id = $2 FOR UPDATE",
+  "query": "SELECT id FROM memberships WHERE workspace_id=$1 AND account_id=$2",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "role: Role",
-        "type_info": "Text",
+        "name": "id",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "memberships",
-            "name": "role"
+            "name": "id"
           }
         }
       }
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "ac0f64aaea74567bb79f6275d5617ac6ffbb41fee565a45775fc37209c855cbe"
+  "hash": "ffee5749ba834fe32d8a2ec962a43f90bfa0f1478431265f76d53df9cf29dd73"
 }

@@ -4,6 +4,8 @@
 //! has to bring. `just check-rust` sees to it. `docs/adr/0018-how-records-are-saved.md` and
 //! `docs/adr/0019-lists-of-any-size.md` say why it works this way.
 mod answer;
+mod assigned;
+pub(crate) use self::assigned::{Assignment, assigned};
 mod board;
 mod cursor;
 mod domains;

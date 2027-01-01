@@ -1232,6 +1232,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/records/assigned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Counts what a manager can hand over when somebody leaves. */
+        post: operations["countAssigned"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/records/erase": {
         parameters: {
             query?: never;
@@ -1260,6 +1277,23 @@ export interface paths {
         put?: never;
         /** Describes the fields that the records of one kind have, ours and those of the team. */
         post: operations["describeFields"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/hand-over": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hands over up to 500 records of somebody who left. Repeat with a new operation until none are left. */
+        post: operations["handOverRecords"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1736,6 +1770,16 @@ export interface components {
              */
             off: string[];
         };
+        Assigned: {
+            counts: {
+                [key: string]: number;
+            };
+            person?: components["schemas"]["AssignedTo"] | null;
+        };
+        AssignedTo: components["schemas"]["Person"] & {
+            account_id: string;
+            membership_id?: string | null;
+        };
         BTreeMap: {
             [key: string]: string;
         };
@@ -2086,6 +2130,11 @@ export interface components {
             token: string;
             username: string;
         };
+        CountAssigned: {
+            /** @description Username or account ID. A membership ID works until they leave. */
+            member: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         CreateInvitation: {
             /** @description Chosen by the client for this one invitation and repeated on every retry. */
             operation_id: string;
@@ -2270,6 +2319,9 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "access_changed";
+        } | {
+            /** @enum {string} */
+            error: "recipient_unavailable";
         } | {
             /** @enum {string} */
             error: "owner_must_transfer";
@@ -2670,6 +2722,25 @@ export interface components {
          * @enum {string}
          */
         Glyph: "logo" | "contacts" | "building" | "mail" | "chat" | "phone" | "calendar" | "megaphone" | "chart" | "money" | "cart" | "document" | "folder" | "book" | "tasks" | "code" | "support" | "globe";
+        HandOver: {
+            agent?: string | null;
+            /** @description Account ID of somebody who left. */
+            from: string;
+            operation_id: string;
+            /** @description Account ID of the member who gets their records. */
+            to: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        HandedOver: {
+            left: {
+                [key: string]: number;
+            };
+            /** @description The change to undo. Absent when a colleague already moved the records. */
+            mark?: string | null;
+            moved: {
+                [key: string]: number;
+            };
+        };
         /**
          * @description What happened to the ways into an account.
          * @enum {string}
@@ -3016,6 +3087,10 @@ export interface components {
             /** @description Where we say more about it. */
             page: string;
             version: string;
+        };
+        NotReturned: components["schemas"]["RecordPerson"] & {
+            /** Format: int64 */
+            count: number;
         };
         OpenAgent: {
             actor: components["schemas"]["AccountContext"];
@@ -3677,6 +3752,8 @@ export interface components {
         RemoveMember: {
             /** @description The member to remove, not the person asking. */
             membership_id: string;
+            /** @description Check this choice before ending access. The records move in a later request. */
+            records_to?: string | null;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         RemoveOption: {
@@ -4184,6 +4261,8 @@ export interface components {
             linked: components["schemas"]["Record"][];
             /** @description Names this revision in this history. */
             mark: string;
+            /** @description Assignments that could not go back, counted even beyond the sample. */
+            not_returned?: components["schemas"]["NotReturned"][];
             /** @description What it did to options of the team. */
             options?: components["schemas"]["ChangedOption"][];
             /** @description Everybody whom those values name. */
@@ -8880,6 +8959,65 @@ export interface operations {
             };
         };
     };
+    countAssigned: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CountAssigned"];
+            };
+        };
+        responses: {
+            /** @description Counts what a manager can hand over when somebody leaves. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assigned"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     eraseRecords: {
         parameters: {
             query?: never;
@@ -9005,6 +9143,74 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    handOverRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandOver"];
+            };
+        };
+        responses: {
+            /** @description Hands over up to 500 records of somebody who left. Repeat with a new operation until none are left. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandedOver"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The operation was reused, the person came back or the recipient is no longer eligible. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
             503: {
                 headers: {
                     [name: string]: unknown;

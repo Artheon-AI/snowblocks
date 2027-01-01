@@ -5520,6 +5520,84 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/assigned": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Counts what a manager can hand over when somebody leaves.",
+        "operationId": "countAssigned",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountAssigned"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Counts what a manager can hand over when somebody leaves.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assigned"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/records/erase": {
       "post": {
         "tags": [
@@ -5684,6 +5762,94 @@
             }
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/hand-over": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Hands over up to 500 records of somebody who left. Repeat with a new operation until none are left.",
+        "operationId": "handOverRecords",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandOver"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Hands over up to 500 records of somebody who left. Repeat with a new operation until none are left.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandedOver"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation was reused, the person came back or the recipient is no longer eligible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7608,6 +7774,59 @@
         },
         "additionalProperties": false
       },
+      "Assigned": {
+        "type": "object",
+        "required": [
+          "counts"
+        ],
+        "properties": {
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssignedTo",
+                "description": "Absent for anyone who neither belongs here nor has anything to hand over."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AssignedTo": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Person"
+          },
+          {
+            "type": "object",
+            "required": [
+              "account_id"
+            ],
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "membership_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
+      },
       "BTreeMap": {
         "type": "object",
         "additionalProperties": {
@@ -8680,6 +8899,23 @@
           }
         ]
       },
+      "CountAssigned": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "member"
+        ],
+        "properties": {
+          "member": {
+            "type": "string",
+            "description": "Username or account ID. A membership ID works until they leave."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateInvitation": {
         "type": "object",
         "required": [
@@ -9333,6 +9569,21 @@
                 "type": "string",
                 "enum": [
                   "access_changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A handover needs a different member who may edit records.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "recipient_unavailable"
                 ]
               }
             }
@@ -11025,6 +11276,74 @@
           "globe"
         ]
       },
+      "HandOver": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "from",
+          "to",
+          "operation_id"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "description": "Account ID of somebody who left."
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string",
+            "description": "Account ID of the member who gets their records."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HandedOver": {
+        "type": "object",
+        "required": [
+          "moved",
+          "left"
+        ],
+        "properties": {
+          "left": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "mark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The change to undo. Absent when a colleague already moved the records."
+          },
+          "moved": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Happened": {
         "type": "string",
         "description": "What happened to the ways into an account.",
@@ -12014,6 +12333,25 @@
             "type": "string"
           }
         }
+      },
+      "NotReturned": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RecordPerson"
+          },
+          {
+            "type": "object",
+            "required": [
+              "count"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          }
+        ]
       },
       "OpenAgent": {
         "type": "object",
@@ -13957,6 +14295,13 @@
             "type": "string",
             "description": "The member to remove, not the person asking."
           },
+          "records_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Check this choice before ending access. The records move in a later request."
+          },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
           }
@@ -15373,6 +15718,13 @@
           "mark": {
             "type": "string",
             "description": "Names this revision in this history."
+          },
+          "not_returned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotReturned"
+            },
+            "description": "Assignments that could not go back, counted even beyond the sample."
           },
           "options": {
             "type": "array",

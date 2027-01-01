@@ -220,7 +220,8 @@ mod tests {
         // Appending a note takes 124, and choosing a version adds 23.
         assert!(
             // Text and terminal transfers add the two tools for files.
-            tokens < 8_200,
+            // The last 200 allow counting and handing over records when a member leaves.
+            tokens <= 8_400,
             "The tools take some {tokens} tokens. Say it in fewer words, move what only a person \
              in a terminal needs to the help of the command, or raise this and say why."
         );

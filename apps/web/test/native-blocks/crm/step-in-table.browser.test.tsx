@@ -182,7 +182,7 @@ it("says at the cell what was not added, with its words", async () => {
   p.refuseNew({ problem: "forbidden", problems: [] } as never);
   await select(second);
   await press("Call Beth{Enter}{ArrowUp}");
-  await expect.element(page.getByText(/This was not accepted/)).toBeVisible();
+  await expect.element(page.getByText(/^This was not accepted/)).toBeVisible();
   await button("Edit").click();
   await expect.element(line).toHaveValue("Call Beth");
 });

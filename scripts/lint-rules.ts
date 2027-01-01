@@ -78,6 +78,27 @@ function wrongWay(filename: string, wanted: string) {
 export default {
   meta: { name: "snowblocks" },
   rules: {
+    "portable-selection": {
+      create(context: Context) {
+        const report = (node: Node) =>
+          context.report({
+            node,
+            message:
+              "Use ControlOrMeta for selection. On a Mac, Control-click opens a menu and Command+A selects all.",
+          });
+        return {
+          'Property[key.name="modifiers"] > ArrayExpression > Literal[value="Control"]': report,
+          "CallExpression > Literal"(node: Node) {
+            const keys = node.value;
+            if (
+              typeof keys === "string" &&
+              (keys === "Control+a" || keys.includes("{Control>}a{/Control}"))
+            )
+              report(node);
+          },
+        };
+      },
+    },
     "read-refusals-in-one-place": {
       create: (context: Context) => ({
         BinaryExpression(node: Comparison) {

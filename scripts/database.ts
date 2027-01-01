@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 
+import { lockCheckout } from "./check-lock";
 import { Postgres } from "./postgres";
 import { takeTurn } from "./queue";
 
@@ -25,6 +26,8 @@ if (!suite || !run) {
   console.error(`Choose one of ${Object.keys(tasks).join(", ")}.`);
   process.exit(1);
 }
+// The runner already holds the checkout when it hands us its place in the queue.
+if (!process.env.SNOWBLOCKS_PLACE) await lockCheckout();
 await takeTurn(suite);
 const database = Postgres.disposable();
 let output: string | undefined;

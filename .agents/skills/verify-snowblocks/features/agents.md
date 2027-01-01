@@ -87,6 +87,35 @@ curl -s $WEB/api/readiness -H "authorization: Bearer $ACCESS"
 
 The first answer holds the blocks and a link into the app. The second says `session_ended`, because the access counts only at `/mcp`. After that person changes their password, `/mcp` answers 401.
 
+### Call a tool
+
+With the access from [the previous step](#by-hand-without-a-program), give the tool a name and its arguments. Keep the access and any transfer command out of logs.
+
+```sh
+snowblocks_tool() {
+  curl -fsS "$WEB/mcp" -H "authorization: Bearer $ACCESS" -H 'content-type: application/json' \
+    -H 'accept: application/json, text/event-stream' \
+    -d "$(jq -cn --arg name "$1" --argjson args "$2" \
+      '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:$name,arguments:({workspace:"Tidewell"}+$args)}}')" |
+    jq '.result.structuredContent // .result.content // .error'
+}
+snowblocks_tool record_fields '{"kind":"task"}'
+snowblocks_tool record_add '{"kind":"task","records":[{"title":"Early flight","due":"tomorrow"}]}'
+snowblocks_tool record_list '{"kind":"task","search":"Early flight"}'
+snowblocks_tool record_show '{"record":"Early flight"}'
+```
+
+Use a fresh name. The last two answers give the same day. For the other [record tools](contacts.md#commands-and-tools) use the ID from the answer in place of `ID`:
+
+| Tool | Arguments |
+| --- | --- |
+| `record_edit` | `{"records":[{"id":"ID","version":1,"set":{"title":"Afternoon flight"}}]}` |
+| `record_undo` | `{"id":"CHANGE"}` with the `change` of that edit. Check the original title is back |
+| `record_remove`, then `record_restore` | `{"records":["ID"]}` |
+| `record_history` | `{"record":"ID"}` |
+
+Try [finishing and reopening tasks](tasks.md), [appending to notes](notes.md#through-an-agent) and [both ways to transfer files](files.md#agent-transfers). A task link leads to **Tasks**, a note opens in **Notes** and a file leads to the workspace. Open the record it is about and choose **Files**.
+
 ### With a real program
 
 Give it a folder of its own, so that nothing of yours changes. Delete the folder afterwards:

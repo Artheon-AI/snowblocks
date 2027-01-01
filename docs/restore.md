@@ -6,7 +6,7 @@ Snowblocks has no backup or restore command yet. This is what whoever replaces t
 
 ## Make a copy or move to another machine
 
-1. Ask everyone to save, then stop Snowblocks. Use `snowblocks server stop` on a server from setup, **Stop** for a server of your own on a Mac, or `just stop` in a checkout. For Docker use [the Compose commands](compose.md#copy-or-move-it).
+1. Ask everyone to save, then stop Snowblocks. Check notes for **Not saved yet**. Copy any waiting text somewhere safe before logging out or changing machines. Use `snowblocks server stop` on a server from setup, **Stop** for a server of your own on a Mac, or `just stop` in a checkout. For Docker use [the Compose commands](compose.md#copy-or-move-it).
 2. Copy the stopped `postgres` folder **first**, or make a dump with PostgreSQL running alone. **Then** copy the whole `files` folder, including hidden files. Use `cp -a` into a new, private folder for each backup. A file added in between can then only be extra. In the other order the database can name a file that never made it into the copy. Also save `web` if you keep certificates.
 3. For a move, set up the destination in private and stop it. Keep the original stopped, also after a restart. On a server from setup, run `snowblocks server autostart off` there. Set aside the destination's empty database and folder of files. Put the copied database in place first, then its own copy of `files`. Keep permissions and give each folder to its account below. Never point two copies at the same folder, even briefly. Both copies have the same mark, so Snowblocks cannot tell them apart. A deletion in one could lose a file in the other.
 4. For a move of the latest data with no changes since the copy, start only the destination. Sign in and check a note and a task with its day. Download a file and compare it with the original (`sha256sum` on Linux, `shasum -a 256` on a Mac). Add a file and open it before retiring the source. For an earlier copy, follow the steps below **before starting Snowblocks**.
@@ -79,7 +79,7 @@ A copied data directory only starts with the same major version of PostgreSQL th
 
    The first line also removes the codes that desktop apps were about to exchange (`client_grants`). The last three end pending sign-ins and disconnect agents. Deleting sessions alone leaves agents able to renew their access. Deleting the agents also ends their unused file transfers. If a copy predates terminals or agents, skip only the lines for tables it does not have. Everyone signs in again and connects their agents again. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
 
-4. **Start Snowblocks and check who has access.** The copy also brings back what these were when it was made:
+4. **Check who has access before starting Snowblocks.** The copy also brings back what these were when it was made:
    - passwords, including one that was replaced since because someone else knew it
    - memberships that were ended and roles that were lowered since. Whoever joined after the copy was made is gone, with the account they created to join
    - who was an instance administrator then. Whoever was removed since is one again, and whoever became one since is not
@@ -112,7 +112,7 @@ A copied data directory only starts with the same major version of PostgreSQL th
 
    `DELETE FROM workspaces WHERE id = 'WORKSPACE_ID';` deletes a workspace with everything in it.
 
-   The copy also forgot which transfers, departures and deletions were already done. Nobody repeats one by accident, because everyone has to sign in again first.
+   Once it is safe, start Snowblocks. The copy also forgot which transfers, departures and deletions were already done. Nobody repeats one by accident, because everyone has to sign in again first.
 
 ## Erase again who was erased since
 
@@ -216,7 +216,7 @@ Never copy single rows of `changes` or `record_changes` between databases, write
 
 ## What people see
 
-Everyone has to sign in again, because step 3 ended their sessions. A page that was open goes back to signing in, and what someone was still typing or saving there is gone with it. Tell people to finish and save before you stop Snowblocks. Check notes for **Not saved yet**. A draft kept in a browser is outside the backup. Copy those words somewhere safe before logging out or changing machines.
+Everyone has to sign in again, because step 3 ended their sessions. A page that was open goes back to signing in, and what someone was still typing or saving there is gone with it. Tell people to finish and save before you stop Snowblocks. A draft kept in a browser is outside the backup.
 
 Without step 3 a page would stay open. It is built to survive that, for example when a database was replaced without following these steps: a page that has seen something the copy lacks changes to what is there now, and says that the workspace was restored. What someone was still saving stays with them, marked as not saved, and they decide whether to save it again. That includes a change that was saved just before, if the page had not yet read it back from the instance. What they were just typing in a contact or a company stays with them the same way. An operation that the copy holds is recognised when it is repeated, and is not done twice.
 

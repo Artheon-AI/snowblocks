@@ -192,7 +192,7 @@ Send a link only to the person it is for, in a way you already use with them. Ca
 | Someone becomes an instance administrator | Nothing |
 | Someone stops being one, or is removed | No session. Every open link for a new password that they made |
 
-A page that is open hears of it at once, and says that the session ended. A change that was not saved there yet is lost.
+A page that is open hears of it at once, and says that the session ended. Unsaved changes can be lost. [Notes wait in the browser](using.md#when-the-connection-drops) until you sign in again. Copy them before logging out.
 
 ## What an administrator can and cannot do
 

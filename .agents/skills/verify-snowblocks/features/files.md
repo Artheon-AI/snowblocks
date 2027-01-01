@@ -87,7 +87,37 @@ To see one file without its content, move it out of `.data/files`. Its window an
 
 ### Agent transfers
 
+[Call the tools](agents.md#call-a-tool) as Nora. For example, give `file_add` the arguments `{"about":"Lake Works","name":"Slip.txt","text":"Berth 6"}` and `file_get` the arguments `{"file":"Slip.txt"}`. Call `file_add` with `about`, `name` and optionally `also` for more records. Give `text` for up to 20,000 characters, including an empty text. A path in the text stays letters. Call `file_get` with `file` set to the returned ID. Look for the name and text under `written`. Longer texts give `shown` and `characters` as well.
+
+Omit `text` to send a PDF. Use the command under `sh` on macOS and Linux or `powershell` on Windows in the folder with the file. Check the local name before sending. The command works once for ten minutes. Keep it private. After a lost answer, check with `record_list` before asking for another upload. Fetch the PDF with `file_get`, run its command and compare the bytes. A second download with the same pass fails. A Viewer can fetch it and cannot add it.
+
 ### The list of files
+
+There is no page of all files. Use the record commands with the example above.
+
+```sh
+just snowblocks record list file --where "around is Lake Works" -w Tidewell --as mia
+just snowblocks record show Offer.md -w Tidewell --as mia
+just snowblocks record history Offer.md -w Tidewell --as mia
+```
+
+Look for the new name, the original size and the rename. Use `about` for direct links only. Neither search looks inside a file.
+
+### Trash and erasing
+
+```sh
+FILE=$(just snowblocks record show Offer.md -w Tidewell --as mia | jq -r '.record.id')
+just snowblocks record remove "$FILE" -w Tidewell --as nora
+just snowblocks record list file --trash -w Tidewell --as mia
+just snowblocks record restore "$FILE" -w Tidewell --as felix
+PLACE=$(mktemp -d)
+just snowblocks file get "$FILE" --to "$PLACE" -w Tidewell --as mia
+cmp README.md "$PLACE/Offer.md"
+just snowblocks record remove "$FILE" -w Tidewell --as nora
+just snowblocks record erase "$FILE" --confirm Offer.md -w Tidewell --as nora
+```
+
+Check the trash for the name and the original size. The download after restore must match `README.md`. After erasure the record and its contents are gone. The earlier download on your machine stays.
 
 ### Activity, trash and erasing
 
@@ -95,8 +125,4 @@ To see one file without its content, move it out of `.data/files`. Its window an
 
 A file record always needs its content. A name alone cannot create it.
 
-### Through a connected agent
-
-[Connect a program](agents.md#by-hand-without-a-program). Call `file_add` with `about`, `name` and optionally `also` for more records. Give `text` for up to 20,000 characters, including an empty text. A path in the text stays letters. Call `file_get` with `file` set to the returned ID. Look for the name and text under `written`. Longer texts give `shown` and `characters` as well.
-
-Omit `text` to send a PDF. Use the command under `sh` on macOS and Linux or `powershell` on Windows in the folder with the file. Check the local name before sending. The command works once for ten minutes. Keep it private. After a lost answer, check with `record_list` before asking for another upload. Fetch the PDF with `file_get`, run its command and compare the bytes. A second download with the same pass fails. A Viewer can fetch it and cannot add it.
+A PDF has no zoom here. It can need fonts from this machine, and a field in a form shows only what the PDF saved as its picture. Try **Download** if something looks missing.

@@ -42,7 +42,7 @@ just snowblocks record restore "$TASK" -w Tidewell --as nora
 just snowblocks record history "$TASK" -w Tidewell --as nora
 ```
 
-The list finds the task. Its page in the terminal names both records and Nora. The history starts with the return from the trash. The task, deal and contact stay.
+The list finds the task. Its page in the terminal names both records and Nora. The history starts with the return from the trash. The deal and contact stay. Keep the task until the erase below.
 
 After `just fresh`, open **Everyone’s** in Tidewell. In **Today**, “Answer Callum on quarterly billing” comes before “Write up what Ruben asked about billing”. The latter names Halden Robotics first and Ruben de Wit second. **Show done** opens four tasks. The newest is “Reply to Kestrel about security”. The pilot at Halden has a next step and Tarn Outdoor has none.
 
@@ -69,15 +69,37 @@ just snowblocks task reopen "$TASK" -w Tidewell --as nora
 
 The edit names the date of the next Friday in the workspace. The deal shows Call Ada. Only the first finish names Harbour visit as a deal left without a next step. Reopening brings the step back.
 
+[Call the tools](agents.md#call-a-tool) with `kind` set to `task`. For `task_finish` and `task_reopen` give `{"tasks":["Call the port"]}`. Read the task after each call. Finishing sets `finished_at` and `finished_by` together, reopening clears both.
+
 ### Trying again after a loss
 
+Use the deal from above.
+
+```sh
+just snowblocks record edit "Harbour visit" stage=Lost lost_because=Price try_again_on=2040-03-01 -w Tidewell --as nora
+just snowblocks record list task --where "about is Harbour visit" -w Tidewell --as felix
+just snowblocks record edit "Harbour visit" stage=Meeting -w Tidewell --as nora
+just snowblocks record show "Try Harbour visit again" -w Tidewell --as nora
+```
+
+Look under `also` in the first answer. The task has `purpose: "try_again"` in its `effect`. The list gives it 1 March 2040. Opening the deal again finishes the task. Losing it again with that same day makes another one.
+
 ### Renewals and existing deals
+
+```sh
+just snowblocks record add deal name="Yearly berth" contacts="Ada West" value="600/month for 12 months" stage=Won -w Tidewell --as nora
+just snowblocks record show "Renew: Yearly berth" -w Tidewell --as felix
+```
+
+Look for `renew` in the first answer. The task belongs to Nora and falls one calendar month before the end, or today if that day has passed. Finish it and extend the contract by a month. There is a new task. [What moves a reminder](../../../../docs/adr/0026-tasks-and-the-next-step.md) also covers changes by hand.
+
+On the first start with deals from before tasks, check a future day to try again and a contract still running. Once the first pass reaches them, each has one task **Added by Snowblocks**. Restart and check again for duplicates. A deal in the trash during that pass gets no task on restore alone.
 
 ### The task list
 
 ```sh
 just snowblocks record add task "Call the port" due=today owner=nora about="Ada West" -w Tidewell --as felix
-just snowblocks record list task --where "finished_at is empty" --where "owner is Nora Berg" --sort due -w Tidewell --as nora
+just snowblocks record list task --where "finished_at is empty" --where "owner is nora" --sort due -w Tidewell --as nora
 ```
 
 As Nora open **Tasks**. Under **Whose tasks** choose **Yours** or **Everyone’s**. The new task stands in the group **Today**, and the number at **Tasks** in the menu is one higher without a reload.
@@ -138,9 +160,25 @@ As Nora open the pilot at Halden. **Next steps** in its overview has up to four 
 
 ### Next steps on cards and in tables
 
+Follow [The next step](deals.md#the-next-step) on the same deal. Finish a step on its card and read the new one in **Open deals**.
+
 ### A new day
 
+Keep **Tasks** open over midnight in the workspace. An unfinished task due today moves to **Overdue**, one due tomorrow to **Today**. Check again after waking the machine. Run `just journey new-day-browser` to do it with a clock you can move.
+
 ### Handing over open tasks
+
+[Hand over records](invitations-and-members.md#hand-over-records) after trying the commands as Félix. Compare the open task count with `moved.task`. His finished tasks keep their owner.
+
+### Trash and erasing
+
+Move the restored task above to the trash again. As Nora, erase it by ID. A Viewer can read the trash but cannot restore or erase. Agents cannot erase.
+
+```sh
+just snowblocks record remove "$TASK" -w Tidewell --as nora
+just snowblocks record list task --trash -w Tidewell --as mia
+just snowblocks record erase "$TASK" --confirm "Call Ada" -w Tidewell --as nora
+```
 
 ### Activity, trash and erasing
 
@@ -150,4 +188,4 @@ As Nora open the pilot at Halden. **Next steps** in its overview has up to four 
 - Only the lines in sight are in the page. Scroll before you look for one far below.
 - "Today" is the day in the time zone of the workspace.
 
-Give a title containing an equals sign as `title=VALUE`.
+- Give a title containing an equals sign as `title=VALUE`.

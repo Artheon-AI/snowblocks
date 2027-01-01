@@ -3729,6 +3729,8 @@ export interface components {
         RecordsChange: components["schemas"]["ChangeMade"] & {
             /** @description The first of its records. */
             records: components["schemas"]["TouchedRecord"][];
+            /** @description What happened to each of them, also to those that are not in `records`. None if that differs. */
+            what?: string | null;
         };
         RecordsRefused: {
             error: components["schemas"]["RefusedBecause"];

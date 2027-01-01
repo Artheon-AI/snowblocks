@@ -51,5 +51,12 @@ export function NoteEntry({ entry, on, isOpen, setOpen }: LineProps) {
 export function LeftNotes({ on }: { on: string }) {
   const { writing } = useSource().records;
   const left = useSyncExternalStore(writing.watchLeft, () => writing.leftOn(on));
-  return left && left.split(" ").map((id) => <LeftNote key={id} id={id} />);
+  if (!left) return null;
+  return (
+    <div className="flex flex-col gap-(--space-3) pb-(--space-4)">
+      {left.split(" ").map((id) => (
+        <LeftNote key={id} id={id} />
+      ))}
+    </div>
+  );
 }

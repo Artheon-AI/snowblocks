@@ -11,6 +11,7 @@ import { useSeen } from "@/sync/records/use-records";
 import type { TransferProblem } from "@/sync/transfers/types";
 import { sizeOf, type FileRecord } from "./file";
 import { FileName } from "./file-name";
+import "./files.css";
 import { FileSign } from "./file-sign";
 import { NoPreview } from "./no-preview";
 import { Pdf } from "./pdf";

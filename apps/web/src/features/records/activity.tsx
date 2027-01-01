@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import { dayOf, headOf } from "@/lib/dates";
@@ -96,23 +88,31 @@ export function Activity({
   const { box, hold, letters } = useStillTyping<HTMLDivElement>();
   const { follow, wasWriting } = useWriting();
   const all = useRef<HTMLButtonElement>(null);
-  /** The line that had the keyboard may be gone, and with it what somebody typed in. */
-  const had = useRef(false);
-  const goOn = useEffectEvent(() => {
-    if (!had.current || document.activeElement !== document.body) return;
-    had.current = false;
+  /** What had the keyboard in here. It may be gone, and with it what somebody typed in. */
+  const last = useRef<Element>(null);
+  useLayoutEffect(() => {
+    if (last.current?.isConnected !== false || document.activeElement !== document.body) return;
+    last.current = null;
     if (wasWriting()) hold();
-    else (all.current ?? box.current)?.focus({ preventScroll: true });
+    else box.current?.focus({ preventScroll: true });
   });
-  const places = known.map(keyOf).join("\n");
-  useLayoutEffect(() => goOn(), [places, show]);
+  /** How often the kind that they looked at was gone. */
+  const [returns, setReturns] = useState(0);
+  useLayoutEffect(() => {
+    const { activeElement } = document;
+    if (returns && (activeElement === document.body || activeElement === box.current))
+      (all.current ?? box.current)?.focus({ preventScroll: true });
+  }, [returns, box]);
   const choose = (next: string | undefined) => {
     setShow(next);
     setAsked(false);
     closeAll();
   };
   // Nobody stays in front of an empty list, whoever took the last one away.
-  if (show && !isBefore && entries && !known.length && !hasMore) choose(undefined);
+  if (show && !isBefore && entries && !known.length && !hasMore) {
+    choose(undefined);
+    setReturns(returns + 1);
+  }
   // Nobody presses a button fourteen times to look through a run.
   const more = useRef<HTMLButtonElement>(null);
   const goesOn = !about.kind && hasMore && !isReading && !failed;
@@ -257,11 +257,11 @@ export function Activity({
         tabIndex={-1}
         {...letters}
         onFocus={(event) => {
-          had.current = true;
+          // Open menus are inside only for React. They return the keyboard themselves.
+          if (event.currentTarget.contains(event.target)) last.current = event.target;
           follow.onFocus(event);
         }}
         onBlur={(event) => {
-          had.current = false;
           follow.onBlur();
           letters.onBlur(event);
         }}

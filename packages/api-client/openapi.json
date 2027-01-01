@@ -14211,6 +14211,13 @@
                   "$ref": "#/components/schemas/TouchedRecord"
                 },
                 "description": "The first of its records."
+              },
+              "what": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What happened to each of them, also to those that are not in `records`. None if that differs."
               }
             }
           }

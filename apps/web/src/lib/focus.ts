@@ -33,6 +33,11 @@ export function goOnHere(element: HTMLElement | null) {
   if (element && isFree() && mayMove()) element.focus({ preventScroll: true });
 }
 
+const thePage = () =>
+  [...document.querySelectorAll<HTMLElement>("main [data-holds]")].pop() ?? null;
+/** What led on is gone and has nothing to go back to, so the page in front goes on. */
+export const goOnWithPage = () => thePage()?.focus({ preventScroll: true });
+
 /** Whoever is done with a field goes on with the page or the window around it. */
 export function putDown(field: HTMLElement) {
   const around = field.parentElement?.closest<HTMLElement>(
@@ -104,8 +109,7 @@ export function useWayBack() {
     if (last.current?.isConnected !== false) return;
     last.current = null;
     // What led to another page has nothing to go back to, and that page goes on.
-    const pages = document.querySelectorAll<HTMLElement>("main [data-holds]");
-    continueHere(before.current?.isConnected ? before.current : (pages[pages.length - 1] ?? null));
+    continueHere(before.current?.isConnected ? before.current : thePage());
   });
   return ({ currentTarget, target, relatedTarget }: FocusEvent) => {
     if (!currentTarget.contains(relatedTarget))

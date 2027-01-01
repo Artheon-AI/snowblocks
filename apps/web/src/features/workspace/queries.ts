@@ -8,6 +8,7 @@ import { privateRequest } from "@/lib/api";
 import { latestIn } from "@/lib/query-cache";
 import { forget, lookUp } from "@/sync/kept";
 import { askAhead, readFirst, resume as resumeList, type Reopened } from "@/sync/reopen";
+import { stripLeft } from "@/sync/records/writings";
 import { forgetWork } from "@/sync/work";
 
 type Workspace = components["schemas"]["Workspace"];
@@ -50,12 +51,12 @@ export function useAccess({
   function forgetWorkspace() {
     lookingUp.current = undefined;
     device.current = {};
-    void forget((at) => isOwn(at) && at.workspace_id === workspaceId, "access ended");
+    void forget((at) => isOwn(at) && at.workspace_id === workspaceId);
   }
   /** The session ended, as the instance says. */
   function refresh() {
     device.current = {};
-    void forget(isOwn, "signed out");
+    void forget(isOwn);
     forgetPictures(cache);
     signedOut();
   }
@@ -152,7 +153,7 @@ export function useAccess({
     },
   });
   const memberships = access.data?.workspaces;
-  // What someone typed goes with their access, in this workspace and any other.
+  // What someone did goes with their access, in this workspace and any other. What they wrote stays.
   useEffect(() => {
     if (memberships)
       forgetWork(
@@ -160,7 +161,6 @@ export function useAccess({
         (ended) =>
           ended.actor.instance_id === instance_id &&
           !memberships.some((w) => w.membership_id === ended.membership_id),
-        "access ended",
       );
   }, [cache, instance_id, memberships]);
   useEffect(() => {
@@ -175,7 +175,10 @@ export function useAccess({
             w.workspace_id === at.workspace_id &&
             (!membership_id || w.membership_id === membership_id),
         ),
-      "access ended",
+    );
+    stripLeft(
+      { instance_id, account_id },
+      memberships.map((one) => one.membership_id),
     );
   }, [instance_id, account_id, memberships]);
   /** The instance refused this membership. That is final, whatever the next check can reach. */

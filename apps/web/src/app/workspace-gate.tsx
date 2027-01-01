@@ -8,13 +8,11 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
 } from "react";
 
 import { Leave } from "@/components/landing";
-import { later } from "@/components/later";
 import type { Person } from "@/components/person";
 import { PictureSource } from "@/components/picture";
 import { StatusPanel, Waiting, WindowBar } from "@/components/status-panel";
@@ -41,17 +39,12 @@ import { readId } from "@/lib/browser-id";
 import { continueHere } from "@/lib/focus";
 import { knownRefusal } from "@/lib/refusal";
 import { useWhileShown } from "@/lib/while-shown";
-import { allLeft, watchLeft } from "@/sync/records/writings";
+import { Left } from "./left";
 
 type StationModule = typeof import("@/features/shell/station");
 let loaded: StationModule | undefined;
 const loadStation = async () => (loaded = await import("@/features/shell/station"));
 const LazyStation = lazy(loadStation);
-/** It has the only copy of what they wrote, so a lost connection may not take the page down. */
-const LeftNotes = later<Record<"instance_id" | "account_id" | "workspace_id", string>>(
-  "notes that were not saved",
-  async () => (await import("@/features/shell/left-notes")).default,
-);
 /**
  * `lazy` shows the fallback even for code that is already here, and React then leaves
  * that on the screen for 300 ms.
@@ -193,9 +186,6 @@ export function WorkspaceGate({
     setAsking(false);
     heard(request, answer);
   }
-  const hasLeft = useSyncExternalStore(watchLeft, () =>
-    allLeft().some((one) => one.workspace_id === workspaceId),
-  );
   const { dataUpdatedAt } = access;
   const onAccess = useEffectEvent(() => {
     if (departure?.state === "unknown" && access.data?.denied) void confirmDeparture();
@@ -306,7 +296,14 @@ export function WorkspaceGate({
       </main>
     );
   const { current, workspaces, can_create, denied } = access.data;
-  if (denied === "unavailable") return landing(<Unavailable />);
+  const left = <Left {...{ actor, workspaces }} />;
+  if (denied === "unavailable")
+    return landing(
+      <>
+        <Unavailable />
+        {left}
+      </>,
+    );
   const joinOne = (
     <Button
       variant={can_create ? "outline" : "default"}
@@ -333,7 +330,7 @@ export function WorkspaceGate({
         asking={asking}
         ask={() => void confirmDeparture()}
         workspaces={workspaces}
-        unsaved={workspaceId && hasLeft && <LeftNotes {...actor} workspace_id={workspaceId} />}
+        unsaved={left}
         open={(workspace) => {
           if (workspace.workspace_id !== workspaceId) return enter(workspace);
           startOver();
@@ -448,6 +445,7 @@ export function WorkspaceGate({
           </p>
         )}
       </div>
+      {left}
       {starts}
     </section>,
   );

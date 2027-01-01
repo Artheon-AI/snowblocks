@@ -41,7 +41,7 @@ export function useRecordsOf(
     const requests = requestsOf(client, own, refused);
     const records: RecordsOfPage = createRecords(kinds, requests, {
       restored: () => change({ restored: true }),
-      unsaved: (unsaved) => change({ unsaved }),
+      unsaved: (unsaved, waiting) => change({ unsaved, waiting }),
       undos: undosOf(own),
       writings: { ...writingsOf(own), write: requests.write },
       transfers: transfersOf({ client, workspace: own, refused }, connection),

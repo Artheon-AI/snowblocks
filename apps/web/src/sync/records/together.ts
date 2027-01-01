@@ -44,6 +44,8 @@ export type Together = {
   wrote: (own: Own) => string;
   /** Answer one of the questions, by its place among them. */
   choose: (own: Own, at: number, choice: Choice) => Own;
+  /** The IDs of the records that a text names. */
+  names?: (text: string) => string[];
 };
 
 /** One value, such as a title. Of two only one can stay. */

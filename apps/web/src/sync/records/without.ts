@@ -7,7 +7,8 @@ import type { KeptWritings } from "./written";
 export const noHands: Hands = { rest: () => true, areOff: () => true, isAway: () => false };
 /** A page that keeps no texts and has no way for files, such as in a test. */
 export const noWritings: KeptWritings & Writes = {
-  ...{ all: () => [], set: () => {}, delete: () => {} },
+  ...{ set: () => "kept", delete: () => {}, watch: () => () => {} },
+  ...{ takeDraft: () => undefined, restDraft: () => {} },
   write: () => Promise.resolve(undefined),
 };
 

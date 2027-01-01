@@ -5,6 +5,7 @@ import { render } from "vitest-browser-react";
 import { NotesPage } from "@/features/native-blocks/notes/notes-page";
 import { kinds } from "@/features/shell/joined";
 import { notePlace } from "@/lib/place";
+import { noWritings } from "../../../src/sync/records/without";
 import { createRecords } from "@/sync/records/records";
 import type { Field, Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
@@ -96,7 +97,7 @@ async function open({ notes = three, canEdit = true, place = "crm-notes" }: Give
     {
       ...{ restored: () => {}, unsaved: () => {} },
       writings: {
-        ...{ all: () => [], set: () => {}, delete: () => {} },
+        ...noWritings,
         write(_, __, id, what) {
           const old = all.find((one) => one.id === id) ?? { ...note(0, "", ""), id, version: 0 };
           const says =

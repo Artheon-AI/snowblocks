@@ -32,6 +32,9 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
     note = { ...note!, ...next, version: note!.version + 1 };
     revision++;
   }
+  const isNamed = (who: string, about: unknown) => JSON.stringify(about ?? "").includes(who);
+  /** The version from which on a text was written after somebody was erased. */
+  let sinceErased = 0;
   const save: Writes["write"] = (operation, _, of, what) => {
     const known = done.get(operation);
     const request = JSON.stringify(what);
@@ -44,7 +47,7 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
     const refuse = (problem: Problem, field?: string) => ({ problems: [{ problem, field }] });
     if ("add" in what) {
       const { title, text, about } = what.add as Partial<Note>;
-      if (JSON.stringify(about ?? "").includes("erased"))
+      if (isNamed("erased", about))
         return Promise.resolve(refuse("missing", "about"));
       note = { version: 1, title: title ?? "", text: text ?? "", about };
       [id, revision, added] = [of, revision + 1, added + 1];
@@ -52,9 +55,10 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
       done.set(operation, { request, answer });
       return Promise.resolve(answer);
     }
-    const { edit } = what;
+    const { edit, version = 0 } = what;
     if (!note) return Promise.resolve(refuse("missing"));
     if (note.trashed_at) return Promise.resolve(refuse("trashed"));
+    if (version < sinceErased) return Promise.resolve(refuse("erased", edit[0]!.field));
     const next: Partial<Note> = {};
     let conflicts: ReturnType<typeof mergeThere>["conflicts"] = [];
     for (const one of edit) {
@@ -88,11 +92,16 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
     let line: "fine" | "loses the request" | "loses the answer" | "waits" = "fine";
     let waiting: (() => void)[] = [];
     let refusal: Answer;
+    let room: "enough" | "none" | "taken" = "enough";
+    let loses: (id?: string) => void = () => {};
     const store = createStore({
       runs: { take: () => false },
       read: async (ids) => {
         if (line === "loses the request" || line === "loses the answer") return undefined;
-        const records = note && ids.includes(id) ? [{ kind: "note", id, name: "", ...note }] : [];
+        // Everybody is there but who was erased.
+        const others = ids.filter((one) => one !== id && !one.startsWith("erased"));
+        const records: object[] = others.map((one) => ({ kind: one.split("-")[0], id: one }));
+        if (note && ids.includes(id)) records.push({ kind: "note", id, name: "", ...note });
         const all = { records: records as unknown as RecordData[], linked: [], people: [] };
         return Promise.resolve({ revision, mark: mark(), ...all });
       },
@@ -104,7 +113,10 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
     });
     const writing = createWriting({
       store,
-      rules: () => ({ title: byValue((text) => text.trim()), text: byLines }),
+      rules: () => ({
+        title: byValue((text) => text.trim()),
+        text: { ...byLines, names: (text) => text.match(/\b(?:contact|erased)-\d/g) ?? [] },
+      }),
       began: (operation, { isNew }) =>
         heard.began.push(`${isNew ? "added" : "changed"} ${operation}`),
       ended: (operation, mark = "nothing") => heard.ended.push(`${mark} ${operation}`),
@@ -119,9 +131,18 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
         return how === "loses the answer" ? undefined : answer;
       },
       kept: {
-        all: () => [...kept.values()].map((one) => JSON.parse(one) as KeptWriting),
-        set: (one) => void kept.set(one.id, JSON.stringify(one)),
+        set(one) {
+          if (room === "none") return "here";
+          if (room === "taken") return "lost";
+          kept.set(one.id, JSON.stringify(one));
+          return "kept";
+        },
         delete: (of) => void kept.delete(of),
+        watch({ take, lost }) {
+          for (const one of [...kept.values()]) take(JSON.parse(one) as KeptWriting, () => {});
+          loses = lost;
+          return () => {};
+        },
       },
       counted: () => (heard.unsaved = writing.unsaved()),
     });
@@ -156,6 +177,7 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
       },
       /** What stands in the editor. */
       sees: () => inEditor,
+      id: () => id,
       type(change: (text: string) => string, tells = true) {
         inEditor = change(inEditor);
         if (tells) writing.type(id, "text", inEditor);
@@ -167,6 +189,9 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
       choose: (choice: "saved" | "mine" | "both", field = "text") =>
         writing.choose(id, field, 0, choice),
       composing: (is: boolean) => void (isComposing = is),
+      room: (is: typeof room) => void (room = is),
+      /** They signed out in another window. */
+      loses: () => loses(),
       line: (is: typeof line) => void (line = is),
       refuse: (is: Answer) => void (refusal = is),
       async answers() {
@@ -190,7 +215,7 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
         if (!isCrash) writing.flush();
         const next = page(new Map(kept));
         all.splice(all.indexOf(one), 1);
-        writing.end(false);
+        writing.end();
         next.writing.load();
         return next;
       },
@@ -210,6 +235,12 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
     },
     async news() {
       await Promise.all(all.map((one) => one.news()));
+    },
+    /** Somebody who is in it is erased, and the server says it without their name. */
+    async eraseIn(next: Partial<Note>, isHeard = true) {
+      change(next);
+      sinceErased = note!.version;
+      if (isHeard) await Promise.all(all.map((one) => one.news()));
     },
     async erase() {
       note = undefined;

@@ -7,6 +7,7 @@ import { rowsOfDone, shownAsDone } from "./done-rows";
 import type { Move } from "./moves";
 import { createBoard, plainBoard, type Board } from "./board";
 import { calledBy, columnOf, textsOf } from "./columns";
+import { createDraft } from "./draft";
 import { createEdits, type At } from "./edits";
 import { createFind } from "./find";
 import { createHits, type Hits } from "./hits";
@@ -60,8 +61,8 @@ export function createRecords(
   }: {
     /** The database went back to a copy. */
     restored: () => void;
-    /** How many cells, acts and lines have something that is not known to be saved. */
-    unsaved: (count: number) => void;
+    /** How many cells, acts and lines have something that is not known to be saved, and how many texts. */
+    unsaved: (count: number, texts: number) => void;
     /** Where the undos of runs are kept that are not finished. */
     undos?: Undos;
     /** How long texts are saved, and where those are kept that the server does not have yet. */
@@ -100,7 +101,8 @@ export function createRecords(
   const openIn = new Map<string, At[]>();
   const count = () =>
     unsaved(
-      open.length + acts.unfinished() + lines.unsaved() + writing.unsaved() + uploads.unsaved(),
+      open.length + acts.unfinished() + lines.unsaved() + uploads.unsaved(),
+      writing.unsaved(),
     );
   const lines = createLines(() => count());
   function changed(id: string) {
@@ -194,6 +196,7 @@ export function createRecords(
     ended: (operation, mark, joined) => acts.ended(operation, mark, undefined, joined),
     spokeSince: (record, adds) => linking.add(record, adds),
   });
+  const draft = createDraft(writings);
   const linking = createLinking({
     ...{ knows: (kind) => fields.has(kind), learn: (kind) => void learn(kind) },
     set: edits.set,
@@ -448,7 +451,7 @@ export function createRecords(
     /** What somebody typed under a table to add it. */
     lines,
     /** The records with long texts in which people write together. */
-    writing,
+    ...{ writing, draft },
     /** The files that they put on records, until those are there. */
     uploads,
     /** How the content of a file comes to this page or this machine. */

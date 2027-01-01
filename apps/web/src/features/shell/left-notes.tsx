@@ -1,30 +1,34 @@
+import type { components } from "@snowblocks/api-client";
 import { useSyncExternalStore } from "react";
 
 import { NotSaved } from "@/features/native-blocks/notes/not-saved";
-import { allLeft, forgetLeft, watchLeft } from "@/sync/records/writings";
+import { forgetLeft, leftOf, readLeft, watchLeft } from "@/sync/records/writings";
 
-/**
- * What somebody had not saved in the notes of a workspace when their access to it ended. It is only
- * in memory, so it is gone with this page.
- */
-export default function LeftNotes({
-  instance_id,
-  account_id,
-  workspace_id,
-}: Record<"instance_id" | "account_id" | "workspace_id", string>) {
-  const left = useSyncExternalStore(watchLeft, allLeft).filter(
-    (one) =>
-      one.instance_id === instance_id &&
-      one.account_id === account_id &&
-      one.workspace_id === workspace_id,
-  );
-  return left.map(({ id, texts }) => (
-    <NotSaved
-      key={id}
-      about="What you wrote in a note"
-      why="You can no longer write in this note."
-      texts={texts}
-      discard={() => forgetLeft(id)}
-    />
-  ));
+export type LeftProps = {
+  actor: components["schemas"]["AccountContext"];
+  /** Where they have access now. */
+  workspaces: components["schemas"]["Workspace"][];
+};
+/** What somebody wrote in notes and can send nowhere any more, by where it is kept. */
+export function useLeft({ actor, workspaces }: LeftProps) {
+  const memberships = workspaces.map((one) => one.membership_id);
+  const readers = workspaces.filter((one) => one.role === "viewer").map((one) => one.membership_id);
+  const all = useSyncExternalStore(watchLeft, () => leftOf(actor, memberships, readers));
+  return all ? all.split(" ") : [];
 }
+/** Each of them to copy, until they are done with it. */
+export const LeftNotes = ({ keys }: { keys: string[] }) =>
+  keys.map((key) => {
+    const one = readLeft(key);
+    return (
+      one && (
+        <NotSaved
+          key={key}
+          about="What you wrote in a note"
+          why="You can no longer write where you wrote this."
+          texts={one.texts}
+          discard={() => forgetLeft(key)}
+        />
+      )
+    );
+  });

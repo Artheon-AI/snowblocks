@@ -1,46 +1,217 @@
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { allLeft, forgetLeft, forgetWritings, writingsOf } from "../../src/sync/records/writings";
-import type { KeptWriting } from "../../src/sync/records/written";
+import {
+  countWritings,
+  forgetLeft,
+  forgetWritings,
+  leftOf,
+  readLeft,
+  stripLeft,
+  writingsOf,
+} from "../../src/sync/records/writings";
+import type { KeptWriting, KeptWritings } from "../../src/sync/records/written";
 
-const keptOf = (account_id: string, workspace_id: string, membership_id: string) =>
-  writingsOf({ actor: { instance_id: "one", account_id }, workspace_id, membership_id } as never);
-const text = (id: string, mine: string) =>
-  ({ id, own: { text: { base: "", saved: "", mine } } }) as unknown as KeptWriting;
-const north = keptOf("nora", "north", "first");
-const south = keptOf("nora", "south", "second");
-const isNorth = ({ workspace_id }: { workspace_id: string }) => workspace_id === "north";
-
-beforeEach(() => {
-  north.set(text("n", "in North"));
-  south.set(text("s", "in South"));
+const nora = { instance_id: "one", account_id: "nora" };
+const felix = { instance_id: "one", account_id: "felix" };
+const text = (id: string, mine: string, more: Partial<KeptWriting> = {}): KeptWriting => ({
+  ...{ kind: "note", id, version: 3, own: { text: { base: "was", saved: "was", mine } } },
+  ...more,
 });
+
+/** The windows of one browser that are open. */
+const open = new Set<string>();
+const stops: (() => void)[] = [];
+const waiting = new Map<string, (() => void)[]>();
+let count = 0;
+/** One window. What it is asked to go on with comes out in `took`, unless it is busy. */
+function browserWindow(who = nora, membership_id = "first", workspace_id = "north") {
+  const own = `page-${String(count++)}`;
+  open.add(own);
+  const kept: KeptWritings = writingsOf({ actor: who, workspace_id, membership_id } as never, {
+    own,
+    whenGone(page, call) {
+      if (open.has(page)) waiting.set(page, [...(waiting.get(page) ?? []), call]);
+      else call();
+    },
+  });
+  const window = {
+    ...{ kept, took: [] as KeptWriting[], lost: [] as (string | undefined)[], isBusy: false },
+    close() {
+      stop();
+      open.delete(own);
+      const those = waiting.get(own) ?? [];
+      waiting.delete(own);
+      those.forEach((call) => call());
+    },
+  };
+  const stop = kept.watch({
+    take(one, moved) {
+      if (window.isBusy) return false;
+      moved();
+      window.took.push(one);
+      kept.set(one);
+      return true;
+    },
+    lost: (id) => window.lost.push(id),
+  });
+  stops.push(stop);
+  return window;
+}
+/** What the browser tells the other windows. */
+const tell = (key: string | null, newValue: string | null = null) =>
+  window.dispatchEvent(new StorageEvent("storage", { key, newValue, storageArea: localStorage }));
+const words = ({ took }: { took: KeptWriting[] }) => took.map(({ own }) => own.text!.mine);
+const everything = () => JSON.stringify({ ...localStorage, ...sessionStorage });
+
+beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
 afterEach(() => {
-  forgetLeft();
+  vi.useRealTimers();
+  stops.splice(0).forEach((stop) => stop());
+  open.clear();
+  waiting.clear();
+  localStorage.clear();
   sessionStorage.clear();
 });
 
-it("shows what waited in a tab once more when the access ended before the page opened", () => {
-  forgetWritings(isNorth, "access ended");
-  expect(allLeft()).toEqual([
-    {
-      ...{ instance_id: "one", account_id: "nora", workspace_id: "north" },
-      ...{ id: "n", texts: { text: "in North" } },
-    },
+it("gives back what waited, after the browser was closed, and keeps it until it is saved", () => {
+  const long = "a long line of words ".repeat(20);
+  const sent = { operation: "op", version: 3, fields: { text: { saw: "was", want: long, base: long } } };
+  const first = browserWindow();
+  first.kept.set(text("n", long, { sent }));
+  expect(everything().split("a long line").length - 1).toBe(20);
+  first.close();
+  const next = browserWindow();
+  expect(next.took).toEqual([text("n", long, { sent })]);
+  expect(countWritings(nora)).toBe(1);
+  next.kept.delete("n");
+  expect([countWritings(nora), everything()]).toEqual([0, "{}"]);
+});
+
+it("leaves alone what another window writes, and goes on with it once when that one is closed", () => {
+  const [one, two] = [browserWindow(), browserWindow()];
+  one.kept.set(text("n", "from one"));
+  two.kept.set(text("n", "from two"));
+  const key = Object.keys(localStorage)[0]!;
+  tell(key, "{}");
+  const three = browserWindow();
+  expect([one, two, three].map(words)).toEqual([[], [], []]);
+  expect(countWritings(nora)).toBe(1);
+  one.close();
+  expect([two, three].flatMap(words)).toEqual(["from one"]);
+});
+
+it("offers a text again once the window has no words of its own in that note", () => {
+  const [one, two] = [browserWindow(), browserWindow()];
+  one.kept.set(text("n", "from one"));
+  two.kept.set(text("n", "from two"));
+  two.isBusy = true;
+  one.close();
+  tell(Object.keys(localStorage)[0]!, "{}");
+  expect(words(two)).toEqual([]);
+  expect(everything()).toContain("from one");
+  two.isBusy = false;
+  two.kept.delete("n");
+  expect(words(two)).toEqual(["from one"]);
+});
+
+it("does not go on with a text that another window took over or that its person gave up", () => {
+  const one = browserWindow();
+  one.kept.set(text("n", "from one"));
+  for (const key of Object.keys(localStorage)) localStorage.removeItem(key);
+  expect(one.kept.set(text("n", "from one, later"))).toBe("lost");
+  expect(everything()).toBe("{}");
+  one.kept.set(text("m", "another"));
+  const key = Object.keys(localStorage)[0]!;
+  localStorage.removeItem(key);
+  tell(key);
+  expect(one.lost).toEqual(["m"]);
+});
+
+it("shows nothing of it to anybody else, not even that there is something", () => {
+  const first = browserWindow();
+  first.kept.set(text("n", "secret of Nora"));
+  first.kept.set(text("d", "her draft", { isDraft: true }));
+  first.kept.restDraft("d");
+  first.close();
+  const other = browserWindow(felix);
+  expect([other.took, other.kept.takeDraft("note"), countWritings(felix)]).toEqual([
+    [],
+    undefined,
+    0,
   ]);
-  expect(north.all()).toEqual([]);
-  expect(south.all()).toHaveLength(1);
+  expect(leftOf(felix, [])).toBe("");
+  stripLeft(felix, []);
+  forgetWritings(felix);
+  expect(countWritings(nora)).toBe(2);
 });
 
-it("keeps it for the same account after signing out, and shows it to nobody else", () => {
-  forgetWritings(() => true, "signed out");
-  expect(allLeft()).toEqual([]);
-  expect(north.all()).toEqual([text("n", "in North")]);
-  expect(keptOf("felix", "north", "third").all()).toEqual([]);
+it("removes what belongs to whoever signs out, in every window, and nothing of anybody else", () => {
+  const [one, two, other] = [browserWindow(), browserWindow(), browserWindow(felix)];
+  one.kept.set(text("n", "of Nora"));
+  browserWindow(nora, "second", "south").kept.set(text("s", "of Nora in South"));
+  other.kept.set(text("f", "of Felix"));
+  forgetWritings(nora);
+  expect([countWritings(nora), countWritings(felix)]).toEqual([0, 1]);
+  expect(everything()).not.toContain("Nora");
+  // The other window of Nora has something in memory only.
+  tell("snowblocks:signed-out:one:nora", "now");
+  expect([two.lost, other.lost]).toEqual([[undefined], []]);
 });
 
-it("forgets all of it with its person", () => {
-  forgetWritings(() => true, undefined);
-  expect(allLeft()).toEqual([]);
-  expect([...north.all(), ...south.all()]).toEqual([]);
+const leftIn = (memberships: string[]) => leftOf(nora, memberships).split(" ").filter(Boolean);
+it("keeps what somebody wrote where they have no access any more, until they are done with it", () => {
+  const first = browserWindow();
+  first.kept.set(text("n", "in North", { sent: { operation: "op", fields: {} } }));
+  first.kept.set(text("d", "a draft", { isDraft: true }));
+  first.close();
+  // They were removed and are in the workspace again, with another membership.
+  const again = browserWindow(nora, "later");
+  expect([again.took, again.kept.takeDraft("note")]).toEqual([[], undefined]);
+  for (let reload = 0; reload < 2; reload++) {
+    stripLeft(nora, ["later"]);
+    expect(leftIn(["later"]).map((key) => readLeft(key)?.texts.text)).toEqual(["in North", "a draft"]);
+    expect(everything()).not.toMatch(/was|op/);
+  }
+  forgetLeft(leftIn(["later"])[0]!);
+  expect(leftIn(["later"])).toHaveLength(1);
+});
+
+it("has a draft for the next window that opens, and one for each that is open", () => {
+  const [one, two] = [browserWindow(), browserWindow()];
+  expect(one.kept.takeDraft("note")).toBeUndefined();
+  one.kept.set(text("d", "a draft", { isDraft: true }));
+  // It is still open there.
+  expect(two.kept.takeDraft("note")).toBeUndefined();
+  one.kept.restDraft("d");
+  expect(two.kept.takeDraft("note")).toMatchObject({ id: "d", isDraft: true });
+  expect(one.kept.takeDraft("note")).toBeUndefined();
+  // That window went without closing it.
+  two.close();
+  const three = browserWindow();
+  expect([three.took, three.kept.takeDraft("note")?.id]).toEqual([[], "d"]);
+});
+
+it("finds once what an earlier version of the page kept in its tab", () => {
+  sessionStorage.setItem(
+    "snowblocks:writing:one:nora:north:first:n",
+    JSON.stringify(text("n", "from before")),
+  );
+  expect([words(browserWindow()), words(browserWindow())]).toEqual([["from before"], []]);
+  expect(sessionStorage).toHaveLength(0);
+});
+
+it("says so when the browser has no room", () => {
+  const one = browserWindow();
+  one.kept.set(text("n", "fits"));
+  const store = window.localStorage;
+  const full = vi.spyOn(window, "localStorage", "get").mockReturnValue({
+    ...{ getItem: (key: string) => store.getItem(key), length: 0, clear: () => {}, key: () => null },
+    removeItem: (key: string) => store.removeItem(key),
+    setItem() {
+      throw new DOMException("full", "QuotaExceededError");
+    },
+  });
+  expect(one.kept.set(text("n", "fits no more"))).toBe("here");
+  full.mockRestore();
+  expect(one.kept.set(text("n", "fits again"))).toBe("kept");
 });

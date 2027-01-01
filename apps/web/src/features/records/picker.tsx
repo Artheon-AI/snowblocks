@@ -20,6 +20,7 @@ import {
   type Item,
 } from "@/components/ui/combobox";
 import { onlyCloses } from "@/lib/press-outside";
+import { editsRecords } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { cellOf, kindsOf, linesOf, offered, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
@@ -121,7 +122,12 @@ export function useOffer(
       };
     if (is.type === "person") {
       if (!members) return { items: [], status: "Loading the members…" };
-      const items = [...members.values()].map((member) => ({
+      // Whoever only asks can name everybody, and who has it now stays in sight.
+      const isAny = !is.edits || now === undefined;
+      const those = [...members.values()].filter(
+        ({ account_id, role }) => isAny || account_id === now || editsRecords(role),
+      );
+      const items = those.map((member) => ({
         ...{ value: member.account_id, label: calledAmong(people, member) },
         mark: <PersonPicture person={member} className="size-5 text-[0.625rem]" />,
       }));
@@ -337,7 +343,8 @@ export function PickMany({
   const { records } = source;
   const [text, setText] = useState(typed);
   const isLink = is.type === "link";
-  const { items: found, status } = useOffer(is, text, none, true, sets ? "" : undefined);
+  const now = sets ? (value[0] ?? "") : undefined;
+  const { items: found, status } = useOffer(is, text, none, true, now);
   const offered = [
     ...found.filter(({ value }) => near.includes(value)),
     ...found.filter(({ value }) => !near.includes(value)),

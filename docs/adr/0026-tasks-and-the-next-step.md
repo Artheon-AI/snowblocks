@@ -12,6 +12,8 @@ Tools that make such tasks usually do it with a rule that somebody builds. The r
 
 **A task is a record of the CRM.** It has a title, a day, one person and what it is about. There is no time of day, because "Friday" is Friday everywhere. The time zone of the workspace says what is late.
 
+**Only somebody who can edit can be given a task,** because a Viewer could not finish it. The instance refuses it from everyone alike, and says who can have it. Whoever becomes a Viewer keeps their tasks until somebody gives them to another person. Every other change to those goes through, and they can be deleted and brought back. An undo gives no task back to a Viewer, and says that this stayed. The fields for the owner of a deal or a contact still take a Viewer, because nothing there waits to be done.
+
 **A task, a note and a file can be about several contacts, companies and deals, or about nothing.** It is one field, and its links can lead to records of several kinds. Each link has a foreign key to its record. Another block adds its own kind to the same field.
 
 **The next step of a deal is worked out and never saved on it.** It is the open task with the earliest day, then those without a day, then the one that was made first. To make this fast, the link between a task and a deal also keeps the day and whether the task is open. One place writes that copy, in the same save, and a test compares it with the tasks.
@@ -26,10 +28,12 @@ Tools that make such tasks usually do it with a rule that somebody builds. The r
 | --- | --- |
 | Another day to try again, or another end | It gets the new day. A day that somebody changed on the task by hand stays, unless they choose a new day to try again |
 | No day to try again, or no end any more | It goes to the trash, and comes back if the day does |
-| Another owner or name | It follows, unless somebody changed that on the task by hand |
+| Another owner or name | It follows, unless somebody changed that on the task by hand. Where the new owner is a Viewer, whoever saves gets it, and it goes on to the next owner who can edit |
 | It is opened again | The task to try again is finished, the one to renew goes to the trash |
 | The change that made the task is undone | The task goes with it |
 | The end moves a month or more past the one that the last task was made for, and that task was finished or deleted | Another task to renew |
+
+**The task of a deal that a Viewer has belongs to whoever saves the change,** and an agent saves for its person. Nobody has to choose for it. A Viewer who had the task before they became one keeps it until the deal goes to somebody else.
 
 **Whoever changes the deal and its task in one save decides what they say of the task, and the rest follows.** Where they say what Snowblocks would say, the task goes on following. So after a handover of both, the task still goes to whoever gets the deal next. If a colleague only gets the task, it stays with them.
 
@@ -39,7 +43,7 @@ Tools that make such tasks usually do it with a rule that somebody builds. The r
 
 A renewal day set by hand stays until the end moves at least a calendar month past the end for which the task was made or its day was last moved by Snowblocks, and both 30 and 31 March put the reminder on the last day of February.
 
-**On the first start one pass makes them for deals that are there already,** for days that lie ahead. Nobody did that, so such a task says "Added by Snowblocks". If the owner of the deal has left, it has no person until somebody takes it.
+**On the first start one pass makes them for deals that are there already,** for days that lie ahead. Nobody did that, so such a task says "Added by Snowblocks". If the owner of the deal has left or is a Viewer, it has no person until somebody takes it.
 
 | Alternative | Why not |
 | --- | --- |

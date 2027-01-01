@@ -82,7 +82,7 @@ impl Shape {
                 },
                 // Nobody knows what a team notes there.
                 "date" => Type::Date { ahead: true },
-                "person" => Type::Person,
+                "person" => Type::Person { edits: false },
                 "choice" => Type::Choice {
                     list: format!("{}.{}", row.kind, row.key).into(),
                     options: Vec::new(),
@@ -230,7 +230,11 @@ enum DescribedType {
         options: Vec<Choice>,
     },
     /// The ID of the account of a member.
-    Person,
+    Person {
+        /// Whether it can only be given to somebody who can edit, so to no Viewer. Whoever became
+        /// one keeps what they have.
+        edits: bool,
+    },
     Email,
     Phone,
     /// The address of a profile at `LinkedIn`.
@@ -276,7 +280,7 @@ impl From<&Type> for DescribedType {
             Type::Choice { options, .. } => Self::Choice {
                 options: options.clone(),
             },
-            Type::Person => Self::Person,
+            Type::Person { edits } => Self::Person { edits: *edits },
             Type::Email => Self::Email,
             Type::Phone => Self::Phone,
             Type::Profile { .. } => Self::Profile,

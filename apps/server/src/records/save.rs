@@ -464,6 +464,8 @@ enum Stays {
     Taken,
     /// The record or the member that it names is not here any more.
     Missing,
+    /// The member that it names can only read by now, and this needs somebody who can edit.
+    OnlyReads,
     /// The field cannot have this value any more.
     Invalid,
     /// The record is in the trash.
@@ -486,6 +488,7 @@ impl From<Reason> for Stays {
             Reason::Changed => Self::Changed,
             Reason::Taken => Self::Taken,
             Reason::Missing => Self::Missing,
+            Reason::OnlyReads => Self::OnlyReads,
             Reason::Trashed => Self::Trashed,
             _ => Self::Invalid,
         }
@@ -580,7 +583,7 @@ struct Found {
     /// Those of the records that the save links to and that are there.
     linked: HashMap<(&'static str, Uuid), There>,
     /// Those of the people that the save names and that are members.
-    members: HashSet<Uuid>,
+    members: HashMap<Uuid, Role>,
     /// The kinds that a new record may bring along here.
     brought: HashSet<&'static str>,
     /// Which day it is in the workspace.

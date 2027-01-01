@@ -224,6 +224,7 @@ fn stays(answer: &Value, one: &Value) -> Row {
             Some(person) => format!("{person} is not in the team any more"),
             None => format!("{want} is not here any more"),
         },
+        "only_reads" => format!("cannot go back to {want}, who is a Viewer now"),
         "trashed" => "is in the trash".to_owned(),
         "erased" => "was erased".to_owned(),
         "holds" => format!(
@@ -445,6 +446,9 @@ mod tests {
             one("linked", json!({})),
             one("about",json!({"why":"Ina stayed. A note, a task or a file is about them since."})),
             one("erased", json!({ "name": null })),
+            one("only_reads", json!({ "field": "owner", "label": "Owner",
+                "want": { "username": "mia", "name": "Mia" },
+                "now": { "username": "nora", "name": "Nora" } })),
         ] });
         assert_eq!(
             rendered(undone, &answer),
@@ -460,8 +464,9 @@ mod tests {
   Ina                   others are linked to it since
   Ina                   stayed. A note, a task or a file is about them since.
   c1                    was erased
+  Ina, Owner            cannot go back to mia, who is a Viewer now
 
-  And 4 more
+  And 3 more
 
   Next: snowblocks record undo u1
 

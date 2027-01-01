@@ -10,7 +10,7 @@ import {
 } from "react";
 
 import { useTell } from "@/features/records/messages";
-import { invalid } from "@/features/records/refused";
+import { invalid, onlyReads } from "@/features/records/refused";
 import { textOf } from "@/sync/records/columns";
 import { emptyLine, type Line, type Sent } from "@/sync/records/lines";
 import type { RecordsOfPage } from "@/sync/records/records";
@@ -135,6 +135,7 @@ export function KeepsLines({
       if (problem?.reason === "taken")
         return fail("Already here.", { has: problem.has ?? undefined });
       if (problem?.field === "name") return fail("This name is too long.");
+      if (problem?.reason === "only_reads") return fail(onlyReads);
       fail(
         field
           ? invalid(field, textOf(problem?.want))

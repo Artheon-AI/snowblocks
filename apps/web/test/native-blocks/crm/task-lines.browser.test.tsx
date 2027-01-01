@@ -19,7 +19,10 @@ const others = [
   record("contact", "beth", "Beth Ashby"),
   record("deal", "pilot", "Halden, pilot"),
 ];
-const people = ["nora", "felix"].map((id) => ({ account_id: id, name: id, username: id }));
+const people = ["nora", "felix"].map((id) => ({
+  ...{ account_id: id, name: id, username: id },
+  role: "editor",
+}));
 const contract: Task = {
   ...{ id: "contract", title: "Send the contract", owner: "nora", due: day(1) },
   about: [{ kind: "company", id: "halden" }],
@@ -269,6 +272,23 @@ it("changes the day, the owner and the record of a line at a press", async () =>
   await expect.poll(() => p.all.get("slides")!.owner).toBe("felix");
   p.news();
   await expect.element(line("Prepare slides")).not.toBeInTheDocument();
+});
+
+it("says whom a task cannot be given to, when they became a Viewer meanwhile", async () => {
+  const p = await open();
+  p.refuse("only_reads");
+  await line("Prepare slides").getByRole("button", { name: "Assign" }).click();
+  await page.getByRole("option", { name: "felix" }).click();
+  const why = "A Viewer cannot be given this. Choose somebody who can edit.";
+  await expect.element(page.getByText(why)).toBeVisible();
+  expect(p.all.get("slides")!.owner).toBe("nora");
+  await button("Discard").click();
+  await expect.element(page.getByText(why)).not.toBeInTheDocument();
+  const problem = { at: 0, kind: "task", field: "owner", reason: "only_reads" };
+  p.refuseNew({ problem: "only_reads", problems: [problem] } as never);
+  await adding.click();
+  await press("Call Beth{Enter}");
+  await expect.element(page.getByRole("alert").getByText(why)).toBeVisible();
 });
 
 it("hears its keys after somebody chose whose tasks they see", async () => {

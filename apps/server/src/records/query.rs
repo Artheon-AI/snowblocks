@@ -490,7 +490,7 @@ impl<'a> Query<'a> {
             }
         }
         for (at, by) in order.iter().enumerate() {
-            if !matches!(by.is, Type::Person) {
+            if !matches!(by.is, Type::Person { .. }) {
                 continue;
             }
             // Whoever left is still called something. A field of the team has the ID as a text, so

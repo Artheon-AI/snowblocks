@@ -26,7 +26,7 @@ const fields: Field[] = [
     type: "choice",
     options: [option("p", "Prospect"), option("c", "Customer")],
   },
-  { ...about("owner", "Owner"), type: "person" },
+  { ...about("owner", "Owner"), type: "person", edits: false },
   { ...about("notes", "Notes"), type: "text", longest: 5000, lines: true },
   { ...about("location", "Location"), type: "text", longest: 200, lines: false },
   { ...about("employees", "Employees"), type: "number", whole: true },

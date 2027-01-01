@@ -33,7 +33,7 @@ const fields: Field[] = [
     ...about("status", "Status"),
     ...{ type: "choice", options: [option("p", "Prospect"), option("c", "Customer")] },
   },
-  { ...about("owner", "Owner"), type: "person" },
+  { ...about("owner", "Owner"), type: "person", edits: false },
   { ...about("location", "Location"), ...line },
   { ...about("notes", "Notes"), type: "text", longest: 5000, lines: true },
 ];

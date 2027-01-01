@@ -83,11 +83,11 @@ test("what was copied here keeps its ID, and anything else goes by its name", ()
   expect(paste(status, "Customer")).toEqual({
     problem: "Several are called “Customer”. Choose one.",
   });
-  expect(paste({ type: "person" }, "mia lind")).toEqual({ text: "mia" });
-  expect(paste({ type: "person" }, "Nora Berg")).toEqual({
+  expect(paste({ type: "person", edits: false }, "mia lind")).toEqual({ text: "mia" });
+  expect(paste({ type: "person", edits: false }, "Nora Berg")).toEqual({
     problem: "Several are called “Nora Berg”. Choose one.",
   });
-  expect(paste({ type: "person" }, "Nora Berg (nberg)")).toEqual({ text: "other" });
+  expect(paste({ type: "person", edits: false }, "Nora Berg (nberg)")).toEqual({ text: "other" });
   expect(paste(company, "Berg", own(company, "one"))).toEqual({ text: "one" });
   expect(paste(company, "Berg")).toEqual({ find: "Berg" });
   // The ID of a company is no contact, and no text.

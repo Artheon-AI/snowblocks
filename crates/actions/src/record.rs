@@ -133,8 +133,8 @@ pub const ADD: Action = Action {
     about: "Adds up to 500 records of one kind.",
     more: "See {record fields}. Use names or new_company and new_contact. Email can add a company. \
            also lists additions, similar possible duplicates. Deals need a company or contact and \
-           can take its name. E.g. 1,500 + 600/month for 24 months. Tasks take title, due, owner, \
-           about. Notes take title, text, about. In text @[contact:ID] mentions one. Days take YYYY-MM-DD, today, tomorrow or a weekday.",
+           can take its name. E.g. 1,500 + 600/month for 24 months. Tasks take title, due, owner \
+           (no Viewers), about. Notes take title, text, about. In text @[contact:ID] mentions one. Days take YYYY-MM-DD, today, tomorrow or a weekday.",
     arguments: &[
         KIND,
         Argument::new(
@@ -634,6 +634,7 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
              amount it replaces, or else of the workspace"
         }
         "text" if (kind, text(&field["field"])) == ("note", "text") => note::MENTIONS,
+        "person" if field["edits"] == true => names::WHO_CAN_EDIT,
         "person" => "A username. {member list} has them",
         "link" => &link,
         "domain" => "Such as berg.example, but none that many share",

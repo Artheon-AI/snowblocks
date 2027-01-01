@@ -19,13 +19,13 @@ const about = { needed: false, made: false, operators: [] };
 export const taskFields: Field[] = [
   { field: "title", name: "Title", ...about, type: "text", longest: 400, lines: false },
   { field: "due", name: "Due", ...about, type: "date" },
-  { field: "owner", name: "Owner", ...about, type: "person" },
+  { field: "owner", name: "Owner", ...about, type: "person", edits: true },
   {
     ...{ field: "about", name: "About", ...about, type: "link", kind: "record" },
     ...{ kinds: ["company", "contact", "deal"], most: 50 },
   },
   { field: "finished_at", name: "Finished", ...about, made: true, type: "moment" },
-  { field: "finished_by", name: "Finished by", ...about, made: true, type: "person" },
+  { field: "finished_by", name: "Finished by", ...about, made: true, type: "person", edits: false },
 ] as Field[];
 
 export type Task = {
@@ -241,6 +241,7 @@ export function tasksOn(
     },
     save(operation, _, id, edit) {
       edits.push({ id, edit });
+      if (refuses) return answer({ problem: refuses });
       if (!answers.has(operation)) {
         const now = all.get(id)! as Kept & Record<string, unknown>;
         // As on the server, a task in the trash and a value that is another one now refuse all of it.

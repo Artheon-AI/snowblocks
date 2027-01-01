@@ -47,7 +47,12 @@ function Around() {
     </>
   );
 }
-async function begin({ tasks = some, wide = 1100 }: { tasks?: Task[]; wide?: number } = {}) {
+async function begin({
+  tasks = some,
+  wide = 1100,
+  members = [],
+  ofEveryone = false,
+}: { tasks?: Task[]; wide?: number; members?: object[]; ofEveryone?: boolean } = {}) {
   await page.viewport(wide, 800);
   const p = tasksOn(today(), tasks, {
     others: [halden, granite, harbour],
@@ -55,10 +60,11 @@ async function begin({ tasks = some, wide = 1100 }: { tasks?: Task[]; wide?: num
     fields: { deal: fields, company: companyFields },
   });
   await render(
-    <InCrm records={p.records} place="crm-tasks">
+    <InCrm {...{ records: p.records, members }} place="crm-tasks">
       <Around />
     </InCrm>,
   );
+  if (ofEveryone) await page.getByText("Everyone’s").click();
   await page.getByRole("button", { name: /^Go through/ }).click();
   await expect.element(title).toHaveValue("Send the contract");
   return p;
@@ -102,6 +108,21 @@ it("goes through a day with the keys alone", async () => {
   await press("{Escape}");
   p.news();
   await expect.element(button("Go through it")).toBeVisible();
+});
+
+it("gives what comes after the task of a Viewer to whoever goes through them", async () => {
+  const p = await begin({
+    tasks: [mine("contract", "Send the contract", { owner: "mia", about: [granite] })],
+    members: [
+      { account_id: "nora", name: "Nora Berg", username: "nora", role: "admin" },
+      { account_id: "mia", name: "Mia Lind", username: "mia", role: "viewer" },
+    ],
+    ofEveryone: true,
+  });
+  await press("d");
+  await expect.element(step).toHaveFocus();
+  await press("Send proposal{Enter}");
+  await expect.poll(() => p.adds.at(-1)?.all[0]!.add["owner"]).toBe("nora");
 });
 
 it("brings a finished task back into the count, with its question, when that is undone", async () => {

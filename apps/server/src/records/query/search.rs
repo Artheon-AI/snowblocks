@@ -106,7 +106,10 @@ impl<'a> Seen<'a> {
         } else {
             None
         };
-        let people = if cells.iter().any(|cell| matches!(cell.is, Type::Person)) {
+        let people = if cells
+            .iter()
+            .any(|cell| matches!(cell.is, Type::Person { .. }))
+        {
             sqlx::query_scalar!(
                 "SELECT a.id FROM accounts a WHERE fold(a.name) LIKE $1",
                 anywhere(text)
@@ -148,7 +151,7 @@ impl<'a> Seen<'a> {
     /// Whom or what a cell of this type can name so.
     fn named(&self, is: &Type) -> Vec<Uuid> {
         match is {
-            Type::Person => self.people.clone(),
+            Type::Person { .. } => self.people.clone(),
             Type::Choice { options, .. } => {
                 let ids = options.iter().map(|one| one.id);
                 ids.filter(|id| self.options.contains(id)).collect()
@@ -199,12 +202,12 @@ impl Cell<'_> {
         }
         match self.is {
             Type::Phone => digits(&seen.text).map_or(Finding::Nothing, Finding::Search),
-            Type::Choice { .. } | Type::Person if seen.named(self.is).is_empty() => {
+            Type::Choice { .. } | Type::Person { .. } if seen.named(self.is).is_empty() => {
                 Finding::Nothing
             }
             Type::Date { .. } | Type::Moment if seen.now.is_none() => Finding::Nothing,
             Type::Choice { .. }
-            | Type::Person
+            | Type::Person { .. }
             | Type::Count
             | Type::Number
             | Type::Days
@@ -295,7 +298,7 @@ impl Statement {
                     self.sql("false");
                 }
             },
-            Type::Choice { .. } | Type::Person => match &seen.named(is)[..] {
+            Type::Choice { .. } | Type::Person { .. } => match &seen.named(is)[..] {
                 [] => {
                     self.sql("false");
                 }

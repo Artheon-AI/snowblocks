@@ -213,7 +213,11 @@ pub(crate) enum Type {
         options: Vec<Choice>,
     },
     /// The ID of an account.
-    Person,
+    Person {
+        /// Whether nobody can be given it who only reads, because there is something to do for them.
+        /// Whoever has it already keeps it.
+        edits: bool,
+    },
     Email,
     Phone,
     /// A page at `LinkedIn` whose address begins with one of these, such as `in` for a person.
@@ -483,7 +487,7 @@ impl Type {
                 }
                 Ok(once(chosen.map(|id| id.to_string())))
             }
-            Self::Person => Ok(once(id_or_nothing(value)?.map(|id| id.to_string()))),
+            Self::Person { .. } => Ok(once(id_or_nothing(value)?.map(|id| id.to_string()))),
             Self::Email => typed(LONGEST_TEXT, email_key),
             Self::Phone => typed(LONGEST_NAME, phone_key),
             Self::Profile { paths } => {

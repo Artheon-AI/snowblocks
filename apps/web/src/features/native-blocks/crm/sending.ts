@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-import { invalid } from "@/features/records/refused";
+import { invalid, onlyReads } from "@/features/records/refused";
 import { useSource } from "@/features/records/source";
 import { textOf } from "@/sync/records/columns";
 import type { Added, Adding, Field } from "@/sync/records/types";
@@ -51,6 +51,7 @@ export function whyNot([problem]: Refused["problems"], fields: Field[] | undefin
   const { reason, field: name = "", want } = problem ?? {};
   if (reason === "taken" || reason === "missing") return { why: changedMeanwhile };
   const field = fields?.find((one) => one.field === name);
+  if (reason === "only_reads") return { name: name ?? "", why: onlyReads, want };
   if (field) return { name: field.field, why: invalid(field, textOf(want)), want };
   // The name of somebody is of two fields together, and none of them is it.
   return name === "name" ? { name, why: "This name is too long.", want } : { why: notAccepted };

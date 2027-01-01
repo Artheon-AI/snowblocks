@@ -27,6 +27,7 @@ import { useFields, useLists } from "@/sync/records/use-records";
 import { useOpenForm, useTypedForm } from "@/sync/unsaved";
 import { isWithSomebody, stageOf } from "./deal-draft";
 import { stepOf, Understood } from "@/features/native-blocks/crm/tasks/next-step";
+import { useDoer } from "@/features/native-blocks/crm/tasks/owner-for";
 import { LostFields } from "./lost-fields";
 import { Twins } from "./twins";
 import { useDealDraft } from "./use-deal-draft";
@@ -38,6 +39,7 @@ const lineOf: Record<string, keyof Wrong> = { name: "about" };
 /** A new deal from anywhere. It is with a company or a contact, and either can be made with it. */
 export function NewDeal({ known, show, close, finalFocus }: Adds) {
   const { records, me, zone } = useSource();
+  const doer = useDoer();
   const today = useToday(zone);
   const { draft, change, fields, typeOf, called, withContacts } = useDealDraft(known);
   const sending = useSending();
@@ -81,7 +83,7 @@ export function NewDeal({ known, show, close, finalFocus }: Adds) {
       const id = crypto.randomUUID();
       const deal = saving("deal", draft, undefined, id, "", records);
       // The step is first, because the last one is what somebody is after.
-      const step = stepOf(draft.step, stepOn, { kind: "deal", id }, draft.owner ?? me);
+      const step = stepOf(draft.step, stepOn, { kind: "deal", id }, doer(draft.owner ?? me));
       const all = [...step, ...deal];
       steps.current = step.length;
       result = await sending.send({ all, says: `${called || "Somebody"} has a new deal` });

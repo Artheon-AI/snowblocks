@@ -18,11 +18,11 @@ const FIELDS: &[Description] = &[
         .needed(),
     Description::new("due", "Due", Type::Date { ahead: true })
         .elsewhere(Elsewhere::day("day(r.due)", "r.due")),
-    super::OWNER,
+    super::DOER,
     about::ABOUT,
     AROUND,
     Description::new("finished_at", "Finished", Type::Moment).made(),
-    Description::new("finished_by", "Finished by", Type::Person).made(),
+    Description::new("finished_by", "Finished by", Type::Person { edits: false }).made(),
     CREATED,
     ADDED_BY,
     ADDED_WITH,

@@ -20,6 +20,7 @@ async fn old_deals_get_their_tasks_once_and_a_failed_workspace_waits_for_another
         UPDATE workspaces SET time_zone=CASE WHEN extract(hour FROM now() AT TIME ZONE 'UTC')<10
             THEN 'Pacific/Pago_Pago' ELSE 'Pacific/Kiritimati' END;
         DELETE FROM memberships WHERE account_id='{}';
+        INSERT INTO memberships(workspace_id,account_id,role) VALUES ('{}','{}','viewer'); -- They only read there.
         INSERT INTO deals(workspace_id,id,version,name,stage,owner,added_by,search,closed,
             try_again_on,monthly,months,currency,trashed_at,paused_until,lost_in,lost_because)
         SELECT w.id,gen_random_uuid(),1,n,s.id,CASE WHEN n='Away' THEN '{}' ELSE w.created_by END,
@@ -35,7 +36,7 @@ async fn old_deals_get_their_tasks_once_and_a_failed_workspace_waits_for_another
         JOIN record_options op ON op.workspace_id=w.id AND op.list='stage' AND op.name='Meeting'
         JOIN record_options why ON why.workspace_id=w.id AND why.list='lost_because' AND why.name='Price';
         INSERT INTO deal_stays(workspace_id,deal_id,stage,number) SELECT workspace_id,id,stage,1 FROM deals",
-        a.workspace,a.admin.account,a.admin.account)).await;
+        a.workspace,a.admin.account,b.workspace,a.admin.account,a.admin.account)).await;
     place.migrations = &MIGRATOR;
     let db = operator(&place).await.unwrap();
     let new = Business::start(&db).await;

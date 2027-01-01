@@ -48,7 +48,7 @@ const fields: Field[] = [
     type: "choice",
     options: [option("p", "Prospect"), option("c", "Customer")],
   },
-  { ...about("owner", "Owner"), type: "person" },
+  { ...about("owner", "Owner"), type: "person", edits: false },
   { ...about("location", "Location"), ...line },
   { ...about("created_at", "Created"), type: "moment", made: true },
 ];

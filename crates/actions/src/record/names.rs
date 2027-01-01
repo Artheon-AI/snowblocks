@@ -1,6 +1,8 @@
 //! Between the API, which speaks of options, people and other records by their IDs, and whoever runs
 //! an action, who speaks of them by name. What a field is comes from the instance, so a field that
 //! a team added is one like every other.
+mod people;
+
 use std::collections::HashMap;
 use std::iter;
 
@@ -11,6 +13,7 @@ use crate::lookup::{choices, is_id, one};
 use crate::outcome::{Outcome, Problem};
 use crate::text;
 use crate::work::{Place, Work};
+pub(super) use people::WHO_CAN_EDIT;
 
 /// What is known by now of the names in one workspace.
 pub(crate) struct Names<'p> {
@@ -235,7 +238,7 @@ impl<'p> Names<'p> {
         match text(&field["type"]) {
             "date" if !self.only_asks => Ok(self.day(field, given)?),
             "choice" => Ok(chosen(field, given, self.only_asks)?),
-            "person" => self.person(work, given).await,
+            "person" => self.person(work, field, given).await,
             "link" => self.link(work, field, given).await,
             "main" if self.is_link(&field["of"]) => {
                 let link = self.link_behind(&field["of"]).clone();
@@ -268,23 +271,6 @@ impl<'p> Names<'p> {
 
     fn is_link(&self, field: &Value) -> bool {
         !self.link_behind(field).is_null()
-    }
-
-    async fn person(&mut self, work: &mut Work<'_>, given: &Value) -> Result<Value, Outcome> {
-        if self.members.is_none() {
-            let mut team = work.find("listMembers", self.place).await?;
-            let team = team.as_array_mut().map_or_default(std::mem::take);
-            for member in &team {
-                let id = text(&member["account_id"]).to_owned();
-                self.people.entry(id).or_insert_with(|| member.clone());
-            }
-            self.members = Some(team);
-        }
-        // An answer has both names, and somebody can give back what they read.
-        let wanted = given.as_str().or(given["username"].as_str());
-        let team = self.members.as_deref().unwrap_or_default();
-        let wanted = wanted.unwrap_or_default().trim();
-        Ok(one("member", wanted, team, "account_id", "username")?["account_id"].take())
     }
 
     /// A link: a name or an ID, or one of them with what the link says beside it.

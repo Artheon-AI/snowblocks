@@ -116,6 +116,71 @@ async fn a_viewer_and_their_agent_see_entries_but_cannot_change_them() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+async fn a_task_for_a_viewer_is_refused_with_those_who_can_have_it() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let theirs = agent(&door, &business.admin).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, &business.owner).await;
+    joins(&door.db, &business, "viewer").await;
+    let typed = async |line: &[&str]| server.typed(&business.owner.token, line).await;
+    let team = typed(&["member", "list"]).await;
+    let named = |role: &str| {
+        let mut team = team["members"].as_array().unwrap().iter();
+        let one = team.find(|one| one["role"] == role).unwrap();
+        one["username"].as_str().unwrap().to_owned()
+    };
+    let reader = named("viewer");
+    let to_them = format!("owner={reader}");
+    let added = typed(&["record", "add", "task", "Call"]).await;
+    let id = added["records"][0]["id"].as_str().unwrap();
+    let edit = json!({"records":[{"id":id,"version":1,"set":{"owner":reader}}]});
+    let (asked, _) = call(&door, &theirs, "record_edit", edit).await;
+    let next = asked["next"].as_str().unwrap_or_default();
+    assert!(next.starts_with("Choose somebody who can edit."), "{asked}");
+    for refused in [
+        typed(&["record", "add", "task", "Write", &to_them]).await,
+        typed(&["record", "edit", id, &to_them]).await,
+        asked,
+    ] {
+        assert_eq!(
+            refused["message"], "A Viewer cannot be given this, so nothing was saved.",
+            "{refused}"
+        );
+        let mut offered: Vec<_> = refused["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| one["name"].as_str().unwrap().to_owned())
+            .collect();
+        offered.sort();
+        let mut can = vec![named("owner"), named("admin")];
+        can.sort();
+        assert_eq!(offered, can, "{refused}");
+    }
+    // A list still finds the tasks of everybody, and a contact can be theirs.
+    let found = typed(&[
+        "record",
+        "list",
+        "task",
+        "--where",
+        &format!("owner is {reader}"),
+    ])
+    .await;
+    assert_eq!(found["records"], json!([]), "{found}");
+    let contact = typed(&["record", "add", "contact", "name=Ira", &to_them]).await;
+    assert!(contact["change"].is_string(), "{contact}");
+    let fields = typed(&["record", "fields", "task"]).await;
+    let owner = fields["fields"].as_array().unwrap().iter();
+    let owner = owner.clone().find(|one| one["field"] == "owner").unwrap();
+    assert!(
+        owner["about"].as_str().unwrap().contains("who can edit"),
+        "{owner}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
 async fn an_agent_replaces_only_the_lines_it_read_and_tools_take_literal_text() {
     let door = Door::open().await;
     let business = Business::start(&door.db).await;

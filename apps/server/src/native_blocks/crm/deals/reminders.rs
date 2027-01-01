@@ -3,7 +3,7 @@
 //! to stop passing on changes of owner.
 mod memory;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use serde_json::{Value, json};
 use sqlx::PgConnection;
@@ -12,7 +12,7 @@ use uuid::Uuid;
 use self::memory::{Memory, memory};
 pub(in crate::native_blocks::crm) use self::memory::{part, remember};
 use super::{NAME, STAGE};
-use crate::platform::Failure;
+use crate::platform::{Failure, Role};
 use crate::records::{
     Action, Around, EditField, Field, Following, Loaded, Settled, StandsFor, said,
 };
@@ -29,6 +29,14 @@ struct Rule {
     replace: fn(&Memory, Option<&str>, &str) -> bool,
     due: fn(&Loaded, &Calendar, &str, bool, Option<&str>) -> Option<Appointment>,
     move_due: fn(bool, &Memory, &str) -> bool,
+}
+
+/// Whose the task is.
+struct Who {
+    /// If it is a new one.
+    gets: Option<Uuid>,
+    /// If it is there.
+    keeps: Option<Uuid>,
 }
 
 struct Appointment {
@@ -209,31 +217,36 @@ pub(super) async fn following(
             .filter_map(|(one, _)| owner(one.after))
             .chain(memory.values().filter_map(|m| m.owner))
             .collect();
-        let present: HashSet<_> = sqlx::query_scalar!(
-            "SELECT account_id FROM memberships WHERE workspace_id=$1 AND account_id=ANY($2)
-                ORDER BY account_id FOR KEY SHARE",
+        let present: HashMap<_, _> = sqlx::query!(
+            r#"SELECT account_id, role AS "role: Role" FROM memberships
+                WHERE workspace_id=$1 AND account_id=ANY($2) ORDER BY account_id FOR KEY SHARE"#,
             workspace,
             &owners
         )
         .fetch_all(&mut *db)
         .await?
         .into_iter()
+        .map(|one| (one.account_id, one.role))
         .collect();
+        // Somebody who left or can only read could not do it.
+        let can = |id: &Uuid| present.get(id).is_some_and(|role| role.edits());
         for (one, next) in cases {
             let previous = memory.get(&one.after.id);
             let task = previous.and_then(|m| held.get(&m.task_id?));
-            let who = owner(one.after)
-                .filter(|id| present.contains(id))
-                .or_else(|| {
-                    // A fallback does not pass from one editor to the next on a rename.
-                    let same = one.before.and_then(owner) == owner(one.after);
-                    previous
-                        .filter(|_| same)
-                        .and_then(|m| m.owner)
-                        .filter(|id| present.contains(id))
-                        .or(actor)
-                });
-            if let Some(effect) = rule.decide(&around, one, previous, task, who, next.as_ref()) {
+            // A fallback does not pass from one editor to the next on a rename.
+            let same = one.before.and_then(owner) == owner(one.after);
+            let had = previous.filter(|_| same).and_then(|m| m.owner);
+            let gets = owner(one.after)
+                .filter(can)
+                .or_else(|| had.filter(can).or(actor));
+            let who = Who {
+                gets,
+                // A member who became a Viewer keeps the one they have.
+                keeps: had
+                    .filter(|id| present.contains_key(id) && !can(id))
+                    .or(gets),
+            };
+            if let Some(effect) = rule.decide(&around, one, previous, task, &who, next.as_ref()) {
                 effects.push(effect);
             }
         }
@@ -260,7 +273,7 @@ impl Rule {
         one: &Settled<'_>,
         previous: Option<&Memory>,
         task: Option<&Loaded>,
-        who: Option<Uuid>,
+        who: &Who,
         next: Option<&Appointment>,
     ) -> Option<Following> {
         let deal = one.after;
@@ -321,7 +334,7 @@ impl Rule {
             }
             if !memory.assigned
                 && memory.owner == owner(task)
-                && let Some(who) = who
+                && let Some(who) = who.keeps
             {
                 pass("owner", json!(who));
             }
@@ -339,8 +352,7 @@ impl Rule {
         if !moved || ended.is_some_and(|m| !(self.replace)(m, old, appointment)) {
             return None;
         }
-        let fields =
-            json!({"title":title,"due":day,"owner":who,"about":[{"kind":"deal","id":deal.id}]});
+        let fields = json!({"title":title,"due":day,"owner":who.gets,"about":[{"kind":"deal","id":deal.id}]});
         Some(for_the_day(Action::Add(fields.as_object()?.clone())))
     }
 }

@@ -210,7 +210,7 @@ impl Reading {
     ) -> Result<Vec<Somebody>, Failure> {
         let person = |&&(kind, field, _): &&Said<'_>| {
             let of = described(shape.of(kind), field);
-            of.is_some_and(|of| matches!(of.is, Type::Person))
+            of.is_some_and(|of| matches!(of.is, Type::Person { .. }))
         };
         let named = values.iter().filter(person);
         let named: HashSet<_> = named.filter_map(|(.., value)| id_in(value)).collect();

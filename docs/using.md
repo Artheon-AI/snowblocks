@@ -19,6 +19,8 @@ If the address begins with `http://127.0.0.1`, Snowblocks runs only for that mac
 | Admin | Add, edit and remove blocks for everyone, rename the workspace, change its settings, and invite, change and remove Editors and Viewers |
 | Owner | Everything, also with Admins. Hands over or deletes the workspace. There is always exactly one |
 
+Only somebody who can edit can be given a task. Whoever becomes a Viewer keeps the tasks they have until somebody else takes them.
+
 An administrator of the instance looks after accounts. That opens no workspace to them.
 
 Everyone in a workspace sees the others under **Settings → Workspace**: name, photo, username, email address and role. Only the Owner and Admins see the invitations.

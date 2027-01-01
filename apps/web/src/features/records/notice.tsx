@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { linesOf } from "@/sync/records/columns";
 import type { At, Cell } from "@/sync/records/edits";
 import type { Column } from "@/sync/records/types";
-import { invalid } from "./refused";
+import { invalid, onlyReads } from "./refused";
 import { useSource, wordsOf } from "./source";
 import { whoIs } from "./who";
 
@@ -44,6 +44,8 @@ export function reasonFor(
       return "This has as many as it can have. Remove one first.";
     case "missing":
       return "This is not there any more.";
+    case "only_reads":
+      return onlyReads;
     case "removed":
       return removed(label);
     case "nowhere":

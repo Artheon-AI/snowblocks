@@ -157,3 +157,48 @@ async fn an_address_goes_out_of_a_file_name_whatever_endings_follow_it() {
         assert_eq!(office.read(owner, &file).await["name"], left);
     }
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_answer_to_a_merged_save_keeps_no_words_for_longer_than_the_trash() {
+    let office = Office::open().await;
+    let (owner, admin) = (&office.business.owner, &office.business.admin);
+    let add = json!([{"kind":"note","add":{"text":"First\n\nSecond"}}]);
+    let made = office.save(owner, add).await;
+    let id = made["records"][0]["id"].as_str().unwrap();
+    let edit = |want: &str| {
+        let edit = json!([{"field":"text","saw":"First\n\nSecond","want":want}]);
+        json!([{"kind":"note","id":id,"edit":edit}])
+    };
+    office.save(owner, edit("Mine\n\nSecond")).await;
+    let request = saving(edit("First\n\nTheirs"));
+    let merged = office.ok(admin, "records/save", request.clone()).await;
+    let again = async || office.post(admin, "records/save", request.clone()).await;
+    let old = async |days: i32| {
+        sqlx::query!(
+            "UPDATE save_replies SET at = now() - make_interval(days => $2) WHERE workspace_id = $1",
+            office.business.workspace,
+            days
+        )
+        .execute(office.db.pool().unwrap())
+        .await
+        .unwrap();
+        office.db.live.stop();
+        tidy(office.db.clone(), KINDS).await;
+    };
+    old(29).await;
+    assert_eq!(again().await.1["records"], merged["records"]);
+    old(31).await;
+    let kept = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM save_replies
+        WHERE workspace_id = $1 AND (request <> '' OR replaced IS NOT NULL OR conflicts <> '[]')"#,
+        office.business.workspace
+    )
+    .fetch_one(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    assert_eq!(kept, 0);
+    // It is refused then, and never saved a second time.
+    assert_eq!(again().await.0, StatusCode::CONFLICT);
+    assert_eq!(office.read(owner, id).await["text"], "Mine\n\nTheirs");
+}

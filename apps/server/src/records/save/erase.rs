@@ -478,6 +478,7 @@ pub(crate) async fn tidy(db: Database, kinds: Kinds) {
     loop {
         // The next round comes to what this one could not do.
         let _ = empty(&db, kinds).await;
+        let _ = forget::replies(&db).await;
         tokio::select! {
             () = sleep(TIDY) => {}
             () = db.live.stopped() => return,

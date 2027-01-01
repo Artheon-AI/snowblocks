@@ -2,7 +2,7 @@
 use uuid::Uuid;
 
 use super::texts::About;
-use crate::platform::{Failure, Write};
+use crate::platform::{Database, Failure, Write};
 use crate::records::field::Description;
 
 /// The records that go, and the texts of others that can have named them.
@@ -116,6 +116,27 @@ impl Forgets {
         .execute(write.db())
         .await?;
         Ok(())
+    }
+}
+
+/// A reply can hold a whole note. Nobody asks for it again after the days that the trash keeps
+/// something, and with the history that has the same words it would be there twice for good.
+pub(super) async fn replies(db: &Database) -> Result<(), Failure> {
+    loop {
+        let mut write = Write::begin(db).await?;
+        let emptied = sqlx::query!(
+            "UPDATE save_replies r SET request = '', replaced = NULL, conflicts = '[]', without_next_step = '{}', mentions = '{}'
+            FROM (SELECT workspace_id, operation_id FROM save_replies
+                WHERE request <> '' AND at < statement_timestamp() - interval '30 days'
+                ORDER BY at LIMIT 500 FOR NO KEY UPDATE SKIP LOCKED) old
+            WHERE r.workspace_id = old.workspace_id AND r.operation_id = old.operation_id"
+        )
+        .execute(write.db())
+        .await?;
+        write.finish().await?;
+        if emptied.rows_affected() < 500 {
+            return Ok(());
+        }
     }
 }
 

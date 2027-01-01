@@ -3097,7 +3097,7 @@ export interface components {
             /** @description The words in it that may name somebody who is erased, as they stand there. */
             words: string[];
         };
-        /** @description The texts that would still have a part of a name. */
+        /** @description The texts that a person should check before erasing. */
         Mentions: {
             /** @description Records that would be erased with the requested ones, by kind. */
             along: {

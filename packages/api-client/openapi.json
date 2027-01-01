@@ -12387,7 +12387,7 @@
       },
       "Mentions": {
         "type": "object",
-        "description": "The texts that would still have a part of a name.",
+        "description": "The texts that a person should check before erasing.",
         "required": [
           "mentions",
           "count",

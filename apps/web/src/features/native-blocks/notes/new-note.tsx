@@ -22,7 +22,8 @@ import type { Named } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import { useOpenForm } from "@/sync/unsaved";
 import { NOTES } from "./all-notes";
-import { longestText, longestTitle, tooLong, whyNot } from "./not-saved";
+import { lengthOf } from "./format";
+import { longestText, longestTitle, longTitle, tooLong, whyNot } from "./not-saved";
 import { NoteEditor } from "./note-editor";
 import type { NoteHandle } from "./note-writing";
 import { useMentioned } from "./use-names";
@@ -102,6 +103,11 @@ function Form({ toAll, close, finalFocus }: Omit<NewNoteProps, "isOpen" | "opene
       setWrong({ title: "Write something first." });
       return first.current?.focus();
     }
+    const letters = lengthOf(texts.title);
+    if (letters > longestTitle) {
+      setWrong({ title: longTitle(letters) });
+      return first.current?.focus();
+    }
     setAdding(true);
     setWrong({});
     const own = Object.fromEntries(
@@ -176,7 +182,6 @@ function Form({ toAll, close, finalFocus }: Omit<NewNoteProps, "isOpen" | "opene
               id={note("title")}
               autoFocus
               autoComplete="off"
-              maxLength={longestTitle}
               value={title}
               readOnly={isAdding}
               aria-invalid={!!wrong.title}

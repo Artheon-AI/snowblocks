@@ -6,7 +6,8 @@ use crate::records::{Adds, Description, Elsewhere, Type, Worth};
 /// A deal that closed keeps its rate, and the factor leads on to the currency that the workspace has
 /// now. An open one follows the rate that counts today. Nobody can say what one without a rate is
 /// worth. Each list of rates and the chances of the stages are read once, however many
-/// deals there are.
+/// deals there are. In the workspace currency the factor is exactly one,
+/// so no lookup in the map or conversion from text is needed.
 macro_rules! one {
     ($deal:literal) => {
         concat!(
@@ -15,11 +16,21 @@ macro_rules! one {
             ".total * CASE
     WHEN ",
             $deal,
+            ".rate_to = (SELECT currency FROM workspaces WHERE id = $1) THEN ",
+            $deal,
+            ".rate
+    WHEN ",
+            $deal,
             ".rate IS NOT NULL THEN ",
             $deal,
             ".rate * ((SELECT all_factors($1))->>",
             $deal,
             ".rate_to)::numeric
+    WHEN ",
+            $deal,
+            ".closed IS NULL AND ",
+            $deal,
+            ".currency = (SELECT currency FROM workspaces WHERE id = $1) THEN 1
     WHEN ",
             $deal,
             ".closed IS NULL THEN ((SELECT all_rates($1))->>",

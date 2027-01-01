@@ -352,6 +352,15 @@ impl<'a> Query<'a> {
         Ok(all)
     }
 
+    /// A board orders a subset of the list. Some keys can be read directly
+    /// for the matching rows instead of joining a whole workspace.
+    fn local_key(&self, by: &By<'_>) -> Option<&'static str> {
+        match by.field.stored {
+            Stored::Elsewhere(at) if !self.cuts.is_empty() && at.order.is_none() => at.of_few,
+            _ => None,
+        }
+    }
+
     /// Each row of the list with what `found` has of it.
     fn rows_with(&self, all: &mut Statement, with: With<'_>) -> Result<(), Failure> {
         let table = self.kind.table();
@@ -366,8 +375,11 @@ impl<'a> Query<'a> {
         all.sql("SELECT r.id");
         for (at, by) in order.iter().enumerate() {
             all.sql(", ");
-            match &self.named {
-                Some(named) if at == 0 => named.key(all)?,
+            match (&self.named, self.local_key(by)) {
+                (Some(named), _) if at == 0 => named.key(all)?,
+                (_, Some(key)) => {
+                    all.sql(key);
+                }
                 _ => by.key(all, at)?,
             }
             all.sql(" AS k").at(at);
@@ -470,7 +482,8 @@ impl<'a> Query<'a> {
         let cuts =
             cuts.flat_map(|(field, when)| [Some(*field), when.as_ref().map(|one| one.field)]);
         let fields = self.asked().chain(cuts.flatten());
-        let fields = fields.chain(order.iter().map(|by| by.field)).chain(added);
+        let ordered = order.iter().filter(|by| self.local_key(by).is_none());
+        let fields = fields.chain(ordered.map(|by| by.field)).chain(added);
         let joins = fields.flat_map(|field| match field.stored {
             Stored::Elsewhere(at) => at.joins,
             _ => &[],

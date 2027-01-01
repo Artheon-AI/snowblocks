@@ -21,6 +21,15 @@ pub(super) const DAYS: Description = Description::new("days_in_stage", "Days in 
                         WHERE s.workspace_id = $1 AND s.counts
                         ORDER BY s.deal_id, s.number DESC) l) stay
                 ON stay.deal_id = r.id"],
+        // A board sorts only open or recently closed records, often filtered further.
+        // Look up their latest stay in the primary key instead of sorting every stay twice.
+        of_few: Some(
+            "(SELECT (now() AT TIME ZONE w.time_zone)::date
+                    - (s.entered_at AT TIME ZONE w.time_zone)::date
+                FROM deal_stays s JOIN workspaces w ON w.id = s.workspace_id
+                WHERE s.workspace_id = $1 AND s.deal_id = r.id AND s.counts
+                ORDER BY s.number DESC LIMIT 1)",
+        ),
         ..Elsewhere::value("stay.days")
     });
 

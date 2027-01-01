@@ -154,12 +154,12 @@ function Form({ toAll, close, finalFocus }: Omit<NewNoteProps, "isOpen" | "opene
       title="New note"
       isSheet
       finalFocus={finalFocus}
-      className="max-sm:bottom-[var(--keyboard,0px)] max-sm:h-[calc(100dvh-var(--keyboard,0px))] max-sm:max-h-none max-sm:rounded-none"
+      className="max-sm:bottom-[var(--keyboard,0px)] max-sm:max-h-[min(92dvh,calc(100dvh-var(--keyboard,0px)))] max-sm:overflow-hidden"
     >
       <form
         ref={form}
         noValidate
-        className="flex min-w-0 flex-col gap-(--space-4) max-sm:flex-1"
+        className="flex min-h-0 min-w-0 flex-col gap-(--space-4)"
         onKeyDownCapture={hear}
         onSubmit={(event: SubmitEvent<HTMLFormElement>) => {
           event.preventDefault();
@@ -167,80 +167,85 @@ function Form({ toAll, close, finalFocus }: Omit<NewNoteProps, "isOpen" | "opene
           if (event.target === event.currentTarget) void add();
         }}
       >
-        <div className="flex min-w-0 flex-col gap-(--space-1-5)">
-          <label htmlFor={note("title")} className="font-medium">
-            Title
-          </label>
-          <Input
-            ref={first}
-            id={note("title")}
-            autoFocus
-            autoComplete="off"
-            maxLength={longestTitle}
-            value={title}
-            readOnly={isAdding}
-            aria-invalid={!!wrong.title}
-            aria-describedby={wrong.title ? note("title-why") : undefined}
-            className={cn(field, "w-full")}
-            onChange={(event) => type({ title: event.target.value })}
-          />
-          {wrong.title && (
-            <p
-              id={note("title-why")}
-              role="alert"
-              className="text-pretty text-destructive wrap-anywhere"
+        {/* On a phone this part moves, and the buttons stay above the keyboard. */}
+        <div className="flex min-h-0 min-w-0 flex-col gap-(--space-4) max-sm:-mx-(--space-4) max-sm:overflow-y-auto max-sm:px-(--space-4)">
+          <div className="flex min-w-0 flex-col gap-(--space-1-5)">
+            <label htmlFor={note("title")} className="font-medium">
+              Title
+            </label>
+            <Input
+              ref={first}
+              id={note("title")}
+              autoFocus
+              autoComplete="off"
+              maxLength={longestTitle}
+              value={title}
+              readOnly={isAdding}
+              aria-invalid={!!wrong.title}
+              aria-describedby={wrong.title ? note("title-why") : undefined}
+              className={cn(field, "w-full")}
+              onChange={(event) => type({ title: event.target.value })}
+            />
+            {wrong.title && (
+              <p
+                id={note("title-why")}
+                role="alert"
+                className="text-pretty text-destructive wrap-anywhere"
+              >
+                {wrong.title}
+              </p>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-(--space-1-5)" inert={isAdding}>
+            <NoteEditor
+              ref={editor}
+              start={start}
+              label="Note"
+              placeholder="Write what was said. Type @ to mention somebody."
+              {...mentioned}
+              most={longestText}
+              onChange={(text) => type({ text })}
+              onTooLong={(length) => setWrong({ text: tooLong(length) })}
             >
-              {wrong.title}
+              {(tools, text) => (
+                <div className="surface-field flex min-w-0 flex-col rounded-lg focus-within:outline-2 focus-within:-outline-offset-1 focus-within:outline-ring focus-within:outline-solid">
+                  <div className="flex min-h-[calc(var(--ctl-xs)+0.5rem)] border-b border-hair p-1">
+                    {tools}
+                  </div>
+                  <div className="max-h-[40vh] overflow-y-auto px-3 py-2 [&_.note-text]:min-h-32">
+                    {text}
+                  </div>
+                </div>
+              )}
+            </NoteEditor>
+            {wrong.text && <Alert>{wrong.text}</Alert>}
+          </div>
+          <div
+            role="group"
+            aria-labelledby={note("about")}
+            className="flex min-w-0 flex-col items-start gap-(--space-1-5)"
+          >
+            <span id={note("about")} className="font-medium">
+              About
+            </span>
+            <About
+              ids={about.map((one) => one.id)}
+              is={link}
+              most={link?.most ?? 0}
+              add={isAdding ? undefined : (one) => choose([...about, one])}
+              remove={
+                isAdding ? undefined : (gone) => choose(about.filter((one) => one.id !== gone))
+              }
+            />
+          </div>
+          {wrong.all && <Alert>{wrong.all}</Alert>}
+          {isOnlyHere && (
+            <p role="status" className="text-pretty text-text-2">
+              There is no room to keep this on this device. It is here only while this page is open.
             </p>
           )}
         </div>
-        <div className="flex min-w-0 flex-col gap-(--space-1-5) max-sm:flex-1" inert={isAdding}>
-          <NoteEditor
-            ref={editor}
-            start={start}
-            label="Note"
-            placeholder="Write what was said. Type @ to mention somebody."
-            {...mentioned}
-            most={longestText}
-            onChange={(text) => type({ text })}
-            onTooLong={(length) => setWrong({ text: tooLong(length) })}
-          >
-            {(tools, text) => (
-              <div className="surface-field flex min-w-0 flex-col rounded-lg focus-within:outline-2 focus-within:-outline-offset-1 focus-within:outline-ring focus-within:outline-solid max-sm:flex-1">
-                <div className="flex min-h-[calc(var(--ctl-xs)+0.5rem)] border-b border-hair p-1">
-                  {tools}
-                </div>
-                <div className="max-h-[40vh] overflow-y-auto px-3 py-2 max-sm:max-h-none max-sm:flex-1 [&_.note-text]:min-h-32">
-                  {text}
-                </div>
-              </div>
-            )}
-          </NoteEditor>
-          {wrong.text && <Alert>{wrong.text}</Alert>}
-        </div>
-        <div
-          role="group"
-          aria-labelledby={note("about")}
-          className="flex min-w-0 flex-col items-start gap-(--space-1-5)"
-        >
-          <span id={note("about")} className="font-medium">
-            About
-          </span>
-          <About
-            ids={about.map((one) => one.id)}
-            is={link}
-            most={link?.most ?? 0}
-            add={isAdding ? undefined : (one) => choose([...about, one])}
-            remove={isAdding ? undefined : (gone) => choose(about.filter((one) => one.id !== gone))}
-          />
-        </div>
-        {wrong.all && <Alert>{wrong.all}</Alert>}
-        {isOnlyHere && (
-          <p role="status" className="text-pretty text-text-2">
-            There is no room to keep this on this device. It is here only while this page is open.
-          </p>
-        )}
-        <div className="mt-1 flex justify-end gap-2 max-sm:sticky max-sm:-bottom-(--space-4) max-sm:-mx-(--space-4) max-sm:bg-popover max-sm:px-(--space-4) max-sm:py-(--space-3)">
+        <div className="mt-1 flex justify-end gap-2">
           <Button
             type="button"
             variant="outline"

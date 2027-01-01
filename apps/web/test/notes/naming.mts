@@ -320,6 +320,11 @@ async function links(note: Note) {
       line.insertAdjacentHTML("afterend", `<p><a href="${address}">here</a></p>`);
     }, address);
     await is(becomes, address);
+    assert.equal(
+      await text.locator('a:not([href^="https:"])').count(),
+      0,
+      "no other can be pressed",
+    );
   }
 
   // Somebody else changes the note while the form is open.

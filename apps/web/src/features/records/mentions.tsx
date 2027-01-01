@@ -288,6 +288,14 @@ function Line({
 
 /** So much stands before the first place, so that a long note shows where it is. */
 const BEFORE = 40;
+function startNear(all: string[], first: number) {
+  const near = first - BEFORE;
+  if (near <= 0) return 0;
+  const word = all.indexOf(" ", near) + 1;
+  // One long word leads there.
+  return word && word <= first ? word : near;
+}
+
 /** A text whose places stand out. The instance counts them in characters. */
 function Marked({
   text,
@@ -295,27 +303,17 @@ function Marked({
   isLong = false,
 }: Pick<Mention, "text" | "marks"> & { isLong?: boolean }) {
   const all = [...text];
-  const near = isLong ? (marks[0]?.from ?? 0) - BEFORE : 0;
-  let from = near > 0 ? all.indexOf(" ", near) + 1 : 0;
-  // One long word leads there.
-  if (near > 0 && (!from || from > marks[0]!.from)) from = near;
-  const starts = from > 0 ? "…" : "";
+  const start = isLong ? startNear(all, marks[0]?.from ?? 0) : 0;
   return (
     <>
-      {starts}
-      {marks.map((mark) => {
-        const before = all.slice(from, mark.from).join("");
-        from = mark.to;
-        return (
-          <Fragment key={mark.from}>
-            {before}
-            <b className="font-semibold text-foreground">
-              {all.slice(mark.from, mark.to).join("")}
-            </b>
-          </Fragment>
-        );
-      })}
-      {all.slice(from).join("")}
+      {start > 0 && "…"}
+      {marks.map((mark, index) => (
+        <Fragment key={mark.from}>
+          {all.slice(marks[index - 1]?.to ?? start, mark.from).join("")}
+          <b className="font-semibold text-foreground">{all.slice(mark.from, mark.to).join("")}</b>
+        </Fragment>
+      ))}
+      {all.slice(marks.at(-1)?.to ?? start).join("")}
     </>
   );
 }

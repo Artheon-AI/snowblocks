@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { FormWindow } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
 import { Scrim } from "@/components/window";
-import { LeftNote, NotSaved, waitsFor } from "@/features/native-blocks/notes/not-saved";
+import { BeforeTheyOnlyRead, LeftNote, waitsFor } from "@/features/native-blocks/notes/not-saved";
 import { useSource } from "@/features/records/source";
 import { LeftNotes, useLeft, type LeftProps } from "./left-notes";
 
@@ -80,15 +80,7 @@ function Waiting({ id, open }: { id: string; open: () => void }) {
   );
   const [title, text] = ["title", "text"].map((field) => writing.text(id, field) ?? "");
   if (state.isGone || state.problem === "trashed") return <LeftNote id={id} />;
-  if (!canEdit)
-    return (
-      <NotSaved
-        about="What you wrote in a note"
-        why="You can only read here now."
-        texts={{ title: writing.wrote(id, "title"), text: writing.wrote(id, "text") }}
-        discard={() => writing.discard(id)}
-      />
-    );
+  if (!canEdit) return <BeforeTheyOnlyRead id={id} />;
   return (
     <div className="flex items-center gap-3 border-b border-hair py-(--space-3) last:border-b-0">
       <div className="min-w-0 flex-1">

@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, type ComponentProps } from "react";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
@@ -142,6 +142,7 @@ export async function open({
   writes = undefined as Writes["write"] | undefined,
   /** The notes that it has by now. */
   notes = (() => []) as () => RecordData[],
+  more = undefined as ComponentProps<typeof OneTab>["more"],
 } = {}) {
   const nobody = { linked, people: [] };
   const nothing = () => Promise.resolve(undefined);
@@ -346,7 +347,7 @@ export async function open({
   // As in the app, where React does everything twice while it is developed.
   await render(
     <StrictMode>
-      <OneTab {...{ records, place, canEdit, members, seen }} />
+      <OneTab {...{ records, place, canEdit, members, seen }} {...(more && { more })} />
     </StrictMode>,
   );
   return {

@@ -125,6 +125,20 @@ export function NotSaved({
   );
 }
 
+/** What somebody wrote who was made a Viewer before it was saved. */
+export function BeforeTheyOnlyRead({ id, nameOf }: { id: string; nameOf?: NameOf }) {
+  const { writing } = useSource().records;
+  return (
+    <NotSaved
+      about="What you wrote in a note"
+      why="You can only read here now."
+      texts={{ title: writing.wrote(id, "title"), text: writing.wrote(id, "text") }}
+      {...(nameOf && { nameOf })}
+      discard={() => writing.discard(id)}
+    />
+  );
+}
+
 /** What this person wrote in a note that went to the trash meanwhile or was erased. */
 export function LeftNote({ id }: { id: string }) {
   const { writing } = useSource().records;

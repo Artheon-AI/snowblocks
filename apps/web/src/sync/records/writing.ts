@@ -267,11 +267,11 @@ export function createWriting({
     clearTimeout(one.slow);
     if (!answer || ("problems" in answer && one.isAgain && isAccess(answer.problems))) {
       // Without access nobody says what became of the first one either.
-      one.isAgain = true;
+      [one.isAgain, one.stopped] = [true, answer ? "forbidden" : one.stopped];
       one.retry = setTimeout(() => turns.take(one), retryAfter(++one.failures));
       return changed(one);
     }
-    [one.failures, one.isSlow, one.isAgain] = [0, false, false];
+    [one.failures, one.isSlow, one.isAgain, one.stopped] = [0, false, false, undefined];
     if ("version" in answer) {
       const { revision, mark, version, conflicts } = answer;
       one.answer = { version, conflicts };

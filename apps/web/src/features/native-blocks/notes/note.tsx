@@ -16,7 +16,14 @@ import type { Written } from "@/sync/records/written";
 import { Asked, AskedLine, Choose, Restored } from "./asked";
 import { isFresh } from "./fresh";
 import type { InTrash, NameOf } from "./names";
-import { longestText, longestTitle, LookThrough, tooLong, Unsaved } from "./not-saved";
+import {
+  BeforeTheyOnlyRead,
+  longestText,
+  longestTitle,
+  LookThrough,
+  tooLong,
+  Unsaved,
+} from "./not-saved";
 import { NoteEditor } from "./note-editor";
 import { NoteMeta, TitleLine, type NoteRecord } from "./note-head";
 import { NoteText } from "./note-text";
@@ -85,7 +92,7 @@ export function Note({ id, on, gone, isLarge = false }: About) {
           <p className="text-text-3">Empty</p>
         )}
       </div>
-      {state.isUnsaved && <Unsaved {...{ id, state }} />}
+      {state.isUnsaved && <BeforeTheyOnlyRead id={id} nameOf={mentioned.nameOf} />}
     </article>
   );
 }

@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { partsOfRecord } from "@/features/shell/joined";
 import type { RecordData, Writes } from "@/sync/records/types";
 import { all, id, open } from "../crm/deals-around";
 
@@ -197,6 +198,17 @@ it("adds one note, however often somebody presses and whatever answer is lost", 
   expect([added().length, new Set(is.operations).size]).toEqual([1, 1]);
   await again();
   await expect.element(title).toHaveValue("");
+});
+
+it("leaves it to the record beside the page, with the key as with the menu", async () => {
+  const { p, added } = await begin({ more: partsOfRecord });
+  p.now.nav!.beside(`record-deal-${id(0)}`);
+  await expect.element(page.getByRole("tab", { name: /^Notes/ })).toBeVisible();
+  await press("c");
+  await expect.element(page.getByRole("textbox", { name: "Title of the note" })).toHaveFocus();
+  await expect.element(dialog).not.toBeInTheDocument();
+  await press("About Holm");
+  await expect.poll(() => added()[0]).toMatchObject({ about: [{ kind: "deal", id: id(0) }] });
 });
 
 it("is not there for a Viewer", async () => {

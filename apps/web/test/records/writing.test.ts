@@ -287,6 +287,25 @@ test("when the access ends nothing is sent any more, and what nobody has stays k
   expect([p.kept.size, p.asked.length]).toEqual([1, 1]);
 });
 
+test("a save that may have arrived is asked again without access, and says that there is none", async () => {
+  const s = writers();
+  const p = s.page();
+  await p.open();
+  p.line("loses the request");
+  p.type(add("four"));
+  await wait(2_000);
+  p.line("fine");
+  p.refuse({ problems: [{ problem: "forbidden" }] });
+  await wait(3_000);
+  expect(p.state()).toMatchObject({ problem: "forbidden", isUnsaved: true });
+  await p.leave();
+  expect([p.writing.needing(), p.writing.wrote("note-1", "text")]).toEqual(["note-1", "four"]);
+  // They can write again.
+  p.refuse(undefined);
+  await wait(10_000);
+  expect([s.note()!.version, p.writing.needing(), p.kept.size]).toEqual([2, "", 0]);
+});
+
 test("what waited goes out with the version and the operation that it had", async () => {
   const s = writers();
   let p = s.page();

@@ -151,9 +151,11 @@ function Pages({ nav, views, headEnd, side, covered, trash, Notes }: Props) {
       about && isThere(about) ? { records: [{ kind: about.kind, id: about.id }] } : undefined,
     );
   }
-  /** The page of a record begins it there, also a moment later when it is read. */
+  /** The record in front begins it itself, once it is read. */
   function addNote() {
-    if (!isThere(recordInFront())) add?.("note");
+    const there = recordInFront();
+    const isReading = there && !records.get(there.id) && !records.isMissing(there.id);
+    if (!isReading) add?.("note");
   }
   const isHere = !!add && !isAway;
   useKeys({ t: isHere ? addTask : undefined, c: isHere ? addNote : undefined }, !!peek);

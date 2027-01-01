@@ -23,8 +23,12 @@ export type Going = {
 export function useGoing(id: string): Going {
   const { records } = useSource();
   const [answer, setAnswer] = useState<{ to: number; found: Mentions | undefined }>();
-  const [asked, ask] = useState(0);
-  const again = useCallback(() => ask((asked) => asked + 1), []);
+  /** `needed` is the one that they wait for. What comes after it only brings the list up to date. */
+  const [{ asked, needed }, ask] = useState({ asked: 0, needed: 0 });
+  const again = useCallback(
+    () => ask(({ asked }) => ({ asked: asked + 1, needed: asked + 1 })),
+    [],
+  );
   useEffect(() => {
     let isOver = false;
     void records.mentions(id).then((found) => {
@@ -35,12 +39,24 @@ export function useGoing(id: string): Going {
   const found = answer?.found;
   // Somebody corrects one while this is open.
   const ids = useMemo(() => [...new Set(found?.mentions.map((one) => one.id))], [found]);
-  useShown(records, ids);
+  // These hold nobody up, so somebody who writes in one all the time does not either.
+  const others = useMemo(
+    () => [...new Set(found?.elsewhere.mentions.map((one) => one.id))],
+    [found],
+  );
+  useShown(
+    records,
+    useMemo(() => [...ids, ...others], [ids, others]),
+  );
   useEffect(() => {
-    const stops = ids.map((id) => records.watch(id, again));
+    const quietly = () => ask((now) => ({ ...now, asked: now.asked + 1 }));
+    const stops = [
+      ...ids.map((id) => records.watch(id, again)),
+      ...others.map((id) => records.watch(id, quietly)),
+    ];
     return () => stops.forEach((stop) => stop());
-  }, [records, ids, again]);
-  return { found, isLoading: answer?.to !== asked, again };
+  }, [records, ids, others, again]);
+  return { found, isLoading: !answer || answer.to < needed, again };
 }
 
 /**
@@ -87,24 +103,62 @@ export function GoesAlong({
       )}
       {found.mentions.length > 0 && <Passages found={found} leave={leave} />}
       {found.shared.length > 0 && <Shared files={found.shared} />}
+      {found.elsewhere.mentions.length > 0 && <Elsewhere found={found.elsewhere} leave={leave} />}
     </>
   );
 }
 
 /** The texts that keep a first or a last name of somebody who is erased, for a person to decide. */
 function Passages({ found, leave }: { found: Mentions; leave: () => void }) {
+  const isOne = found.count === 1;
+  return (
+    <Texts
+      label="Look at these first"
+      found={found}
+      leave={leave}
+      says={`${isOne ? "This keeps" : "These keep"} a part of the name. Correct ${isOne ? "it" : "them"} first:`}
+    />
+  );
+}
+
+/** The whole name in texts that were never about them, so it can as well be somebody else's. */
+function Elsewhere({ found, leave }: { found: Mentions["elsewhere"]; leave: () => void }) {
+  const isOne = found.count === 1;
+  return (
+    <Texts
+      label="The name elsewhere"
+      found={found}
+      leave={leave}
+      says={
+        isOne
+          ? "The whole name is also here, and stays. It may mean somebody else:"
+          : "The whole name is also in these, and stays. It may mean somebody else:"
+      }
+    />
+  );
+}
+
+function Texts({
+  label,
+  says,
+  found,
+  leave,
+}: {
+  label: string;
+  says: string;
+  found: Pick<Mentions, "mentions" | "count">;
+  leave: () => void;
+}) {
   const all = found.mentions;
   const more = found.count - all.length;
   const file = useFileLook();
   return (
-    <section aria-label="Look at these first" className="flex flex-col gap-1">
-      <p className="font-medium">
-        {found.count === 1 ? "This keeps" : "These keep"} a part of the name. Correct{" "}
-        {found.count === 1 ? "it" : "them"} first:
-      </p>
+    <section aria-label={label} className="flex flex-col gap-1">
+      <p className="font-medium text-pretty">{says}</p>
       <ul className={box}>
-        {all.map((one) => (
-          <li key={`${one.id} ${one.field}`}>
+        {all.map((one, at) => (
+          // One text can have several of them.
+          <li key={`${one.id} ${one.field} ${String(at)}`}>
             <Line one={one} leave={leave} look={file.look} />
           </li>
         ))}

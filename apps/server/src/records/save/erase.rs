@@ -338,8 +338,8 @@ async fn wipe(
     if let Some(saw) = saw
         && ids.iter().all(|id| forgets.gone.contains(id))
     {
-        let files = held.iter().filter(|one| one.kind.needs_upload());
-        let stay = files.flat_map(|one| one.left.iter().copied());
+        let uploads = held.iter().filter(|one| one.kind.needs_upload());
+        let stay = uploads.flat_map(|one| one.left.iter().copied());
         if what_goes(forgets.gone.iter().copied(), stay) != saw {
             return Ok(None);
         }

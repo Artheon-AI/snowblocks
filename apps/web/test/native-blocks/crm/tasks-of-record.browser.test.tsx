@@ -155,7 +155,8 @@ it("asks only for an open deal without another step, and never where the finish 
     task("two", "Second of two", [second]),
     task("won", "Send the last invoice", [over]),
   ]);
-  for (const name of ["Send the contract", "First of two", "Send the last invoice"]) {
+  // From the last line up, so that none moves under the pointer in between.
+  for (const name of ["Send the last invoice", "First of two", "Send the contract"]) {
     await button(`Finish ${name}`).click();
     await expect.element(line(name)).not.toBeInTheDocument();
   }

@@ -101,7 +101,9 @@ export function useWayBack() {
   useEffect(() => {
     if (last.current?.isConnected !== false) return;
     last.current = null;
-    if (before.current?.isConnected) continueHere(before.current);
+    // What led to another page has nothing to go back to, and that page goes on.
+    const pages = document.querySelectorAll<HTMLElement>("main [data-holds]");
+    continueHere(before.current?.isConnected ? before.current : (pages[pages.length - 1] ?? null));
   });
   return ({ currentTarget, target, relatedTarget }: FocusEvent) => {
     if (!currentTarget.contains(relatedTarget))

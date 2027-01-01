@@ -84,6 +84,9 @@ pub(crate) struct Undone {
     /// What it did to options of the team.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     options: Vec<ChangedOption>,
+    /// Assignments that could not go back, counted even beyond the sample.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    not_returned: Vec<stayed::NotReturned>,
     /// What stayed as it is, up to 20.
     stayed: Vec<Stayed>,
     /// How many there are in all.

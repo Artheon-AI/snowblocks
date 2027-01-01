@@ -55,6 +55,11 @@ impl<'a> Work<'a> {
         self.look = Some(command);
     }
 
+    /// A command in the workspace of this action, or the tool name.
+    pub(crate) fn command(&self, command: &str) -> String {
+        self.client.command(command, false)
+    }
+
     /// The text that was given for an argument.
     pub fn text(&self, name: &str) -> Option<&'a str> {
         self.given.get(name).and_then(Value::as_str)

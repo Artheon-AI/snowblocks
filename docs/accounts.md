@@ -147,6 +147,21 @@ A program that you connect a second time can be there twice. The dates say which
 
 [ADR 11](adr/0011-agents.md) says why it works like this.
 
+## Someone leaves a workspace
+
+The Owner can remove any other member. An Admin can remove Editors and Viewers. Check how much belongs to someone and choose who gets it with these commands.
+
+```sh
+snowblocks member list --records-of nora -w Tidewell
+snowblocks member remove nora --records-to mara -w Tidewell
+```
+
+Access ends first, on every device and for every agent. The account stays. Contacts, companies, deals and open tasks then go to the member you chose, up to 500 at a time. Results count for whoever owns the deal now, so past results move too. Finished tasks and records in the trash stay with their owner. What someone wrote and who did the work stay in the history.
+
+Choose a member who can edit, or use `me` to take the records yourself. Without `--records-to`, or if someone leaves on their own, all their records stay with them. Run the same command with `--records-to` later to finish an interrupted handover or pick up records brought back from the trash. Another Admin can finish it too. If the person has joined again, removing them ends their new membership.
+
+Each save appears in Recent changes. An undo leaves an assignment alone if the old owner is gone and says how many records could not go back to them.
+
 ## Someone forgot their password
 
 | Who | What to do |

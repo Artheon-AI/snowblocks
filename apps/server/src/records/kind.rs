@@ -500,6 +500,11 @@ pub(crate) trait Kind: Sync {
         None
     }
 
+    /// Which field a manager can hand over after somebody leaves.
+    fn assignment(&self) -> Option<super::Assignment> {
+        None
+    }
+
     /// The moment and person set together by finish, if supported.
     fn completion(&self) -> Option<(&'static str, &'static str)> {
         None
@@ -560,7 +565,7 @@ pub(crate) trait Kind: Sync {
         _workspace: Uuid,
         _around: Around<'a>,
         _before: &'a [&'a Loaded],
-    ) -> Pending<'a, Vec<(&'static str, Uuid)>> {
+    ) -> Pending<'a, Vec<(Uuid, &'static str, Uuid)>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 

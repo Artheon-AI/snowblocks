@@ -215,6 +215,7 @@ pub(super) async fn answer(
         erased: gone,
         people: reading.people(&shape, &values).await?,
         linked,
+        not_returned: not_returned(reading, kinds, &shape, run, counts.stayed).await?,
         stayed_count: counts.stayed,
         stayed,
         revision: reading.revision,
@@ -315,4 +316,56 @@ pub(super) async fn later_deletions(
         }
     }
     Ok(())
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub(super) struct NotReturned {
+    #[serde(flatten)]
+    person: crate::records::Somebody,
+    count: i64,
+}
+
+/// Count the whole undo, including earlier requests of a run. Only fields for
+/// people can name an account. A missing link must never reveal one.
+async fn not_returned(
+    reading: &mut Reading,
+    kinds: Kinds,
+    shape: &Shape,
+    run: Uuid,
+    stayed: i64,
+) -> Result<Vec<NotReturned>, Failure> {
+    if stayed == 0 {
+        return Ok(Vec::new());
+    }
+    let rows = sqlx::query!(
+        r#"SELECT kind, field, want AS "want!", count(*) AS "count!"
+        FROM record_undo_kept WHERE workspace_id=$1 AND run=$2 AND because='missing'
+            AND want IS NOT NULL GROUP BY kind,field,want"#,
+        reading.workspace,
+        run
+    )
+    .fetch_all(reading.write.db())
+    .await?;
+    let mut counts = std::collections::HashMap::new();
+    let mut values = Vec::new();
+    for row in &rows {
+        let Some(kind) = find(kinds, &row.kind) else {
+            continue;
+        };
+        let field = crate::records::field::find(shape.of(kind), &row.field);
+        if field.is_some_and(|field| matches!(field.is, crate::records::Type::Person))
+            && let Some(id) = crate::records::field::id_in(&row.want)
+        {
+            values.push((kind, row.field.as_str(), &row.want));
+            *counts.entry(id).or_insert(0) += row.count;
+        }
+    }
+    let people = reading.people(shape, &values).await?;
+    Ok(people
+        .into_iter()
+        .map(|person| NotReturned {
+            count: counts[&person.account_id],
+            person,
+        })
+        .collect())
 }

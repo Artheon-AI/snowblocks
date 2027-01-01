@@ -117,6 +117,9 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "records": undone["records"], "options": options, "left": undone["left"], "stayed": stayed,
         "stayed_count": undone["stayed_count"], "next": next, "labels": labels,
     });
+    if undone["not_returned"].is_array() {
+        said["not_returned"] = undone["not_returned"].clone();
+    }
     if undone["stretch"].is_string() {
         said["stretch"] = undone["stretch"].clone();
     }

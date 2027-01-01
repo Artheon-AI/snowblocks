@@ -60,6 +60,8 @@ impl Kind for Tasks {
         })
     }
 
+    crate::records::assigned!("tasks", "owner", "finished_at");
+
     fn name(&self) -> &'static str {
         "task"
     }

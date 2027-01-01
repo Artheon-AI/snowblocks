@@ -115,6 +115,8 @@ fn same(by: &Fields) -> impl Iterator<Item = (Field, Value)> {
 }
 
 impl Kind for Companies {
+    crate::records::assigned!("companies", "owner");
+
     fn name(&self) -> &'static str {
         "company"
     }

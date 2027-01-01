@@ -117,6 +117,8 @@ fn contacts(fields: &Fields) -> Vec<&Value> {
 }
 
 impl Kind for Deals {
+    crate::records::assigned!("deals", "owner");
+
     fn name(&self) -> &'static str {
         "deal"
     }
@@ -267,7 +269,7 @@ impl Kind for Deals {
         workspace: Uuid,
         around: Around<'a>,
         before: &'a [&'a Loaded],
-    ) -> Pending<'a, Vec<(&'static str, Uuid)>> {
+    ) -> Pending<'a, Vec<(Uuid, &'static str, Uuid)>> {
         Box::pin(reminders::companions(db, workspace, around, before))
     }
 

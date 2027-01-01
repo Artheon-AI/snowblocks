@@ -1,6 +1,6 @@
 //! Takes back what a run changed on one record, or in one field of it. The rest of each change stays in
 //! force, so this is a change like any other, and undoing that brings back what the agent made of it.
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use sqlx::types::Json;
 use uuid::Uuid;
@@ -109,8 +109,13 @@ async fn part(
     if !known {
         return Err(Failure::ChangeUnknown);
     }
+    // A move to the trash may also have changed fields. The run lists the move
+    // alone. Recover those fields from the change when undoing the record itself.
     let rows = sqlx::query!(
-        r#"SELECT v.kind AS "kind!", v.what AS "what!", v.field, v.parts AS "parts: Json<Vec<Replaced>>"
+        r#"SELECT v.kind AS "kind!", v.what AS "what!", v.field,
+            CASE WHEN v.what='deleted' THEN (SELECT fields FROM changed_records
+                WHERE workspace_id=$1 AND revision=v.came[1] AND place=v.came[2])
+                ELSE v.parts END AS "parts: Json<Vec<Replaced>>"
         FROM run_values($1, ARRAY[$2::uuid], ARRAY[$3::uuid], 0, $4) v WHERE v.stands"#,
         actor.workspace,
         run,
@@ -162,6 +167,14 @@ async fn part(
     Ok((back, revisions))
 }
 
+/// A run can change the same field both by hand and through a rule. Take back only
+/// what the rule changed since the last time somebody spoke for themselves.
+#[derive(Default)]
+struct Consequences {
+    moved: bool,
+    before: HashMap<String, Option<serde_json::Value>>,
+}
+
 /// Keep the same scope as the source, also when the run changed several
 /// sources at once. Asking for the other record itself never goes upstream.
 async fn together(
@@ -177,15 +190,41 @@ async fn together(
     };
     let mut others = Vec::new();
     if source.kind.watches().is_some() {
-        let ids = sqlx::query_scalar!(
-            "SELECT DISTINCT record_id FROM changed_records WHERE workspace_id=$1
-            AND revision=ANY($2) AND effect->>'source'=$3 ORDER BY record_id",
+        let changes = sqlx::query!(
+            r#"SELECT r.record_id, r.what, r.fields AS "fields: Json<Vec<Replaced>>",
+                r.effect->>'source'=$3 AS "caused?", r.effect->'fields' AS "automatic?: Json<Vec<String>>"
+            FROM changed_records r JOIN record_changes c USING (workspace_id,revision)
+            WHERE r.workspace_id=$1 AND c.run=$4 AND c.undoes IS NULL AND in_force($1,r.revision)
+                AND r.record_id IN (SELECT record_id FROM changed_records WHERE workspace_id=$1
+                    AND revision=ANY($2) AND effect->>'source'=$3)
+            ORDER BY r.revision"#,
             actor.workspace,
             &revisions,
-            about.to_string()
+            about.to_string(),
+            of.run
         )
         .fetch_all(write.db())
         .await?;
+        let mut effects = BTreeMap::<_, Consequences>::new();
+        for change in changes {
+            let effect = effects.entry(change.record_id).or_default();
+            let caused = change.caused == Some(true);
+            if change.what != "edited" {
+                effect.moved = caused;
+            }
+            for edit in change.fields.into_iter().flat_map(|fields| fields.0) {
+                if caused
+                    && change
+                        .automatic
+                        .as_ref()
+                        .is_none_or(|fields| fields.contains(&edit.field))
+                {
+                    effect.before.entry(edit.field).or_insert(edit.before);
+                } else {
+                    effect.before.remove(&edit.field);
+                }
+            }
+        }
         let includes = |field: Option<&str>| {
             source.moves.is_some()
                 || source
@@ -193,17 +232,23 @@ async fn together(
                     .iter()
                     .any(|edit| source.kind.takes_along(&edit.field, field))
         };
-        for id in ids {
+        for (id, effect) in effects {
             let other = Of {
                 run: of.run,
                 record: Some(id),
                 field: None,
             };
             if let (Some(mut back), _) = part(write, kinds, actor, &other, id).await? {
-                if !includes(None) {
+                if !effect.moved || !includes(None) {
                     back.moves = None;
                 }
-                back.edits.retain(|edit| includes(Some(&edit.field)));
+                back.edits.retain_mut(|edit| {
+                    let Some(before) = effect.before.get(&edit.field) else {
+                        return false;
+                    };
+                    edit.want.clone_from(before);
+                    includes(Some(&edit.field))
+                });
                 if back.moves.is_some() || !back.edits.is_empty() {
                     others.push(back);
                 }
@@ -253,7 +298,7 @@ async fn take_back(
         || now
             .iter()
             .zip(&back)
-            .any(|(now, was)| now.id != was.id || now.edits != was.edits)
+            .any(|(now, was)| now.id != was.id || now.edits != was.edits || now.moves != was.moves)
     {
         return Ok(false);
     }

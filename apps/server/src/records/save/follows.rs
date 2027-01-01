@@ -12,8 +12,8 @@ use super::{Asked, Found, Given, Read, What, Yields};
 use crate::platform::{Failure, Write};
 use crate::records::field::find as described;
 use crate::records::kind::{
-    Action, Around, Caused, Change, Field, Following, Follows, Kind, Kinds, Loaded, Settled, Wish,
-    find,
+    Action, Around, Caused, Change, Effect, Field, Following, Follows, Kind, Kinds, Loaded,
+    Settled, Wish, find,
 };
 use crate::records::shape::Shape;
 
@@ -156,6 +156,23 @@ pub(super) enum Cause<'a> {
     Undo,
 }
 
+impl Cause<'_> {
+    /// An explicit finish or removal wins. Reopening still allows the rule to edit other fields.
+    fn allows(&self, at: usize, record: &Loaded, action: &Action) -> bool {
+        let Self::Named(read) = self else {
+            return false;
+        };
+        let Some(own) = read.get(at) else {
+            return false;
+        };
+        match own.asked.given {
+            Given::Change(_, None) => record.trashed_at.is_none(),
+            Given::Finish { finish: false, .. } => matches!(action, Action::Edit(_)),
+            _ => false,
+        }
+    }
+}
+
 /// Only named records can set off a rule. Decide against settled values so that,
 /// for instance, a name borrowed from a new link is already known.
 pub(super) async fn apply(
@@ -210,21 +227,18 @@ pub(super) async fn apply(
             .await?,
         );
     }
-    // A named record has its own place, version and history, so it is never written twice.
-    if !effects.is_empty() {
-        let named: HashMap<_, _> = (0..done.len()).map(|at| (done[at].record.id, at)).collect();
-        effects.retain(|effect| {
-            let Some(at) = effect.id.and_then(|id| named.get(&id)) else {
-                return true;
-            };
-            if let Cause::Named(read) = from
-                && let Some(read) = read.get(*at)
-            {
-                done[*at].joins(read, effect);
-            }
-            false
-        });
+    if effects.is_empty() {
+        return Ok(());
     }
+    // A named record has its own place, version and history, so it is never written twice.
+    // On undo the history already says which parts of it to take back.
+    let named: HashMap<_, _> = (0..done.len()).map(|at| (done[at].record.id, at)).collect();
+    effects.retain(|effect| {
+        let Some(at) = effect.id.and_then(|id| named.get(&id)) else {
+            return true;
+        };
+        from.allows(*at, &done[*at].record, &effect.action)
+    });
     if effects.is_empty() {
         return Ok(());
     }
@@ -247,18 +261,45 @@ pub(super) async fn apply(
         .extend(super::found::members(write, actor.workspace, &read).await?);
     let more = super::fit(&mut read, found, actor, problems).map_err(|_| Failure::Unavailable)?;
     for (mut one, effect) in more.into_iter().zip(effects) {
+        if let Cause::Named(read) = from
+            && let Some(&at) = named.get(&one.record.id)
+        {
+            done[at].joins(&read[at], &effect, one);
+            continue;
+        }
         let fields: Vec<_> = match &effect.action {
             Action::Add(fields) => fields.keys().cloned().collect(),
             _ => one.replaced.iter().map(|one| one.field.clone()).collect(),
         };
         one.caused = Some(effect.caused(&one.record, fields));
-        one.effect = Some(effect.effect);
+        one.effect = Some(effect.result(&one.record, None));
         done.push(one);
     }
     Ok(())
 }
 
 impl Following {
+    fn result(&self, record: &Loaded, fields: Option<Vec<String>>) -> Effect {
+        let what = match self.action {
+            Action::Add(_) => "added",
+            Action::Delete => "deleted",
+            Action::Finish => "finished",
+            Action::Edit(_) => "edited",
+            Action::Restore(_) => "restored",
+        };
+        let day = self
+            .day
+            .as_ref()
+            .and_then(|field| record.fields.get(field)?.as_str());
+        Effect {
+            source: self.source,
+            purpose: self.purpose.to_owned(),
+            what: what.to_owned(),
+            day: day.map(str::to_owned),
+            fields,
+        }
+    }
+
     fn caused(&self, record: &Loaded, mut fields: Vec<String>) -> Caused {
         let stands_for = self.stands_for.as_ref();
         let stands_for = stands_for.filter(|one| record.fields.get(&one.field) == Some(&one.says));
@@ -268,8 +309,8 @@ impl Following {
             fields.push(one.field.name.clone().into_owned());
         }
         Caused {
-            source: self.effect.source,
-            purpose: self.effect.purpose.clone(),
+            source: self.source,
+            purpose: self.purpose.to_owned(),
             stands_for: stands_for.map(|one| one.what.clone()),
             fields,
         }
@@ -279,42 +320,38 @@ impl Following {
 impl super::Done {
     /// Somebody changed this record in the same save. What they said of it counts, and the rule
     /// says the rest. Where both say the same, it goes on following.
-    fn joins(&mut self, read: &Read<'_>, effect: &Following) {
-        let Action::Edit(edits) = &effect.action else {
-            return;
-        };
-        let ended = self
-            .kind
-            .completion()
-            .is_some_and(|(at, _)| self.record.fields.contains_key(&Field::once(at)));
-        if self.happens != super::Happens::Edited || self.record.trashed_at.is_some() || ended {
-            return;
-        }
+    fn joins(&mut self, read: &Read<'_>, effect: &Following, other: Self) {
         let was_there = self.changes();
         let mut fields = Vec::new();
-        for edit in edits {
+        let mut automatic = Vec::new();
+        for edit in other.replaced {
             let Some(field) = described(read.fields, &edit.field).map(super::read::place) else {
                 continue;
             };
             if read.names(&field) {
-                if self.record.fields.get(&field) == edit.want.as_ref() {
-                    fields.push(edit.field.clone());
+                if self.record.fields.get(&field) == edit.after.as_ref() {
+                    fields.push(edit.field);
                 }
                 continue;
             }
-            match &edit.want {
+            match &edit.after {
                 Some(want) => self.record.fields.insert(field, want.clone()),
                 None => self.record.fields.remove(&field),
             };
-            self.replaced.push(super::Replaced {
-                field: edit.field.clone(),
-                before: edit.saw.clone(),
-                after: edit.want.clone(),
-            });
             fields.push(edit.field.clone());
+            automatic.push(edit.field.clone());
+            self.replaced.push(edit);
+        }
+        let deleted = other.happens == super::Happens::Deleted;
+        if deleted {
+            self.happens = other.happens;
+            self.record.trashed_at = other.record.trashed_at;
         }
         self.record.version += i64::from(!was_there && self.changes());
         self.caused = Some(effect.caused(&self.record, fields));
+        if deleted || !automatic.is_empty() {
+            self.effect = Some(effect.result(&self.record, Some(automatic)));
+        }
     }
 }
 

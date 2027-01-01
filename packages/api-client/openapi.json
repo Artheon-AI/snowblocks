@@ -4329,7 +4329,8 @@
         "tags": [
           "files"
         ],
-        "summary": "Downloads a file with the access of the current membership. One in the trash has to be restored first.",
+        "summary": "Downloads a file with the access of the current membership.",
+        "description": "A member who can see the record gets `file_trashed` until the file is restored.\nA missing or inaccessible record gives `file_unavailable`.",
         "operationId": "downloadFile",
         "parameters": [
           {
@@ -10479,6 +10480,20 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "file_trashed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "file_missing"
                 ]
               }
@@ -13626,6 +13641,16 @@
               "string",
               "null"
             ]
+          },
+          "fields": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "When someone also edited this record, only these fields came from the rule."
           },
           "purpose": {
             "type": "string"

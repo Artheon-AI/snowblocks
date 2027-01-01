@@ -46,8 +46,7 @@ pub(crate) const GROUP: Group = Group {
              NAME record list contact --trash",
             &["kind"],
             listed,
-        )
-        .with(one_condition_each),
+        ),
         Entry::of(
             &shared::SHOW,
             "Examples:\n  NAME record show \"Nora Lind\"\n  NAME record show lind.example",
@@ -133,15 +132,6 @@ pub(crate) const GROUP: Group = Group {
 /// The record that a terminal edits, and the version that it was decided from.
 const RECORD: &str = "record";
 const VERSION: &str = "version";
-
-/// The kind can stand behind a condition, so an option takes only one.
-pub(crate) fn one_condition_each(options: Vec<Arg>) -> Vec<Arg> {
-    let options = options.into_iter().map(|option| match option.get_id() {
-        conditions if ["where", "any"].contains(&conditions.as_str()) => option.num_args(1),
-        _ => option,
-    });
-    options.collect()
-}
 
 /// A terminal edits one record, so its ID stands before its fields.
 fn one_or_many(options: Vec<Arg>) -> Vec<Arg> {

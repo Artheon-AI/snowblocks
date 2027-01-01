@@ -24,6 +24,25 @@ const COUNTRY: usize = 3;
 /// So many characters can stand between two words of a name, or two digits of a number.
 const BETWEEN: usize = 3;
 
+/// The endings that stand before another one, as in `.tar.gz`. Whatever else stands there may be the
+/// rest of a longer address, which is somebody else's.
+const INNER: [&str; 20] = [
+    "tar", "pdf", "csv", "tsv", "txt", "json", "xml", "html", "sql", "log", "eml", "ics", "vcf",
+    "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt",
+];
+
+/// Byte ranges in the original name. Both the list and the erase read it this way.
+pub(super) struct InName {
+    sure: Vec<Range<usize>>,
+    pub(super) uncertain: Vec<Range<usize>>,
+}
+
+impl InName {
+    pub(super) fn without(self, text: &str, instead: &str) -> Option<String> {
+        replace(text, self.sure, instead)
+    }
+}
+
 /// Everything by which a text can name one person.
 #[derive(Debug, Default)]
 pub(super) struct Traces {
@@ -51,6 +70,32 @@ struct Number {
 struct Letter {
     is: char,
     at: Range<usize>,
+}
+
+/// A name can be part of an address, or name several people. Replace it only once.
+pub(super) fn combine(places: &mut Vec<Range<usize>>) {
+    places.sort_by_key(|r| r.start);
+    places.dedup_by(|next, last| {
+        if next.start >= last.end {
+            return false;
+        }
+        last.end = last.end.max(next.end);
+        true
+    });
+}
+
+fn replace(text: &str, found: Vec<Range<usize>>, instead: &str) -> Option<String> {
+    if found.is_empty() {
+        return None;
+    }
+    let (mut says, mut from) = (String::new(), 0);
+    for place in found {
+        says.push_str(&text[from..place.start]);
+        says.push_str(instead);
+        from = place.end;
+    }
+    says.push_str(&text[from..]);
+    Some(says)
 }
 
 impl Traces {
@@ -112,18 +157,47 @@ impl Traces {
     /// The text with `instead` in every place that names them, or none if there is no such place.
     /// With `alone` also in those that only seem to.
     pub(super) fn without(&self, text: &str, instead: &str, alone: bool) -> Option<String> {
-        let found = self.find(text, alone);
-        if found.is_empty() {
-            return None;
+        replace(text, self.find(text, alone), instead)
+    }
+
+    /// The last ending can be anything. Once an inner one is unknown, an address
+    /// before it might be part of a longer address. Leave that choice to a person.
+    pub(super) fn in_name(name: &str, people: &[&Self]) -> InName {
+        let mut sure: Vec<_> = people
+            .iter()
+            .flat_map(|one| one.find(name, false))
+            .collect();
+        let mut uncertain: Vec<_> = people.iter().flat_map(|one| one.find(name, true)).collect();
+        let mut known = true;
+        let mut stem = name;
+        while let Some((before, ending)) = stem.rsplit_once('.') {
+            known &=
+                stem.len() == name.len() || INNER.contains(&ending.to_ascii_lowercase().as_str());
+            stem = before;
+            if known {
+                sure.extend(people.iter().flat_map(|one| one.find(stem, false)));
+            } else if stem.contains('@') {
+                let letters = folded(stem);
+                for (at, first) in letters.iter().enumerate() {
+                    if people
+                        .iter()
+                        .any(|one| one.email_at(&letters, at) == Some(letters.len()))
+                    {
+                        uncertain.push(first.at.start..stem.len());
+                    }
+                }
+            } else {
+                break;
+            }
         }
-        let (mut says, mut from) = (String::new(), 0);
-        for place in found {
-            says.push_str(&text[from..place.start]);
-            says.push_str(instead);
-            from = place.end;
-        }
-        says.push_str(&text[from..]);
-        Some(says)
+        combine(&mut sure);
+        uncertain.retain(|place| {
+            !sure
+                .iter()
+                .any(|r| r.start < place.end && r.end > place.start)
+        });
+        combine(&mut uncertain);
+        InName { sure, uncertain }
     }
 
     /// One person's first name may be part of another person's whole name.

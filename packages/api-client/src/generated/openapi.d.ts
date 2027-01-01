@@ -1003,7 +1003,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Downloads a file with the access of the current membership. One in the trash has to be restored first. */
+        /**
+         * Downloads a file with the access of the current membership.
+         * @description A member who can see the record gets `file_trashed` until the file is restored.
+         *     A missing or inaccessible record gives `file_unavailable`.
+         */
         post: operations["downloadFile"];
         delete?: never;
         options?: never;
@@ -2516,6 +2520,9 @@ export interface components {
             error: "file_unavailable";
         } | {
             /** @enum {string} */
+            error: "file_trashed";
+        } | {
+            /** @enum {string} */
             error: "file_missing";
         } | {
             /** @enum {string} */
@@ -3517,6 +3524,8 @@ export interface components {
          */
         RecordEffect: {
             day?: string | null;
+            /** @description When someone also edited this record, only these fields came from the rule. */
+            fields?: string[] | null;
             purpose: string;
             source: string;
             what: string;

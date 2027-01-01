@@ -18,6 +18,9 @@ pub(crate) struct Effect {
     pub(crate) what: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) day: Option<String>,
+    /// When someone also edited this record, only these fields came from the rule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) fields: Option<Vec<String>>,
 }
 
 /// The ordinary save intentions available to a rule, after both records are held.
@@ -30,7 +33,10 @@ pub(crate) enum Action {
 }
 
 pub(crate) struct Following {
-    pub(crate) effect: Effect,
+    pub(crate) source: Uuid,
+    pub(crate) purpose: &'static str,
+    /// Where the final record says which day to report, if any.
+    pub(crate) day: Option<Field>,
     pub(crate) kind: &'static str,
     pub(crate) id: Option<Uuid>,
     pub(crate) action: Action,

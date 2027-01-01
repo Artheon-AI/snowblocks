@@ -116,7 +116,10 @@ struct Download {
     id: String,
 }
 
-/// Downloads a file with the access of the current membership. One in the trash has to be restored first.
+/// Downloads a file with the access of the current membership.
+///
+/// A member who can see the record gets `file_trashed` until the file is restored.
+/// A missing or inaccessible record gives `file_unavailable`.
 #[utoipa::path(
     post, path = "/api/workspaces/{workspace_id}/files/download",
     params(("workspace_id" = String, Path)),
@@ -159,11 +162,12 @@ async fn contents(
             r#"WITH member AS MATERIALIZED (
                 SELECT workspace_id FROM active_membership($1,$2,$3,$4,$5)
                 WHERE membership_id IS NOT NULL)
-            SELECT f.workspace_id, f.content_id, f.size, f.sha256, f.name, f.media_type FROM member
+            SELECT f.workspace_id, f.content_id, f.size, f.sha256, f.name, f.media_type,
+                f.trashed AS "trashed!" FROM member
             CROSS JOIN LATERAL (
-                SELECT r.workspace_id, r.content_id, c.size, c.sha256, r.name, c.media_type
+                SELECT r.workspace_id, r.content_id, c.size, c.sha256, r.name, c.media_type, r.trashed_at IS NOT NULL AS trashed
                 FROM files r JOIN file_contents c ON (c.workspace_id,c.id) = (r.workspace_id,r.content_id)
-                WHERE r.workspace_id = member.workspace_id AND r.id = $6 AND r.trashed_at IS NULL LIMIT 1
+                WHERE r.workspace_id = member.workspace_id AND r.id = $6 LIMIT 1
             ) f"#,
             digest(token),
             context.actor.instance_id,
@@ -175,6 +179,9 @@ async fn contents(
         .fetch_optional(db.pool()?)
         .await?
         .ok_or(Failure::FileUnavailable)?;
+    if row.trashed {
+        return Err(Failure::FileTrashed);
+    }
     let body = store
         .read(row.workspace_id, row.content_id, row.size)
         .await?;

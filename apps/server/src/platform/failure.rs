@@ -130,6 +130,7 @@ pub(crate) enum Failure {
     FileTooLarge,
     UploadIdle,
     FileUnavailable,
+    FileTrashed,
     FileMissing,
     NoFileFolder,
     NoRoom,
@@ -225,6 +226,7 @@ impl IntoResponse for Failure {
             | Self::InvitationLimit => StatusCode::CONFLICT,
             Self::BlockUnavailable
             | Self::FileUnavailable
+            | Self::FileTrashed
             | Self::FileMissing
             | Self::PictureUnavailable
             | Self::ChangeUnknown

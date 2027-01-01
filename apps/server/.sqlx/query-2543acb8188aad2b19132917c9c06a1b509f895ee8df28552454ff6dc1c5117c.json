@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT v.kind AS \"kind!\", v.what AS \"what!\", v.field, v.parts AS \"parts: Json<Vec<Replaced>>\"\n        FROM run_values($1, ARRAY[$2::uuid], ARRAY[$3::uuid], 0, $4) v WHERE v.stands",
+  "query": "SELECT v.kind AS \"kind!\", v.what AS \"what!\", v.field,\n            CASE WHEN v.what='deleted' THEN (SELECT fields FROM changed_records\n                WHERE workspace_id=$1 AND revision=v.came[1] AND place=v.came[2])\n                ELSE v.parts END AS \"parts: Json<Vec<Replaced>>\"\n        FROM run_values($1, ARRAY[$2::uuid], ARRAY[$3::uuid], 0, $4) v WHERE v.stands",
   "describe": {
     "columns": [
       {
@@ -43,5 +43,5 @@
       null
     ]
   },
-  "hash": "e886f067d98f912c9a922202b88551d52373f822e17e9e76b3de61d47c14cd6f"
+  "hash": "2543acb8188aad2b19132917c9c06a1b509f895ee8df28552454ff6dc1c5117c"
 }

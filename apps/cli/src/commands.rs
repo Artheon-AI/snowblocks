@@ -422,6 +422,24 @@ mod tests {
     }
 
     #[test]
+    fn each_about_takes_one_record_wherever_the_paths_stand() {
+        for args in [
+            ["--about", "Lake", "a.pdf", "--about", "Hill", "b.pdf"],
+            ["a.pdf", "--about", "Lake", "b.pdf", "--about", "Hill"],
+        ] {
+            let line = ["snowblocks", "file", "add"].into_iter().chain(args);
+            let typed = crate::command(crate::Program::words(&crate::Released), &[])
+                .try_get_matches_from(line)
+                .unwrap();
+            let (_, files) = typed.subcommand().unwrap();
+            let (_, add) = files.subcommand().unwrap();
+            let all = |key| add.get_many::<String>(key).unwrap().collect::<Vec<_>>();
+            assert_eq!(all("paths"), ["a.pdf", "b.pdf"]);
+            assert_eq!(all("about"), ["Lake", "Hill"]);
+        }
+    }
+
+    #[test]
     fn words_for_a_note_can_begin_with_a_list() {
         let line = [
             "snowblocks",

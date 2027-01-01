@@ -116,6 +116,11 @@ pub const GROUP: Group = Group {
             next: "Check the workspace and the file ID.",
         },
         Refusal {
+            reason: "file_trashed",
+            message: "This file is in the trash.",
+            next: "Restore it before downloading it.",
+        },
+        Refusal {
             reason: "file_missing",
             message: "This file is missing.",
             next: "Ask whoever runs the instance to check the folder of files.",

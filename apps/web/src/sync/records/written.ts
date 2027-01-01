@@ -96,7 +96,7 @@ export type Writing = KeptWriting & {
   isBack?: boolean | undefined;
   /** These have to be read before it goes, because somebody in it can be erased since. */
   checks?: string[] | undefined;
-  /** They were read. */
+  /** The server refused one of them, so they were read once more. */
   isChecked?: boolean | undefined;
   /** The browser has no room for it. */
   isOnlyHere?: boolean | undefined;

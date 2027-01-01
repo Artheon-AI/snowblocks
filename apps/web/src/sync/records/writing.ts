@@ -321,8 +321,12 @@ export function createWriting({
     // The words count more than whom they are about, who can be gone by now.
     const beside = problems.filter(({ field }) => field && adds && field in adds);
     if (one.adds && beside.length) {
-      // Whoever was erased may not come back with the words, so somebody looks first.
-      if (!one.isChecked) return check(one);
+      // Whoever was erased may not come back with the words, so somebody looks first. If all of them
+      // are there, it is refused for something else.
+      if (!one.isChecked) {
+        one.isChecked = true;
+        return check(one);
+      }
       one.adds = without(one.adds, (field) => beside.some((problem) => problem.field === field));
       changed(one);
       return onward(one);

@@ -33,6 +33,9 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
     revision++;
   }
   const isNamed = (who: string, about: unknown) => JSON.stringify(about ?? "").includes(who);
+  /** Whom somebody erased while the pages still have them. */
+  const erased = new Set<string>();
+  const trashed = new Set<string>();
   /** The version from which on a text was written after somebody was erased. */
   let sinceErased = 0;
   const save: Writes["write"] = (operation, _, of, what) => {
@@ -47,7 +50,10 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
     const refuse = (problem: Problem, field?: string) => ({ problems: [{ problem, field }] });
     if ("add" in what) {
       const { title, text, about } = what.add as Partial<Note>;
-      if (isNamed("erased", about)) return Promise.resolve(refuse("missing", "about"));
+      if (["erased", ...erased].some((who) => isNamed(who, about)))
+        return Promise.resolve(refuse("missing", "about"));
+      if ([...trashed].some((who) => isNamed(who, about)))
+        return Promise.resolve(refuse("trashed", "about"));
       note = { version: 1, title: title ?? "", text: text ?? "", about };
       [id, revision, added] = [of, revision + 1, added + 1];
       const answer: Answer = { version: 1, revision, mark: mark(), conflicts: [] };
@@ -98,8 +104,13 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
       read: async (ids) => {
         if (line === "loses the request" || line === "loses the answer") return undefined;
         // Everybody is there but who was erased.
-        const others = ids.filter((one) => one !== id && !one.startsWith("erased"));
-        const records: object[] = others.map((one) => ({ kind: one.split("-")[0], id: one }));
+        const others = ids.filter(
+          (one) => one !== id && !one.startsWith("erased") && !erased.has(one),
+        );
+        const records: object[] = others.map((one) => ({
+          ...{ kind: one.split("-")[0], id: one },
+          ...(trashed.has(one) && { version: 2, trashed_at: "now" }),
+        }));
         if (note && ids.includes(id)) records.push({ kind: "note", id, name: "", ...note });
         const all = { records: records as unknown as RecordData[], linked: [], people: [] };
         return Promise.resolve({ revision, mark: mark(), ...all });
@@ -247,6 +258,9 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
       sinceErased = note!.version;
       if (isHeard) await Promise.all(all.map((one) => one.news()));
     },
+    /** Somebody is erased or goes to the trash, and no page has heard of it. */
+    eraseOther: (who: string) => void erased.add(who),
+    trashOther: (who: string) => void trashed.add(who),
     /** An erase takes along what the history and the kept replies said of these saves. */
     forget: () => done.forEach((one) => (one.request = "erased")),
     async erase() {

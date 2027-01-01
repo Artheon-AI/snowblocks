@@ -102,22 +102,20 @@ function Form({ toAll, close, finalFocus }: Omit<NewNoteProps, "isOpen" | "opene
       setWrong({ title: "Write something first." });
       return first.current?.focus();
     }
-    // Nothing new is about what is in the trash or not there any more.
-    const those = about.filter(
-      (one) => !records.get(one.id)?.trashed_at && !records.isMissing(one.id),
-    );
     setAdding(true);
     setWrong({});
     const own = Object.fromEntries(
       Object.entries(texts).map(([field, mine]) => [field, { base: "", saved: "", mine }]),
     );
     const answer = await writing.add(
-      { kind: "note", id: now.id, on: NOTES, adds: { ...now.adds, about: those }, own },
+      { kind: "note", id: now.id, on: NOTES, adds: { ...now.adds, about }, own },
       draft.release,
     );
     if (typeof answer === "string") {
       close();
-      const [to] = those;
+      const to = about.find((one) => {
+        return !records.get(one.id)?.trashed_at && !records.isMissing(one.id);
+      });
       return tell("note", {
         ...(answer === "added"
           ? { said: "Note added", passes: true }

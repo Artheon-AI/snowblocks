@@ -272,12 +272,12 @@ fn marked(one: &Value) -> Value {
     let mut end = 0;
     let mut quotes = Vec::new();
     for mark in one["marks"].as_array().unwrap() {
-        let start = mark["from"].as_u64().unwrap() as usize;
+        let start = usize::try_from(mark["from"].as_u64().unwrap()).unwrap();
         assert!(start >= end);
-        end = mark["to"].as_u64().unwrap() as usize;
+        end = usize::try_from(mark["to"].as_u64().unwrap()).unwrap();
         assert!(end > start);
         quotes.push(chars[start..end].iter().collect::<String>());
     }
-    assert!(!quotes.is_empty());
+    assert_ne!(quotes, Vec::<String>::new());
     json!(quotes)
 }

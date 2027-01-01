@@ -197,7 +197,7 @@ pub trait Client: Sync {
     /// Says that nobody confirmed it.
     fn ask(&self, risk: &Risk<'_>) -> Result<(), Outcome> {
         let message = "Nothing was changed, because nobody confirmed it.";
-        Err(Problem::new("not_confirmed", message, &risk.happens.join("\n")).into())
+        Err(Problem::new("not_confirmed", message, risk.happens.join("\n")).into())
     }
 
     /// Something that is no secret and that the action lacks. None if nobody can be asked.

@@ -181,7 +181,8 @@ function Line({
 }) {
   const { records, open } = useSource();
   const { kind, id, name, field, text, marks, trashed } = one;
-  const words = marks.map(({ from, to }) => [...text].slice(from, to).join(""));
+  const chars = Array.from(text);
+  const words = marks.map(({ from, to }) => chars.slice(from, to).join(""));
   const link = useRecordLink(kind, id);
   const label = useFields(records, kind).fields?.find((is) => is.field === field)?.name;
   const className =

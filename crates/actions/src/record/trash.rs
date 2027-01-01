@@ -276,8 +276,8 @@ fn mentioned(found: &Value) -> Vec<String> {
                 let names = all(&one["marks"])
                     .iter()
                     .filter_map(|mark| {
-                        let from = mark["from"].as_u64()? as usize;
-                        let to = mark["to"].as_u64()? as usize;
+                        let from = usize::try_from(mark["from"].as_u64()?).ok()?;
+                        let to = usize::try_from(mark["to"].as_u64()?).ok()?;
                         let name: String = chars.get(from..to)?.iter().collect();
                         Some(format!("“{name}”"))
                     })

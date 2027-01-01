@@ -101,30 +101,39 @@ struct MentionMark {
     to: usize,
 }
 
+impl FindMentions {
+    async fn open(&self, db: &Database, token: &str) -> Result<(Reading, Vec<Uuid>), Failure> {
+        let workspace = &self.workspace;
+        let mut reading = Reading::open(db, workspace, token).await?;
+        let at = reading.workspace;
+        let role = sqlx::query_scalar!(
+            r#"SELECT role AS "role: Role" FROM memberships WHERE workspace_id=$1 AND id=$2"#,
+            at,
+            id(&workspace.membership_id)
+        )
+        .fetch_optional(reading.write.db())
+        .await?;
+        if !role.is_some_and(Role::manages) {
+            return Err(Failure::Forbidden);
+        }
+        let ids: Option<Vec<_>> = self.ids.iter().map(|one| id(one)).collect();
+        let ids = ids
+            .filter(|ids| (1..=MOST).contains(&ids.len()))
+            .ok_or(Failure::InvalidRequest)?;
+        Ok((reading, ids))
+    }
+}
+
 pub(crate) async fn find(
     db: &Database,
     kinds: Kinds,
     input: &FindMentions,
     token: &str,
 ) -> Result<Mentions, Failure> {
-    let workspace = &input.workspace;
-    let mut reading = Reading::open(db, workspace, token).await?;
+    let (mut reading, ids) = input.open(db, token).await?;
     let at = reading.workspace;
-    let role = sqlx::query_scalar!(
-        r#"SELECT role AS "role: Role" FROM memberships WHERE workspace_id=$1 AND id=$2"#,
-        at,
-        id(&workspace.membership_id)
-    )
-    .fetch_optional(reading.write.db())
-    .await?;
-    if !role.is_some_and(Role::manages) {
-        return Err(Failure::Forbidden);
-    }
-    let ids: Option<Vec<_>> = input.ids.iter().map(|one| id(one)).collect();
-    let ids = ids
-        .filter(|ids| (1..=MOST).contains(&ids.len()))
-        .ok_or(Failure::InvalidRequest)?;
-    let shape = Shape::read(reading.write.db(), kinds, at).await?;
+    let db = reading.write.db();
+    let shape = Shape::read(db, kinds, at).await?;
     let mut people = HashMap::new();
     let mut gone = HashSet::new();
     let mut along = BTreeMap::new();
@@ -132,22 +141,13 @@ pub(crate) async fn find(
     let mut found = Vec::new();
     let mut count = 0;
     for kind in kinds {
-        let mut these = kind.load(reading.write.db(), at, &ids).await?;
+        let mut these = kind.load(db, at, &ids).await?;
         these.retain(|one| one.trashed_at.is_some());
         gone.extend(these.iter().map(|one| one.id));
         if let Some(person) = kind.person()
             && !these.is_empty()
         {
-            people.extend(
-                known(
-                    reading.write.db(),
-                    at,
-                    (*kind, &person),
-                    shape.of(*kind),
-                    &these,
-                )
-                .await?,
-            );
+            people.extend(known(db, at, (*kind, &person), shape.of(*kind), &these).await?);
         }
     }
     let names = WholeNames::of(&people);
@@ -156,9 +156,9 @@ pub(crate) async fn find(
     for kind in kinds {
         if let Some(field) = kind.about() {
             let ids: Vec<_> = gone.iter().copied().collect();
-            let linked = kind.left_by(reading.write.db(), at, &ids).await?;
+            let linked = kind.left_by(db, at, &ids).await?;
             let mut count = 0;
-            for record in kind.summary(reading.write.db(), at, &linked).await? {
+            for record in kind.summary(db, at, &linked).await? {
                 if gone.contains(&record.id) {
                     continue;
                 }
@@ -178,14 +178,14 @@ pub(crate) async fn find(
             continue;
         }
         let mut about: HashMap<_, Vec<_>> = HashMap::new();
-        for (record, person) in kind.once_about(reading.write.db(), at, &who).await? {
+        for (record, person) in kind.once_about(db, at, &who).await? {
             if !gone.contains(&record) {
                 about.entry(record).or_default().push(person);
             }
         }
         let ids: Vec<_> = about.keys().copied().collect();
         for batch in ids.chunks(250) {
-            for record in kind.load(reading.write.db(), at, batch).await? {
+            for record in kind.load(db, at, batch).await? {
                 let these: Vec<_> = about[&record.id]
                     .iter()
                     .filter_map(|id| people.get(id))
@@ -199,7 +199,7 @@ pub(crate) async fn find(
         if !names.is_empty()
             && let Some(passages) = kind.passages()
         {
-            let mut rows = passages(reading.write.db(), at, &names.patterns);
+            let mut rows = passages(db, at, &names.patterns);
             while let Some(row) = rows.try_next().await? {
                 if gone.contains(&row.id) {
                     continue;
@@ -347,8 +347,8 @@ fn passage(text: &str, group: &[Range<usize>]) -> (String, Vec<MentionMark>) {
             continue;
         }
         let next = offset + text[at..place.end].chars().count();
-        if place.start < at {
-            marks.last_mut().unwrap().to = next;
+        if let Some(last) = marks.last_mut().filter(|_| place.start < at) {
+            last.to = next;
         } else {
             let from = offset + text[at..place.start].chars().count();
             marks.push(MentionMark { from, to: next });

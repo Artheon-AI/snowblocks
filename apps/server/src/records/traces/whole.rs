@@ -1,4 +1,4 @@
-//! All the names in one pass over a text. Match with the same rule as Traces::find,
+//! All the names in one pass over a text. Match with the same rule as `Traces::find`,
 //! but never look for a number, address or part of a name.
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;

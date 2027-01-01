@@ -534,7 +534,7 @@ mod tests {
         assert_eq!(uncertain(&ann, text), ["ANN-MARIE", "Lee"]);
         let all = ann.without(text, "X", true).unwrap();
         assert_eq!(all, "X likes the van. X, Mr. X and Leeds");
-        assert!(uncertain(&called(&[("Ann", "Lee")]), "Ann Lee").is_empty());
+        assert_eq!(uncertain(&called(&[("Ann", "Lee")]), "Ann Lee"), [""; 0]);
     }
 
     #[test]

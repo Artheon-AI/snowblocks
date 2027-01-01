@@ -706,7 +706,7 @@ async fn earlier_losses_companies_and_job_titles_also_keep_a_name_elsewhere() {
         assert_eq!(&one["id"], id);
         assert_eq!(one["trashed"], id != &namesake);
         let text = one["text"].as_str().unwrap();
-        let want = crate::records::whole_names_in("Ida", "Falk", text);
+        let want = crate::records::identifiers_in("Ida", "Falk", "", "", text);
         assert_eq!(crate::database_tests::marked(one), json!(want));
         notes.push((key, text));
     }
@@ -765,4 +765,63 @@ async fn lose_three_times(sales: &Sales, deal: &str, name: &str) {
             .sets("deal", deal, json!({"lost_note":format!("{when} {name}")}))
             .await;
     }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_automatic_title_still_follows_its_deal_after_erasing_a_first_name() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let id = office
+        .add(owner, json!({"first_name":"May","last_name":"Hill"}))
+        .await;
+    let firm = company(office, "Pine").await;
+    let deal = add(
+        office,
+        json!({"name":"Visit May","company":{"id":firm},"contacts":[{"id":id}]}),
+    )
+    .await;
+    let lost = sales.sets("deal",&deal,json!({
+        "stage":sales.stages.id("Lost"),"lost_because":sales.reasons.id("Price"),"try_again_on":"2030-03-03"
+    })).await;
+    let task = lost["also"][0]["id"].as_str().unwrap();
+    trash(office, "contact", &id, true).await;
+    erase(office, &id).await;
+    assert_eq!(sales.read(task).await["title"], "Try Visit May again");
+    sales
+        .sets("deal", &deal, json!({"name":"Visit Pine"}))
+        .await;
+    assert_eq!(sales.read(task).await["title"], "Try Visit Pine again");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn erasing_a_first_name_never_makes_a_manual_title_follow_the_deal() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let id = office
+        .add(owner, json!({"first_name":"May","last_name":"Hill"}))
+        .await;
+    let firm = company(office, "Pine").await;
+    let deal = add(
+        office,
+        json!({"name":"Visit Removed contact","company":{"id":firm},"contacts":[{"id":id}]}),
+    )
+    .await;
+    let lost = sales.sets("deal",&deal,json!({
+        "stage":sales.stages.id("Lost"),"lost_because":sales.reasons.id("Price"),"try_again_on":"2030-03-03"
+    })).await;
+    let task = lost["also"][0]["id"].as_str().unwrap();
+    // After erasing, the latest automatic title would read just like an older
+    // one. The writer deliberately returned to the older wording by hand.
+    sales.sets("deal", &deal, json!({"name":"Visit May"})).await;
+    assert_eq!(sales.read(task).await["title"], "Try Visit May again");
+    let manual = "Try Visit Removed contact again";
+    sales.sets("task", task, json!({"title":manual})).await;
+    trash(office, "contact", &id, true).await;
+    erase(office, &id).await;
+    sales
+        .sets("deal", &deal, json!({"name":"Visit Pine"}))
+        .await;
+    assert_eq!(sales.read(task).await["title"], manual);
 }

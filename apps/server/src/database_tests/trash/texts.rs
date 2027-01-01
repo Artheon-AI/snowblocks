@@ -225,3 +225,162 @@ async fn the_answer_to_a_merged_save_keeps_no_words_for_longer_than_the_trash() 
     assert_eq!(again().await.0, StatusCode::CONFLICT);
     assert_eq!(office.read(owner, id).await["text"], "Mine\n\nTheirs");
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn earlier_words_of_a_stretch_lose_the_name_but_the_open_note_still_merges_and_undoes() {
+    let office = Office::open().await;
+    let (writer, other) = (&office.business.owner, &office.business.admin);
+    let id = office
+        .add(writer, json!({"first_name":"May","last_name":"novák"}))
+        .await;
+    let old =
+        format!("Ask **Máy** or Novak today, may and novak, Maybe and Novaks. @[contact:{id}]");
+    let made = office
+        .save(
+            other,
+            json!([{"kind":"note","add":{"title":"Novak called","text":old}}]),
+        )
+        .await;
+    let note = made["records"][0]["id"].as_str().unwrap();
+    let edit = |saw: &str, want: &str| json!({"kind":"note","id":note,"edit":[{"field":"text","saw":saw,"want":want}]});
+    let started = office.save(writer, json!([edit(&old, "May called")])).await;
+    let joined = office
+        .save(writer, json!([edit("May called", "May wrote")]))
+        .await;
+    assert_eq!(joined["joined"], started["mark"]);
+    let title = office.save(other, json!([{"kind":"note","id":note,"edit":[{"field":"title","saw":"Novak called","want":"Ask May"}]}])).await;
+    let open = "Novak wrote\nFirst\nSecond";
+    let last = office.save(writer, json!([edit("May wrote", open)])).await;
+    office
+        .save(writer, json!([trash("contact", &json!(id))]))
+        .await;
+    let preview = office
+        .ok(writer, "records/mentions", json!({"ids":[id]}))
+        .await;
+    assert_eq!(preview["count"], 2);
+    office
+        .ok(writer, "records/erase", erasing(json!([id])))
+        .await;
+    let now = office.read(writer, note).await;
+    assert_eq!(now["title"], "Ask May");
+    assert_eq!(now["text"], open);
+    let page = |want: &str| {
+        let mut change = edit(open, want);
+        change["version"] = now["version"].clone();
+        json!([change])
+    };
+    let mine = office.save(writer, page("Novak wrote\nMine\nSecond")).await;
+    let theirs = office.save(other, page("Novak wrote\nFirst\nTheirs")).await;
+    assert_eq!(
+        office.read(writer, note).await["text"],
+        "Novak wrote\nMine\nTheirs"
+    );
+    let undo = async |change: &Value| {
+        let request = json!({"operation_id":Uuid::new_v4(),"id":change["mark"]});
+        let answer = office.ok(writer, "records/undo", request).await;
+        assert_eq!(answer["stayed_count"], 0, "{answer}");
+    };
+    undo(&mine).await;
+    assert_eq!(
+        office.read(writer, note).await["text"],
+        "Novak wrote\nFirst\nTheirs"
+    );
+    undo(&theirs).await;
+    undo(&last).await;
+    assert_eq!(
+        office.read(writer, note).await["text"],
+        "Removed contact wrote"
+    );
+    undo(&title).await;
+    assert_eq!(
+        office.read(writer, note).await["title"],
+        "Removed contact called"
+    );
+    undo(&started).await;
+    assert_eq!(
+        office.read(writer, note).await["text"],
+        format!(
+            "Ask **Removed contact** or Removed contact today, may and novak, Maybe and Novaks. @[contact:{id}]"
+        )
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_disputed_undo_keeps_the_other_words_when_two_contacts_go() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let a = office
+        .add(owner, json!({"first_name":"May","last_name":"Lane"}))
+        .await;
+    let b = office
+        .add(owner, json!({"first_name":"Ed","last_name":"Vale"}))
+        .await;
+    let link = |id: &str| json!({"kind":"contact","id":id});
+    let old = "May may ask Vale or Valerian";
+    let made = office
+        .save(
+            owner,
+            json!([{"kind":"task","add":{"title":old,"about":[link(&a),link(&b)]}}]),
+        )
+        .await;
+    let task = &made["records"][0]["id"];
+    let change = |saw: &str, want: &str| json!([{"kind":"task","id":task,"edit":[{"field":"title","saw":saw,"want":want}]}]);
+    let first = office.save(owner, change(old, "Write")).await;
+    office.save(owner, change("Write", "Visit")).await;
+    let undo = json!({"operation_id":Uuid::new_v4(),"id":first["mark"]});
+    let repeat = async || office.ok(owner, "records/undo", undo.clone()).await;
+    assert_eq!(repeat().await["stayed"][0]["want"], old);
+    office.save(owner,json!([{"kind":"task","id":task,"edit":[{"field":"about","saw":link(&a)},{"field":"about","saw":link(&b)}]},
+        trash("contact",&json!(a)),trash("contact",&json!(b))])).await;
+    let erase = erasing(json!([a, b]));
+    let done = office.ok(owner, "records/erase", erase.clone()).await;
+    assert_eq!(office.ok(owner, "records/erase", erase).await, done);
+    assert_eq!(
+        repeat().await["stayed"][0]["want"],
+        "Removed contact may ask Removed contact or Valerian"
+    );
+    let then = office
+        .ok(owner, "records/read", json!({"ids":[task],"version":1}))
+        .await;
+    assert_eq!(
+        then["records"][0]["title"],
+        "Removed contact may ask Removed contact or Valerian"
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn after_thirty_days_a_shared_file_keeps_its_name_and_loses_the_earlier_one() {
+    let (_dir, office) = opened().await;
+    let owner = &office.business.owner;
+    let id = office
+        .add(owner, json!({"first_name":"May","last_name":"Lane"}))
+        .await;
+    let other = office.add(owner, json!({"first_name":"Jo"})).await;
+    let about = json!([{"kind":"contact","id":id},{"kind":"contact","id":other}]);
+    let content = upload(&office, "kept").await;
+    let made = office
+        .save(
+            owner,
+            json!([{"kind":"file","upload":content,"add":{"name":"Lane.pdf","about":about}}]),
+        )
+        .await;
+    let file = made["records"][0]["id"].as_str().unwrap();
+    let renamed = office.save(owner,json!([{"kind":"file","id":file,"edit":[{"field":"name","saw":"Lane.pdf","want":"May.pdf"}]}])).await;
+    office
+        .save(owner, json!([trash("contact", &json!(id))]))
+        .await;
+    days_ago(&office, 31).await;
+    office.db.live.stop();
+    tidy(office.db.clone(), KINDS).await;
+    assert!(office.read(owner, &id).await.is_null());
+    assert_eq!(office.read(owner, file).await["name"], "May.pdf");
+    let undo = json!({"operation_id":Uuid::new_v4(),"id":renamed["mark"]});
+    office.ok(owner, "records/undo", undo).await;
+    assert_eq!(
+        office.read(owner, file).await["name"],
+        "Removed contact.pdf"
+    );
+}

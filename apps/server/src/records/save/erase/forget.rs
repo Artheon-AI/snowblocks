@@ -1,4 +1,7 @@
 //! Takes out of the history what it says about those who are erased.
+use std::collections::HashSet;
+
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::texts::About;
@@ -92,10 +95,10 @@ impl Forgets {
         )
         .execute(write.db())
         .await?;
-        if self.records.is_empty() {
+        if self.clear.is_empty() {
             return Ok(());
         }
-        // An undo still says that it left something there, and no longer what it wanted.
+        // Where the kind clears old texts altogether, its disputed values go too.
         sqlx::query!(
             "WITH kept AS (UPDATE record_undo_kept SET want = NULL
                 WHERE workspace_id = $1 AND record_id = ANY($2) AND field = ANY($3))
@@ -105,13 +108,12 @@ impl Forgets {
                     FILTER (WHERE f.said->>'field' <> ALL($3)), bool_or(f.said->>'field' = ANY($3))
                 FROM jsonb_array_elements(was.fields) WITH ORDINALITY f (said, place))
                 AS rest (fields, had)
-            WHERE was.workspace_id = $1 AND was.record_id = ANY($4) AND rest.had
+            WHERE was.workspace_id = $1 AND was.record_id = ANY($2) AND rest.had
                 AND r.workspace_id = $1 AND r.revision = was.revision
                 AND r.record_id = was.record_id",
             workspace,
-            &self.records,
-            &self.fields,
             &self.clear,
+            &self.fields,
         )
         .execute(write.db())
         .await?;
@@ -160,13 +162,17 @@ pub(super) async fn history(
         let rows = sqlx::query!(
             r#"SELECT record_id,revision,place,fields AS "fields!" FROM changed_records r
             WHERE workspace_id=$1 AND record_id=ANY($2) AND fields IS NOT NULL AND EXISTS
-                (SELECT FROM jsonb_array_elements(fields) f WHERE f->>'field'=ANY($3))"#,
+                (SELECT FROM jsonb_array_elements(fields) f WHERE f->>'field'=ANY($3))
+            ORDER BY revision DESC"#,
             workspace,
             batch,
             &keys
         )
         .fetch_all(write.db())
         .await?;
+        // The last change of each field still supplies the value an undo compares with.
+        // Another field, a move to the trash or a change of links may be newer.
+        let mut seen = HashSet::new();
         let mut changes = Vec::new();
         for row in rows {
             let mut values: Vec<crate::records::save::Replaced> =
@@ -178,10 +184,16 @@ pub(super) async fn history(
                 else {
                     continue;
                 };
-                for value in part.before.iter_mut().chain(&mut part.after) {
-                    if let serde_json::Value::String(text) = value
-                        && let Some(clean) =
-                            people.clean(of, text, &about[&row.record_id], kind.needs_upload())
+                let newest = seen.insert((row.record_id, of.key.as_ref()));
+                for (value, earlier) in [(&mut part.before, true), (&mut part.after, !newest)] {
+                    if let Some(Value::String(text)) = value
+                        && let Some(clean) = people.clean(
+                            of,
+                            text,
+                            &about[&row.record_id],
+                            kind.needs_upload(),
+                            earlier,
+                        )
                     {
                         *text = clean;
                         redacted = true;
@@ -189,9 +201,7 @@ pub(super) async fn history(
                 }
             }
             if redacted {
-                changes.push(
-                    serde_json::json!({"revision":row.revision,"place":row.place,"fields":values}),
-                );
+                changes.push(json!({"revision":row.revision,"place":row.place,"fields":values}));
             }
         }
         if !changes.is_empty() {
@@ -201,6 +211,41 @@ pub(super) async fn history(
                 WHERE r.workspace_id=$1 AND r.revision=g.revision AND r.place=g.place",
                 workspace,
                 serde_json::Value::Array(changes)
+            )
+            .execute(write.db())
+            .await?;
+        }
+
+        // The reply to a disputed undo can quote words from an earlier version too.
+        let kept = sqlx::query!(
+            r#"SELECT run, record_id, field, key, want AS "want!" FROM record_undo_kept
+            WHERE workspace_id=$1 AND record_id=ANY($2) AND field=ANY($3) AND want IS NOT NULL"#,
+            workspace,
+            batch,
+            &keys
+        )
+        .fetch_all(write.db())
+        .await?;
+        let mut updates = Vec::new();
+        for row in kept {
+            let Some(of) = crate::records::field::find(fields, &row.field) else {
+                continue;
+            };
+            if let Some(text) = row.want.as_str()
+                && let Some(clean) =
+                    people.clean(of, text, &about[&row.record_id], kind.needs_upload(), true)
+            {
+                updates.push(json!({"run":row.run,"id":row.record_id,"field":row.field,"key":row.key,"want":clean}));
+            }
+        }
+        if !updates.is_empty() {
+            sqlx::query!(
+                "UPDATE record_undo_kept k SET want=g.want
+                FROM jsonb_to_recordset($2) g(run uuid,id uuid,field text,key text,want jsonb)
+                WHERE k.workspace_id=$1 AND k.run=g.run AND k.record_id=g.id
+                    AND k.field=g.field AND k.key=g.key",
+                workspace,
+                Value::Array(updates)
             )
             .execute(write.db())
             .await?;

@@ -77,8 +77,8 @@ async fn whole_names_elsewhere_are_shown_separately_and_stay() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
-async fn elsewhere_agrees_with_searching_every_text_for_each_name() {
-    use crate::records::whole_names_in;
+async fn elsewhere_agrees_with_searching_every_text_for_each_person() {
+    use crate::records::identifiers_in;
     let office = Office::open().await;
     let owner = &office.business.owner;
     let texts = samples();
@@ -126,7 +126,12 @@ async fn elsewhere_agrees_with_searching_every_text_for_each_name() {
             .await;
         let mut want = Vec::new();
         for text in texts {
-            let words = whole_names_in(first, last, text);
+            let email = if first.is_empty() && last.is_empty() {
+                "s@example.org"
+            } else {
+                ""
+            };
+            let words = identifiers_in(first, last, email, "+44 12345678", text);
             if !words.is_empty() {
                 for (kind, field) in [
                     ("note", "title"),
@@ -367,5 +372,109 @@ fn samples() -> &'static [&'static str] {
         "A B C",
         "s@example.org",
         "+44 12345678",
+        "0044 1234-5678",
+        "s%40example.org",
+        "tel:01234.5678",
     ]
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn addresses_and_numbers_elsewhere_belong_only_to_the_right_workspace_and_its_managers() {
+    let (_dir, office) = opened().await;
+    let Business { owner, admin, .. } = &office.business;
+    let old = "old@post.example";
+    let email = "here@post.example";
+    let mail = office
+        .add(owner, json!({"emails":[old,email],"companies":[]}))
+        .await;
+    let phone = office
+        .add(
+            owner,
+            json!({"emails":["start@post.example"],"phones":["+420777123456"],"companies":[]}),
+        )
+        .await;
+    let other = office.add(owner, json!({"first_name":"Sam"})).await;
+    let link = |id: &str| json!({"kind":"contact","id":id});
+    let file = upload(&office, "kept").await;
+    let text =
+        "[mail](mailto:old@post.example) [site](https://site.example/?to=HERE%40post.example)";
+    let with = format!("Write to here%40post.example @[contact:{mail}]");
+    let made = office.save(owner,json!([
+        {"kind":"contact","id":mail,"edit":[{"field":"emails","saw":old}]},
+        {"kind":"contact","id":phone,"edit":[{"field":"emails","saw":"start@post.example"}]},
+        {"kind":"note","add":{"title":"Links","text":text}},
+        {"kind":"file","upload":file,"add":{"name":"old@post.example.pdf","about":[link(&other)]}},
+        {"kind":"task","add":{"title":"📞 Call (777) 123-456 and +420 777 123 456"}},
+        {"kind":"note","add":{"text":with}},
+        {"kind":"task","add":{"title":"here@post.example","about":[link(&mail)]}},
+        {"kind":"task","add":{"title":"notold@post.example or old@post.example.org or +421 777 123 456"}},
+    ])).await;
+    let at = |i: usize| made["records"][i]["id"].as_str().unwrap();
+    office
+        .save(
+            owner,
+            json!([
+                trash("contact", &json!(mail)),
+                trash("contact", &json!(phone))
+            ]),
+        )
+        .await;
+    office
+        .add(
+            owner,
+            json!({"emails":[email],"phones":["777123456"],"companies":[]}),
+        )
+        .await;
+    let another = Office::at(office.db.clone()).await;
+    another
+        .save(
+            &another.business.owner,
+            json!([{"kind":"task","add":{"title":"Secret here@post.example and 777123456"}}]),
+        )
+        .await;
+    let request = json!({"ids":[mail,phone]});
+    let editor = joins(&office.db, &office.business, "editor").await;
+    assert_eq!(
+        office
+            .post(&editor, "records/mentions", request.clone())
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let list = office.ok(admin, "records/mentions", request).await;
+    let group = &list["elsewhere"];
+    assert_eq!(group["count"], 4, "{group}");
+    let marks = |id: &str| {
+        group["mentions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["id"] == id)
+            .map(crate::database_tests::marked)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        marks(at(2)),
+        [json!(["old@post.example"]), json!(["HERE%40post.example"])]
+    );
+    assert_eq!(marks(at(3)), [json!([old])]);
+    assert_eq!(marks(at(4)), [json!(["(777) 123-456", "+420 777 123 456"])]);
+    for (id, count) in [(&mail, 3), (&phone, 1)] {
+        let single = office
+            .ok(owner, "records/mentions", json!({"ids":[id]}))
+            .await;
+        assert_eq!(single["elsewhere"]["count"], count, "{single}");
+    }
+    office
+        .save(owner, json!([{"kind":"task","add":{"title":email}}]))
+        .await;
+    let mut erase = erasing(json!([mail, phone]));
+    erase["saw"] = list["goes"].clone();
+    office.ok(owner, "records/erase", erase).await;
+    assert_eq!(office.read(owner, at(2)).await["text"], text);
+    assert_eq!(
+        office.read(owner, at(5)).await["text"],
+        format!("Write to Removed contact @[contact:{mail}]")
+    );
 }

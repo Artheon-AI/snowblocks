@@ -229,7 +229,8 @@ pub const ERASE: Action = Action {
     name: "erase",
     about: "Erases up to 500 records in the trash for good.",
     more: "Everything that the history says about them goes as well. The server does this by itself \
-           after 30 days. Before confirming, check the separate list of whole names in tasks, notes, \
+           after 30 days. Before confirming, check the separate list of full names, email addresses, \
+           phone numbers and profile links in tasks, notes, \
            file names, deals and their losses, company names and descriptions, and job titles. \
            What you leave there stays.",
     arguments: &[Argument::new("records", "ID", Kind::Texts, "Their IDs").needed(Need::Required)],

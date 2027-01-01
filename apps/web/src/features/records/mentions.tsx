@@ -121,18 +121,18 @@ function Passages({ found, leave }: { found: Mentions; leave: () => void }) {
   );
 }
 
-/** The whole name in texts that were never about them, so it can as well be somebody else's. */
+/** These records were never about them. Only a person can decide whether to edit them. */
 function Elsewhere({ found, leave }: { found: Mentions["elsewhere"]; leave: () => void }) {
   const isOne = found.count === 1;
   return (
     <Texts
-      label="The name elsewhere"
+      label="Contact details elsewhere"
       found={found}
       leave={leave}
       says={
         isOne
-          ? "The whole name is also here, and stays. It may mean somebody else:"
-          : "The whole name is also in these, and stays. It may mean somebody else:"
+          ? "This record keeps a full name, email address, phone number or profile link."
+          : "These records keep a full name, email address, phone number or profile link."
       }
     />
   );

@@ -1403,8 +1403,8 @@ export interface paths {
         put?: never;
         /**
          * Finds the texts that a person looks at before these are erased, for the Owner and Admins.
-         * @description A first or last name alone stays in texts about them. Whole names elsewhere may
-         *     mean somebody else and stay as well. Each group lists up to 50 passages.
+         * @description A first or last name alone stays in texts about them. Full names, email addresses, phone numbers
+         *     and profile links in unrelated texts stay too. Each group lists up to 50 passages.
          */
         post: operations["findMentions"];
         delete?: never;
@@ -3124,7 +3124,7 @@ export interface components {
                 [key: string]: number;
             };
             count: number;
-            /** @description Whole names in texts that were never about the person. These are left alone. */
+            /** @description Full names, email addresses, phone numbers and profile links in unrelated texts. These stay. */
             elsewhere: components["schemas"]["MentionsElsewhere"];
             /**
              * @description Stands for exactly what would go and which uploads would stay. Whoever gives it to

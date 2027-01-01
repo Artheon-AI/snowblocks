@@ -6297,7 +6297,7 @@
           "records"
         ],
         "summary": "Finds the texts that a person looks at before these are erased, for the Owner and Admins.",
-        "description": "A first or last name alone stays in texts about them. Whole names elsewhere may\nmean somebody else and stay as well. Each group lists up to 50 passages.",
+        "description": "A first or last name alone stays in texts about them. Full names, email addresses, phone numbers\nand profile links in unrelated texts stay too. Each group lists up to 50 passages.",
         "operationId": "findMentions",
         "parameters": [
           {
@@ -12454,7 +12454,7 @@
           },
           "elsewhere": {
             "$ref": "#/components/schemas/MentionsElsewhere",
-            "description": "Whole names in texts that were never about the person. These are left alone."
+            "description": "Full names, email addresses, phone numbers and profile links in unrelated texts. These stay."
           },
           "goes": {
             "type": "string",

@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::answer::Reading;
 use super::kind::{Kind, Kinds, Loaded};
 use super::shape::Shape;
-use super::traces::{Traces, WholeNames, known};
+use super::traces::{Identifiers, Traces, known};
 use crate::platform::{Database, Failure, Role, WorkspaceContext, id};
 
 pub(crate) struct Passage {
@@ -52,7 +52,7 @@ pub(crate) struct Mentions {
     #[serde(rename = "mentions")]
     passages: Vec<Mention>,
     count: usize,
-    /// Whole names in texts that were never about the person. These are left alone.
+    /// Full names, email addresses, phone numbers and profile links in unrelated texts. These stay.
     elsewhere: Elsewhere,
     /// Records that would be erased with the requested ones, by kind.
     along: BTreeMap<String, usize>,
@@ -152,7 +152,7 @@ pub(crate) async fn find(
             people.extend(known(db, at, (*kind, &person), shape.of(*kind), &these).await?);
         }
     }
-    let names = WholeNames::of(&people);
+    let details = Identifiers::of(&people);
     let mut elsewhere = Elsewhere::default();
     let who: Vec<_> = people.keys().copied().collect();
     for kind in kinds {
@@ -198,10 +198,10 @@ pub(crate) async fn find(
                 }
             }
         }
-        if !names.is_empty()
+        if !details.is_empty()
             && let Some(passages) = kind.passages()
         {
-            let mut rows = passages(db, at, &names.patterns);
+            let mut rows = passages(db, at, &details.patterns);
             while let Some(row) = rows.try_next().await? {
                 // A buffered row can be ready without yielding. Give other requests
                 // and the timeout a turn even during a long scan.
@@ -210,7 +210,7 @@ pub(crate) async fn find(
                     continue;
                 }
                 let skip = about.get(&row.id).map_or(&[][..], Vec::as_slice);
-                elsewhere.look(kind.name(), &row, &names, skip);
+                elsewhere.look(*kind, &row, &details, skip);
             }
         }
     }
@@ -228,7 +228,7 @@ pub(crate) async fn find(
 }
 
 impl Elsewhere {
-    fn look(&mut self, kind: &str, row: &Passage, names: &WholeNames<'_>, skip: &[Uuid]) {
+    fn look(&mut self, kind: &dyn Kind, row: &Passage, details: &Identifiers<'_>, skip: &[Uuid]) {
         let mut add = |field: &str, text: &str, places: &[Range<usize>]| {
             for group in groups(text, places) {
                 self.count += 1;
@@ -240,7 +240,7 @@ impl Elsewhere {
                 }
                 let (text, marks) = passage(text, group);
                 self.mentions.push(Mention {
-                    kind: kind.to_owned(),
+                    kind: kind.name().to_owned(),
                     id: row.id,
                     name: row.name.clone(),
                     trashed: row.trashed,
@@ -254,10 +254,14 @@ impl Elsewhere {
             }
         };
         if let Some(field) = row.heading {
-            add(field, &row.name, &names.find(&row.name, skip));
+            add(
+                field,
+                &row.name,
+                &details.find(&row.name, skip, kind.needs_upload()),
+            );
         }
         if let Some((field, body)) = &row.body {
-            for (text, places) in body.find(|text| names.find(text, skip)) {
+            for (text, places) in body.find(|text| details.find(text, skip, false)) {
                 add(field, text, &places);
             }
         }

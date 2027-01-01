@@ -392,8 +392,8 @@ pub(crate) struct KeptText {
     pub(crate) record: Uuid,
     /// Which one of that record.
     pub(crate) number: i64,
-    /// The original title, if the kind keeps a copy of it.
-    pub(crate) field: Option<&'static Description>,
+    /// If kept to compare with a field, which one and whether it matched before erasing.
+    pub(crate) field: Option<(&'static Description, bool)>,
     pub(crate) text: String,
 }
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT task_id, revision, title AS \"title!\" FROM made_task_values\n                WHERE workspace_id=$1 AND task_id=ANY($2) AND title IS NOT NULL",
+  "query": "SELECT v.task_id, v.revision, v.title AS \"title!\", v.title=t.title AS \"matched!\"\n                FROM made_task_values v JOIN tasks t ON t.workspace_id=v.workspace_id AND t.id=v.task_id\n                WHERE v.workspace_id=$1 AND v.task_id=ANY($2) AND v.title IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,12 @@
             "name": "title"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "matched!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -46,8 +52,9 @@
     "nullable": [
       false,
       false,
-      true
+      true,
+      null
     ]
   },
-  "hash": "90273c63f94c1792091d437515e2bb5e71044a06990ad2a738ed584fd493c538"
+  "hash": "ae17f19f5ef0610a6eda4a3466c17b70a880aa6b66e1e4b5e9744c09afc8ac6d"
 }

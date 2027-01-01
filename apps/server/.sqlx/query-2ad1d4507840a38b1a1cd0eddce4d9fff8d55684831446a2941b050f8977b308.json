@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT record_id,revision,place,fields AS \"fields!\" FROM changed_records r\n            WHERE workspace_id=$1 AND record_id=ANY($2) AND fields IS NOT NULL AND EXISTS\n                (SELECT FROM jsonb_array_elements(fields) f WHERE f->>'field'=ANY($3))",
+  "query": "SELECT record_id,revision,place,fields AS \"fields!\" FROM changed_records r\n            WHERE workspace_id=$1 AND record_id=ANY($2) AND fields IS NOT NULL AND EXISTS\n                (SELECT FROM jsonb_array_elements(fields) f WHERE f->>'field'=ANY($3))\n            ORDER BY revision DESC",
   "describe": {
     "columns": [
       {
@@ -62,5 +62,5 @@
       true
     ]
   },
-  "hash": "c17b757774c4ec21e8d82f91cba6eee34ab7da89c41ffa8bec27bbf54086daaf"
+  "hash": "2ad1d4507840a38b1a1cd0eddce4d9fff8d55684831446a2941b050f8977b308"
 }

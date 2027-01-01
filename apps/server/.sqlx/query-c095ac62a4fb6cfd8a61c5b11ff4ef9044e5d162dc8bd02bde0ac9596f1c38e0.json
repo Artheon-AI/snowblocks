@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE record_undo_kept k SET want=g.want\n                FROM jsonb_to_recordset($2) g(run uuid,id uuid,field text,key text,want jsonb)\n                WHERE k.workspace_id=$1 AND k.run=g.run AND k.record_id=g.id\n                    AND k.field=g.field AND k.key=g.key",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c095ac62a4fb6cfd8a61c5b11ff4ef9044e5d162dc8bd02bde0ac9596f1c38e0"
+}

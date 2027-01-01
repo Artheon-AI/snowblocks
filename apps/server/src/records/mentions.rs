@@ -205,7 +205,7 @@ pub(crate) async fn find(
             while let Some(row) = rows.try_next().await? {
                 // A buffered row can be ready without yielding. Give other requests
                 // and the timeout a turn even during a long scan.
-                tokio::task::consume_budget().await;
+                crate::platform::consume_budget().await;
                 if gone.contains(&row.id) || row.requires.is_some_and(|id| gone.contains(&id)) {
                     continue;
                 }

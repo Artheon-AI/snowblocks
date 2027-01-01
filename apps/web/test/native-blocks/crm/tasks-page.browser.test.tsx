@@ -107,6 +107,19 @@ it("finishes a task at once, says so and takes it back", async () => {
   await expect.element(group("Upcoming")).not.toBeInTheDocument();
 });
 
+it("finishes one task with a double click, and not the one that moves under the pointer", async () => {
+  const p = await open();
+  await button("Finish Call Beth").dblClick();
+  await expect.element(line("Call Beth")).not.toBeInTheDocument();
+  await expect.element(line("Prepare the demo")).toBeVisible();
+  await expect.poll(() => p.all.get("call")!.finished_at).toBeDefined();
+  expect(p.all.get("demo")!.finished_at).toBeUndefined();
+  // Somebody who looks first finishes that one as well.
+  await new Promise((done) => setTimeout(done, 750));
+  await button("Finish Prepare the demo").click();
+  await expect.element(line("Prepare the demo")).not.toBeInTheDocument();
+});
+
 it("brings a line back that the server refused, and says so of an answer that is lost", async () => {
   const p = await open();
   await expect.element(line("Call Beth")).toBeVisible();

@@ -235,11 +235,11 @@ it("changes the ticked tasks as one change each, and says how many that were", a
   expect(p.all.get("call")!.due).toBe(day(1));
   await tick("Send the contract").click();
   await tick("Book the train").click();
-  // Also in a wide window a message covers no button of the bar.
-  await page.viewport(1400, 800);
+  // Also in a wide window a message covers no button of the bar, which is at the foot of the page.
+  await page.viewport(1400, 700);
   const message = page.getByText("One task moved to Tomorrow").element();
-  const low = () => message.getBoundingClientRect().bottom;
-  await expect.poll(() => low() < bar.element().getBoundingClientRect().top).toBe(true);
+  const top = bar.element().getBoundingClientRect().top;
+  expect(message.getBoundingClientRect().bottom).toBeLessThan(top);
   await bar.getByRole("button", { name: "Delete" }).click();
   await expect.element(page.getByText("2 tasks deleted")).toBeVisible();
   expect(p.all.get("contract")!.trashed_at).toBeDefined();

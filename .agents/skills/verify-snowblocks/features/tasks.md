@@ -106,7 +106,7 @@ just snowblocks record list task --where "finished_at is empty" --where "owner i
 
 As Nora open **Tasks**. Under **Whose tasks** choose **Yours** or **Everyone’s**. The new task stands in the group **Today**, and the number at **Tasks** in the menu is one higher without a reload.
 
-- **Finish Call the port** is the round box. The line goes, and the message says "Done: Call the port". **Undo** brings it back to its place.
+- **Finish Call the port** is the round box. A double click or a double tap finishes this one alone, although the next line moves under the pointer. The line goes, and the message says "Done: Call the port". **Undo** brings it back to its place.
 - **Show done** opens the last group. There the box is called **Reopen Call the port**.
 - Point at a line, or give it the keyboard, for **Delete Call the port** and **Select Call the port**.
 - J, K and the arrows go from line to line. X ticks a line, and Shift with X all from the last one. Escape clears that. Enter opens the record of the task, and Space shows it beside the page. D finishes the task that has the keyboard.

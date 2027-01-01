@@ -99,9 +99,9 @@ just snowblocks record history "$NOTE" -w Tidewell --as felix
 just snowblocks record show "$NOTE" --version 2 -w Tidewell --as felix
 ```
 
-Look for the note in Marta's **Notes** and in the answer to `record history` for her, without adding her to About. Search for her current name. The mention keeps her ID when she changes her name. A note accepts up to 200 mentions. An unknown ID stays ordinary text.
+Look for the note in Marta's **Notes** and in the answer to `record history` for her, without adding her to About. Search for her current name. The mention keeps her ID when she changes her name. A note accepts up to 200 mentions. An unknown ID stays ordinary text. A note in which nobody wrote a title or a text is refused, also from a terminal.
 
-The first two saves make one version. A different writer, an agent, an undo, ten minutes of rest or an hour of writing ends a stretch. About has its own entry. Use the version at the end of a stretch with `record show --version` or the `version` argument of `record_show`. There is no separate copy of the words between saves. Undo with any mark of the stretch takes it back together and says how many saves it covered.
+The first two saves make one version. A different writer, an agent, an undo, ten minutes of rest or an hour of writing ends a stretch. About has its own entry. Use the version at the end of a stretch with `record show --version` or the `version` argument of `record_show`. There is no separate copy of the words between saves. Undo with any mark of the stretch takes it back together and says how many saves it covered. If the stretch began with the note itself, the note goes to the trash and the answer says so.
 
 ### The page with all notes
 

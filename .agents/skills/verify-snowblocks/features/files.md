@@ -41,7 +41,7 @@ just snowblocks record edit README.md name=Offer.md -w Tidewell --as nora
 just snowblocks file get Offer.md --to .data -w Tidewell --as mia
 ```
 
-Compare the bytes with `cmp README.md .data/Offer.md`. A second download to that path must leave it untouched. A file can be up to 25 MB. The app, the commands and the tools count 1,048,576 bytes as 1 MB.
+Repeat `--about` to put one file on several records, up to 50. Compare the bytes with `cmp README.md .data/Offer.md`. A second download to that path must leave it untouched. A file can be up to 25 MB. The app, the commands and the tools count 1,048,576 bytes as 1 MB.
 
 ### The folder and its installation
 
@@ -89,7 +89,7 @@ To see one file without its content, move it out of `.data/files`. Its window an
 
 [Call the tools](agents.md#call-a-tool) as Nora. For example, give `file_add` the arguments `{"about":"Lake Works","name":"Slip.txt","text":"Berth 6"}` and `file_get` the arguments `{"file":"Slip.txt"}`. Call `file_add` with `about`, `name` and optionally `also` for more records. Give `text` for up to 20,000 characters, including an empty text. A path in the text stays letters. Call `file_get` with `file` set to the returned ID. Look for the name and text under `written`. Longer texts give `shown` and `characters` as well.
 
-Omit `text` to send a PDF. Use the command under `sh` on macOS and Linux or `powershell` on Windows in the folder with the file. Check the local name before sending. The command works once for ten minutes. Keep it private. After a lost answer, check with `record_list` before asking for another upload. Fetch the PDF with `file_get`, run its command and compare the bytes. A second download with the same pass fails. A Viewer can fetch it and cannot add it.
+Omit `text` to send a PDF. Use the command under `sh` on macOS and Linux or `powershell` on Windows in the folder with the file. Check the local name before sending. The command works once for ten minutes. Keep it private. After a lost answer, check with `record_list` before asking for another upload. Fetch the PDF with `file_get`, run its command and compare the bytes. A second download with the same pass fails. A server without a folder for files says so and gives no pass. A Viewer can fetch it and cannot add it.
 
 ### The list of files
 
@@ -117,7 +117,7 @@ just snowblocks record remove "$FILE" -w Tidewell --as nora
 just snowblocks record erase "$FILE" --confirm Offer.md -w Tidewell --as nora
 ```
 
-Check the trash for the name and the original size. The download after restore must match `README.md`. After erasure the record and its contents are gone. The earlier download on your machine stays.
+Check the trash for the name and the original size. `file get` refuses a file in the trash, and a pass from before does too. The download after restore must match `README.md`. After erasure the record and its contents are gone. The earlier download on your machine stays.
 
 In **Trash** a file has **Erase now**, which asks once. A file that is about others too stays when one of them is erased. The window names it there, and a press on the name opens the look at it.
 
@@ -129,4 +129,4 @@ A file stands in **Activity** of each record that it is on, and of the company o
 
 A file record always needs its content. A name alone cannot create it.
 
-A PDF has no zoom here. It can need fonts from this machine, and a field in a form shows only what the PDF saved as its picture. Try **Download** if something looks missing.
+A link in a PDF opens only if it leads to a web address, a mail or a telephone number. A PDF has no zoom here. It can need fonts from this machine, and a field in a form shows only what the PDF saved as its picture. Try **Download** if something looks missing.

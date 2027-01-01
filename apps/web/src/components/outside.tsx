@@ -44,6 +44,16 @@ export function LaunchFailure({ error }: { error: unknown }) {
   );
 }
 
+/** The same way for a link that is no element of its own, such as in a text that somebody writes. */
+export function useWayOut() {
+  const { failure, launch } = useLaunch();
+  function goOut(href: string) {
+    if (desktopPlatform()) launch(() => host.openPage(href));
+    else window.open(href, "_blank", "noopener,noreferrer");
+  }
+  return { failure, goOut };
+}
+
 /**
  * A link that leaves Snowblocks. On desktop the host opens it, so that it can
  * say when nothing opened. Give it a key if its address can change. Without an

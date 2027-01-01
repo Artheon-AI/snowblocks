@@ -3,10 +3,18 @@ import { Button } from "@/components/ui/button";
 import { useSource } from "@/features/records/source";
 import type { Written } from "@/sync/records/written";
 import { Asked } from "./asked";
+import { isMention } from "./format";
 import type { NameOf } from "./names";
 import { NoteText } from "./note-text";
+import { read } from "./read";
 import { useNames } from "./use-names";
 
+/** So many people and records a note can mention. */
+const mostMentions = 200;
+const mentionsIn = (text: string) =>
+  read(text)
+    .flatMap(({ lines }) => lines.flat())
+    .filter(isMention).length;
 /** So many characters a note can have. */
 export const longestText = 50_000;
 const count = (letters: number) => letters.toLocaleString("en-US");
@@ -22,12 +30,16 @@ function CopyText({ title = "", text = "" }: { title?: string; text?: string }) 
 }
 
 /** Why something is not saved, if it is not only on its way. */
-function whyNot({ problem, refused }: Written, length: number) {
+function whyNot({ problem, refused }: Written, text: string) {
+  const { length } = text;
   if (problem === "trashed") return "This note is in the trash.";
   if (problem) return "This was not accepted. Check your access and try again.";
   if (refused.text === "erased")
     return "Somebody in this was just erased. Take their name out of your text.";
   if (refused.text && length > longestText) return tooLong(length);
+  const mentions = refused.text ? mentionsIn(text) : 0;
+  if (mentions > mostMentions)
+    return `This has ${count(mentions)} mentions, and a note can have ${count(mostMentions)}.`;
   if (refused.text) return "This text was not accepted.";
   return refused.title && "This title was not accepted.";
 }
@@ -38,7 +50,7 @@ export const tooLong = (length: number) =>
 export function Unsaved({ id, state }: { id: string; state: Written }) {
   const { writing } = useSource().records;
   const text = writing.text(id, "text") ?? "";
-  const why = whyNot(state, text.length);
+  const why = whyNot(state, text);
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm text-text-2">
       <p role="status">Not saved yet{why && `. ${why}`}</p>

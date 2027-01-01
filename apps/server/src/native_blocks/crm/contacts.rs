@@ -203,6 +203,10 @@ impl Kind for Contacts {
         }
     }
 
+    fn goes_by(&self) -> &'static str {
+        "coalesce(r.name, r.main_email, r.main_phone)"
+    }
+
     fn fields(&self) -> &'static [Description] {
         FIELDS
     }

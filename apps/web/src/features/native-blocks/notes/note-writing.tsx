@@ -9,12 +9,17 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { LaunchFailure, useWayOut } from "@/components/outside";
+import { useSource } from "@/features/records/source";
+import { hasPage } from "@/lib/kinds";
 import type { Question } from "@/sync/records/together";
 
 import { edit, type Editor, type Shown } from "./editor";
-import type { NameOf } from "./names";
+import type { InTrash, NameOf } from "./names";
+import type { Naming } from "./naming";
 import "./note-text.css";
 import { NoteTools } from "./note-tools";
+import { useWhom, WhomList } from "./whom-list";
 
 export type NoteHandle = Pick<Editor, "text" | "take" | "focus" | "resume">;
 export type WritingProps = {
@@ -25,6 +30,8 @@ export type WritingProps = {
   placeholder?: string;
   /** Today's name of whoever is mentioned. */
   nameOf: NameOf;
+  /** Which of them are in the trash. */
+  inTrash?: InTrash;
   /** The most characters a text may have. A paste that goes over it is not taken. */
   most?: number;
   hasFocus?: boolean;
@@ -42,37 +49,57 @@ export type WritingProps = {
 };
 
 const none: Question[] = [];
+const nowhere: InTrash = () => false;
 
 /** The editor. Ask for it through `NoteEditor`, which loads it. */
 export function NoteWriting(props: WritingProps) {
-  const { nameOf, placeholder = "", ref, children, questions = none, asks } = props;
+  const {
+    nameOf,
+    inTrash = nowhere,
+    placeholder = "",
+    ref,
+    children,
+    questions = none,
+    asks,
+  } = props;
   const place = useRef<HTMLDivElement>(null);
   const editor = useRef<Editor>(null);
   const [shown, setShown] = useState<Shown>();
-  const now = useRef(props);
+  const { open } = useSource();
+  const whom = useWhom();
+  const [naming, setNaming] = useState<Naming & { isAbove: boolean }>();
+  const [made, setMade] = useState<Editor | null>(null);
+  const { failure, goOut } = useWayOut();
+  const now = useRef({ ...props, open, goOut });
   useLayoutEffect(() => {
-    now.current = props;
+    now.current = { ...props, open, goOut };
   });
   useLayoutEffect(() => {
-    const { start, label, nameOf, most = 50_000, hasFocus } = now.current;
+    const { start, label, nameOf, inTrash = nowhere, most = 50_000, hasFocus } = now.current;
     const element = document.createElement("div");
     place.current!.append(element);
     const made = edit(element, {
-      ...{ text: start, label, nameOf, most },
+      ...{ text: start, label, nameOf, inTrash, whom, most },
       placeholder: now.current.placeholder ?? "",
       onChange: (text) => now.current.onChange?.(text),
       onLeave: () => now.current.onLeave?.(),
       onTooLong: (length) => now.current.onTooLong?.(length),
       onShown: setShown,
+      onNaming: setNaming,
+      onFollow(to, separate) {
+        if ("link" in to) now.current.goOut(to.link);
+        else if (hasPage(to.mention)) now.current.open(to.mention, to.id, { separate });
+      },
     });
     editor.current = made;
+    setMade(made);
     if (hasFocus) made.focus();
     return () => {
       made.end();
       element.remove();
     };
-  }, []);
-  useEffect(() => editor.current?.rename(nameOf), [nameOf]);
+  }, [whom]);
+  useEffect(() => editor.current?.rename(nameOf, inTrash), [nameOf, inTrash]);
   useImperativeHandle(
     ref,
     () => ({
@@ -108,6 +135,8 @@ export function NoteWriting(props: WritingProps) {
         </p>
       )}
       <div ref={place} />
+      <WhomList {...{ whom, at: naming, editor: made }} />
+      <LaunchFailure error={failure} />
       {questions.map((question, at) => createPortal(asks?.(question, at), places[at]!, at))}
     </div>
   );

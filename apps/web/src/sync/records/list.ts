@@ -52,6 +52,7 @@ const same = <T>(next: T, now: T) => (JSON.stringify(next) === JSON.stringify(no
 export function plainQuery(query: Query): Query {
   const { kind, sort, where, any, search, shown, trash, by_day, count_only, limit } = query;
   const { by: writer, overall, lines } = query;
+  const named = query.named?.trim();
   const text = search?.trim();
   const by = (sort ?? []).map(({ field, descending }) => ({ field, descending: !!descending }));
   // By name alone is how it is without an order. Several can have the same one, or none.
@@ -62,6 +63,7 @@ export function plainQuery(query: Query): Query {
     ...(where?.length && { where }),
     ...(any?.length && { any }),
     ...(text && { search: text }),
+    ...(named && { named }),
     ...(text && shown && { shown }),
     ...(trash && { trash }),
     ...(by_day && { by_day }),

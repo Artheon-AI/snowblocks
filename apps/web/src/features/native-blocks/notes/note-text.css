@@ -129,6 +129,20 @@
     font-weight: 500;
     white-space: nowrap;
   }
+  & [data-trashed] {
+    opacity: 0.6;
+  }
+  & .note-chosen {
+    background: Highlight;
+    color: HighlightText;
+  }
+  & [data-opens] {
+    cursor: pointer;
+
+    &:hover {
+      text-decoration-line: underline;
+    }
+  }
   & a[data-mention] {
     text-decoration-line: none;
 

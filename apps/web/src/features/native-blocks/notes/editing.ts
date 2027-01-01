@@ -172,7 +172,7 @@ export function catchUp(view: EditorView) {
  * On an iPhone the editor lets the page do Enter, and reads afterwards what became of it. An empty
  * item and what was just switched off get lost that way, so it is done here before the page does it.
  */
-function phoneEnter() {
+function phoneEnter(takes: (view: EditorView) => boolean) {
   let done = 0;
   return new Plugin({
     props: {
@@ -183,7 +183,8 @@ function phoneEnter() {
           event.preventDefault();
           done = Date.now();
           catchUp(view);
-          command(view.state, (tr) => view.dispatch(tr));
+          const isTaken = event.inputType === "insertParagraph" && takes(view);
+          if (!isTaken) command(view.state, (tr) => view.dispatch(tr));
           return true;
         },
       },
@@ -213,8 +214,9 @@ const oneLine = new Plugin({
 });
 
 const { "Mod-Enter": _, ...others } = baseKeymap;
-export const editing = () => [
-  phoneEnter(),
+/** `takes` is for what is open over the text and has a use of its own for Enter. */
+export const editing = (takes: (view: EditorView) => boolean) => [
+  phoneEnter(takes),
   inputRules({ rules }),
   typedBold,
   keymap({

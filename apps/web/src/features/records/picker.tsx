@@ -154,7 +154,7 @@ export const among = (source: Source, looks: Record<string, KindLook>, kind: str
   (looks[kind]?.isPerson && noteOf(source, kind, id)) ||
   `${kind[0]!.toUpperCase()}${kind.slice(1)}`;
 /** What tells one record from another one with the same name, such as where a contact works. */
-function noteOf(source: Parameters<typeof wordsOf>[0], kind: string, id: string) {
+export function noteOf(source: Parameters<typeof wordsOf>[0], kind: string, id: string) {
   const { records } = source;
   const column = records.besideName(kind);
   if (!column || !records.fields(kind)) return undefined;

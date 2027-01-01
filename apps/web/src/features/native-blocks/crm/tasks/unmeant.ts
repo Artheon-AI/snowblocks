@@ -18,6 +18,8 @@ let moves: { at: number; before: Box[] }[] = [];
 /** Where they stand, as long as somebody looks. */
 let stand: Box[] = [];
 let ends = 0;
+/** What they finished last. They know where it went. */
+let finished = "";
 let watch: MutationObserver | undefined;
 
 const isNear = (one: { x: number; y: number }, other: { x: number; y: number }, by: number) =>
@@ -51,7 +53,8 @@ function stop() {
 }
 
 /** A task is being finished, and can leave its list at once or once the server answered. */
-export function finishes() {
+export function finishes(id: string) {
+  finished = id;
   stand = standing();
   ends = performance.now() + WATCH;
   if (watch) return;
@@ -82,7 +85,7 @@ export function isUnmeant(event: MouseEvent, id: string) {
   if (!isMouse) last = { at, x, y };
   const isOther = ({ before }: { before: Box[] }) =>
     before.some(isHit) && !before.some((one) => isHit(one) && one.id === id);
-  if (recent.some(isOther)) {
+  if (id !== finished && recent.some(isOther)) {
     // They did not see it move yet. Whoever presses here once more looked, though.
     moves = recent.map(({ before }) => ({ at, before: before.filter((one) => !isHit(one)) }));
     return true;

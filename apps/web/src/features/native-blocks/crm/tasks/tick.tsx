@@ -46,7 +46,7 @@ export function Tick({
       onPointerDown={pressed}
       onClick={(event) => {
         if (isUnmeant(event, id)) return;
-        if (!isDone) finishes();
+        if (!isDone) finishes(id);
         const act = records.complete({ kind: "task", id }, !isDone);
         if (!isDone) finished?.(act);
       }}

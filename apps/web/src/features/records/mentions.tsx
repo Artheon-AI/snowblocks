@@ -234,7 +234,7 @@ function Line({
   look: ReturnType<typeof useFileLook>["look"];
 }) {
   const { records, open } = useSource();
-  const { kind, id, name, field, text, words, trashed } = one;
+  const { kind, id, name, field, text, marks, trashed } = one;
   const link = useRecordLink(kind, id);
   const label = useFields(records, kind).fields?.find((is) => is.field === field)?.name;
   const className =
@@ -244,13 +244,13 @@ function Line({
       <RecordMark {...{ kind, name }} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate">
-          {field === "name" ? <Marked {...{ text, words }} /> : <NameOf id={id} missing={name} />}
+          {field === "name" ? <Marked {...{ text, marks }} /> : <NameOf id={id} missing={name} />}
           {trashed && <span className="text-text-3">, in the trash</span>}
         </span>
         {field !== "name" && (
           <span className="line-clamp-2 wrap-anywhere text-text-2">
             {label && `${label}: `}
-            <Marked {...{ text: around(text, words[0]), words }} />
+            <Marked {...{ text, marks }} isLong />
           </span>
         )}
       </span>
@@ -286,20 +286,36 @@ function Line({
   );
 }
 
-/** So much stands before the first word, so that a long note shows where it is. */
+/** So much stands before the first place, so that a long note shows where it is. */
 const BEFORE = 40;
-function around(text: string, word = "") {
-  const at = text.indexOf(word) - BEFORE;
-  return at > 0 ? `…${text.slice(text.indexOf(" ", at) + 1 || at)}` : text;
-}
-/** A text with these words in it standing out. */
-function Marked({ text, words }: { text: string; words: string[] }) {
-  const all = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-  return text
-    .split(new RegExp(`(?<![\\p{L}\\p{N}])(${all})(?![\\p{L}\\p{N}])`, "u"))
-    .map((part, at) => (
-      <Fragment key={at}>
-        {at % 2 ? <b className="font-semibold text-foreground">{part}</b> : part}
-      </Fragment>
-    ));
+/** A text whose places stand out. The instance counts them in characters. */
+function Marked({
+  text,
+  marks,
+  isLong = false,
+}: Pick<Mention, "text" | "marks"> & { isLong?: boolean }) {
+  const all = [...text];
+  const near = isLong ? (marks[0]?.from ?? 0) - BEFORE : 0;
+  let from = near > 0 ? all.indexOf(" ", near) + 1 : 0;
+  // One long word leads there.
+  if (near > 0 && (!from || from > marks[0]!.from)) from = near;
+  const starts = from > 0 ? "…" : "";
+  return (
+    <>
+      {starts}
+      {marks.map((mark) => {
+        const before = all.slice(from, mark.from).join("");
+        from = mark.to;
+        return (
+          <Fragment key={mark.from}>
+            {before}
+            <b className="font-semibold text-foreground">
+              {all.slice(mark.from, mark.to).join("")}
+            </b>
+          </Fragment>
+        );
+      })}
+      {all.slice(from).join("")}
+    </>
+  );
 }

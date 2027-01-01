@@ -198,7 +198,7 @@ it("says so when somebody else brought them back before", async () => {
 
 const named = (id: string, more: object) => ({
   ...{ kind: "deal", id, name: "Pilot", trashed: false, field: "name", text: "Pilot" },
-  ...{ words: ["Ida"], ...more },
+  ...{ marks: [{ from: 0, to: 3 }], ...more },
 });
 
 it("lists first what only a person can judge, and leads there", async () => {
@@ -206,7 +206,10 @@ it("lists first what only a person can judge, and leads there", async () => {
   const mentions = () => ({
     mentions: [
       named("one", { name: "Ida's pilot", text: "Ida's pilot" }),
-      named("two", { field: "emails", text: note, trashed: true }),
+      named("two", {
+        ...{ field: "emails", text: note, trashed: true },
+        marks: [{ from: 123, to: 126 }],
+      }),
     ],
     count: 60,
     along: {},
@@ -228,6 +231,21 @@ it("lists first what only a person can judge, and leads there", async () => {
   await links.first().click();
   expect(asked).toEqual([["close"], ["open", "one"]]);
   await expect.element(first).not.toBeInTheDocument();
+});
+
+it("marks only what stays, and not the same word in a whole name", async () => {
+  const text = "📞 Ida Falk and Other spoke. Ida will write.";
+  const marks = [{ from: 28, to: 31 }];
+  const mentions = () =>
+    going({ mentions: [named("note", { kind: "note", field: "text", text, marks })], count: 1 });
+  await open({ canEdit: true, canErase: true }, { mentions });
+  await button("Erase Ída Falk now").click();
+  const line = page.getByRole("region", { name: "Look at these first" }).getByRole("listitem");
+  await expect.element(line.getByText(/spoke/)).toHaveTextContent(text);
+  const marked = [...line.element().querySelectorAll("b")];
+  expect(marked.map((one) => [one.textContent, one.nextSibling?.textContent])).toEqual([
+    ["Ida", " will write."],
+  ]);
 });
 
 it("leads to a note, a task and a file that keep the name", async () => {

@@ -45,7 +45,7 @@ function Page() {
       left: () => said.current.left,
       end: () => note.current!.focus(),
       take: (text) => note.current!.take(text),
-      read: () => setSaved(note.current!.text()),
+      read: () => flushSync(() => setSaved(note.current!.text())),
       rename,
       trash: (id) => remove([id, ""]),
       erase: (id) => remove(["", id]),

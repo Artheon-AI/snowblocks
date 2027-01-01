@@ -1,7 +1,7 @@
 /** The words that somebody chose for a link while they type its address elsewhere. */
 import { closeHistory } from "prosemirror-history";
 import type { Node } from "prosemirror-model";
-import { Plugin, PluginKey, TextSelection, type EditorState } from "prosemirror-state";
+import { Plugin, PluginKey, Selection, TextSelection, type EditorState } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
 
 import { typedAddress } from "./format";
@@ -61,7 +61,7 @@ export function link(state: EditorState, typed: string) {
       if (node.isText) tr.addMark(Math.max(from, at), Math.min(to, at + node.nodeSize), mark);
     });
     // Behind them, so that what they type next does not take the place of their words.
-    return tr.setSelection(TextSelection.create(tr.doc, to)).scrollIntoView();
+    return tr.setSelection(Selection.near(tr.doc.resolve(to), -1)).scrollIntoView();
   }
   const $from = state.doc.resolve(from);
   const looks = $from.marks().filter(({ type }) => type !== marks.link);

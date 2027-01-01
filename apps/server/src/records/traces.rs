@@ -7,6 +7,8 @@
 //! digits. What could as well be something else is left to a person, see `alone`: a first or a last
 //! name by itself, and a number of less than six digits.
 mod known;
+mod whole;
+pub(super) use self::whole::WholeNames;
 
 use std::ops::Range;
 
@@ -310,6 +312,16 @@ impl Filled for Number {
 
 /// Each letter as it is compared: small, and without what stands above or below it.
 fn folded(text: &str) -> Vec<Letter> {
+    if text.is_ascii() {
+        return text
+            .bytes()
+            .enumerate()
+            .map(|(i, b)| Letter {
+                is: char::from(b.to_ascii_lowercase()),
+                at: i..i + 1,
+            })
+            .collect();
+    }
     let mut all: Vec<Letter> = Vec::new();
     for (at, letter) in text.char_indices() {
         let at = at..at + letter.len_utf8();

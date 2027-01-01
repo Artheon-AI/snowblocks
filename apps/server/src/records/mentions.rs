@@ -1,5 +1,6 @@
 //! Finds what is left to a person before somebody is erased. What names them for sure goes by itself,
 //! and a first or a last name alone may be anybody's.
+use futures_util::TryStreamExt as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use snowblocks_actions::document;
@@ -11,8 +12,23 @@ use uuid::Uuid;
 use super::answer::Reading;
 use super::kind::{Kind, Kinds, Loaded};
 use super::shape::Shape;
-use super::traces::{Traces, known};
+use super::traces::{Traces, WholeNames, known};
 use crate::platform::{Database, Failure, Role, WorkspaceContext, id};
+
+pub(crate) struct Passage {
+    pub(crate) id: Uuid,
+    pub(crate) name: String,
+    pub(crate) trashed: bool,
+    pub(crate) heading: Option<&'static str>,
+    pub(crate) body: Option<String>,
+}
+
+pub(crate) type Passages =
+    for<'a> fn(
+        &'a mut sqlx::PgConnection,
+        Uuid,
+        &'a [String],
+    ) -> futures_util::stream::BoxStream<'a, Result<Passage, sqlx::Error>>;
 
 const MOST: usize = 500;
 /// Nobody corrects more than these before they go on. `count` says how many there are.
@@ -27,13 +43,15 @@ pub(crate) struct FindMentions {
     ids: Vec<String>,
 }
 
-/// The texts that would still have a part of a name.
+/// The texts that a person should check before erasing.
 #[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct Mentions {
     /// The first 50.
     #[serde(rename = "mentions")]
     passages: Vec<Mention>,
     count: usize,
+    /// Whole names in texts that were never about the person. These are left alone.
+    elsewhere: Elsewhere,
     /// Records that would be erased with the requested ones, by kind.
     along: BTreeMap<String, usize>,
     /// Uploads that also belong to other records. A person should check their contents.
@@ -41,6 +59,14 @@ pub(crate) struct Mentions {
     /// Stands for exactly what would go and which uploads would stay. Whoever gives it to
     /// `eraseRecords` as `saw` erases nothing else.
     goes: String,
+}
+
+#[derive(Debug, Default, Serialize, ToSchema)]
+#[schema(as = MentionsElsewhere)]
+struct Elsewhere {
+    /// The first 50 passages, in the same order as the first group.
+    mentions: Vec<Mention>,
+    count: usize,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -115,6 +141,8 @@ pub(crate) async fn find(
             );
         }
     }
+    let names = WholeNames::of(&people);
+    let mut elsewhere = Elsewhere::default();
     let who: Vec<_> = people.keys().copied().collect();
     for kind in kinds {
         if let Some(field) = kind.about() {
@@ -143,32 +171,95 @@ pub(crate) async fn find(
         let mut about: HashMap<_, Vec<_>> = HashMap::new();
         for (record, person) in kind.once_about(reading.write.db(), at, &who).await? {
             if !gone.contains(&record) {
-                about.entry(record).or_default().extend(people.get(&person));
+                about.entry(record).or_default().push(person);
             }
         }
         let ids: Vec<_> = about.keys().copied().collect();
         for batch in ids.chunks(250) {
             for record in kind.load(reading.write.db(), at, batch).await? {
-                count += in_record(*kind, &record, &shape, &about[&record.id], &mut found);
+                let these: Vec<_> = about[&record.id]
+                    .iter()
+                    .filter_map(|id| people.get(id))
+                    .collect();
+                count += in_record(*kind, &record, &shape, &these, &mut found);
                 if found.len() > MOST_LISTED * 2 {
                     first(&mut found);
                 }
             }
         }
+        if !names.is_empty()
+            && let Some(passages) = kind.passages()
+        {
+            let mut rows = passages(reading.write.db(), at, &names.patterns);
+            while let Some(row) = rows.try_next().await? {
+                if gone.contains(&row.id) {
+                    continue;
+                }
+                let skip = about.get(&row.id).map_or(&[][..], Vec::as_slice);
+                elsewhere.look(kind.name(), &row, &names, skip);
+            }
+        }
     }
+    first(&mut elsewhere.mentions);
     shared.sort_by(|a, b| (&a.name, a.id).cmp(&(&b.name, b.id)));
     first(&mut found);
     Ok(Mentions {
         passages: found,
         count,
+        elsewhere,
         along,
         goes: super::save::what_goes(gone, shared.iter().map(|one| one.id)),
         shared,
     })
 }
 
+impl Elsewhere {
+    fn look(&mut self, kind: &str, row: &Passage, names: &WholeNames<'_>, skip: &[Uuid]) {
+        let mut read = |field: &str, text: &str| {
+            let places = names.find(text, skip);
+            for group in groups(text, &places) {
+                self.count += 1;
+                // Once we have the first fifty, a later record can only increase the count.
+                if self.mentions.len() >= MOST_LISTED
+                    && (row.trashed, &row.name, row.id) >= self.mentions[MOST_LISTED - 1].order()
+                {
+                    continue;
+                }
+                let mut words: Vec<_> = group.iter().map(|r| &text[r.clone()]).collect();
+                words.sort_unstable();
+                words.dedup();
+                let range = group[0].start..group.iter().map(|r| r.end).max().unwrap_or_default();
+                self.mentions.push(Mention {
+                    kind: kind.to_owned(),
+                    id: row.id,
+                    name: row.name.clone(),
+                    trashed: row.trashed,
+                    field: field.to_owned(),
+                    text: passage(text, range),
+                    words: words.into_iter().map(str::to_owned).collect(),
+                });
+                if self.mentions.len() >= MOST_LISTED {
+                    first(&mut self.mentions);
+                }
+            }
+        };
+        if let Some(field) = row.heading {
+            read(field, &row.name);
+        }
+        if let Some(body) = &row.body {
+            read("text", &document::words(&document::read(body)).search);
+        }
+    }
+}
+
+impl Mention {
+    fn order(&self) -> (bool, &String, Uuid) {
+        (self.trashed, &self.name, self.id)
+    }
+}
+
 fn first(found: &mut Vec<Mention>) {
-    found.sort_by(|a, b| (a.trashed, &a.name, a.id).cmp(&(b.trashed, &b.name, b.id)));
+    found.sort_by(|a, b| a.order().cmp(&b.order()));
     found.truncate(MOST_LISTED);
 }
 
@@ -198,19 +289,12 @@ fn in_record(
         let mut places: Vec<_> = people.iter().flat_map(|one| one.uncertain(text)).collect();
         places.sort_by_key(|r| r.start);
         places.dedup();
-        let mut groups: Vec<Range<usize>> = Vec::new();
-        for place in places {
-            if let Some(group) = groups.last_mut()
-                && text[group.start..place.end].chars().take(81).count() <= 80
-            {
-                group.end = place.end;
-            } else {
-                groups.push(place);
+        for (i, group) in groups(text, &places).enumerate() {
+            count += 1;
+            if i >= MOST_LISTED {
+                continue;
             }
-        }
-        count += groups.len();
-        for group in groups.into_iter().take(MOST_LISTED) {
-            let part = passage(text, group);
+            let part = passage(text, group[0].start..group[group.len() - 1].end);
             let mut words: Vec<_> = people.iter().flat_map(|one| one.alone(&part)).collect();
             words.sort();
             words.dedup();
@@ -226,6 +310,24 @@ fn in_record(
         }
     }
     count
+}
+
+/// Nearby words share a passage. Measure in characters, while keeping byte offsets
+/// into the original so the list can quote exactly what somebody typed.
+fn groups<'a>(
+    text: &'a str,
+    mut places: &'a [Range<usize>],
+) -> impl Iterator<Item = &'a [Range<usize>]> {
+    std::iter::from_fn(move || {
+        let first = places.first()?;
+        let nearby = places[1..]
+            .iter()
+            .take_while(|r| text[first.start..r.end].chars().take(81).count() <= 80)
+            .count();
+        let (group, rest) = places.split_at(1 + nearby);
+        places = rest;
+        Some(group)
+    })
 }
 
 fn passage(text: &str, range: Range<usize>) -> String {

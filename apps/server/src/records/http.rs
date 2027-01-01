@@ -176,8 +176,8 @@ async fn change_option(
 
 /// Finds the texts that a person looks at before these are erased, for the Owner and Admins.
 ///
-/// Whoever is erased goes out of every text that has their whole name, an address or a number. A
-/// first or a last name alone stays there.
+/// A first or last name alone stays in texts about them. Whole names elsewhere may
+/// mean somebody else and stay as well. Each group lists up to 50 passages.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/records/mentions",

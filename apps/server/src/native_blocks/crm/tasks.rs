@@ -131,6 +131,7 @@ impl Kind for Tasks {
 
     entries::table!("tasks");
     about::links!("tasks", "task_id");
+    about::passages!("tasks", "title", "NULL::text");
 
     fn load<'a>(
         &'a self,

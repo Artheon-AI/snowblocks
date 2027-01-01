@@ -808,6 +808,12 @@ pub(crate) trait Kind: Sync {
         Box::pin(async { Err(Failure::InvalidRequest) })
     }
 
+    /// The current texts that might name somebody, also in the trash. Opt in only
+    /// when a person should look through them even without a link.
+    fn passages(&self) -> Option<super::Passages> {
+        None
+    }
+
     /// Those of this kind that are or ever were about one of these people, each with that one, also
     /// in the trash. Somebody typed texts there that can name them.
     fn once_about<'a>(

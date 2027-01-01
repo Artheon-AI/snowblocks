@@ -31,7 +31,7 @@ async function open(
     refuses,
     erase = () => Promise.resolve(refuses && { problem: refuses }),
     more = [],
-    mentions = () => ({ mentions: [], count: 0, along: {}, goes: "all", shared: [] }),
+    mentions = () => going({}),
   }: {
     refuses?: "not_trashed";
     /** Nothing where it is erased, and `undefined` in the answer where nobody answered. */
@@ -199,6 +199,7 @@ it("lists first what only a person can judge, and leads there", async () => {
       named("two", { field: "emails", text: note, trashed: true }),
     ],
     count: 60,
+    elsewhere: { mentions: [], count: 0 },
     along: {},
     goes: "all",
     shared: [],
@@ -250,7 +251,7 @@ it("lets nobody erase before it is known what goes", async () => {
   await expect.element(page.getByText(/^Could not find out what goes/)).toBeVisible();
   await page.getByRole("textbox").fill("ida falk");
   await expect.element(button("Erase now")).toHaveAttribute("aria-disabled", "true");
-  answer = { mentions: [], count: 0, along: {}, goes: "all", shared: [] };
+  answer = going({});
   await button("Retry").click();
   await expect.element(page.getByText(/^Could not find out what goes/)).not.toBeInTheDocument();
   expect(page.getByRole("region", { name: "Look at these first" }).query()).toBeNull();
@@ -258,7 +259,12 @@ it("lets nobody erase before it is known what goes", async () => {
 });
 
 const going = (more: Partial<Mentions>): Mentions => ({
-  ...{ mentions: [], count: 0, along: {}, goes: "all", shared: [] },
+  mentions: [],
+  count: 0,
+  along: {},
+  goes: "all",
+  shared: [],
+  elsewhere: { mentions: [], count: 0 },
   ...more,
 });
 

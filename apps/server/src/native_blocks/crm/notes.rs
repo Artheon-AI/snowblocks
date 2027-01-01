@@ -166,6 +166,7 @@ impl Kind for Notes {
 
     entries::table!("notes");
     about::links!("notes", "note_id");
+    about::passages!("notes", "title", "text");
 
     fn summary<'a>(
         &'a self,

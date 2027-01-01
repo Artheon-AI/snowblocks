@@ -119,7 +119,7 @@ just snowblocks record erase "$FILE" --confirm Offer.md -w Tidewell --as nora
 
 Check the trash for the name and the original size. `file get` refuses a file in the trash, and a pass from before does too. The download after restore must match `README.md`. After erasure the record and its contents are gone. The earlier download on your machine stays.
 
-In **Trash** a file has **Erase now**, which asks once. A file that is about others too stays when one of them is erased. The window names it there, and a press on the name opens the look at it.
+In **Trash** a file has **Erase now**, which asks once. A file that is about others too stays when one of them is erased. The window names it there, and a press on the name opens the look at it. Correct a first or last name alone before erasing. Earlier file names lose it when the capitals match. **Contact details elsewhere** also finds full names, email addresses and numbers in unrelated file names, including an address before `.pdf`. These names stay.
 
 ### Activity
 

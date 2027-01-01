@@ -460,11 +460,23 @@ async fn others(
     }
     let mut records: Vec<_> = done.iter().map(|one| &one.record).collect();
     records.sort_by_key(|record| record.id);
+    // Compare the values kept beside a record before its fields change.
+    let mut kept = Vec::new();
+    if !about.is_empty() {
+        let ids: Vec<_> = about.keys().copied().collect();
+        kept = kind.texts(write.db(), workspace, &ids).await?;
+    }
     if !records.is_empty() {
         kind.write(write.db(), workspace, &records).await?;
     }
     if !about.is_empty() {
-        people.leave_texts(write, workspace, *kind, about).await?;
+        let texts: Vec<_> = kept
+            .iter()
+            .filter_map(|one| people.clean_kept(one, about))
+            .collect();
+        if !texts.is_empty() {
+            kind.rewrite(write.db(), workspace, &texts).await?;
+        }
         if kind.about().is_some() {
             forget::history(write, workspace, *kind, shape.of(*kind), people, about).await?;
         }

@@ -319,9 +319,13 @@ it("shows the whole name elsewhere apart, and waits for nobody who writes there"
   const mentions = () => (times++ ? new Promise<undefined>(() => {}) : answer);
   const asked = await open({ canEdit: true, canErase: true }, { mentions, others });
   await button("Erase Ída Falk now").click();
-  const elsewhere = page.getByRole("region", { name: "The name elsewhere" });
+  const elsewhere = page.getByRole("region", { name: "Contact details elsewhere" });
   await expect
-    .element(elsewhere.getByText(/^The whole name is also in these, and stays/))
+    .element(
+      elsewhere.getByText(
+        /^These records keep a full name, email address, phone number or profile link/,
+      ),
+    )
     .toBeVisible();
   await expect.element(elsewhere.getByText("and 51 more")).toBeVisible();
   expect(elsewhere.getByRole("button").elements()).toHaveLength(2);

@@ -6,10 +6,9 @@ use serde_json::Value;
 use snowblocks_actions::document;
 use uuid::Uuid;
 
-use crate::platform::{Failure, Write};
 use crate::records::field::{Description, Type};
-use crate::records::kind::{Fields, KeptText, Kind};
-use crate::records::traces::{Traces, combine};
+use crate::records::kind::{Fields, KeptText};
+use crate::records::traces::{Traces, combine, replace};
 
 /// Whoever is erased, by their ID, and what a text says in their place.
 #[derive(Default)]
@@ -26,11 +25,11 @@ impl People {
         self.all.keys().copied().collect()
     }
 
-    fn without(&self, text: &str, who: &[Uuid], alone: bool, instead: &str) -> Option<String> {
+    fn ending(&self, text: &str, who: &[Uuid]) -> Option<String> {
         let traces = who.iter().filter_map(|id| self.all.get(id));
         traces.fold(None, |said, one| {
             let text = said.as_deref().unwrap_or(text);
-            one.without(text, instead, alone).or(said)
+            one.without(text, self.instead, true).or(said)
         })
     }
 
@@ -40,29 +39,32 @@ impl People {
         text: &str,
         who: &[Uuid],
         upload: bool,
+        earlier: bool,
     ) -> Option<String> {
         let Type::Text { longest, .. } = of.is else {
             return None;
         };
-        if of.document {
-            return document::redact(text, longest, self.instead, |plain| {
-                let mut ranges: Vec<_> = who
-                    .iter()
-                    .filter_map(|id| self.all.get(id))
-                    .flat_map(|one| one.find(plain, false))
-                    .collect();
-                combine(&mut ranges);
-                ranges
-            });
-        }
-        let without = |instead| {
-            if upload {
-                let people: Vec<_> = who.iter().filter_map(|id| self.all.get(id)).collect();
-                Traces::in_name(text, &people).without(text, instead)
+        let people: Vec<_> = who.iter().filter_map(|id| self.all.get(id)).collect();
+        let find = |plain: &str| {
+            let mut places = if upload {
+                Traces::in_name(plain, &people).sure
             } else {
-                self.without(text, who, false, instead)
+                people
+                    .iter()
+                    .flat_map(|one| one.find(plain, false))
+                    .collect()
+            };
+            if earlier {
+                places.extend(people.iter().flat_map(|one| one.earlier(plain)));
             }
+            combine(&mut places);
+            places
         };
+        if of.document {
+            return document::redact(text, longest, self.instead, find);
+        }
+        let places = find(text);
+        let without = |instead| replace(text, &places, instead);
         let clean = without(self.instead)?;
         if clean.chars().count() <= longest {
             return Some(clean);
@@ -86,7 +88,7 @@ impl People {
             let Some(Value::String(text)) = fields.get_mut(&field) else {
                 continue;
             };
-            let Some(without) = self.clean(of, text, who, upload) else {
+            let Some(without) = self.clean(of, text, who, upload, false) else {
                 continue;
             };
             *text = without;
@@ -95,30 +97,15 @@ impl People {
         changed
     }
 
-    /// The same for what the kind keeps beside the fields. Nobody can correct that, so a first or a
-    /// last name alone goes out of it as well.
-    pub(super) async fn leave_texts(
-        &self,
-        write: &mut Write,
-        workspace: Uuid,
-        kind: &'static dyn Kind,
-        about: &About,
-    ) -> Result<(), Failure> {
-        let these: Vec<_> = about.keys().copied().collect();
-        let kept = kind.texts(write.db(), workspace, &these).await?;
-        let texts = kept.into_iter().filter_map(|one| {
-            let who = about.get(&one.record)?;
-            let text = if let Some(of) = one.field {
-                self.clean(of, &one.text, who, false)?
-            } else {
-                self.without(&one.text, who, true, self.instead)?
-            };
-            Some(KeptText { text, ..one })
-        });
-        let texts: Vec<_> = texts.collect();
-        if !texts.is_empty() {
-            kind.rewrite(write.db(), workspace, &texts).await?;
-        }
-        Ok(())
+    /// Keep a comparison copy in step with the field it still matches.
+    /// Nobody can correct an earlier ending, so there capitals do not matter.
+    pub(super) fn clean_kept(&self, one: &KeptText, about: &About) -> Option<KeptText> {
+        let who = about.get(&one.record)?;
+        let text = if let Some((of, matched)) = one.field {
+            self.clean(of, &one.text, who, false, !matched)?
+        } else {
+            self.ending(&one.text, who)?
+        };
+        Some(KeptText { text, ..*one })
     }
 }

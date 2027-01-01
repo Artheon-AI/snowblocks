@@ -174,8 +174,9 @@ impl Kind for Tasks {
     ) -> Pending<'a, Vec<KeptText>> {
         Box::pin(async move {
             let rows = sqlx::query!(
-                r#"SELECT task_id, revision, title AS "title!" FROM made_task_values
-                WHERE workspace_id=$1 AND task_id=ANY($2) AND title IS NOT NULL"#,
+                r#"SELECT v.task_id, v.revision, v.title AS "title!", v.title=t.title AS "matched!"
+                FROM made_task_values v JOIN tasks t ON t.workspace_id=v.workspace_id AND t.id=v.task_id
+                WHERE v.workspace_id=$1 AND v.task_id=ANY($2) AND v.title IS NOT NULL"#,
                 workspace,
                 these
             )
@@ -187,7 +188,7 @@ impl Kind for Tasks {
                     record: one.task_id,
                     number: one.revision,
                     text: one.title,
-                    field: Some(&FIELDS[0]),
+                    field: Some((&FIELDS[0], one.matched)),
                 })
                 .collect())
         })
@@ -200,10 +201,18 @@ impl Kind for Tasks {
         texts: &'a [KeptText],
     ) -> Pending<'a, ()> {
         Box::pin(async move {
-            let rows:Value=texts.iter().map(|one|serde_json::json!({"id":one.record,"revision":one.number,"title":one.text})).collect();
+            // A name disappearing from an old automatic title can make it equal to a
+            // title somebody wrote by hand. Keep that comparison impossible: a line
+            // break cannot be a task title. NULL would fall back to an older title.
+            let rows: Value = texts.iter().map(|one| {
+                let matched = one.field.is_some_and(|(_, matched)| matched);
+                serde_json::json!({"id":one.record,"revision":one.number,"title":one.text,"matched":matched})
+            }).collect();
             sqlx::query!(
-                "UPDATE made_task_values v SET title=g.title FROM jsonb_to_recordset($2)
-                    AS g(id uuid,revision bigint,title text)
+                "UPDATE made_task_values v SET title=CASE WHEN g.matched OR g.title<>t.title
+                    THEN g.title ELSE chr(10) END
+                FROM jsonb_to_recordset($2) AS g(id uuid,revision bigint,title text,matched boolean)
+                JOIN tasks t ON t.workspace_id=$1 AND t.id=g.id
                 WHERE v.workspace_id=$1 AND v.task_id=g.id AND v.revision=g.revision",
                 workspace,
                 rows

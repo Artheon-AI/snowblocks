@@ -42,4 +42,4 @@ An editor that is live for everybody keeps a second form of the text, which only
 - Nobody sees the cursor of somebody else. What they wrote shows after a few seconds.
 - A note can have 50,000 characters. Lists, the timeline and what other records link to get only the title and the first words.
 - An hour of typing leaves some hundred short rows in the history.
-- A name that somebody typed as a word, without a mention, is found by erasing as in deals: the whole name, addresses and numbers, but not a first name alone.
+- In a note about the contact or one that mentioned them, erasing replaces the whole name, addresses and numbers. A first or last name alone stays for a person to correct in the current text. [Earlier texts](0018-how-records-are-saved.md#trash-and-erasing) lose it when the capitals match.

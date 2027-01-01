@@ -59,9 +59,17 @@ pub(crate) use self::save::{make_for_existing, tidy};
 
 /// Reference for comparing the list from the database with a scan of every text.
 #[cfg(test)]
-pub(crate) fn whole_names_in<'a>(first: &str, last: &str, text: &'a str) -> Vec<&'a str> {
+pub(crate) fn identifiers_in<'a>(
+    first: &str,
+    last: &str,
+    email: &str,
+    phone: &str,
+    text: &'a str,
+) -> Vec<&'a str> {
     let mut person = traces::Traces::default();
     person.named(first, last);
+    person.email(email);
+    person.number(phone);
     person.settle();
     person
         .find(text, false)

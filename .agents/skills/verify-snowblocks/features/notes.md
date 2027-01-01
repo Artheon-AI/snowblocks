@@ -172,6 +172,8 @@ just snowblocks record history -w Tidewell --as nora
 
 A note in the trash still opens by its address and says so, with **Restore**. After the erase `record show` finds nothing, and the history has the same entries without a name or a word: `name` is null and `fields` is empty. Erasing takes an Admin or the Owner. In **Trash** it asks once. Whoever was writing in the note gets their words to copy.
 
+When erasing a contact, check **Erase now** for a note that once mentioned them. Correct a first or last name alone before erasing. In an older version, `May` goes and `may` stays. The current text still opens, merges with another writer and undoes. **Contact details elsewhere** also finds an address inside a link or a number with different spacing in an unrelated note. The note stays as written.
+
 ## Gotchas
 
 An excerpt is never a value to send back in an edit. Read the note first.

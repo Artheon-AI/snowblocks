@@ -257,7 +257,7 @@ fn mentioned(found: &Value) -> Vec<String> {
         ),
         (
             &found["elsewhere"],
-            "The whole name also appears in these records that were never about them. These words stay as they are and may mean somebody else:",
+            "Full names, email addresses, phone numbers and profile links in records that were never about them stay as they are:",
             true,
         ),
     ] {
@@ -344,12 +344,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_question_separates_whole_names_elsewhere_from_parts_that_stay() {
+    fn the_question_separates_contact_details_elsewhere_from_parts_that_stay() {
         let says = mentioned(&json!({
             "count":1,"mentions":[{"kind":"task","name":"Call Petra","id":"a","field":"title","text":"Call Petra"}],
             "elsewhere":{"count":3,"mentions":[{"kind":"note","name":"Visit","id":"b","field":"text","text":"🕘 Petra Holm called","marks":[{"from":2,"to":12}]}]}
         })).join("\n");
-        assert!(says.contains("Call Petra\nThe whole name"), "{says}");
+        assert!(
+            says.contains(
+                "Call Petra\nFull names, email addresses, phone numbers and profile links"
+            ),
+            "{says}"
+        );
         assert!(says.contains("stay as they are"), "{says}");
         assert!(
             says.ends_with(

@@ -1,4 +1,5 @@
 import { without } from "./named";
+import { settle } from "./sending";
 import type { Store } from "./store";
 import type { FieldProblem } from "./types";
 import type { Adds, Sending, Writing } from "./written";
@@ -47,7 +48,7 @@ export function createRefuse({
       // It arrived, and somebody was erased since. That took along what became of it, so what the
       // server has now has to tell, or that the record is gone as well.
       const said = one.adds;
-      one.adds = undefined;
+      settle(one);
       [one.sent, one.isLook] = [{ operation, fields }, true];
       one.answer = { version: one.version };
       store.reread(one.id);

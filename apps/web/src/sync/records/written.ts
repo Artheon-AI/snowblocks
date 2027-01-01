@@ -94,7 +94,7 @@ export type Writing = KeptWriting & {
   answer?: { version: number; conflicts?: Conflicts } | undefined;
   /** It was there before this page, which has not seen yet what the server has of it. */
   isBack?: boolean | undefined;
-  /** A new one that waited. Whom it names can be erased since, so they are read before it goes. */
+  /** It is a new one that waited. Whom it names can be erased since, so they are read before it goes. */
   isStale?: boolean | undefined;
   /** These are read for that now. */
   checks?: string[] | undefined;

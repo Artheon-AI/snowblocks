@@ -131,7 +131,7 @@ test("a note that waited goes once everybody in it is known to be there", async 
 test("a new note hears of a read that ended with something older than what is there", async () => {
   const { server, nora, add } = inWindow();
   await wait(100);
-  nora.reads("wait");
+  nora.reads(1_000);
   const answer = add("Met Ada");
   await wait(100);
   // A list says something newer of both in between.
@@ -139,8 +139,85 @@ test("a new note hears of a read that ended with something older than what is th
     ...{ revision: 9, mark: "first 9", linked: [], people: [] },
     records: about.map((id) => ({ kind: "contact", id, version: 9 })) as never,
   });
-  nora.reads("come");
-  await wait(100);
+  await wait(1_000);
   expect(server.added()).toBe(1);
   expect(await answer).toBe("added");
+});
+
+test("a new note goes on once its first letter arrived while it was still looked through", async () => {
+  const s = writers(null);
+  const p = s.page();
+  await wait(100);
+  p.line("loses the request");
+  await p.start("contact-1");
+  p.type(() => "A");
+  await wait(0);
+  p.type(() => "Again plain\n\nSaid on the phone");
+  await wait(1_000);
+  // The connection is back, and the reads take longer than they rest.
+  p.line("fine");
+  p.reads(3_000);
+  p.writing.askAgain();
+  // Something else of whom it is about is news in between.
+  await wait(2_000);
+  p.store.reread("contact-1");
+  await wait(30_000);
+  expect([s.added(), s.note()?.text, p.heard.unsaved]).toEqual([
+    1,
+    "Again plain\n\nSaid on the phone",
+    0,
+  ]);
+});
+
+test("a note that breaks on this page does not keep another one from being saved", async () => {
+  const { server, nora, add } = inWindow();
+  const broke = vi.fn();
+  vi.stubGlobal("reportError", broke);
+  await wait(100);
+  nora.line("loses the request");
+  await nora.start("contact-1");
+  nora.type(() => "One");
+  await wait(0);
+  const first = nora.id();
+  nora.line("fine");
+  nora.reads(1_000);
+  nora.writing.askAgain();
+  void add("Two", ["contact-1"]);
+  nora.breaks("One");
+  await wait(1_500);
+  expect(broke).toHaveBeenCalled();
+  await wait(2_000);
+  expect([server.added(), server.note()!.text]).toEqual([1, "Two"]);
+  // Nobody knows who is in the first one, so it stays here and says so, and goes later.
+  expect(nora.writing.state(first).isUnsaved).toBe(true);
+  nora.breaks("");
+  nora.writing.leave(first);
+  await wait(5_000);
+  expect([server.added(), server.note()!.text]).toEqual([2, "One"]);
+  vi.unstubAllGlobals();
+});
+
+test("a text whose save stands still says so, and no longer once it is done", async () => {
+  const server = writers();
+  const nora = server.page();
+  await nora.open();
+  nora.reads(20_000);
+  nora.type((text) => text + "\n\nfour");
+  await wait(3_000);
+  // It was accepted, and nobody can say yet what the server has now.
+  expect([nora.asked.length, nora.state().isUnsaved]).toEqual([1, false]);
+  await wait(2_000);
+  expect(nora.state().isUnsaved).toBe(true);
+  await wait(30_000);
+  expect([nora.heard.unsaved, nora.state().isUnsaved]).toEqual([0, false]);
+});
+
+test("somebody who only goes on typing is not told that it is not saved", async () => {
+  const nora = writers().page();
+  await nora.open();
+  for (let at = 0; at < 20; at++) {
+    nora.type((text) => text + "a");
+    await wait(500);
+    expect(nora.state().isUnsaved).toBe(false);
+  }
 });

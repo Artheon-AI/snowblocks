@@ -39,16 +39,17 @@ export function createCheck({
   }
   /** Go on once all of them were read. */
   function checked(one: Writing) {
-    const { checks, sent } = one;
-    if (!checks?.every((id) => store.isCurrent(id))) return;
-    [one.checks, one.isBack, one.isStale] = [undefined, false, false];
+    const { adds: said, checks, sent } = one;
+    if (!said || !checks?.every((id) => store.isCurrent(id))) return;
+    one.checks = undefined;
     const isGone = (id: string) => store.isGone(id);
+    const isErased = idsIn(one, rules(one.kind)).some(isGone);
+    [one.isBack, one.isStale] = [false, false];
     // Without its answer nobody here knew that it had arrived.
     if (sent && store.get(one.id)) return void ask(one);
-    const isErased = idsIn(one, rules(one.kind)).some(isGone);
     // Nothing new is about what is in the trash, and that needs no second look.
-    const adds = withoutGone(one.adds!, (id) => isGone(id) || !!store.get(id)?.trashed_at);
-    if (isErased || JSON.stringify(adds) !== JSON.stringify(one.adds)) {
+    const adds = withoutGone(said, (id) => isGone(id) || !!store.get(id)?.trashed_at);
+    if (isErased || JSON.stringify(adds) !== JSON.stringify(said)) {
       if (sent) ended(sent.operation);
       one.sent = one.last = undefined;
       [one.adds, one.isLook, one.isChecked] = [adds, isErased, false];

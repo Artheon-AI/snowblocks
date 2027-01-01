@@ -279,6 +279,10 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
             Kind::Secret => arg
                 .value_name(INPUT)
                 .help(format!("Read the {name} from standard input")),
+            // A kind or a path can follow these options. Repeat the flag for each value.
+            Kind::Texts if matches!(name, "where" | "any" | "about") => {
+                arg.value_name(value).num_args(1).action(ArgAction::Append)
+            }
             // Several behind one flag, or the flag again for each.
             Kind::Texts | Kind::Records(_) => {
                 let fewest = usize::from(argument.need != Need::Optional);

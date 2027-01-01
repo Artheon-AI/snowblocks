@@ -85,7 +85,9 @@ Snowblocks looks once a day whether there is a newer version, and tells each adm
 
 With a second currency Snowblocks also asks the European Central Bank for its rates. `SNOWBLOCKS_RATES=off` in `.env` turns that off. [What the European Central Bank sees](server.md#what-the-european-central-bank-sees) says the rest.
 
-**If you still have the Compose file from before files**, the new image serves records but takes no uploads. Its startup log says what to add. In `compose.yaml`, keep the existing settings, replace the socket-only list with both mounts and add the last line to the existing top-level volumes.
+**Before updating**, make a [complete backup](#copy-or-move-it) in a new folder. Leave Snowblocks stopped until the update. Keep the old Compose file and settings with it. An older version cannot use a database once a newer version has started.
+
+**If you still have the Compose file from before files**, the new image serves records but takes no uploads. `docker compose logs snowblocks` says what to add. The container still reports healthy. In `compose.yaml`, keep the existing settings, replace the socket-only list with both mounts and add the last line to the existing top-level volumes.
 
 ```yaml
 services:
@@ -107,13 +109,7 @@ mkdir -m 700 files
 docker run --rm --network none -v "$PWD/files:/files" postgres:17-bookworm chown 65532:65532 /files
 ```
 
-First save the database for a way back. An older version cannot use it once a newer one has started. This dump alone is no backup. To [make a complete copy](#copy-or-move-it), save the folder of files after the database too.
-
-```sh
-docker compose exec -T --user postgres database pg_dump --format custom snowblocks >snowblocks.dump
-```
-
-Then get the newest version and start it:
+Get the newest version and start it:
 
 ```sh
 docker compose pull
@@ -124,16 +120,20 @@ Whoever has the app open sees that Snowblocks is away and is connected again aft
 
 This also brings security fixes of PostgreSQL 17 and Caddy. Nothing updates by itself. To stay at one version, name it in `.env`, such as `SNOWBLOCKS_VERSION=0.2.0`.
 
-To go back, name the earlier version in `.env`. Stop Snowblocks and set the current database aside under an unused name. Keep the files volume in place, even for an older version that ignores it.
+To go back, name the earlier version in `.env`. Stop Snowblocks. Before replacing the database, [check for changed passwords and erasures](restore.md#go-back-to-a-copy-of-the-database) in the current one. Keep the files volume, even for a version that ignores it. A file erased since the backup may already be gone from this volume. To put the matching files back too, [restore both into a fresh project](#copy-or-move-it).
+
+To replace just the database, use an unused name in place of `replaced` and the path of the dump from before the update:
 
 ```sh
 docker compose stop snowblocks
+docker compose exec database psql -U snowblocks snowblocks
+# After the checks, leave psql with \q.
 docker compose exec -T --user postgres database psql postgres -c 'ALTER DATABASE snowblocks RENAME TO replaced'
 docker compose exec -T --user postgres database createdb --owner snowblocks snowblocks
-docker compose exec -T --user postgres database pg_restore --exit-on-error --dbname snowblocks <snowblocks.dump
+docker compose exec -T --user postgres database pg_restore --exit-on-error --dbname snowblocks <backup/snowblocks.dump
 ```
 
-Follow [Go back to a copy](restore.md#go-back-to-a-copy-of-the-database) before you run `docker compose up --detach --wait`. It explains how to end the sessions the copy brings back.
+Before starting the server, open the restored database with `docker compose exec database psql -U snowblocks snowblocks`. Follow steps 3 and 4 of [Go back to a copy](restore.md#go-back-to-a-copy-of-the-database) before you run `docker compose up --detach --wait`. It explains how to end the sessions the copy brings back.
 
 ## If files are unavailable
 
@@ -149,19 +149,25 @@ Check the counts and type `go-on` to mark this volume. For a script use `exec -T
 
 ## Copy or move it
 
-Stop Snowblocks first. Leave the database running for the dump. Keep the dump and archive private, together and off this machine. A complete backup needs both, in this order.
+Ask everyone to save. Stop Snowblocks and leave the database running for the dump. Run these commands beside `compose.yaml`. Choose an unused backup folder. The names assume the project `snowblocks`. Check with `docker compose config` first and replace `snowblocks_files` everywhere below if yours differs. Keep the dump and archive private, together and off this machine. A complete backup needs both, in this order.
 
 ```sh
 umask 077
-docker compose stop snowblocks
-docker compose exec -T --user postgres database pg_dump --format custom snowblocks >snowblocks.dump
-docker volume inspect snowblocks_files &&
-  docker run --rm --network none -v snowblocks_files:/files:ro postgres:17-bookworm tar -C /files -cf - . >files.tar
+mkdir backup &&
+  docker compose stop snowblocks &&
+  docker compose exec -T --user postgres database pg_dump --format custom snowblocks >backup/snowblocks.dump
 ```
 
-These names assume the default project `snowblocks`. Check the volume name with `docker compose config` if yours differs. If you mounted a host folder, copy that instead. Save `compose.yaml`, your settings and any certificates separately. For a backup, check that both commands succeeded and start Snowblocks again.
+Only after that succeeds, copy the files. If you mounted a host folder, copy it in full instead. Skip this step only for a version from before files.
 
-For a move, leave the original stopped. On the destination use a fresh project with its own volumes. Bring over the settings, dump and archive. Restore the database first and then extract the archive into a **new, empty** volume. Never let a copy share the original's files.
+```sh
+docker volume inspect snowblocks_files &&
+  docker run --rm --network none -v snowblocks_files:/files:ro postgres:17-bookworm tar -C /files -cf - . >backup/files.tar
+```
+
+If any command fails, keep earlier backups and start again in another folder. Check the dump and archive before you rely on them. Save `compose.yaml`, your settings and any certificates separately. For a backup alone, start Snowblocks with `docker compose up --detach --wait`.
+
+For a move, leave the original stopped. A copy has the same mark, so Snowblocks cannot tell if you give both the same folder. On the destination use a fresh project with its own volumes. Put the Compose file, settings, `snowblocks.dump` and `files.tar` together in the new project. Check the volume name there too. Stop at the first error. Restore the database first and then extract the archive into a **new, empty** volume. Never let a copy share the original's files.
 
 ```sh
 docker compose up -d database
@@ -171,7 +177,7 @@ docker compose create snowblocks
 docker run --rm -i --network none -v snowblocks_files:/files postgres:17-bookworm tar -C /files -xpf - <files.tar
 ```
 
-Only after both succeed, run `docker compose up --detach --wait`, sign in and open a file. For an earlier backup, [check access](restore.md#go-back-to-a-copy-of-the-database) before starting Snowblocks.
+For an earlier backup, [check access](restore.md#go-back-to-a-copy-of-the-database) before starting Snowblocks. Only after both copies are in place, run `docker compose up --detach --wait`. Sign in, check a note and a task with its day, compare a download with the original and try a new upload.
 
 ## What runs
 
@@ -185,7 +191,7 @@ They start with Docker, unless you stopped them.
 
 The database has no network, so nothing can connect to it but Snowblocks. It has no password either: the socket is in a volume that only the two of them have. Do not give the volume `snowblocks_socket` to another container.
 
-Everything that has to last is in the volumes `snowblocks_database`, `snowblocks_files` and `snowblocks_certificates`. They stay when you replace or remove the containers. **`docker compose down --volumes` deletes them, with every account and every file in them.**
+Everything that has to last is in the volumes `snowblocks_database`, `snowblocks_files` and `snowblocks_certificates`. They stay when you remove the containers with `docker compose down`. **`docker compose down --volumes` deletes them, with every account and every file in them.**
 
 ## When something is wrong
 
@@ -193,7 +199,7 @@ Everything that has to last is in the volumes `snowblocks_database`, `snowblocks
 | --- | --- |
 | `up` says that `snowblocks` is unhealthy | `docker compose logs snowblocks` says why |
 | `SNOWBLOCKS_PUBLIC_ORIGIN must be one HTTPS origin` in the log | Write the address in `.env` as a browser shows it, with `https://` and nothing behind it |
-| It waits for the database, and the first start was interrupted | The database is only half made. If there is no account yet, delete it with `docker compose down --volumes` and start again |
+| It waits for the database, and the first start was interrupted | The database is only half made. Only on a first install with nothing to keep, delete it with `docker compose down --volumes` and start again |
 | "Snowblocks isn't set up for this address" in the browser | The address is not the one in `.env`, or your proxy does not keep the header `Host` |
 
 An administrator who has lost their password sets a new one here. This asks for it without showing it:

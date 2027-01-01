@@ -8,8 +8,8 @@ Snowblocks has no backup or restore command yet. This is what whoever replaces t
 
 1. Ask everyone to save, then stop Snowblocks. Use `snowblocks server stop` on a server from setup, **Stop** for a server of your own on a Mac, or `just stop` in a checkout. For Docker use [the Compose commands](compose.md#copy-or-move-it).
 2. Copy the stopped `postgres` folder **first**, or make a dump with PostgreSQL running alone. **Then** copy the whole `files` folder, including hidden files. Use `cp -a` into a new, private folder for each backup. A file added in between can then only be extra. In the other order the database can name a file that never made it into the copy. Also save `web` if you keep certificates.
-3. For a move, set up the destination in private and stop it. Keep the original stopped. Set aside the destination's empty database and folder of files. Put the copied database in place first, then its own copy of `files`. Keep permissions and give each folder to its account below. Never point two copies at the same folder, even briefly. A deletion in one could then lose a file in the other.
-4. For a move of the latest data with no changes since the copy, start only the destination. Sign in, open a record and download a file before retiring the source. For an earlier copy, follow the steps below **before starting Snowblocks**.
+3. For a move, set up the destination in private and stop it. Keep the original stopped, also after a restart. On a server from setup, run `snowblocks server autostart off` there. Set aside the destination's empty database and folder of files. Put the copied database in place first, then its own copy of `files`. Keep permissions and give each folder to its account below. Never point two copies at the same folder, even briefly. Both copies have the same mark, so Snowblocks cannot tell them apart. A deletion in one could lose a file in the other.
+4. For a move of the latest data with no changes since the copy, start only the destination. Sign in and check a note and a task with its day. Download a file and compare it with the original (`sha256sum` on Linux, `shasum -a 256` on a Mac). Add a file and open it before retiring the source. For an earlier copy, follow the steps below **before starting Snowblocks**.
 
 | Installation | Folder containing `postgres` and `files` | Owner of `postgres` | Owner of `files` |
 | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ For an external database use its dump and the folder named by `SNOWBLOCKS_FILES`
 
 Keep the hidden `.snowblocks` file with the folder when you move it. It says which instance owns the folder. Snowblocks writes it once, on first use of an empty folder with a database that has no files. After that, even a new empty folder can mean a missing disk. Never copy just the mark.
 
-The folder has to be on a disk of this machine, or on one that is attached to it like a disk. It can be a link to a folder on another disk. A folder shared over the network, such as NFS, was not tried: Snowblocks locks the folder and renames in it, and not every share allows that.
+The folder has to be on a disk of this machine, or on one that is attached to it like a disk. It can be a link to a folder on another disk, except in a checkout. A folder shared over the network, such as NFS, was not tried: Snowblocks locks the folder and renames in it, and not every share allows that.
 
 The server stays ready. Records still work and people can open files that are there. Snowblocks takes no uploads and removes nothing from a missing, empty, unmarked, unreadable, foreign or read-only folder. See `snowblocks server status` and `snowblocks server logs`, or [the Compose commands](compose.md#if-files-are-unavailable). With less than 1 GB available to the server, including room reserved for uploads in progress, it refuses new files but still clears expired ones.
 
@@ -41,11 +41,14 @@ A copied data directory only starts with the same major version of PostgreSQL th
 1. **Stop Snowblocks** before you replace anything, and never run it on the old database and the copy at the same time. Both would claim to be the same instance.
 2. **Replace the whole database**, every table together. See [Open the database while Snowblocks is stopped](#open-the-database-while-snowblocks-is-stopped). Blocks, layouts, records, positions and the changes behind them are only right with each other. If the one that you replace still opens, first ask it who changed their password since, as in step 3, and [who was erased since](#erase-again-who-was-erased-since). Once it is moved away, you would have to put it back for that.
 
-   **Then put the matching folder of files in place.** Set the current one aside first and keep it. If you have only an update's database copy, leave the current folder in place. Files added since stay on disk without their records. A file erased since may already be gone. A version from before files ignores the folder. Leave it there for the next update.
+   **Then put the matching folder of files in place.** First set the current one aside and keep it. If all you have is the database from before an update, leave the current folder in place. A version from before files ignores it. Keep it for the next update.
 
-   The first time the restored database sees extra contents, a **15-day window** starts for those contents, even if they are years old. Save them elsewhere within that time. The server cannot recover their names or links. A copy made between an upload and its save can instead know it as an unfinished upload. Save that one within the first day of running. A removal already committed in the copy can finish immediately. A file already erased from the trash keeps its original 15-day deadline.
+   - **Older folder.** The database lists files added in between, but they will not open. A matching mark says nothing about the date. Look for a later copy before you go on.
+   - **Newer folder.** Files added in between have no records in the copy. A file erased since the copy can be missing, even on the same day. **Erase now** and the end of 30 days in the trash can remove the contents at once. Going back more than 15 days can also lose contents that had a grace period. Keep a separate copy of the folder with each database backup.
 
-   In ordinary use the 30 days in the trash come first. The next 15 days start only when the last record naming the contents is gone. Contents of a deleted workspace wait 15 days from the next inspection. Cleanup runs hourly. If the server warns about the folder, [check the mount and the copy](#if-the-folder-of-files-is-wrong) before accepting a replacement.
+   The first time the restored database sees extra contents, a **15-day window** starts for those contents, even if they are years old. Save them elsewhere within that time. The server cannot recover their names or links. A copy made between an upload and its save can instead know it as an unfinished upload. Save that one within the first day of running. A removal already committed in the copy can finish immediately. A deadline already in the copy does not start again.
+
+   If an upload was undone and its last record has left the trash, the contents wait another 15 days. Contents of a deleted workspace wait 15 days from the next inspection. Cleanup runs hourly. If the server warns about the folder, [check the mount and the copy](#if-the-folder-of-files-is-wrong) before accepting a replacement.
 
 3. **End every session and whatever else lets someone in** in the copy before you start Snowblocks. A copy brings back sessions that ended after it was made, a code for the first setup that someone may still have, and links to join or to set a new password that were used, replaced or cancelled since:
 
@@ -55,6 +58,8 @@ A copied data directory only starts with the same major version of PostgreSQL th
    UPDATE invitations SET ended = 'revoked', ended_at = now() WHERE ended IS NULL;
    UPDATE password_resets SET ended = 'cancelled', ended_at = now() WHERE ended IS NULL;
    DELETE FROM terminal_requests;
+   DELETE FROM agent_requests;
+   DELETE FROM agents;
    ```
 
    **Passwords go back too.** Each account has the password it had when the copy was made, and a newer one is not known any more. Nothing in the copy says who changed theirs since. If you still have the database you replaced, ask it with the time of the copy:
@@ -72,7 +77,7 @@ A copied data directory only starts with the same major version of PostgreSQL th
 
    Then no password opens the account. Start Snowblocks, make a link for its owner under **Settings → Snowblocks instance** and hand it over. If nobody else is an instance administrator, replace the password of the one there is with `snowblocks server recover`, or `just recover-admin` in a checkout, also before you start Snowblocks. It needs only the database.
 
-   The first line also removes the codes that desktop apps were about to exchange (`client_grants`). The last one ends the links of terminals that wait to be signed in. An older copy has none and answers that the table does not exist. That is fine. Everyone signs in again. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
+   The first line also removes the codes that desktop apps were about to exchange (`client_grants`). The last three end pending sign-ins and disconnect agents. Deleting sessions alone leaves agents able to renew their access. Deleting the agents also ends their unused file transfers. If a copy predates terminals or agents, skip only the lines for tables it does not have. Everyone signs in again and connects their agents again. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
 
 4. **Start Snowblocks and check who has access.** The copy also brings back what these were when it was made:
    - passwords, including one that was replaced since because someone else knew it
@@ -80,7 +85,7 @@ A copied data directory only starts with the same major version of PostgreSQL th
    - who was an instance administrator then. Whoever was removed since is one again, and whoever became one since is not
    - ownership that was transferred since. The former Owner is the Owner again, with every right that goes with it, and the member who took over has their earlier role
    - workspaces that were deleted since, with their blocks, rails and members. Nobody is told that one is back
-   - contacts, companies and deals that were erased since. [Erase them again](#erase-again-who-was-erased-since)
+   - contacts, companies, deals, tasks, notes and files that were erased since. [Erase them again](#erase-again-who-was-erased-since)
    - the domain of the instance. If you open the copy at an IP address, new links lead to that domain, so look at it under **Settings → Snowblocks instance**. Otherwise it does not count
    - the first setup, if the copy is older than the claim. Then whoever has a new setup code can claim the instance, so keep it private until you have.
 
@@ -121,14 +126,14 @@ WHERE r.what = 'erased' AND c.at > 'TIME_OF_THE_COPY'
 ORDER BY w.name, r.kind;
 ```
 
-It also lists what the server erased by itself after 30 days in the trash. The Owner or an Admin of the workspace then does it again, once Snowblocks runs. For one or two, open the link of the record, `?page=record-contact-ID`, `?page=record-company-ID` or `?page=record-deal-ID`, choose **Delete** in its menu and then **Erase now**. For more, use a terminal:
+It also lists what the server erased by itself after 30 days in the trash. The Owner or an Admin of the workspace then does it again, once Snowblocks runs. For a contact, company or deal, open the link of the record, `?page=record-contact-ID`, `?page=record-company-ID` or `?page=record-deal-ID`, choose **Delete** in its menu and then **Erase now**. For tasks, notes, files or several records, use a terminal:
 
 ```sh
 snowblocks record remove ID -w WORKSPACE
 snowblocks record erase ID -w WORKSPACE
 ```
 
-`WORKSPACE` is the name or the ID, and two workspaces can have the same name. Both commands take up to 500 IDs. The second one asks for the name first, or for several for their number, such as `2 records`. A script gives it with `--confirm`. A contact goes out of their deals again as well, with their name, addresses and numbers. What somebody corrected by hand before, such as a first name alone, is back in the copy too. The question lists these texts again, and a script with `--confirm` does not see them.
+`WORKSPACE` is the name or the ID, and two workspaces can have the same name. Both commands take up to 500 IDs. The second one asks for the name first, or for several for their number, such as `2 records`. A script gives it with `--confirm`. A task, note or file only about the person goes with them. Check the ones that stay. Snowblocks never looks inside their files. A contact goes out of their deals again as well, with their name, addresses and numbers. What somebody corrected by hand before, such as a first name alone, is back in the copy too. The question lists these texts again, and a script with `--confirm` does not see them.
 
 If one ID is answered with `no_record`, nothing is done with the others either. That record was added after the copy was made and is not in it, so leave it out. Without the old database, only the people who asked for it know whom to erase. Every other copy that you keep has them too, until you delete it.
 
@@ -211,7 +216,7 @@ Never copy single rows of `changes` or `record_changes` between databases, write
 
 ## What people see
 
-Everyone has to sign in again, because step 3 ended their sessions. A page that was open goes back to signing in, and what someone was still typing or saving there is gone with it. Tell people to finish and save before you stop Snowblocks.
+Everyone has to sign in again, because step 3 ended their sessions. A page that was open goes back to signing in, and what someone was still typing or saving there is gone with it. Tell people to finish and save before you stop Snowblocks. Check notes for **Not saved yet**. A draft kept in a browser is outside the backup. Copy those words somewhere safe before logging out or changing machines.
 
 Without step 3 a page would stay open. It is built to survive that, for example when a database was replaced without following these steps: a page that has seen something the copy lacks changes to what is there now, and says that the workspace was restored. What someone was still saving stays with them, marked as not saved, and they decide whether to save it again. That includes a change that was saved just before, if the page had not yet read it back from the instance. What they were just typing in a contact or a company stays with them the same way. An operation that the copy holds is recognised when it is repeated, and is not done twice.
 

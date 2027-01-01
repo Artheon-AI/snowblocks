@@ -1,5 +1,49 @@
 //! What an erase takes out of a text, and that the list before it finds the same places.
+use super::super::native_blocks::files::{opened, upload};
 use super::*;
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn no_word_of_a_full_text_goes_because_a_name_was_shorter_than_what_stands_for_it() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let person = json!({"first_name":"Li","last_name":"Wu"});
+    let id = office.add(owner, person).await;
+    let about = json!([{"kind":"contact","id":id}]);
+    let end = "\n\nThe **last** words.";
+    let text = format!(
+        "Li Wu called{}{end}",
+        "x".repeat(50_000 - 12 - end.chars().count())
+    );
+    let title = format!("Li Wu {}", "y".repeat(394));
+    let add = json!({"title":title,"text":text,"about":about});
+    let task = json!({"title":format!("Ask Li Wu {}", "z".repeat(390)),"about":about});
+    let made = office
+        .save(
+            owner,
+            json!([{"kind":"note","add":add},{"kind":"task","add":task}]),
+        )
+        .await;
+    // They stay because each is about somebody else too.
+    let other = office.add(owner, json!({"first_name":"Ada"})).await;
+    let link = json!([{"field":"about","want":{"kind":"contact","id":other}}]);
+    let of = |at: usize| made["records"][at]["id"].as_str().unwrap();
+    office
+        .save(
+            owner,
+            json!([{"kind":"note","id":of(0),"edit":link},{"kind":"task","id":of(1),"edit":link},
+                trash("contact", &json!(id))]),
+        )
+        .await;
+    office
+        .ok(owner, "records/erase", erasing(json!([id])))
+        .await;
+    let note = office.read(owner, of(0)).await;
+    assert_eq!(note["text"], text.replacen("Li Wu", "…", 1));
+    assert_eq!(note["title"], title.replacen("Li Wu", "…", 1));
+    let task = office.read(owner, of(1)).await;
+    assert_eq!(task["title"], format!("Ask … {}", "z".repeat(390)));
+}
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
@@ -77,4 +121,39 @@ async fn the_list_before_an_erase_finds_what_the_erase_finds() {
         text,
         format!("Nora @[contact:{other}] Lind\n\n- Nora\n- Lind")
     );
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_address_goes_out_of_a_file_name_whatever_endings_follow_it() {
+    let (_dir, office) = opened().await;
+    let owner = &office.business.owner;
+    let person = json!({"first_name":"Quinn","emails":["q@acme.test"]});
+    let id = office.add(owner, person).await;
+    let other = office.add(owner, json!({"first_name":"Ada"})).await;
+    let about = json!([{"kind":"contact","id":id},{"kind":"contact","id":other}]);
+    let mut files = Vec::new();
+    for (name, left) in [
+        ("q@acme.test.tar.gz", "Removed contact.tar.gz"),
+        ("Offer q@acme.test.pdf", "Offer Removed contact.pdf"),
+        ("q@acme.test.csv.zip", "Removed contact.csv.zip"),
+        // The address of somebody else, which only begins like this one.
+        ("q@acme.test.uk.pdf", "q@acme.test.uk.pdf"),
+        ("q@acme.test", "Removed contact"),
+    ] {
+        let file = upload(&office, name).await;
+        let add = json!([{"kind":"file","upload":file,"add":{"name":name,"about":about}}]);
+        let made = office.save(owner, add).await;
+        let file = made["records"][0]["id"].as_str().unwrap().to_owned();
+        files.push((file, left));
+    }
+    office
+        .save(owner, json!([trash("contact", &json!(id))]))
+        .await;
+    office
+        .ok(owner, "records/erase", erasing(json!([id])))
+        .await;
+    for (file, left) in files {
+        assert_eq!(office.read(owner, &file).await["name"], left);
+    }
 }

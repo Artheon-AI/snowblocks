@@ -11,6 +11,13 @@ use crate::records::field::{Description, Type};
 use crate::records::kind::{Fields, KeptText, Kind};
 use crate::records::traces::Traces;
 
+/// The endings that stand before another one, as in `.tar.gz`. Whatever else stands there may be the
+/// rest of a longer address, which is somebody else's.
+const INNER: [&str; 20] = [
+    "tar", "pdf", "csv", "tsv", "txt", "json", "xml", "html", "sql", "log", "eml", "ics", "vcf",
+    "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt",
+];
+
 /// Whoever is erased, by their ID, and what a text says in their place.
 #[derive(Default)]
 pub(super) struct People {
@@ -26,12 +33,34 @@ impl People {
         self.all.keys().copied().collect()
     }
 
-    fn without(&self, text: &str, who: &[Uuid], alone: bool) -> Option<String> {
+    fn without(&self, text: &str, who: &[Uuid], alone: bool, instead: &str) -> Option<String> {
         let traces = who.iter().filter_map(|id| self.all.get(id));
         traces.fold(None, |said, one| {
             let text = said.as_deref().unwrap_or(text);
-            one.without(text, self.instead, alone).or(said)
+            one.without(text, instead, alone).or(said)
         })
+    }
+
+    /// What is left of the name of a file. Its endings can look like the end of an address, so the
+    /// name is also read without them.
+    fn without_in_file(&self, name: &str, who: &[Uuid], instead: &str) -> Option<String> {
+        let mut clean = self.without(name, who, false, instead);
+        let mut endings = 0;
+        loop {
+            let name = clean.as_deref().unwrap_or(name);
+            let Some((at, _)) = name.rmatch_indices('.').nth(endings) else {
+                return clean;
+            };
+            let (stem, rest) = name.split_at(at);
+            let before_last = rest[1..].split('.').next().filter(|_| endings > 0);
+            if before_last.is_some_and(|one| !INNER.contains(&one.to_lowercase().as_str())) {
+                return clean;
+            }
+            if let Some(stem) = self.without(stem, who, false, instead) {
+                clean = Some(stem + rest);
+            }
+            endings += 1;
+        }
     }
 
     pub(super) fn clean(
@@ -62,32 +91,19 @@ impl People {
                 ranges
             });
         }
-        // A final extension can look like part of an address. Try the
-        // stem as well as the entire name, and keep the extension once.
-        let mut clean = self.without(text, who, false);
-        if upload
-            && let Some((stem, ext)) = text.rsplit_once('.')
-            && let Some(base) = self.without(stem, who, false)
-            && clean
-                .as_ref()
-                .is_none_or(|name| name.ends_with(&format!(".{ext}")))
-        {
-            clean = Some(format!("{base}.{ext}"));
-        }
-        let clean = clean?;
+        let without = |instead| {
+            if upload {
+                self.without_in_file(text, who, instead)
+            } else {
+                self.without(text, who, false, instead)
+            }
+        };
+        let clean = without(self.instead)?;
         if clean.chars().count() <= longest {
             return Some(clean);
         }
-        let suffix = clean
-            .rfind('.')
-            .filter(|_| upload)
-            .map_or("", |index| &clean[index..]);
-        let mut result: String = clean
-            .chars()
-            .take(longest.saturating_sub(suffix.chars().count()))
-            .collect();
-        result.extend(suffix.chars().take(longest));
-        Some(result)
+        // Nothing that somebody else wrote goes to make room.
+        without(document::SHORT)
     }
 
     /// Take them out of what a record says that was about `who`. Gives the fields that say something
@@ -130,7 +146,7 @@ impl People {
             let text = if let Some(of) = one.field {
                 self.clean(of, &one.text, who, false)?
             } else {
-                self.without(&one.text, who, true)?
+                self.without(&one.text, who, true, self.instead)?
             };
             Some(KeptText { text, ..one })
         });

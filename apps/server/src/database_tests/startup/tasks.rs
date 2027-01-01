@@ -15,8 +15,10 @@ async fn old_deals_get_their_tasks_once_and_a_failed_workspace_waits_for_another
     let a = Business::start(&db).await;
     let b = Business::start(&db).await;
     drop(db);
+    // Both have another day than UTC, and neither gets a new one while this runs.
     run(&pool,format!("INSERT INTO crm_settings(workspace_id,creates_companies) VALUES ('{}',false);
-        UPDATE workspaces SET time_zone='Pacific/Kiritimati';
+        UPDATE workspaces SET time_zone=CASE WHEN extract(hour FROM now() AT TIME ZONE 'UTC')<10
+            THEN 'Pacific/Pago_Pago' ELSE 'Pacific/Kiritimati' END;
         DELETE FROM memberships WHERE account_id='{}';
         INSERT INTO deals(workspace_id,id,version,name,stage,owner,added_by,search,closed,
             try_again_on,monthly,months,currency,trashed_at,paused_until,lost_in,lost_because)

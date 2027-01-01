@@ -3,7 +3,7 @@ mod address;
 mod line;
 mod merge;
 mod redact;
-pub use redact::redact;
+pub use redact::{SHORT, Said, redact};
 mod write;
 pub use merge::{Conflict, merge};
 use serde::Serialize;

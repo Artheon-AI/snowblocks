@@ -15,7 +15,7 @@ import { availableParallelism, totalmem } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { logs, lockCheckout } from "./check-lock.ts";
+import { logs, lockCheckout, lockFullRun } from "./check-lock.ts";
 import { begin, enter, handOver, leave } from "./queue.ts";
 import { all, always, long, longMinutes, more, suites, type Suite } from "./suites.ts";
 
@@ -62,6 +62,7 @@ const lanes: Record<Lane, number> = {
 
 const checking = process.argv[2] === "--check";
 const named = process.argv.slice(checking ? 3 : 2);
+const full = !checking && !named.length;
 const beginningWith = (start: string) =>
   [...journeys.keys()].filter((name) => name.startsWith(start));
 const parts = new Map<string, Part>();
@@ -76,7 +77,7 @@ function add(name: string) {
 }
 const unknown: string[] = [];
 if (checking) for (const name of [...always, ...beginningWith("sign-in")]) add(name);
-else if (!named.length)
+else if (full)
   for (const name of [...all, ...[...journeys.keys()].filter((other) => !long.includes(other))])
     add(name);
 for (const name of named) {
@@ -93,6 +94,9 @@ if (unknown.length) {
   );
   process.exit(1);
 }
+
+if (process.platform === "linux" && (full || long.some((name) => parts.has(name))))
+  await lockFullRun();
 
 const started = performance.now();
 /** What is tested, and all of it, to notice when somebody edits meanwhile. */
@@ -214,7 +218,7 @@ async function runPart(name: string, { command, minutes = 10, unused }: Part, pl
     passed.set(name, seconds);
     const spare = unused && output.split("\n").some((line) => unused.test(line));
     // All journeys together are too many lines to read.
-    if (named.length || checking || !journeys.has(name))
+    if (!full || !journeys.has(name))
       console.log(
         `passed ${name} in ${seconds}s` +
           (spare ? `, with warnings that just test-all refuses: ${log}` : ""),
@@ -308,7 +312,7 @@ function changed() {
   ]);
 }
 const seconds = Math.round((performance.now() - started) / 1000);
-if (!stopping && (checking || !named.length)) {
+if (!stopping && (checking || full)) {
   const files = [...changed()];
   const needed = more.filter(([, where]) => files.some((file) => where.test(file)));
   if (needed.length)
@@ -317,7 +321,7 @@ if (!stopping && (checking || !named.length)) {
     );
   for (const [what, , names] of needed) console.log(`  ${what}: just test-all ${names}`);
 }
-if (!checking && !named.length) {
+if (full) {
   const slowest = [...passed].toSorted(([, a], [, b]) => b - a).slice(0, 3);
   const count = [...passed.keys()].filter((name) => journeys.has(name)).length;
   console.log(

@@ -4,7 +4,10 @@ use imara_diff::{Algorithm, Diff, InternedInput};
 
 #[derive(Debug)]
 pub struct Conflict {
+    /// Its place in the merged text.
     pub line: usize,
+    /// Its place in the text of the later writer. Another line there can say the same.
+    pub want_line: usize,
     pub saw: String,
     pub saved: Option<String>,
     pub want: Option<String>,
@@ -52,14 +55,14 @@ fn changes<'a>(base: &[&'a str], other: &'a [&'a str]) -> Vec<Change<'a>> {
 }
 
 /// Merge three texts in written form. A conflict keeps what was saved first.
-/// The line index counts nonempty lines, so tidying block separators cannot move it.
+/// Both places count nonempty lines, so tidying block separators cannot move them.
 pub fn merge(saw: &str, saved: &str, want: &str) -> (String, Vec<Conflict>) {
     let base: Vec<_> = saw.lines().collect();
     let first: Vec<_> = saved.lines().collect();
     let next: Vec<_> = want.lines().collect();
     let mut conflicts = Vec::new();
     let mut result = Vec::new();
-    let mut line = 0;
+    let (mut line, mut want_line) = (0, 0);
     for (at, (a, b)) in changes(&base, &first)
         .into_iter()
         .zip(changes(&base, &next))
@@ -76,6 +79,7 @@ pub fn merge(saw: &str, saved: &str, want: &str) -> (String, Vec<Conflict>) {
             result.push(added);
             line += usize::from(!added.is_empty());
         }
+        want_line += b.added.iter().filter(|line| !line.is_empty()).count();
         let Some(&was) = base.get(at) else { break };
         let chosen = if a.says == Some(was) {
             b.says
@@ -83,6 +87,7 @@ pub fn merge(saw: &str, saved: &str, want: &str) -> (String, Vec<Conflict>) {
             if b.says != Some(was) && a.says.map(key) != b.says.map(key) {
                 conflicts.push(Conflict {
                     line,
+                    want_line,
                     saw: was.into(),
                     saved: a.says.map(str::to_owned),
                     want: b.says.map(str::to_owned),
@@ -90,6 +95,7 @@ pub fn merge(saw: &str, saved: &str, want: &str) -> (String, Vec<Conflict>) {
             }
             a.says
         };
+        want_line += usize::from(b.says.is_some_and(|line| !line.is_empty()));
         if let Some(text) = chosen {
             result.push(text);
             line += usize::from(!text.is_empty());
@@ -135,6 +141,7 @@ mod tests {
         #[derive(Debug, PartialEq, serde::Deserialize)]
         struct Kept {
             line: usize,
+            want_line: usize,
             saw: String,
             saved: Option<String>,
             want: Option<String>,
@@ -146,6 +153,7 @@ mod tests {
             let (text, conflicts) = merge(saw, saved, want);
             let conflicts = conflicts.into_iter().map(|kept| Kept {
                 line: kept.line,
+                want_line: kept.want_line,
                 saw: kept.saw,
                 saved: kept.saved,
                 want: kept.want,
@@ -183,7 +191,7 @@ mod tests {
                     let [both] = conflicts.as_slice() else {
                         panic!("{conflicts:?}")
                     };
-                    assert_eq!(both.line, a);
+                    assert_eq!((both.line, both.want_line), (a, a));
                     assert_eq!(both.saw, lines[a]);
                     assert_eq!(both.saved.as_deref(), Some("first"));
                     assert_eq!(both.want.as_deref(), Some("second"));

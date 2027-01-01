@@ -123,6 +123,7 @@ function merge(own: Own, answer?: Answer) {
   /** What can be saved now, and what `began` is once it is. */
   const want: Line[] = [];
   const beganThen: Line[] = [];
+  const unsent: number[] = [];
   const questions: Question[] = [];
   for (const [at, { added, now: saved }] of theirs.entries()) {
     const our = ours[at]!;
@@ -147,6 +148,7 @@ function merge(own: Own, answer?: Answer) {
       if (!choice) {
         if (our.now) mine.push(our.now);
         if (saved) want.push(saved);
+        else unsent.push(beganThen.length);
         began.push(saw);
         beganThen.push(saw);
         continue;
@@ -175,60 +177,100 @@ function merge(own: Own, answer?: Answer) {
     own: { base: joined(began), saved: own.saved, mine: tidied(mine) } satisfies Own,
     want: tidied(want),
     beganThen: joined(beganThen),
+    unsent,
     questions,
   };
 }
 
 /**
  * The server kept what somebody else saved in these lines. There this person began from the line
- * before both, and not from the one that they sent.
+ * before both, and not from the one that they sent. Each is found by its place, because another line
+ * can say the same.
  */
-function askedAgain({ saw, want, base }: Sent, conflicts: Conflict[]) {
+function askedAgain({ base, unsent = [] }: Sent, conflicts: Conflict[]) {
   const lines = linesOf(base);
-  const before = linesOf(saw);
-  const now = became(before, linesOf(want));
-  const isOpen = lines.map((line) => !before.some((one) => isSame(one, line)));
-  for (const { saw: was, want: sent } of conflicts) {
-    const line = { text: was, isApart: true };
-    if (sent) {
-      const isSent = (one: Line) => isSame(one, { ...line, text: sent });
-      const at = lines.findIndex((one, at) => isOpen[at] && isSent(one));
-      const found = at < 0 ? lines.findIndex(isSent) : at;
-      if (found < 0) continue;
-      // One that stood in the place of an empty line is as new as before.
-      lines[found] = { ...line, isApart: lines[found]!.isApart };
-      isOpen[found] = false;
-      continue;
-    }
-    if (!was) continue;
-    // They had taken it out. It stood behind what became of the line before it.
-    const from = before.findIndex((one, at) => isSame(one, line) && now[at] === undefined);
-    const last = from < 0 ? undefined : now.slice(0, from).findLast((at) => at !== undefined);
-    const place = last === undefined ? 0 : last + 1;
-    lines.splice(place, 0, line);
-    isOpen.splice(place, 0, false);
+  /** Where each line that was sent stands here. */
+  const places = [...lines.keys()].filter((at) => !unsent.includes(at));
+  const now: (Line | undefined)[] = [...lines];
+  const before: Line[][] = [...lines, undefined].map(() => []);
+  for (const { saw, want, want_line } of conflicts) {
+    const at = places[want_line] ?? lines.length;
+    const line = lines[at];
+    // One that stood in the place of an empty line is as new as before.
+    if (want && line) now[at] = saw ? { text: saw, isApart: line.isApart } : undefined;
+    // They had taken it out.
+    else if (saw) before[at]!.push({ text: saw, isApart: true });
   }
-  return joined(lines);
+  return joined(before.flatMap((more, at) => [...more, ...(now[at] ? [now[at]] : [])]));
+}
+
+/**
+ * The places of what was sent that is there now, in the same order. Each line there stands for one
+ * line that was sent, and sooner for one of those that were `kept` as they are. So another line that
+ * says the same does not hide that one is missing.
+ */
+function placesOf(sent: Line[], there: Line[], kept: Set<number | undefined>) {
+  let start = 0;
+  const isKept = (at: number, atThere: number) =>
+    kept.has(at) && atThere >= start && isSame(sent[at]!, there[atThere]!);
+  while (start < there.length && isKept(start, start)) start++;
+  let [end, endThere] = [sent.length, there.length];
+  while (end > start && isKept(end - 1, endThere - 1)) [end, endThere] = [end - 1, endThere - 1];
+  const [many, others] = [end - start, endThere - start];
+  const worth = (one: number, other: number) => {
+    if (!isSame(sent[start + one]!, there[start + other]!)) return 0;
+    return kept.has(start + one) ? 1.001 : 1;
+  };
+  const pairs = many * others > most ? [] : pair(many, others, worth);
+  return new Set([
+    ...[...sent.keys()].filter((at) => at < start || at >= end),
+    ...pairs.map(([at]) => start + at),
+  ]);
+}
+/** What of a save is not at its place in the text that the server has now. */
+function missing({ saw, want }: Sent, saved: string) {
+  const [before, sent, there] = [linesOf(saw), linesOf(want), linesOf(saved)];
+  const now = became(before, sent);
+  /** What each line was that they left as it is. */
+  const kept = new Set(
+    now.filter((at, from) => at !== undefined && isSame(before[from]!, sent[at]!)),
+  );
+  const was = new Map(now.map((at, from) => [at, before[from]!]));
+  const [found, said] = [placesOf(sent, there, kept), new Set(there.map(keyOf))];
+  const conflicts: Conflict[] = [];
+  for (const [at, { text: want }] of sent.entries()) {
+    if (kept.has(at) || found.has(at)) continue;
+    const line = was.get(at);
+    // If another line says what this one said, nobody can tell which, so mine stands beside both.
+    const saw = line && !said.has(keyOf(line)) ? line.text : "";
+    conflicts.push({ saw, want, want_line: at });
+  }
+  // One that they took out is a question if another line stands in its place. Without words of its
+  // own nobody can tell which one that is, and what somebody else saved stays.
+  const theirs = became(before, there);
+  for (const line of sent) said.add(keyOf(line));
+  let gap = 0;
+  for (const [from, at] of now.entries()) {
+    const line = before[from]!;
+    if (at !== undefined) gap = at + 1;
+    else if (theirs[from] !== undefined && !said.has(keyOf(line)))
+      conflicts.push({ saw: line.text, want_line: gap });
+  }
+  return conflicts;
 }
 
 /** The text of a note, which is put together line by line. */
 export const byLines: Together = {
   sending(own) {
     if (own.mine === own.saved) return undefined;
-    const { want, beganThen } = merge(own);
-    return want === own.saved ? undefined : { saw: own.saved, want, base: beganThen };
+    const { want, beganThen, unsent } = merge(own);
+    if (want === own.saved) return undefined;
+    return { saw: own.saved, want, base: beganThen, ...(unsent.length && { unsent }) };
   },
   heard: (own, saved) => merge({ ...own, saved }).own,
   answered: ({ mine }, sent, saved, conflicts) =>
     merge({ base: askedAgain(sent, conflicts), saved, mine }).own,
-  missed({ saw, want }, saved) {
-    const [before, after, there] = [linesOf(saw), linesOf(want), linesOf(saved)];
-    return became(before, after).flatMap((at, from) => {
-      const [was, is] = [before[from]!, at === undefined ? undefined : after[at]!];
-      if (is && (isSame(is, was) || there.some((one) => isSame(one, is)))) return [];
-      return [{ saw: was.text, ...(is && { want: is.text }) }];
-    });
-  },
+  missed: (sent, saved) => (sent.want === saved ? [] : missing(sent, saved)),
   questions: (own) => (own.base === own.saved ? [] : merge(own).questions),
   isSaved: ({ saved, mine }) => mine === saved,
   wrote({ saved, mine }) {

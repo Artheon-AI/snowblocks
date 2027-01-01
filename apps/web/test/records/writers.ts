@@ -97,12 +97,17 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
     let line: "fine" | "loses the request" | "loses the answer" | "waits" = "fine";
     let waiting: (() => void)[] = [];
     let refusal: Answer;
+    /** How long a read takes. */
+    let reads = 0;
+    /** A text with this in it breaks the page. */
+    let breaks = "";
     let room: "enough" | "none" | "taken" = "enough";
     let loses: (id?: string) => void = () => {};
     const store = createStore({
       runs: { take: () => false },
       read: async (ids) => {
         if (line === "loses the request" || line === "loses the answer") return undefined;
+        if (reads) await new Promise((go) => setTimeout(go, reads));
         // Everybody is there but who was erased.
         const others = ids.filter(
           (one) => one !== id && !one.startsWith("erased") && !erased.has(one),
@@ -125,7 +130,13 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
       store,
       rules: () => ({
         title: byValue((text) => text.trim()),
-        text: { ...byLines, names: (text) => text.match(/\b(?:contact|erased)-\d/g) ?? [] },
+        text: {
+          ...byLines,
+          names(text) {
+            if (breaks && text.includes(breaks)) throw new Error("It breaks");
+            return text.match(/\b(?:contact|erased)-\d/g) ?? [];
+          },
+        },
       }),
       began: (operation, { isNew }) =>
         heard.began.push(`${isNew ? "added" : "changed"} ${operation}`),
@@ -203,6 +214,8 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
       /** They signed out in another window. */
       loses: () => loses(),
       line: (is: typeof line) => void (line = is),
+      reads: (ms: number) => void (reads = ms),
+      breaks: (on: string) => void (breaks = on),
       refuse: (is: Answer) => void (refusal = is),
       async answers() {
         const now = waiting;

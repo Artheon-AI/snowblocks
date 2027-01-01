@@ -2,9 +2,6 @@ import type { createSaid } from "./said";
 import type { createTold } from "./told";
 import type { Adds, KeptWriting, KeptWritings, Writing, Written } from "./written";
 
-/** Whoever pressed the button waits no longer than this. */
-const SLOW = 2_000;
-
 export function createAdd({
   all,
   said,
@@ -44,7 +41,6 @@ export function createAdd({
     keep(one);
     // It can name somebody who was erased since they typed it.
     check(one);
-    if (one.checks) one.slow = setTimeout(() => ((one.isSlow = true), changed(one)), SLOW);
     const outcome = () => {
       if (all.get(id) !== one || !one.adds) return "added";
       const now = said.state(id);

@@ -11955,6 +11955,7 @@
         "required": [
           "field",
           "line",
+          "want_line",
           "saw",
           "saved",
           "want"
@@ -11985,6 +11986,11 @@
               "null"
             ],
             "description": "This writer's proposed line. Null if they deleted it."
+          },
+          "want_line": {
+            "type": "integer",
+            "description": "Zero-based index among nonempty lines in the text that this writer sent.\nFor a deletion this is the gap where the line was.",
+            "minimum": 0
           }
         }
       },

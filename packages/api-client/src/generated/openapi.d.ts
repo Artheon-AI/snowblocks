@@ -2941,6 +2941,11 @@ export interface components {
             saw: string;
             /** @description This writer's proposed line. Null if they deleted it. */
             want: string | null;
+            /**
+             * @description Zero-based index among nonempty lines in the text that this writer sent.
+             *     For a deletion this is the gap where the line was.
+             */
+            want_line: number;
         };
         LinksTo: {
             /** @description By which they are found, or which the new one gets. */

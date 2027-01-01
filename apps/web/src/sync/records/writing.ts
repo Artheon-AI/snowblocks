@@ -9,13 +9,13 @@ import { without } from "./named";
 import { createPlaces } from "./places";
 import { createRefuse } from "./refused";
 import { createSaid } from "./said";
-import { asked, isAccess } from "./sending";
+import { asked, isAccess, settle } from "./sending";
 import type { RecordData, Writes } from "./types";
 import type { Adds, Hand, KeptWriting, KeptWritings, Writing } from "./written";
 
 /** Whoever types saves after resting for so long. */
 const REST = 2_000;
-/** An answer that takes longer is late. */
+/** Whoever waits longer for a save is told that it is not done. */
 const SLOW = 2_000;
 /** How long what somebody typed is only in memory, for a text that takes a while to write down. */
 const STORE = 250;
@@ -77,9 +77,36 @@ export function createWriting({
     if (!isDirty(one)) one.since = undefined;
     else if (one.version) one.since ??= one.version;
   }
+  /** Do this with each of them. One that breaks says so, and keeps no other one from going on. */
+  function each(go: (one: Writing) => void) {
+    for (const one of [...all.values()])
+      try {
+        if (all.get(one.id) === one) go(one);
+      } catch (error) {
+        reportError(error);
+      }
+  }
+  /** It has words that are not saved, which nobody is typing at and nobody was asked about. */
+  const isWaiting = (one: Writing) =>
+    isDirty(one) && (!!one.sent || !one.rest) && !said.isNeeding(one);
+  /** Say so once that takes long, whatever it waits for. */
+  function time(one: Writing) {
+    if (isOver || (one.isSlow && isDirty(one))) return;
+    if (!isWaiting(one)) return moves(one);
+    one.slow ??= setTimeout(() => {
+      one.isSlow = true;
+      changed(one);
+    }, SLOW);
+  }
+  /** It got on, so the time begins anew. */
+  function moves(one: Writing) {
+    clearTimeout(one.slow);
+    [one.slow, one.isSlow] = [undefined, false];
+  }
   /** Something about it is different now. */
   function changed(one: Writing) {
     date(one);
+    time(one);
     // Whoever still looks at it hears of that, and nobody else needs it.
     if (!one.viewers && !isDirty(one) && !places.isAwaited(one)) {
       [one.rest, one.retry, one.slow, one.takes, one.stores].forEach(clearTimeout);
@@ -131,7 +158,8 @@ export function createWriting({
   function lose(one: Writing) {
     [one.rest, one.retry, one.slow, one.stores].forEach(clearTimeout);
     one.rest = one.stores = undefined;
-    one.sent = one.answer = one.refused = one.stopped = one.adds = one.checks = undefined;
+    one.sent = one.answer = one.refused = one.stopped = undefined;
+    settle(one);
     one.isBack = one.isLook = one.isRestored = one.isOnlyHere = false;
     const next = Object.entries(one.own).map(([field, { saved }]) => {
       return [field, { base: saved, saved, mine: saved }] as const;
@@ -225,7 +253,8 @@ export function createWriting({
       return own ? [[field, { base: "", saved: "", mine: rule.wrote(own) }] as const] : [];
     });
     one.own = Object.fromEntries(left);
-    one.sent = one.answer = one.refused = one.last = one.adds = one.stopped = undefined;
+    one.sent = one.answer = one.refused = one.last = one.stopped = undefined;
+    settle(one);
     [one.isGone, one.isRestored, one.isLook, one.isBack] = [true, false, false, false];
     [one.rest, one.retry, one.takes].forEach(clearTimeout);
     one.hands.clear();
@@ -241,10 +270,7 @@ export function createWriting({
     clearTimeout(one.rest);
     one.rest = undefined;
     if (isOver) return;
-    if (one.sent) {
-      if (!one.asking && !one.answer) void ask(one, isLast);
-      return;
-    }
+    if (one.sent || one.isStale) return again(one, isLast);
     if (one.stopped || one.isRestored || one.isGone || one.isLook || one.isBack) return;
     if (one.checks || one.version < one.least) return;
     // Its first save is read before the next one goes.
@@ -265,9 +291,18 @@ export function createWriting({
       ...(adds ? { adds } : { version: since }),
     };
     one.isAgain = false;
+    moves(one);
     began(one.sent.operation, { kind, id, isNew: !!adds });
     changed(one);
     void ask(one, isLast);
+  }
+  /**
+   * Go on with one that waited. Somebody in a new one can be erased since, so they are read before
+   * each attempt. If the page closes before that, it is kept and goes after the next start.
+   */
+  function again(one: Writing, isLast = false) {
+    if (one.isStale) check(one);
+    else if (!one.asking && !one.answer && !one.checks) void ask(one, isLast);
   }
   /** Ask for the save, or what became of it. */
   async function ask(one: Writing, isLast = false) {
@@ -276,23 +311,19 @@ export function createWriting({
     one.asking = sent;
     // Before it leaves, or a reload could send the same text as another request.
     if (!keep(one)) return;
-    clearTimeout(one.slow);
-    one.slow = setTimeout(() => {
-      one.isSlow = true;
-      changed(one);
-    }, SLOW);
     const answer = await write(sent.operation, one.kind, one.id, asked(sent), isLast);
     if (one.asking === sent) one.asking = undefined;
     // It is erased, or another history counts by now.
     if (isOver || one.sent !== sent) return;
-    clearTimeout(one.slow);
     if (!answer || ("problems" in answer && one.isAgain && isAccess(answer.problems))) {
       // Without access nobody says what became of the first one either.
       [one.isAgain, one.stopped] = [true, answer ? "forbidden" : one.stopped];
+      one.isStale = !!one.adds;
       one.retry = setTimeout(() => turns.take(one), retryAfter(++one.failures));
       return changed(one);
     }
-    [one.failures, one.isSlow, one.isAgain, one.stopped] = [0, false, false, undefined];
+    moves(one);
+    [one.failures, one.isAgain, one.stopped] = [0, false, undefined];
     if ("version" in answer) {
       const { revision, mark, version, conflicts } = answer;
       one.answer = { version, conflicts };
@@ -301,7 +332,7 @@ export function createWriting({
       if (revision && mark) store.rely({ revision, mark });
       ended(sent.operation, mark, answer.joined);
       const { adds } = one;
-      one.adds = undefined;
+      settle(one);
       if (adds) store.reread(one.id);
       changed(one);
       if (JSON.stringify(adds) !== JSON.stringify(sent.adds))
@@ -344,6 +375,7 @@ export function createWriting({
     Object.assign(made, one, {
       on: made.on ?? one.on,
       ...{ failures: one.sent ? 1 : 0, isAgain: !!one.sent, isBack: !one.isGone },
+      isStale: !!one.adds,
     });
     made.isOwn = made.isNew = !!one.adds;
     made.answer = made.stopped = made.last = undefined;
@@ -359,10 +391,8 @@ export function createWriting({
   /** Each in its turn, so that many that waited do not all go out at once. */
   const turns = createTurns<Writing>((one) => {
     if (isOver || all.get(one.id) !== one) return;
-    if (one.adds && (one.isBack || one.failures)) check(one);
-    else if (one.sent) {
-      if (!one.asking && !one.answer) void ask(one);
-    } else if (one.isBack) fold(one);
+    if (one.sent || one.isStale) again(one);
+    else if (one.isBack) fold(one);
     else onward(one);
   });
   const { check, checked } = createCheck({ store, rules, changed, show, ended, ask, onward });
@@ -478,44 +508,47 @@ export function createWriting({
     watch: told.watch,
     /** Another version of a record was read, or that there is none. */
     read(id: string) {
-      for (const one of all.values()) if (one.checks?.includes(id)) checked(one);
-      const one = all.get(id);
-      if (one) fold(one);
+      each((one) => {
+        if (one.checks?.includes(id)) checked(one);
+        if (one.id === id) fold(one);
+      });
     },
     /** The database went back to a copy. Nothing is sent before its person chose. */
     restored() {
-      for (const one of all.values()) {
-        if (one.isGone) continue;
+      each((one) => {
+        if (one.isGone) return;
         pull(one);
         if (one.adds) {
           // It was in no history, so there is nothing to choose from.
           one.sent = one.last = undefined;
+          one.isStale = true;
           clearTimeout(one.retry);
-          turns.take(one);
-          continue;
+          return turns.take(one);
         }
         one.isBack = one.isLook = false;
         one.isRestored = isDirty(one);
         one.sent = one.answer = one.refused = one.last = one.stopped = undefined;
-        [one.version, one.least, one.failures, one.isSlow] = [0, 0, 0, false];
+        [one.version, one.least, one.failures] = [0, 0, 0];
+        moves(one);
         [one.rest, one.retry, one.takes].forEach(clearTimeout);
         one.rest = undefined;
         changed(one);
         fold(one);
-      }
+      });
     },
     /** The server answers again. */
     askAgain() {
-      for (const one of all.values())
+      each((one) => {
         if (one.sent && one.failures && !one.asking && !one.answer) turns.take(one);
+      });
     },
     /** The page goes out of sight, and maybe never comes back. */
     flush() {
-      for (const one of [...all.values()]) {
+      each((one) => {
         pull(one);
         send(one, true);
         keep(one);
-      }
+      });
     },
     unsaved: () => unsaved,
     /** Whether something would go with this page, because the browser has no room for it. */

@@ -96,7 +96,12 @@ export function writeTogether(seed: number, takesAll: boolean) {
     hear: (one: Writer) => {
       const answer = one.sent && done.get(one.sent.id);
       if (!answer) return;
-      one.own = byLines.answered(one.own, one.sent!.what, saved, answer.conflicts);
+      // An erase takes along what the server kept of an answer, and then the text has to tell. In
+      // doubt a line is there twice, because nobody may lose one.
+      const isForgotten = chance() < 0.15;
+      hasMoved ||= isForgotten;
+      const conflicts = isForgotten ? byLines.missed!(one.sent!.what, saved) : answer.conflicts;
+      one.own = byLines.answered(one.own, one.sent!.what, saved, conflicts);
       [one.knows, one.sent] = [version, undefined];
       log.push(`${one.name} is answered: ${JSON.stringify(one.own)}`);
     },

@@ -45,12 +45,19 @@ function changes(base: string[], other: string[]) {
 
 /** Puts texts together as the server does, for tests that need no server. */
 export function mergeThere(saw: string, saved: string, want: string) {
-  const conflicts: { line: number; saw: string; saved?: string; want?: string }[] = [];
+  const conflicts: {
+    line: number;
+    want_line: number;
+    saw: string;
+    saved?: string;
+    want?: string;
+  }[] = [];
   if (saved === saw || saved === want) return { text: want, conflicts };
   if (want === saw) return { text: saved, conflicts };
   const base = linesOf(saw);
   const [theirs, ours] = [changes(base, linesOf(saved)), changes(base, linesOf(want))];
   const result: string[] = [];
+  let wantLine = 0;
   const count = () => result.filter(Boolean).length;
   for (const [at, a] of theirs.entries()) {
     const b = ours[at]!;
@@ -60,15 +67,17 @@ export function mergeThere(saw: string, saved: string, want: string) {
       a.added.length !== b.added.length
     )
       result.push(...b.added);
+    wantLine += b.added.filter(Boolean).length;
     const was = base[at];
     if (was === undefined) break;
     const keyOf = (one?: string) => (one === undefined ? undefined : key(one));
     if (a.says !== was && b.says !== was && keyOf(a.says) !== keyOf(b.says))
       conflicts.push({
-        ...{ line: count(), saw: was },
+        ...{ line: count(), want_line: wantLine, saw: was },
         ...(a.says !== undefined && { saved: a.says }),
         ...(b.says !== undefined && { want: b.says }),
       });
+    if (b.says) wantLine++;
     const chosen = a.says === was ? b.says : a.says;
     if (chosen !== undefined) result.push(chosen);
   }

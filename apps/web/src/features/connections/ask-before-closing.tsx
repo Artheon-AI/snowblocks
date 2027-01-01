@@ -19,19 +19,22 @@ export function AskBeforeClosing() {
   useEffect(() => {
     let isOver = false;
     let stop: (() => void) | undefined;
+    const beforeClosing = (event: { preventDefault(): void }) => {
+      if (!isHeld()) return;
+      event.preventDefault();
+      ask(true);
+    };
+    window.addEventListener("snowblocks-quit", beforeClosing);
     const listen = async () => {
       // Without a reason to ask it closes as soon as this has answered.
-      stop = await getCurrentWindow().onCloseRequested((event) => {
-        if (!isHeld()) return;
-        event.preventDefault();
-        ask(true);
-      });
+      stop = await getCurrentWindow().onCloseRequested(beforeClosing);
       if (isOver) stop();
     };
     // Where nobody can ask, the window closes as it always did.
     listen().catch(() => undefined);
     return () => {
       isOver = true;
+      window.removeEventListener("snowblocks-quit", beforeClosing);
       stop?.();
     };
   }, []);

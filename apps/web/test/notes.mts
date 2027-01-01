@@ -172,7 +172,9 @@ async function leaves({ open, press, ask, text, page, type }: Note) {
   await hint.waitFor();
   await type("- ");
   await hint.waitFor({ state: "detached" });
-  await press("Tab");
+  // On a Mac, WebKit includes buttons in the tab order with Option held down.
+  const safari = page.context().browser()?.browserType().name() === "webkit";
+  await press(process.platform === "darwin" && safari ? "Alt+Tab" : "Tab");
   const after = page.getByRole("button", { name: "After it" });
   assert(await after.evaluate((element) => element === document.activeElement), "Tab leaves");
   assert.equal(await ask.left(), 1);
@@ -351,6 +353,10 @@ async function takesIn({ open, is, type, press, ask, take, page, text }: Note) {
       return [line.getBoundingClientRect().top, line.textContent] as const;
     });
   for (let step = 0; step < 20; step++) await press("ArrowUp");
+  // Let the browser finish scrolling to the last arrow key before measuring the change.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
   const before = await place();
   await take(["Above", "Above", ...lines.slice(0, 50), "Between", ...lines.slice(50)].join("\n\n"));
   await page.evaluate(

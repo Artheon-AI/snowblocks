@@ -175,16 +175,29 @@ export function catchUp(view: EditorView) {
  */
 function phoneEnter(takes: (view: EditorView) => boolean) {
   let done = 0;
+  let shiftEnter = false;
   return new Plugin({
     props: {
       handleDOMEvents: {
+        // Mobile WebKit can say insertParagraph even for Shift+Enter on a keyboard.
+        keydown(_, event) {
+          shiftEnter = event.key === "Enter" && event.shiftKey;
+          return false;
+        },
+        keyup() {
+          shiftEnter = false;
+          return false;
+        },
         beforeinput(view, event) {
-          const command = { insertParagraph: enter, insertLineBreak: breakLine }[event.inputType];
+          const command = {
+            insertParagraph: shiftEnter ? breakLine : enter,
+            insertLineBreak: breakLine,
+          }[event.inputType];
           if (!command || !event.cancelable || view.composing) return false;
           event.preventDefault();
           done = Date.now();
           catchUp(view);
-          const isTaken = event.inputType === "insertParagraph" && takes(view);
+          const isTaken = command === enter && takes(view);
           if (!isTaken) command(view.state, (tr) => view.dispatch(tr));
           return true;
         },

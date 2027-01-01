@@ -59,12 +59,15 @@ it("adds a note from anywhere, and leads to the first record that it is about", 
   await expect.element(dialog.getByText("Write something first.")).not.toBeInTheDocument();
   await text.click();
   await press("They like it");
+  const search = page.getByRole("combobox", { name: "Find a contact, company or deal" });
   await dialog.getByLabelText(/^Add a/).click();
+  await expect.element(search).toHaveFocus();
   await press("nordlys");
   await page.getByRole("option", { name: /^Nordlys/ }).click();
   await expect.element(dialog.getByRole("link", { name: "Nordlys" })).toBeVisible();
   // Nothing new is about what somebody put in the trash meanwhile.
   await dialog.getByLabelText(/^Add a/).click();
+  await expect.element(search).toHaveFocus();
   await press("holm");
   await page.getByRole("option", { name: /^Holm/ }).click();
   await expect.element(dialog.getByRole("link", { name: "Holm, pilot" })).toBeVisible();

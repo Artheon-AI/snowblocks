@@ -678,7 +678,11 @@
     ]
   },
   {
-    "texts": ["one\n\ntwo\n\nthree", "zero\n\none\n\ntheirs\n\nthree", "one\n\nnew\n\ntwo edited\n\nthree"],
+    "texts": [
+      "one\n\ntwo\n\nthree",
+      "zero\n\none\n\ntheirs\n\nthree",
+      "one\n\nnew\n\ntwo edited\n\nthree"
+    ],
     "text": "zero\n\none\n\ntheirs\n\ntwo edited\n\nthree",
     "conflicts": [
       {

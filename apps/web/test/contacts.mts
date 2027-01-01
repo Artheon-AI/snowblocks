@@ -300,10 +300,11 @@ async function activityOf(
   await edit("company", berg, "location", "Turku");
   await same("alex set the location to Turku");
   await edit(undefined, some[3]!.id, "location", "Bergen");
-  assert.equal((await same("alex set the location of Zed 3 to Bergen")).length, 25);
-  // It says how many there are: 25 of 33 are on the page.
+  // Nothing goes from under whoever reads the last one when two come in above.
+  assert.equal((await same("alex set the location of Zed 3 to Bergen")).length, 27);
+  // It says how many there are: 27 of 33 are on the page.
   const more = dev.page.getByRole("button", { name: /^Show older/ });
-  assert.equal(await more.innerText(), "Show older, 8 more");
+  assert.equal(await more.innerText(), "Show older, 6 more");
   await more.press("Enter");
   await list(dev).getByText("added this company").waitFor();
   assert.equal((await says(dev)).length, 33);

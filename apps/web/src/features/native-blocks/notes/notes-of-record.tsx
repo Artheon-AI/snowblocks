@@ -16,7 +16,7 @@ import { startNote } from "./fresh";
 import { LeftNote } from "./not-saved";
 import { NoteLine } from "./note-line";
 import { counted, useNotesOf } from "./notes-of";
-import { useStillTyping, useWriting } from "./still-typing";
+import { useStillTyping, useWriting } from "@/features/records/still-typing";
 
 /** So many lines come at once, and the next ones before somebody has scrolled there. */
 const MANY = 30;

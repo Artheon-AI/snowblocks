@@ -57,6 +57,7 @@ impl Kind for Tasks {
             visible: "true",
             by: "finished_by",
             agent: None,
+            since: Some("finished_at"),
         })
     }
 

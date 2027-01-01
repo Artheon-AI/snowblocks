@@ -151,7 +151,7 @@ async function open(
       history: () =>
         Promise.resolve({
           ...{ entries: history as Change[], linked: [...others, ...deals], people: [] },
-          ...{ older, next: older ? "more" : null },
+          ...{ ...point(), older, next: older ? "more" : null },
         }),
       fields: (kind) => Promise.resolve(fields[kind]),
       save(_, __, id, edit) {

@@ -178,11 +178,19 @@ just snowblocks record list task --trash -w Tidewell --as mia
 just snowblocks record erase "$TASK" --confirm "Call Ada" -w Tidewell --as nora
 ```
 
+### Activity
+
+A finished task stands in **Activity** of each record that it is about, and of the company of those, as **Félix Moreau finished Send the offer**, at the time when somebody finished it. It names who did that and not the owner. Nothing there opens it or takes it back. Reopened or in the trash, its line is gone, and finished again it stands at the new time. That somebody added or changed a task is not told there.
+
+```sh
+TASK=$(just snowblocks record add task "Send the offer" about="Marta Queirós" -w Tidewell --as nora | jq -r '.records[0].id')
+just snowblocks task finish "$TASK" -w Tidewell --as felix
+just snowblocks task reopen "$TASK" -w Tidewell --as felix
+```
+
 ### Handing over open tasks
 
 [Hand over records](invitations-and-members.md#hand-over-records) after trying the commands as Félix. Compare the open task count with `moved.task`. His finished tasks keep their owner.
-
-### Activity, trash and erasing
 
 ## Gotchas
 

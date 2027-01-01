@@ -159,7 +159,7 @@ Type a title and a text, choose somebody in **About**, and close it with Esc, a 
 
 ### Activity, trash and erasing
 
-The tab **Activity** of a record has the notes about it: that somebody wrote one, changed it or deleted it, and which fields changed. `record history ID --show note` gives the same for one record.
+The tab **Activity** of a record has the notes that are about it or mention it: **Nora Berg wrote a note**, and below that its title and its first two lines, or **Untitled** and **Empty**. A press on the title opens the whole note there, to read and to write in as on the tab **Notes**, and a second one closes it. That somebody changed or deleted a note is not told there. `record history ID --show note` gives the same notes for one record.
 
 ```sh
 NOTE=$(just snowblocks record add note "The old plan" text="Meet by the door" about="Marta Queirós" -w Tidewell --as nora | jq -r '.records[0].id')

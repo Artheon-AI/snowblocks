@@ -1,4 +1,6 @@
 //! Two independent orders. Only the head of each stream competes for the next place.
+use std::collections::HashMap;
+
 use serde::Serialize;
 use sqlx::types::Json;
 use utoipa::ToSchema;
@@ -30,6 +32,7 @@ impl Pointer {
         kind: &dyn Kind,
         record: &Loaded,
         people: &[Somebody],
+        agents: &Agents,
     ) -> Result<(), Failure> {
         let rule = kind.on_timeline().ok_or(Failure::Unavailable)?;
         let by = said(&record.fields, &Field::once(rule.by));
@@ -41,15 +44,60 @@ impl Pointer {
                 .ok_or(Failure::Unavailable)?;
             self.person = Some(who.person.clone());
         }
-        self.agent = rule.agent.and_then(|key| {
-            record
-                .fields
-                .get(&Field::once(key))?
-                .as_str()
-                .map(str::to_owned)
-        });
+        self.agent = match rule.agent {
+            Some(key) => named(record, key),
+            None => agents.get(&self.id).cloned(),
+        };
         Ok(())
     }
+}
+
+fn named(record: &Loaded, key: &'static str) -> Option<String> {
+    let value = record.fields.get(&Field::once(key))?;
+    value.as_str().map(str::to_owned)
+}
+
+/// By the entry, for those whose own fields do not say it.
+type Agents = HashMap<Uuid, String>;
+
+/// Find the agents in the history. A value that an undo brought back is from whoever gave it first.
+pub(super) async fn agents(
+    reading: &mut Reading,
+    entries: &[Entry],
+    own: &HashMap<Uuid, (&'static dyn Kind, Loaded)>,
+) -> Result<Agents, Failure> {
+    let (mut ids, mut fields, mut values) = (Vec::new(), Vec::new(), Vec::new());
+    for entry in entries {
+        if let Entry::Pointer(pointer) = entry
+            && let Some((kind, record)) = own.get(&pointer.id)
+            && let Some(field) = kind.on_timeline().and_then(|rule| rule.since)
+            && let Some(value) = named(record, field)
+        {
+            ids.push(pointer.id);
+            fields.push(field.to_owned());
+            values.push(value);
+        }
+    }
+    if ids.is_empty() {
+        return Ok(Agents::new());
+    }
+    let rows = sqlx::query!(
+        r#"SELECT one.id AS "id!", first.agent AS "agent!"
+        FROM unnest($2::uuid[], $3::text[], $4::text[]) one(id, field, value)
+        CROSS JOIN LATERAL (SELECT c.agent FROM changed_records r JOIN record_changes c
+                ON c.workspace_id = $1 AND c.revision = r.revision
+            WHERE r.workspace_id = $1 AND r.record_id = one.id AND r.fields @>
+                jsonb_build_array(jsonb_build_object('field', one.field, 'after', one.value))
+            ORDER BY r.revision LIMIT 1) first
+        WHERE first.agent IS NOT NULL"#,
+        reading.workspace,
+        &ids,
+        &fields,
+        &values
+    )
+    .fetch_all(reading.write.db())
+    .await?;
+    Ok(rows.into_iter().map(|row| (row.id, row.agent)).collect())
 }
 
 pub(super) async fn page(

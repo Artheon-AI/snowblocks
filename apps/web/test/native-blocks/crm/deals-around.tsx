@@ -322,7 +322,7 @@ export async function open({
           ...{ ...now(), ...nobody, worth: { [id(0)]: "7590" } },
           records: [...deals, ...notes()].filter((one) => ids.includes(one.id)),
         }),
-      history: () => Promise.resolve({ entries: [], ...nobody }),
+      history: () => Promise.resolve({ ...now(), entries: [], ...nobody }),
       fields: (kind) =>
         Promise.resolve(
           {

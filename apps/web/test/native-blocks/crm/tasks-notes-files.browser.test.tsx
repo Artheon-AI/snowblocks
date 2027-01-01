@@ -131,7 +131,12 @@ async function open({
       },
       history: () =>
         Promise.resolve({
-          ...{ entries: entries as Change[], linked: [...listed(), ...others], people: [] },
+          ...{
+            ...point,
+            entries: entries as Change[],
+            linked: [...listed(), ...others],
+            people: [],
+          },
         }),
       fields: (kind) => Promise.resolve(fields[kind] ?? []),
       run: () =>
@@ -350,6 +355,21 @@ it("counts what an agent did with tasks and notes, behind the others, and takes 
   await button("Undo all").click();
   expect(p.asked).toContainEqual(["undo", "one", { record: offer }]);
   expect(p.asked).toContainEqual(["undo", "one", undefined]);
+});
+
+it("counts the tasks, notes and files that an agent added as one number, behind the others", async () => {
+  const count = { values: 0, records: 0, added: 0, deleted: 0, restored: 0 };
+  await open({
+    did: [
+      { ...count, kind: "file", added: 1 },
+      { ...count, kind: "note", added: 1200 },
+      { ...count, kind: "contact", added: 1 },
+      { ...count, kind: "task", added: 2, deleted: 1 },
+    ],
+  });
+  const says =
+    "Helper added 1 contact and 1,203 tasks, notes and files and moved 1 task to the trash";
+  await expect.element(page.getByRole("status").filter({ hasText: says })).toBeVisible();
 });
 
 it("reads all of a note before it shows its text, and shows what it is about", async () => {

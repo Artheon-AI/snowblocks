@@ -200,6 +200,7 @@ impl Kind for Visits {
             visible: "EXISTS (SELECT FROM visits v WHERE v.workspace_id = $1 AND v.id = p.entry_id AND v.added_by = $2)",
             by: "added_by",
             agent: None,
+            since: None,
         })
     }
 

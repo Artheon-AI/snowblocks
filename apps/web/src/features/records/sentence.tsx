@@ -179,7 +179,7 @@ export function Whole({ what, it, undone }: { what: string; it: ReactNode; undon
 
 /** What one save did to several records, in the history of a run or of everything. */
 export function Saved({
-  entry: { records, count, undoes },
+  entry: { records, count, undoes, what },
 }: {
   entry: Extract<Change, { entry: "save" }>;
 }) {
@@ -198,7 +198,16 @@ export function Saved({
     const rest = isKnown ? count - gone : 0;
     return `erased ${who} for good${rest ? ` and changed ${numbered(rest, "other record")}` : ""}`;
   }
-  // Nobody knows here what happened to those that are not named.
-  const isSame = !others && records.every(({ what }) => what === first!.what);
-  return <Whole what={isSame ? first!.what : "edited"} it={it} undone={!!undoes} />;
+  // Nobody knows here what happened to those that are not named, if it was not the same.
+  const all = [...new Set(records.map((one) => one.what))];
+  const same = what ?? (others || all.length > 1 ? undefined : all[0]);
+  if (same || others || undoes) return <Whole what={same ?? "edited"} it={it} undone={!!undoes} />;
+  return (
+    <Listed
+      all={all.map((what) => {
+        const those = names.filter((_, at) => records[at]!.what === what);
+        return <Whole key={what} {...{ what }} it={<Listed all={those} />} undone={false} />;
+      })}
+    />
+  );
 }

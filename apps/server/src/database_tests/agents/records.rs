@@ -716,6 +716,44 @@ async fn the_agent_and_terminal_read_the_same_timeline() {
     assert_eq!(empty["entries"], json!([]));
 }
 
+/// The task says only which person finished it. The change that did it says with which agent.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_timeline_names_the_agent_that_finished_a_task() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let Business { owner, admin, .. } = &business;
+    let theirs = agent(&door, admin).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, owner).await;
+    let typed = async |line: &[&str]| server.typed(&owner.token, line).await;
+    let company = typed(&["record", "add", "company", "name=Reed"]).await;
+    let id = company["records"][0]["id"].as_str().unwrap();
+    let added = typed(&["record", "add", "task", "Call them", "about=Reed"]).await;
+    let task = added["records"][0]["id"].as_str().unwrap();
+    let done = async || {
+        let page = typed(&["record", "history", id, "--show", "task"]).await;
+        let [one] = page["entries"].as_array().unwrap().as_slice() else {
+            panic!("{page}");
+        };
+        (one["person"]["username"].clone(), one["agent"].clone())
+    };
+    let (finished, failed) = call(&door, &theirs, "task_finish", json!({"tasks":[task]})).await;
+    assert!(!failed, "{finished}");
+    let with_agent = done().await;
+    assert_eq!(with_agent.1, "Claude Code (snowblocks)");
+    let reopened = typed(&["task", "reopen", task]).await;
+    let change = reopened["change"].as_str().unwrap();
+    typed(&["record", "undo", change]).await;
+    assert_eq!(done().await, with_agent);
+    typed(&["task", "reopen", task]).await;
+    typed(&["task", "finish", task]).await;
+    let by_hand = done().await;
+    assert_ne!(by_hand.0, with_agent.0);
+    // A person in a terminal is named with the program that they typed in.
+    assert_ne!(by_hand.1, with_agent.1);
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn both_can_append_and_read_a_version() {

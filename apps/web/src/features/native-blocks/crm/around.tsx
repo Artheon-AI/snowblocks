@@ -20,6 +20,7 @@ import { FormWindow } from "@/components/form-window";
 import { later } from "@/components/later";
 import { Scrim } from "@/components/window";
 import { Messages } from "@/features/records/messages";
+import type { KindsOnTimeline } from "@/features/records/on-timeline";
 import { RecordsProvider, type Opening, type OpeningBeside } from "@/features/records/source";
 import type { Views } from "@/features/records/table/views";
 import { keptOf, type Trails, type Way } from "@/features/records/way-back";
@@ -187,6 +188,7 @@ export function CrmAround({
   views: { way },
   more = none,
   windows,
+  onTimeline,
   children,
 }: {
   /** Missing until this membership has its records. */
@@ -196,6 +198,8 @@ export function CrmAround({
   views: Views;
   more?: PartOfRecord[];
   windows: OtherWindows;
+  /** What stands on the timeline of a record beside its changes. */
+  onTimeline: KindsOnTimeline;
   children: ReactNode;
 }) {
   /** By the step of the tab at which they opened the record. */
@@ -431,7 +435,7 @@ export function CrmAround({
   const Other = about && windows[about.kind as keyof OtherWindows];
   return (
     <RecordsProvider
-      {...{ people, records, open, beside, canEdit, rates, askRates, block }}
+      {...{ people, records, open, beside, canEdit, rates, askRates, block, onTimeline }}
       kinds={allKinds}
       canErase={managesTeam(people.workspace.role)}
     >

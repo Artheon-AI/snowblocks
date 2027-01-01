@@ -4,6 +4,7 @@ import { newName, settled } from "./newcomers";
 import type { Store } from "./store";
 import type {
   By,
+  Change,
   History,
   Column,
   EditField,
@@ -599,7 +600,8 @@ export type Edits = ReturnType<typeof createEdits>;
 /** Who changed one of these fields last. */
 function authorOf(history: History["entries"], fields: string[]) {
   const last = history.find(
-    (entry) => entry.entry === "change" && entry.fields.some(({ field }) => fields.includes(field)),
+    (entry): entry is Extract<Change, { entry: "change" }> =>
+      entry.entry === "change" && entry.fields.some(({ field }) => fields.includes(field)),
   );
   // Nobody for what the server did by itself.
   return last?.person ? last : undefined;

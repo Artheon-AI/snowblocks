@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { useActs, useOf, useSeen, useShown } from "@/sync/records/use-records";
 import { DayOf } from "./task-day";
 import type { TaskData } from "./tasks-of";
-import { createLineHeights, useLines } from "@/features/records/use-lines";
+import { createLineHeights, useLines, spaceOf } from "@/features/records/use-lines";
 import { besideOf, dueOf, standingOf, type Walk } from "./walk";
 
 /** Every task that they go through, with what became of it. A press goes to it. */
@@ -39,7 +39,7 @@ export function WalkList({ walk, go }: { walk: Walk; go: (at: number) => void })
               go={() => go(ids.indexOf(part.id))}
             />
           ) : (
-            <li key={`after ${part.after}`} aria-hidden style={{ height: part.space }} />
+            <li key={`after ${part.after}`} aria-hidden style={spaceOf(part.space)} />
           ),
         )}
       </ol>

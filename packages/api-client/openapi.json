@@ -13477,7 +13477,9 @@
         "required": [
           "entries",
           "linked",
-          "people"
+          "people",
+          "revision",
+          "mark"
         ],
         "properties": {
           "available": {
@@ -13511,6 +13513,9 @@
             },
             "description": "The records that the entries name, as they are now. One that was erased is missing."
           },
+          "mark": {
+            "type": "string"
+          },
           "next": {
             "type": [
               "string",
@@ -13532,6 +13537,11 @@
               "$ref": "#/components/schemas/RecordPerson"
             },
             "description": "Everybody whom those values name."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What `linked` says is from after this change, however old the entries are."
           }
         }
       },
@@ -14201,6 +14211,13 @@
                   "$ref": "#/components/schemas/TouchedRecord"
                 },
                 "description": "The first of its records."
+              },
+              "what": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What happened to each of them, also to those that are not in `records`. None if that differs."
               }
             }
           }

@@ -76,8 +76,8 @@ export function createRecords(
   const told = createTold();
   const requests: Requests = {
     ...given,
-    async history(about, cursor) {
-      const history = await given.history(about, cursor);
+    async history(...asked) {
+      const history = await given.history(...asked);
       if (history) store.meet(history.entries.flatMap(({ person }) => person ?? []));
       return history;
     },
@@ -154,7 +154,7 @@ export function createRecords(
       told.tell("fields");
     },
   });
-  const { of: kindOf, isSaidElsewhere, answers } = createKinds(kinds, fields);
+  const { of: kindOf, isSaidElsewhere, onTimelineOf, answers } = createKinds(kinds, fields);
   const columns = new Map<string, { of: Field[] | undefined; column: Column | undefined }>();
   /** What a cell is about. Nothing as long as nobody knows the fields of its kind. */
   function column({ kind, column: name }: Pick<At, "kind" | "column">) {
@@ -340,12 +340,8 @@ export function createRecords(
     },
     /** What happened, by what it is about. */
     timeline(about: About): Timeline {
-      const joined = kinds.find(({ name }) => name === about.kind)?.joins;
-      return keep(timelines, JSON.stringify(about), () =>
-        createTimeline(about, {
-          ...{ requests, store, kinds: (!about.fields && joined) || [] },
-        }),
-      );
+      const needs = { requests, store, kinds: onTimelineOf(about) };
+      return keep(timelines, JSON.stringify(about), () => createTimeline(about, needs));
     },
     /** Keep these records up to date while somebody looks at them. */
     show(ids: string[]) {

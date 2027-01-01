@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { whenOf } from "@/lib/dates";
 import { useClock } from "@/lib/today";
 import { isOver } from "@/sync/records/act";
+import { isChange } from "@/sync/records/entries";
 import type { Change, Undone } from "@/sync/records/types";
 import { useActs, useTimeline } from "@/sync/records/use-records";
 import { Activity } from "./activity";
@@ -35,7 +36,9 @@ const said = (count: number) => count.toLocaleString("en");
 /** Who did it, how much of it counts, and the way back. */
 function Head({ id }: { id: string }) {
   const { records, canEdit: edits, block } = useSource();
-  const { entries } = useTimeline(records, { id });
+  const { entries: found } = useTimeline(records, { id });
+  // Only a record has anything else.
+  const entries = useMemo(() => found?.filter(isChange), [found]);
   const newest = entries?.[0];
   // Whoever cannot change an option cannot take that back either.
   const canEdit = edits && (!!block.options?.canChange || !entries?.some(hasOptions));

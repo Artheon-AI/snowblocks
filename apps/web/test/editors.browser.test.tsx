@@ -141,7 +141,7 @@ async function open({
         save(settled(edits, known));
         return Promise.resolve({ version: ada.version, known, revision, mark: "one" });
       },
-      history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
+      history: () => Promise.resolve({ ...point(), entries: [], linked: [], people: [] }),
       fields: (kind) => Promise.resolve(kind === "deal" ? [] : fields),
       similar: () => Promise.resolve({ similar: [], links_to: null }),
       add: () => Promise.resolve(undefined),

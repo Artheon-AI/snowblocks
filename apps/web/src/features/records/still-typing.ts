@@ -3,7 +3,7 @@ import { useRef, type FocusEvent, type KeyboardEvent } from "react";
 import { continueHere } from "@/lib/focus";
 import { isTyping } from "@/lib/keys";
 
-/** Follows whether somebody is writing in a note that a colleague can take away meanwhile. */
+/** Follows whether somebody is writing in something that a colleague can take away meanwhile. */
 export function useWriting() {
   const isWriting = useRef(false);
   return {
@@ -21,7 +21,7 @@ export function useWriting() {
 }
 
 /**
- * Where the note was. Whoever wrote in it may still be typing, so the keyboard stays here, and
+ * Where it was. Whoever wrote in it may still be typing, so the keyboard stays here, and
  * their letters are no keys of the page.
  */
 export function useStillTyping<E extends HTMLElement>() {

@@ -52,7 +52,7 @@ import { WORKSPACE, type Block } from "@/sync/types";
 import { useOpenForm } from "@/sync/unsaved";
 import type { Edit } from "@/sync/work";
 import { AccountMenu } from "./account-menu";
-import { kinds, partsOfRecord, windows as otherWindows } from "./joined";
+import { kinds, onTimeline, partsOfRecord, windows as otherWindows } from "./joined";
 import { LogOutNotice, useLogOut } from "./log-out";
 import { OpenPage } from "./open-page";
 import { OwnerNotice } from "./owner-notice";
@@ -324,6 +324,7 @@ export default function Station({
       {...{ people, nav, views }}
       more={partsOfRecord}
       windows={otherWindows}
+      onTimeline={onTimeline}
       records={list.records}
     >
       {/* Windows lie over everything in here, whatever layer it has. */}

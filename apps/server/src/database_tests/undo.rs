@@ -527,6 +527,18 @@ async fn a_run_stands_once_and_says_what_each_change_did() {
         (&within[28]["entry"], &within[28]["count"]),
         (&json!("save"), &json!(2))
     );
+    // What is true of all of them is said once, also of those that are not named. Only then.
+    assert_eq!(within[28]["what"], "edited");
+    let added = all.iter().find(|one| one["count"] == 30).unwrap();
+    assert!(added["records"].as_array().unwrap().len() < 30);
+    assert_eq!(added["what"], "added");
+    let both = json!([person(0), rename(ids[1], "A", "C")]);
+    office.save(admin, both).await;
+    let mixed = told(&office, admin, &Value::Null).await;
+    assert_eq!(
+        (&mixed[0]["count"], &mixed[0]["what"]),
+        (&json!(2), &Value::Null)
+    );
 
     // Whoever reads on finds a run that went on meanwhile, and only once.
     office

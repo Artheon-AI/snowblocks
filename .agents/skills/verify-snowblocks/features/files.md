@@ -119,7 +119,9 @@ just snowblocks record erase "$FILE" --confirm Offer.md -w Tidewell --as nora
 
 Check the trash for the name and the original size. The download after restore must match `README.md`. After erasure the record and its contents are gone. The earlier download on your machine stays.
 
-### Activity, trash and erasing
+### Activity
+
+A file stands in **Activity** of each record that it is on, and of the company of those, as **Nora Berg added Offer.pdf**, at the time when it was added. A press on its name opens the look at the file, and Esc leads back to the name. A file in the trash has no line. While somebody looks at one that a colleague removes, the window says **This file is not there any more.**
 
 ## Gotchas
 

@@ -110,7 +110,7 @@ async function open({
         return Promise.resolve({ version: 2, revision: 2, mark: "two" });
       },
       move: nothing,
-      history: () => Promise.resolve({ entries: [], ...nobody }),
+      history: () => Promise.resolve({ ...point, entries: [], ...nobody }),
       fields: (kind) => Promise.resolve(kind === "contact" ? fields : []),
     },
     { restored: () => {}, unsaved: () => {} },

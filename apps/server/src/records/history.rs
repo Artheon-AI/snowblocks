@@ -61,6 +61,9 @@ pub(crate) struct History {
     /// The kinds present on the whole timeline, even when asking for one kind or an older page.
     #[serde(skip_serializing_if = "Option::is_none")]
     available: Option<Vec<String>>,
+    /// What `linked` says is from after this change, however old the entries are.
+    revision: i64,
+    mark: String,
 }
 
 /// One thing that happened. A client leaves out those that it does not know.
@@ -171,6 +174,8 @@ struct Save {
     made: Made,
     /// The first of its records.
     records: Vec<Touched>,
+    /// What happened to each of them, also to those that are not in `records`. None if that differs.
+    what: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -497,6 +502,22 @@ async fn changes(
     )
     .fetch_all(reading.write.db())
     .await?;
+    let many = made.iter().filter(|one| one.count > 1);
+    let many: Vec<_> = many.map(|one| one.revision).collect();
+    let same = sqlx::query!(
+        r#"SELECT g.revision AS "revision!", min(r.what) AS "what!"
+        FROM unnest($2::bigint[]) AS g (revision)
+        JOIN changed_records r ON r.workspace_id = $1 AND r.revision = g.revision
+        GROUP BY g.revision HAVING min(r.what) = max(r.what)"#,
+        reading.workspace,
+        &many,
+    )
+    .fetch_all(reading.write.db())
+    .await?;
+    let mut same: HashMap<_, _> = same
+        .into_iter()
+        .map(|one| (one.revision, one.what))
+        .collect();
     let mut first: HashMap<i64, Vec<Row>> = HashMap::new();
     for row in rows {
         first.entry(row.revision).or_default().push(row);
@@ -515,7 +536,12 @@ async fn changes(
                     what: row.what,
                 });
                 let records = touched.collect();
-                Entry::Save(Save { made, records })
+                let what = same.remove(&made.revision);
+                Entry::Save(Save {
+                    made,
+                    records,
+                    what,
+                })
             }
         });
     }
@@ -573,10 +599,11 @@ async fn answer(
         }
     }
     let people = reading.people(&shape, &values).await?;
+    let agents = timeline::agents(reading, &entries, &own).await?;
     for entry in &mut entries {
         if let Entry::Pointer(pointer) = entry {
             let (kind, record) = own.get(&pointer.id).ok_or(Failure::Unavailable)?;
-            pointer.identify(*kind, record, &people)?;
+            pointer.identify(*kind, record, &people, &agents)?;
         }
     }
     Ok(History {
@@ -587,5 +614,7 @@ async fn answer(
         next: next.as_ref().map(Cursor::text).transpose()?,
         older: None,
         available: None,
+        revision: reading.revision,
+        mark: reading.mark.clone(),
     })
 }

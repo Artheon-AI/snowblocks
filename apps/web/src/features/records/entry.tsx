@@ -4,11 +4,12 @@ import { createContext, Fragment, use, useState, type ReactNode } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { clock, fullDate } from "@/lib/dates";
 import { dayFor, dayLabel } from "@/lib/days";
-import { useTodayHere } from "@/lib/today";
+import { useClock, useTodayHere } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { isOver } from "@/sync/records/act";
 import { cellOf } from "@/sync/records/columns";
-import type { About, Change } from "@/sync/records/types";
+import { keyOf } from "@/sync/records/entries";
+import type { About, Change, Entry as AnyEntry } from "@/sync/records/types";
 import { useActs, useFields, useOf, useSeen } from "@/sync/records/use-records";
 import { inWords, numbered, partsOf, whatOf, type Part } from "./changes";
 import { useRecordLink } from "./record-link";
@@ -20,9 +21,6 @@ import { Doer, Who, whoIs } from "./who";
 export const SaysDay = createContext(false);
 
 export type Edited = Extract<Change, { entry: "change" }>;
-/** Records that were saved together have the ID of their change in common. */
-export const keyOf = (entry: Change) =>
-  `${entry.id} ${entry.entry === "change" ? entry.record_id : ""}`;
 
 /** Everywhere, the changes of an agent in one run are one line. */
 const runIn = ({ of_run }: Change, about: About) =>
@@ -54,9 +52,20 @@ export const undoneBy = ({ id, in_force }: Change, all: Change[]) =>
   in_force ? undefined : all.find(({ undoes }) => undoes === id);
 
 /** Several changes as one line, such as "made 4 changes: owner, status and 2 more", which opens. */
-export function Run({ entries, about, all }: { entries: Edited[]; about: About; all: Change[] }) {
+export function Run({
+  entries,
+  about,
+  all,
+  open,
+  setOpen,
+}: {
+  entries: Edited[];
+  about: About;
+  all: Change[];
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}) {
   const { records, people } = useSource();
-  const [open, setOpen] = useState(false);
   // Two people with the same name are two.
   const who = [
     ...new Map(
@@ -130,9 +139,11 @@ const Opener = ({
 function Time({ at }: { at: string }) {
   const day = dayLabel(dayFor(new Date(at)), useTodayHere());
   const saysDay = use(SaysDay) && day !== "Today";
+  // A clock can be a little behind that of the server.
+  const now = useClock(() => (Date.now() - Date.parse(at) < 60_000 ? "Just now" : clock(at)));
   return (
     <time dateTime={at} title={fullDate(at)} className="shrink-0 text-xs text-text-3 tabular-nums">
-      {saysDay ? day : clock(at)}
+      {saysDay ? day : now}
     </time>
   );
 }
@@ -316,8 +327,20 @@ function Undo({ entry }: { entry: Change }) {
 }
 
 type Said = { entry: Change; undo: ReactNode } & Left;
-/** The sentence with its time, and the way back. */
-function Line({ entry, undo, gone, end, children }: Said & { children: ReactNode }) {
+/** The sentence with its time, and the way back where there is one. */
+export function Line({
+  entry,
+  undo,
+  gone = false,
+  end,
+  state,
+  children,
+}: Partial<Omit<Said, "entry">> & {
+  entry: Pick<AnyEntry, "at" | "person" | "agent">;
+  /** What is more important now than its time. */
+  state?: string | undefined;
+  children: ReactNode;
+}) {
   return (
     <div className="flex min-h-5 items-baseline gap-2">
       <p className="min-w-0 flex-1 text-pretty wrap-anywhere text-text-2">
@@ -327,7 +350,11 @@ function Line({ entry, undo, gone, end, children }: Said & { children: ReactNode
         {end && <span className="text-text-3">{end}</span>}
       </p>
       {undo}
-      <Time at={entry.at} />
+      {state ? (
+        <span className="shrink-0 text-xs text-text-3">{state}</span>
+      ) : (
+        <Time at={entry.at} />
+      )}
     </div>
   );
 }

@@ -27,14 +27,24 @@ const shown = () =>
 const columnOf = (columns: Columns, id: string) =>
   Object.keys(columns).find((stage) => columns[stage]!.includes(id));
 
+/** Say what is there instead of a card. */
+async function missing(page: Page, id: string, cause: unknown): Promise<never> {
+  const columns = JSON.stringify(await page.evaluate(shown));
+  const text = await page.locator("body").innerText();
+  throw new Error(`No card ${id} at ${page.url()}\n${columns}\n${text}`, { cause });
+}
+
 /** Move a card with the keys or with the pointer, the way they would, and say where it is then. */
 async function moveOne(page: Page, id: string, chance: Random) {
   const card = page.locator(`[id="card-${id}"]`);
   const before = await page.evaluate(shown);
   if (chance.upTo(2)) {
-    await card.focus();
+    await card.focus().catch(async (error: unknown) => missing(page, id, error));
     const key = chance.pick(["ArrowRight", "ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"]);
-    await page.keyboard.press(`Shift+${key}`);
+    const now = await page.evaluate(shown);
+    // From there it goes on into Won, which is no column of these.
+    const isLast = columnOf(now, id) === Object.keys(now).at(-1);
+    await page.keyboard.press(`Shift+${isLast && key === "ArrowRight" ? "ArrowLeft" : key}`);
   } else {
     const goal = `section[data-stage="${chance.pick(Object.keys(before))}"]`;
     const boxes = await page.evaluate(
@@ -135,7 +145,8 @@ async function run(seed: number, address: string, owner: Place, contexts: Browse
       page.on("pageerror", (error) => crashes.push(String(error)));
       const net = await network(page, random(seed * 131 + at), tally, {});
       await page.goto(`${address}?page=crm-deals`);
-      await page.locator(`[id="card-${both}"]`).waitFor();
+      const card = page.locator(`[id="card-${both}"]`);
+      await card.waitFor().catch(async (error: unknown) => missing(page, both, error));
       const own: string[] = ids.slice(at * 4, at * 4 + 4);
       // Whoever took a card out of the stage that goes away can be too late, and is told so.
       const late = new Set<string>();

@@ -277,7 +277,7 @@ macro_rules! links {
             -> Pending<'a, Vec<Uuid>> {
             Box::pin(async move {
                 Ok(sqlx::query_scalar!(
-                    "SELECT DISTINCT entry_id AS \"id!\" FROM entry_about
+                    "SELECT DISTINCT " + $key + " AS \"id!\" FROM entry_about
                     WHERE workspace_id = $1 AND target = ANY($2) AND " + $key + " IS NOT NULL",
                     workspace, gone,
                 ).fetch_all(db).await?)

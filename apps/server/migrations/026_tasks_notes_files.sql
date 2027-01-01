@@ -586,3 +586,8 @@ CREATE INDEX note_authors ON notes (workspace_id, added_with, added_by, trashed_
 -- links to tasks and files that happen to name the same records.
 CREATE INDEX notes_by_target ON entry_about (workspace_id, target, note_id)
     WHERE note_id IS NOT NULL;
+
+-- Erasing contacts checks for files that would lose their last link.
+-- The target and the file ID together answer that without reading unrelated files.
+CREATE INDEX files_by_target ON entry_about (workspace_id, target, file_id)
+    WHERE file_id IS NOT NULL;

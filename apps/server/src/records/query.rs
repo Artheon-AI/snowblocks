@@ -4,6 +4,7 @@
 //!
 //! `found_with` below puts it together. What it consists of is in `query/`: the conditions, what
 //! somebody looks for, and the order, which all write into the one `Statement`.
+mod asked;
 mod condition;
 mod named;
 mod order;
@@ -21,6 +22,9 @@ use sqlx::types::Json;
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
+pub(crate) use self::asked::Cut;
+use self::asked::fold;
+pub(super) use self::asked::{Asked, OnBoard};
 use self::condition::{Fits, Test};
 use self::named::{BEGINS, Named};
 use self::order::{By, Listed};
@@ -170,45 +174,6 @@ struct Keyed {
     keys: Vec<Option<String>>,
 }
 
-/// What a request says about a list, beside whose it is.
-pub(super) struct Asked<'a> {
-    pub(super) search: Option<&'a str>,
-    /// How words of the name begin.
-    pub(super) named: Option<&'a str>,
-    /// The search looks at what these fields say as well.
-    pub(super) shown: &'a [String],
-    pub(super) time_zone: Option<&'a str>,
-    pub(super) sort: &'a [Sort],
-    /// All of these have to fit, and one of `any`.
-    pub(super) conditions: &'a [Condition],
-    pub(super) any: &'a [Condition],
-    pub(super) trash: bool,
-    /// Only what this one added.
-    pub(super) by: Option<&'a Writer>,
-    /// What else a board asks for.
-    pub(super) board: OnBoard<'a>,
-}
-
-/// One way to split a list into parts, by what a field says.
-pub(crate) struct Cut {
-    pub(crate) field: &'static str,
-    /// Which records are in the parts at all. It is for a condition of our own code, and looks for
-    /// no text.
-    pub(crate) when: Option<Condition>,
-}
-
-/// What a board adds to what its person asks for.
-#[derive(Clone, Copy, Default)]
-pub(super) struct OnBoard<'a> {
-    /// More conditions, which do not count among those of the person.
-    pub(super) also: &'a [Condition],
-    /// Those that a search found before, if there is one.
-    pub(super) among: Option<&'a [Uuid]>,
-    /// What it is sorted by if nobody says anything, in place of the name.
-    pub(super) order: &'static [Description],
-    pub(super) cuts: &'a [Cut],
-}
-
 /// What `found` has of each row beside its ID and its part.
 #[derive(Clone, Copy)]
 enum With<'a> {
@@ -276,36 +241,15 @@ impl<'a> Query<'a> {
             Ok((field(cut.field)?, when))
         });
         let cuts = cuts.collect::<Result<Vec<_>, Failure>>()?;
-        let typed = [asked.named, asked.search].map(Option::unwrap_or_default);
-        if typed.iter().any(|one| one.chars().count() > LONGEST_NAME) {
-            return Err(Failure::InvalidRequest);
-        }
-        let typed = typed.map(|one| one.replace(char::is_control, " "));
         let every = conditions.iter_mut().chain(&mut any);
         let texts = every.filter_map(|one| match &mut one.test {
             Test::Contains(text) => Some(text),
             _ => None,
         });
-        let texts: Vec<_> = texts.collect();
-        let mut folded = Vec::new();
-        if !texts.is_empty() || typed.iter().any(|one| !one.trim().is_empty()) {
-            let mut plain: Vec<_> = texts.iter().map(|text| (**text).clone()).collect();
-            plain.extend(typed);
-            folded = sqlx::query_scalar!(
-                r#"SELECT fold(g.text) AS "text!" FROM unnest($1::text[]) WITH ORDINALITY g (text, at)
-                ORDER BY g.at"#,
-                &plain,
-            )
-            .fetch_all(&mut *db)
-            .await?;
-        }
-        let search = folded.pop().unwrap_or_default();
-        let named = Named::read(kind, &folded.pop().unwrap_or_default());
+        let [named, search] = fold(db, [asked.named, asked.search], texts.collect()).await?;
+        let named = Named::read(kind, &named);
         if named.is_some() {
             order.insert(0, by(&BEGINS, false));
-        }
-        for (text, folded) in texts.into_iter().zip(folded) {
-            *text = folded;
         }
         let words: BTreeSet<_> = search.split_whitespace().collect();
         let is_elsewhere = |by: &By<'_>| matches!(by.field.stored, Stored::Elsewhere(_));

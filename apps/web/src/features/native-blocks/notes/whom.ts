@@ -130,7 +130,7 @@ export function createWhom(given: Everybody) {
     /** The team can be another one now. */
     know: (next: Everybody) => void ({ team, find, isErased } = next),
     get: () => now,
-    watch(changed: () => void) {
+    watch: (changed: () => void) => {
       watching.add(changed);
       return () => void watching.delete(changed);
     },

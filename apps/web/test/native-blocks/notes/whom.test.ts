@@ -28,7 +28,7 @@ function open({ erased = [] as string[] } = {}) {
   const names = () => whom.get().rows.map(({ name }) => name);
   return {
     ...{ whom, asked, names },
-    async answer(kind: Kind, text: string, all?: string[], isAll?: boolean) {
+    answer: async (kind: Kind, text: string, all?: string[], isAll?: boolean) => {
       asked.find((one) => one.kind === kind && one.text === text)!.answer(all, isAll);
       await vi.advanceTimersByTimeAsync(0);
     },

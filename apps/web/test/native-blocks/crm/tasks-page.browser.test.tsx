@@ -120,16 +120,21 @@ it("finishes one task with a double click, and not the one that moves under the 
   await expect.element(line("Prepare the demo")).not.toBeInTheDocument();
 });
 
+/** A press on the round box of a task, as a mouse or a finger does it. */
+function press(title: string, pointerType: "mouse" | "touch" = "mouse") {
+  const box = button(`Finish ${title}`).element();
+  const { x, y, width, height } = box.getBoundingClientRect();
+  const at = { clientX: x + width / 2, clientY: y + height / 2 };
+  box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType, ...at }));
+  // One browser calls the click of a finger that of a mouse.
+  const click = { bubbles: true, detail: 1, pointerType: "mouse", ...at };
+  box.dispatchEvent(new PointerEvent("click", click));
+}
+const rest = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
 it("finishes nothing that moved under the pointer, whatever the browser calls the press", async () => {
   const p = await open();
   await expect.element(line("Call Beth")).toBeVisible();
-  const press = (title: string) => {
-    const box = button(`Finish ${title}`).element();
-    const { x, y, width, height } = box.getBoundingClientRect();
-    const at = { clientX: x + width / 2, clientY: y + height / 2 };
-    const how = { bubbles: true, detail: 1, pointerType: "mouse" };
-    box.dispatchEvent(new PointerEvent("click", { ...how, ...at }));
-  };
   const isOpen = (id: string) => p.all.get(id)!.finished_at === undefined;
   press("Call Beth");
   await expect.element(line("Call Beth")).not.toBeInTheDocument();
@@ -139,9 +144,51 @@ it("finishes nothing that moved under the pointer, whatever the browser calls th
   await expect.element(line("Send the contract")).not.toBeInTheDocument();
   expect([isOpen("call"), isOpen("demo"), isOpen("contract")]).toEqual([false, true, false]);
   // Nobody has to wait long for the next one.
-  await new Promise((done) => setTimeout(done, 550));
+  await rest(550);
   press("Prepare the demo");
   await expect.poll(() => isOpen("demo")).toBe(false);
+});
+
+it("gives a finger longer to see what moved, and counts from when it did", async () => {
+  const day0 = { due: day(0) };
+  const tasks = ["One", "Two", "Three", "Four"].map((title) => mine(title, title, day0));
+  const p = await open({ tasks });
+  await expect.element(line("Four")).toBeVisible();
+  const isOpen = (id: string) => p.all.get(id)!.finished_at === undefined;
+  press("One", "touch");
+  await expect.element(line("One")).not.toBeInTheDocument();
+  await rest(600);
+  press("Two", "touch");
+  expect(isOpen("Two")).toBe(true);
+  // The list can move long after the press, here because somebody else finished one.
+  await rest(900);
+  p.other("Two", { finished_at: "2026-01-05T10:00:00Z" });
+  p.news();
+  await expect.element(line("Two")).not.toBeInTheDocument();
+  await rest(300);
+  press("Three");
+  expect(isOpen("Three")).toBe(true);
+  await rest(550);
+  press("Three");
+  await expect.poll(() => isOpen("Three")).toBe(false);
+});
+
+it("finishes none of several pressed where they stood before, until somebody looks", async () => {
+  const titles = ["One", "Two", "Three", "Four", "Five"];
+  const p = await open({ tasks: titles.map((title) => mine(title, title, { due: day(0) })) });
+  await expect.element(line("Five")).toBeVisible();
+  const done = () => titles.filter((id) => p.all.get(id)!.finished_at !== undefined);
+  press("One", "touch");
+  await expect.element(line("One")).not.toBeInTheDocument();
+  // Where the third one stood, and then where the fourth one did.
+  await rest(500);
+  press("Four", "touch");
+  await rest(500);
+  press("Five", "touch");
+  expect(done()).toEqual(["One"]);
+  await rest(750);
+  press("Five", "touch");
+  await expect.poll(done).toEqual(["One", "Five"]);
 });
 
 it("brings a line back that the server refused, and says so of an answer that is lost", async () => {

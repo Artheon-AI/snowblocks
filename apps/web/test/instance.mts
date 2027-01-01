@@ -44,6 +44,7 @@ import { browserLive, checkLive } from "./live.mts";
 import { browserAllNotes } from "./all-notes.mts";
 import { browserNotesTogether } from "./notes-together.mts";
 import { browserNotes } from "./notes.mts";
+import { browserWaitingNotes, browserWaitingNotesInWebKit } from "./waiting-notes.mts";
 import { browserPdf } from "./pdf.mts";
 import { browserPending } from "./pending.mts";
 import { browserReconnect, browserRestarts, browserRestore, checkHistories } from "./recovery.mts";
@@ -154,6 +155,8 @@ const inBrowser: Record<string, Journey | WithTwo> = {
   "notes-browser": async (a, open) => browserNotes(a, await open()),
   "notes-together-browser": async (a, open) => browserNotesTogether(a, await open()),
   "all-notes-browser": async (a, open) => browserAllNotes(a, await open()),
+  // Each starts browsers of its own, because a profile has to be closed and opened again.
+  "waiting-notes-browser": (a) => browserWaitingNotes(a),
   "files-browser": async (a, open) => browserFiles(a, await open()),
   "logos-browser": async (a, open) => browserLogos(a, await open()),
   cookies: async (a, open) => checkBrowserCookies(a, await open()),
@@ -167,6 +170,7 @@ const inWebKit: Record<string, Journey | WithTwo> = {
   "restore-webkit": async (a, open) => browserRestore(a, await open()),
   "reopen-webkit": async (a, open) => browserReopen(a, await open()),
   "reconnect-webkit": async (a, open) => browserReconnect(a, await open()),
+  "waiting-notes-webkit": (a) => browserWaitingNotesInWebKit(a),
   "cookies-webkit": async (a, open) => checkBrowserCookies(a, await open()),
 };
 /** With the command line, or with the API alone. */

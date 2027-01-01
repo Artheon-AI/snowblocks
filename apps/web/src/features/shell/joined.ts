@@ -23,18 +23,18 @@ export const kinds = ofCrm.map((kind) => (kind.name === "note" ? { ...kind, writ
 
 /** Every note, with one of them open. */
 export const NotesPage = later<NotesPageProps>("notes", async () => {
-  import("./left-notes").catch(() => {});
   return (await import("@/features/native-blocks/notes/notes-page")).NotesPage;
 });
+/** With all that it takes to begin a note, so that nobody needs a connection for that later. */
 const NewNote: OtherWindow = later("window", async () => {
+  import("@/features/native-blocks/notes/note-writing").catch(() => {});
+  NotesOfRecord.ready().catch(() => {});
   return (await import("@/features/native-blocks/notes/new-note")).NewNote;
 });
 /** The windows that add a record of another block. */
 export const windows: OtherWindows = { note: NewNote };
 type OfRecord = { id: string };
 const NotesOfRecord = later<OfRecord>("notes", async () => {
-  // It shows what was not saved once their access ends, and nobody can count on a connection then.
-  import("./left-notes").catch(() => {});
   return (await import("@/features/native-blocks/notes/notes-of-record")).NotesOfRecord;
 });
 const FilesOfRecord = later<OfRecord>("files", async () => {

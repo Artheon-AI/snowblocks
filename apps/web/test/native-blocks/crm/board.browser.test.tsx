@@ -363,6 +363,10 @@ it("asks for the board again once the day is over", async () => {
   const p = await open();
   await expect.poll(cards).toEqual({ New: ["Holm", "Lind"], Talks: [] });
   const asked = p.boards.length;
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 24 * 3600_000 });
+  // Just after midnight, the workspace spreads requests over the first minute.
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(12, 0, 0, 0);
+  vi.useFakeTimers({ toFake: ["Date"], now: tomorrow });
   await expect.poll(() => p.boards.length, { timeout: 20_000 }).toBeGreaterThan(asked);
 }, 30_000);

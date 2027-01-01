@@ -115,9 +115,17 @@ We alternated three runs of the original load with deals on each server, with 20
 
 The fresh `just speed` run sent 20 requests for each of the other 415 orders and filters. The nineteenth reply exceeded 100 ms for 58 of them. In ten batches of 500 contacts, the slowest erase took 1,489.4 ms against 2,000 ms.
 
-Erasing contacts also clears references to them. Looking up the sources of effects as a set lets PostgreSQL use the index on those sources. The history update handles erased records and effects on other records separately. In five alternating rounds of ten erases with fresh servers and separate database copies, 39 batches exceeded two seconds before these changes and 24 afterwards. The slowest batch took 8,967 and 12,807 ms respectively. The misses continued beyond the first batch. In two extra rounds after the host load rose, 19 of 20 batches still missed on the updated server. The load rose again during both rounds.
-
 In a browser on the same machine rows show within 300 ms after a click or the last key of a search. An edit shows in the next frame, no frame takes longer than 50 ms while somebody scrolls, and a colleague sees a change within 1.5 seconds. A script measures it by hand. In CI it would fail by chance. A limit that cannot be met is reported with its numbers and does not move.
+
+### Erasing many records
+
+**500 contacts at once miss two seconds where their history is not in memory. We accept that for now, and the limit stays.** On a fresh database all ten batches were within it.
+
+In five alternating rounds of ten erases with fresh servers and separate database copies, 39 of 50 batches exceeded two seconds before this change and 24 of 50 afterwards. The slowest took 8,967 and 12,807 ms respectively, and it was not always the first. In two extra rounds after the host load rose, 19 of 20 batches still missed.
+
+An erase clears what the history says about somebody, so it reads each change that they were in. After a switch between databases those pages come from the disk. In a trace, locking 6,166 changes took 2.6 seconds and clearing them 1.9, and with the pages in memory the same statements took about 0.06 and 0.08. It looks up the sources of effects as a set, so that PostgreSQL uses their index, and handles the erased records and the effects on others separately.
+
+The erase holds what it touches while it reads, and not the workspace. [What others notice](0018-how-records-are-saved.md#consequences) is a save that names one of the erased. The next step is to read what the erase needs once before it takes a lock, so that the slow part holds up nobody.
 
 ## Consequences
 

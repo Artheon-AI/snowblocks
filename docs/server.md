@@ -9,6 +9,7 @@
 - A machine with Debian 12, Ubuntu 24.04 or newer, on x86-64 or ARM (64 bit). Other systems with systemd and glibc 2.36 can work too, but nobody tries them.
 - Or a Mac with Apple silicon that stays where it is, such as a Mac mini. See [On a Mac](#on-a-mac).
 - 512 MB of memory and about 1.5 GB of free space.
+- More memory for a large workspace. With 100,000 contacts, 400,000 tasks and 50,000 notes on 4 GB, a search in notes can take a little over 150 ms, and erasing 500 contacts at once several seconds, until PostgreSQL has read that data once.
 - The right to use `sudo`, or root.
 - For people who connect over the internet: a public IPv4 address, with the ports 80 and 443 open in the firewall of your provider and of the machine.
 

@@ -68,7 +68,7 @@ On 1 January 2027 we used the [large workspace](0019-lists-of-any-size.md#what-c
 | Search in notes | 150 ms | 103.2 |
 | Company activity | 100 ms | 42.3 |
 
-A search by a linked name now selects note IDs before combining them with matches in the text. In five alternating rounds with a fresh server and new statistics each time, the nineteenth reply for a common word took 159.9, 214.5, 196.0, 200.0 and 166.6 ms before the change. It took 136.9, 153.6, 150.6, 143.9 and 150.4 ms afterwards. The middle fell from 196.0 to **150.4 ms**, still over 150 ms. In two additional pairs after load rose during erases, the new search took 163.3 and 147.9 ms.
+A search by a linked name now selects note IDs before combining them with matches in the text. In five alternating rounds with a fresh server and new statistics each time, the nineteenth reply for a common word took 159.9, 214.5, 196.0, 200.0 and 166.6 ms before the change. It took 136.9, 153.6, 150.6, 143.9 and 150.4 ms afterwards. The middle fell from 196.0 to **150.4 ms**, still over 150 ms. **So a search in notes misses its limit by a little on a full database that is not in memory. We accept that for now, and the limit stays.** In two additional pairs after load rose during erases, the new search took 163.3 and 147.9 ms.
 
 The index by author used 448 KiB in an earlier run. The indexes for finding notes and files by the records they link to used 4.5 and 1.8 MiB respectively in the comparison. The middle of five nineteenth-fastest saves of a note with a link changed from 22.9 to 22.0 ms. For a statement inserting 500 file links it changed from 31.9 to 26.3 ms. This measures the links alone, excluding the upload and commit.
 

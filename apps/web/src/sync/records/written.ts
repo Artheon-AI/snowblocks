@@ -27,6 +27,11 @@ export type KeptWriting = {
   id: string;
   /** The version that `own` knows. */
   version: number;
+  /**
+   * The version on which the oldest words that wait were written. A later one would tell the server
+   * that they were written after everybody was erased who was in it by then.
+   */
+  since?: number | undefined;
   own: Record<string, Own>;
   sent?: Sending | undefined;
   /** Fields that were refused, as they were sent. They go again once they say something else. */
@@ -39,12 +44,36 @@ export type KeptWriting = {
   adds?: Adds | undefined;
   /** The record on whose page they wrote it. */
   on?: string | undefined;
+  /** Somebody in it was erased while it waited, so its person looks through it before it goes. */
+  isLook?: boolean | undefined;
+  /** It is in a window and no record yet. Nothing of it is sent before they add it. */
+  isDraft?: boolean | undefined;
 };
-/** Where that is, so that it is there again after a reload. */
+/**
+ * Where that is, so that it is there again after a reload or a new start of the browser. Each window
+ * has its own, and takes over those of a window that is gone.
+ */
 export type KeptWritings = {
-  all: () => KeptWriting[];
-  set: (writing: KeptWriting) => void;
+  /**
+   * "here" if the browser has no room, so it goes with this page. "lost" if it is not theirs any more,
+   * because they signed out in another window or another one took it over.
+   */
+  set: (writing: KeptWriting) => "kept" | "here" | "lost";
   delete: (id: string) => void;
+  /** Hear of them until the returned function is called. */
+  watch: (hears: {
+    /**
+     * Go on with this one. Call `moved` before keeping it. False if that cannot be now, and then it
+     * is offered again.
+     */
+    take: (writing: KeptWriting, moved: () => void) => boolean;
+    /** Give this one up, or all of them. */
+    lost: (id?: string) => void;
+  }) => () => void;
+  /** One that no window has open, which this one has from now on. */
+  takeDraft: (kind: string) => KeptWriting | undefined;
+  /** Its window is closed, and the next one that opens can have it. */
+  restDraft: (id: string) => void;
 };
 /** One of them on this page. */
 export type Writing = KeptWriting & {
@@ -60,6 +89,14 @@ export type Writing = KeptWriting & {
   isAgain?: boolean | undefined;
   /** It is saved as this version, which is not read yet. */
   answer?: { version: number; conflicts: Conflicts } | undefined;
+  /** It was there before this page, which has not seen yet what the server has of it. */
+  isBack?: boolean | undefined;
+  /** These have to be read before it goes, because somebody in it can be erased since. */
+  checks?: string[] | undefined;
+  /** They were read. */
+  isChecked?: boolean | undefined;
+  /** The browser has no room for it. */
+  isOnlyHere?: boolean | undefined;
   /** What was saved last. The same again would change nothing. */
   last?: string | undefined;
   /** Why nothing of it can be saved now. */
@@ -95,9 +132,13 @@ export type Written = {
   questions: Record<string, Question[]>;
   isRestored: boolean;
   isGone: boolean;
+  /** Somebody in it was erased, so its person looks through it. */
+  isLook: boolean;
+  /** It goes with this page. */
+  isOnlyHere: boolean;
 };
 /** What it says about one that nobody writes in. */
 export const nothing: Written = {
   ...{ isUnborn: false, isRead: false, isUnsaved: false, refused: {}, questions: {} },
-  ...{ isRestored: false, isGone: false },
+  ...{ isRestored: false, isGone: false, isLook: false, isOnlyHere: false },
 };

@@ -5,7 +5,6 @@ import type { Arranging, Layout, Rail } from "./layout";
 import type { Point } from "./live";
 import type { Queued } from "./queue";
 import type { RecordsOfPage } from "./records/records";
-import { leaveOver, mineOf, type Ending } from "./records/writings";
 import type { Block, Details, Editable, Problem, Seen, WorkspaceName } from "./types";
 
 /** An edit that is not known to be saved. */
@@ -72,11 +71,13 @@ export type Work = {
   records?: RecordsOfPage;
   /** How many cells of records have something that is not known to be saved. */
   unsaved: number;
+  /** And how many texts. Those stay on this device until they are saved. */
+  waiting: number;
 };
 export const noWork: Work = {
   ...{ confirmed: {}, missing: [], edits: [], rail: { acts: [], made: [] } },
   ...{ seen: [], replied: [], asked: {}, lists: 0, history: 0, restored: false, undone: [] },
-  unsaved: 0,
+  ...{ unsaved: 0, waiting: 0 },
 };
 
 type Context = components["schemas"]["WorkspaceContext"];
@@ -86,19 +87,12 @@ const works = ["work"] as const;
  * an answer finds its edit after the person went to another workspace and back.
  */
 export const workKey = (context: Context) => [...works, context] as const;
-/** Drop the work of every membership that this person no longer has. */
-export function forgetWork(
-  cache: QueryClient,
-  ended: (context: Context) => boolean,
-  ending?: Ending,
-) {
+/** Drop the work of every membership that this person no longer has. Their texts stay where they are kept. */
+export function forgetWork(cache: QueryClient, ended: (context: Context) => boolean) {
   for (const [context, work] of worksIn(cache)) {
     if (!work?.records || !ended(context)) continue;
     work.records.uploads.end();
-    const left = work.records.writing.end(ending === "signed out");
-    const { actor, workspace_id } = context;
-    if (ending === "access ended")
-      leaveOver(left.map((one) => ({ ...actor, workspace_id, id: one.id, texts: mineOf(one) })));
+    work.records.writing.end();
   }
   cache.removeQueries({
     queryKey: works,

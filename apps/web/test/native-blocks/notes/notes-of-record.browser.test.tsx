@@ -5,6 +5,7 @@ import { render } from "vitest-browser-react";
 
 import { RecordPage } from "@/features/native-blocks/crm/record-page";
 import { kinds, partsOfRecord } from "@/features/shell/joined";
+import { noWritings } from "../../../src/sync/records/without";
 import { createRecords } from "@/sync/records/records";
 import type { Field, RecordData, Writes } from "@/sync/records/types";
 import "@/styles/globals.css";
@@ -85,7 +86,7 @@ async function open({ notes = [], canEdit = true, failures = 0 }: Given = {}) {
     {
       ...{ restored: () => {}, unsaved: () => {} },
       writings: {
-        ...{ all: () => [], set: () => {}, delete: () => {} },
+        ...noWritings,
         write(_, __, id, what) {
           wrote.push(what);
           const old = all.find((one) => one.id === id) ?? { ...note(0, "", ""), id, version: 0 };

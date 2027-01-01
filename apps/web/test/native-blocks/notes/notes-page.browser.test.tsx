@@ -2,23 +2,17 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
+import { NOTES } from "@/features/native-blocks/notes/all-notes";
 import { NotesPage } from "@/features/native-blocks/notes/notes-page";
 import { kinds } from "@/features/shell/joined";
 import { notePlace } from "@/lib/place";
+import { noWritings } from "../../../src/sync/records/without";
 import { createRecords } from "@/sync/records/records";
-import type { Field, Query, RecordData } from "@/sync/records/types";
+import type { Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { OneTab, type Seen } from "../crm/one-tab";
+import { noteFields } from "./note-fields";
 
-const about = { needed: false, made: false, operators: [] };
-const fields: Field[] = [
-  { field: "title", name: "Title", ...about, type: "text", longest: 400, lines: false },
-  { field: "text", name: "Text", ...about, type: "text", longest: 50_000, lines: true },
-  {
-    ...{ field: "about", name: "About", ...about, type: "link", kind: "record" },
-    ...{ kinds: ["company", "contact", "deal"], most: 50 },
-  },
-];
 const uuid = (at: number) => `00000000-0000-4000-8000-${String(at).padStart(12, "0")}`;
 const berg = { kind: "company", id: uuid(900), version: 1, name: "Berg Interiors" } as RecordData;
 type Note = RecordData & { title: string; text: string; created_at: string; added_by: string };
@@ -42,6 +36,7 @@ type Given = { notes?: Note[]; canEdit?: boolean; place?: Parameters<typeof OneT
 /** The page with all notes in a tab, and a server that has these. */
 async function open({ notes = three, canEdit = true, place = "crm-notes" }: Given = {}) {
   let all = notes;
+  const line = { isCut: false };
   const point = { revision: 5, mark: "5" };
   const nothing = () => Promise.resolve(undefined);
   const people = members.map((one) => ({ ...one, left: false }));
@@ -61,7 +56,7 @@ async function open({ notes = three, canEdit = true, place = "crm-notes" }: Give
       ...{ change: nothing, option: nothing, put: nothing, save: nothing, add: nothing },
       ...{ keepRun: nothing, mentions: nothing, stays: nothing, erase: nothing },
       ...{ history: nothing, run: nothing, undo: nothing },
-      fields: (kind) => Promise.resolve(kind === "note" ? fields : []),
+      fields: (kind) => Promise.resolve(kind === "note" ? noteFields : []),
       subjects: () => Promise.resolve({ ...point, ...with_, records: [berg], having: 1 }),
       list(query) {
         if (query.kind !== "note") return nothing();
@@ -96,8 +91,9 @@ async function open({ notes = three, canEdit = true, place = "crm-notes" }: Give
     {
       ...{ restored: () => {}, unsaved: () => {} },
       writings: {
-        ...{ all: () => [], set: () => {}, delete: () => {} },
+        ...noWritings,
         write(_, __, id, what) {
+          if (line.isCut) return nothing();
           const old = all.find((one) => one.id === id) ?? { ...note(0, "", ""), id, version: 0 };
           const says =
             "add" in what
@@ -118,7 +114,7 @@ async function open({ notes = three, canEdit = true, place = "crm-notes" }: Give
     <OneTab {...{ records, place, seen, canEdit, members }} width={1100} Notes={NotesPage} />,
   );
   return {
-    ...{ records, asked, read, seen },
+    ...{ records, asked, read, seen, line },
     said: (id: string) => all.find((one) => one.id === id),
     /** Somebody else says this. */
     async other(id: string, change: Partial<Note>) {
@@ -264,6 +260,23 @@ it("begins one with a key about the record they look at, and nobody has it witho
   await expect.poll(rows).toEqual(["Terms", ...names]);
 });
 
+it("has what somebody wrote elsewhere without a connection, until it is saved", async () => {
+  const p = await open();
+  await says("3");
+  p.line.isCut = true;
+  const own = (mine: string) => ({ base: "", saved: "", mine });
+  const begun = { kind: "note", id: uuid(7), on: berg.id, adds: { about: [berg] } };
+  const words = { title: own("On the train"), text: own("They call back") };
+  void p.records.writing.add({ ...begun, own: words }, () => {});
+  const waits = button(/^On the train Not saved yet/);
+  await expect.element(waits).toBeVisible();
+  await says("4");
+  expect(rows()).toEqual(["On the train", ...names]);
+  p.line.isCut = false;
+  await expect.element(waits).not.toBeInTheDocument();
+  await says("4");
+});
+
 it("keeps the row of the open one while its words fit no more, until they look for something else", async () => {
   const p = await open();
   await search.fill("lighthouse");
@@ -313,6 +326,23 @@ it("goes on with the first of the others after a note is deleted", async () => {
   await expect.poll(rows).toEqual(["Second call", "Visit"]);
   await says("2");
   expect(p.said(uuid(1))?.trashed_at).toBeTruthy();
+});
+
+it("gives whoever can only read now what they wrote before", async () => {
+  const p = await open({ canEdit: false, place: notePlace(uuid(1)) });
+  await expect.element(page.getByText("They want quarterly billing.").last()).toBeVisible();
+  p.line.isCut = true;
+  const { writing } = p.records;
+  const close = writing.open("note", uuid(1), NOTES);
+  await expect.poll(() => writing.state(uuid(1)).isRead).toBe(true);
+  writing.type(uuid(1), "text", "They want quarterly billing.\n\nFrom May on");
+  const left = page.getByRole("group", { name: "What you wrote in a note" });
+  await expect.element(left).toBeVisible();
+  await expect.element(left.getByText("From May on")).toBeVisible();
+  await expect.element(left.getByRole("button", { name: "Copy the text" })).toBeVisible();
+  await left.getByRole("button", { name: "Discard" }).click();
+  await expect.element(left).not.toBeInTheDocument();
+  close();
 });
 
 it("lets a viewer read and look for all of them, and change none", async () => {

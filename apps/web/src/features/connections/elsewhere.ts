@@ -18,6 +18,7 @@ import {
   type TooOldSide,
 } from "@/lib/desktop";
 import { forget } from "@/sync/kept";
+import { isWriting } from "@/sync/records/writings";
 import { afterForms, useUnfinished } from "@/sync/unsaved";
 import { forgetWork } from "@/sync/work";
 
@@ -44,12 +45,10 @@ function settle(
 ) {
   const stays = (at: Actor, holds: (w: Workspace) => boolean) =>
     !!now && at.account_id === now.actor.account_id && now.workspaces.some(holds);
-  const ending = now ? "access ended" : "signed out";
   forgetWork(
     cache,
     ({ actor, membership_id }) =>
       actor.instance_id === instance && !stays(actor, (w) => w.membership_id === membership_id),
-    ending,
   );
   if (now) forgetPlaces(now.actor, now.workspaces);
   void forget(
@@ -61,7 +60,6 @@ function settle(
           w.workspace_id === at.workspace_id &&
           (!membership_id || w.membership_id === membership_id),
       ),
-    ending,
   );
 }
 
@@ -149,12 +147,16 @@ export function drop(connection: Connection, session: Session | undefined) {
   overviews.removeQueries({ queryKey: overviewKey(connection) });
   if (!session) return;
   void session.cache.cancelQueries();
+  forgetWork(session.cache, () => true);
   session.cache.clear();
 }
-/** Remove what this device keeps of an installation: the copy, tabs, recent places and IDs. */
+/**
+ * Remove what this device keeps of an installation: the copy, tabs, recent places and IDs. What
+ * somebody wrote there and was not saved stays for them, unless they were asked about it.
+ */
 export function forgetInstance(instance: string) {
   void forget((at) => at.instance_id === instance);
-  removeKeys((key) => key.includes(instance));
+  removeKeys((key) => key.includes(instance) && !isWriting(key));
   forgetNaming(instance);
 }
 

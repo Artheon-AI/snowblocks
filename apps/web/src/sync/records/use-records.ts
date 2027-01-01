@@ -41,7 +41,7 @@ export function useRecordsOf(
     const requests = requestsOf(client, own, refused);
     const records: RecordsOfPage = createRecords(kinds, requests, {
       restored: () => change({ restored: true }),
-      unsaved: (unsaved) => change({ unsaved }),
+      unsaved: (unsaved, waiting) => change({ unsaved, waiting }),
       undos: undosOf(own),
       writings: { ...writingsOf(own), write: requests.write },
       transfers: transfersOf({ client, workspace: own, refused }, connection),
@@ -57,7 +57,10 @@ export function useRecordsOf(
   // A phone can end a page that is out of sight without another word.
   useEffect(() => {
     if (!known) return;
-    const flush = () => known.writing.flush();
+    const flush = () => {
+      known.writing.flush();
+      known.draft.flush();
+    };
     const hidden = () => document.hidden && flush();
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", hidden);

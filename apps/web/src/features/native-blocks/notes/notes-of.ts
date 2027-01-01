@@ -30,15 +30,19 @@ export function useNotesOf(id: string) {
   return useOwn(useList(records, { kind: "note", where, sort: newest }, true), id);
 }
 export const newest = [{ field: "created_at", descending: true }];
-/** A list with what this person began on the page `id` and without what they delete. */
+/**
+ * A list with what this person began on the page `id` and without what they delete. With `isOfAll` it
+ * also has what waits for a connection, wherever they began it.
+ */
 export function useOwn(
   found: Pick<ReturnType<typeof useList>, "list" | "failed" | "ids" | "count">,
   id: string,
+  isOfAll = false,
 ) {
   const { records } = useSource();
   const { writing } = records;
-  const begun = useSyncExternalStore(writing.watchLeft, () => writing.newOn(id));
-  const written = useSyncExternalStore(writing.watchLeft, () => writing.newOn(id, true));
+  const begun = useSyncExternalStore(writing.watchLeft, () => writing.newOn(id, false, isOfAll));
+  const written = useSyncExternalStore(writing.watchLeft, () => writing.newOn(id, true, isOfAll));
   const acts = useActs(records);
   useEffect(() => writing.listed(found.ids), [writing, found.ids]);
   return useMemo(() => {

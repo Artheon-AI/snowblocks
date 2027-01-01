@@ -41,7 +41,7 @@ import { useLook, useTheme } from "@/lib/appearance";
 import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
-import { blockIn, recordPages } from "@/lib/place";
+import { blockIn, notePlace, recordPages } from "@/lib/place";
 import { addTitle, managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
 import { useUpdating } from "@/lib/updating";
 import { cn } from "@/lib/utils";
@@ -52,7 +52,7 @@ import { WORKSPACE, type Block } from "@/sync/types";
 import { useOpenForm } from "@/sync/unsaved";
 import type { Edit } from "@/sync/work";
 import { AccountMenu } from "./account-menu";
-import { kinds, partsOfRecord } from "./joined";
+import { kinds, partsOfRecord, windows as otherWindows } from "./joined";
 import { LogOutNotice, useLogOut } from "./log-out";
 import { OpenPage } from "./open-page";
 import { OwnerNotice } from "./owner-notice";
@@ -68,6 +68,7 @@ import { FirstOffer, startApps, StartTile, useOffer } from "./start";
 import { TitleBar } from "./title-bar";
 import { TopBar } from "./top-bar";
 import { useShortcuts } from "./use-shortcuts";
+import { WaitingNotes } from "./waiting-notes";
 import { useWindows } from "./use-windows";
 
 type Props = Switcher & {
@@ -319,7 +320,12 @@ export default function Station({
   const updating = useUpdating(client);
   const stale = !updating && (unchecked || list.outdated || (list.failed && !!list.blocks));
   return (
-    <CrmAround {...{ people, nav, views }} more={partsOfRecord} records={list.records}>
+    <CrmAround
+      {...{ people, nav, views }}
+      more={partsOfRecord}
+      windows={otherWindows}
+      records={list.records}
+    >
       {/* Windows lie over everything in here, whatever layer it has. */}
       <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
         <TitleBar {...{ nav, search, addresses, manageAddress }} blocks={list.blocks} />
@@ -391,6 +397,13 @@ export default function Station({
           </div>
           <UnsavedEdits {...{ list, review, reviewed }} workspace={current}>
             {!inDrawer && takenOff}
+            {list.records && (
+              <WaitingNotes
+                {...{ actor }}
+                workspaces={access.workspaces}
+                open={(id) => nav.go(notePlace(id))}
+              />
+            )}
             {switcher.canCreate && !visible && (
               <VersionNotice
                 {...people}

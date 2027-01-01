@@ -150,7 +150,7 @@ async function open({
               known={undefined}
               finalFocus={() => false}
               show={() => {}}
-              toTasks={() => {}}
+              toAll={() => {}}
               close={() => {}}
             />
           </Dialog.Portal>

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { webkit, type Browser, type Page } from "playwright";
+import { webkit, type Browser } from "playwright";
 
 import { connected } from "./agent-program.mts";
 import { visit, type Place } from "./blocks.mts";
@@ -19,16 +19,9 @@ const phone = { width: 390, height: 844 };
 const save = /\/records\/save$/;
 
 /** Somebody at the notes of this contact. */
-async function writer(
-  browser: Browser,
-  address: string,
-  who: string,
-  view: typeof desktop,
-  before?: (page: Page) => Promise<unknown>,
-) {
+async function writer(browser: Browser, address: string, who: string, view: typeof desktop) {
   const [home] = address.split("?");
   const { page, context, button } = await visit(browser, home!, "North", who, view);
-  await before?.(page);
   await page.goto(address);
   const open = async () => {
     const notes = page.getByRole("tab", { name: /^Notes/ });
@@ -120,7 +113,7 @@ async function together(
       last = JSON.stringify([is, ...others]);
       const waits = await Promise.all(
         people.map(({ page }) =>
-          page.evaluate(() => Object.keys(sessionStorage).join().includes("snowblocks:writing")),
+          page.evaluate(() => Object.keys(localStorage).join().includes("snowblocks:writing")),
         ),
       );
       return others.every((one) => one === is) && !waits.includes(true);
@@ -219,11 +212,7 @@ async function together(
 async function ends(north: Place, address: (id: string) => string, browser: Browser) {
   const erased = await noteAbout(north, "Erased", "Cam begins");
   const kept = await noteAbout(north, "Kept", "Cam begins");
-  // The part that shows it at the end does not load, neither with the notes nor then.
-  let isLost = true;
-  const loses = (page: Page) =>
-    page.route(/left-notes/, (route) => (isLost ? route.abort() : route.continue()));
-  const cam = await writer(browser, address(erased.contact), "cam", phone, loses);
+  const cam = await writer(browser, address(erased.contact), "cam", phone);
   const writes = async () => {
     await cam.context.setOffline(true);
     await cam.at("Cam begins");
@@ -252,15 +241,18 @@ async function ends(north: Place, address: (id: string) => string, browser: Brow
   await expect(await north.remove(member), 204);
   await cam.context.setOffline(false);
   await cam.page.getByText("Your access to this workspace ended").waitFor({ timeout: 20_000 });
-  await cam.page.getByText("Could not load the notes that were not saved").waitFor();
-  isLost = false;
-  await cam.button("Retry").click();
   await isThere("What you wrote in a note");
-  assert.equal(
-    await cam.page.evaluate(() => Object.values(sessionStorage).join().includes("goes on")),
-    false,
-    "Nothing of a workspace stays on a device without access",
-  );
+  // It waits until they are done with it, also when the page is read again and a part of it is lost.
+  await cam.page.route(/left-notes/, (route) => route.abort());
+  await cam.page.reload();
+  await cam.page.getByText("Could not load the notes that were not saved").waitFor();
+  await cam.page.unroute(/left-notes/);
+  await cam.button("Retry").click();
+  const mine = await isThere("What you wrote in a note");
+  await mine.getByRole("button", { name: "Discard" }).click();
+  await mine.waitFor({ state: "detached" });
+  const stays = () => Object.values(localStorage).join().includes("goes on");
+  assert(!(await cam.page.evaluate(stays)), "Nothing stays once they are done with it");
   await cam.context.close();
 }
 

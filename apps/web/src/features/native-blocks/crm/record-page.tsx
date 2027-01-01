@@ -168,7 +168,7 @@ function Body({
   leave,
 }: About) {
   const { records, canEdit } = useSource();
-  const { more, hasTaskLine } = useCrm();
+  const { more, hasTaskLine, begins: beginsHere } = useCrm();
   const { fields, failed } = useFields(records, kind);
   const isRead = useOf(records, id, () => !!records.get(id));
   const isTrashed = useOf(records, id, () => !!records.get(id)?.trashed_at);
@@ -204,6 +204,15 @@ function Body({
   useLayoutEffect(
     () => (hasLine ? hasTaskLine(() => toLine()) : undefined),
     [hasLine, hasTaskLine],
+  );
+  const beginOne = useEffectEvent((kind: string) => {
+    const one = begins.find((one) => "kind" in one && one.kind === kind);
+    one?.begin();
+    return !!one;
+  });
+  useLayoutEffect(
+    () => (isCovered ? undefined : beginsHere((kind) => beginOne(kind))),
+    [isCovered, beginsHere],
   );
   const onPage = useMemo(
     () => ({ isCovered, isPart, isInPeek: under === "peek" }),

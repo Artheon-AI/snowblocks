@@ -38,7 +38,7 @@ export function useAllNotes(asked: Asked, open: string | undefined) {
   const rested = useRested(asked);
   const query = useMemo(() => queryOf(rested), [rested]);
   const found = useChangingList(records, query);
-  const { list, ids, own, count, more, gone } = useOwn(found, NOTES);
+  const { list, ids, own, count, more, gone } = useOwn(found, NOTES, true);
   const isAll = !isAsking(rested);
   const all = useMemo(
     // Whatever they look for, the one that they write in is there.

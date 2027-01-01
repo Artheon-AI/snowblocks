@@ -36,7 +36,7 @@ pub(crate) const GROUP: Group = Group {
              NAME member remove nora --records-to mara --confirm nora\n\n\
              Access ends first. Run the same command to finish a handover or give someone the \
              records of a person who left earlier. Finished tasks and records in the trash stay \
-             with them. Results count for whoever owns the deal now, so past results move too.",
+             with them. Won and lost deals go over too. The history keeps who owned them before.",
             &["member"],
             removed,
         ),

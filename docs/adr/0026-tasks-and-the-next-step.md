@@ -45,7 +45,37 @@ A renewal day set by hand stays until the end moves at least a calendar month pa
 
 ## Consequences
 
-- Sorting 100,000 deals by their next step took 43 to 50 ms on PostgreSQL alone with the copy at the link, 200 to 240 ms without it, and under 1 ms if it were saved on the deal. We look again if the list misses its [limit](0019-lists-of-any-size.md#what-counts-as-fast-enough).
+- The next step stays on the link. A change to a task needs no extra write to its deal.
 - Losing 500 deals at once makes up to 500 tasks in the same save.
 - Open tasks of a closed deal stay open. Only a person knows whether they still matter.
 - A list that depends on the day says for which day it was worked out, so an open page asks again after midnight.
+
+## Measured over HTTP
+
+On 1 January 2027 we used the [large workspace](0019-lists-of-any-size.md#what-counts-as-fast-enough) with the release server and PostgreSQL 17 on two processors and 4 GB. Each cell gives the nineteenth fastest response in milliseconds for each of three groups of 20 requests. There were no other clients making requests.
+
+| Request | Limit | Three rounds |
+| --- | ---: | --- |
+| My tasks | 100 ms | 57.8, 18.0, 19.6 |
+| Everyone’s tasks | 100 ms | 32.0, 34.8, 41.7 |
+| Open deals by next step | 100 ms | 68.6, 69.9, 93.4 |
+| Next page in that order | 100 ms | 84.8, 79.1, 93.8 |
+| Open deals without a next step | 100 ms | 78.3, 88.0, 88.8 |
+| A company’s 12,000 open tasks | 100 ms | 70.2, 66.6, 73.5 |
+| Finish a task | 50 ms | 22.3, 20.3, 19.4 |
+| Save a note | 50 ms | 11.2, 11.9, 14.2 |
+| Two people saving different lines together, both answers | 50 ms | 19.2, 20.6, 23.2 |
+| Search in notes | 150 ms | 140.0, 126.1, 135.0 |
+| Activity of a company | 100 ms | 55.9, 47.7, 51.5 |
+
+With 50,000 notes the index by author used 448 KiB. Looking up the links by target and the authors in that index reduced a search for a common word from 276–297 ms to 126–140 ms. In a separate comparison over three rounds the middle time for 19 of 20 new notes changed from 22.6 to 20.1 ms, and for two people editing the same note together from 25.1 to 25.6 ms.
+
+After each of two people saved a change to the same note, both read the first page again. At 5,000 and 50,000 notes the page took about 108 kB each time. Of 40 reads, 38 took at most 31.1 and 48.6 ms respectively.
+
+In an earlier run the first pass over 20,000 closed deals took 12.0 seconds including server startup. The slowest of 51 saves during it took 25.1 ms.
+
+On two fresh databases in `just speed`, the same search took 134.2 and **161.4 ms**. It still exceeds 150 ms in some runs. In a separate query plan, reading the authors took 10 ms and matching and counting notes took 134 ms. The search found 20,107 candidate IDs across notes and linked records. Checking which of those were notes left 12,635 rows.
+
+For the company with 12,000 open tasks and no files, the files tab took 235–245 ms in three rounds. Each part of the view now uses the ID of the company, contact or deal that it joins. A filter by that ID can use the same index as the join. The file list took 35.7 ms in the repeat.
+
+In the repeat, losing a deal with a reminder took 24.4 ms for 19 of 20 saves. Losing 500 with reminders in a single save took 439.9 ms.

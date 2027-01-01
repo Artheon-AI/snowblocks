@@ -67,7 +67,7 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 ## What counts as fast enough
 
-With 100,000 contacts, 20,000 companies and the load described below, on a server and a PostgreSQL that share two processors and 4 GB, 19 of 20 answers over HTTP take less than this:
+These are the targets over HTTP for 19 of 20 requests with 100,000 contacts, 20,000 companies and the load below. PostgreSQL and the server share two processors and 4 GB.
 
 | Request | Limit |
 | --- | --- |
@@ -75,19 +75,37 @@ With 100,000 contacts, 20,000 companies and the load described below, on a serve
 | 10,000 IDs in any order | 250 ms |
 | A search, or where it stands in the table | 150 ms |
 | Save an edit, or open a record | 50 ms |
+| Tasks for one person or everyone, deals by next step, or a page of activity | 100 ms |
+| Finish a task or save a note | 50 ms |
+| Search in notes | 150 ms |
+| The board in any order | 100 ms |
+| Move a card | 50 ms |
 
-The board has the limit of the first rows, and moving a card that of an edit, with 5,000 open and 20,000 closed deals beside the rest. We measured it over HTTP on 30 December 2026, on a quiet server with 16 processors, with 2,000 cards in one column and none of the load below. The first figure is from a workspace with 1,000 companies, the second from one with 20,000 companies and 100,000 contacts:
+On 1 January 2027 the release server and PostgreSQL 17 shared two processors and 4 GB. The client ran on other processors. The workspace held 5,000 open and 20,000 closed deals, with 2,000 cards in one column. The server with tasks also had 400,000 tasks, 100,000 of them open, 50,000 notes and 20,000 files.
 
-| Request | Limit | Half of the answers | 19 of 20 |
-| --- | --- | --- | --- |
-| The board in its own order | 100 ms | 51 and 80 ms | 68 and 97 ms |
-| The board in another order, with a filter | 100 ms | 50 and 55 ms | 62 and 79 ms |
-| The board with a search | 150 ms | 45 and 77 ms | 66 and 109 ms |
-| Move a card, with a place or without | 50 ms | 8 to 18 ms | 10 to 22 ms |
+We alternated five rounds each on the same deals, starting a fresh server and collecting new database statistics each time. We timed 20 requests in each order without other traffic. The table gives the median of the five measured 95th percentiles in milliseconds. Each percentile is the nineteenth fastest of 20 replies. The last column includes the condition on open stages that the Pipeline tab sends.
 
-One statement gives the sums of a board with its first cards, and an index has all that it reads of a deal. The row of a record comes from a function that PostgreSQL works into the query, because one that it has to start for each row takes several times as long. A day is compared as a `date`, which an index by stage and closing day finds. A search finds its deals once for the whole board, and each of several words once. The figures [under the load](#consequences) are below.
+| Order and condition | Before tasks | With tasks | With the tab’s filter |
+| --- | ---: | ---: | ---: |
+| Order by hand | 102.4 | 103.4 | 80.4 |
+| Days in stage, no owner | 132.9 | 73.7 | 71.3 |
+| Value over 5,000 | 106.3 | 94.3 | 88.5 |
+| Expected close within 30 days | 73.7 | 77.6 | 74.7 |
+| Name, one owner | 58.3 | 64.3 | 60.1 |
 
-The load is 29 requests a second beside an import of 2,500 contacts a second. Half of the first rows are sorted by name, as the table opens, and the rest are in twelve other orders and filters. **The limits hold for this mix as a whole, not for each order by itself.** `just speed` measures it. With deals come 6 more requests a second: the board in its own order, in others and with a search, cards that move, a list of deals with its sums, the page of a company, and companies with their open deals.
+The target is 100 ms for every order. Without the tab’s filter, the default order missed in three rounds (103.9, 98.2, 91.3, 103.4, 105.7 ms) and value in one (108.4, 96.0, 85.8, 94.3, 86.0 ms). With that filter all five orders met the target in every pair. In a sixth pair, run after the host load rose during the first pair, the default order without the filter took 110.1 ms before tasks and 86.8 ms with tasks. The figures above include all five original pairs.
+
+The board with a search took 82.5 ms against 150 ms. Moving a card took 24.7 ms against 50 ms across three rounds. The next step is read only for open cards. For days in stage the board looks up the last stay of each matching deal. It builds cursor values only for the first cards of a stage.
+
+In two separate runs of `just speed` we loaded fresh databases and measured the same ten requests on the server with tasks. In the first run all ten met the target. That run later stopped because the fill had left some contacts without their first company marked as main. After correcting that and the query for files of a company, we repeated the run. The board missed the target by value (119.0 ms) and expected close (101.6 ms). With the tab’s filter it missed in the default order (106.5 ms) and by value (116.6 ms). **The board does not consistently meet 100 ms.**
+
+One snapshot supplies the first cards, the sums for open and recently closed stages and the counts over all time. The row of a record comes from a function that PostgreSQL works into the query, because one that it has to start for each row takes several times as long. A day is compared as a `date`, which an index by stage and closing day finds. A search finds its deals once for the whole board, and each of several words once. The figures [under the load](#consequences) are below.
+
+The load starts with 29 requests a second beside an import of 2,500 contacts a second. Half of the first rows are sorted by name, as the table opens, and the rest are in twelve other orders and filters. The limits apply to the mix as a whole. `just speed` measures it. Deals add six requests a second for boards, moves, lists with sums, the page of a company and companies with their open deals. Tasks, notes and activity add another six requests a second. A pair of people saving the same note sends two writes together.
+
+On the same two processors, we alternated three runs of the original load with deals on each server, then repeated it with the six extra requests on the new server. Each run scheduled 20 seconds of traffic. Both processors were at least 97% busy together. Of 300 batches of 500 contacts, 179 succeeded before tasks, 180 with tasks and 136 with the extra requests. The rest returned errors. Among successful requests the middle of the three 95th percentiles for the first rows was 1,458 ms before tasks and 1,284 ms with tasks under the same load. For a search it was 1,270 and 1,316 ms respectively. **This server missed the limits under both loads.**
+
+Both runs of `just speed` used six requests for each of the other 415 orders and filters. At least one request took over 100 ms for 44 of them in the first run and 67 in the second. With only six requests, the slowest counts. The second run also erased 5,000 contacts in ten batches of 500. The slowest batch took 2,146 ms, above the 2,000 ms limit.
 
 In a browser on the same machine rows show within 300 ms after a click or the last key of a search. An edit shows in the next frame, no frame takes longer than 50 ms while somebody scrolls, and a colleague sees a change within 1.5 seconds. A script measures it by hand. In CI it would fail by chance. A limit that cannot be met is reported with its numbers and does not move.
 

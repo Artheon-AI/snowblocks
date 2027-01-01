@@ -10,6 +10,7 @@ mod first;
 mod http;
 mod notes;
 mod order;
+mod passages;
 mod pipeline;
 mod rates;
 mod settings;

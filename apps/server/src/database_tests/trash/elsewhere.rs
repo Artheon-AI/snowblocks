@@ -81,44 +81,20 @@ async fn elsewhere_agrees_with_searching_every_text_for_each_name() {
     use crate::records::whole_names_in;
     let office = Office::open().await;
     let owner = &office.business.owner;
-    let texts = [
-        "Petra Holm and HOLM, PETRA",
-        "Petra  Holm",
-        "petra.holm@example.org",
-        "Holm    Petra",
-        "Pétřa Hołm",
-        "Petr\u{301}a Hol\u{301}m",
-        "Petra Holms",
-        "Impetra Holm",
-        "Petra",
-        "Holm",
-        "AnneMarie OBrien",
-        "Anne-Marie O’Brien",
-        "O’Brien, AnneMarie",
-        "Anne Marie O Brien",
-        "Łøđðħı ßæœþ",
-        "loddhi ssaeoeth",
-        "ßæœþ, łøđðħı",
-        "Λέων Ἄλφα",
-        "Li Wu",
-        "WU-li",
-        "Li Wus",
-        "ÁLi Wu",
-        "Juno",
-        "First Juno",
-        "Junos",
-        "A B C D",
-        "ABCD",
-        "A_B-C.D",
-        "A D",
-        "A B C",
-        "s@example.org",
-        "+44 12345678",
-    ];
-    let rows: Vec<_> = texts
-        .iter()
-        .map(|text| json!({"kind":"note","add":{"title":text}}))
-        .collect();
+    let texts = samples();
+    let firm = Uuid::new_v4();
+    office
+        .save(
+            owner,
+            json!([{"kind":"company","id":firm,"add":{"name":"Office"}}]),
+        )
+        .await;
+    let rows: Vec<_> = texts.iter().flat_map(|text| [
+        json!({"kind":"note","add":{"title":text}}),
+        json!({"kind":"company","add":{"name":text,"description":text}}),
+        json!({"kind":"deal","add":{"name":text,"company":{"id":firm}}}),
+        json!({"kind":"contact","add":{"first_name":"Helper","companies":[{"id":firm,"job_title":text}]}}),
+    ]).collect();
     office.save(owner, json!(rows)).await;
     for (first, last) in [
         ("Petra", "Holm"),
@@ -148,25 +124,32 @@ async fn elsewhere_agrees_with_searching_every_text_for_each_name() {
         let answer = office
             .ok(owner, "records/mentions", json!({"ids":[id]}))
             .await;
-        let mut want: Vec<_> = texts
-            .iter()
-            .filter_map(|text| {
-                let words = whole_names_in(first, last, text);
-                (!words.is_empty()).then_some((*text, json!(words)))
-            })
-            .collect();
-        want.sort_by_key(|(text, _)| *text);
-        let got: Vec<_> = answer["elsewhere"]["mentions"]
+        let mut want = Vec::new();
+        for text in texts {
+            let words = whole_names_in(first, last, text);
+            if !words.is_empty() {
+                for (kind, field) in [
+                    ("note", "title"),
+                    ("company", "name"),
+                    ("company", "description"),
+                    ("deal", "name"),
+                    ("contact", "companies.job_title"),
+                ] {
+                    want.push(((kind, field, *text), json!(words)));
+                }
+            }
+        }
+        let mut got: Vec<_> = answer["elsewhere"]["mentions"]
             .as_array()
             .unwrap()
             .iter()
             .map(|one| {
-                (
-                    one["text"].as_str().unwrap(),
-                    crate::database_tests::marked(one),
-                )
+                let key = ["kind", "field", "text"].map(|field| one[field].as_str().unwrap());
+                ((key[0], key[1], key[2]), crate::database_tests::marked(one))
             })
             .collect();
+        want.sort_by_key(|(key, _)| *key);
+        got.sort_by_key(|(key, _)| *key);
         assert_eq!(got, want, "{first} {last}");
         assert_eq!(answer["elsewhere"]["count"], want.len());
     }
@@ -348,4 +331,41 @@ async fn a_place_cleaned_for_one_person_cannot_stay_for_another() {
     assert_eq!(list["elsewhere"]["count"], 0);
     assert_eq!(list["count"], 1);
     assert_eq!(list["mentions"][0]["marks"], json!([{"from":16,"to":19}]));
+}
+
+fn samples() -> &'static [&'static str] {
+    &[
+        "Petra Holm and HOLM, PETRA",
+        "Petra  Holm",
+        "petra.holm@example.org",
+        "Holm    Petra",
+        "Pétřa Hołm",
+        "Petr\u{301}a Hol\u{301}m",
+        "Petra Holms",
+        "Impetra Holm",
+        "Petra",
+        "Holm",
+        "AnneMarie OBrien",
+        "Anne-Marie O’Brien",
+        "O’Brien, AnneMarie",
+        "Anne Marie O Brien",
+        "Łøđðħı ßæœþ",
+        "loddhi ssaeoeth",
+        "ßæœþ, łøđðħı",
+        "Λέων Ἄλφα",
+        "Li Wu",
+        "WU-li",
+        "Li Wus",
+        "ÁLi Wu",
+        "Juno",
+        "First Juno",
+        "Junos",
+        "A B C D",
+        "ABCD",
+        "A_B-C.D",
+        "A D",
+        "A B C",
+        "s@example.org",
+        "+44 12345678",
+    ]
 }

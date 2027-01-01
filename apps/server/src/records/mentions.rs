@@ -20,7 +20,9 @@ pub(crate) struct Passage {
     pub(crate) name: String,
     pub(crate) trashed: bool,
     pub(crate) heading: Option<&'static str>,
-    pub(crate) body: Option<String>,
+    pub(crate) body: Option<(&'static str, String)>,
+    /// A link has a text only while both ends stay.
+    pub(crate) requires: Option<Uuid>,
 }
 
 pub(crate) type Passages =
@@ -201,7 +203,7 @@ pub(crate) async fn find(
         {
             let mut rows = passages(db, at, &names.patterns);
             while let Some(row) = rows.try_next().await? {
-                if gone.contains(&row.id) {
+                if gone.contains(&row.id) || row.requires.is_some_and(|id| gone.contains(&id)) {
                     continue;
                 }
                 let skip = about.get(&row.id).map_or(&[][..], Vec::as_slice);
@@ -252,8 +254,8 @@ impl Elsewhere {
         if let Some(field) = row.heading {
             read(field, &row.name);
         }
-        if let Some(body) = &row.body {
-            read("text", &document::words(&document::read(body)).search);
+        if let Some((field, body)) = &row.body {
+            read(field, body);
         }
     }
 }

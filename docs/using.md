@@ -75,7 +75,7 @@ snowblocks file add offer.pdf --about Lind
 snowblocks file get offer.pdf --to ~/Downloads
 ```
 
-**Before erasing a record**, look at what goes with it. Notes, tasks and files only about that record go too, even those in the trash. Those also about others stay. A first name alone can stay in a note, task or file name. The list also shows the whole name where it may mean somebody else, and what you leave there stays. Read the passages shown and check the files that stay yourself. Snowblocks does not look inside them.
+**Before erasing a record**, look at what goes with it. Notes, tasks and files only about that record go too, even those in the trash. Those also about others stay. A first name alone can stay in a note, task or file name. The separate list of whole names covers tasks, notes, file names, deals and their losses, company names and descriptions, and job titles. These may mean somebody else. What you leave there stays. Read the passages shown and check the files that stay yourself. Snowblocks does not look inside them.
 
 ## Invite people
 

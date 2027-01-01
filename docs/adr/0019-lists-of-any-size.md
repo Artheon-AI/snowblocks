@@ -80,6 +80,8 @@ These are the targets over HTTP for 19 of 20 requests with 100,000 contacts, 20,
 | Search in notes | 150 ms |
 | The board in any order | 100 ms |
 | Move a card | 50 ms |
+| List the passages before erasing a person or a company, with nobody else at work | 1 s |
+| The same for 500 people | 3 s |
 
 On 1 January 2027 the release server and PostgreSQL 17 shared two processors and 4 GB. The client ran on other processors. The workspace held 5,000 open and 20,000 closed deals, with 2,000 cards in one column. The server with tasks also had 400,000 tasks, 100,000 of them open, 50,000 notes and 20,000 files.
 

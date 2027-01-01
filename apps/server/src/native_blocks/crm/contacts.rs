@@ -183,6 +183,10 @@ pub(super) struct Contacts;
 impl Kind for Contacts {
     crate::records::assigned!("contacts", "owner");
 
+    fn passages(&self) -> Option<crate::records::Passages> {
+        Some(super::passages::CONTACTS)
+    }
+
     fn name(&self) -> &'static str {
         "contact"
     }

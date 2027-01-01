@@ -325,7 +325,11 @@ macro_rules! passages {
                     name: row.name,
                     trashed: row.trashed,
                     heading: row.titled.then_some($heading),
-                    body: row.body,
+                    body: row.body.map(|body| {
+                        use snowblocks_actions::document;
+                        ("text", document::words(&document::read(&body)).search)
+                    }),
+                    requires: None,
                 });
                 Box::pin(rows)
             })

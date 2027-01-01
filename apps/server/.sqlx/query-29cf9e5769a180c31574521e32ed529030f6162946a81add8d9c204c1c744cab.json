@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id!\", name AS \"name!\", trashed_at IS NOT NULL AS \"trashed!\",\n            false AS \"earlier!\", lost_note AS \"note?\"\n        FROM deals WHERE workspace_id = $1\n        UNION ALL\n        SELECT d.id, d.name, d.trashed_at IS NOT NULL, true, e.lost_note\n        FROM deal_endings e JOIN deals d ON d.workspace_id = e.workspace_id AND d.id = e.deal_id\n        WHERE e.workspace_id = $1 AND e.lost_note IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "trashed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "earlier!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "note?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "29cf9e5769a180c31574521e32ed529030f6162946a81add8d9c204c1c744cab"
+}

@@ -117,6 +117,10 @@ fn same(by: &Fields) -> impl Iterator<Item = (Field, Value)> {
 impl Kind for Companies {
     crate::records::assigned!("companies", "owner");
 
+    fn passages(&self) -> Option<crate::records::Passages> {
+        Some(super::passages::COMPANIES)
+    }
+
     fn name(&self) -> &'static str {
         "company"
     }

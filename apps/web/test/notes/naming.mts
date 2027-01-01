@@ -266,7 +266,6 @@ async function links(note: Note) {
   await open(`one **two** ${contact(ines)} three\n\nfour`);
   await press("Mod+a");
   await choose("https://a.example/x_(y)*z");
-  const to = String.raw`https://a.example/x_(y)*z`;
   await field.waitFor({ state: "detached" });
   assert(await back(), "the keyboard is back in the text");
   const saved = await note.ask.text();
@@ -277,7 +276,6 @@ async function links(note: Note) {
         all.every((one) => one.getAttribute("href") === "https://a.example/x_(y)*z"),
       ),
     true,
-    to,
   );
   assert.match(saved, /@\[contact:/, "whoever is mentioned stays");
   await open(saved);
@@ -312,6 +310,17 @@ async function links(note: Note) {
   await choose("");
   await field.waitFor({ state: "detached" });
   await is("word", "nothing typed, nothing done");
+  // The browser writes into the text itself, as it does for a drop or a tool of its own.
+  for (const [address, becomes] of [
+    ["javascript:alert(1)", "wordhere"],
+    ["https://a.example/", "word[here](https://a.example/)"],
+  ] as const) {
+    await open("word");
+    await text.locator("p").evaluate((line, address) => {
+      line.insertAdjacentHTML("beforeend", `<a href="${address}">here</a>`);
+    }, address);
+    await is(becomes, address);
+  }
 
   // Somebody else changes the note while the form is open.
   await open("one two");

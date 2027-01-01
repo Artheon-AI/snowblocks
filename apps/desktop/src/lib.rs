@@ -5,6 +5,8 @@ mod connections;
 mod credentials;
 mod host;
 mod machine;
+#[cfg(target_os = "macos")]
+mod quit;
 mod sign_in;
 mod update;
 
@@ -131,6 +133,8 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
             updates.watch();
             app.manage(updates);
 
+            #[cfg(target_os = "macos")]
+            quit::install(app)?;
             open_window(app, &windows, &identifier)?;
             Ok(())
         })

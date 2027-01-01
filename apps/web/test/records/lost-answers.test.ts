@@ -99,3 +99,45 @@ test("a new note that arrived is not called erased when only its answer was", as
   await wait(2_000);
   expect([server.added(), server.note()!.text]).toEqual([1, "Met Ada and Bea"]);
 });
+
+test("a new note that was loaded again before its answer was read goes on with what they type", async () => {
+  const server = writers(null);
+  const first = server.page();
+  first.reads(5_000);
+  await first.start("contact-1");
+  first.type(() => "One");
+  // The server has it, and the page did not read it yet.
+  await wait(100);
+  expect([server.added(), first.heard.unsaved]).toEqual([1, 1]);
+  // This one reads it before it hears that its own request arrived.
+  const nora = first.reload(true, "waits");
+  await nora.open();
+  await wait(1_000);
+  await nora.answers();
+  nora.type((text) => text + " and more");
+  await wait(5_000);
+  expect([server.added(), server.note()!.text]).toEqual([1, "One and more"]);
+  expect([nora.heard.unsaved, nora.heard.since]).toEqual([0, ""]);
+});
+
+test.each(["new", "known"])(
+  "a %s note whose answer breaks the page says so and goes on",
+  async (which) => {
+    const broke = vi.fn();
+    vi.stubGlobal("reportError", broke);
+    const server = writers(which === "new" ? null : "Call", "One");
+    const nora = server.page();
+    await (which === "new" ? nora.start("contact-1") : nora.open());
+    nora.trips(3);
+    nora.type(() => "One");
+    nora.type((text) => text + " more");
+    await wait(2_100);
+    expect(broke).toHaveBeenCalled();
+    expect(nora.state().isUnsaved).toBe(true);
+    nora.type((text) => text + " words");
+    await wait(20_000);
+    expect(server.note()!.text).toBe("One more words");
+    expect([nora.heard.unsaved, nora.state().isUnsaved]).toEqual([0, false]);
+    vi.unstubAllGlobals();
+  },
+);

@@ -10,13 +10,12 @@ import { createPlaces } from "./places";
 import { createRefuse } from "./refused";
 import { createSaid } from "./said";
 import { asked, isAccess, settle } from "./sending";
+import { createSlow } from "./slow";
 import type { RecordData, Writes } from "./types";
 import type { Adds, Hand, KeptWriting, KeptWritings, Writing } from "./written";
 
 /** Whoever types saves after resting for so long. */
 const REST = 2_000;
-/** Whoever waits longer for a save is told that it is not done. */
-const SLOW = 2_000;
 /** How long what somebody typed is only in memory, for a text that takes a while to write down. */
 const STORE = 250;
 /** One with fewer letters is kept as soon as its letter is on the screen. */
@@ -86,23 +85,7 @@ export function createWriting({
         reportError(error);
       }
   }
-  /** It has words that are not saved, which nobody is typing at and nobody was asked about. */
-  const isWaiting = (one: Writing) =>
-    isDirty(one) && (!!one.sent || !one.rest) && !said.isNeeding(one);
-  /** Say so once that takes long, whatever it waits for. */
-  function time(one: Writing) {
-    if (isOver || (one.isSlow && isDirty(one))) return;
-    if (!isWaiting(one)) return moves(one);
-    one.slow ??= setTimeout(() => {
-      one.isSlow = true;
-      changed(one);
-    }, SLOW);
-  }
-  /** It got on, so the time begins anew. */
-  function moves(one: Writing) {
-    clearTimeout(one.slow);
-    [one.slow, one.isSlow] = [undefined, false];
-  }
+  const { time, moves } = createSlow({ said, isOver: () => isOver, changed });
   /** Something about it is different now. */
   function changed(one: Writing) {
     date(one);
@@ -304,8 +287,22 @@ export function createWriting({
     if (one.isStale) check(one);
     else if (!one.asking && !one.answer && !one.checks) void ask(one, isLast);
   }
-  /** Ask for the save, or what became of it. */
+  /** Ask for the save, or what became of it. If that breaks, it says so and asks once more later. */
   async function ask(one: Writing, isLast = false) {
+    const { failures } = one;
+    try {
+      await request(one, isLast);
+    } catch (error) {
+      reportError(error);
+      if (isOver || all.get(one.id) !== one) return;
+      one.asking = one.answer = undefined;
+      clearTimeout(one.retry);
+      one.failures = failures + 1;
+      one.retry = setTimeout(() => turns.take(one), retryAfter(one.failures));
+      changed(one);
+    }
+  }
+  async function request(one: Writing, isLast: boolean) {
     const sent = one.sent!;
     clearTimeout(one.retry);
     one.asking = sent;
@@ -335,8 +332,9 @@ export function createWriting({
       settle(one);
       if (adds) store.reread(one.id);
       changed(one);
-      if (JSON.stringify(adds) !== JSON.stringify(sent.adds))
-        spokeSince({ kind: one.kind, id: one.id }, adds!);
+      // One that arrived before this page began is no new one here, though its request still says so.
+      if (adds && JSON.stringify(adds) !== JSON.stringify(sent.adds))
+        spokeSince({ kind: one.kind, id: one.id }, adds);
       fold(one);
       if (one.answer) store.reread(one.id);
       return;

@@ -101,6 +101,8 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
     let reads = 0;
     /** A text with this in it breaks the page. */
     let breaks = "";
+    /** So many answers break it. */
+    let trips = 0;
     let room: "enough" | "none" | "taken" = "enough";
     let loses: (id?: string) => void = () => {};
     const store = createStore({
@@ -140,8 +142,12 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
       }),
       began: (operation, { isNew }) =>
         heard.began.push(`${isNew ? "added" : "changed"} ${operation}`),
-      ended: (operation, mark = "nothing") => heard.ended.push(`${mark} ${operation}`),
-      spokeSince: (_, adds) => (heard.since = JSON.stringify(adds)),
+      ended(operation, mark = "nothing") {
+        if (trips-- > 0) throw new Error("It trips");
+        heard.ended.push(`${mark} ${operation}`);
+      },
+      spokeSince: (_, adds) =>
+        (heard.since = JSON.stringify(Object.fromEntries(Object.entries(adds)))),
       async write(operation, kind, of, what) {
         asked.push({ operation, ...what });
         if (line === "loses the request") return undefined;
@@ -216,6 +222,7 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
       line: (is: typeof line) => void (line = is),
       reads: (ms: number) => void (reads = ms),
       breaks: (on: string) => void (breaks = on),
+      trips: (times: number) => void (trips = times),
       refuse: (is: Answer) => void (refusal = is),
       async answers() {
         const now = waiting;
@@ -240,9 +247,10 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
         writing.end();
       },
       /** The tab begins anew with what it kept. A crash does not say so before. */
-      reload(isCrash = false) {
+      reload(isCrash = false, on: typeof line = "fine") {
         if (!isCrash) writing.flush();
         const next = page(new Map(kept));
+        next.line(on);
         all.splice(all.indexOf(one), 1);
         writing.end();
         next.writing.load();

@@ -99,7 +99,8 @@ export function createRecords(
   const seen = new Map<string, RecordData | undefined>();
   /** The cells of a record that are open, as the same list while they are the same. */
   const openIn = new Map<string, At[]>();
-  const changes = () => open.length + acts.unfinished() + lines.unsaved() + uploads.unsaved();
+  const changes = () =>
+    open.length + acts.unfinished() + lines.unsaved() + uploads.unsaved() + linking.unsaved();
   const count = () => unsaved(changes(), writing.unsaved());
   const lines = createLines(() => count());
   function changed(id: string) {
@@ -197,7 +198,7 @@ export function createRecords(
   const draft = createDraft(writings);
   const linking = createLinking({
     ...{ knows: (kind) => fields.has(kind), learn: (kind) => void learn(kind) },
-    set: edits.set,
+    ...{ set: edits.set, counted: () => count() },
   });
   /** What a move changes in a record, as far as the page can say. */
   function broughtBy(move: Omit<Move, "ids">, id: string) {

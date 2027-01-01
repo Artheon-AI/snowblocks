@@ -219,6 +219,30 @@ it("lists first what only a person can judge, and leads there", async () => {
   await expect.element(first).not.toBeInTheDocument();
 });
 
+it("leads to a note, a task and a file that keep the name, and to none in the trash", async () => {
+  const entry = (kind: string, more = {}) => named(kind, { kind, name: `A ${kind}`, ...more });
+  const mentions = () =>
+    going({
+      mentions: [entry("note"), entry("task"), entry("file"), entry("note", { trashed: true })],
+      count: 4,
+    });
+  const asked = await open({ canEdit: true, canErase: true }, { mentions });
+  const first = page.getByRole("region", { name: "Look at these first" });
+  for (const [at, kind] of ["file", "note", "task"].entries()) {
+    await button("Erase Ída Falk now").click();
+    await expect.poll(() => first.getByRole("listitem").elements()).toHaveLength(4);
+    const ways = first.getByRole("button");
+    expect(ways.elements()).toHaveLength(3);
+    await ways.nth([2, 0, 1][at]!).click();
+    if (kind === "file") {
+      await expect.element(page.getByText("A look at file")).toBeInTheDocument();
+      // The question stays under it.
+      await expect.element(first).toBeInTheDocument();
+      await button("Cancel").click();
+    } else expect(asked.splice(0)).toEqual([["close"], ["open", kind]]);
+  }
+});
+
 it("lets nobody erase before it is known what goes", async () => {
   let answer: Mentions | undefined;
   await open({ canEdit: true, canErase: true }, { mentions: () => answer });

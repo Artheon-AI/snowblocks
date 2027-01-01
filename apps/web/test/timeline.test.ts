@@ -31,7 +31,8 @@ function page(about: About, count: number, { size = 2, counts = false } = {}) {
   const erased = new Set<string>();
   let [holds, offline] = [false, false];
   const unused = () => Promise.resolve(undefined);
-  const named = (id: string) => (erased.has(id) ? [] : [{ version: 1, id, name: `${id} read` }]);
+  const named = (id: string) =>
+    erased.has(id) ? [] : [{ version: 1, id, name: `${id} read`, title: `${id} read` }];
   const requests: Requests = {
     ...{
       list: unused,

@@ -21,17 +21,23 @@ import { later } from "@/components/later";
 import { Scrim } from "@/components/window";
 import { Messages } from "@/features/records/messages";
 import type { KindsOnTimeline } from "@/features/records/on-timeline";
-import { RecordsProvider, type Opening, type OpeningBeside } from "@/features/records/source";
+import {
+  RecordsProvider,
+  type Opening,
+  type OpeningBeside,
+  type Source,
+} from "@/features/records/source";
 import type { Views } from "@/features/records/table/views";
 import { keptOf, type Trails, type Way } from "@/features/records/way-back";
 import { goneFrom } from "@/features/records/way";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
 import { goOnHere } from "@/lib/focus";
-import type { KindWith } from "@/lib/kinds";
+import { hasPage, type KindWith } from "@/lib/kinds";
 import {
   changesPlace,
   isUnderRecords,
+  notePlace,
   recordPlace,
   type Place,
   type RecordKind,
@@ -52,6 +58,7 @@ import { KeepsLines } from "./lines";
 import { useRates } from "./settings-query";
 import { createQuestions, type Questions } from "./tasks/questions";
 import { createStepLines, type StepLines } from "./tasks/step-lines";
+import type { TaskData } from "./tasks/tasks-of";
 import { useTasksShown, type TasksShown } from "./tasks/tasks-shown";
 
 /** The windows that add a record. A page is there before their code is, which follows it at once. */
@@ -105,8 +112,6 @@ export type PartOfRecord = {
   name: string;
   Count: FC<{ id: string }>;
   Shows: FC<{ id: string }>;
-  /** It is there for a record in the trash as well. */
-  isInTrash?: boolean;
   /** What it says wherever somebody is. */
   Everywhere?: FC;
   /** Begins a new one from the top of the page, with a button and a key. Then the part opens. */
@@ -266,9 +271,18 @@ export function CrmAround({
   const [openedAt, setOpenedAt] = useState<Crm["openedAt"]>();
   // They stay the same, or every cell would be drawn again with the page.
   const open = useCallback(
-    (kind: RecordKind | "changes", id: string, { separate, from, isNext, part }: Opening = {}) => {
+    (said: Parameters<Source["open"]>[0], of: string, how: Opening = {}) => {
       const { tab, go, pass } = latest.current;
+      const { separate, from, isNext } = how;
+      let [kind, id, part] = [said, of, how.part];
       if (kind === "changes") return void go(changesPlace(id), separate);
+      if (kind === "note") return void go(notePlace(id), separate);
+      if (kind === "task") {
+        const { about } = (records?.get(id) ?? {}) as Partial<TaskData>;
+        const to = about?.find((one) => hasPage(one.kind) && !goneFrom(records!, one.id));
+        if (!to || !hasPage(to.kind)) return void go("crm-tasks", separate);
+        [kind, id, part] = [to.kind, to.id, "Tasks"];
+      }
       const place = recordPlace(kind, id);
       if (part) setOpenedAt({ place, part });
       if (isNext) return void pass(place);
@@ -278,7 +292,7 @@ export function CrmAround({
         page: from && (isListOf(table, from) ? table : wayOf(from)),
       });
     },
-    [goOn],
+    [goOn, records],
   );
   const beside = useCallback(
     (kind: RecordKind, id: string, { from, isNext, isToggle }: OpeningBeside = {}) => {

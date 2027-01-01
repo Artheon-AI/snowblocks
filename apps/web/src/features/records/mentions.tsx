@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -95,6 +95,7 @@ export function GoesAlong({
 function Passages({ found, leave }: { found: Mentions; leave: () => void }) {
   const all = found.mentions;
   const more = found.count - all.length;
+  const file = useFileLook();
   return (
     <section aria-label="Look at these first" className="flex flex-col gap-1">
       <p className="font-medium">
@@ -104,26 +105,26 @@ function Passages({ found, leave }: { found: Mentions; leave: () => void }) {
       <ul className={box}>
         {all.map((one) => (
           <li key={`${one.id} ${one.field}`}>
-            <Line one={one} leave={leave} />
+            <Line one={one} leave={leave} look={file.look} />
           </li>
         ))}
         {more > 0 && (
           <li className="px-2.5 py-2 text-text-2">and {more.toLocaleString("en")} more</li>
         )}
       </ul>
+      {file.window}
     </section>
   );
 }
 
 /** Files that are about others as well. Nobody else can say whether they may stay as they are. */
 function Shared({ files }: { files: Mentions["shared"] }) {
-  const { records, onTimeline } = useSource();
-  const { Look } = onTimeline.file ?? {};
+  const { records } = useSource();
   useShown(
     records,
     useMemo(() => files.map(({ id }) => id), [files]),
   );
-  const [looked, look] = useState<{ id: string; from: HTMLElement }>();
+  const { look, window } = useFileLook();
   const isOne = files.length === 1;
   return (
     <section aria-label="Files that stay" className="flex flex-col gap-1">
@@ -136,9 +137,9 @@ function Shared({ files }: { files: Mentions["shared"] }) {
           <li key={id}>
             <button
               type="button"
-              disabled={!Look}
+              disabled={!look}
               className="flex min-h-9 w-full items-center gap-2.5 px-2.5 py-1.5 text-left enabled:hover:bg-(--wash-on) max-sm:min-h-11"
-              onClick={(event) => look({ id, from: event.currentTarget })}
+              onClick={(event) => look?.(id, event.currentTarget)}
             >
               <RecordMark kind="file" name={name} />
               <span className="min-w-0 flex-1 truncate">{calledBy({ name })}</span>
@@ -146,37 +147,46 @@ function Shared({ files }: { files: Mentions["shared"] }) {
           </li>
         ))}
       </ul>
-      {Look && looked && (
-        <Look
-          key={looked.id}
-          id={looked.id}
-          closed={() => look(undefined)}
-          finalFocus={() => looked.from}
-        />
-      )}
+      {window}
     </section>
   );
 }
+/** A look at a file over the question, which stays as it is under it. */
+function useFileLook() {
+  const { Look } = useSource().onTimeline.file ?? {};
+  const [looked, setLooked] = useState<{ id: string; from: HTMLElement }>();
+  return {
+    look: Look && ((id: string, from: HTMLElement) => setLooked({ id, from })),
+    window: Look && looked && (
+      <Look
+        key={looked.id}
+        id={looked.id}
+        closed={() => setLooked(undefined)}
+        finalFocus={() => looked.from}
+      />
+    ),
+  };
+}
 const box = "max-h-[30dvh] divide-y divide-hair overflow-y-auto rounded-lg border border-hair-2";
 
-function Line({ one, leave }: { one: Mention; leave: () => void }) {
-  const { records } = useSource();
+/** Leads to where somebody can correct it. */
+function Line({
+  one,
+  leave,
+  look,
+}: {
+  one: Mention;
+  leave: () => void;
+  look: ReturnType<typeof useFileLook>["look"];
+}) {
+  const { records, open } = useSource();
   const { kind, id, name, field, text, words, trashed } = one;
   const link = useRecordLink(kind, id);
   const label = useFields(records, kind).fields?.find((is) => is.field === field)?.name;
-  return (
-    <a
-      {...link}
-      onClick={(event) => {
-        if (!link.onClick) return;
-        if (!event.metaKey && !event.ctrlKey) leave();
-        link.onClick(event);
-      }}
-      className={cn(
-        "flex min-h-9 items-center gap-2.5 px-2.5 py-1.5 max-sm:min-h-11",
-        link.href && "hover:bg-(--wash-on)",
-      )}
-    >
+  const className =
+    "flex min-h-9 w-full items-center gap-2.5 px-2.5 py-1.5 text-left max-sm:min-h-11";
+  const says = (
+    <>
       <RecordMark {...{ kind, name }} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate">
@@ -190,7 +200,35 @@ function Line({ one, leave }: { one: Mention; leave: () => void }) {
           </span>
         )}
       </span>
-    </a>
+    </>
+  );
+  if ("href" in link)
+    return (
+      <a
+        {...link}
+        onClick={(event) => {
+          if (!event.metaKey && !event.ctrlKey) leave();
+          link.onClick?.(event);
+        }}
+        className={cn(className, "hover:bg-(--wash-on)")}
+      >
+        {says}
+      </a>
+    );
+  function toIt(event: MouseEvent<HTMLElement>) {
+    if (kind === "file") return look?.(id, event.currentTarget);
+    const separate = event.metaKey || event.ctrlKey;
+    if (!separate) leave();
+    open(kind === "note" ? "note" : "task", id, { separate });
+  }
+  // Nobody corrects what is in the trash, and a later version may name a kind that this one cannot open.
+  const leads = !trashed && (kind === "file" ? !!look : kind === "note" || kind === "task");
+  return leads ? (
+    <button type="button" onClick={toIt} className={cn(className, "hover:bg-(--wash-on)")}>
+      {says}
+    </button>
+  ) : (
+    <div className={className}>{says}</div>
   );
 }
 

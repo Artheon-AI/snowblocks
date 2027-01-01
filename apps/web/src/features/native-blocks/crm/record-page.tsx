@@ -250,11 +250,10 @@ function Body({
       { name: "Activity", shows: <Activity about={{ kind, id }} empty="Nothing here yet." /> },
       // The keys are for the page, and not for what is over it or under it.
       ...others[kind](id, under === "page" && !isCovered && !isPart, isTrashed),
-      ...more
-        .filter(({ isInTrash }) => !isTrashed || isInTrash)
-        .map(({ name, Count, Shows }) => ({
-          ...{ name, count: <Count id={id} />, shows: <Shows id={id} /> },
-        })),
+      // A record in the trash keeps what was written about it.
+      ...more.map(({ name, Count, Shows }) => ({
+        ...{ name, count: <Count id={id} />, shows: <Shows id={id} /> },
+      })),
     ];
     const open = parts.find(({ name }) => name === part) ?? parts[0]!;
     const Below = below[kind];

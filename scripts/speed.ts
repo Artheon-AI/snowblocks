@@ -17,6 +17,7 @@ import { entryRequests, following } from "./speed/entries.ts";
 import { ask, measure, at, type Context, pick, round, save, server } from "./speed/asking.ts";
 import { activity, fillEntries } from "./speed/activity.ts";
 import { dealRequests, loseDeals, lostOf, type Request } from "./speed/deals.ts";
+import { mentions } from "./speed/mentions.ts";
 import { longHistory } from "./speed/history.ts";
 
 // Measures the limits of docs/adr/0019-lists-of-any-size.md over HTTP: a release build of the
@@ -29,6 +30,7 @@ import { longHistory } from "./speed/history.ts";
 // Docker has a machine of its own, and says so elsewhere. Everything here is made and removed by
 // this run, and nothing else is touched.
 //
+// With --mentions it measures just the list before erasing.
 // With --browser it makes the same load twice, the second time while a person works in the table in
 // a browser on this computer, and says what they see. It leaves out what is about the server alone.
 
@@ -775,7 +777,7 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     kind: "contact",
   });
   const { half, quarter } = await mixes(people[0]!);
-  if (!hasBrowser && !process.argv.includes("--activity")) {
+  if (!hasBrowser && !process.argv.includes("--activity") && !process.argv.includes("--mentions")) {
     report(
       "Right after the contact and deal fill, before PostgreSQL looked after its tables",
       await load(people, importer, ids, undefined, half, seconds / 2),
@@ -785,7 +787,9 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
   const subjects = await fillEntries(owner, sql);
   const { company } = subjects;
   const { requests: entries, steps } = await entryRequests(people, company, sql);
-  if (process.argv.includes("--activity")) {
+  if (process.argv.includes("--mentions")) {
+    met = await mentions(owner, sql);
+  } else if (process.argv.includes("--activity")) {
     met = await activity(owner, sql, restart, company);
   } else if (hasBrowser) {
     await settle();
@@ -828,6 +832,7 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     await settle();
     if (!(await loseDeals(owner, sql))) met = false;
     if (!(await longHistory(owner, await lostOf(owner), often))) met = false;
+    if (!(await mentions(owner, sql))) met = false;
   }
   console.log(
     `\n${String(imported)} contacts were imported meanwhile. ${sql("SELECT pg_size_pretty(pg_database_size('snowblocks'))")} in all.`,

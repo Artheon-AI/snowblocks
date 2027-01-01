@@ -92,7 +92,7 @@ pub(super) fn remove(
             },
         );
         let risk = Risk {
-            happens,
+            happens: vec![happens],
             name: &name,
             command: &command.join(" "),
             what: &[],

@@ -95,6 +95,7 @@ impl Kind for Files {
 
     entries::table!("files");
     about::links!("files", "file_id");
+    about::passages!("files", "name", "NULL::text");
 
     fn needs_upload(&self) -> bool {
         true

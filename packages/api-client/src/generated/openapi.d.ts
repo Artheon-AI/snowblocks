@@ -1399,8 +1399,8 @@ export interface paths {
         put?: never;
         /**
          * Finds the texts that a person looks at before these are erased, for the Owner and Admins.
-         * @description Whoever is erased goes out of every text that has their whole name, an address or a number. A
-         *     first or a last name alone stays there.
+         * @description A first or last name alone stays in texts about them. Whole names elsewhere may
+         *     mean somebody else and stay as well. Each group lists up to 50 passages.
          */
         post: operations["findMentions"];
         delete?: never;
@@ -3090,20 +3090,30 @@ export interface components {
             field: string;
             id: string;
             kind: string;
+            /**
+             * @description What stays, in order, without overlap. Offsets count Unicode scalar values in
+             *     `text`, including a leading ellipsis.
+             */
+            marks: components["schemas"]["MentionMark"][];
             /** @description What the record is called. */
             name: string;
             text: string;
             trashed: boolean;
-            /** @description The words in it that may name somebody who is erased, as they stand there. */
-            words: string[];
         };
-        /** @description The texts that would still have a part of a name. */
+        MentionMark: {
+            from: number;
+            /** @description The first character after the mark. */
+            to: number;
+        };
+        /** @description The texts that a person should check before erasing. */
         Mentions: {
             /** @description Records that would be erased with the requested ones, by kind. */
             along: {
                 [key: string]: number;
             };
             count: number;
+            /** @description Whole names in texts that were never about the person. These are left alone. */
+            elsewhere: components["schemas"]["MentionsElsewhere"];
             /**
              * @description Stands for exactly what would go and which uploads would stay. Whoever gives it to
              *     `eraseRecords` as `saw` erases nothing else.
@@ -3113,6 +3123,11 @@ export interface components {
             mentions: components["schemas"]["Mention"][];
             /** @description Uploads that also belong to other records. A person should check their contents. */
             shared: components["schemas"]["SharedUpload"][];
+        };
+        MentionsElsewhere: {
+            count: number;
+            /** @description The first 50 passages, in the same order as the first group. */
+            mentions: components["schemas"]["Mention"][];
         };
         /** @description A version that somebody could update to. All of it is from a list that we signed. */
         NewerVersion: {

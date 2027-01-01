@@ -291,3 +291,49 @@ macro_rules! links {
     };
 }
 pub(super) use links;
+
+/// Only ASCII texts can safely be ruled out by the folded search column. For example,
+/// some combining marks disappear in one spelling of a name but stay in the other.
+/// With many names, read once instead of looking for hundreds of words in each row.
+macro_rules! passages {
+    ($table:literal, $heading:literal, $body:literal) => {
+        fn passages(&self) -> Option<$crate::records::Passages> {
+            Some(|db, workspace, words| {
+                use futures_util::TryStreamExt as _;
+                let rows = sqlx::query!(
+                    r#"SELECT id, name AS "name!", trashed_at IS NOT NULL AS "trashed!", "#
+                        + $heading
+                        + r#" IS NOT NULL AS "titled!", "#
+                        + $body
+                        + r#" AS "body?"
+                FROM "#
+                        + $table
+                        + " WHERE workspace_id = $1 AND
+                (cardinality($2::text[]) = 0 OR search LIKE ANY($2)
+                 OR octet_length(name) <> length(name)
+                 OR octet_length("
+                        + $body
+                        + ") <> length("
+                        + $body
+                        + "))",
+                    workspace,
+                    words,
+                )
+                .fetch(db)
+                .map_ok(|row| $crate::records::Passage {
+                    id: row.id,
+                    name: row.name,
+                    trashed: row.trashed,
+                    heading: row.titled.then_some($heading),
+                    body: row.body.map(|body| {
+                        use snowblocks_actions::document;
+                        ("text", document::words(&document::read(&body)).search)
+                    }),
+                    requires: None,
+                });
+                Box::pin(rows)
+            })
+        }
+    };
+}
+pub(super) use passages;

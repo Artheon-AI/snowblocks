@@ -119,6 +119,10 @@ fn contacts(fields: &Fields) -> Vec<&Value> {
 impl Kind for Deals {
     crate::records::assigned!("deals", "owner");
 
+    fn passages(&self) -> Option<crate::records::Passages> {
+        Some(super::passages::DEALS)
+    }
+
     fn name(&self) -> &'static str {
         "deal"
     }

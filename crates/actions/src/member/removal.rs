@@ -118,7 +118,7 @@ fn confirm(
         text(&place.shown["name"])
     );
     work.ask(&Risk {
-        happens,
+        happens: vec![happens],
         name,
         command: "member remove",
         what: &what,

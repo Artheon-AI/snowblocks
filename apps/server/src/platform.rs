@@ -28,4 +28,5 @@ pub(crate) use request::{
     set_plain,
 };
 pub(crate) use statistics::count_again;
+pub(crate) use tokio::task::consume_budget;
 pub(crate) use turn::{Change, LONGEST, Operation, Recorded, Taken, Turn, Write};

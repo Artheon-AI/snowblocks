@@ -192,7 +192,7 @@ test-database *names:
 @snowblocks *args:
     cargo run --locked --quiet --package snowblocks-cli-dev -- "$@"
 
-# Measure lists and activity in a workspace of 100,000 contacts in Docker. With --activity only the big company, with --browser what a person sees in the table.
+# Measure lists and activity in a workspace of 100,000 contacts in Docker. With --activity only the big company, with --mentions the list before erasing, with --browser what a person sees in the table.
 speed *args:
     exec bun run scripts/speed.ts {{args}}
 

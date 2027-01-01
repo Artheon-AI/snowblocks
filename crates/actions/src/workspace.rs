@@ -251,11 +251,11 @@ async fn transfer(work: &mut Work<'_>) -> Result<Value, Outcome> {
     if !work.confirms(name) {
         work.only(&["owner"], &place, OWNER)?;
         work.ask(&Risk {
-            happens: format!(
+            happens: vec![format!(
                 "{person} becomes the Owner of {name}, and you become an Admin. Only {person} can \
                  give it back. Open invitations for an Admin that you made stop working until \
                  {person} renews them."
-            ),
+            )],
             name,
             command: "workspace transfer",
             what: &[text(&to["username"])],
@@ -285,11 +285,11 @@ async fn leave(work: &mut Work<'_>) -> Result<Value, Outcome> {
             ""
         };
         work.ask(&Risk {
-            happens: format!(
+            happens: vec![format!(
                 "You lose access to {name} at once, and need a new invitation to come back. Your \
                  rail and your personal blocks are deleted. Blocks that you added for everyone \
                  stay.{invitations}"
-            ),
+            )],
             name,
             command: "workspace leave",
             what: &[],
@@ -313,10 +313,10 @@ async fn delete(work: &mut Work<'_>) -> Result<Value, Outcome> {
             format!("You and {} lose it at once.", names(&others))
         };
         work.ask(&Risk {
-            happens: format!(
+            happens: vec![format!(
                 "This deletes {name} with all its blocks, records and open invitations, for good. {whom} \
                  The apps themselves and everyone's accounts stay."
-            ),
+            )],
             name,
             command: "workspace delete",
             what: &[],

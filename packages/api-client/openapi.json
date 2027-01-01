@@ -6296,7 +6296,7 @@
           "records"
         ],
         "summary": "Finds the texts that a person looks at before these are erased, for the Owner and Admins.",
-        "description": "Whoever is erased goes out of every text that has their whole name, an address or a number. A\nfirst or a last name alone stays there.",
+        "description": "A first or last name alone stays in texts about them. Whole names elsewhere may\nmean somebody else and stay as well. Each group lists up to 50 passages.",
         "operationId": "findMentions",
         "parameters": [
           {
@@ -12353,7 +12353,7 @@
           "trashed",
           "field",
           "text",
-          "words"
+          "marks"
         ],
         "properties": {
           "field": {
@@ -12366,6 +12366,14 @@
           "kind": {
             "type": "string"
           },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MentionMark"
+            },
+            "description": "What stays, in order, without overlap. Offsets count Unicode scalar values in\n`text`, including a leading ellipsis.",
+            "minItems": 1
+          },
           "name": {
             "type": "string",
             "description": "What the record is called."
@@ -12375,22 +12383,34 @@
           },
           "trashed": {
             "type": "boolean"
+          }
+        }
+      },
+      "MentionMark": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "minimum": 0
           },
-          "words": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The words in it that may name somebody who is erased, as they stand there."
+          "to": {
+            "type": "integer",
+            "description": "The first character after the mark.",
+            "minimum": 0
           }
         }
       },
       "Mentions": {
         "type": "object",
-        "description": "The texts that would still have a part of a name.",
+        "description": "The texts that a person should check before erasing.",
         "required": [
           "mentions",
           "count",
+          "elsewhere",
           "along",
           "shared",
           "goes"
@@ -12411,6 +12431,10 @@
             "type": "integer",
             "minimum": 0
           },
+          "elsewhere": {
+            "$ref": "#/components/schemas/MentionsElsewhere",
+            "description": "Whole names in texts that were never about the person. These are left alone."
+          },
           "goes": {
             "type": "string",
             "description": "Stands for exactly what would go and which uploads would stay. Whoever gives it to\n`eraseRecords` as `saw` erases nothing else."
@@ -12428,6 +12452,26 @@
               "$ref": "#/components/schemas/SharedUpload"
             },
             "description": "Uploads that also belong to other records. A person should check their contents."
+          }
+        }
+      },
+      "MentionsElsewhere": {
+        "type": "object",
+        "required": [
+          "mentions",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mention"
+            },
+            "description": "The first 50 passages, in the same order as the first group."
           }
         }
       },

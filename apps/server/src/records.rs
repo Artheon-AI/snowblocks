@@ -42,6 +42,7 @@ pub(crate) use self::{
         Following, Follows, KeptText, Kind, Kinds, Loaded, OnTimeline, Pending, Person, Row,
         Settled, Table, Undoing, Watch, Wish, named, names, said,
     },
+    mentions::{Passage, Passages},
     news::{Known, News, subject},
     options::List,
     query::{Adds, Condition, Cut, Each, Operator, Share, Sort, Sums, Worth},
@@ -55,3 +56,16 @@ pub use self::save::{EditField, SaveRecord, SaveRecords};
 pub(crate) use self::save::{Saved, save};
 pub(crate) use self::save::{Unsaved, deliver};
 pub(crate) use self::save::{make_for_existing, tidy};
+
+/// Reference for comparing the list from the database with a scan of every text.
+#[cfg(test)]
+pub(crate) fn whole_names_in<'a>(first: &str, last: &str, text: &'a str) -> Vec<&'a str> {
+    let mut person = traces::Traces::default();
+    person.named(first, last);
+    person.settle();
+    person
+        .find(text, false)
+        .into_iter()
+        .map(|r| &text[r])
+        .collect()
+}

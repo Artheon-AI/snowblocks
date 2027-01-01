@@ -4,9 +4,11 @@
 //! Capital letters and accents make no difference. A name counts in both orders and only as whole
 //! words, so "Ann Lee" is not in "Ann Leeds", but it is in "Ann-Lee" and in "ann.lee@home.example". A
 //! number is the same with and without its country, the `0` before it and whatever stands between its
-//! digits. What could as well be something else is left to a person, see `alone`: a first or a last
+//! digits. What could as well be something else is left to a person, see `uncertain`: a first or a last
 //! name by itself, and a number of less than six digits.
 mod known;
+mod whole;
+pub(super) use self::whole::WholeNames;
 
 use std::ops::Range;
 
@@ -124,27 +126,26 @@ impl Traces {
         Some(says)
     }
 
-    pub(super) fn uncertain(&self, text: &str) -> Vec<Range<usize>> {
-        let sure = self.find(text, false);
-        self.find(text, true)
-            .into_iter()
-            .filter(|range| {
-                sure.binary_search_by_key(&range.start, |r| r.start)
-                    .is_err()
-            })
-            .collect()
+    /// One person's first name may be part of another person's whole name.
+    pub(super) fn uncertain(text: &str, people: &[&Self]) -> Vec<Range<usize>> {
+        let mut places: Vec<_> = people.iter().flat_map(|one| one.find(text, true)).collect();
+        places.sort_by_key(|r| r.start);
+        places.dedup();
+        for person in people {
+            person.omit_sure(text, &mut places);
+        }
+        places
     }
 
-    /// What in this text may name them, and only a person can tell: each once, as it is typed there.
-    pub(super) fn alone(&self, text: &str) -> Vec<String> {
-        let mut all: Vec<String> = Vec::new();
-        for place in self.uncertain(text) {
-            let word = &text[place.clone()];
-            if !all.iter().any(|one| one == word) {
-                all.push(word.to_owned());
-            }
+    fn omit_sure(&self, text: &str, places: &mut Vec<Range<usize>>) {
+        if places.is_empty() {
+            return;
         }
-        all
+        let sure = self.find(text, false);
+        places.retain(|place| {
+            let at = sure.partition_point(|r| r.end <= place.start);
+            sure.get(at).is_none_or(|r| r.start >= place.end)
+        });
     }
 
     pub(super) fn find(&self, text: &str, alone: bool) -> Vec<Range<usize>> {
@@ -310,6 +311,16 @@ impl Filled for Number {
 
 /// Each letter as it is compared: small, and without what stands above or below it.
 fn folded(text: &str) -> Vec<Letter> {
+    if text.is_ascii() {
+        return text
+            .bytes()
+            .enumerate()
+            .map(|(i, b)| Letter {
+                is: char::from(b.to_ascii_lowercase()),
+                at: i..i + 1,
+            })
+            .collect();
+    }
     let mut all: Vec<Letter> = Vec::new();
     for (at, letter) in text.char_indices() {
         let at = at..at + letter.len_utf8();
@@ -449,6 +460,13 @@ mod tests {
         traces
     }
 
+    fn uncertain<'a>(person: &Traces, text: &'a str) -> Vec<&'a str> {
+        Traces::uncertain(text, &[person])
+            .into_iter()
+            .map(|r| &text[r])
+            .collect()
+    }
+
     fn says(traces: &Traces, text: &str) -> String {
         let without = traces.without(text, "X", false);
         without.unwrap_or_else(|| text.to_owned())
@@ -505,7 +523,7 @@ mod tests {
         assert_eq!(says(&called(&[("Ann", "")]), "Ann, Anna"), "X, Anna");
         let later = called(&[("Ann", ""), ("Ann", "Lee")]);
         assert_eq!(says(&later, "Ann, Ann Lee"), "Ann, X");
-        assert_eq!(later.alone("Ann, Ann Lee"), ["Ann"]);
+        assert_eq!(uncertain(&later, "Ann, Ann Lee"), ["Ann"]);
         assert!(says(&called(&[("", "")]), " ").eq(" "));
     }
 
@@ -513,10 +531,10 @@ mod tests {
     fn one_name_alone_is_for_a_person_to_judge() {
         let ann = called(&[("Ann-Marie", "van Lee")]);
         let text = "ANN-MARIE likes the van. Ann-Marie van Lee, Mr. Lee and Leeds";
-        assert_eq!(ann.alone(text), ["ANN-MARIE", "Lee"]);
+        assert_eq!(uncertain(&ann, text), ["ANN-MARIE", "Lee"]);
         let all = ann.without(text, "X", true).unwrap();
         assert_eq!(all, "X likes the van. X, Mr. X and Leeds");
-        assert_eq!(called(&[("Ann", "Lee")]).alone("Ann Lee"), [""; 0]);
+        assert_eq!(uncertain(&called(&[("Ann", "Lee")]), "Ann Lee"), [""; 0]);
     }
 
     #[test]
@@ -575,6 +593,6 @@ mod tests {
         ] {
             assert_eq!(says(&of(saved), text), left, "{saved}");
         }
-        assert_eq!(of("1234").alone("1234 seats, 12345"), ["1234"]);
+        assert_eq!(uncertain(&of("1234"), "1234 seats, 12345"), ["1234"]);
     }
 }

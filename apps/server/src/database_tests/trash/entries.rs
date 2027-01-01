@@ -375,7 +375,9 @@ async fn an_erase_takes_only_what_somebody_was_shown() {
     // Whoever lost the answer hears the same again, although nothing of the list is there.
     assert_eq!(office.ok(owner, "records/erase", request).await, done);
     // One that a colleague brought back is refused as that and not as another list.
-    office.save(owner, json!([trash("contact", &json!(b))])).await;
+    office
+        .save(owner, json!([trash("contact", &json!(b))]))
+        .await;
     office
         .save(owner, json!([{"kind":"contact","id":b,"trash":false}]))
         .await;

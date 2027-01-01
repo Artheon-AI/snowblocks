@@ -31,7 +31,12 @@ export async function network(
   /** Every change that this page heard was saved, with the mark of where. */
   const heard: { operation: string; mark: string }[] = [];
   /** The last answer for each membership. Nothing gives one of them what another was told. */
-  const last: Record<string, string> = {};
+  let last: Record<string, string> = {};
+  // Nor does anything give a page what the one before it was told. It may ask the same again, with
+  // an older copy of its device, and could not tell.
+  page.on("request", (request) => {
+    if (request.isNavigationRequest()) last = {};
+  });
   /** Nothing brings back what was said before the instance went back to a copy. */
   function forget(request: Request, text: string) {
     if (!(JSON.parse(text) as { restored: boolean }).restored) return;
@@ -49,6 +54,7 @@ export async function network(
     });
   async function pass(route: Route, kind: string) {
     const operation = operationOf(route.request().url());
+    const answers = last;
     const send = async (postData?: string) => {
       const reply = await route.fetch(postData === undefined ? {} : { postData });
       return { reply, text: await reply.text() };
@@ -73,7 +79,7 @@ export async function network(
       }
       const { reply, text } = await fetched();
       const { workspace } = route.request().postDataJSON() as { workspace: Place["context"] };
-      const older = last[workspace.membership_id];
+      const older = answers[workspace.membership_id];
       if (reply.ok() && fate < 0.2 && older) {
         // Something in between repeats an older answer.
         count(tally, "changes repeated");
@@ -91,7 +97,7 @@ export async function network(
           body: JSON.stringify({ ...told, after: missing!.position, changes }),
         });
       }
-      if (reply.ok()) last[workspace.membership_id] = text;
+      if (reply.ok()) answers[workspace.membership_id] = text;
       await wait(ms);
       return route.fulfill({ response: reply, body: text });
     }

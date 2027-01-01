@@ -245,7 +245,13 @@ async fn files_give_nothing_away_after_access_ends_or_in_another_workspace() {
         let change = json!([{"kind":"file","id":id,"trash":trashed}]);
         office.save(owner, change).await;
         if trashed {
-            refused_download(&office, admin, id).await;
+            refused_download(&office, &other.owner, id).await;
+            let response = download(&office, admin, id).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+            assert_eq!(
+                to_bytes(response.into_body(), 1024).await.unwrap(),
+                r#"{"error":"file_trashed"}"#
+            );
         }
     }
     assert_eq!(download(&office, admin, id).await.status(), StatusCode::OK);

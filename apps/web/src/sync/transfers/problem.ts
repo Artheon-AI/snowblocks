@@ -9,6 +9,7 @@ const known: Partial<Record<Said, TransferProblem>> = {
   no_room: "no_room",
   file_missing: "missing",
   file_unavailable: "gone",
+  file_trashed: "gone",
   // It heard nothing for a while, or cannot answer now.
   ...{ upload_idle: "lost", updating: "lost", unavailable: "lost", busy: "lost" },
 };

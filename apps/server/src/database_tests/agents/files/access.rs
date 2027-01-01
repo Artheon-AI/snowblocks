@@ -224,3 +224,24 @@ async fn a_request_cannot_supply_a_run_or_a_pass() {
         assert_eq!(sent.status, 400, "{}", sent.body);
     }
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_reader_knows_to_restore_a_file_before_downloading_it() {
+    let (_dir, door, _team, access, about) = start().await;
+    let (added, failed) = call(
+        &door,
+        &access,
+        "file_add",
+        json!({"about":about,"name":"Offer.txt","text":"Terms"}),
+    )
+    .await;
+    assert!(!failed, "{added}");
+    let id = &added["records"][0]["id"];
+    let (removed, failed) = call(&door, &access, "record_remove", json!({"records":[id]})).await;
+    assert!(!failed, "{removed}");
+    let (answer, failed) = call(&door, &access, "file_get", json!({"file":id})).await;
+    assert!(failed, "{answer}");
+    assert_eq!(answer["message"], "This file is in the trash.");
+    assert_eq!(answer["next"], "Restore it before downloading it.");
+}

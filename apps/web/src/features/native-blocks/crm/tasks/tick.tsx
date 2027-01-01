@@ -6,15 +6,33 @@ import { cn } from "@/lib/utils";
 
 /** Where and when a finger pressed a round box last, of whichever task. */
 let last = { at: -Infinity, x: 0, y: 0 };
+/** When a press last finished a task, and where the round boxes stood then. */
+let finish = { at: -Infinity, boxes: [] as ReturnType<typeof standing> };
+
+/** Where all of them stand, by their middle. */
+function standing() {
+  return [...document.querySelectorAll<HTMLElement>("button[data-box]")].map((box) => {
+    const { x, y, width, height } = box.getBoundingClientRect();
+    return { box, id: box.dataset.box!, x: x + width / 2, y: y + height / 2 };
+  });
+}
 /**
- * Whether this is the second half of a double click or a double tap. A finished task can leave its
- * list at once, and then the next one stands under the pointer. Only of a mouse the browser says so.
+ * Whether nobody can have meant this task. A finished one can leave its list at once, and then
+ * others move up under the pointer. That counts for the second half of a double click or a double
+ * tap, and for whoever goes down the list faster than they see it move. Only of a mouse the browser
+ * says which press is a second one, and not each browser tells a finger from it.
  */
-function isSecond(event: MouseEvent) {
+function isUnmeant(event: MouseEvent, id: string) {
   const { detail, timeStamp: at, clientX: x, clientY: y } = event;
+  // The keyboard presses what has the focus.
   if (detail !== 1) return detail > 1;
+  const isNear = (one: { x: number; y: number }, by: number) =>
+    Math.hypot(x - one.x, y - one.y) < by;
+  // On another page nothing moved up.
+  const moved = finish.boxes.some(({ box }) => box.isConnected) ? finish.boxes : [];
+  if (at - finish.at < 500 && moved.some((one) => one.id !== id && isNear(one, 16))) return true;
   if ((event.nativeEvent as PointerEvent).pointerType === "mouse") return false;
-  if (at - last.at < 700 && Math.hypot(x - last.x, y - last.y) < 24) return true;
+  if (at - last.at < 700 && isNear(last, 24)) return true;
   last = { at, x, y };
   return false;
 }
@@ -54,11 +72,13 @@ export function Tick({
   return (
     <button
       type="button"
+      data-box={id}
       title={does}
       {...(isInTable && { tabIndex: -1, "data-no-focus": "" })}
       aria-label={`${does} ${title}`}
       onClick={(event) => {
-        if (isSecond(event)) return;
+        if (isUnmeant(event, id)) return;
+        if (!isDone) finish = { at: event.timeStamp, boxes: standing() };
         const act = records.complete({ kind: "task", id }, !isDone);
         if (!isDone) finished?.(act);
       }}

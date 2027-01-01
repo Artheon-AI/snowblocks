@@ -175,17 +175,25 @@ export function catchUp(view: EditorView) {
  */
 function phoneEnter(takes: (view: EditorView) => boolean) {
   let done = 0;
+  let shift = false;
   let shiftEnter = false;
   return new Plugin({
     props: {
       handleDOMEvents: {
-        // Mobile WebKit can say insertParagraph even for Shift+Enter on a keyboard.
-        keydown(_, event) {
-          shiftEnter = event.key === "Enter" && event.shiftKey;
+        // Mobile WebKit can say insertParagraph even for Shift+Enter on a keyboard. The one on the
+        // screen says Shift of an Enter whenever the next letter would be a capital, without the key.
+        keydown(_, { key, shiftKey }) {
+          if (key === "Shift") shift = true;
+          shiftEnter = key === "Enter" && shiftKey && shift;
           return false;
         },
-        keyup() {
+        keyup(_, { key }) {
+          if (key === "Shift") shift = false;
           shiftEnter = false;
+          return false;
+        },
+        blur() {
+          shift = false;
           return false;
         },
         beforeinput(view, event) {

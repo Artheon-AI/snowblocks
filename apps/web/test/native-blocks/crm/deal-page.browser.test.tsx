@@ -274,7 +274,7 @@ it("folds a field that was just emptied, and the keyboard goes on from there", a
 it("brings a name back that somebody emptied, and tells two people with one name apart", async () => {
   const p = await open({}, { members: [member("nora", "Nora Berg"), member("nb", "Nora Berg")] });
   await change("name").click();
-  await userEvent.keyboard("{Control>}a{/Control}{Delete}{Enter}");
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Delete}{Enter}");
   await expect.element(page.getByRole("heading", { name: /Holm, pilot$/ })).toBeVisible();
   expect(p.sent).toEqual([]);
   await expect.poll(() => document.querySelector("dl")!.textContent).toContain("Nora Berg (nora)");

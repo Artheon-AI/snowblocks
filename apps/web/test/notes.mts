@@ -122,6 +122,40 @@ async function splitsAtTheCursor({ open, is, type, press, page }: Note) {
   await is("## Title\n\nunder", "split where the cursor is");
 }
 
+/** What an iPhone says of Enter: on the screen with Shift on its own, on a keyboard as a paragraph. */
+async function readsShift({ open, is, type, press, page }: Note) {
+  await open("- one");
+  await page.evaluate(() => {
+    const says = globalThis as unknown as { screen: boolean };
+    says.screen = true;
+    const tell = (event: Event, name: string, value: unknown) =>
+      Object.defineProperty(event, name, { value });
+    addEventListener(
+      "keydown",
+      (event) => says.screen && event.key === "Enter" && tell(event, "shiftKey", true),
+      true,
+    );
+    addEventListener(
+      "beforeinput",
+      (event) =>
+        event.inputType === "insertLineBreak" && tell(event, "inputType", "insertParagraph"),
+      true,
+    );
+  });
+  await press("Enter", "Enter");
+  await type("after");
+  await is("- one\n\nafter", "Enter on the screen leaves the list");
+  await page.evaluate(() => {
+    (globalThis as unknown as { screen: boolean }).screen = false;
+  });
+  await open("- one");
+  await press("Shift+Enter");
+  await type("more");
+  await press("Enter");
+  await type("two");
+  await is("- one\n  more\n- two", "Shift and Enter on a keyboard stay in the item");
+}
+
 async function ticksAndTurns({ open, is, press, ask, text, tap, tool, page }: Note) {
   await open("- [ ] one\n- [x] two");
   await page.getByRole("button", { name: "After it" }).focus();
@@ -528,7 +562,8 @@ async function checkNotes(
   await page.goto(`${url}/test/notes/index.html`);
   const note = await noteOn(page, !!given.isMobile);
   const isChromium = browser.browserType().name() === "chromium";
-  for (const check of [...checks, ...(isChromium ? [composes] : [])]) {
+  const own = [...(isChromium ? [composes] : []), ...(given.isMobile ? [readsShift] : [])];
+  for (const check of [...checks, ...own]) {
     try {
       await check(note);
     } catch (error) {

@@ -118,7 +118,7 @@ it("keeps what is ticked from the board to the table and back", async () => {
   await menuOf("New").click();
   await page.getByRole("menuitem", { name: "Select all 2" }).click();
   await expect.element(card("Lind")).toHaveAttribute("data-ticked");
-  await card("Holm").click({ modifiers: ["Control"] });
+  await card("Holm").click({ modifiers: ["ControlOrMeta"] });
   await expect.element(card("Holm")).not.toHaveAttribute("data-ticked");
   await page.getByRole("button", { name: "As a table" }).click();
   await expect.element(page.getByText("1 selected")).toBeVisible();

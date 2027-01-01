@@ -78,8 +78,6 @@ async function catchUp(
   if (error?.error === "history_unavailable") return "outdated";
   // Whatever it is, the page asks for more than this and learns of it there.
   if (!data) return undefined;
-  // Something in between repeated an older answer. It says nothing of now, and permits nothing.
-  if (data.after !== position) return undefined;
   // Another role may see other things.
   if (data.role !== role) return "outdated";
   const first = advance({ position, mark, blocks, layout, workspace, restored: false }, data);

@@ -32,7 +32,7 @@ A company shows what happened with its contacts and deals. A contact can move to
 
 ## Consequences
 
-- For a company with 600 linked records, 35,000 changes and 12,000 entries, the slowest group of ordinary pages took 90.2 ms for 19 of 20 over HTTP. [How we measured](#reading-a-large-company) is below.
+- For a company with 600 linked records, 35,000 changes and 12,000 entries, the slowest group of ordinary pages took 64.4 ms for 19 of 20 over HTTP. [How we measured](#reading-a-large-company) is below.
 - The entries of a contact who moves on leave the company with them. What is about the company as well stays.
 - An entry that is saved late, with a time above the place where somebody reads, is seen when the page is opened again.
 - A new kind of entry says in its save what it points to and who may read it. The page needs a sentence for it.
@@ -55,13 +55,13 @@ Times are milliseconds for 20 requests per row, with the host’s one-minute loa
 
 | Request | Median | 19th | Slowest | Load |
 | --- | ---: | ---: | ---: | --- |
-| First after restarting the server | 68.9 | 90.7 | 91.7 | 1.25–1.59 |
-| First page, round 1 | 52.0 | 90.2 | 91.7 | 1.59–1.59 |
-| Second page, round 1 | 49.0 | 64.1 | 71.1 | 1.59–1.59 |
-| Second page, round 2 | 46.2 | 58.9 | 65.3 | 1.59–1.59 |
-| First page, round 2 | 41.8 | 62.8 | 64.0 | 1.59–1.54 |
-| First page, alternating | 43.2 | 63.2 | 65.7 | 1.54–1.54 |
-| Second page, alternating | 50.1 | 64.7 | 65.4 | 1.54–1.54 |
-| Move 500 tasks | 172.4 | 239.7 | 276.3 | 1.54–1.50 |
+| First after restarting the server | 62.9 | 76.7 | 87.5 | 1.20–1.49 |
+| First page, round 1 | 50.3 | 64.4 | 67.3 | 1.49–1.45 |
+| Second page, round 1 | 45.0 | 60.8 | 63.3 | 1.45–1.45 |
+| Second page, round 2 | 47.0 | 60.4 | 61.8 | 1.45–1.45 |
+| First page, round 2 | 42.0 | 55.7 | 56.0 | 1.45–1.45 |
+| First page, alternating | 39.0 | 56.0 | 58.3 | 1.45–1.45 |
+| Second page, alternating | 40.6 | 53.0 | 54.3 | 1.45–1.45 |
+| Move 500 tasks | 152.8 | 210.3 | 255.0 | 1.45–1.42 |
 
 The two processors were too busy to meet the limits [under concurrent load](0019-lists-of-any-size.md#what-counts-as-fast-enough).

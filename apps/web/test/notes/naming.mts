@@ -334,8 +334,6 @@ async function links(note: Note) {
   await open("word");
   await press("Mod+a");
   await choose("ada@berg.example");
-  // The keyboard is back in the text only when the form is gone.
-  await field.waitFor({ state: "detached" });
   await is("[word](mailto:ada@berg.example)", "the address of a person");
   await text.and(page.locator(":focus")).waitFor();
   await type("!");

@@ -23,7 +23,7 @@ export function InTheTrash({
   leave: () => void;
 }) {
   const { canEdit, canErase } = useSource();
-  const { one, goes, stays } = recordKinds[kind];
+  const { one, goes, stays, isPerson } = recordKinds[kind];
   const [isAsking, ask] = useState(false);
   const isErasing = !!useErasing(id);
   const button = useRef<HTMLButtonElement>(null);
@@ -32,7 +32,10 @@ export function InTheTrash({
       <Trash2 aria-hidden className="size-4 shrink-0 text-icon" />
       <p role="status" className="min-w-0 flex-1 text-pretty">
         This {one.toLowerCase()} is in the trash.{" "}
-        <span className="text-text-2">{useClock(() => daysLeft(trashedAt))}</span>
+        <span className="text-text-2">
+          {useClock(() => daysLeft(trashedAt))}, also for what was written only about{" "}
+          {isPerson ? "them" : "it"}
+        </span>
       </p>
       {canEdit && <RestoreButton {...{ kind, id }} />}
       {canErase && (

@@ -12,13 +12,22 @@ pub const GROUP: Group = Group {
     refusals: super::GROUP.refusals,
 };
 
+/// How to write the text of a note, for those who ask what a note has.
+pub(super) const MENTIONS: &str = "Markdown. @[contact:ID] mentions a contact, and company, deal \
+    or member in its place another one. It shows the name of today";
+
 pub const APPEND: Action = Action {
     name: "append",
     about: "Adds Markdown at the end without a version.",
     more: "",
     arguments: &[
         Argument::text("note", "NOTE", "Title or ID").needed(Need::Required),
-        Argument::text("text", "TEXT", "New paragraph or list items").needed(Need::Required),
+        Argument::text(
+            "text",
+            "TEXT",
+            "New paragraph or list items. @[contact:ID] mentions one",
+        )
+        .needed(Need::Required),
     ],
     in_workspace: true,
     operations: &["saveRecords"],

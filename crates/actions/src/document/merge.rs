@@ -122,6 +122,43 @@ mod tests {
         }
     }
 
+    /// The page has a copy of this for its own tests, which has to say the same. See
+    /// `apps/web/test/native-blocks/notes/server.ts`.
+    #[test]
+    fn merges_the_shared_examples() {
+        #[derive(Debug, PartialEq, serde::Deserialize)]
+        struct Example {
+            texts: [String; 3],
+            text: String,
+            conflicts: Vec<Kept>,
+        }
+        #[derive(Debug, PartialEq, serde::Deserialize)]
+        struct Kept {
+            line: usize,
+            saw: String,
+            saved: Option<String>,
+            want: Option<String>,
+        }
+        let examples: Vec<Example> =
+            serde_json::from_str(include_str!("../note/merges.json")).unwrap();
+        for one in examples {
+            let [saw, saved, want] = &one.texts;
+            let (text, conflicts) = merge(saw, saved, want);
+            let conflicts = conflicts.into_iter().map(|kept| Kept {
+                line: kept.line,
+                saw: kept.saw,
+                saved: kept.saved,
+                want: kept.want,
+            });
+            assert_eq!(
+                (text, conflicts.collect::<Vec<_>>()),
+                (one.text, one.conflicts),
+                "{:?}",
+                one.texts
+            );
+        }
+    }
+
     #[test]
     fn deleting_a_line_that_the_other_changed_needs_a_choice() {
         let (merged, disputed) = merge("a\nb\nc", "a\nc", "A\nB\nc");

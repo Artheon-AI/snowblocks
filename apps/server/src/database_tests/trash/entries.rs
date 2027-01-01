@@ -254,29 +254,18 @@ async fn a_namesake_and_a_deal_in_the_trash_are_still_other_records() {
         .await;
     office.ok(owner, "records/erase", erasing(json!([a]))).await;
     let note = office.read(owner, id(0)).await;
-    let body = note["text"].as_str().unwrap();
-    assert!(
-        body.starts_with("- **Removed contact**") && body.ends_with(&format!("@[contact:{b}]"))
-    );
-    assert!(body.chars().count() <= 50000);
+    // Without the room for what else stands there, no other word goes.
+    assert_eq!(note["text"], text.replacen("Jo Lee", "…", 1));
     assert_eq!(note["about"][0]["id"], deal);
     assert_eq!(note["mentions"][0]["name"], "Jo Lee");
     assert_eq!(
         office.read(owner, id(1)).await["text"],
         format!("Jo Lee @[contact:{b}]")
     );
-    assert_eq!(
-        office.read(owner, id(2)).await["title"]
-            .as_str()
-            .unwrap()
-            .chars()
-            .count(),
-        400
-    );
-    let file = office.read(owner, id(3)).await;
-    let name = file["name"].as_str().unwrap();
-    assert_eq!(name.rsplit_once('.').unwrap().1, "pdf");
-    assert_eq!(name.chars().count(), 255);
+    let title = office.read(owner, id(2)).await["title"].clone();
+    assert_eq!(title, format!("… {}", "ø".repeat(393)));
+    let name = office.read(owner, id(3)).await["name"].clone();
+    assert_eq!(name, format!("… {}.pdf", "ø".repeat(244)));
     assert_eq!(
         office.read(owner, id(4)).await["name"],
         "Removed contact.pdf"

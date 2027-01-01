@@ -114,6 +114,8 @@ export type PdfLink = { id: string; place: Record<"left" | "top" | "width" | "he
   | { goesTo: string | unknown[] }
 );
 
+/** What a link may open. The library also lets others through, such as `ftp:`. */
+const OPENS = ["https:", "http:", "mailto:", "tel:"];
 /** Where the page has links. One that would do anything else than open an address or a page is none. */
 export async function linksOf(page: PDFPageProxy): Promise<PdfLink[]> {
   const view = page.getViewport({ scale: 1 });
@@ -136,6 +138,7 @@ export async function linksOf(page: PDFPageProxy): Promise<PdfLink[]> {
       width: part(Math.abs(x2 - x1), view.width),
       height: part(Math.abs(y2 - y1), view.height),
     };
+    if (url && !OPENS.includes(URL.parse(url)?.protocol ?? "")) return [];
     return url ? [{ id, place, address: url }] : dest ? [{ id, place, goesTo: dest }] : [];
   });
 }

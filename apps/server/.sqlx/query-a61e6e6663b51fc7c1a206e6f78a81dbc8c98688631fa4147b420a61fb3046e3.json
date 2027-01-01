@@ -1,10 +1,22 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.revision AS \"revision!\",r.place AS \"place!\",r.kind AS \"kind!\",r.record_id AS \"record_id!\",r.what AS \"what!\",r.version AS \"version!\",r.fields\n            FROM unnest($2::bigint[],$3::int[]) k(revision,place) JOIN record_versions r\n                ON r.workspace_id=$1 AND r.revision=k.revision AND r.place=k.place\n            ORDER BY r.revision DESC,r.place",
+  "query": "SELECT k.revision AS \"at!\",k.place AS \"at_place!\",r.revision AS \"revision!\",r.place AS \"place!\",r.kind AS \"kind!\",r.record_id AS \"record_id!\",r.what AS \"what!\",r.version AS \"version!\",r.fields\n            FROM unnest($2::bigint[],$3::int[]) k(revision,place)\n            CROSS JOIN LATERAL (SELECT last_save($1,k.revision) AS revision) l JOIN record_versions r\n                ON r.workspace_id=$1 AND r.revision=l.revision AND r.place=k.place\n            ORDER BY k.revision DESC,k.place",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "at_place!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
         "name": "revision!",
         "type_info": "Int8",
         "origin": {
@@ -15,7 +27,7 @@
         }
       },
       {
-        "ordinal": 1,
+        "ordinal": 3,
         "name": "place!",
         "type_info": "Int4",
         "origin": {
@@ -26,7 +38,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 4,
         "name": "kind!",
         "type_info": "Text",
         "origin": {
@@ -37,7 +49,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 5,
         "name": "record_id!",
         "type_info": "Uuid",
         "origin": {
@@ -48,7 +60,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 6,
         "name": "what!",
         "type_info": "Text",
         "origin": {
@@ -59,7 +71,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "version!",
         "type_info": "Int8",
         "origin": {
@@ -70,7 +82,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "fields",
         "type_info": "Jsonb",
         "origin": {
@@ -89,6 +101,8 @@
       ]
     },
     "nullable": [
+      null,
+      null,
       true,
       true,
       true,
@@ -98,5 +112,5 @@
       true
     ]
   },
-  "hash": "c7b0bb80f6a5d6a05882ccc6527e50e4e42861e258850fd30663c2b15b391cc8"
+  "hash": "a61e6e6663b51fc7c1a206e6f78a81dbc8c98688631fa4147b420a61fb3046e3"
 }

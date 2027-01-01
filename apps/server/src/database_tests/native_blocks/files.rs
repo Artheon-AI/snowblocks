@@ -7,9 +7,10 @@ use axum::response::Response;
 use http::{Request, StatusCode, header};
 use serde_json::{Value, json};
 use tower::Service;
+use uuid::Uuid;
 
 use super::super::{
-    Person,
+    Person, context,
     records::{Office, saving},
 };
 use crate::ServerConfig;
@@ -185,6 +186,39 @@ async fn files_only_the_sender_claims_an_upload_and_only_one_save_wins() {
     assert_eq!(lost.1["problems"][0]["reason"], "missing");
 }
 
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn files_sent_before_somebody_left_are_not_theirs_when_they_come_back() {
+    let (_dir, office) = opened().await;
+    let admin = &office.business.admin;
+    let reply = transfer(&office, admin, "upload", "details".into(), None).await;
+    let bytes = to_bytes(reply.into_body(), 8192).await.unwrap();
+    let sent: Value = serde_json::from_slice(&bytes).unwrap();
+    sqlx::query!("DELETE FROM memberships WHERE id = $1", admin.membership)
+        .execute(office.db.pool().unwrap())
+        .await
+        .unwrap();
+    let back = Uuid::new_v4();
+    sqlx::query!(
+        "INSERT INTO memberships (id, workspace_id, account_id, role) VALUES ($1, $2, $3, 'editor')",
+        back,
+        office.business.workspace,
+        admin.account
+    )
+    .execute(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    let instance = office.db.id().unwrap();
+    let again = Person {
+        account: admin.account,
+        membership: back,
+        context: context(instance, admin.account, office.business.workspace, back),
+        token: admin.token.clone(),
+    };
+    let refused = office.refused(&again, addition(&sent["upload"])).await;
+    assert_eq!(refused[0]["reason"], "missing");
+}
+
 async fn refused_download(office: &Office, who: &Person, id: &Value) {
     let response = download(office, who, id).await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
@@ -206,6 +240,14 @@ async fn files_give_nothing_away_after_access_ends_or_in_another_workspace() {
     let id = &saved["records"][0]["id"];
     refused_download(&office, owner, &uploaded).await;
     refused_download(&office, &other.owner, id).await;
+    assert_eq!(download(&office, admin, id).await.status(), StatusCode::OK);
+    for trashed in [true, false] {
+        let change = json!([{"kind":"file","id":id,"trash":trashed}]);
+        office.save(owner, change).await;
+        if trashed {
+            refused_download(&office, admin, id).await;
+        }
+    }
     assert_eq!(download(&office, admin, id).await.status(), StatusCode::OK);
     let pool = office.db.pool().unwrap();
     sqlx::query!("DELETE FROM memberships WHERE id = $1", admin.membership)

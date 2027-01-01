@@ -7,6 +7,9 @@ use uuid::Uuid;
 
 /// Resolve guesses within the workspace. In particular, never probe the
 /// accounts table or the global index of memberships for a supplied ID.
+///
+/// The note is held by now, and whoever erases holds the record first. So this waits for no record
+/// that the note mentions already, or the two would wait for each other.
 pub(super) async fn targets(
     db: &mut PgConnection,
     workspace: Uuid,
@@ -17,18 +20,21 @@ pub(super) async fn targets(
     let rows=sqlx::query!(
         r#"WITH wanted AS (
             SELECT * FROM jsonb_to_recordset($3) AS p(mention text,id uuid)
+        ), fresh AS (
+            SELECT p.* FROM wanted p WHERE NOT EXISTS (SELECT FROM notes n WHERE n.workspace_id=$1
+                AND n.id=$2 AND n.mentions @> jsonb_build_array(to_jsonb(p)))
         ), local_members AS MATERIALIZED (
             SELECT id,account_id FROM memberships WHERE workspace_id=$1
                 AND EXISTS (SELECT FROM wanted WHERE mention='member')
         ), named_companies AS (
             SELECT id FROM companies WHERE workspace_id=$1
-                AND id IN (SELECT id FROM wanted WHERE mention='company') ORDER BY id FOR KEY SHARE
+                AND id IN (SELECT id FROM fresh WHERE mention='company') ORDER BY id FOR KEY SHARE
         ), named_contacts AS (
             SELECT id FROM contacts WHERE workspace_id=$1
-                AND id IN (SELECT id FROM wanted WHERE mention='contact') ORDER BY id FOR KEY SHARE
+                AND id IN (SELECT id FROM fresh WHERE mention='contact') ORDER BY id FOR KEY SHARE
         ), named_deals AS (
             SELECT id FROM deals WHERE workspace_id=$1
-                AND id IN (SELECT id FROM wanted WHERE mention='deal') ORDER BY id FOR KEY SHARE
+                AND id IN (SELECT id FROM fresh WHERE mention='deal') ORDER BY id FOR KEY SHARE
         ), named_members AS (
             SELECT account_id FROM memberships WHERE workspace_id=$1 AND id IN (
                 SELECT m.id FROM local_members m JOIN wanted p ON p.mention='member' AND p.id=m.account_id)

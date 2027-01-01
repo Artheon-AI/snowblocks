@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE save_replies SET at = now() - make_interval(days => $2) WHERE workspace_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "84c33336dcf50dbc68d61dd154e4d672ca7e885c579b6b8d96a61c7b7753da42"
+}

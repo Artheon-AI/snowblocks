@@ -8,7 +8,7 @@ import { privateRequest } from "@/lib/api";
 import { latestIn } from "@/lib/query-cache";
 import { forget, lookUp } from "@/sync/kept";
 import { askAhead, readFirst, resume as resumeList, type Reopened } from "@/sync/reopen";
-import { stripLeft } from "@/sync/records/writings";
+import { stripLeft, type Rules } from "@/sync/records/writings";
 import { forgetWork } from "@/sync/work";
 
 type Workspace = components["schemas"]["Workspace"];
@@ -32,12 +32,15 @@ export function useAccess({
   actor,
   workspaceId,
   signedOut,
+  rules,
 }: {
   client: SnowblocksApiClient;
   actor: components["schemas"]["AccountContext"];
   workspaceId: string | undefined;
   /** The session ended. */
   signedOut: () => void;
+  /** How the long texts of this person are put together. */
+  rules: Rules;
 }) {
   const opened = useRef<string>(undefined);
   const cache = useQueryClient();
@@ -179,8 +182,9 @@ export function useAccess({
     stripLeft(
       { instance_id, account_id },
       memberships.map((one) => one.membership_id),
+      rules,
     );
-  }, [instance_id, account_id, memberships]);
+  }, [instance_id, account_id, memberships, rules]);
   /** The instance refused this membership. That is final, whatever the next check can reach. */
   function lose() {
     forgetWorkspace();

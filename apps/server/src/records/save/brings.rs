@@ -115,6 +115,7 @@ pub(super) fn link(
                     },
                     replaced: Vec::new(),
                     effect: None,
+                    caused: None,
                     follows: Vec::new(),
                 });
                 brings.id

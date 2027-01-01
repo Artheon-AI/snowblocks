@@ -107,6 +107,19 @@ it("finishes a task at once, says so and takes it back", async () => {
   await expect.element(group("Upcoming")).not.toBeInTheDocument();
 });
 
+it("finishes one task with a double click, and not the one that moves under the pointer", async () => {
+  const p = await open();
+  await button("Finish Call Beth").dblClick();
+  await expect.element(line("Call Beth")).not.toBeInTheDocument();
+  await expect.element(line("Prepare the demo")).toBeVisible();
+  await expect.poll(() => p.all.get("call")!.finished_at).toBeDefined();
+  expect(p.all.get("demo")!.finished_at).toBeUndefined();
+  // Somebody who looks first finishes that one as well.
+  await new Promise((done) => setTimeout(done, 750));
+  await button("Finish Prepare the demo").click();
+  await expect.element(line("Prepare the demo")).not.toBeInTheDocument();
+});
+
 it("brings a line back that the server refused, and says so of an answer that is lost", async () => {
   const p = await open();
   await expect.element(line("Call Beth")).toBeVisible();
@@ -222,6 +235,11 @@ it("changes the ticked tasks as one change each, and says how many that were", a
   expect(p.all.get("call")!.due).toBe(day(1));
   await tick("Send the contract").click();
   await tick("Book the train").click();
+  // Also in a wide window a message covers no button of the bar, which is at the foot of the page.
+  await page.viewport(1400, 700);
+  const messages = page.getByRole("region", { name: "Notifications" }).element();
+  const top = bar.element().getBoundingClientRect().top;
+  expect(messages.getBoundingClientRect().bottom).toBeLessThan(top);
   await bar.getByRole("button", { name: "Delete" }).click();
   await expect.element(page.getByText("2 tasks deleted")).toBeVisible();
   expect(p.all.get("contract")!.trashed_at).toBeDefined();

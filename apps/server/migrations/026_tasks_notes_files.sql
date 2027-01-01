@@ -72,6 +72,8 @@ CREATE TABLE file_contents (
     media_type text NOT NULL,
     sha256 bytea NOT NULL CHECK (octet_length(sha256) = 32),
     sent_by uuid NOT NULL REFERENCES accounts,
+    -- The stay in which it was sent. Whoever comes back has another, and that cannot claim it.
+    membership_id uuid NOT NULL,
     sent_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     -- Once used, an upload can never be claimed again, even after erasure.
     used_at timestamptz,
@@ -384,6 +386,8 @@ CREATE TABLE made_tasks (
     purpose text NOT NULL CHECK (purpose IN ('try_again', 'renew')),
     made_for date NOT NULL,
     task_id uuid,
+    -- Once the task is erased nothing else says that no person had deleted it.
+    put_away boolean NOT NULL DEFAULT false,
     PRIMARY KEY (workspace_id, deal_id, stay, revision),
     FOREIGN KEY (workspace_id, deal_id, stay) REFERENCES deal_stays ON DELETE CASCADE,
     FOREIGN KEY (workspace_id, revision) REFERENCES record_changes ON DELETE CASCADE,
@@ -436,7 +440,7 @@ CREATE TABLE unknown_files (
 );
 
 -- A pass ends with its agent or membership. An upload keeps the intended links, a download
--- names one file. Only a completed transfer uses the pass.
+-- names one file. Only a completed transfer uses the pass, and then it is gone with the name in it.
 ALTER TABLE memberships ADD UNIQUE (workspace_id, id, account_id);
 ALTER TABLE agents ADD UNIQUE (id, account_id);
 CREATE TABLE file_passes (
@@ -457,7 +461,6 @@ CREATE TABLE file_passes (
     -- If erasing a record removed a link, the pass no longer names everything it should.
     target_count integer NOT NULL DEFAULT 0 CHECK (target_count BETWEEN 0 AND 50),
     expires_at timestamptz NOT NULL,
-    used_at timestamptz,
     CHECK ((direction = 'download') = (file_id IS NOT NULL)),
     CHECK ((direction = 'upload') = (name IS NOT NULL)),
     FOREIGN KEY (workspace_id, file_id) REFERENCES files ON DELETE CASCADE,
@@ -468,7 +471,7 @@ CREATE INDEX file_passes_expires ON file_passes (expires_at);
 CREATE INDEX file_passes_agent ON file_passes (agent_id);
 CREATE INDEX file_passes_member ON file_passes (membership_id);
 CREATE INDEX file_passes_pending ON file_passes (workspace_id, account_id, expires_at)
-    WHERE used_at IS NULL AND run IS NOT NULL;
+    WHERE run IS NOT NULL;
 
 CREATE TABLE file_pass_about (
     workspace_id uuid NOT NULL,
@@ -489,7 +492,8 @@ CREATE INDEX file_pass_about_contact ON file_pass_about (workspace_id, contact_i
 CREATE INDEX file_pass_about_deal ON file_pass_about (workspace_id, deal_id);
 
 -- Disputed lines, records that lost their last step and completions that
--- changed nothing. Keep only what the history cannot tell us.
+-- changed nothing. Keep only what the history cannot tell us. A page that waits for an answer
+-- asks within days, so after thirty only the fact that the operation was used stays.
 CREATE TABLE save_replies (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
     operation_id text NOT NULL,
@@ -503,8 +507,10 @@ CREATE TABLE save_replies (
     replaced jsonb,
     -- Whom these lines mention, also when they never reached the record.
     mentions uuid[] NOT NULL,
+    at timestamptz NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY (workspace_id, operation_id)
 );
+CREATE INDEX save_replies_full ON save_replies (at) WHERE request <> '';
 CREATE INDEX save_replies_records ON save_replies USING gin (records);
 CREATE INDEX save_replies_steps ON save_replies USING gin (without_next_step);
 CREATE INDEX save_replies_mentions ON save_replies USING gin (mentions);

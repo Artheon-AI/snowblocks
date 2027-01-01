@@ -1,16 +1,20 @@
 //! An ordinary record made for one stay in a closing stage. The last values
 //! supplied by the rule are independent: a hand-written title gives no reason
 //! to stop passing on changes of owner.
+mod memory;
+
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use self::memory::{Memory, memory};
+pub(in crate::native_blocks::crm) use self::memory::{part, remember};
 use super::{NAME, STAGE};
 use crate::platform::Failure;
 use crate::records::{
-    Action, Around, Change, EditField, Effect, Field, Following, Loaded, Settled, said,
+    Action, Around, EditField, Effect, Field, Following, Loaded, Settled, StandsFor, said,
 };
 
 const OWNER: Field = Field::once("owner");
@@ -163,9 +167,11 @@ pub(super) async fn following(
             .iter()
             .filter_map(|one| {
                 // History restores the original task itself. A task made in a
-                // later save is absent there, but must also end with its stay.
+                // later save is absent there, but must also end with its stay,
+                // and have the name and the owner that the deal has again.
                 let applies = rule.applies(&around, one.after);
-                if around.undoes() && applies {
+                let stayed = one.before.is_some_and(|was| rule.applies(&around, was));
+                if around.undoes() && applies && !stayed {
                     return None;
                 }
                 let old = one
@@ -294,6 +300,7 @@ impl Rule {
                 kind: "task",
                 id: task.map(|t| t.id),
                 action,
+                stands_for: None,
             }
         };
         let open = task.filter(|t| !t.fields.contains_key(&Field::once("finished_at")));
@@ -301,11 +308,21 @@ impl Rule {
         if !self.applies(around, deal) {
             return visible.then(|| effect((self.leave)()));
         }
+        let undoes = around.undoes();
         let Some((day, appointment)) = day.zip(appointment) else {
-            return (visible && old.is_some()).then(|| effect(Action::Delete));
+            return (visible && old.is_some() && !undoes).then(|| effect(Action::Delete));
+        };
+        let moved = old != Some(appointment) && !undoes;
+        let for_the_day = |action: Action| Following {
+            stands_for: moved.then(|| StandsFor {
+                field: Field::once("due"),
+                says: day.into(),
+                what: appointment.to_owned(),
+            }),
+            ..effect(action)
         };
         let title = (self.title)(said(&deal.fields, &NAME));
-        let restore = !visible && old != Some(appointment) && previous.is_some_and(|m| m.automatic);
+        let restore = !visible && moved && previous.is_some_and(|m| m.automatic);
         if let Some((task, memory)) = open.zip(previous).filter(|_| visible || restore) {
             let mut edits = Vec::new();
             let mut pass = |field, value: Value| {
@@ -320,7 +337,7 @@ impl Rule {
             };
             let manual = memory.due.as_deref()
                 != task.fields.get(&Field::once("due")).and_then(Value::as_str);
-            if old != Some(appointment) && (self.move_due)(manual, memory, appointment) {
+            if moved && (self.move_due)(manual, memory, appointment) {
                 pass("due", day.into());
             }
             if memory.title.as_deref() == Some(said(&task.fields, &Field::once("title"))) {
@@ -333,136 +350,21 @@ impl Rule {
                 pass("owner", json!(who));
             }
             return if restore {
-                Some(effect(Action::Restore(edits)))
+                Some(for_the_day(Action::Restore(edits)))
             } else {
-                (!edits.is_empty()).then(|| effect(Action::Edit(edits)))
+                // It can be on that day already.
+                (moved || !edits.is_empty()).then(|| for_the_day(Action::Edit(edits)))
             };
         }
         // A person finished or deleted it, or it was erased. Only a new
         // appointment can make a replacement, never a correction of the name.
-        if old == Some(appointment)
-            || previous.is_some_and(|m| !(self.replace)(m, old, appointment))
-        {
+        // No person ended one that was put away with its day and then erased.
+        let ended = previous.filter(|m| m.task_id.is_some() || !m.automatic);
+        if !moved || ended.is_some_and(|m| !(self.replace)(m, old, appointment)) {
             return None;
         }
         let fields =
             json!({"title":title,"due":day,"owner":who,"about":[{"kind":"deal","id":deal.id}]});
-        Some(effect(Action::Add(fields.as_object()?.clone())))
+        Some(for_the_day(Action::Add(fields.as_object()?.clone())))
     }
-}
-
-struct Memory {
-    deal_id: Uuid,
-    task_id: Option<Uuid>,
-    made_for: String,
-    longer: String,
-    due: Option<String>,
-    owner: Option<Uuid>,
-    title: Option<String>,
-    automatic: bool,
-    assigned: bool,
-}
-
-async fn memory(
-    db: &mut PgConnection,
-    workspace: Uuid,
-    ids: &[Uuid],
-) -> Result<HashMap<Uuid, Memory>, Failure> {
-    if ids.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let rows = sqlx::query_as!(
-        Memory,
-        r#"SELECT m.deal_id AS "deal_id!",m.task_id AS "task_id?",day(m.made_for) AS "made_for!",
-            day((m.made_for + interval '1 month')::date) AS "longer!",
-            day(v.due) AS "due?",v.owner AS "owner?",v.title AS "title?",
-            coalesce(last.automatic,false) AS "automatic!",
-            -- A handover can give a task back to its first owner. Matching
-            -- the last automatic value alone would make it follow again.
-            coalesce((SELECT r.effect IS NULL FROM changed_records r
-                JOIN record_changes c ON c.workspace_id=$1 AND c.revision=r.revision
-                WHERE r.workspace_id=$1 AND r.record_id=m.task_id AND r.what='edited'
-                    AND r.fields @> '[{"field":"owner"}]' AND c.undoes IS NULL AND c.part_of IS NULL
-                    AND (in_force($1,r.revision) OR EXISTS (
-                        SELECT FROM record_changes u JOIN record_undo_kept k
-                            ON k.workspace_id=$1 AND k.run=u.run AND k.record_id=r.record_id
-                        WHERE u.workspace_id=$1 AND u.undoes=r.revision AND k.field='owner'
-                            AND r.revision=ANY(k.changes) AND in_force($1,u.revision)))
-                ORDER BY r.revision DESC LIMIT 1), false) AS "assigned!"
-        FROM unnest($2::uuid[]) d(id)
-        CROSS JOIN LATERAL (SELECT number FROM deal_stays s WHERE s.workspace_id=$1
-            AND s.deal_id=d.id AND s.counts ORDER BY number DESC LIMIT 1) s
-        CROSS JOIN LATERAL (SELECT * FROM made_tasks m WHERE m.workspace_id=$1
-            AND m.deal_id=d.id AND m.stay=s.number
-            -- Undoing the first pass does not undo the stay. A spared
-            -- task still belongs to it and a deleted one stays deleted.
-            AND (in_force($1,m.revision) OR EXISTS (SELECT FROM record_changes first
-                WHERE first.workspace_id=$1 AND first.revision=m.revision AND first.source='server'))
-            AND NOT EXISTS (SELECT FROM changed_records r JOIN record_changes c
-                ON c.workspace_id=$1 AND c.revision=r.revision
-                WHERE r.workspace_id=$1 AND r.record_id=m.task_id AND (r.what='deleted'
-                    OR r.fields @> '[{"field":"due"}]')
-                    AND m.revision=ANY(c.part_of) AND in_force($1,c.revision))
-            ORDER BY m.revision DESC LIMIT 1) m
-        LEFT JOIN LATERAL (SELECT
-            (array_agg(v.owner ORDER BY v.revision DESC)
-                FILTER (WHERE v.owner IS NOT NULL AND part.owner IS NOT TRUE))[1] AS owner,
-            (array_agg(v.title ORDER BY v.revision DESC)
-                FILTER (WHERE v.title IS NOT NULL AND part.title IS NOT TRUE))[1] AS title,
-            (array_agg(v.due ORDER BY v.revision DESC)
-                FILTER (WHERE v.due IS NOT NULL AND part.due IS NOT TRUE))[1] AS due
-            FROM made_task_values v
-            LEFT JOIN LATERAL (SELECT bool_or(r.fields @> '[{"field":"owner"}]') AS owner,
-                bool_or(r.fields @> '[{"field":"title"}]') AS title,
-                bool_or(r.fields @> '[{"field":"due"}]') AS due
-                FROM changed_records r JOIN record_changes c
-                    ON c.workspace_id=$1 AND c.revision=r.revision
-                WHERE r.workspace_id=$1 AND r.record_id=v.task_id AND r.what='edited'
-                    AND v.revision=ANY(c.part_of) AND in_force($1,c.revision)) part ON true
-            WHERE v.workspace_id=$1 AND v.task_id=m.task_id
-                AND (v.revision=m.revision OR in_force($1,v.revision))) v ON true
-        LEFT JOIN LATERAL (SELECT r.effect IS NOT NULL AS automatic FROM changed_records r
-            JOIN record_changes c ON c.workspace_id=$1 AND c.revision=r.revision
-            WHERE r.workspace_id=$1 AND r.record_id=m.task_id AND r.what='deleted'
-                AND c.undoes IS NULL AND in_force($1,r.revision)
-            ORDER BY r.revision DESC LIMIT 1) last ON true"#,
-        workspace,
-        ids
-    )
-    .fetch_all(db)
-    .await?;
-    Ok(rows.into_iter().map(|one| (one.deal_id, one)).collect())
-}
-
-/// Stays have their final numbers now, including a loss added with the deal itself.
-pub(in crate::native_blocks::crm) async fn remember(
-    db: &mut PgConnection,
-    workspace: Uuid,
-    change: &Change<'_>,
-) -> Result<(), Failure> {
-    if !change.caused {
-        return Ok(());
-    }
-    sqlx::query!(
-        "WITH made AS (SELECT r.record_id AS id, (r.effect->>'source')::uuid AS deal,
-            r.effect->>'purpose' AS purpose,
-            r.what='added' AS added, r.fields
-            FROM changed_records r WHERE r.workspace_id=$1 AND r.revision=$2 AND r.effect IS NOT NULL),
-        kept AS (INSERT INTO made_tasks (workspace_id,deal_id,stay,revision,purpose,made_for,task_id)
-            SELECT $1,m.deal,s.number,$2,m.purpose,coalesce(d.try_again_on,
-                runs_until(d.closed,d.monthly,d.months)),m.id
-            FROM made m JOIN deals d ON d.workspace_id=$1 AND d.id=m.deal
-            CROSS JOIN LATERAL (SELECT number FROM deal_stays s WHERE s.workspace_id=$1
-                AND s.deal_id=m.deal AND s.counts ORDER BY number DESC LIMIT 1) s
-            WHERE m.added OR m.fields @> '[{\"field\":\"due\"}]')
-        INSERT INTO made_task_values (workspace_id,task_id,revision,due,owner,title,deal_id)
-        SELECT $1,m.id,$2,
-            CASE WHEN m.added OR m.fields @> '[{\"field\":\"due\"}]' THEN t.due END,
-            CASE WHEN m.added OR m.fields @> '[{\"field\":\"owner\"}]' THEN t.owner END,
-            CASE WHEN m.added OR m.fields @> '[{\"field\":\"title\"}]' THEN t.title END, m.deal
-        FROM made m JOIN tasks t ON t.workspace_id=$1 AND t.id=m.id
-        WHERE m.added OR EXISTS (SELECT FROM jsonb_array_elements(m.fields) f
-            WHERE f->>'field' IN ('due','title','owner'))",workspace, change.revision
-    ).execute(db).await?;
-    Ok(())
 }

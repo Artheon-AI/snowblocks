@@ -95,7 +95,7 @@ A tool takes and gives text. A file of some megabytes does not fit into a conver
 
 **For one file an agent gets a pass.** It is a secret for one file, one direction and the records that the agent named. It works for ten minutes, until one whole file has gone through, so a transfer that broke can be tried again. A download counts just before the server releases the last small piece (before the answer for an empty file), so a failure from then on needs a fresh pass. The tool answers with the finished command line for it.
 
-- **The secret stands in a header and never in the address,** so no log and no history of a proxy has it. We keep only its digest.
+- **The secret stands in a header and never in the address,** so no log and no history of a proxy has it. We keep only its digest, and delete that with the name of the file once the pass is used or an hour after it ran out.
 - **Both directions are a POST.** A program that opens links to show a preview would otherwise fetch the file.
 - **Who asks is checked when the pass is used:** the membership, the role, the agent and the record. Disconnecting the agent ends it.
 - **What it adds belongs to the run of the agent,** so an undo finds it.

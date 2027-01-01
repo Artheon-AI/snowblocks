@@ -22,7 +22,8 @@ import type { Named } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import { useOpenForm } from "@/sync/unsaved";
 import { NOTES } from "./all-notes";
-import { longestText, longestTitle, tooLong, whyNot } from "./not-saved";
+import { lengthOf } from "./format";
+import { longestText, longestTitle, longTitle, tooLong, whyNot } from "./not-saved";
 import { NoteEditor } from "./note-editor";
 import type { NoteHandle } from "./note-writing";
 import { useMentioned } from "./use-names";
@@ -102,22 +103,25 @@ function Form({ toAll, close, finalFocus }: Omit<NewNoteProps, "isOpen" | "opene
       setWrong({ title: "Write something first." });
       return first.current?.focus();
     }
-    // Nothing new is about what is in the trash or not there any more.
-    const those = about.filter(
-      (one) => !records.get(one.id)?.trashed_at && !records.isMissing(one.id),
-    );
+    const letters = lengthOf(texts.title);
+    if (letters > longestTitle) {
+      setWrong({ title: longTitle(letters) });
+      return first.current?.focus();
+    }
     setAdding(true);
     setWrong({});
     const own = Object.fromEntries(
       Object.entries(texts).map(([field, mine]) => [field, { base: "", saved: "", mine }]),
     );
     const answer = await writing.add(
-      { kind: "note", id: now.id, on: NOTES, adds: { ...now.adds, about: those }, own },
+      { kind: "note", id: now.id, on: NOTES, adds: { ...now.adds, about }, own },
       draft.release,
     );
     if (typeof answer === "string") {
       close();
-      const [to] = those;
+      const to = about.find((one) => {
+        return !records.get(one.id)?.trashed_at && !records.isMissing(one.id);
+      });
       return tell("note", {
         ...(answer === "added"
           ? { said: "Note added", passes: true }
@@ -178,7 +182,6 @@ function Form({ toAll, close, finalFocus }: Omit<NewNoteProps, "isOpen" | "opene
               id={note("title")}
               autoFocus
               autoComplete="off"
-              maxLength={longestTitle}
               value={title}
               readOnly={isAdding}
               aria-invalid={!!wrong.title}

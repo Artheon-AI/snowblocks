@@ -12,16 +12,11 @@ import { startNote } from "@/features/native-blocks/notes/fresh";
 import { NoteCount } from "@/features/native-blocks/notes/note-count";
 import { LeftNotes, NoteEntry } from "@/features/native-blocks/notes/note-entry";
 import type { NotesPageProps } from "@/features/native-blocks/notes/notes-page";
-import { byLines } from "@/features/native-blocks/notes/together";
+import { rules } from "@/features/native-blocks/notes/rules";
 import { idsIn } from "@/features/native-blocks/notes/use-names";
 import type { KindsOnTimeline, LookProps } from "@/features/records/on-timeline";
-import { byValue } from "@/sync/records/together";
 
-/** What a note says is written by several people at once, so it is put together and not replaced. */
-const writes = {
-  title: byValue((title) => title.replace(/\s+/g, " ").trim()),
-  text: { ...byLines, names: idsIn },
-};
+const writes = { ...rules, text: { ...rules.text, names: idsIn } };
 /** What all records can say, with what a block knows about writing in its own. */
 export const kinds = ofCrm.map((kind) => (kind.name === "note" ? { ...kind, writes } : kind));
 

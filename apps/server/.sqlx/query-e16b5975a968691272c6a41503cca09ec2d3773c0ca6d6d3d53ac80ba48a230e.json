@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name AS \"name!\", trashed_at IS NOT NULL AS \"trashed!\", name IS NOT NULL AS \"titled!\", NULL::text AS \"body?\"\n                FROM files WHERE workspace_id = $1 AND\n                (cardinality($2::text[]) = 0 OR search LIKE ANY($2)\n                 OR octet_length(name) <> length(name)\n                 OR octet_length(NULL::text) <> length(NULL::text))",
+  "query": "SELECT id, name AS \"name!\", trashed_at IS NOT NULL AS \"trashed!\", title IS NOT NULL AS \"titled!\", text AS \"body?\"\n                FROM notes WHERE workspace_id = $1 AND\n                (cardinality($2::text[]) = 0 OR search LIKE ANY($2)\n                 OR octet_length(name) <> length(name)\n                 OR strpos(text, '](') > 0 AND lower(text COLLATE \"C\") LIKE ANY($2)\n                 OR octet_length(text) <> length(text))",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "files",
+            "table": "notes",
             "name": "id"
           }
         }
@@ -20,7 +20,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "files",
+            "table": "notes",
             "name": "name"
           }
         }
@@ -41,7 +41,12 @@
         "ordinal": 4,
         "name": "body?",
         "type_info": "Text",
-        "origin": "Expression"
+        "origin": {
+          "Table": {
+            "table": "notes",
+            "name": "text"
+          }
+        }
       }
     ],
     "parameters": {
@@ -52,11 +57,11 @@
     },
     "nullable": [
       false,
-      false,
+      true,
       null,
       null,
-      null
+      true
     ]
   },
-  "hash": "95aaabc8561478a5d941be65c7f7ff130d2e87253a19c4a03f1c5195c7f2ae3f"
+  "hash": "e16b5975a968691272c6a41503cca09ec2d3773c0ca6d6d3d53ac80ba48a230e"
 }

@@ -37,6 +37,11 @@ export type Together = {
   heard: (own: Own, saved: string) => Own;
   /** A save is done, and this is what the server has now, maybe with later changes in it. */
   answered: (own: Own, sent: Sent, saved: string, conflicts: Conflict[]) => Own;
+  /**
+   * The conflicts of a save that was done, when nobody can say them any more, as far as they show in
+   * what the server has now. A value is refused instead, so it has none.
+   */
+  missed?: (sent: Sent, saved: string) => Conflict[];
   questions: (own: Own) => Question[];
   /** Whether the server has what this person sees. */
   isSaved: (own: Own) => boolean;

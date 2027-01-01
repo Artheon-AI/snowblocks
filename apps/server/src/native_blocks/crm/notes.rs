@@ -132,9 +132,14 @@ impl Kind for Notes {
     fn settle(
         &self,
         _around: &Around<'_>,
-        _before: &Fields,
-        _after: &mut Fields,
+        before: &Fields,
+        after: &mut Fields,
     ) -> Vec<&'static str> {
+        // Whoever empties one later keeps it, with what it is about and its history.
+        let empty = ["title", "text"].map(|key| said(after, &Field::once(key)).is_empty());
+        if before.is_empty() && empty == [true, true] {
+            return vec!["text"];
+        }
         Vec::new()
     }
 

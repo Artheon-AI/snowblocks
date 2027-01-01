@@ -40,7 +40,7 @@ pub(crate) use self::{
     kind::{
         Action, Around, Arranged, Arranging, Beside, Board, Change, Effect, Field, Fields,
         Following, Follows, KeptText, Kind, Kinds, Loaded, OnTimeline, Pending, Person, Row,
-        Settled, Table, Undoing, Watch, Wish, named, names, said,
+        Settled, StandsFor, Table, Undoing, Watch, Wish, named, names, said,
     },
     mentions::{Passage, Passages},
     news::{Known, News, subject},

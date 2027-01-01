@@ -7,6 +7,14 @@ use uuid::Uuid;
 use super::super::super::records::{Office, saving};
 use super::{Options, add, company, deal, edit, erase, moves, stays, trash, undo};
 
+/// A day so many years after the last leap year that is over. What is closed then is in the past, and
+/// a contract of ten years ahead, in whatever year this runs.
+pub(super) fn leap(years: u64, day: &str) -> String {
+    let now = std::time::SystemTime::UNIX_EPOCH.elapsed().unwrap();
+    let last = 1970 + now.as_secs() / 31_556_952 - 1;
+    format!("{}-{day}", last - last % 4 + years)
+}
+
 /// An office in which somebody sells.
 pub(super) struct Sales {
     pub(super) office: Office,

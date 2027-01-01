@@ -126,9 +126,12 @@ impl Found {
         let used = if chosen.is_empty() {
             Vec::new()
         } else {
+            // The history finds a change and a run by their own IDs, so none of them is free either.
             sqlx::query_scalar!(
-                "SELECT record_id FROM changed_records
-                WHERE workspace_id = $1 AND record_id = ANY($2) AND what = 'added'",
+                r#"SELECT record_id AS "id!" FROM changed_records
+                WHERE workspace_id = $1 AND record_id = ANY($2) AND what = 'added'
+                UNION ALL SELECT mark FROM record_changes WHERE workspace_id = $1 AND mark = ANY($2)
+                UNION ALL SELECT run FROM record_changes WHERE workspace_id = $1 AND run = ANY($2)"#,
                 workspace,
                 &chosen,
             )

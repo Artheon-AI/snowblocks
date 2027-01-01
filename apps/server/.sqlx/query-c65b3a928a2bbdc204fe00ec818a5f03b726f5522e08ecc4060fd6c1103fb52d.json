@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name AS \"name!\", trashed_at IS NOT NULL AS \"trashed!\", title IS NOT NULL AS \"titled!\", NULL::text AS \"body?\"\n                FROM tasks WHERE workspace_id = $1 AND\n                (cardinality($2::text[]) = 0 OR search LIKE ANY($2)\n                 OR octet_length(name) <> length(name)\n                 OR octet_length(NULL::text) <> length(NULL::text))",
+  "query": "SELECT id, name AS \"name!\", trashed_at IS NOT NULL AS \"trashed!\", name IS NOT NULL AS \"titled!\", NULL::text AS \"body?\"\n                FROM files WHERE workspace_id = $1 AND\n                (cardinality($2::text[]) = 0 OR search LIKE ANY($2)\n                 OR octet_length(name) <> length(name)\n                 OR strpos(NULL::text, '](') > 0 AND lower(NULL::text COLLATE \"C\") LIKE ANY($2)\n                 OR octet_length(NULL::text) <> length(NULL::text))",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "tasks",
+            "table": "files",
             "name": "id"
           }
         }
@@ -20,7 +20,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "tasks",
+            "table": "files",
             "name": "name"
           }
         }
@@ -52,11 +52,11 @@
     },
     "nullable": [
       false,
-      true,
+      false,
       null,
       null,
       null
     ]
   },
-  "hash": "7db916f6747a032890fafa978d586fdfa8324c46bb07721b12c7e820fd0d1356"
+  "hash": "c65b3a928a2bbdc204fe00ec818a5f03b726f5522e08ecc4060fd6c1103fb52d"
 }

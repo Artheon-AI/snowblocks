@@ -27,15 +27,21 @@ fn collect(root: &File) -> io::Result<Vec<Content>> {
         let Some(workspace) = canonical(name).filter(|_| kind == FileType::Directory) else {
             return Ok(());
         };
-        let dir = dir::workspace(root, workspace)?;
-        dir::entries(&dir, |name, kind| {
-            if kind == FileType::RegularFile
-                && let Some(id) = canonical(name)
-            {
-                contents.push((workspace, id));
-            }
-            Ok(())
-        })
+        let listed = dir::workspace(root, workspace).and_then(|dir| {
+            dir::entries(&dir, |name, kind| {
+                if kind == FileType::RegularFile
+                    && let Some(id) = canonical(name)
+                {
+                    contents.push((workspace, id));
+                }
+                Ok(())
+            })
+        });
+        // What nobody can list now waits for a later round. The other workspaces do not.
+        if let Err(error) = listed {
+            tracing::warn!(%workspace, %error, "Could not read a folder of files. Check its permissions. Will try again.");
+        }
+        Ok(())
     })?;
     Ok(contents)
 }
@@ -64,6 +70,7 @@ impl Store {
         }
         // An old copy can remember an upload the instant before its save. Give
         // never-used uploads a full day on this running server, even after restore.
+        // One that restarts every day removes them after the 15 days of any other content.
         let first = self
             .first
             .get_or_try_init(|| async {
@@ -79,7 +86,8 @@ impl Store {
         sqlx::query!(
             "WITH gone AS (DELETE FROM file_contents c
              WHERE unused_since IS NOT NULL AND (
-                (used_at IS NULL AND greatest(sent_at,to_timestamp($1::bigint)) <= statement_timestamp() - interval '24 hours')
+                (used_at IS NULL AND (greatest(sent_at,to_timestamp($1::bigint)) <= statement_timestamp() - interval '24 hours'
+                    OR sent_at <= statement_timestamp() - interval '360 hours'))
                 OR (used_at IS NOT NULL AND unused_since <= statement_timestamp() - interval '360 hours'))
              AND NOT EXISTS (SELECT FROM files WHERE workspace_id=c.workspace_id AND content_id=c.id)
              RETURNING workspace_id, id)
@@ -140,7 +148,7 @@ impl Store {
             .await
             .map_err(|_| Failure::Unavailable)?;
             if removed.is_err() {
-                tracing::warn!(path = ?self.path, "Could not remove a file. Check the mount and permissions. Will try again.");
+                tracing::warn!(path = ?self.path, %workspace, file = %id, "Could not remove a file. Check the mount and permissions. Will try again.");
             } else {
                 let mut write = Write::begin(db).await?;
                 sqlx::query!(

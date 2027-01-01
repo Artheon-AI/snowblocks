@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM file_passes p\n             WHERE digest=$1 AND operation_id=$2 AND direction='upload'\n                AND target_count=(SELECT count(*) FROM file_pass_about t WHERE t.digest=p.digest AND t.workspace_id=p.workspace_id)\n             RETURNING coalesce(run,gen_random_uuid()) AS \"run!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3c91f7b713d5b01d1239148a8fc618b718c743450fd36899d5585461df94de6a"
+}

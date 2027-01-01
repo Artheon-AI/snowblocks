@@ -25,7 +25,7 @@ pub(crate) async fn current_run(
                 FROM file_passes p JOIN agents g ON g.id=p.agent_id
                 JOIN agent_clients a ON a.id=g.client_id
                 WHERE p.workspace_id=$1 AND p.account_id=$2 AND $3='agent' AND a.name=$4
-                    AND p.used_at IS NULL AND p.run IS NOT NULL AND p.expires_at>statement_timestamp()
+                    AND p.run IS NOT NULL AND p.expires_at>statement_timestamp()
                 ORDER BY p.expires_at DESC LIMIT 1),
             candidate AS MATERIALIZED (
                 SELECT coalesce($5::uuid,(SELECT run FROM (
@@ -38,7 +38,7 @@ pub(crate) async fn current_run(
             -- reservation on every outstanding delivery of the kept run.
             detached AS (UPDATE file_passes p SET run=NULL FROM newest n
                 WHERE n.kept AND p.workspace_id=$1 AND p.account_id=$2
-                    AND p.used_at IS NULL AND p.run=n.run)
+                    AND p.run=n.run)
         SELECT coalesce((SELECT r.run FROM candidate r
             WHERE NOT EXISTS (SELECT FROM record_changes c JOIN record_changes u
                 ON u.workspace_id=$1 AND u.undoes=c.revision

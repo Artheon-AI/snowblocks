@@ -87,13 +87,16 @@ export type Writing = KeptWriting & {
   asking?: Sending | undefined;
   /** It may have arrived before. */
   isAgain?: boolean | undefined;
-  /** It is saved as this version, which is not read yet. */
-  answer?: { version: number; conflicts: Conflicts } | undefined;
+  /**
+   * It is saved as this version, which is not read yet. Without conflicts it was saved, and nobody
+   * can say any more which there were.
+   */
+  answer?: { version: number; conflicts?: Conflicts } | undefined;
   /** It was there before this page, which has not seen yet what the server has of it. */
   isBack?: boolean | undefined;
   /** These have to be read before it goes, because somebody in it can be erased since. */
   checks?: string[] | undefined;
-  /** They were read. */
+  /** The server refused one of them, so they were read once more. */
   isChecked?: boolean | undefined;
   /** The browser has no room for it. */
   isOnlyHere?: boolean | undefined;

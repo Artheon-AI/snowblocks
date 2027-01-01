@@ -1,6 +1,7 @@
 import type { SnowblocksApiClient } from "@snowblocks/api-client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { throughBrowser } from "../src/sync/transfers/browser";
 import { transfersOf } from "../src/sync/transfers/transfers";
 
 type Args = Uint8Array | Record<string, unknown>;
@@ -110,4 +111,31 @@ test.each([
   answer = () => Promise.reject(reason as unknown as Error);
   expect(await app().send(new Blob(["hello"]), quiet)).toEqual({ problem });
   expect(refused).toHaveBeenCalledTimes(asksAgain);
+});
+
+test("a download in which nothing moves for two minutes ends, and a slow one goes on", async () => {
+  vi.useFakeTimers();
+  try {
+    let more: ReadableStreamDefaultController<Uint8Array>;
+    const data = new ReadableStream<Uint8Array>({ start: (given) => void (more = given) });
+    const POST = (_: string, { signal }: { signal: AbortSignal }) => {
+      signal.addEventListener("abort", () => more.error(new Error("aborted")));
+      return Promise.resolve({ data, response: new Response() });
+    };
+    const client = { POST } as unknown as SnowblocksApiClient;
+    const transfers = throughBrowser({ client, workspace, refused });
+    const ended = vi.fn();
+    const slow = transfers.fetch("file-1", quiet.signal).then(ended);
+    for (const word of ["a", "b", "c"]) {
+      await vi.advanceTimersByTimeAsync(100_000);
+      more!.enqueue(new TextEncoder().encode(word));
+    }
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(ended).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await slow;
+    expect(ended).toHaveBeenCalledWith({ problem: "lost" });
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -86,7 +86,7 @@ async fn upload(
                 token,
                 site: &site,
             }
-            .upload(sending)
+            .upload(&store, sending)
             .await?;
             return Ok(Json(reply).into_response());
         }
@@ -99,7 +99,8 @@ async fn upload(
         // the complete bytes. Only the database can tell whether they are still needed.
         let mut turn = Turn::take(&db, &context, token, Role::edits).await?;
         let account = turn.account;
-        register(turn.db(), workspace, upload, &data, account).await?;
+        let stay = id(&context.membership_id).ok_or(Failure::InvalidRequest)?;
+        register(turn.db(), workspace, upload, &data, (account, stay)).await?;
         turn.commit().await?;
         Ok::<_, Failure>(Json(Uploaded { upload }).into_response())
     }
@@ -115,7 +116,7 @@ struct Download {
     id: String,
 }
 
-/// Downloads a file with the access of the current membership.
+/// Downloads a file with the access of the current membership. One in the trash has to be restored first.
 #[utoipa::path(
     post, path = "/api/workspaces/{workspace_id}/files/download",
     params(("workspace_id" = String, Path)),
@@ -162,7 +163,7 @@ async fn contents(
             CROSS JOIN LATERAL (
                 SELECT r.workspace_id, r.content_id, c.size, c.sha256, r.name, c.media_type
                 FROM files r JOIN file_contents c ON (c.workspace_id,c.id) = (r.workspace_id,r.content_id)
-                WHERE r.workspace_id = member.workspace_id AND r.id = $6 LIMIT 1
+                WHERE r.workspace_id = member.workspace_id AND r.id = $6 AND r.trashed_at IS NULL LIMIT 1
             ) f"#,
             digest(token),
             context.actor.instance_id,
@@ -218,18 +219,19 @@ pub(super) async fn register(
     workspace: Uuid,
     upload: Uuid,
     data: &super::receive::Received,
-    account: Uuid,
+    (account, membership): (Uuid, Uuid),
 ) -> Result<(), Failure> {
     sqlx::query!(
         "WITH known AS (DELETE FROM unknown_files WHERE workspace_id=$1 AND content_id=$2)
-            INSERT INTO file_contents (workspace_id, id, size, media_type, sha256, sent_by)
-            VALUES ($1,$2,$3,$4,$5,$6)",
+            INSERT INTO file_contents (workspace_id, id, size, media_type, sha256, sent_by, membership_id)
+            VALUES ($1,$2,$3,$4,$5,$6,$7)",
         workspace,
         upload,
         data.size,
         data.media_type,
         data.checksum,
-        account
+        account,
+        membership
     )
     .execute(db)
     .await?;

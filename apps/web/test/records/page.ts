@@ -169,6 +169,8 @@ export function page(count = 3) {
     const before = (history.get(id) ?? []).map((one) => ({ ...one, fields: [] }) as Change);
     history.set(id, [entry, ...before]);
   }
+  /** The version of a record since somebody in it was erased. */
+  const sinceErased = new Map<string, number>();
   /** Whom the server finds by a name that is not in the first rows of the list. */
   const alike: SimilarRecord[] = [];
   /** What the next undo leaves as it is. */
@@ -205,10 +207,11 @@ export function page(count = 3) {
       const records = ids.flatMap((id) => saved.get(id) ?? []);
       return answer({ revision, mark: mark(), records, ...nobody });
     },
-    save: (operation, _, id, edit) => {
+    save: (operation, _, id, edit, version) => {
       asked.save.push(operation);
       if (offline) return Promise.resolve(undefined);
       let outcome: ReturnType<typeof change> | undefined = done.get(operation);
+      if (version < (sinceErased.get(id) ?? 0)) return Promise.resolve({ problem: "erased" });
       if (!refusal) outcome ??= change(id, edit, { person: "Nora" });
       if (typeof outcome === "object") done.set(operation, outcome);
       if (deaf) return Promise.resolve(undefined);
@@ -305,6 +308,11 @@ export function page(count = 3) {
       return change(id, edit, { person: "Félix", ...(agent && { agent }) });
     },
     remove: gone,
+    /** Somebody in this record is erased, and its text stays as it is. */
+    eraseIn(id: string) {
+      revision++;
+      sinceErased.set(id, put(id, {}));
+    },
     saved: (id: string) => saved.get(id),
     /** The answer to the request that follows changes, or an earlier one again. */
     async news(many = false, earlier?: News) {

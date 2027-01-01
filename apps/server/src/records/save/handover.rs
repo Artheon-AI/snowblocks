@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::{
     Actor, Asked, Beside, By, Done, EditField, Field, Found, Given, Kinds, MOST, Shape, Yields,
-    fit, read, store, write_change,
+    fit, follows, read, store, write_change,
 };
 use crate::platform::{
     Database, Failure, Role, WorkspaceContext, Write, digest, id, valid_operation,
@@ -76,9 +76,9 @@ pub(crate) async fn hand_over(
         return Err(Failure::AccessChanged);
     }
     crate::workspaces::recipient(write.db(), here, from, to).await?;
-    let done = transfer(&mut write, &actor, kinds, from, to).await?;
+    let (done, chosen) = transfer(&mut write, &actor, kinds, from, to).await?;
     let mut moved = Counts::new();
-    for one in &done {
+    for one in &done[..chosen] {
         *moved.entry(one.kind.name().to_owned()).or_default() += 1;
     }
     let mark = if done.is_empty() {
@@ -143,6 +143,8 @@ async fn earlier(
 
 type Item = (&'static dyn Kind, Uuid);
 
+/// What changed, those that somebody left first, and how many they are.
+///
 /// The first read only proposes IDs. Lock them and their companions in the
 /// ordinary order, then decide from the rows as they are after waiting.
 async fn transfer(
@@ -151,7 +153,7 @@ async fn transfer(
     kinds: Kinds,
     from: Uuid,
     to: Uuid,
-) -> Result<Vec<Done>, Failure> {
+) -> Result<(Vec<Done>, usize), Failure> {
     let mut proposed = Vec::new();
     for kind in kinds {
         if proposed.len() == MOST {
@@ -164,13 +166,13 @@ async fn transfer(
         }
     }
     if proposed.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     }
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
     let first = edits(&proposed, from, to)?;
     let asked = ask(&proposed, &first);
     let (read_first, _) = read(&asked, kinds, &shape, actor)?;
-    let found = Found::hold(
+    let mut found = Found::hold(
         write,
         actor.workspace,
         kinds,
@@ -183,9 +185,12 @@ async fn transfer(
     let edits = edits(&chosen, from, to)?;
     let asked = ask(&chosen, &edits);
     let (mut read, problems) = read(&asked, kinds, &shape, actor)?;
-    let done = fit(&mut read, &found, actor, problems).map_err(|_| Failure::Unavailable)?;
+    let mut done = fit(&mut read, &found, actor, problems).map_err(|_| Failure::Unavailable)?;
+    // A reminder goes on following whoever has its deal now.
+    let from = follows::Cause::Named(&read);
+    follows::apply(write, actor, kinds, &shape, (&mut found, &mut done), from).await?;
     store(write, actor.workspace, kinds, &found, &done).await?;
-    Ok(done)
+    Ok((done, chosen.len()))
 }
 
 /// Each assignment is explicit, including a companion that normally follows

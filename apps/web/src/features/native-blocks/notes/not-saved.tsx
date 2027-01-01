@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useSource } from "@/features/records/source";
 import type { Written } from "@/sync/records/written";
 import { Asked } from "./asked";
-import { isMention } from "./format";
+import { isMention, lengthOf } from "./format";
 import type { NameOf } from "./names";
 import { NoteText } from "./note-text";
 import { read } from "./read";
@@ -38,7 +38,7 @@ function CopyText({
 
 /** Why something is not saved, if it is not only on its way. */
 export function whyNot({ problem, refused, isLook, isGone }: Written, text: string) {
-  const { length } = text;
+  const length = lengthOf(text);
   if (isGone) return "Somebody erased this note after it was added. You can add it again.";
   if (isLook) return "Somebody in this was erased. Look through it before you save it.";
   if (problem === "trashed") return "This note is in the trash.";
@@ -55,6 +55,8 @@ export function waitsFor(state: Written, text: string) {
   if (state.isRestored) return "The workspace was restored, and the saved note is another one.";
   return whyNot(state, text) || "Somebody else changed the same words.";
 }
+export const longTitle = (length: number) =>
+  `This is too long. It has ${count(length)} characters, and a title can have ${count(longestTitle)}.`;
 export const tooLong = (length: number) =>
   `This is too long. It would have ${count(length)} characters, and a note can have ${count(longestText)}.`;
 

@@ -558,3 +558,50 @@ async fn a_company_has_the_notes_of_its_contacts_and_deals_once_each() {
     let theirs = ["1 all", "2 nora", "4 emil"].map(str::to_owned).to_vec();
     assert_eq!(other, (3, theirs));
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_note_that_nobody_wrote_in_is_refused_and_one_emptied_later_stays() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let contact = office.add(owner, json!({"first_name":"Ada"})).await;
+    let about = json!([{"kind":"contact","id":contact}]);
+    for add in [
+        json!({"about":about}),
+        json!({"title":" ","text":"\n","about":about}),
+    ] {
+        let refused = office
+            .refused(owner, json!([{"kind":"note","add":add}]))
+            .await;
+        assert_eq!(refused[0]["reason"], "invalid", "{refused:?}");
+        assert_eq!(refused[0]["field"], "text");
+    }
+    let made = office
+        .save(
+            owner,
+            json!([{"kind":"note","add":{"text":"a","about":about}}]),
+        )
+        .await;
+    let id = made["records"][0]["id"].as_str().unwrap();
+    let edit = json!([{"field":"text","saw":"a","want":null}]);
+    office
+        .save(owner, json!([{"kind":"note","id":id,"edit":edit}]))
+        .await;
+    assert_eq!(office.read(owner, id).await["version"], 2);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_name_of_a_change_or_a_run_is_no_name_for_a_record() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let made = office
+        .save(owner, json!([{"kind":"note","add":{"text":"a"}}]))
+        .await;
+    let undone = undo(&office, owner, &made["mark"]).await;
+    for taken in [&made["mark"], &undone["undo"]] {
+        let add = json!([{"kind":"note","id":taken,"add":{"text":"b"}}]);
+        let refused = office.refused(owner, add).await;
+        assert_eq!(refused[0]["reason"], "used", "{refused:?}");
+    }
+}

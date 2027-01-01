@@ -3,7 +3,7 @@
 use futures_util::TryStreamExt as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use snowblocks_actions::document;
+use snowblocks_actions::document::Said;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use utoipa::ToSchema;
@@ -20,7 +20,7 @@ pub(crate) struct Passage {
     pub(crate) name: String,
     pub(crate) trashed: bool,
     pub(crate) heading: Option<&'static str>,
-    pub(crate) body: Option<(&'static str, String)>,
+    pub(crate) body: Option<(&'static str, Said)>,
     /// A link has a text only while both ends stay.
     pub(crate) requires: Option<Uuid>,
 }
@@ -229,9 +229,8 @@ pub(crate) async fn find(
 
 impl Elsewhere {
     fn look(&mut self, kind: &str, row: &Passage, names: &WholeNames<'_>, skip: &[Uuid]) {
-        let mut read = |field: &str, text: &str| {
-            let places = names.find(text, skip);
-            for group in groups(text, &places) {
+        let mut add = |field: &str, text: &str, places: &[Range<usize>]| {
+            for group in groups(text, places) {
                 self.count += 1;
                 // Once we have the first fifty, a later record can only increase the count.
                 if self.mentions.len() >= MOST_LISTED
@@ -255,10 +254,12 @@ impl Elsewhere {
             }
         };
         if let Some(field) = row.heading {
-            read(field, &row.name);
+            add(field, &row.name, &names.find(&row.name, skip));
         }
         if let Some((field, body)) = &row.body {
-            read(field, body);
+            for (text, places) in body.find(|text| names.find(text, skip)) {
+                add(field, text, &places);
+            }
         }
     }
 }
@@ -290,15 +291,16 @@ fn in_record(
         else {
             continue;
         };
-        let plain;
-        let text = if of.document {
-            plain = document::words(&document::read(text)).search;
-            &plain
+        let said = if of.document {
+            Said::document(text)
         } else {
-            text
+            Said::plain(text.to_owned())
         };
-        let places = Traces::uncertain(text, people);
-        for (i, group) in groups(text, &places).enumerate() {
+        let found_in = said.find(|text| Traces::uncertain(text, people));
+        let all = found_in
+            .iter()
+            .flat_map(|(text, places)| groups(text, places).map(|group| (*text, group)));
+        for (i, (text, group)) in all.enumerate() {
             count += 1;
             if i >= MOST_LISTED {
                 continue;

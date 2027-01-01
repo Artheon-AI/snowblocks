@@ -1003,7 +1003,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Downloads a file with the access of the current membership. */
+        /** Downloads a file with the access of the current membership. One in the trash has to be restored first. */
         post: operations["downloadFile"];
         delete?: never;
         options?: never;

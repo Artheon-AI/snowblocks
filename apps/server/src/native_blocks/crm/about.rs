@@ -294,6 +294,7 @@ pub(super) use links;
 
 /// Only ASCII texts can safely be ruled out by the folded search column. For example,
 /// some combining marks disappear in one spelling of a name but stay in the other.
+/// That column has no addresses of links, so a text with a link is read for them.
 /// With many names, read once instead of looking for hundreds of words in each row.
 macro_rules! passages {
     ($table:literal, $heading:literal, $body:literal) => {
@@ -311,6 +312,11 @@ macro_rules! passages {
                         + " WHERE workspace_id = $1 AND
                 (cardinality($2::text[]) = 0 OR search LIKE ANY($2)
                  OR octet_length(name) <> length(name)
+                 OR strpos("
+                        + $body
+                        + ", '](') > 0 AND lower("
+                        + $body
+                        + " COLLATE \"C\") LIKE ANY($2)
                  OR octet_length("
                         + $body
                         + ") <> length("
@@ -325,10 +331,9 @@ macro_rules! passages {
                     name: row.name,
                     trashed: row.trashed,
                     heading: row.titled.then_some($heading),
-                    body: row.body.map(|body| {
-                        use snowblocks_actions::document;
-                        ("text", document::words(&document::read(&body)).search)
-                    }),
+                    body: row
+                        .body
+                        .map(|body| ("text", snowblocks_actions::document::Said::document(&body))),
                     requires: None,
                 });
                 Box::pin(rows)

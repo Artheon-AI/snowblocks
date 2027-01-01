@@ -185,6 +185,19 @@ it("stays open with the words if the server refuses it, and says why", async () 
   expect(added()).toHaveLength(1);
 });
 
+it("counts letters as the server does, and says how many are too many", async () => {
+  const { again, added } = await begin();
+  await again();
+  await title.fill("😀".repeat(401));
+  await button("Add note").click();
+  await expect.element(dialog.getByText(/^This is too long. It has 401 characters/)).toBeVisible();
+  await expect.element(title).toHaveFocus();
+  await title.fill("😀".repeat(400));
+  await button("Add note").click();
+  await expect.element(said).toBeVisible();
+  expect(added()[0]!.title).toBe("😀".repeat(400));
+});
+
 it("adds one note, however often somebody presses and whatever answer is lost", async () => {
   const { is, again, added } = await begin();
   await again();

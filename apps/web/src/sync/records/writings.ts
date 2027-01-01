@@ -4,6 +4,7 @@ import { isRemoved, keysOf, read, removeKeys, write } from "@/lib/browser-store"
 import { pagesHere, type Pages } from "@/lib/pages";
 import { pack, unpack } from "./packed";
 import { createTold } from "./told";
+import type { Together } from "./together";
 import type { KeptWriting, KeptWritings } from "./written";
 
 type Account = components["schemas"]["AccountContext"];
@@ -241,10 +242,19 @@ export const leftOf = (actor: Account, memberships: string[], readers: string[] 
       return !memberships.includes(membership_id);
     })
     .join(" ");
-export function readLeft(key: string): Left | undefined {
+export function readLeft(key: string, rules: Rules): Left | undefined {
   const one = readAt(key);
-  return one && { ...parts(key).place, kind: one.kind, texts: mineOf(one) };
+  return one && { ...parts(key).place, kind: one.kind, texts: wroteIn(one, rules) };
 }
+/** How each field is written, by its name. */
+export type Rules = Record<string, Pick<Together, "wrote">>;
+/** What only this person wrote in it. The rest others wrote, where this person has no access. */
+const wroteIn = ({ own }: KeptWriting, rules: Rules) =>
+  Object.fromEntries(
+    Object.entries(own)
+      .map(([field, one]) => [field, rules[field]?.wrote(one) ?? one.mine] as const)
+      .filter(([, mine]) => mine),
+  );
 /** They are done with it. */
 export function forgetLeft(key: string) {
   remove(key);
@@ -258,16 +268,21 @@ export function watchLeft(changed: () => void) {
     window.removeEventListener("storage", changed);
   };
 }
-/** Keep only what they see of it. The rest belongs to a workspace that they cannot open. */
-export function stripLeft(actor: Account, memberships: string[]) {
+/** Keep only what they wrote of it. The rest belongs to a workspace that they cannot open. */
+export function stripLeft(actor: Account, memberships: string[], rules: Rules) {
   bringOver();
   for (const key of leftOf(actor, memberships).split(" ")) {
     const one = readAt(key);
     if (!one) continue;
     const { kind, id, isDraft } = one;
-    const own = Object.entries(mineOf(one)).map(
+    const own = Object.entries(wroteIn(one, rules)).map(
       ([field, mine]) => [field, { base: "", saved: "", mine }] as const,
     );
+    // They only took something out, so there is no word to copy.
+    if (!own.length) {
+      remove(key);
+      continue;
+    }
     const text = pack({ kind, id, version: 0, own: Object.fromEntries(own), isDraft });
     if (text !== read("localStorage", key)) write("localStorage", key, text);
   }

@@ -1,7 +1,23 @@
 import { Check } from "lucide-react";
+import type { MouseEvent } from "react";
 
 import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
+
+/** Where and when a finger pressed a round box last, of whichever task. */
+let last = { at: -Infinity, x: 0, y: 0 };
+/**
+ * Whether this is the second half of a double click or a double tap. A finished task can leave its
+ * list at once, and then the next one stands under the pointer. Only of a mouse the browser says so.
+ */
+function isSecond(event: MouseEvent) {
+  const { detail, timeStamp: at, clientX: x, clientY: y } = event;
+  if (detail !== 1) return detail > 1;
+  if ((event.nativeEvent as PointerEvent).pointerType === "mouse") return false;
+  if (at - last.at < 700 && Math.hypot(x - last.x, y - last.y) < 24) return true;
+  last = { at, x, y };
+  return false;
+}
 
 /** The round box of a task. A press finishes it, or opens it again. */
 export function Tick({
@@ -41,7 +57,8 @@ export function Tick({
       title={does}
       {...(isInTable && { tabIndex: -1, "data-no-focus": "" })}
       aria-label={`${does} ${title}`}
-      onClick={() => {
+      onClick={(event) => {
+        if (isSecond(event)) return;
         const act = records.complete({ kind: "task", id }, !isDone);
         if (!isDone) finished?.(act);
       }}

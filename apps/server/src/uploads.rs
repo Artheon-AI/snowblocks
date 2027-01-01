@@ -39,6 +39,7 @@ impl Store {
         let rows = sqlx::query!(
             "WITH mine AS (SELECT id FROM file_contents
                 WHERE workspace_id = $1 AND id = ANY($2) AND sent_by = $3
+                    AND membership_id = (SELECT id FROM memberships WHERE workspace_id = $1 AND account_id = $3)
                     AND used_at IS NULL AND sent_at > statement_timestamp() - interval '24 hours'
                 ORDER BY id FOR UPDATE)
             UPDATE file_contents c SET used_at = clock_timestamp(), unused_since = NULL
@@ -60,27 +61,35 @@ impl Store {
     }
 }
 
+impl Store {
+    async fn clean(&self, db: &Database, compose: bool) {
+        let problem = self.problem(db.id().unwrap_or_default()).await;
+        if let Some(why) = problem {
+            tracing::warn!(path = ?self.path, "{}", why.instructions(compose));
+        }
+        if matches!(problem, None | Some(folder::FileProblem::Full))
+            && self.expire(db).await.is_err()
+        {
+            tracing::warn!("Could not finish removing old uploads. Will try again.");
+        }
+    }
+}
+
 pub(crate) async fn tidy(db: Database, store: Store, compose: bool) {
-    if compose && store.path.is_none() {
+    let without = compose && store.path.is_none();
+    if without {
         tracing::info!(
             "Snowblocks is running without files. In compose.yaml, under services.snowblocks, \
              add SNOWBLOCKS_FILES: /files to environment and - files:/files to volumes. \
              Add files: under the top-level volumes, then run docker compose up --detach --wait."
         );
-        return;
     }
     loop {
         if expire_passes(&db).await.is_err() {
             tracing::warn!("Could not remove expired file passes.");
         }
-        let problem = store.problem(db.id().unwrap_or_default()).await;
-        if let Some(why) = problem {
-            tracing::warn!(path = ?store.path, "{}", why.instructions(compose));
-        }
-        if matches!(problem, None | Some(folder::FileProblem::Full))
-            && store.expire(&db).await.is_err()
-        {
-            tracing::warn!("Could not finish removing old uploads. Will try again.");
+        if !without {
+            store.clean(&db, compose).await;
         }
         tokio::select! {
             () = tokio::time::sleep(Duration::from_hours(1)) => {}

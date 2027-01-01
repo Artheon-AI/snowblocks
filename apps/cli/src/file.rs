@@ -19,7 +19,7 @@ pub(crate) const GROUP: Group = Group {
     commands: &[
         Entry::of(
             &shared::ADD,
-            "Example:\n  NAME file add offer.pdf terms.txt --about \"Lake Works\"",
+            "Example:\n  NAME file add offer.pdf terms.txt --about \"Lake Works\" --about \"Jana Holm\"",
             &["paths"],
             crate::record::added,
         )
@@ -44,7 +44,8 @@ fn broken() -> Problem {
 
 async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
-    let about = shared::resolve(work.shared(), &place, true).await?;
+    let given = work.shared().texts("about");
+    let about = shared::subjects(work.shared(), &place, &given).await?;
     let paths = work.shared().texts("paths");
     if paths.len() > 500 {
         return Err(Problem::new(
@@ -117,7 +118,7 @@ fn destination(to: &Path, name: &str) -> PathBuf {
 
 async fn get(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
-    let record = shared::resolve(work.shared(), &place, false).await?;
+    let record = shared::resolve(work.shared(), &place).await?;
     let to = Path::new(work.text("to").unwrap_or("."));
     let path = destination(to, text(&record["name"]));
     let mut result = download(

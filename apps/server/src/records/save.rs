@@ -133,7 +133,7 @@ async fn apply(
             return Err(refused(&mut write, actor.workspace, kinds, problems).await?);
         }
     };
-    let from = follows::Cause::Named(asked.len());
+    let from = follows::Cause::Named(&read[..asked.len()]);
     let changes = (&mut found, &mut done);
     follows::apply(&mut write, &actor, kinds, &shape, changes, from).await?;
     let (mut records, also) = request::answers(&done, &asked);
@@ -619,6 +619,7 @@ impl Draft<'_> {
             },
             replaced,
             effect: None,
+            caused: None,
             follows: Vec::new(),
         };
         done.record.version += i64::from(done.changes());
@@ -638,6 +639,8 @@ struct Done {
     /// What a new one says because of others in the save.
     follows: Vec<String>,
     effect: Option<super::kind::Effect>,
+    /// What a rule said of it, also where a person changed the rest.
+    caused: Option<super::kind::Caused>,
 }
 
 /// What happens to a record in a save.

@@ -34,6 +34,25 @@ pub(crate) struct Following {
     pub(crate) kind: &'static str,
     pub(crate) id: Option<Uuid>,
     pub(crate) action: Action,
+    /// What it is for from now on, if that is something else. It can agree with that already, and
+    /// then nothing about it changes.
+    pub(crate) stands_for: Option<StandsFor>,
+}
+
+/// Holds as long as the record says this at the end of the save.
+pub(crate) struct StandsFor {
+    pub(crate) field: Field,
+    pub(crate) says: Value,
+    pub(crate) what: String,
+}
+
+/// What a rule said of a record in this save, for the kind to remember. The person can have said
+/// something else of it in the same save, so these are only the fields of the rule.
+pub(crate) struct Caused {
+    pub(crate) source: Uuid,
+    pub(crate) purpose: String,
+    pub(crate) stands_for: Option<String>,
+    pub(crate) fields: Vec<String>,
 }
 
 /// A named record after its own changes have settled, with its previous values.
@@ -44,7 +63,8 @@ pub(crate) struct Settled<'a> {
 
 /// A change that the history has, as a kind follows it.
 pub(crate) struct Change<'a> {
-    pub(crate) caused: bool,
+    /// What rules said of records of the kind.
+    pub(crate) caused: Vec<(&'a Loaded, &'a Caused)>,
     pub(crate) revision: i64,
     /// Whether it takes back another change or a part of one. `undone_by` in the migration has which.
     pub(crate) takes_back: bool,

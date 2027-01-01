@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "WITH mine AS (SELECT id FROM file_contents\n                WHERE workspace_id = $1 AND id = ANY($2) AND sent_by = $3\n                    AND used_at IS NULL AND sent_at > statement_timestamp() - interval '24 hours'\n                ORDER BY id FOR UPDATE)\n            UPDATE file_contents c SET used_at = clock_timestamp(), unused_since = NULL\n            FROM mine WHERE c.workspace_id = $1 AND c.id = mine.id\n            RETURNING c.id, c.size",
+  "query": "WITH mine AS (SELECT id FROM file_contents\n                WHERE workspace_id = $1 AND id = ANY($2) AND sent_by = $3\n                    AND membership_id = (SELECT id FROM memberships WHERE workspace_id = $1 AND account_id = $3)\n                    AND used_at IS NULL AND sent_at > statement_timestamp() - interval '24 hours'\n                ORDER BY id FOR UPDATE)\n            UPDATE file_contents c SET used_at = clock_timestamp(), unused_since = NULL\n            FROM mine WHERE c.workspace_id = $1 AND c.id = mine.id\n            RETURNING c.id, c.size",
   "describe": {
     "columns": [
       {
@@ -38,5 +38,5 @@
       false
     ]
   },
-  "hash": "c3496e272a9324dc5fc247f7ca73a15071ce3311a550cbe6a1138986554f17fe"
+  "hash": "f9767f71701eaa0cf817942566b9da02447ca0f931c4652eba86871ad353ed98"
 }

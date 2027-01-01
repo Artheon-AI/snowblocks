@@ -2,6 +2,7 @@
 //! name is in the search column of a deal, and a description is not in that of
 //! a company. Read those fields directly, including each earlier loss.
 use futures_util::TryStreamExt as _;
+use snowblocks_actions::document::Said;
 
 use crate::records::{Passage, Passages};
 
@@ -17,7 +18,9 @@ pub(super) const COMPANIES: Passages = |db, workspace, _| {
         name: row.name,
         trashed: row.trashed,
         heading: Some("name"),
-        body: row.description.map(|text| ("description", text)),
+        body: row
+            .description
+            .map(|text| ("description", Said::plain(text))),
         requires: None,
     });
     Box::pin(rows)
@@ -43,7 +46,7 @@ pub(super) const CONTACTS: Passages = |db, workspace, words| {
         name: row.name,
         trashed: row.trashed,
         heading: None,
-        body: Some(("companies.job_title", row.title)),
+        body: Some(("companies.job_title", Said::plain(row.title))),
         requires: Some(row.company_id),
     });
     Box::pin(rows)
@@ -72,7 +75,7 @@ pub(super) const DEALS: Passages = |db, workspace, _| {
             name: row.name,
             trashed: row.trashed,
             heading: (!row.earlier).then_some("name"),
-            body: row.note.map(|text| (field, text)),
+            body: row.note.map(|text| (field, Said::plain(text))),
             requires: None,
         }
     });

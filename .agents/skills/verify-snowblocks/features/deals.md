@@ -443,7 +443,7 @@ Connect an agent as Nora, as [Agents](agents.md) says, and let it move a deal an
 
 ### Erasing somebody who is in a deal
 
-Erasing takes a contact out of every deal that they are or were in, also those in the trash. Their whole name, also an earlier one, their addresses and their numbers become `Removed contact` in the name and the note of the deal, in its history and in what an undo could bring back. A first or a last name alone can be anybody's, so **Erase now** lists these texts first, each with a link to its deal.
+Erasing takes a contact out of every deal that they are or were in, also those in the trash. Their whole name, also an earlier one, their addresses and their numbers become `Removed contact` in the name and the note of the deal, in its history and in what an undo could bring back. A first or a last name alone can be anybody's, so **Erase now** lists these texts first, each with a link to its deal. Where a text is too full for `Removed contact`, `…` stands there and nothing else is cut.
 
 ```sh
 ID=$(just snowblocks record add contact name="Ludmila Varnas" emails=ludmila@varnas.example phones="+420 731 666 028" -w Tidewell --as nora | jq -r '.records[0].id')

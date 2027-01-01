@@ -236,20 +236,23 @@ pub(super) async fn history(
             )
             .fetch_all(reading.write.db())
             .await?;
+            let revisions = revisions.into_iter().map(|one| (one, one)).collect();
             changes(&mut reading, kinds, revisions, None).await
         }
         About::All => {
             // Where somebody began to read. A run that goes on since stays where it was then, or
             // whoever reads on would miss it.
             let until = more.unwrap_or(reading.revision);
-            let revisions = sqlx::query_scalar!(
-                "SELECT revision FROM record_changes c WHERE workspace_id = $1 AND revision < $2
+            // So does writing that goes on, which says what it says by now.
+            let revisions = sqlx::query!(
+                r#"SELECT revision AS at, last_save($1, revision) AS "last!" FROM record_changes c
+                WHERE workspace_id = $1 AND revision < $2
                     AND revision <= $3 AND NOT c.only_arranged AND NOT EXISTS (SELECT FROM changed_records r
-                        WHERE r.workspace_id=$1 AND r.revision=c.revision AND r.joined_into IS NOT NULL)
+                        WHERE r.workspace_id=$1 AND r.revision=c.revision AND r.joined_into <= $3)
                     AND NOT EXISTS (SELECT FROM record_changes later
                         WHERE later.workspace_id = $1 AND later.run = c.run
                             AND later.revision > c.revision AND later.revision <= $3)
-                ORDER BY revision DESC LIMIT $4",
+                ORDER BY revision DESC LIMIT $4"#,
                 reading.workspace,
                 before,
                 until,
@@ -257,6 +260,10 @@ pub(super) async fn history(
             )
             .fetch_all(reading.write.db())
             .await?;
+            let revisions = revisions
+                .into_iter()
+                .map(|one| (one.at, one.last))
+                .collect();
             changes(&mut reading, kinds, revisions, Some(until)).await
         }
     }
@@ -470,24 +477,26 @@ async fn one_by_one(
     answer(reading, kinds, kind, entries, next).await
 }
 
-/// Each change is an entry. One of a single record says what it did, and of others there are only
+/// Each change is an entry, with the revision at which it stands and the one that says what it did. One of a single record says what it did, and of others there are only
 /// their first records.
 async fn changes(
     reading: &mut Reading,
     kinds: Kinds,
-    mut revisions: Vec<i64>,
+    mut revisions: Vec<(i64, i64)>,
     until: Option<i64>,
 ) -> Result<History, Failure> {
     let more = shorten(&mut revisions);
     let next = revisions.last().filter(|_| more).map(|last| Cursor {
-        values: [Some(*last), until]
+        values: [Some(last.0), until]
             .into_iter()
             .flatten()
             .map(Value::from)
             .collect(),
         id: Uuid::nil(),
     });
-    let made = made(reading, &revisions).await?;
+    let revisions: Vec<_> = revisions.into_iter().map(|(_, last)| last).collect();
+    let mut made = made(reading, &revisions).await?;
+    made.sort_by_key(|one| revisions.iter().position(|last| *last == one.revision));
     let rows = sqlx::query_as!(
         Row,
         r#"SELECT g.revision AS "revision!", first.place AS "place!", first.kind AS "kind!",

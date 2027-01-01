@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { byLines } from "@/features/native-blocks/notes/together";
 import { write } from "@/features/native-blocks/notes/write";
 import { byValue, type Choice, type Own } from "@/sync/records/together";
+import merges from "../../../../../crates/actions/src/note/merges.json";
 import { generate } from "./generated";
 import { mergeThere } from "./server";
 import { writeTogether } from "./write-together";
@@ -59,6 +60,11 @@ test("one of them took the line out", () => {
   expect(byLines.questions(taken)).toEqual([{ line: 1, saved: "b theirs", mine: undefined }]);
   expect(byLines.choose(taken, 0, "saved").mine).toBe("a\n\nb theirs\n\nc");
   expect(byLines.sending(byLines.choose(taken, 0, "mine"))?.want).toBe("a\n\nc");
+});
+
+test("the server of these tests puts texts together as the real one does", () => {
+  for (const { texts, ...merged } of merges)
+    expect(mergeThere(...(texts as [string, string, string])), texts.join(" / ")).toEqual(merged);
 });
 
 test("the server met somebody else first, and what I typed since goes on", () => {
@@ -148,4 +154,14 @@ test("whoever writes at once keeps every word, once, with lost and late answers"
 });
 test("only what somebody gave up is gone", () => {
   expect(wrong(false)).toEqual(none);
+});
+
+test.each([
+  ["Yes", "Yes\n\nYes", "Yes"],
+  ["Yes\n\nNo", "Yes\n\nNo\n\nYes", "Yes"],
+  ["a\nb\na", "a\nb\na", ""],
+  ["a\n\nb", "b\n\na", ""],
+  ["a", "new\na", "new"],
+])("what somebody wrote in %j as %j is only %j", (saved, mine, wrote) => {
+  expect(byLines.wrote({ base: saved, saved, mine })).toBe(wrote);
 });

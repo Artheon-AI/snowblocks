@@ -56,7 +56,41 @@ async fn one_upload_in_an_old_copy_might_have_been_used_a_second_later() {
         .path()
         .join(workspace.to_string())
         .join(token.as_str().unwrap());
-    assert_eq!(fs::read(path).unwrap(), b"details");
+    assert_eq!(fs::read(&path).unwrap(), b"details");
+    // A server that restarts every day never runs for a whole one. After fifteen days no copy that
+    // an update kept is that old.
+    sqlx::query!(
+        "UPDATE file_contents SET sent_at = now() - interval '361 hours' WHERE workspace_id = $1",
+        workspace
+    )
+    .execute(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    store.expire(&office.db).await.unwrap();
+    assert!(!path.exists());
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_folder_that_nobody_can_read_keeps_no_other_workspace_from_its_removals() {
+    let (dir, office) = opened().await;
+    let token = upload(&office, "details").await;
+    let store = Store::new(Some(dir.path().to_owned()));
+    store.running_for_a_day();
+    let closed = dir.path().join(Uuid::new_v4().to_string());
+    fs::create_dir(&closed).unwrap();
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+    sqlx::query!(
+        "UPDATE file_contents SET sent_at = now() - interval '25 hours' WHERE workspace_id = $1",
+        office.business.workspace
+    )
+    .execute(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    store.expire(&office.db).await.unwrap();
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o700)).unwrap();
+    let path = dir.path().join(office.business.workspace.to_string());
+    assert!(!path.join(token.as_str().unwrap()).exists());
 }
 
 async fn readiness(office: &Office) -> Value {

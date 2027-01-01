@@ -60,20 +60,39 @@ export function throughBrowser({ client, workspace, refused }: TransfersFrom): T
         request.send(content.slice(0, content.size, "application/octet-stream"));
       }),
     async fetch(file, signal) {
+      const ending = new AbortController();
+      const stop = () => ending.abort();
+      let silence: ReturnType<typeof setTimeout> | undefined;
+      const moved = () => {
+        clearTimeout(silence);
+        silence = setTimeout(stop, SILENCE);
+      };
+      if (signal.aborted) return { problem: "stopped" };
+      signal.addEventListener("abort", stop);
+      moved();
       try {
         const { data, error, response } = await client.POST(
           "/api/workspaces/{workspace_id}/files/download",
           {
-            ...{ ...privateRequest, signal, parseAs: "blob" },
+            ...{ ...privateRequest, signal: ending.signal, parseAs: "stream" },
             params: { path: { workspace_id } },
             body: { workspace, id: file },
           },
         );
+        if (!response.ok) return why({ status: response.status, ...error });
+        const parts: Uint8Array<ArrayBuffer>[] = [];
         // Nothing is given for an empty one.
-        if (response.ok) return { content: data ?? new Blob() };
-        return why({ status: response.status, ...error });
+        const reader = data?.getReader();
+        for (let part = await reader?.read(); part?.value; part = await reader?.read()) {
+          moved();
+          parts.push(part.value);
+        }
+        return { content: new Blob(parts) };
       } catch {
         return { problem: signal.aborted ? "stopped" : "lost" };
+      } finally {
+        clearTimeout(silence);
+        signal.removeEventListener("abort", stop);
       }
     },
     async save({ id, name }, known) {

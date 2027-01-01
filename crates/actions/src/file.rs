@@ -84,6 +84,14 @@ const ABOUT: Argument = Argument::text(
     "ID, link or name of a contact, company or deal",
 )
 .needed(Need::Required);
+/// A terminal repeats the option. A tool has `also`, which keeps the first one simple.
+const ABOUTS: Argument = Argument::new(
+    "about",
+    "RECORD",
+    Kind::Texts,
+    "ID, link or name of a contact, company or deal. Give it again for another one",
+)
+.needed(Need::Required);
 const FILE: Argument =
     Argument::text("file", "FILE", "ID or name of the file").needed(Need::Required);
 
@@ -139,7 +147,7 @@ pub const ADD: Action = Action {
             "Files on this machine, up to 25 MB each",
         )
         .needed(Need::Required),
-        ABOUT,
+        ABOUTS,
     ],
     in_workspace: true,
     operations: &["uploadFile", "saveRecords"],
@@ -182,17 +190,9 @@ pub const GET: Action = Action {
 
 async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
-    let mut about = vec![resolve(work, &place, true).await?];
-    let others = work.texts("also");
-    if others.len() >= 50 {
-        return Err(Problem::new("usage", "Too many records.", "Give up to 50 records.").into());
-    }
-    for other in others {
-        let one = lookup(work, &place, true, other).await?;
-        if !about.contains(&one) {
-            about.push(one);
-        }
-    }
+    let first = work.text("about").unwrap_or_default();
+    let all = [vec![first], work.texts("also")].concat();
+    let about = subjects(work, &place, &all).await?;
     let name = work.text("name").unwrap_or_default();
     if name.trim().is_empty() || name.chars().count() > 255 || name.chars().any(char::is_control) {
         return Err(Problem::new(
@@ -218,7 +218,7 @@ async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
         )
         .await?;
     if let Some(upload) = result["upload"].as_str() {
-        save(
+        attach(
             work,
             &place,
             &about,
@@ -232,7 +232,7 @@ async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
 
 async fn get(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
-    let record = resolve(work, &place, false).await?;
+    let record = resolve(work, &place).await?;
     work.call(
         "downloadFile",
         json!({"workspace":place.context,"id":record["id"]}),
@@ -252,11 +252,30 @@ pub fn needs_upload() -> Problem {
 ///
 /// # Errors
 /// Fails if the record is ambiguous, inaccessible or of the wrong kind.
-pub async fn resolve(work: &mut Work<'_>, place: &Place, about: bool) -> Result<Value, Outcome> {
-    let given = work
-        .text(if about { "about" } else { "file" })
-        .unwrap_or_default();
-    lookup(work, place, about, given).await
+pub async fn resolve(work: &mut Work<'_>, place: &Place) -> Result<Value, Outcome> {
+    lookup(work, place, false, work.text("file").unwrap_or_default()).await
+}
+
+/// The records that a file is about, each once.
+///
+/// # Errors
+/// Fails like `resolve`, and for more than 50.
+pub async fn subjects(
+    work: &mut Work<'_>,
+    place: &Place,
+    given: &[&str],
+) -> Result<Vec<Value>, Outcome> {
+    if given.len() > 50 {
+        return Err(Problem::new("usage", "Too many records.", "Give up to 50 records.").into());
+    }
+    let mut about = Vec::new();
+    for one in given {
+        let one = lookup(work, place, true, one).await?;
+        if !about.contains(&one) {
+            about.push(one);
+        }
+    }
+    Ok(about)
 }
 
 async fn lookup(
@@ -294,15 +313,6 @@ async fn lookup(
 /// # Errors
 /// Fails when the server cannot save the files together.
 pub async fn attach(
-    work: &mut Work<'_>,
-    place: &Place,
-    about: &Value,
-    files: &[(String, String)],
-) -> Result<Value, Outcome> {
-    save(work, place, std::slice::from_ref(about), files).await
-}
-
-async fn save(
     work: &mut Work<'_>,
     place: &Place,
     about: &[Value],

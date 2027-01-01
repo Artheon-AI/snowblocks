@@ -277,8 +277,7 @@ async fn wipe(
         if !people.all.is_empty() {
             // After those were held, so nobody comes to be about one of them any more.
             let who = people.ids();
-            let all = kind.once_about(write.db(), workspace, &who).await?;
-            for (record, person) in all {
+            for (record, person) in kind.once_about(write.db(), workspace, &who).await? {
                 about.entry(record).or_default().push(person);
             }
         }
@@ -331,6 +330,7 @@ async fn wipe(
             },
             replaced: Vec::new(),
             effect: None,
+            caused: None,
             follows: Vec::new(),
         }));
     }
@@ -454,6 +454,7 @@ async fn others(
             record,
             replaced,
             effect: None,
+            caused: None,
             follows: Vec::new(),
         });
     }
@@ -476,6 +477,7 @@ pub(crate) async fn tidy(db: Database, kinds: Kinds) {
     loop {
         // The next round comes to what this one could not do.
         let _ = empty(&db, kinds).await;
+        let _ = forget::replies(&db).await;
         tokio::select! {
             () = sleep(TIDY) => {}
             () = db.live.stopped() => return,

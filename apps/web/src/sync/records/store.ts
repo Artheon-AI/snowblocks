@@ -116,6 +116,7 @@ export function createStore({
     const found = new Map([...linked, ...records].map((record) => [record.id, record]));
     const erased = new Set<string>();
     const old: string[] = [];
+    const news: string[] = [];
     const wanted = readInFull();
     for (const id of new Set([...asked, ...found.keys()])) {
       const before = held.get(id);
@@ -142,11 +143,13 @@ export function createStore({
         record: isSame ? before.record : now,
         at: Math.max(before?.at ?? 0, revision),
       });
-      if (!isSame || !isWorth || isRun || asked.includes(id)) changed(id);
+      if (!isSame || !isWorth || isRun || asked.includes(id)) news.push(id);
       // Another version can be worth something else, and this answer did not say it.
       if (now && isNewer && !own.has(id) && workedOut(now.kind).some((key) => key in now))
         old.push(id);
     }
+    // Whoever hears of one can look at another that came with it.
+    news.forEach(changed);
     if (old.length) {
       old.forEach((id) => again.add(id));
       load();

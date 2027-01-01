@@ -374,9 +374,10 @@ async fn the_handover_keeps_a_made_reminder_with_its_source_and_counts_it_once()
             ]}]),
         )
         .await;
+    // Nobody chose an owner for the reminder itself, so it goes on following its deal.
     assert_eq!(
         office.read(owner, reminder).await["owner"],
-        json!(owner.account)
+        json!(admin.account)
     );
 }
 

@@ -374,11 +374,14 @@ export function requestsOf(
         return undefined;
       }
     },
-    async save(operation_id, kind, id, edit) {
+    async save(operation_id, kind, id, edit, version) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
           ...options(15_000),
-          body: { workspace, operation_id, records: [{ kind, id, edit: edit.map(asSent) }] },
+          body: {
+            ...{ workspace, operation_id },
+            records: [{ kind, id, version, edit: edit.map(asSent) }],
+          },
         });
         if (answer.data) {
           const { records, revision, mark, also } = answer.data;

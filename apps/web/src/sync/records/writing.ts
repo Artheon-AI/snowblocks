@@ -7,10 +7,11 @@ import { createCheck } from "./check-new";
 import { createChoices } from "./choices";
 import { without } from "./named";
 import { createPlaces } from "./places";
+import { createRefuse } from "./refused";
 import { createSaid } from "./said";
 import { asked, isAccess } from "./sending";
-import type { FieldProblem, RecordData, Writes } from "./types";
-import type { Adds, Hand, KeptWriting, KeptWritings, Sending, Writing } from "./written";
+import type { RecordData, Writes } from "./types";
+import type { Adds, Hand, KeptWriting, KeptWritings, Writing } from "./written";
 
 /** Whoever types saves after resting for so long. */
 const REST = 2_000;
@@ -165,6 +166,8 @@ export function createWriting({
     if (!record || record.partial || one.isGone) return;
     const { sent, answer } = one;
     if (sent && !answer) return;
+    // What the server made of the save has to be in it.
+    if (answer && !answer.conflicts && !store.isCurrent(one.id)) return;
     const isBack = !!one.isBack && !sent;
     // What this page read before can be older than what another window wrote on.
     if (isBack && !store.isCurrent(one.id)) return;
@@ -190,8 +193,8 @@ export function createWriting({
       if (!own) next[field] = { base: saved, saved, mine: saved };
       else if (one.isRestored) next[field] = { base: saved, saved, mine: own.mine };
       else if (mine) {
-        const lines = answer!.conflicts.filter((line) => line.field === field);
-        next[field] = rule.answered(own, mine, saved, lines);
+        const lines = answer!.conflicts?.filter((line) => line.field === field);
+        next[field] = rule.answered(own, mine, saved, lines ?? rule.missed?.(mine, saved) ?? []);
       } else next[field] = own.saved === saved ? own : rule.heard(own, saved);
     }
     clearTimeout(one.takes);
@@ -309,44 +312,6 @@ export function createWriting({
     }
     refuse(one, sent, answer.problems);
   }
-  function refuse(
-    one: Writing,
-    { operation, fields, adds, version }: Sending,
-    problems: FieldProblem[],
-  ) {
-    one.sent = one.last = undefined;
-    ended(operation);
-    // The words count more than whom they are about, who can be gone by now.
-    const beside = problems.filter(({ field }) => field && adds && field in adds);
-    if (one.adds && beside.length) {
-      // Whoever was erased may not come back with the words, so somebody looks first.
-      if (!one.isChecked) return check(one);
-      one.adds = without(one.adds, (field) => beside.some((problem) => problem.field === field));
-      changed(one);
-      return onward(one);
-    }
-    if (problems.some(({ problem }) => problem === "operation_reused")) {
-      // It arrived, and somebody was erased since. That took along what the history said of it.
-      if (adds) return gone(one);
-      [one.sent, one.isLook] = [{ operation, fields }, true];
-      one.answer = { version: one.version + 1, conflicts: [] };
-      changed(one);
-      return store.reread(one.id);
-    }
-    const inFields = problems.filter(({ field }) => field && field in fields);
-    for (const { field, problem } of inFields)
-      if (problem === "changed") one.least = one.version + 1;
-      else if (problem === "erased")
-        // This page can have read it without them before it sent what was older.
-        [one.isLook, one.least] = [true, (version ?? one.version) + 1];
-      else one.refused = { ...one.refused, [field!]: { want: fields[field!]!.want, problem } };
-    if (!inFields.length) one.stopped = problems[0]!.problem;
-    changed(one);
-    if (!one.adds) store.reread(one.id);
-    fold(one);
-    if (inFields.length) onward(one);
-  }
-
   function begin(kind: string, id: string): Writing {
     const known = all.get(id);
     if (known) return known;
@@ -401,6 +366,7 @@ export function createWriting({
     else onward(one);
   });
   const { check, checked } = createCheck({ store, rules, changed, show, ended, ask, onward });
+  const refuse = createRefuse({ store, changed, ended, spokeSince, check, fold, onward });
   const places = createPlaces({ all, said, told, changed });
   return {
     ...places.parts,

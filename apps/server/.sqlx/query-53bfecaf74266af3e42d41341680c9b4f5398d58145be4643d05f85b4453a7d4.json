@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM file_passes WHERE expires_at<statement_timestamp()-interval '1 hour'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "53bfecaf74266af3e42d41341680c9b4f5398d58145be4643d05f85b4453a7d4"
+}

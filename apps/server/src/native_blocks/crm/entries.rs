@@ -1,7 +1,7 @@
 //! The same statements for each kind with an About field. Only the table names differ.
 //! SQLx checks these against each table, just as it checks a statement written once.
 macro_rules! table {
-    ($table:literal) => {
+    ($table:literal $(, $before:path)?) => {
         fn lock<'a>(
             &'a self,
             db: &'a mut PgConnection,
@@ -25,6 +25,7 @@ macro_rules! table {
             ids: &'a [Uuid],
         ) -> Pending<'a, ()> {
             Box::pin(async move {
+                $($before(db, workspace, ids).await?;)?
                 sqlx::query!(
                     "DELETE FROM " + $table + " WHERE workspace_id = $1 AND id = ANY($2)",
                     workspace, ids,

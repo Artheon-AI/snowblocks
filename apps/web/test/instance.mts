@@ -11,6 +11,7 @@ import { browserDrops } from "./files-dropped.mts";
 import { browserFiles } from "./files-on-records.mts";
 import { browserSafeFiles } from "./files-safe.mts";
 import { browserFind } from "./find.mts";
+import { browserFollowUps } from "./follow-ups.mts";
 import {
   browserInvitations,
   browserJoining,
@@ -120,6 +121,7 @@ const inBrowser: Record<string, Journey | WithTwo> = {
   "names-browser": async (a, open) => browserNames(a, await open()),
   "new-day-browser": async (a, open) => browserNewDay(a, await open()),
   "next-step-browser": async (a, open) => browserNextStep(a, await open()),
+  "follow-ups-browser": async (a, open) => browserFollowUps(a, await open()),
   "departure-browser": async (a, open) => browserDeparture(a, await open()),
   "sign-in-browser": async (a, open) => {
     const browser = await open();

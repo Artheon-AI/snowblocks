@@ -51,6 +51,44 @@ ${fixture}`);
   return { company, busy, contact, deal };
 }
 
+/** What the page asks for: each choice of "What shows", what is older there, and the six of the overview. */
+async function choices(owner: Context, company: string) {
+  let met = true;
+  const read = async (ms: number[], asks: object) => {
+    const start = performance.now();
+    const page = await ask<Page>(owner, "records/history", { id: company, ...asks });
+    ms.push(performance.now() - start);
+    return page;
+  };
+  /** How many there are of each kind. Together they are all. */
+  const counts: number[] = [];
+  for (const show of ["change", "note", "task", "file"]) {
+    const { entries, next, older } = await read([], { show });
+    if (entries.length !== 25 || !next) throw new Error(`Too few of ${show}.`);
+    counts.push(older + 25);
+    for (const cursor of [undefined, next]) {
+      const times: number[] = [];
+      const before = host();
+      for (let i = 0; i < 20; i++) {
+        const page = await read(times, { show, cursor });
+        if (page.entries.length !== 25 || page.older !== older - (cursor ? 25 : 0))
+          throw new Error(`Incomplete page of ${show}, ${String(page.older)} older.`);
+      }
+      if (!report(`Only ${show}, ${cursor ? "second" : "first"} page`, times, 100, before))
+        met = false;
+    }
+  }
+  if (counts.reduce((sum, one) => sum + one) !== 47000)
+    throw new Error(`The kinds are not all of it: ${counts.join(", ")}.`);
+  const times: number[] = [];
+  const before = host();
+  for (let i = 0; i < 20; i++) {
+    const page = await read(times, { limit: 6 });
+    if (page.entries.length !== 6 || page.older !== 46994) throw new Error("Not the newest six.");
+  }
+  return report("The newest six", times, 100, before) && met;
+}
+
 export async function activity(
   owner: Context,
   sql: (text: string) => string,
@@ -103,6 +141,8 @@ export async function activity(
   }
   if (!report("First page, alternating", first, 100, before)) met = false;
   if (!report("Second page, alternating", second, 100, before)) met = false;
+
+  if (!(await choices(owner, company))) met = false;
 
   // Move 500 finished tasks back and forth. This replaces 500 pointers on every save.
   const rows = sql(`SELECT t.entry_id, t.contact_id FROM timeline t

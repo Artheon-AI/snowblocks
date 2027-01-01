@@ -14,6 +14,10 @@ CREATE TEMP TABLE subjects AS
     ) s;
 INSERT INTO contact_companies (workspace_id, contact_id, company_id)
     SELECT :'workspace', id, :'company' FROM subjects WHERE kind = 'contact';
+-- A first company is also the main one. Otherwise the next edit of a
+-- location changes two fields, which the history of the agent would show.
+UPDATE contacts SET main_company = :'company' WHERE workspace_id = :'workspace'
+    AND main_company IS NULL AND id IN (SELECT id FROM subjects WHERE kind = 'contact');
 UPDATE deals SET company = :'company' WHERE workspace_id = :'workspace'
     AND id IN (SELECT id FROM subjects WHERE kind = 'deal');
 SELECT 35000 - count(*) AS edits FROM changed_records WHERE workspace_id = :'workspace'

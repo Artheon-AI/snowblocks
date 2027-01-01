@@ -124,9 +124,14 @@ export async function dealRequests(people: Context[]) {
     };
   return {
     async alone() {
-      let met = await measure("Board, own order", 100, () => board(people[0]!, { where: isOpen }));
-      for (const [called, query] of inView)
+      let met = await measure("Board, own order", 100, () => board(people[0]!));
+      for (const [called, query] of boards)
         if (!(await measure(`Board, ${called}`, 100, () => board(people[0]!, query)))) met = false;
+      if (!(await measure("Pipeline, own order", 100, () => board(people[0]!, { where: isOpen }))))
+        met = false;
+      for (const [called, query] of inView)
+        if (!(await measure(`Pipeline, ${called}`, 100, () => board(people[0]!, query))))
+          met = false;
       if (
         !(await measure("Board with a search", 150, () =>
           board(people[0]!, { where: isOpen, search: "pilot" }),

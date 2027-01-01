@@ -207,6 +207,14 @@ async fn files_give_nothing_away_after_access_ends_or_in_another_workspace() {
     refused_download(&office, owner, &uploaded).await;
     refused_download(&office, &other.owner, id).await;
     assert_eq!(download(&office, admin, id).await.status(), StatusCode::OK);
+    for trashed in [true, false] {
+        let change = json!([{"kind":"file","id":id,"trash":trashed}]);
+        office.save(owner, change).await;
+        if trashed {
+            refused_download(&office, admin, id).await;
+        }
+    }
+    assert_eq!(download(&office, admin, id).await.status(), StatusCode::OK);
     let pool = office.db.pool().unwrap();
     sqlx::query!("DELETE FROM memberships WHERE id = $1", admin.membership)
         .execute(pool)

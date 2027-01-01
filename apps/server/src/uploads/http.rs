@@ -162,7 +162,7 @@ async fn contents(
             CROSS JOIN LATERAL (
                 SELECT r.workspace_id, r.content_id, c.size, c.sha256, r.name, c.media_type
                 FROM files r JOIN file_contents c ON (c.workspace_id,c.id) = (r.workspace_id,r.content_id)
-                WHERE r.workspace_id = member.workspace_id AND r.id = $6 LIMIT 1
+                WHERE r.workspace_id = member.workspace_id AND r.id = $6 AND r.trashed_at IS NULL LIMIT 1
             ) f"#,
             digest(token),
             context.actor.instance_id,

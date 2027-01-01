@@ -283,7 +283,7 @@ it("asks again when something else would go by now", async () => {
 });
 
 it("erases once, however often somebody presses", async () => {
-  let answer = (_: undefined) => {};
+  let answer: (said: undefined) => void = () => {};
   const asked = await open(
     { canEdit: true, canErase: true },
     { erase: () => new Promise((resolve) => void (answer = resolve)) },
@@ -295,9 +295,7 @@ it("erases once, however often somebody presses", async () => {
   await userEvent.keyboard("{Enter}");
   // Nobody has to wait for it, and nothing else can be done with it meanwhile.
   await button("Close").click();
-  await expect
-    .element(button("Restore Ída Falk"))
-    .toHaveAttribute("aria-disabled", "true");
+  await expect.element(button("Restore Ída Falk")).toHaveAttribute("aria-disabled", "true");
   answer(undefined);
   await expect.element(page.getByText("Ída Falk is erased")).toBeVisible();
   expect(asked).toHaveLength(1);

@@ -1,9 +1,10 @@
 import { Fragment } from "react";
 
+import { calledAmong } from "@/components/person";
 import { saidIn, textOf, wordsIn } from "@/sync/records/columns";
 import type { FieldPart, Stayed, Undone } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
-import { betweenOf, oneOf, small } from "./changes";
+import { betweenOf, numbered, oneOf, small } from "./changes";
 import { useLook } from "./record-mark";
 import { Named, Said } from "./sentence";
 import { useSource } from "./source";
@@ -89,6 +90,16 @@ function WholeRecord({ one: { kind, id, because } }: { one: Stayed }) {
     default:
       return <>{it} stayed as it was.</>;
   }
+}
+
+/** Whom an undo could not give something back to, because they left meanwhile. */
+export function NotReturned({ undone: { not_returned = [] } }: { undone: Undone }) {
+  const { people } = useSource();
+  return not_returned.map((one) => (
+    <p key={one.username} className="text-pretty text-text-2">
+      {numbered(one.count, "record")} did not go back to {calledAmong(people, one)}, who left.
+    </p>
+  ));
 }
 
 /** "3 values stayed as they were". What came or went as a whole is a record and not a value. */

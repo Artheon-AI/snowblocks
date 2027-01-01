@@ -2913,7 +2913,9 @@ export interface components {
         /** @description Somebody who is no member any more, with what nobody took over. */
         LeftWithRecords: components["schemas"]["Person"] & {
             account_id: string;
-            counts: components["schemas"]["BTreeMap"];
+            counts: {
+                [key: string]: number;
+            };
         };
         /**
          * @description One unresolved line in the written Markdown. Send the chosen text in another

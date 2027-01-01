@@ -11920,7 +11920,14 @@
                 "type": "string"
               },
               "counts": {
-                "$ref": "#/components/schemas/BTreeMap"
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
               }
             }
           }

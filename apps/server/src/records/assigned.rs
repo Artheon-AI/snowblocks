@@ -171,6 +171,7 @@ pub(super) struct Gone {
     account_id: String,
     #[serde(flatten)]
     person: Named,
+    #[schema(value_type = BTreeMap<String, i64>)]
     counts: Counts,
 }
 

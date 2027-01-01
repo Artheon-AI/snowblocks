@@ -117,7 +117,12 @@ function Passages({ found, leave }: { found: Mentions; leave: () => void }) {
 
 /** Files that are about others as well. Nobody else can say whether they may stay as they are. */
 function Shared({ files }: { files: Mentions["shared"] }) {
-  const { Look } = useSource().onTimeline.file ?? {};
+  const { records, onTimeline } = useSource();
+  const { Look } = onTimeline.file ?? {};
+  useShown(
+    records,
+    useMemo(() => files.map(({ id }) => id), [files]),
+  );
   const [looked, look] = useState<{ id: string; from: HTMLElement }>();
   const isOne = files.length === 1;
   return (
@@ -152,8 +157,7 @@ function Shared({ files }: { files: Mentions["shared"] }) {
     </section>
   );
 }
-const box =
-  "max-h-[30dvh] divide-y divide-hair overflow-y-auto rounded-lg border border-hair-2";
+const box = "max-h-[30dvh] divide-y divide-hair overflow-y-auto rounded-lg border border-hair-2";
 
 function Line({ one, leave }: { one: Mention; leave: () => void }) {
   const { records } = useSource();

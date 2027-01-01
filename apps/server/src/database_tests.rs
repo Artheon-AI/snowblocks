@@ -266,3 +266,18 @@ async fn team(db: &Database, business: &Business) -> Vec<(Uuid, String)> {
     .map(|member| (member.account_id, member.role))
     .collect()
 }
+
+fn marked(one: &Value) -> Value {
+    let chars: Vec<_> = one["text"].as_str().unwrap().chars().collect();
+    let mut end = 0;
+    let mut quotes = Vec::new();
+    for mark in one["marks"].as_array().unwrap() {
+        let start = mark["from"].as_u64().unwrap() as usize;
+        assert!(start >= end);
+        end = mark["to"].as_u64().unwrap() as usize;
+        assert!(end > start);
+        quotes.push(chars[start..end].iter().collect::<String>());
+    }
+    assert!(!quotes.is_empty());
+    json!(quotes)
+}

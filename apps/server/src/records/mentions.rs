@@ -88,8 +88,17 @@ struct Mention {
     /// The key of the field that says it.
     field: String,
     text: String,
-    /// The words in it that may name somebody who is erased, as they stand there.
-    words: Vec<String>,
+    /// What stays, in order, without overlap. Offsets count Unicode scalar values in
+    /// `text`, including a leading ellipsis.
+    #[schema(min_items = 1)]
+    marks: Vec<MentionMark>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+struct MentionMark {
+    from: usize,
+    /// The first character after the mark.
+    to: usize,
 }
 
 pub(crate) async fn find(
@@ -225,18 +234,15 @@ impl Elsewhere {
                 {
                     continue;
                 }
-                let mut words: Vec<_> = group.iter().map(|r| &text[r.clone()]).collect();
-                words.sort_unstable();
-                words.dedup();
-                let range = group[0].start..group.iter().map(|r| r.end).max().unwrap_or_default();
+                let (text, marks) = passage(text, group);
                 self.mentions.push(Mention {
                     kind: kind.to_owned(),
                     id: row.id,
                     name: row.name.clone(),
                     trashed: row.trashed,
                     field: field.to_owned(),
-                    text: passage(text, range),
-                    words: words.into_iter().map(str::to_owned).collect(),
+                    text,
+                    marks,
                 });
                 if self.mentions.len() >= MOST_LISTED {
                     first(&mut self.mentions);
@@ -286,26 +292,21 @@ fn in_record(
         } else {
             text
         };
-        let mut places: Vec<_> = people.iter().flat_map(|one| one.uncertain(text)).collect();
-        places.sort_by_key(|r| r.start);
-        places.dedup();
+        let places = Traces::uncertain(text, people);
         for (i, group) in groups(text, &places).enumerate() {
             count += 1;
             if i >= MOST_LISTED {
                 continue;
             }
-            let part = passage(text, group[0].start..group[group.len() - 1].end);
-            let mut words: Vec<_> = people.iter().flat_map(|one| one.alone(&part)).collect();
-            words.sort();
-            words.dedup();
+            let (text, marks) = passage(text, group);
             found.push(Mention {
                 kind: kind.name().to_owned(),
                 id: record.id,
                 name: kind.title(&record.fields),
                 trashed: record.trashed_at.is_some(),
                 field: of.key.to_string(),
-                text: part,
-                words,
+                text,
+                marks,
             });
         }
     }
@@ -330,22 +331,41 @@ fn groups<'a>(
     })
 }
 
-fn passage(text: &str, range: Range<usize>) -> String {
-    let start = text[..range.start]
+/// Keep the entire match, even for an unusually long name. A cut through a name
+/// in the surrounding text must never turn it into a first name by itself.
+fn passage(text: &str, group: &[Range<usize>]) -> (String, Vec<MentionMark>) {
+    let start = text[..group[0].start]
         .char_indices()
         .rev()
         .nth(47)
         .map_or(0, |(i, _)| i);
-    let end = text[range.end..]
+    let mut at = start;
+    let mut offset = usize::from(start != 0);
+    let mut marks: Vec<MentionMark> = Vec::new();
+    for place in group {
+        if place.end <= at {
+            continue;
+        }
+        let next = offset + text[at..place.end].chars().count();
+        if place.start < at {
+            marks.last_mut().unwrap().to = next;
+        } else {
+            let from = offset + text[at..place.start].chars().count();
+            marks.push(MentionMark { from, to: next });
+        }
+        at = place.end;
+        offset = next;
+    }
+    let end = text[at..]
         .char_indices()
         .nth(48)
-        .map_or(text.len(), |(i, _)| range.end + i);
-    let mut part: String = text[start..end].chars().take(176).collect();
+        .map_or(text.len(), |(i, _)| at + i);
+    let mut part = text[start..end].to_owned();
     if start != 0 {
         part.insert(0, '…');
     }
     if end != text.len() {
         part.push('…');
     }
-    part
+    (part, marks)
 }

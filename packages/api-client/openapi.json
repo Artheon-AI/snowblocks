@@ -12353,7 +12353,7 @@
           "trashed",
           "field",
           "text",
-          "words"
+          "marks"
         ],
         "properties": {
           "field": {
@@ -12366,6 +12366,14 @@
           "kind": {
             "type": "string"
           },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MentionMark"
+            },
+            "description": "What stays, in order, without overlap. Offsets count Unicode scalar values in\n`text`, including a leading ellipsis.",
+            "minItems": 1
+          },
           "name": {
             "type": "string",
             "description": "What the record is called."
@@ -12375,13 +12383,24 @@
           },
           "trashed": {
             "type": "boolean"
+          }
+        }
+      },
+      "MentionMark": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "minimum": 0
           },
-          "words": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The words in it that may name somebody who is erased, as they stand there."
+          "to": {
+            "type": "integer",
+            "description": "The first character after the mark.",
+            "minimum": 0
           }
         }
       },

@@ -3090,12 +3090,20 @@ export interface components {
             field: string;
             id: string;
             kind: string;
+            /**
+             * @description What stays, in order, without overlap. Offsets count Unicode scalar values in
+             *     `text`, including a leading ellipsis.
+             */
+            marks: components["schemas"]["MentionMark"][];
             /** @description What the record is called. */
             name: string;
             text: string;
             trashed: boolean;
-            /** @description The words in it that may name somebody who is erased, as they stand there. */
-            words: string[];
+        };
+        MentionMark: {
+            from: number;
+            /** @description The first character after the mark. */
+            to: number;
         };
         /** @description The texts that a person should check before erasing. */
         Mentions: {

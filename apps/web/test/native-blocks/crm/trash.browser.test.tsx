@@ -188,7 +188,7 @@ it("says so when somebody else brought them back before", async () => {
 
 const named = (id: string, more: object) => ({
   ...{ kind: "deal", id, name: "Pilot", trashed: false, field: "name", text: "Pilot" },
-  ...{ words: ["Ida"], ...more },
+  ...{ marks: [{ from: 0, to: 3 }], ...more },
 });
 
 it("lists first what only a person can judge, and leads there", async () => {
@@ -196,7 +196,12 @@ it("lists first what only a person can judge, and leads there", async () => {
   const mentions = () => ({
     mentions: [
       named("one", { name: "Ida's pilot", text: "Ida's pilot" }),
-      named("two", { field: "emails", text: note, trashed: true }),
+      named("two", {
+        field: "emails",
+        text: note,
+        marks: [{ from: note.indexOf("Ida"), to: note.indexOf("Ida") + 3 }],
+        trashed: true,
+      }),
     ],
     count: 60,
     elsewhere: { mentions: [], count: 0 },

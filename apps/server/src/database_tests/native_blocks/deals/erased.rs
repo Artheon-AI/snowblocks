@@ -291,7 +291,13 @@ async fn a_first_name_alone_is_left_to_a_person() {
         let all = found["mentions"].as_array().unwrap().iter();
         let all = all.map(|one| {
             assert_eq!(one["kind"], "deal");
-            [&one["id"], &one["field"], &one["words"], &one["trashed"]].map(Clone::clone)
+            [
+                &one["id"],
+                &one["field"],
+                &crate::database_tests::marked(one),
+                &one["trashed"],
+            ]
+            .map(Clone::clone)
         });
         let all: Vec<_> = all.collect();
         assert_eq!(found["count"], all.len());
@@ -311,7 +317,7 @@ async fn a_first_name_alone_is_left_to_a_person() {
         all,
         [
             of(&pilot, "name", json!(["ZOE"]), false),
-            of(&pilot, "lost_note", json!([last, "Zoë"]), false),
+            of(&pilot, "lost_note", json!(["Zoë", last]), false),
             in_trash(),
         ]
     );

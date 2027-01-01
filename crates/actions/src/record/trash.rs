@@ -272,9 +272,15 @@ fn mentioned(found: &Value) -> Vec<String> {
             let passage = text(&one["text"]);
             // The passage may also name another person being erased from this very text.
             let which = if whole {
-                let names = all(&one["words"])
+                let chars: Vec<_> = passage.chars().collect();
+                let names = all(&one["marks"])
                     .iter()
-                    .map(|one| format!("“{}”", text(one)))
+                    .filter_map(|mark| {
+                        let from = mark["from"].as_u64()? as usize;
+                        let to = mark["to"].as_u64()? as usize;
+                        let name: String = chars.get(from..to)?.iter().collect();
+                        Some(format!("“{name}”"))
+                    })
                     .collect::<Vec<_>>();
                 format!("{} in ", names.join(", "))
             } else {
@@ -341,13 +347,13 @@ mod tests {
     fn the_question_separates_whole_names_elsewhere_from_parts_that_stay() {
         let says = mentioned(&json!({
             "count":1,"mentions":[{"kind":"task","name":"Call Petra","id":"a","field":"title","text":"Call Petra"}],
-            "elsewhere":{"count":3,"mentions":[{"kind":"note","name":"Visit","id":"b","field":"text","text":"Petra Holm called","words":["Petra Holm"]}]}
+            "elsewhere":{"count":3,"mentions":[{"kind":"note","name":"Visit","id":"b","field":"text","text":"🕘 Petra Holm called","marks":[{"from":2,"to":12}]}]}
         })).join("\n");
         assert!(says.contains("Call Petra\nThe whole name"), "{says}");
         assert!(says.contains("stay as they are"), "{says}");
         assert!(
             says.ends_with(
-                "“Petra Holm” in the text of the note \"Visit\" (b) — Petra Holm called\n2 more"
+                "“Petra Holm” in the text of the note \"Visit\" (b) — 🕘 Petra Holm called\n2 more"
             ),
             "{says}"
         );

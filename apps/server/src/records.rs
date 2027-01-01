@@ -63,12 +63,9 @@ pub(crate) fn whole_names_in<'a>(first: &str, last: &str, text: &'a str) -> Vec<
     let mut person = traces::Traces::default();
     person.named(first, last);
     person.settle();
-    let mut all: Vec<_> = person
+    person
         .find(text, false)
         .into_iter()
         .map(|r| &text[r])
-        .collect();
-    all.sort_unstable();
-    all.dedup();
-    all
+        .collect()
 }

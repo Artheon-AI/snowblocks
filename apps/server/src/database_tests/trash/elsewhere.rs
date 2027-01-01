@@ -55,9 +55,9 @@ async fn whole_names_elsewhere_are_shown_separately_and_stay() {
     assert_eq!(
         list["elsewhere"],
         json!({"count":3,"mentions":[
-            {"id":id(0),"kind":"task","name":"Call Petra Holm","trashed":false,"field":"title","text":"Call Petra Holm","words":["Petra Holm"]},
-            {"id":id(1),"kind":"note","name":"Visit","trashed":false,"field":"text","text":"HOLM, Pétra","words":["HOLM, Pétra"]},
-            {"id":id(2),"kind":"file","name":"Petra.Holm.pdf","trashed":true,"field":"name","text":"Petra.Holm.pdf","words":["Petra.Holm"]}
+            {"id":id(0),"kind":"task","name":"Call Petra Holm","trashed":false,"field":"title","text":"Call Petra Holm","marks":[{"from":5,"to":15}]},
+            {"id":id(1),"kind":"note","name":"Visit","trashed":false,"field":"text","text":"HOLM, Pétra","marks":[{"from":0,"to":11}]},
+            {"id":id(2),"kind":"file","name":"Petra.Holm.pdf","trashed":true,"field":"name","text":"Petra.Holm.pdf","marks":[{"from":0,"to":10}]}
         ]})
     );
     office
@@ -160,7 +160,12 @@ async fn elsewhere_agrees_with_searching_every_text_for_each_name() {
             .as_array()
             .unwrap()
             .iter()
-            .map(|one| (one["text"].as_str().unwrap(), one["words"].clone()))
+            .map(|one| {
+                (
+                    one["text"].as_str().unwrap(),
+                    crate::database_tests::marked(one),
+                )
+            })
             .collect();
         assert_eq!(got, want, "{first} {last}");
         assert_eq!(answer["elsewhere"]["count"], want.len());
@@ -217,11 +222,11 @@ async fn elsewhere_excludes_current_and_former_links_for_each_person_in_the_requ
     let group = &list["elsewhere"];
     assert_eq!(group["count"], 2, "{group}");
     assert_eq!(group["mentions"][0]["id"], *id(0));
-    assert_eq!(group["mentions"][0]["words"], json!(["Bea Hill"]));
+    assert_eq!(group["mentions"][0]["marks"], json!([{"from":12,"to":20}]));
     assert_eq!(group["mentions"][1]["id"], *id(4));
     assert_eq!(
-        group["mentions"][1]["words"],
-        json!(["Ada Lee", "Bea Vale"])
+        group["mentions"][1]["marks"],
+        json!([{"from":0,"to":7},{"from":12,"to":20}])
     );
 }
 
@@ -248,7 +253,99 @@ async fn elsewhere_counts_past_fifty_and_keeps_the_first_passages() {
     assert_eq!(shown.len(), 50);
     for one in shown {
         assert_eq!(one["name"], "00 Call");
-        assert_eq!(one["words"], json!(["Juno"]));
+        assert_eq!(one["marks"], json!([{"from":49,"to":53}]));
         assert!(one["text"].as_str().unwrap().chars().count() <= 180);
     }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn marks_point_only_to_what_stays_even_when_the_cut_divides_a_whole_name() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let a = office
+        .add(owner, json!({"first_name":"Tamsin","last_name":"Okoro"}))
+        .await;
+    let b = office.add(owner, json!({"first_name":"Other"})).await;
+    let about = json!([{"kind":"contact","id":a},{"kind":"contact","id":b}]);
+    let notes = [
+        (
+            "A",
+            "Tamsin Okoro and Other spoke. Tamsin will write.".to_owned(),
+        ),
+        (
+            "B",
+            "🎤 Támšin Okoro and Othe\u{301}r spoke. Támsin will write.".to_owned(),
+        ),
+        (
+            "C",
+            format!("Tamsin Okoro {}Tamsin will write.", "x ".repeat(21)),
+        ),
+    ];
+    let rows: Vec<_> = notes
+        .iter()
+        .map(|(title, text)| json!({"kind":"note","add":{"title":title,"text":text,"about":about}}))
+        .collect();
+    office.save(owner, json!(rows)).await;
+    office
+        .save(owner, json!([trash("contact", &json!(a))]))
+        .await;
+    let list = office
+        .ok(owner, "records/mentions", json!({"ids":[a]}))
+        .await;
+    let entries = list["mentions"].as_array().unwrap();
+    assert_eq!(entries.len(), 3);
+    for (entry, (title, text)) in entries.iter().zip(notes) {
+        assert_eq!(entry["name"], title);
+        let word = if title == "B" { "Támsin" } else { "Tamsin" };
+        let start = if title == "C" {
+            assert!(entry["text"].as_str().unwrap().starts_with("…Okoro "));
+            49
+        } else {
+            text.rsplit_once(word).unwrap().0.chars().count()
+        };
+        assert_eq!(entry["marks"], json!([{"from":start,"to":start+6}]));
+        assert_eq!(crate::database_tests::marked(entry), json!([word]));
+        assert!(entry.get("words").is_none());
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_place_cleaned_for_one_person_cannot_stay_for_another() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let ann = office
+        .add(owner, json!({"first_name":"Ann","last_name":"Lee"}))
+        .await;
+    let namesake = office
+        .add(owner, json!({"first_name":"Ann","last_name":"Lee"}))
+        .await;
+    let lee = office
+        .add(owner, json!({"first_name":"Lee","last_name":"Young"}))
+        .await;
+    let other = office.add(owner, json!({"first_name":"Other"})).await;
+    let link = |id: &str| json!({"kind":"contact","id":id});
+    office.save(owner, json!([
+        {"kind":"note","add":{"text":"Ann Lee called. Lee will write.","about":[link(&ann),link(&lee),link(&other)]}}])).await;
+    office
+        .save(
+            owner,
+            json!([
+                trash("contact", &json!(ann)),
+                trash("contact", &json!(namesake)),
+                trash("contact", &json!(lee))
+            ]),
+        )
+        .await;
+    let list = office
+        .ok(
+            owner,
+            "records/mentions",
+            json!({"ids":[ann, namesake, lee]}),
+        )
+        .await;
+    assert_eq!(list["elsewhere"]["count"], 0);
+    assert_eq!(list["count"], 1);
+    assert_eq!(list["mentions"][0]["marks"], json!([{"from":16,"to":19}]));
 }

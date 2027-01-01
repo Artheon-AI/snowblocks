@@ -9,8 +9,8 @@ use super::{Traces, folded, is_start, names_at};
 
 type People<'a> = Vec<(Uuid, &'a Traces)>;
 
-#[derive(Default)]
 pub(in crate::records) struct WholeNames<'a> {
+    people: &'a HashMap<Uuid, Traces>,
     first: HashMap<&'a [char], People<'a>>,
     // The first word of O'Brien may run into the second. Its initial still has to match.
     joined: HashMap<char, People<'a>>,
@@ -19,7 +19,12 @@ pub(in crate::records) struct WholeNames<'a> {
 
 impl<'a> WholeNames<'a> {
     pub(in crate::records) fn of(people: &'a HashMap<Uuid, Traces>) -> Self {
-        let mut all = Self::default();
+        let mut all = Self {
+            people,
+            first: HashMap::new(),
+            joined: HashMap::new(),
+            patterns: Vec::new(),
+        };
         let mut words = BTreeSet::new();
         for (&id, traces) in people {
             for name in &traces.names {
@@ -53,6 +58,7 @@ impl<'a> WholeNames<'a> {
     }
 
     pub(in crate::records) fn find(&self, text: &str, about: &[Uuid]) -> Vec<Range<usize>> {
+        let original = text;
         let text = folded(text);
         let mut word = Vec::new();
         let mut places = Vec::new();
@@ -83,6 +89,10 @@ impl<'a> WholeNames<'a> {
             ends.sort_unstable();
             ends.dedup();
             places.extend(ends.drain(..).map(|end| letter.at.start..end));
+        }
+        // This may be a namesake of someone the record was about.
+        for person in about.iter().filter_map(|id| self.people.get(id)) {
+            person.omit_sure(original, &mut places);
         }
         places
     }

@@ -45,7 +45,7 @@ export async function mentions(owner: Context, sql: (text: string) => string) {
   ] as const) {
     const read = () => ask<{ elsewhere: { count: number } }>(owner, "records/mentions", { ids });
     const answer = await read();
-    console.log(`  ${what}: ${String(answer.elsewhere?.count)} passages elsewhere.`);
+    console.log(`  ${what}: ${String(answer.elsewhere.count)} passages elsewhere.`);
     if (!(await measure(what, Infinity, read))) met = false;
   }
   return met;

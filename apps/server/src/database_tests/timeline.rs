@@ -722,3 +722,62 @@ async fn joined_revisions_leave_one_change_and_do_not_move_a_note() {
     back(&office, &last).await;
     assert_eq!(before, office.history(owner, &contact).await);
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_stretch_that_goes_on_stays_where_somebody_began_to_read() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let id = Uuid::new_v4();
+    save(
+        &office,
+        json!([{"id":id,"kind":"note","add":{"title":"0"}}]),
+    )
+    .await;
+    office.wait(11).await;
+    let edit = async |field: &str, saw: Value, want: &str| {
+        let edit = json!([{"field":field,"saw":saw,"want":want}]);
+        save(&office, json!([{"kind":"note","id":id,"edit":edit}])).await
+    };
+    let first = edit("title", json!("0"), "1").await;
+    // Something else above it, which is the first page.
+    let about = office.add(owner, json!({"first_name":"Ada"})).await;
+    let link = json!([{"field":"about","want":{"kind":"contact","id":about}}]);
+    save(&office, json!([{"kind":"note","id":id,"edit":link}])).await;
+    let ask = async |input: Value, cursor: &Value| {
+        let mut input = input;
+        input["cursor"] = cursor.clone();
+        office.ok(owner, "records/history", input).await
+    };
+    let of_note = json!({"id":id,"limit":1});
+    let page = ask(of_note.clone(), &Value::Null).await;
+    assert_eq!(page["older"], 2, "{page}");
+    // The same for all changes, of which a page has fifty.
+    let people: Vec<_> = (0..50)
+        .map(|_| json!({"kind":"contact","add":{"first_name":"Bo"}}))
+        .collect();
+    for one in people {
+        save(&office, json!([one])).await;
+    }
+    let all = ask(json!({}), &Value::Null).await;
+    let last = edit("title", json!("1"), "2").await;
+    assert_eq!(last["joined"], first["mark"], "{last}");
+    let older = ask(json!({}), &all["next"]).await;
+    let older = older["entries"].as_array().unwrap();
+    let of_title: Vec<_> = older
+        .iter()
+        .filter(|one| one["what"] == "edited" && one["fields"][0]["field"] == "title")
+        .collect();
+    assert_eq!(of_title.len(), 1, "{older:?}");
+    assert_eq!(of_title[0]["id"], last["mark"]);
+    assert_eq!(of_title[0]["fields"][0]["after"], "2");
+    let next = ask(of_note, &page["next"]).await;
+    assert_eq!(next["older"], 1, "{next}");
+    let entry = &next["entries"][0];
+    assert_eq!(entry["what"], "edited", "{next}");
+    assert_eq!(entry["id"], last["mark"]);
+    assert_eq!(entry["fields"][0]["after"], "2");
+    let end = ask(json!({"id":id,"limit":1}), &next["next"]).await;
+    assert_eq!(end["entries"][0]["what"], "added");
+    assert!(end["next"].is_null());
+}

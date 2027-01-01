@@ -177,8 +177,8 @@ pub(super) async fn page(
         available.insert(0, "change".to_owned());
     }
     let older = (changes + count - limit).max(0);
-    let mut revisions: Vec<_> = rows.iter().map(|one| one.revision).collect();
-    revisions.dedup();
+    let revisions = rows.iter().flat_map(|one| [one.at.0, one.row.revision]);
+    let revisions: Vec<_> = revisions.collect();
     let made = made(reading, &revisions).await?;
     let entries = merge(rows, &made, keys, &mut place, limit)?;
     let mut result = answer(reading, kinds, name, entries, None).await?;
@@ -193,7 +193,7 @@ pub(super) async fn page(
 /// Changes keep their revision order, even if a server's clock went back.
 /// Pointers win a tie, then the kind and ID settle it between pointers.
 fn merge(
-    rows: Vec<Row>,
+    rows: Vec<Placed>,
     made: &[Made],
     keys: Vec<Key>,
     place: &mut Boundary,
@@ -203,26 +203,24 @@ fn merge(
     let mut keys = keys.into_iter().peekable();
     let mut entries = Vec::new();
     for _ in 0..limit {
-        let change = rows
-            .peek()
-            .map(|row| {
-                made.iter()
-                    .find(|m| m.revision == row.revision)
-                    .ok_or(Failure::Unavailable)
-            })
-            .transpose()?;
+        let find = |revision| {
+            let mut made = made.iter();
+            made.find(|one| one.revision == revision)
+                .ok_or(Failure::Unavailable)
+        };
+        let change = rows.peek().map(|one| find(one.at.0)).transpose()?;
         if let Some(one) = change
             && keys.peek().is_none_or(|key| one.exact > key.exact)
         {
-            let row = rows.next().ok_or(Failure::Unavailable)?;
-            place.revision = row.revision;
-            place.place = row.place;
+            let Placed { at, row } = rows.next().ok_or(Failure::Unavailable)?;
+            (place.revision, place.place) = at;
             // A new entry above this page belongs on a reload, even if this whole page was changes.
             if place.before.as_ref().is_none_or(|time| time > &one.exact) {
                 place.before = Some(one.exact.clone());
                 place.entry = None;
             }
-            entries.push(row.with(one.clone())?);
+            let made = find(row.revision)?.clone();
+            entries.push(row.with(made)?);
         } else if let Some(key) = keys.next() {
             place.before = Some(key.exact);
             place.entry = Some((key.kind.clone(), key.id));
@@ -240,6 +238,13 @@ fn merge(
     Ok(entries)
 }
 
+/// What a change says, and the revision and place at which it stands. That is another one for
+/// writing that went on since somebody began to read.
+struct Placed {
+    at: (i64, i32),
+    row: Row,
+}
+
 /// Count and order narrow keys. The saved fields can be long, so fetch them only for this page.
 async fn changes(
     reading: &mut Reading,
@@ -247,7 +252,7 @@ async fn changes(
     fields: Option<&[String]>,
     place: &Boundary,
     limit: i64,
-) -> Result<(Vec<Row>, i64), Failure> {
+) -> Result<(Vec<Placed>, i64), Failure> {
     struct Position {
         revision: i64,
         place: i32,
@@ -260,16 +265,20 @@ async fn changes(
             Position,
             r#"SELECT revision, place, count(*) OVER () AS "total!"
             FROM changed_records c
-            WHERE workspace_id=$1 AND record_id=$2 AND joined_into IS NULL
+            WHERE workspace_id=$1 AND record_id=$2 AND (joined_into IS NULL OR joined_into > $7)
                 AND revision <= $3 AND (revision < $3 OR place > $4)
-                AND EXISTS (SELECT FROM jsonb_array_elements(c.fields) f WHERE f->>'field'=ANY($5))
+                AND EXISTS (SELECT FROM jsonb_array_elements(CASE WHEN joined_into IS NULL THEN c.fields
+                    ELSE (SELECT l.fields FROM record_versions l WHERE l.workspace_id=$1
+                        AND l.revision=last_save($1,c.revision) AND l.record_id=$2) END) f
+                    WHERE f->>'field'=ANY($5))
             ORDER BY revision DESC, place LIMIT $6"#,
             reading.workspace,
             records[0],
             place.revision,
             place.place,
             fields,
-            limit
+            limit,
+            place.start
         )
         .fetch_all(reading.write.db())
         .await?
@@ -280,7 +289,7 @@ async fn changes(
             Position,
             r#"WITH wanted AS NOT MATERIALIZED (
                 SELECT record_id,revision,place FROM changed_records
-                WHERE workspace_id=$1 AND joined_into IS NULL
+                WHERE workspace_id=$1 AND (joined_into IS NULL OR joined_into > $6)
                     AND revision <= $3 AND (revision < $3 OR place > $4)
             )
             SELECT k.revision AS "revision!", k.place AS "place!", one.total AS "total!"
@@ -298,7 +307,8 @@ async fn changes(
             records,
             place.revision,
             place.place,
-            limit
+            limit,
+            place.start
         )
         .fetch_all(reading.write.db())
         .await?
@@ -308,17 +318,30 @@ async fn changes(
     };
     let (revisions, places): (Vec<_>, Vec<_>) =
         keys.iter().map(|key| (key.revision, key.place)).unzip();
-    let rows = sqlx::query_as!(
-        Row,
-        r#"SELECT r.revision AS "revision!",r.place AS "place!",r.kind AS "kind!",r.record_id AS "record_id!",r.what AS "what!",r.version AS "version!",r.fields
-            FROM unnest($2::bigint[],$3::int[]) k(revision,place) JOIN record_versions r
-                ON r.workspace_id=$1 AND r.revision=k.revision AND r.place=k.place
-            ORDER BY r.revision DESC,r.place"#,
+    // A stretch of writing changes one record alone.
+    let rows = sqlx::query!(
+        r#"SELECT k.revision AS "at!",k.place AS "at_place!",r.revision AS "revision!",r.place AS "place!",r.kind AS "kind!",r.record_id AS "record_id!",r.what AS "what!",r.version AS "version!",r.fields
+            FROM unnest($2::bigint[],$3::int[]) k(revision,place)
+            CROSS JOIN LATERAL (SELECT last_save($1,k.revision) AS revision) l JOIN record_versions r
+                ON r.workspace_id=$1 AND r.revision=l.revision AND r.place=k.place
+            ORDER BY k.revision DESC,k.place"#,
         reading.workspace,
         &revisions,
         &places
     )
     .fetch_all(reading.write.db())
     .await?;
-    Ok((rows, first.total))
+    let placed = rows.into_iter().map(|one| Placed {
+        at: (one.at, one.at_place),
+        row: Row {
+            revision: one.revision,
+            place: one.place,
+            kind: one.kind,
+            record_id: one.record_id,
+            what: one.what,
+            version: one.version,
+            fields: one.fields,
+        },
+    });
+    Ok((placed.collect(), first.total))
 }

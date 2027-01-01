@@ -11,7 +11,8 @@ use super::{Failure, ReadHistory, Reading};
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Boundary {
-    start: i64,
+    /// Writing that went on since then stays where it was.
+    pub(super) start: i64,
     pub(super) revision: i64,
     pub(super) place: i32,
     /// UTC with all six fractional digits. The shorter time for display loses ties.

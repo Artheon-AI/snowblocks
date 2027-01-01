@@ -134,17 +134,21 @@ export function RecordPage(about: About) {
   );
 }
 
-/** What scrolls on the page. It has the keyboard until somebody chooses something, so the arrows scroll. */
+/**
+ * What scrolls on the page. It has the keyboard until somebody chooses something, so the arrows
+ * scroll. Beside something else that one keeps the keyboard.
+ */
 function Scroller({
   under,
+  isPart,
   className,
   children,
-}: Pick<About, "under"> & { className: string; children: ReactNode }) {
+}: Pick<About, "under" | "isPart"> & { className: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const isPage = under === "page";
   useLayoutEffect(() => {
-    if (isPage && isFree()) box.current!.focus({ preventScroll: true });
-  }, [isPage]);
+    if (isPage && !isPart && isFree()) box.current!.focus({ preventScroll: true });
+  }, [isPage, isPart]);
   return (
     <div
       ref={box}
@@ -271,7 +275,7 @@ function Body({
     const shown = { id: place, role: "tabpanel", "aria-label": open.name };
     if (isNarrow)
       return (
-        <Scroller {...{ under }} className="@container">
+        <Scroller {...{ under, isPart }} className="@container">
           <div className="flex flex-col gap-(--space-5) px-(--space-5) pt-(--space-6) pb-(--space-4)">
             {head}
           </div>
@@ -289,7 +293,10 @@ function Body({
         <div className="flex min-h-0 flex-1">
           <div className="@container flex min-w-0 flex-1 flex-col">
             <PartRow {...row} className="px-(--space-6)" />
-            <Scroller {...{ under }} className="px-(--space-6) pt-(--space-5) pb-(--space-10)">
+            <Scroller
+              {...{ under, isPart }}
+              className="px-(--space-6) pt-(--space-5) pb-(--space-10)"
+            >
               <div className="mx-auto flex max-w-3xl flex-col gap-(--space-5)">
                 {run}
                 <div {...shown}>{open.shows}</div>

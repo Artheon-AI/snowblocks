@@ -206,7 +206,9 @@ it("takes what a note is about off and adds something else", async () => {
   const p = await open();
   await status("No notes yet");
   await userEvent.keyboard("c");
-  await button("Take it off").first().click();
+  await button(/^Take off/)
+    .first()
+    .click();
   const plus = page.getByRole("combobox", { name: "Add a contact, company or deal" });
   await expect.element(plus).toHaveFocus();
   await userEvent.keyboard("{Enter}");

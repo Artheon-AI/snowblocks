@@ -47,7 +47,8 @@ export function WalkTitle({ id }: { id: string }) {
         if (event.key !== "Enter" && event.key !== "Escape") return;
         event.preventDefault();
         isCancelled.current = event.key === "Escape";
-        event.currentTarget.blur();
+        // They go on with the task, and its keys work again.
+        event.currentTarget.closest<HTMLElement>("[data-holds]")?.focus();
       }}
       className="-mx-1.5 field-sizing-content resize-none rounded-md bg-transparent px-1.5 type-title text-lg outline-none hover:bg-(--wash-hover) focus:bg-popover focus:outline-2 focus:outline-ring focus:outline-solid max-sm:max-h-[4lh]"
     />

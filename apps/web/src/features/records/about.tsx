@@ -55,18 +55,13 @@ export function About({
             <RecordLink kind="record" id={id} mark className="text-foreground" />
           </Faded>
           {remove && (
-            <button
-              type="button"
-              aria-label="Take it off"
-              title="Take it off"
-              onClick={() => {
+            <TakeOff
+              id={id}
+              act={() => {
                 remove(id);
                 plus.current?.focus();
               }}
-              className="grid h-full w-5 shrink-0 cursor-pointer place-items-center rounded-md text-icon hover:text-foreground max-sm:w-9"
-            >
-              <X aria-hidden className="size-3" />
-            </button>
+            />
           )}
         </span>
       ))}
@@ -74,6 +69,23 @@ export function About({
         <AddOne {...{ is, add, plus }} taken={all} says={!ids.length} />
       )}
     </span>
+  );
+}
+
+/** Its name says which one, for whoever hears the buttons one after another. */
+function TakeOff({ id, act }: { id: string; act: () => void }) {
+  const { records } = useSource();
+  const name = useOf(records, id, () => records.called(id)) || "No name";
+  return (
+    <button
+      type="button"
+      aria-label={`Take off ${name}`}
+      title="Take it off"
+      onClick={act}
+      className="grid h-full w-5 shrink-0 cursor-pointer place-items-center rounded-md text-icon hover:text-foreground max-sm:w-9"
+    >
+      <X aria-hidden className="size-3" />
+    </button>
   );
 }
 

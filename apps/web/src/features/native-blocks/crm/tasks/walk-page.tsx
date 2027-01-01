@@ -146,7 +146,7 @@ export function WalkPage({ walk, isBeside, showRun, toAll }: WalkProps) {
             <ChevronRight aria-hidden />
           </Button>
         </div>
-        <Card key={id} {...{ walk, id, step, isNarrow }} />
+        <Card {...{ walk, id, step, isNarrow }} />
         {!isNarrow && <WalkList walk={walk} go={(to) => setWalk((now) => jumpTo(now, to))} />}
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -269,6 +269,7 @@ function useWalkSteps({
   };
 }
 
+/** What they do with it stays in its place for the next one, so that the keyboard stays there too. */
 function Card({
   walk,
   id,
@@ -316,11 +317,17 @@ function Card({
         </>
       ) : (
         <>
-          <WalkTitle id={id} />
+          <WalkTitle key={id} id={id} />
           <div className="-ml-1 flex flex-wrap items-center gap-2">
-            <TaskDay {...{ id }} due={task.due} finished={task.finished_at} align="start" />
-            <OwnerButton {...{ id }} owner={task.owner} align="start" />
-            {!isNarrow && <AboutTask id={id} />}
+            <TaskDay
+              key={id}
+              {...{ id }}
+              due={task.due}
+              finished={task.finished_at}
+              align="start"
+            />
+            <OwnerButton key={`owner ${id}`} {...{ id }} owner={task.owner} align="start" />
+            {!isNarrow && <AboutTask key={`about ${id}`} id={id} />}
           </div>
         </>
       )}

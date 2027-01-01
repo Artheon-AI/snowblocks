@@ -63,7 +63,7 @@ async function begin({ tasks = some, wide = 1100 }: { tasks?: Task[]; wide?: num
   await expect.element(title).toHaveValue("Send the contract");
   return p;
 }
-const button = (name: string) => page.getByRole("button", { name, exact: true });
+const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
 const title = page.getByRole("textbox", { name: "Task", exact: true });
 const step = page.getByRole("textbox", { name: "Next step" });
 const text = (says: string) => page.getByText(says, { exact: true });
@@ -231,5 +231,5 @@ it("has no list on a phone, and its buttons above the record", async () => {
   await expect
     .element(page.getByRole("list", { name: "Tasks to go through" }))
     .not.toBeInTheDocument();
-  await expect.element(button("Take it off")).not.toBeInTheDocument();
+  await expect.element(button(/^Take off/)).not.toBeInTheDocument();
 });

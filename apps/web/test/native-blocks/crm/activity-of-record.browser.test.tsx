@@ -284,6 +284,14 @@ it("keeps a note open and the cursor in it, whatever others do to its line", asy
   await expect.poll(said).toHaveLength(2);
 });
 
+it("says of a closed note that what somebody wrote in it is not saved yet", async () => {
+  await open({ ...all, entries: [stands(call, 3), moved(1, 7)] });
+  await button(/^Call/).click();
+  await page.getByRole("textbox", { name: "Title of the note" }).fill("Visit");
+  await button(/^Visit/).click();
+  await expect.element(page.getByText("Not saved yet")).toBeVisible();
+});
+
 it("closes a note that a colleague deletes, and the keyboard stays there", async () => {
   const p = await open({ ...all, entries: [stands(call, 3), moved(1, 7)] });
   await button(/^Call/).click();

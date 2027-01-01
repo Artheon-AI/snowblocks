@@ -333,9 +333,12 @@ export function Line({
   undo,
   gone = false,
   end,
+  state,
   children,
 }: Partial<Omit<Said, "entry">> & {
   entry: Pick<AnyEntry, "at" | "person" | "agent">;
+  /** What is more important now than its time. */
+  state?: string | undefined;
   children: ReactNode;
 }) {
   return (
@@ -347,7 +350,11 @@ export function Line({
         {end && <span className="text-text-3">{end}</span>}
       </p>
       {undo}
-      <Time at={entry.at} />
+      {state ? (
+        <span className="shrink-0 text-xs text-text-3">{state}</span>
+      ) : (
+        <Time at={entry.at} />
+      )}
     </div>
   );
 }

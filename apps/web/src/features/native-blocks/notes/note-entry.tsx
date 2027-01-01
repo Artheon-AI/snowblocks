@@ -17,11 +17,13 @@ const LeftNote = later<{ id: string }>("note", async () => {
 /** A note on the timeline of a record: who wrote it and its first words. It opens into the whole. */
 export function NoteEntry({ entry, on, isOpen, setOpen }: LineProps) {
   const { id } = entry;
-  const { isRead, title, gist } = useWords(id);
+  const { isRead, title, gist, isUnsaved } = useWords(id);
   const isBrief = use(SaysDay);
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <Line entry={entry}>wrote a note</Line>
+      <Line entry={entry} state={isUnsaved && !isOpen ? "Not saved yet" : undefined}>
+        wrote a note
+      </Line>
       <button
         type="button"
         aria-expanded={isOpen}

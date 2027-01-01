@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 import { useSource } from "@/features/records/source";
 import { useSeen } from "@/sync/records/use-records";
-import { gistOf } from "./gist";
+import { gistIn, gistOf } from "./gist";
 import type { NoteRecord } from "./note-head";
 import { useNames } from "./use-names";
 
@@ -24,7 +24,7 @@ export function useWords(id: string) {
     note,
     isRead: !!note || text !== undefined,
     title: (title ?? note?.title)?.trim() || "Untitled",
-    gist: (words == null ? note?.excerpt : gistOf(words, nameOf)) || "Empty",
+    gist: (words == null ? gistIn(note?.excerpt ?? "") : gistOf(words, nameOf)) || "Empty",
     isUnsaved,
   };
 }

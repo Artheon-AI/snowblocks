@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { gistOf, rowOf } from "@/features/native-blocks/notes/gist";
+import { gistIn, gistOf, rowOf } from "@/features/native-blocks/notes/gist";
 import { agoIn, periodIn, timeIn, whenIn, wholeMoment } from "@/lib/moments";
 
 const zone = "Europe/Prague";
@@ -67,4 +67,10 @@ test("the first words of a note have a stop between its lines and no signs of it
     gistOf(`## Visit\n\n- [ ] Call @[contact:${id}]\n- **Send** the price\n\nDone!`, nameOf),
   ).toBe("Visit. Call Ada Holm. Send the price. Done!");
   expect(gistOf("\n\n", nameOf)).toBe("");
+});
+test("the first words from the server say that there is more, and end with a whole word", () => {
+  expect(gistIn("All of it.")).toBe("All of it.");
+  const long = `${"word ".repeat(31)}and the weather`;
+  expect(gistIn(long.slice(0, 160))).toBe(`${"word ".repeat(31)}and…`);
+  expect(gistIn("x".repeat(160))).toBe(`${"x".repeat(160)}…`);
 });

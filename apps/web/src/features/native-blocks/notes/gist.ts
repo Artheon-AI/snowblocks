@@ -23,6 +23,13 @@ const joined = (lines: string[]) =>
 /** The first words of a text on one line, as the server gives them for a list. */
 export const gistOf = (text: string, nameOf: NameOf) =>
   joined(linesOf(text.slice(0, ENOUGH), nameOf));
+/** The same where the server gave it. It stops in the middle of a word if there is more. */
+export function gistIn(excerpt: string) {
+  const letters = Array.from(excerpt);
+  if (letters.length < LONG) return excerpt;
+  const space = letters.lastIndexOf(" ");
+  return `${letters.slice(0, space > LONG - BEFORE ? space : LONG).join("")}…`;
+}
 
 /** So many letters into a text people still see what they look for. */
 const SEEN = 40;

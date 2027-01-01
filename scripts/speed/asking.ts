@@ -34,7 +34,12 @@ export const save = <Answer>(who: Context, records: object[], more: object = {})
     ...more,
   });
 
-export const at = (all: number[], share: number) =>
-  all.toSorted((a, b) => a - b)[Math.min(all.length - 1, Math.floor(all.length * share))] ?? NaN;
+/** Nearest rank for a limit, so the nineteenth of twenty counts. */
+export function at(all: number[], share: number) {
+  const values = all.toSorted((a, b) => a - b);
+  const rank = Math.ceil(values.length * share);
+  if (share === 0.5 && values.length % 2 === 0) return (values[rank - 1]! + values[rank]!) / 2;
+  return values[rank - 1] ?? NaN;
+}
 export const round = (ms: number) => ms.toFixed(ms < 10 ? 1 : 0).padStart(6);
 export const pick = <T>(all: T[]) => all[Math.floor(Math.random() * all.length)]!;

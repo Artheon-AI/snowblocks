@@ -706,7 +706,11 @@ async fn the_agent_and_terminal_read_the_same_timeline() {
     )
     .await;
     assert!(!failed, "{page}");
-    assert_eq!(page["entries"], notes["entries"]);
+    // Only the terminal also says what is empty, such as the agent of what a person did alone.
+    let mut read = notes["entries"].clone();
+    let entry = read[0].as_object_mut().unwrap();
+    entry.retain(|_, value| !value.is_null());
+    assert_eq!(page["entries"], read);
     assert_eq!(page["entries"][0]["id"], added["records"][0]["id"]);
     assert_eq!(page["entries"][0]["name"], "A visit");
     assert_eq!(page["record"]["kind"], "company");

@@ -228,14 +228,20 @@ async fn end(db: &Database, business: &Business, how: Ending) {
     let pool = db.pool().unwrap();
     match how {
         Ending::Demoted => {
-            let request = owner.asks(json!({
-                "membership_id": admin.context.membership_id,
-                "from": "admin",
-                "to": "viewer",
-            }));
-            change_role(db, request, &owner.token, &owner.context.workspace_id)
-                .await
-                .unwrap();
+            let ask = || {
+                let request = owner.asks(json!({
+                    "membership_id": admin.context.membership_id,
+                    "from": "admin",
+                    "to": "viewer",
+                }));
+                change_role(db, request, &owner.token, &owner.context.workspace_id)
+            };
+            // On a busy machine it can wait too long behind the writers, some of whom were cut off.
+            // Nobody knows then whether it was done, so whoever asked tries again.
+            match ask().await {
+                Err(Failure::Unavailable) => ask().await.unwrap(),
+                told => told.unwrap(),
+            }
         }
         Ending::DemotedByHand => {
             sqlx::query!(

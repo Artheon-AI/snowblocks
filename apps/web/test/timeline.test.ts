@@ -216,6 +216,25 @@ test("somebody who is erased goes at once, and the others stay", async () => {
   expect(p.shown()).toEqual(["file", 2, 1]);
 });
 
+test("an answer from before an erase brings nobody back", async () => {
+  const p = page(ada, 2, { size: 25, counts: true });
+  p.writes("note");
+  p.timeline.restart();
+  await wait(0);
+  p.records.show(["note"]);
+  p.hold();
+  p.happens("ada");
+  await p.news("contact", "ada");
+  p.erases("note");
+  await p.news("note", "note");
+  const seen: unknown[] = [];
+  p.timeline.watch(() => seen.push(p.shown()));
+  await p.release();
+  await wait(2000);
+  expect(p.shown()).toEqual([4, 2, 1]);
+  expect(seen.flat()).not.toContain("note");
+});
+
 test("a change shows with every entry that was there, and what was taken back says so", async () => {
   const p = page(ada, 5);
   await wait(0);

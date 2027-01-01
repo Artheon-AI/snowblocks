@@ -64,4 +64,18 @@ Times are milliseconds for 20 requests per row, with the host’s one-minute loa
 | Second page, alternating | 40.6 | 53.0 | 54.3 | 1.45–1.45 |
 | Move 500 tasks | 152.8 | 210.3 | 255.0 | 1.45–1.42 |
 
+The page asks once when it opens, and the answer has the first words of each entry with it. Later the same day we measured what it asks with each choice of "What shows", and the newest six for the overview, in the same way. The whole activity took as long as above.
+
+| Request | Median | 19th | Slowest | Load |
+| --- | ---: | ---: | ---: | --- |
+| Changes, first page | 36.0 | 39.9 | 40.9 | 1.22–1.22 |
+| Changes, second page | 38.6 | 44.7 | 45.9 | 1.22–1.22 |
+| Notes, first page | 26.2 | 36.5 | 38.2 | 1.22–1.22 |
+| Notes, second page | 28.9 | 39.8 | 41.1 | 1.22–1.22 |
+| Finished tasks, first page | 26.6 | 41.1 | 42.7 | 1.22–1.20 |
+| Finished tasks, second page | 26.5 | 34.5 | 39.1 | 1.20–1.20 |
+| Files, first page | 25.7 | 32.4 | 35.8 | 1.20–1.20 |
+| Files, second page | 24.8 | 29.0 | 29.1 | 1.20–1.20 |
+| The newest six | 37.4 | 41.8 | 43.5 | 1.20–1.20 |
+
 The two processors were too busy to meet the limits [under concurrent load](0019-lists-of-any-size.md#what-counts-as-fast-enough).

@@ -91,6 +91,8 @@ To see one file without its content, move it out of `.data/files`. Its window an
 
 ### Activity, trash and erasing
 
+A file stands in **Activity** of each record that it is on, and of the company of those, as **Nora Berg added Offer.pdf**, at the time when it was added. A press on its name opens the look at the file, and Esc leads back to the name. A file in the trash has no line. While somebody looks at one that a colleague removes, the window says **This file is not there any more.**
+
 ## Gotchas
 
 A file record always needs its content. A name alone cannot create it.

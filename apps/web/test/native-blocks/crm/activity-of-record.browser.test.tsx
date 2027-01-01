@@ -239,6 +239,7 @@ it("leads back to everything once the last one of a kind is gone", async () => {
   await p.happens({ records: [{ ...opened, version: 2 } as Told], entries: left }, "task", "offer");
   await expect.poll(choices).toEqual(["All*", "Notes", "Changes"]);
   expect(said()).toHaveLength(2);
+  await expect.element(button("All")).toHaveFocus();
   await button("Notes").click();
   await button(/^Call/).click();
   await button("Delete the note").click();
@@ -314,17 +315,17 @@ it("folds changes only where nothing stands between them, and keeps what is open
   const p = await open({ ...all, entries: [...days, stands(call, 5), ...before] });
   await expect.poll(said).toHaveLength(3);
   await button(/made 3 changes/)
-    .last()
+    .first()
     .click();
   const isOpen = () =>
     [...document.querySelectorAll('[aria-label="Activity"] > li')].map(
       (one) => !!one.querySelector("ul"),
     );
-  await expect.poll(isOpen).toEqual([false, false, true]);
+  await expect.poll(isOpen).toEqual([true, false, false]);
   // A file that somebody says is from before splits it.
   await p.happens({ records: [draft], entries: [moved(7, 1), ...p.entries()] }, "company", "berg");
   await expect.element(button(/made 4 changes/)).toBeVisible();
-  expect(isOpen()).toEqual([false, false, true]);
+  expect(isOpen()).toEqual([true, false, false]);
 });
 
 it("has the newest six in the overview by their titles, and opens a note there", async () => {

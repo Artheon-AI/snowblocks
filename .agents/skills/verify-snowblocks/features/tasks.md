@@ -144,6 +144,14 @@ As Nora open the pilot at Halden. **Next steps** in its overview has up to four 
 
 ### Activity, trash and erasing
 
+A finished task stands in **Activity** of each record that it is about, and of the company of those, as **Félix Moreau finished Send the offer**, at the time when somebody finished it. It names who did that and not the owner. Nothing there opens it or takes it back. Reopened or in the trash, its line is gone, and finished again it stands at the new time. That somebody added or changed a task is not told there.
+
+```sh
+TASK=$(just snowblocks record add task "Send the offer" about="Marta Queirós" -w Tidewell --as nora | jq -r '.records[0].id')
+just snowblocks task finish "$TASK" -w Tidewell --as felix
+just snowblocks task reopen "$TASK" -w Tidewell --as felix
+```
+
 ## Gotchas
 
 - While the pointer moves over a line, no line moves away from under it. What others change shows about three seconds after it rests, or once it leaves the lines.

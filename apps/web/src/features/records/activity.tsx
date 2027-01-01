@@ -100,7 +100,9 @@ export function Activity({
   const [returns, setReturns] = useState(0);
   useLayoutEffect(() => {
     const { activeElement } = document;
-    if (returns && (activeElement === document.body || activeElement === box.current))
+    // The button that they chose can go a moment later.
+    const isAtChoices = all.current?.parentElement?.contains(activeElement);
+    if (returns && (isAtChoices || [document.body, box.current].includes(activeElement as never)))
       (all.current ?? box.current)?.focus({ preventScroll: true });
   }, [returns, box]);
   const choose = (next: string | undefined) => {

@@ -44,11 +44,11 @@ A copied data directory only starts with the same major version of PostgreSQL th
    **Then put the matching folder of files in place.** First set the current one aside and keep it. If all you have is the database from before an update, leave the current folder in place. A version from before files ignores it. Keep it for the next update.
 
    - **Older folder.** The database lists files added in between, but they will not open. A matching mark says nothing about the date. Look for a later copy before you go on.
-   - **Newer folder.** Files added in between have no records in the copy. A file erased since the copy can be missing, even on the same day. **Erase now** and the end of 30 days in the trash can remove the contents at once. Going back more than 15 days can also lose contents that had a grace period. Keep a separate copy of the folder with each database backup.
+   - **Newer folder.** Files added in between have no records in the copy. What somebody took out of the trash with **Erase now** is missing, even on the same day. Files that left the trash after their 30 days are there for 15 more, so going back further than that can lose them too. Keep a separate copy of the folder with each database backup.
 
    The first time the restored database sees extra contents, a **15-day window** starts for those contents, even if they are years old. Save them elsewhere within that time. The server cannot recover their names or links. A copy made between an upload and its save can instead know it as an unfinished upload. Save that one within the first day of running. A removal already committed in the copy can finish immediately. A deadline already in the copy does not start again.
 
-   If an upload was undone and its last record has left the trash, the contents wait another 15 days. Contents of a deleted workspace wait 15 days from the next inspection. Cleanup runs hourly. If the server warns about the folder, [check the mount and the copy](#if-the-folder-of-files-is-wrong) before accepting a replacement.
+   After its 30 days in the trash a file's contents wait another 15 days. Contents of a deleted workspace wait 15 days from the next inspection. Cleanup runs hourly. If the server warns about the folder, [check the mount and the copy](#if-the-folder-of-files-is-wrong) before accepting a replacement.
 
 3. **End every session and whatever else lets someone in** in the copy before you start Snowblocks. A copy brings back sessions that ended after it was made, a code for the first setup that someone may still have, and links to join or to set a new password that were used, replaced or cancelled since:
 

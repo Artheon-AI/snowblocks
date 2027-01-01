@@ -420,10 +420,10 @@ async fn others(
 }
 
 /// Erase what has been in the trash for 30 days, until the server stops.
-pub(crate) async fn tidy(db: Database, kinds: Kinds, store: crate::uploads::Store) {
+pub(crate) async fn tidy(db: Database, kinds: Kinds) {
     loop {
         // The next round comes to what this one could not do.
-        let _ = empty(&db, kinds, &store).await;
+        let _ = empty(&db, kinds).await;
         tokio::select! {
             () = sleep(TIDY) => {}
             () = db.live.stopped() => return,
@@ -432,7 +432,7 @@ pub(crate) async fn tidy(db: Database, kinds: Kinds, store: crate::uploads::Stor
 }
 
 /// One workspace after another, and many records at a time. Nobody waits for all of them.
-async fn empty(db: &Database, kinds: Kinds, store: &crate::uploads::Store) -> Result<(), Failure> {
+async fn empty(db: &Database, kinds: Kinds) -> Result<(), Failure> {
     for kind in kinds {
         let (mut except, mut most) = (Vec::new(), MOST);
         loop {
@@ -444,7 +444,7 @@ async fn empty(db: &Database, kinds: Kinds, store: &crate::uploads::Store) -> Re
                 break;
             };
             due.retain(|(of, ..)| *of == workspace);
-            match erase_due(db, kinds, *kind, workspace, &due, store).await {
+            match erase_due(db, kinds, *kind, workspace, &due).await {
                 Ok(()) => most = MOST,
                 // Such as a company with very many contacts. Less at once takes less time.
                 Err(_) if most > 1 => most = most.min(due.len()).div_ceil(2),
@@ -464,7 +464,6 @@ async fn erase_due(
     kind: &'static dyn Kind,
     workspace: Uuid,
     due: &[(Uuid, Uuid, String)],
-    store: &crate::uploads::Store,
 ) -> Result<(), Failure> {
     let mut write = Write::in_line(db, &format!("records/{workspace}")).await?;
     let operation = new_id().ok_or(Failure::Unavailable)?.to_string();
@@ -484,32 +483,11 @@ async fn erase_due(
             ids.push(record.id);
         }
     }
-    // Undoing an addition keeps the usual grace period for its bytes.
-    // Handle those together. The next pass picks up ordinary deletions.
-    let undone = sqlx::query_scalar!(
-        r#"SELECT record_id AS "record_id!" FROM (
-            SELECT DISTINCT ON (r.record_id) r.record_id,c.undoes,c.part_of
-            FROM changed_records r JOIN record_changes c
-                ON c.workspace_id=r.workspace_id AND c.revision=r.revision
-            WHERE r.workspace_id=$1 AND r.record_id=ANY($2) AND r.what='deleted'
-            ORDER BY r.record_id,r.revision DESC
-        ) d WHERE undoes IS NOT NULL OR part_of IS NOT NULL"#,
-        workspace,
-        &ids
-    )
-    .fetch_all(write.db())
-    .await?;
-    let immediate = undone.is_empty();
-    if !immediate {
-        ids = undone;
-    }
-    let done = wipe(&mut write, workspace, kinds, &ids, immediate).await?;
+    // The contents of files wait, so that whoever goes back to an earlier copy still finds them.
+    let done = wipe(&mut write, workspace, kinds, &ids, false).await?;
     if !done.is_empty() {
         let operation = (&*operation, Vec::new());
         record(write, &actor, &operation, &done, Beside::default()).await?;
-        if immediate {
-            remove_contents(db, store, &done);
-        }
     }
     Ok(())
 }

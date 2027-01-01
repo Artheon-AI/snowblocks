@@ -125,15 +125,19 @@ async fn the_list_before_an_erase_finds_what_the_erase_finds() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
-async fn an_address_goes_out_of_a_file_name_whatever_endings_follow_it() {
+async fn the_list_and_the_erase_agree_about_addresses_before_file_endings() {
     let (_dir, office) = opened().await;
     let owner = &office.business.owner;
-    let person = json!({"first_name":"Quinn","emails":["q@acme.test"]});
+    let person = json!({"first_name":"Quinn","last_name":"Lind","emails":["q@acme.test","lind@home.example"]});
     let id = office.add(owner, person).await;
     let other = office.add(owner, json!({"first_name":"Ada"})).await;
     let about = json!([{"kind":"contact","id":id},{"kind":"contact","id":other}]);
     let mut files = Vec::new();
     for (name, left) in [
+        ("lind@home.example.pdf", "Removed contact.pdf"),
+        ("lind@home.example.TAR.gz", "Removed contact.TAR.gz"),
+        ("q@acme.test.signed.pdf", "q@acme.test.signed.pdf"),
+        ("q@acme.test.v2.pdf", "q@acme.test.v2.pdf"),
         ("q@acme.test.tar.gz", "Removed contact.tar.gz"),
         ("Offer q@acme.test.pdf", "Offer Removed contact.pdf"),
         ("q@acme.test.csv.zip", "Removed contact.csv.zip"),
@@ -150,6 +154,25 @@ async fn an_address_goes_out_of_a_file_name_whatever_endings_follow_it() {
     office
         .save(owner, json!([trash("contact", &json!(id))]))
         .await;
+    let list = office
+        .ok(owner, "records/mentions", json!({"ids":[id]}))
+        .await;
+    let mentions = list["mentions"].as_array().unwrap();
+    let names: Vec<_> = mentions
+        .iter()
+        .map(|one| one["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "q@acme.test.signed.pdf",
+            "q@acme.test.uk.pdf",
+            "q@acme.test.v2.pdf"
+        ]
+    );
+    for one in mentions {
+        assert_eq!(one["marks"], json!([{"from":0,"to":11}]));
+    }
     office
         .ok(owner, "records/erase", erasing(json!([id])))
         .await;

@@ -296,7 +296,13 @@ fn in_record(
         } else {
             Said::plain(text.to_owned())
         };
-        let found_in = said.find(|text| Traces::uncertain(text, people));
+        let found_in = said.find(|text| {
+            if kind.needs_upload() {
+                Traces::in_name(text, people).uncertain
+            } else {
+                Traces::uncertain(text, people)
+            }
+        });
         let all = found_in
             .iter()
             .flat_map(|(text, places)| groups(text, places).map(|group| (*text, group)));

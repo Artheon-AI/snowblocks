@@ -9,14 +9,7 @@ use uuid::Uuid;
 use crate::platform::{Failure, Write};
 use crate::records::field::{Description, Type};
 use crate::records::kind::{Fields, KeptText, Kind};
-use crate::records::traces::Traces;
-
-/// The endings that stand before another one, as in `.tar.gz`. Whatever else stands there may be the
-/// rest of a longer address, which is somebody else's.
-const INNER: [&str; 20] = [
-    "tar", "pdf", "csv", "tsv", "txt", "json", "xml", "html", "sql", "log", "eml", "ics", "vcf",
-    "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt",
-];
+use crate::records::traces::{Traces, combine};
 
 /// Whoever is erased, by their ID, and what a text says in their place.
 #[derive(Default)]
@@ -41,28 +34,6 @@ impl People {
         })
     }
 
-    /// What is left of the name of an upload. Its endings can look like the end of an address, so the
-    /// name is also read without them.
-    fn without_in_name(&self, name: &str, who: &[Uuid], instead: &str) -> Option<String> {
-        let mut clean = self.without(name, who, false, instead);
-        let mut endings = 0;
-        loop {
-            let name = clean.as_deref().unwrap_or(name);
-            let Some((at, _)) = name.rmatch_indices('.').nth(endings) else {
-                return clean;
-            };
-            let (stem, rest) = name.split_at(at);
-            let before_last = rest[1..].split('.').next().filter(|_| endings > 0);
-            if before_last.is_some_and(|one| !INNER.contains(&one.to_lowercase().as_str())) {
-                return clean;
-            }
-            if let Some(stem) = self.without(stem, who, false, instead) {
-                clean = Some(stem + rest);
-            }
-            endings += 1;
-        }
-    }
-
     pub(super) fn clean(
         &self,
         of: &Description,
@@ -80,20 +51,14 @@ impl People {
                     .filter_map(|id| self.all.get(id))
                     .flat_map(|one| one.find(plain, false))
                     .collect();
-                ranges.sort_by_key(|r| r.start);
-                ranges.dedup_by(|next, last| {
-                    if next.start >= last.end {
-                        return false;
-                    }
-                    last.end = last.end.max(next.end);
-                    true
-                });
+                combine(&mut ranges);
                 ranges
             });
         }
         let without = |instead| {
             if upload {
-                self.without_in_name(text, who, instead)
+                let people: Vec<_> = who.iter().filter_map(|id| self.all.get(id)).collect();
+                Traces::in_name(text, &people).without(text, instead)
             } else {
                 self.without(text, who, false, instead)
             }

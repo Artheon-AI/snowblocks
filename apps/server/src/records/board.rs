@@ -168,8 +168,12 @@ impl ReadBoard {
         Ok((parts, heads))
     }
 
-    /// How many cards each column has. One without any is left out.
-    pub(crate) async fn counts(&mut self, cards: Cards<'_>) -> Result<HashMap<Uuid, i64>, Failure> {
+    /// How many cards each of the requested columns has.
+    pub(crate) async fn counts(
+        &mut self,
+        cards: Cards<'_>,
+        ids: Vec<Uuid>,
+    ) -> Result<HashMap<Uuid, i64>, Failure> {
         let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
         let fields = self.shape.of(self.kind);
         let columns = [Cut {
@@ -180,7 +184,7 @@ impl ReadBoard {
         let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
         self.uses_today |= query.uses_today;
         self.depends_on.extend(query.depends_on());
-        query.counts(db, workspace).await
+        query.counts(db, workspace, ids).await
     }
 
     /// Up to 10,000 IDs of one column, for which `cards` has the condition.

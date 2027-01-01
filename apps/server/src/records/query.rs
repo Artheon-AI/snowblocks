@@ -445,6 +445,9 @@ impl<'a> Query<'a> {
         };
         all.sql(" FROM ").sql(table.name).sql(" r");
         self.join(all, order, added)?;
+        if let With::Worth(worth) | With::Board(worth) = with {
+            all.sql(worth.joins);
+        }
         all.sql(" WHERE r.workspace_id = $1");
         // Which rows count.
         all.sql(if self.trash {

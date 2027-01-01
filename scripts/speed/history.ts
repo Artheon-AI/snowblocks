@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { ask, at, round, save, type Context } from "./asking.ts";
+import { ask, at, host, round, save, type Context } from "./asking.ts";
 
 // What takes longer the more happened before: the recent changes, an undo, what an agent did, and
 // erasing somebody. Each by itself, one after the other, while nothing else happens. It changes and
@@ -185,7 +185,13 @@ export async function longHistory(owner: Context, lost: Lost, times: number) {
   const [one, ...others] = await first(owner, 1 + ERASED + CHANGED);
   const rows: Row[] = await read(owner, one!, times, "before");
   const erased: number[] = [];
-  for (const ids of parts(others.slice(0, ERASED))) await erase(owner, ids, erased);
+  for (const ids of parts(others.slice(0, ERASED))) {
+    const before = host();
+    await erase(owner, ids, erased);
+    console.log(
+      `  Erase ${String(ids.length)} contacts, batch ${String(erased.length)}: ${erased.at(-1)!.toFixed(1)} ms. Load ${before} to ${host()}.`,
+    );
+  }
   rows.push(
     { what: `Erase ${String(TOGETHER)} contacts`, ms: erased, limit: HOLDS },
     ...(await read(owner, one!, times, "after")),

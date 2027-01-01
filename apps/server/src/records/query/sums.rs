@@ -22,6 +22,8 @@ use crate::records::kind::{Kind, Loaded, Row};
 pub(crate) struct Worth {
     /// Rounded to cents. Null if nobody can say it.
     pub(crate) one: &'static str,
+    /// Joins needed only for a sum of expected values.
+    pub(crate) joins: &'static str,
     /// How likely that comes, in percent.
     pub(crate) chance: &'static str,
     /// Whether it has a value, also one of which nobody knows the rate.
@@ -48,7 +50,8 @@ impl Adds {
 }
 
 /// The rest of `Sums`, by what each record in `found` as `s` is worth or by what it adds.
-const BY_WORTH: &str = "amount(coalesce(sum(round(s.one * s.chance / 100, 2)), 0)) AS expected,
+const BY_WORTH: &str = "amount(coalesce(sum(CASE s.chance
+        WHEN 100 THEN s.one WHEN 0 THEN 0 ELSE round(s.one * s.chance * 0.01, 2) END), 0)) AS expected,
     count(*) FILTER (WHERE s.valued AND s.one IS NULL) AS without_rate";
 const BY_AMOUNT: &str =
     "NULL AS expected, coalesce(sum(s.without_rate), 0)::bigint AS without_rate";
@@ -216,14 +219,17 @@ impl Query<'_> {
         Ok(ids)
     }
 
-    /// How many records each part of a list has that is split once. A part without any is left out.
+    /// Count one column at a time so even a broad filter can use the covering index.
     pub(in crate::records) async fn counts(
         &self,
         db: &mut PgConnection,
         workspace: Uuid,
+        columns: Vec<Uuid>,
     ) -> Result<HashMap<Uuid, i64>, Failure> {
         let mut all = self.found_with(workspace, With::Parts)?;
-        all.sql("SELECT part0, count(*) FROM found WHERE part0 IS NOT NULL GROUP BY part0");
+        all.sql("SELECT g.id, (SELECT count(*) FROM found WHERE part0 = g.id) FROM unnest(")
+            .bind(columns)
+            .sql(") g(id)");
         let rows: Vec<_> = all.build_query_as().persistent(false).fetch_all(db).await?;
         Ok(rows.into_iter().collect())
     }
@@ -255,7 +261,10 @@ pub(in crate::records) async fn together(
     all.sql(", found AS (SELECT ").sql(worth.one);
     all.sql(" AS one, ").sql(worth.chance);
     all.sql(" AS chance, ").sql(worth.valued);
-    all.sql(" AS valued FROM ").sql(kind.table().name).sql(" r");
+    all.sql(" AS valued FROM ")
+        .sql(kind.table().name)
+        .sql(" r")
+        .sql(worth.joins);
     all.sql(" WHERE r.workspace_id = $1 AND r.id = ANY(")
         .bind(ids)
         .sql(")) SELECT ");

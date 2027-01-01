@@ -268,7 +268,7 @@ pub(super) async fn read(
         also: &[is(BOARD.field, &over)],
         ..of.cards(None, found)
     };
-    let ever = board.counts(ever).await?;
+    let ever = board.counts(ever, over).await?;
     let [closed, mut months, why] = by.try_into().map_err(|_| Failure::Unavailable)?;
     parts.extend(closed);
     let lost = parts.get(&lost).map_or(0, |part| part.count);

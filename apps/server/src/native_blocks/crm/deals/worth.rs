@@ -65,7 +65,9 @@ const LIKELY: &str = concat!(
 
 pub(super) const WORTH: Worth = Worth {
     one: ONE,
-    chance: chance!(),
+    joins: " LEFT JOIN record_options probability ON probability.workspace_id = r.workspace_id
+             AND probability.list = 'stage' AND probability.id = r.stage",
+    chance: "probability.chance",
     valued: "r.currency IS NOT NULL",
 };
 

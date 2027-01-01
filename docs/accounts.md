@@ -156,7 +156,7 @@ snowblocks member list --records-of nora -w Tidewell
 snowblocks member remove nora --records-to mara -w Tidewell
 ```
 
-Access ends first, on every device and for every agent. The account stays. Contacts, companies, deals and open tasks then go to the member you chose, up to 500 at a time. Results count for whoever owns the deal now, so past results move too. Finished tasks and records in the trash stay with their owner. What someone wrote and who did the work stay in the history.
+Access ends first, on every device and for every agent. The account stays. Contacts, companies, deals and open tasks then go to the member you chose, up to 500 at a time. Won and lost deals go over too, and the history keeps who owned them before. Finished tasks and records in the trash stay with their owner. What someone wrote and who did the work stay in the history.
 
 Choose a member who can edit, or use `me` to take the records yourself. Without `--records-to`, or if someone leaves on their own, all their records stay with them. Run the same command with `--records-to` later to finish an interrupted handover or pick up records brought back from the trash. Another Admin can finish it too. If the person has joined again, removing them ends their new membership.
 

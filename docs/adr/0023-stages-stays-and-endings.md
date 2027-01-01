@@ -74,6 +74,6 @@ A pause whose day has passed does not come back.
 ## Consequences
 
 - A column of the board counts from the last time a deal entered it, and a stage behind it adds up all stays.
-- The value and the owner at the time of a move are not saved with the stay. The history has them, and results count for whoever owns the deal now.
+- The value and the owner at the time of a move are not saved with the stay. The history has them. Whom a result counts for once somebody else owns the deal is decided with the results.
 - What later blocks need is a saved fact: each move, each ending, the day to try again and the day on which a won deal ends. An import can give older days for them.
 - Removing a stage can change more than the 500 records of a [save](0018-how-records-are-saved.md). It is one change all the same, because half of the deals in a stage that is gone would be in no stage. With 5,000 deals in the stage, of 25,000, it took 1.6 to 2.1 seconds in twelve rounds, and its undo 1.7 to 2.0, while four to six others saved and another program was compiled on the same machine. Half of the other saves took under 20 ms. The longest wait was 0.5 seconds as long as nobody needed that stage or its deals. Once somebody edited one of these deals and somebody else added deals without naming a stage, it was up to 1.3 seconds for everybody, because the saves that wait take [the two places in which a workspace writes](0005-database-access-and-writes.md).

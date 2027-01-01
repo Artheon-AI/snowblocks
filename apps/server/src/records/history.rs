@@ -477,8 +477,9 @@ async fn one_by_one(
     answer(reading, kinds, kind, entries, next).await
 }
 
-/// Each change is an entry, with the revision at which it stands and the one that says what it did. One of a single record says what it did, and of others there are only
-/// their first records.
+/// Each change is an entry. It comes with the revision at which it stands and the one that says what
+/// it did, which is another one for writing that went on. Of a change of several records there are
+/// only the first ones.
 async fn changes(
     reading: &mut Reading,
     kinds: Kinds,

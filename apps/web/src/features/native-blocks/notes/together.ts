@@ -232,8 +232,15 @@ export const byLines: Together = {
   questions: (own) => (own.base === own.saved ? [] : merge(own).questions),
   isSaved: ({ saved, mine }) => mine === saved,
   wrote({ saved, mine }) {
-    const theirs = linesOf(saved);
-    return tidied(linesOf(mine).filter((line) => !theirs.some((one) => isSame(one, line))));
+    // Somebody can write a line that stands there already once more.
+    const theirs = linesOf(saved).map(keyOf);
+    return tidied(
+      linesOf(mine).filter((line) => {
+        const at = theirs.indexOf(keyOf(line));
+        if (at >= 0) theirs.splice(at, 1);
+        return at < 0;
+      }),
+    );
   },
   choose: (own, at, choice) => merge(own, { at, choice }).own,
 };

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { rules } from "../../src/features/native-blocks/notes/rules";
 import {
   beginLeaving,
   countWritings,
@@ -149,7 +150,7 @@ it("shows nothing of it to anybody else, not even that there is something", () =
     0,
   ]);
   expect(leftOf(felix, [])).toBe("");
-  stripLeft(felix, []);
+  stripLeft(felix, [], rules);
   forgetWritings(felix);
   expect(countWritings(nora)).toBe(2);
 });
@@ -221,7 +222,7 @@ it("shows a Viewer what they typed in a window that they cannot open any more", 
   one.kept.set(text("d", "a draft", { isDraft: true }));
   expect(leftOf(nora, ["first"])).toBe("");
   const keys = leftOf(nora, ["first"], ["first"]).split(" ");
-  expect(keys.map((key) => readLeft(key)?.texts.text)).toEqual(["a draft"]);
+  expect(keys.map((key) => readLeft(key, rules)?.texts.text)).toEqual(["a draft"]);
 });
 
 const leftIn = (memberships: string[]) => leftOf(nora, memberships).split(" ").filter(Boolean);
@@ -234,8 +235,8 @@ it("keeps what somebody wrote where they have no access any more, until they are
   const again = browserWindow(nora, "later");
   expect([again.took, again.kept.takeDraft("note")]).toEqual([[], undefined]);
   for (let reload = 0; reload < 2; reload++) {
-    stripLeft(nora, ["later"]);
-    expect(leftIn(["later"]).map((key) => readLeft(key)?.texts.text)).toEqual([
+    stripLeft(nora, ["later"], rules);
+    expect(leftIn(["later"]).map((key) => readLeft(key, rules)?.texts.text)).toEqual([
       "in North",
       "a draft",
     ]);
@@ -243,6 +244,24 @@ it("keeps what somebody wrote where they have no access any more, until they are
   }
   forgetLeft(leftIn(["later"])[0]!);
   expect(leftIn(["later"])).toHaveLength(1);
+});
+
+it("keeps nothing there that a colleague wrote", () => {
+  const first = browserWindow();
+  const own = {
+    title: { base: "Call", saved: "Call", mine: "Call with Ada" },
+    text: { base: "secret", saved: "secret", mine: "secret" },
+  };
+  first.kept.set(text("n", "", { own }));
+  const mixed = {
+    text: { base: "theirs\n\nlast", saved: "theirs\n\nlast", mine: "theirs\n\nmine\n\nlast" },
+  };
+  first.kept.set(text("m", "", { own: mixed }));
+  first.close();
+  stripLeft(nora, ["later"], rules);
+  const all = leftIn(["later"]).map((key) => readLeft(key, rules)?.texts);
+  expect(all).toEqual([{ title: "Call with Ada" }, { text: "mine" }]);
+  expect(everything()).not.toMatch(/secret|theirs|last/);
 });
 
 it("has a draft for the next window that opens, and one for each that is open", () => {

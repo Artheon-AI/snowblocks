@@ -8,6 +8,7 @@ import { privateRequest } from "@/lib/api";
 import { latestIn } from "@/lib/query-cache";
 import { forget, lookUp } from "@/sync/kept";
 import { askAhead, readFirst, resume as resumeList, type Reopened } from "@/sync/reopen";
+import { rules } from "@/features/native-blocks/notes/rules";
 import { stripLeft } from "@/sync/records/writings";
 import { forgetWork } from "@/sync/work";
 
@@ -179,6 +180,7 @@ export function useAccess({
     stripLeft(
       { instance_id, account_id },
       memberships.map((one) => one.membership_id),
+      rules,
     );
   }, [instance_id, account_id, memberships]);
   /** The instance refused this membership. That is final, whatever the next check can reach. */

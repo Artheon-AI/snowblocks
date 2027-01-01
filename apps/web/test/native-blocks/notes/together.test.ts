@@ -149,3 +149,13 @@ test("whoever writes at once keeps every word, once, with lost and late answers"
 test("only what somebody gave up is gone", () => {
   expect(wrong(false)).toEqual(none);
 });
+
+test.each([
+  ["Yes", "Yes\n\nYes", "Yes"],
+  ["Yes\n\nNo", "Yes\n\nNo\n\nYes", "Yes"],
+  ["a\nb\na", "a\nb\na", ""],
+  ["a\n\nb", "b\n\na", ""],
+  ["a", "new\na", "new"],
+])("what somebody wrote in %j as %j is only %j", (saved, mine, wrote) => {
+  expect(byLines.wrote({ base: saved, saved, mine })).toBe(wrote);
+});

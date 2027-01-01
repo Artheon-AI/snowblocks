@@ -2,6 +2,7 @@ import type { components } from "@snowblocks/api-client";
 import { useSyncExternalStore } from "react";
 
 import { NotSaved } from "@/features/native-blocks/notes/not-saved";
+import { rules } from "@/features/native-blocks/notes/rules";
 import { forgetLeft, leftOf, readLeft, watchLeft } from "@/sync/records/writings";
 
 export type LeftProps = {
@@ -19,7 +20,7 @@ export function useLeft({ actor, workspaces }: LeftProps) {
 /** Each of them to copy, until they are done with it. */
 export const LeftNotes = ({ keys }: { keys: string[] }) =>
   keys.map((key) => {
-    const one = readLeft(key);
+    const one = readLeft(key, rules);
     return (
       one && (
         <NotSaved

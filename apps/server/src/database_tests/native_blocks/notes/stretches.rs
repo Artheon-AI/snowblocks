@@ -34,7 +34,11 @@ async fn the_first_stretch_goes_to_the_trash_with_all_its_words() {
     let recent = office.ok(owner, "records/history", json!({})).await;
     assert_eq!(recent["entries"].as_array().unwrap().len(), 2);
     let back = undo(&office, owner, &middle["mark"]).await;
-    assert_eq!(back["stretch"], "This took back a stretch of 3 saves.");
+    assert_eq!(
+        back["stretch"],
+        "This took back a stretch of 3 saves, which began with the note itself. The note is in \
+         the trash. To bring it back, undo this undo or restore it."
+    );
     let gone = office.read(owner, id).await;
     assert!(gone["trashed_at"].is_string(), "{gone}");
     assert_eq!(gone["text"], "The end");

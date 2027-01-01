@@ -134,17 +134,21 @@ export function RecordPage(about: About) {
   );
 }
 
-/** What scrolls on the page. It has the keyboard until somebody chooses something, so the arrows scroll. */
+/**
+ * What scrolls on the page. It has the keyboard until somebody chooses something, so the arrows
+ * scroll. Beside something else that one keeps the keyboard.
+ */
 function Scroller({
   under,
+  isPart,
   className,
   children,
-}: Pick<About, "under"> & { className: string; children: ReactNode }) {
+}: Pick<About, "under" | "isPart"> & { className: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const isPage = under === "page";
   useLayoutEffect(() => {
-    if (isPage && isFree()) box.current!.focus({ preventScroll: true });
-  }, [isPage]);
+    if (isPage && !isPart && isFree()) box.current!.focus({ preventScroll: true });
+  }, [isPage, isPart]);
   return (
     <div
       ref={box}
@@ -220,6 +224,22 @@ function Body({
   );
   // However wide somebody makes it, a peek stays one column.
   const isNarrow = under === "peek" || width < 700;
+  /** A part shows its beginning, however far they had scrolled in the one before. */
+  function turnTo(part: string) {
+    flushSync(() => setPart(part));
+    const shown = box.current?.querySelector<HTMLElement>("[role=tabpanel]");
+    const scrolled = shown?.closest(".page-scroll");
+    if (!shown || !scrolled) return;
+    // In one column the names of the parts stay on top, and the head above them as it is.
+    const names = isNarrow ? (shown.previousElementSibling as HTMLElement) : undefined;
+    const start = names ? shown.offsetTop - names.offsetHeight : 0;
+    scrolled.scrollTop = Math.min(scrolled.scrollTop, start);
+  }
+  /** The button that led there goes with the part it stood in, so they go on from its name. */
+  function goToPart(part: string) {
+    turnTo(part);
+    box.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus();
+  }
   const shows = () => {
     if (!fields && failed)
       return (
@@ -244,7 +264,7 @@ function Body({
     const parts: Part[] = [
       {
         name: "Overview",
-        shows: <Overview {...{ kind, id, isTrashed }} isBeside={!isNarrow} go={setPart} />,
+        shows: <Overview {...{ kind, id, isTrashed }} isBeside={!isNarrow} go={goToPart} />,
       },
       ...(isNarrow ? [{ name: "Details", shows: details }] : []),
       { name: "Activity", shows: <Activity about={{ kind, id }} empty="Nothing here yet." /> },
@@ -266,12 +286,12 @@ function Body({
       </>
     );
     const row = {
-      ...{ id: place, label: `Parts of this ${what}`, parts, open: open.name, choose: setPart },
+      ...{ id: place, label: `Parts of this ${what}`, parts, open: open.name, choose: turnTo },
     };
     const shown = { id: place, role: "tabpanel", "aria-label": open.name };
     if (isNarrow)
       return (
-        <Scroller {...{ under }} className="@container">
+        <Scroller {...{ under, isPart }} className="@container">
           <div className="flex flex-col gap-(--space-5) px-(--space-5) pt-(--space-6) pb-(--space-4)">
             {head}
           </div>
@@ -289,7 +309,10 @@ function Body({
         <div className="flex min-h-0 flex-1">
           <div className="@container flex min-w-0 flex-1 flex-col">
             <PartRow {...row} className="px-(--space-6)" />
-            <Scroller {...{ under }} className="px-(--space-6) pt-(--space-5) pb-(--space-10)">
+            <Scroller
+              {...{ under, isPart }}
+              className="px-(--space-6) pt-(--space-5) pb-(--space-10)"
+            >
               <div className="mx-auto flex max-w-3xl flex-col gap-(--space-5)">
                 {run}
                 <div {...shown}>{open.shows}</div>

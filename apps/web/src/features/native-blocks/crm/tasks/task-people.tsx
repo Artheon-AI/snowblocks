@@ -18,19 +18,27 @@ function useOwner(owner: string | null | undefined) {
 }
 
 /** Whose task it is: their picture, or an empty round mark. The tooltip has the name. */
-export function OwnerOf({ owner }: { owner: string | null | undefined }) {
+export function OwnerOf({
+  owner,
+  hint,
+}: {
+  owner: string | null | undefined;
+  /** What a press does, for whoever can give it to somebody else. */
+  hint?: string;
+}) {
   const { found, name } = useOwner(owner);
+  const title = hint ? `${hint}, now ${name}` : name;
   if (!found)
     return (
       <span
         role="img"
         aria-label={name}
-        title={name}
+        title={title}
         className="size-5 shrink-0 rounded-full border border-dashed border-hair-3"
       />
     );
   return (
-    <span className="flex shrink-0 items-center gap-1.5" title={name}>
+    <span className="flex shrink-0 items-center gap-1.5" title={title}>
       {found.left && (
         <span aria-hidden className="text-xs text-text-3">
           left
@@ -67,7 +75,7 @@ export function OwnerButton({
         aria-description={name}
         className="relative rounded-full max-sm:after:absolute max-sm:after:-inset-2.5"
       >
-        <OwnerOf owner={owner} />
+        <OwnerOf owner={owner} hint="Assign" />
       </PopoverTrigger>
       <PopoverContent {...{ align }} aria-label="Owner" className="w-52">
         <PickMany

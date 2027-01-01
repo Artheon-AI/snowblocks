@@ -35,7 +35,8 @@ export type OnRecord = {
   editing?: ((is: boolean) => void) | undefined;
 };
 
-const row = "flex min-h-(--line-h) items-center gap-(--space-2-5)";
+/** With the border below it a line is as high as every other. */
+const row = "flex min-h-[calc(var(--line-h)-1px)] items-center gap-(--space-2-5)";
 /** A line of which nothing is known yet. */
 export const Coming = () => (
   <div className={row}>

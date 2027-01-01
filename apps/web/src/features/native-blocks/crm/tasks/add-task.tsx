@@ -15,6 +15,7 @@ import { AddOne } from "@/features/records/about";
 import { RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import { dayLabel, wholeDay } from "@/lib/days";
+import { putDown } from "@/lib/focus";
 import { isComposing } from "@/lib/keys";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
@@ -125,7 +126,7 @@ export function AddTask({
               event.preventDefault();
               event.stopPropagation();
               setText("");
-              event.currentTarget.blur();
+              putDown(event.currentTarget);
             }
           }}
           className="h-(--line-h) min-w-40 scroll-my-16 flex-1 bg-transparent outline-none placeholder:text-text-3 max-sm:text-base"

@@ -69,10 +69,11 @@ export const asksAbout = (operators: Operator[]) =>
 /** Whether the days of the field can lie ahead. */
 export const liesAhead = (operators: Operator[]) => operators.includes("in_next");
 
+/** Nothing stands behind how it asks. */
+export const saysAll = ({ is }: Pick<Filter, "is">) => is === "empty" || is === "filled";
 /** It asks nothing, because it has no value yet. */
 export const isBlank = ({ is, value }: Filter) =>
-  is !== "empty" &&
-  is !== "filled" &&
+  !saysAll({ is }) &&
   (typeof value === "number"
     ? value < 1
     : !(typeof value === "string" ? value.trim() : value).length);

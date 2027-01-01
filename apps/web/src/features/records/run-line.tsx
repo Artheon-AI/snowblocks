@@ -1,7 +1,8 @@
 import { Bot, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { goOnWithPage, useHandOn } from "@/lib/focus";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { isOver } from "@/sync/records/act";
@@ -77,11 +78,11 @@ export function useDone() {
       ...(deleted ? [`moved ${deleted} to the trash`] : []),
     ];
   };
+  const done = (did: RunCount[]) =>
+    inWords([...(valuesOf(did) ? [`changed ${changed(did)}`] : []), ...whole(did)]);
   return {
-    done: (did: RunCount[]) =>
-      inWords([...(valuesOf(did) ? [`changed ${changed(did)}`] : []), ...whole(did)]),
-    soFar: (did: RunCount[]) =>
-      inWords([...(valuesOf(did) ? [changed(did)] : []), ...whole(did)]) + " so far",
+    done,
+    soFar: (did: RunCount[]) => `${whole(did).length ? done(did) : changed(did)} so far`,
   };
 }
 
@@ -112,8 +113,12 @@ function Line({
   children: ReactNode;
   actions: ReactNode;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  // An undo takes the line away together with its button.
+  useHandOn(box, goOnWithPage);
   return (
     <div
+      ref={box}
       role="status"
       className={cn(
         "flex shrink-0 items-center gap-2 bg-(--wash) py-(--space-1-5) max-sm:gap-1",

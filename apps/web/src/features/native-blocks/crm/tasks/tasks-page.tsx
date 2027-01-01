@@ -1,11 +1,12 @@
 import { ListChecks, Play } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import { later } from "@/components/later";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { useSource } from "@/features/records/source";
 import { useHold } from "@/features/records/table/use-rows-held";
+import { goOnHere } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 import { useChangingList, useFields } from "@/sync/records/use-records";
 import { useCrm } from "@/features/native-blocks/crm/around";
@@ -31,20 +32,51 @@ const WalkThrough = later<WalkProps>("tasks", () =>
   import("./walk-page").then(({ WalkPage }) => WalkPage),
 );
 const SOON = 1_000;
+/** So long the server has to answer for what somebody changed themselves. */
+const ANSWERS = 5_000;
 
 /** All tasks, or one after another for whoever goes through those of today. */
 export function TasksPage({ isBeside, ...props }: Omit<WalkProps, "walk">) {
   const { records, canEdit } = useSource();
   const { walk } = useCrm().tasks;
-  if (canEdit && walk?.records === records)
-    return <WalkThrough {...{ walk, isBeside }} {...props} />;
-  return <AllTasks isBeside={isBeside} />;
+  const isWalking = canEdit && walk?.records === records;
+  const list = useRef<HTMLDivElement>(null);
+  const wasWalking = useRef(false);
+  // They go on where they started it, if something is left to go through.
+  useEffect(() => {
+    if (wasWalking.current && !isWalking)
+      goOnHere(
+        list.current?.querySelector<HTMLElement>("[data-start]") ??
+          list.current?.closest<HTMLElement>("[data-holds]") ??
+          null,
+      );
+    wasWalking.current = isWalking;
+  }, [isWalking]);
+  if (isWalking) return <WalkThrough {...{ walk, isBeside }} {...props} />;
+  return <AllTasks {...{ list, isBeside }} />;
+}
+
+/**
+ * A task goes to its group at once when somebody changes it themselves, also with the pointer on it.
+ * Only what others change waits for that.
+ */
+function useOwnMove({ list, isWaiting }: ReturnType<typeof useChangingList>) {
+  const { records } = useSource();
+  const made = useRef(0);
+  useEffect(() => records.watchMade(() => void (made.current = Date.now())), [records]);
+  useEffect(() => {
+    if (!isWaiting || Date.now() - made.current > ANSWERS) return;
+    made.current = 0;
+    void list.renew();
+  }, [isWaiting, list]);
 }
 
 /** Those of one person or of everyone: what is late, due today, coming up, and what is done. */
 function AllTasks({
+  list,
   isBeside,
 }: {
+  list: RefObject<HTMLDivElement | null>;
   /** A record is open beside it. */
   isBeside: boolean;
 }) {
@@ -63,6 +95,8 @@ function AllTasks({
   const isNear = useNear(box);
   useHold(open.list, isNear);
   useHold(done.list, isNear);
+  useOwnMove(open);
+  useOwnMove(done);
 
   const { days, ids: openIds, list: openList } = open;
   const groups = useMemo(() => {
@@ -127,7 +161,7 @@ function AllTasks({
   }
   const isEmpty = open.count === 0;
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div ref={list} className="relative flex min-h-0 flex-1 flex-col">
       {/* The lines hear their keys through it. */}
       <div
         ref={box}
@@ -170,6 +204,7 @@ function AllTasks({
               <Button
                 variant="outline"
                 size="sm"
+                data-start=""
                 className={cn("max-sm:h-11 @lg:ml-auto", ids.length < 2 && "ml-auto")}
                 title="One after another, with the record beside each"
                 onClick={() => void goThrough()}
@@ -178,7 +213,7 @@ function AllTasks({
               </Button>
             )}
           </div>
-          {canEdit && <AddTask input={line} className="mb-(--space-1-5) px-(--space-2)" />}
+          {canEdit && <AddTask input={line} className="px-(--space-2)" />}
           {canEdit && <LostTasks shown={ids} className="px-(--space-2)" />}
           {open.count === undefined &&
             (open.failed ? (

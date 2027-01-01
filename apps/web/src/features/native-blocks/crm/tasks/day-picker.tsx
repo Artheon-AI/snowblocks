@@ -25,7 +25,7 @@ export function DayPicker({
       <PopoverTrigger {...trigger} />
       <PopoverContent {...{ align }} aria-label="Due day" className="w-60">
         <PickDay
-          label="Due day"
+          label="Day"
           value={value}
           {...{ nothing }}
           pick={(day) => {

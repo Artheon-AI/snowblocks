@@ -90,6 +90,8 @@ export function NotesHead({
   );
 }
 
+/** As low as in a list, because there can be many writers. */
+const row = cn(menuItem, "min-h-(--ctl-sm)");
 const keyOf = ({ person, agent }: Writer) => JSON.stringify([person, agent ?? null]);
 /** How a writer is named in the list and on the chip. */
 function nameOf(source: Source, writer: Writer, all: Writer[]) {
@@ -140,7 +142,7 @@ function ByChip({
               }
             >
               {all.map(({ writer, entry, name, hasLeft }) => (
-                <MenuChoice key={keyOf(writer)} value={keyOf(writer)}>
+                <MenuChoice key={keyOf(writer)} value={keyOf(writer)} className={row}>
                   <Face entry={entry} />
                   <span className="min-w-0 wrap-anywhere">
                     {name}
@@ -157,7 +159,7 @@ function ByChip({
             {by && (
               <>
                 <MenuRule />
-                <Menu.Item className={menuItem} onClick={() => choose(undefined)}>
+                <Menu.Item className={row} onClick={() => choose(undefined)}>
                   Anyone
                 </Menu.Item>
               </>
@@ -184,8 +186,11 @@ function AboutChip({
   const isChosenHere = useRef(false);
   // The button that somebody pressed is gone, and another one stands in its place.
   useEffect(() => {
-    if (isChosenHere.current) (about ? off : trigger).current?.focus();
+    if (!isChosenHere.current) return;
     isChosenHere.current = false;
+    // The list gives the keyboard away when it closes, and this comes after that.
+    const timer = setTimeout(() => (about ? off : trigger).current?.focus(), 50);
+    return () => clearTimeout(timer);
   }, [about]);
   const take = (next: Named | undefined) => {
     isChosenHere.current = true;
@@ -198,7 +203,7 @@ function AboutChip({
       items={items}
       filter={null}
       value={null}
-      autoHighlight={(text ? "always" : true) as boolean}
+      autoHighlight={"always" as unknown as boolean}
       open={isOpen}
       inputValue={text}
       onInputValueChange={(next, { reason }) => {

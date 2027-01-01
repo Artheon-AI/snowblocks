@@ -144,8 +144,11 @@ it("has the newest note open and the others a line each", async () => {
     .toContain("Mia: Prefers a call before nine.");
   await other.click();
   await expect.poll(() => title.elements().length).toBe(2);
+  // The keyboard goes from one arrow to the other.
+  await expect.element(button("Close the note").last()).toHaveFocus();
   await button("Close the note").first().click();
   const first = button(/^First call/);
+  await expect.element(first).toHaveFocus();
   await expect
     .poll(() => first.element().textContent)
     .toContain("Nora: They want quarterly billing.");
@@ -206,7 +209,9 @@ it("takes what a note is about off and adds something else", async () => {
   const p = await open();
   await status("No notes yet");
   await userEvent.keyboard("c");
-  await button("Take it off").first().click();
+  await button(/^Take off/)
+    .first()
+    .click();
   const plus = page.getByRole("combobox", { name: "Add a contact, company or deal" });
   await expect.element(plus).toHaveFocus();
   await userEvent.keyboard("{Enter}");

@@ -224,9 +224,20 @@ function Body({
   );
   // However wide somebody makes it, a peek stays one column.
   const isNarrow = under === "peek" || width < 700;
+  /** A part shows its beginning, however far they had scrolled in the one before. */
+  function turnTo(part: string) {
+    flushSync(() => setPart(part));
+    const shown = box.current?.querySelector<HTMLElement>("[role=tabpanel]");
+    const scrolled = shown?.closest(".page-scroll");
+    if (!shown || !scrolled) return;
+    // In one column the names of the parts stay on top, and the head above them as it is.
+    const names = isNarrow ? (shown.previousElementSibling as HTMLElement) : undefined;
+    const start = names ? shown.offsetTop - names.offsetHeight : 0;
+    scrolled.scrollTop = Math.min(scrolled.scrollTop, start);
+  }
   /** The button that led there goes with the part it stood in, so they go on from its name. */
   function goToPart(part: string) {
-    flushSync(() => setPart(part));
+    turnTo(part);
     box.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus();
   }
   const shows = () => {
@@ -275,7 +286,7 @@ function Body({
       </>
     );
     const row = {
-      ...{ id: place, label: `Parts of this ${what}`, parts, open: open.name, choose: setPart },
+      ...{ id: place, label: `Parts of this ${what}`, parts, open: open.name, choose: turnTo },
     };
     const shown = { id: place, role: "tabpanel", "aria-label": open.name };
     if (isNarrow)

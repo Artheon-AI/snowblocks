@@ -221,6 +221,14 @@ export const byLines: Together = {
   heard: (own, saved) => merge({ ...own, saved }).own,
   answered: ({ mine }, sent, saved, conflicts) =>
     merge({ base: askedAgain(sent, conflicts), saved, mine }).own,
+  missed({ saw, want }, saved) {
+    const [before, after, there] = [linesOf(saw), linesOf(want), linesOf(saved)];
+    return became(before, after).flatMap((at, from) => {
+      const [was, is] = [before[from]!, at === undefined ? undefined : after[at]!];
+      if (is && (isSame(is, was) || there.some((one) => isSame(one, is)))) return [];
+      return [{ saw: was.text, ...(is && { want: is.text }) }];
+    });
+  },
   questions: (own) => (own.base === own.saved ? [] : merge(own).questions),
   isSaved: ({ saved, mine }) => mine === saved,
   wrote({ saved, mine }) {

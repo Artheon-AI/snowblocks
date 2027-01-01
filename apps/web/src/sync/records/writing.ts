@@ -165,6 +165,8 @@ export function createWriting({
     if (!record || record.partial || one.isGone) return;
     const { sent, answer } = one;
     if (sent && !answer) return;
+    // What the server made of the save has to be in it.
+    if (answer && !answer.conflicts && !store.isCurrent(one.id)) return;
     const isBack = !!one.isBack && !sent;
     // What this page read before can be older than what another window wrote on.
     if (isBack && !store.isCurrent(one.id)) return;
@@ -190,8 +192,8 @@ export function createWriting({
       if (!own) next[field] = { base: saved, saved, mine: saved };
       else if (one.isRestored) next[field] = { base: saved, saved, mine: own.mine };
       else if (mine) {
-        const lines = answer!.conflicts.filter((line) => line.field === field);
-        next[field] = rule.answered(own, mine, saved, lines);
+        const lines = answer!.conflicts?.filter((line) => line.field === field);
+        next[field] = rule.answered(own, mine, saved, lines ?? rule.missed?.(mine, saved) ?? []);
       } else next[field] = own.saved === saved ? own : rule.heard(own, saved);
     }
     clearTimeout(one.takes);
@@ -326,12 +328,17 @@ export function createWriting({
       return onward(one);
     }
     if (problems.some(({ problem }) => problem === "operation_reused")) {
-      // It arrived, and somebody was erased since. That took along what the history said of it.
-      if (adds) return gone(one);
+      // It arrived, and somebody was erased since. That took along what became of it, so what the
+      // server has now has to tell, or that the record is gone as well.
+      const said = one.adds;
+      one.adds = undefined;
       [one.sent, one.isLook] = [{ operation, fields }, true];
-      one.answer = { version: one.version + 1, conflicts: [] };
+      one.answer = { version: one.version };
+      store.reread(one.id);
       changed(one);
-      return store.reread(one.id);
+      if (said && JSON.stringify(said) !== JSON.stringify(adds))
+        spokeSince({ kind: one.kind, id: one.id }, said);
+      return;
     }
     const inFields = problems.filter(({ field }) => field && field in fields);
     for (const { field, problem } of inFields)

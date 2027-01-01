@@ -247,6 +247,8 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
       sinceErased = note!.version;
       if (isHeard) await Promise.all(all.map((one) => one.news()));
     },
+    /** An erase takes along what the history and the kept replies said of these saves. */
+    forget: () => done.forEach((one) => (one.request = "erased")),
     async erase() {
       note = undefined;
       revision++;

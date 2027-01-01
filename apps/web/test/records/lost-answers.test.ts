@@ -1,0 +1,78 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { wait } from "./page";
+import { writers } from "./writers";
+
+beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] }));
+afterEach(() => void vi.useRealTimers());
+
+/** Felix changes a line that Nora changed, and never hears what became of it. Then somebody is erased. */
+async function disputed(mine: (text: string) => string, isReloaded = false) {
+  const server = writers();
+  const [nora, second] = [server.page(), server.page()];
+  let felix = second;
+  await nora.open();
+  await felix.open();
+  felix.line("loses the answer");
+  nora.type((text) => text.replace("two", "theirs"));
+  await wait(2_000);
+  felix.type(mine);
+  await wait(2_000);
+  expect(felix.asked).toHaveLength(1);
+  server.forget();
+  await server.eraseIn({}, false);
+  if (isReloaded) {
+    felix = felix.reload();
+    await felix.open();
+  } else felix.line("fine");
+  await server.news();
+  await wait(30_000);
+  return { server, felix };
+}
+
+test.each([false, true])(
+  "a line that was in dispute is still asked about after its answer was erased, reloaded %s",
+  async (isReloaded) => {
+    const { server, felix } = await disputed((text) => text.replace("two", "mine"), isReloaded);
+    expect(server.note()!.text).toBe("one\n\ntheirs\n\nthree");
+    expect(felix.sees()).toContain("mine");
+    expect(felix.heard.unsaved).toBe(1);
+    expect(felix.state().isLook).toBe(true);
+    felix.writing.looked(felix.id());
+    await wait(2_000);
+    expect(felix.questions()).toMatchObject([{ saved: "theirs", mine: "mine" }]);
+    felix.choose("both");
+    await wait(2_000);
+    expect(server.note()!.text).toBe("one\n\ntheirs\n\nmine\n\nthree");
+    expect(felix.heard.unsaved).toBe(0);
+  },
+);
+
+test("what did arrive is there once, and nobody has to look through it", async () => {
+  const { server, felix } = await disputed((text) => text + "\n\nfour");
+  expect(server.note()!.text).toBe("one\n\ntheirs\n\nthree\n\nfour");
+  expect(felix.sees()).toBe("one\n\ntheirs\n\nthree\n\nfour");
+  expect(felix.state()).toMatchObject({ isLook: false, questions: {} });
+  expect(felix.heard.unsaved).toBe(0);
+});
+
+test("a new note that arrived is not called erased when only its answer was", async () => {
+  const server = writers(null);
+  const nora = server.page();
+  await nora.start("contact-1");
+  nora.line("loses the answer");
+  nora.type(() => "Met Ada");
+  await wait(100);
+  expect(server.added()).toBe(1);
+  server.forget();
+  await server.eraseIn({}, false);
+  nora.type((text) => text + " and Bea");
+  nora.line("fine");
+  await wait(30_000);
+  expect(nora.state().isGone).toBe(false);
+  expect(nora.sees()).toBe("Met Ada and Bea");
+  expect(nora.state()).toMatchObject({ isLook: true, isUnborn: false });
+  nora.writing.looked(nora.id());
+  await wait(2_000);
+  expect([server.added(), server.note()!.text]).toEqual([1, "Met Ada and Bea"]);
+});

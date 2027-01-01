@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT record_id AS \"id!\" FROM changed_records\n                WHERE workspace_id = $1 AND record_id = ANY($2) AND what = 'added'\n                UNION ALL SELECT mark FROM record_changes WHERE workspace_id = $1 AND mark = ANY($2)\n                UNION ALL SELECT run FROM record_changes WHERE workspace_id = $1 AND run = ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8626542ffb71b70afd9ec121c3ea03663f181c35d235365e89d4f51eb2582833"
+}

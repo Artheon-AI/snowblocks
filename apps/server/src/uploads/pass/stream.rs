@@ -1,5 +1,5 @@
 //! No database connection is held while a terminal reads. Competing readers
-//! must win the same conditional update before seeing the end of the file.
+//! must win the same conditional delete before seeing the end of the file.
 use axum::body::{Body, Bytes};
 use axum::response::Response;
 use futures_util::stream::try_unfold;
@@ -73,8 +73,8 @@ impl Reader {
         // under way does not expire in the middle.
         let mut write = crate::platform::Write::begin(&self.db).await?;
         sqlx::query!(
-            "UPDATE file_passes p SET used_at=clock_timestamp()
-             FROM files f WHERE p.digest=$1 AND p.direction='download' AND p.used_at IS NULL
+            "DELETE FROM file_passes p
+             USING files f WHERE p.digest=$1 AND p.direction='download'
              AND f.workspace_id=p.workspace_id AND f.id=p.file_id AND f.trashed_at IS NULL RETURNING p.operation_id",
             self.hash
         ).fetch_optional(write.db()).await?.ok_or(Failure::Unauthorized)?;

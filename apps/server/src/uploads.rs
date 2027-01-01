@@ -60,8 +60,23 @@ impl Store {
     }
 }
 
+impl Store {
+    async fn clean(&self, db: &Database, compose: bool) {
+        let problem = self.problem(db.id().unwrap_or_default()).await;
+        if let Some(why) = problem {
+            tracing::warn!(path = ?self.path, "{}", why.instructions(compose));
+        }
+        if matches!(problem, None | Some(folder::FileProblem::Full))
+            && self.expire(db).await.is_err()
+        {
+            tracing::warn!("Could not finish removing old uploads. Will try again.");
+        }
+    }
+}
+
 pub(crate) async fn tidy(db: Database, store: Store, compose: bool) {
-    if compose && store.path.is_none() {
+    let without = compose && store.path.is_none();
+    if without {
         tracing::info!(
             "Snowblocks is running without files. In compose.yaml, under services.snowblocks, \
              add SNOWBLOCKS_FILES: /files to environment and - files:/files to volumes. \
@@ -73,14 +88,8 @@ pub(crate) async fn tidy(db: Database, store: Store, compose: bool) {
         if expire_passes(&db).await.is_err() {
             tracing::warn!("Could not remove expired file passes.");
         }
-        let problem = store.problem(db.id().unwrap_or_default()).await;
-        if let Some(why) = problem {
-            tracing::warn!(path = ?store.path, "{}", why.instructions(compose));
-        }
-        if matches!(problem, None | Some(folder::FileProblem::Full))
-            && store.expire(&db).await.is_err()
-        {
-            tracing::warn!("Could not finish removing old uploads. Will try again.");
+        if !without {
+            store.clean(&db, compose).await;
         }
         tokio::select! {
             () = tokio::time::sleep(Duration::from_hours(1)) => {}

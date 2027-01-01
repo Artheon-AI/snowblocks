@@ -76,6 +76,8 @@ async fn one_pass_takes_one_file_and_the_pass_and_the_words_are_separate() {
     let unknown = transfer(&door, "upload", "unknown", "body").await;
     assert_eq!(super::gone(&failed), super::gone(&unknown));
     assert_eq!(super::gone(&send().await), super::gone(&unknown));
+    // A used pass is gone with the name in it, and counts in no limit.
+    assert_eq!(passes(&door).await, 0);
     assert_eq!(ok.status, 200, "{}", ok.body);
     assert_eq!(
         dir.path()
@@ -124,6 +126,14 @@ async fn one_pass_takes_one_file_and_the_pass_and_the_words_are_separate() {
     let get = async || transfer(&door, "download", bearer(&got), "").await;
     assert_eq!(get().await.body, "%PDF-test");
     assert_eq!(super::gone(&get().await), super::gone(&unknown));
+    assert_eq!(passes(&door).await, 0);
+}
+
+async fn passes(door: &Door) -> i64 {
+    sqlx::query_scalar!(r#"SELECT count(*) AS "count!" FROM file_passes"#)
+        .fetch_one(door.db.pool().unwrap())
+        .await
+        .unwrap()
 }
 
 fn bearer(answer: &Value) -> &str {
@@ -434,11 +444,28 @@ async fn two_requests_for_the_last_open_pass_share_one_limit() {
     assert_eq!(refused["error"], "rate_limited", "{refused}");
     age(&door, 11).await;
     issue(&door, &access, &about).await;
-    age(&door, 24 * 60).await;
-    crate::uploads::expire_passes(&door.db).await.unwrap();
-    let left = sqlx::query_scalar!("SELECT digest FROM file_passes")
-        .fetch_all(door.db.pool().unwrap())
-        .await
-        .unwrap();
-    assert_eq!(left.len(), 1);
+    // The next one takes along what no transfer can still use, and not what ended just now.
+    age(&door, 60).await;
+    issue(&door, &access, &about).await;
+    assert_eq!(passes(&door).await, 2);
+    age(&door, 80).await;
+    // Also on a server without files, which has nothing else to clean.
+    door.db.live.stop();
+    crate::uploads::tidy(door.db.clone(), crate::uploads::Store::new(None), true).await;
+    assert_eq!(passes(&door).await, 0);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn no_pass_is_given_while_the_folder_is_away() {
+    let (dir, door, _team, access, about) = start().await;
+    let away = dir.path().with_extension("away");
+    std::fs::rename(dir.path(), &away).unwrap();
+    let ask = json!({"about":about,"name":"Offer.pdf"});
+    let (answer, failed) = call(&door, &access, "file_add", ask).await;
+    assert!(failed, "{answer}");
+    assert_eq!(answer["error"], "no_file_folder", "{answer}");
+    assert_eq!(passes(&door).await, 0);
+    std::fs::rename(&away, dir.path()).unwrap();
+    issue(&door, &access, &about).await;
 }

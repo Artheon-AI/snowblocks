@@ -141,7 +141,7 @@ impl Pass {
                 JOIN memberships m ON m.id=p.membership_id AND m.account_id=p.account_id AND m.workspace_id=p.workspace_id
                 JOIN agents g ON g.id=p.agent_id AND g.account_id=p.account_id
                 JOIN agent_clients a ON a.id=g.client_id
-                WHERE p.digest=$1 AND p.direction=$2 AND a.address=$3 AND p.used_at IS NULL
+                WHERE p.digest=$1 AND p.direction=$2 AND a.address=$3
                     AND p.expires_at>statement_timestamp() AND (p.direction='download' OR m.role<>'viewer'))
             SELECT p.operation_id AS "operation_id!",p.workspace_id AS "workspace_id!",
                 p.account_id AS "account_id!",p.membership_id AS "membership_id!",p.name,
@@ -181,9 +181,10 @@ impl Pass {
     }
 }
 
+/// A transfer that began in time goes on after the deadline, and finds its pass at the end.
 pub(crate) async fn expire(db: &Database) -> Result<(), Failure> {
     sqlx::query!(
-        "DELETE FROM file_passes WHERE expires_at<statement_timestamp()-interval '24 hours'"
+        "DELETE FROM file_passes WHERE expires_at<statement_timestamp()-interval '1 hour'"
     )
     .execute(db.pool()?)
     .await?;

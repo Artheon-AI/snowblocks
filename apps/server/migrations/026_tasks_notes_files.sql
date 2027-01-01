@@ -440,7 +440,7 @@ CREATE TABLE unknown_files (
 );
 
 -- A pass ends with its agent or membership. An upload keeps the intended links, a download
--- names one file. Only a completed transfer uses the pass.
+-- names one file. Only a completed transfer uses the pass, and then it is gone with the name in it.
 ALTER TABLE memberships ADD UNIQUE (workspace_id, id, account_id);
 ALTER TABLE agents ADD UNIQUE (id, account_id);
 CREATE TABLE file_passes (
@@ -471,7 +471,7 @@ CREATE INDEX file_passes_expires ON file_passes (expires_at);
 CREATE INDEX file_passes_agent ON file_passes (agent_id);
 CREATE INDEX file_passes_member ON file_passes (membership_id);
 CREATE INDEX file_passes_pending ON file_passes (workspace_id, account_id, expires_at)
-    WHERE used_at IS NULL AND run IS NOT NULL;
+    WHERE run IS NOT NULL;
 
 CREATE TABLE file_pass_about (
     workspace_id uuid NOT NULL,

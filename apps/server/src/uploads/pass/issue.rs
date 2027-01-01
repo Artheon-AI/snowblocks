@@ -3,6 +3,7 @@
 use super::command::commands;
 use crate::origin::Site;
 use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest, id, secret};
+use crate::uploads::Store;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -20,7 +21,11 @@ pub(crate) struct Issuer<'a> {
 }
 
 impl Issuer<'_> {
-    pub async fn upload(self, sending: Sending) -> Result<Value, Failure> {
+    /// Without a folder the terminal would bring the whole file before it hears so.
+    pub async fn upload(self, store: &Store, sending: Sending) -> Result<Value, Failure> {
+        if let Some(why) = store.problem(self.db.id().unwrap_or_default()).await {
+            return Err(why.failure());
+        }
         let mut reply = json!({"written":{"name":sending.name}});
         self.issue(None, Some(sending), &mut reply).await?;
         Ok(reply)
@@ -66,8 +71,10 @@ impl Issuer<'_> {
             return Err(Failure::Forbidden);
         }
         let limited = sqlx::query_scalar!(
-            r#"SELECT count(*) FILTER(WHERE used_at IS NULL AND expires_at>statement_timestamp())>=32
-            OR count(*)>=1024 AS "limited!" FROM file_passes WHERE agent_id=$1"#,
+            r#"WITH gone AS (DELETE FROM file_passes
+                WHERE agent_id=$1 AND expires_at<statement_timestamp()-interval '1 hour')
+            SELECT count(*)>=32 AS "limited!" FROM file_passes
+                WHERE agent_id=$1 AND expires_at>statement_timestamp()"#,
             actor.id,
         )
         .fetch_one(write.db())

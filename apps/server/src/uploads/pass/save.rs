@@ -50,7 +50,12 @@ impl Pass {
         let saved = records::deliver(store, db, kinds, request, &mut delivery)
             .await
             .map_err(|why| match why {
-                Unsaved::Failed(Failure::Unavailable) => Failure::Unavailable,
+                Unsaved::Failed(
+                    why @ (Failure::Unavailable
+                    | Failure::NoRoom
+                    | Failure::NoFileFolder
+                    | Failure::FileMissing),
+                ) => why,
                 _ => Failure::Unauthorized,
             })?;
         let record = saved.records.first().ok_or(Failure::Unavailable)?;
@@ -87,7 +92,7 @@ impl Delivery {
             FROM file_passes p JOIN agents g ON g.id=p.agent_id AND g.account_id=p.account_id
             JOIN agent_clients a ON a.id=g.client_id
             JOIN memberships m ON m.id=p.membership_id AND m.account_id=p.account_id AND m.workspace_id=p.workspace_id
-            WHERE p.digest=$1 AND p.operation_id=$2 AND p.used_at IS NULL AND p.direction='upload'
+            WHERE p.digest=$1 AND p.operation_id=$2 AND p.direction='upload'
             FOR SHARE OF g,m"#,
             p.hash, p.operation,
         )
@@ -110,8 +115,8 @@ impl Delivery {
     /// order. An erase takes them before it removes their passes too.
     pub(crate) async fn consume(&self, write: &mut Write) -> Result<Uuid, Failure> {
         sqlx::query_scalar!(
-            r#"UPDATE file_passes p SET used_at=clock_timestamp()
-             WHERE digest=$1 AND operation_id=$2 AND used_at IS NULL AND direction='upload'
+            r#"DELETE FROM file_passes p
+             WHERE digest=$1 AND operation_id=$2 AND direction='upload'
                 AND target_count=(SELECT count(*) FROM file_pass_about t WHERE t.digest=p.digest AND t.workspace_id=p.workspace_id)
              RETURNING coalesce(run,gen_random_uuid()) AS "run!""#,
             self.pass.hash, self.pass.operation,

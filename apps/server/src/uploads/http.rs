@@ -86,7 +86,7 @@ async fn upload(
                 token,
                 site: &site,
             }
-            .upload(sending)
+            .upload(&store, sending)
             .await?;
             return Ok(Json(reply).into_response());
         }

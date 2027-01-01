@@ -123,7 +123,7 @@ fn removed(answer: &Value, here: &Here) -> Text {
     }
     if let Some(command) = answer["next_command"].as_str() {
         return done
-            .line("To take them yourself, or replace me with another member")
+            .line("This gives them to you. Write another member instead of me to choose somebody else")
             .command(command);
     }
     done.next(&here.command("member list"))

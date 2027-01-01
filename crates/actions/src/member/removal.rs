@@ -8,7 +8,7 @@ use crate::text;
 use crate::work::{Place, Work};
 use serde_json::{Value, json};
 
-fn member(team: &Value, wanted: &str) -> Result<Value, Problem> {
+pub(super) fn member(team: &Value, wanted: &str) -> Result<Value, Problem> {
     let known = team.as_array().map_or(&[][..], Vec::as_slice);
     let key = if known.iter().any(|m| m["account_id"] == wanted) {
         "account_id"

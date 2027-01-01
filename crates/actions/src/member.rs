@@ -116,6 +116,10 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let team = work.find("listMembers", &place).await?;
     if let Some(wanted) = work.text("records_of") {
         work.only(&["owner", "admin"], &place, MANAGERS)?;
+        // The instance says whom this person manages.
+        if removal::member(&team, wanted).is_ok_and(|one| one["assignable_roles"] == json!([])) {
+            work.only(&[], &place, MANAGERS)?;
+        }
         let assigned = removal::count(work, &place, &team, wanted, true).await?;
         return Ok(
             json!({"workspace":place.shown,"person":assigned["person"],"counts":assigned["counts"]}),

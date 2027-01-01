@@ -220,7 +220,10 @@ fn stays(answer: &Value, one: &Value) -> Row {
         "changed" if whole => "changed since".to_owned(),
         "changed" => format!("says {} now, and said {want}", or_nothing(&one["now"])),
         "taken" => format!("{want} {}", whose(&one["has"])),
-        "missing" => format!("{want} is not here any more"),
+        "missing" => match want.strip_suffix(", who left") {
+            Some(person) => format!("{person} is not in the team any more"),
+            None => format!("{want} is not here any more"),
+        },
         "trashed" => "is in the trash".to_owned(),
         "erased" => "was erased".to_owned(),
         "holds" => format!(

@@ -1,5 +1,5 @@
 //! A single record in a terminal, with the lines of the document kept intact.
-use super::{name, said_as};
+use super::{field_said, name};
 use crate::ask::text;
 use crate::output::Here;
 use crate::text::{Row, Text};
@@ -17,10 +17,7 @@ pub(super) fn shown(answer: &Value, here: &Here) -> Text {
         if matches!(field, "name" | "title") || (field == "text" && record["kind"] == "note") {
             continue;
         }
-        let value = match text(&record[field]) {
-            at if field == "created_at" => time(at),
-            _ => said_as(&record[field], &one[2]),
-        };
+        let value = field_said(record, field, &one[2]);
         // It says nothing there, or only somebody in the trash, whom nobody is shown.
         if value.is_empty() {
             continue;

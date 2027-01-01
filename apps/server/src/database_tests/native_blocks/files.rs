@@ -321,3 +321,63 @@ async fn files_need_a_folder_but_other_records_do_not() {
         r#"{"error":"no_file_folder"}"#
     );
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_company_has_the_files_of_its_contacts_and_deals_once_each() {
+    let (_dir, office) = opened().await;
+    let owner = &office.business.owner;
+    let made = office
+        .save(
+            owner,
+            json!([{"kind":"company","add":{"name":"Lind"}},{"kind":"company","add":{"name":"Berg"}}]),
+        )
+        .await;
+    let (company, other) = (&made["records"][0]["id"], &made["records"][1]["id"]);
+    let stands = json!([{"id":company}]);
+    let made = office
+        .save(
+            owner,
+            json!([
+                {"kind":"contact","add":{"first_name":"Nora","companies":stands}},
+                {"kind":"deal","add":{"name":"Pilot","company":company}},
+            ]),
+        )
+        .await;
+    let (contact, deal) = (&made["records"][0]["id"], &made["records"][1]["id"]);
+    let about = |all: &[(&str, &Value)]| {
+        let all = all.iter().map(|(kind, id)| json!({"kind":kind,"id":id}));
+        all.collect::<Value>()
+    };
+    for (name, about) in [
+        ("a own", about(&[("company", company)])),
+        ("b contact", about(&[("contact", contact)])),
+        ("c both", about(&[("deal", deal), ("company", company)])),
+        ("d other", about(&[("company", other)])),
+    ] {
+        let content = upload(&office, name).await;
+        office
+            .save(
+                owner,
+                json!([{"kind":"file","upload":content,"add":{"name":name,"about":about}}]),
+            )
+            .await;
+    }
+    let shown = async |id: &Value| {
+        let list = json!({"kind":"file","sort":[{"field":"name"}],
+            "where":[{"field":"around","is":"is","value":id}]});
+        let list = office.ok(owner, "records/list", list).await;
+        let records = list["records"].as_array().unwrap();
+        assert_eq!(list["count"], records.len());
+        let names = records.iter().map(|one| one["name"].as_str().unwrap());
+        names.map(str::to_owned).collect::<Vec<_>>()
+    };
+    assert_eq!(shown(company).await, ["a own", "b contact", "c both"]);
+    assert_eq!(shown(contact).await, ["b contact"]);
+    assert_eq!(shown(deal).await, ["c both"]);
+    assert_eq!(shown(other).await, ["d other"]);
+    office
+        .save(owner, json!([{"kind":"contact","id":contact,"trash":true}]))
+        .await;
+    assert_eq!(shown(company).await, ["a own", "c both"]);
+}

@@ -335,6 +335,7 @@ async function links(note: Note) {
   await press("Mod+a");
   await choose("ada@berg.example");
   await is("[word](mailto:ada@berg.example)", "the address of a person");
+  await text.and(page.locator(":focus")).waitFor();
   await type("!");
   await is("[word](mailto:ada@berg.example)!", "what comes next takes the place of no word");
   await open("word");

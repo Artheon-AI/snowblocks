@@ -221,8 +221,8 @@ export function createEdits({
       if (isNowhere(edit.at, edit.saw, edit.want)) return "nowhere";
       return { ...edit, fields: columnOf(edit.at).edit(edit.saw, edit.want) };
     },
-    async send({ id, at, fields }) {
-      const answer = await requests.save(id, at.kind, at.id, fields!);
+    async send({ id, at, saw, fields }) {
+      const answer = await requests.save(id, at.kind, at.id, fields!, saw.version);
       // Nobody needs it any more, see `restored`.
       if (!edits.some((e) => e.id === id)) return undefined;
       if (!answer) return "unknown";
@@ -239,7 +239,7 @@ export function createEdits({
         if (!isRead) store.reread(at.id);
         return undefined;
       }
-      if (["changed", "missing", "trashed"].includes(answer.problem)) store.reread(at.id);
+      if (["changed", "missing", "trashed", "erased"].includes(answer.problem)) store.reread(at.id);
       update((all) => all.map((e) => (e.id === id ? { ...e, has: answer.has } : e)));
       return answer.problem;
     },
@@ -363,7 +363,10 @@ export function createEdits({
    */
   function type(at: At, text: string, isMore = false) {
     const draft = drafts.get(keyOf(at));
-    const saw = (draft && isTyped(draft) && draft.saw) || (refusedIn(at)?.saw ?? seenIn(at));
+    const refused = refusedIn(at);
+    // They were told who is not there any more, so what they say now is said of what is there now.
+    const before = refused?.problem === "erased" ? undefined : refused?.saw;
+    const saw = (draft && isTyped(draft) && draft.saw) || (before ?? seenIn(at));
     if (!saw && store.isGone(at.id)) return;
     const goesOn = !saw && isMore && (draft?.isMore ?? !draft);
     drafts.set(keyOf(at), { ...cellOf(at), saw, text, isMore: goesOn });

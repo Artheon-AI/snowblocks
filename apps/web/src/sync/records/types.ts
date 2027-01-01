@@ -357,6 +357,8 @@ export type Requests = {
     kind: string,
     id: string,
     edit: EditField[],
+    /** The version on which they wrote it. Nobody who was erased after it comes back with a text. */
+    version: number,
   ) => Promise<Saved | undefined>;
   /** Change up to 500 records as one change, all or none. */
   change: (

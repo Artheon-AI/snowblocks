@@ -243,6 +243,11 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, String)> {
         return Some(with_lost(names, said));
     }
     let (message, next) = match (text(&problem["reason"]), is) {
+        // No save leaves out the field that changed.
+        ("changed", "") if problem["field"].is_null() || problem["field"] == "" => (
+            "Something else would go by now than you were shown, so nothing was erased.",
+            "Run this again to see what goes.",
+        ),
         ("changed", _) => (
             "Someone changed this meanwhile, so nothing was saved.",
             "The answer has both values. Look at the record again with {record show}, then decide.",

@@ -7,12 +7,12 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { kinds, recordKinds } from "@/features/native-blocks/crm/kinds";
+import { allKinds, kinds } from "@/features/native-blocks/crm/kinds";
 import { TrashWindow } from "@/features/native-blocks/crm/trash-window";
 import { Messages } from "@/features/records/messages";
 import { RecordsProvider } from "@/features/records/source";
 import { createRecords } from "@/sync/records/records";
-import type { Field, Mentions, RecordData } from "@/sync/records/types";
+import type { Field, Mentions, Problem, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 
 const about = { needed: false, made: false, operators: [] };
@@ -29,8 +29,16 @@ async function open(
   role: { canEdit: boolean; canErase: boolean },
   {
     refuses,
-    mentions = () => ({ mentions: [], count: 0, along: {}, shared: [] }),
-  }: { refuses?: "not_trashed"; mentions?: () => Mentions | undefined } = {},
+    erase = () => Promise.resolve(refuses && { problem: refuses }),
+    more = [],
+    mentions = () => ({ mentions: [], count: 0, along: {}, goes: "all", shared: [] }),
+  }: {
+    refuses?: "not_trashed";
+    /** Nothing where it is erased, and `undefined` in the answer where nobody answered. */
+    erase?: () => Promise<{ problem: Problem } | "lost" | undefined>;
+    more?: RecordData[];
+    mentions?: () => Mentions | undefined;
+  } = {},
 ) {
   let revision = 1;
   const contact = (id: string, name: string, days: number) => {
@@ -43,6 +51,7 @@ async function open(
   let trash = [
     ...[contact("ida", "Ída Falk", 3.5), contact("nobody", "", 29.5)],
     { ...berg, trashed_at: daysAgo(1.5) } as RecordData,
+    ...more,
   ];
   const point = () => ({ revision, mark: String(revision), linked: [], people: [] });
   const asked: unknown[] = [];
@@ -91,9 +100,10 @@ async function open(
       mentions: () => Promise.resolve(mentions()),
       stays: () => Promise.resolve({}),
       subjects: () => Promise.resolve(undefined),
-      erase: (_, id) => {
-        asked.push(["erase", id]);
-        return Promise.resolve(refuses ? { problem: refuses } : leave(id));
+      erase: async (_, id, saw) => {
+        asked.push(["erase", id, ...(saw ? [saw] : [])]);
+        const answer = await erase();
+        return answer === "lost" ? undefined : (answer ?? leave(id));
       },
     },
     { restored: () => {}, unsaved: () => {} },
@@ -109,10 +119,11 @@ async function open(
   await render(
     <QueryClientProvider client={new QueryClient()}>
       <RecordsProvider
-        kinds={recordKinds}
+        kinds={allKinds}
         {...{ people, records, ...role }}
         open={(_, id) => void asked.push(["open", id])}
         beside={() => {}}
+        onTimeline={{ file: { Line: () => null, Look: ({ id }) => <p>A look at {id}</p> } }}
       >
         <Toast.Provider>
           <Dialog.Root defaultOpen>
@@ -125,10 +136,10 @@ async function open(
       </RecordsProvider>
     </QueryClientProvider>,
   );
-  await expect.poll(() => said(1)).toContain("Contact, 27 days left");
+  await expect.element(page.getByText("Contact, 27 days left")).toBeVisible();
   return asked;
 }
-const lines = page.getByRole("list", { name: "Deleted records" }).getByRole("listitem");
+const lines = page.getByRole("list", { name: "In the trash" }).getByRole("listitem");
 const said = (at: number) => lines.elements()[at]?.textContent;
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 
@@ -159,7 +170,7 @@ it("erases only somebody whose name was typed", async () => {
   await userEvent.keyboard(" falk{Enter}");
   await expect.element(page.getByText("Ída Falk is erased")).toBeVisible();
   await expect.poll(() => lines.elements()).toHaveLength(2);
-  expect(asked).toEqual([["erase", "ida"]]);
+  expect(asked).toEqual([["erase", "ida", "all"]]);
   // Whoever has no name is called by the address.
   await button("Erase nobody@holm.example now").click();
   await userEvent.keyboard("nobody@holm.example{Enter}");
@@ -189,6 +200,7 @@ it("lists first what only a person can judge, and leads there", async () => {
     ],
     count: 60,
     along: {},
+    goes: "all",
     shared: [],
   });
   const asked = await open({ canEdit: true, canErase: true }, { mentions });
@@ -207,13 +219,109 @@ it("lists first what only a person can judge, and leads there", async () => {
   await expect.element(first).not.toBeInTheDocument();
 });
 
-it("says so when nobody knows what names them", async () => {
+it("lets nobody erase before it is known what goes", async () => {
   let answer: Mentions | undefined;
   await open({ canEdit: true, canErase: true }, { mentions: () => answer });
   await button("Erase Ída Falk now").click();
-  await expect.element(page.getByText(/^Could not look for texts/)).toBeVisible();
-  answer = { mentions: [], count: 0, along: {}, shared: [] };
+  await expect.element(page.getByText(/^Could not find out what goes/)).toBeVisible();
+  await page.getByRole("textbox").fill("ida falk");
+  await expect.element(button("Erase now")).toHaveAttribute("aria-disabled", "true");
+  answer = { mentions: [], count: 0, along: {}, goes: "all", shared: [] };
   await button("Retry").click();
-  await expect.element(page.getByText(/^Could not look for texts/)).not.toBeInTheDocument();
+  await expect.element(page.getByText(/^Could not find out what goes/)).not.toBeInTheDocument();
   expect(page.getByRole("region", { name: "Look at these first" }).query()).toBeNull();
+  await expect.element(button("Erase now")).not.toHaveAttribute("aria-disabled", "true");
+});
+
+const going = (more: Partial<Mentions>): Mentions => ({
+  ...{ mentions: [], count: 0, along: {}, goes: "all", shared: [] },
+  ...more,
+});
+
+it("says how much goes with somebody, and leads into the files that stay", async () => {
+  const shared = [
+    { id: "offer", name: "Offer.pdf" },
+    { id: "plan", name: "Plan.txt" },
+  ];
+  const mentions = () => going({ along: { company: 0, file: 1, note: 3, task: 2 }, shared });
+  await open({ canEdit: true, canErase: true }, { mentions });
+  await button("Erase Ída Falk now").click();
+  const window = page.getByRole("alertdialog");
+  await expect.element(window.getByText("2 tasks, 3 notes and 1 file go with them.")).toBeVisible();
+  await expect
+    .element(window.getByText("2 files are also about others and stay. Look into them."))
+    .toBeVisible();
+  await window.getByRole("button", { name: "Plan.txt" }).click();
+  await expect.element(page.getByText("A look at plan")).toBeInTheDocument();
+});
+
+it("asks again when something else would go by now", async () => {
+  let goes = "before";
+  let notes = 1;
+  const asked = await open(
+    { canEdit: true, canErase: true },
+    {
+      mentions: () => going({ goes, along: { note: notes } }),
+      erase: () => {
+        if (goes === "after") return Promise.resolve(undefined);
+        [goes, notes] = ["after", 2];
+        return Promise.resolve({ problem: "changed" });
+      },
+    },
+  );
+  await button("Erase Ída Falk now").click();
+  await expect.element(page.getByText("1 note goes with them.")).toBeVisible();
+  await userEvent.keyboard("ida falk{Enter}");
+  await expect.element(page.getByText(/^Something was added or taken away/)).toBeVisible();
+  await expect.element(page.getByText("2 notes go with them.")).toBeVisible();
+  await button("Erase now").click();
+  await expect.element(page.getByText("Ída Falk is erased")).toBeVisible();
+  expect(asked).toEqual([
+    ["erase", "ida", "before"],
+    ["erase", "ida", "after"],
+  ]);
+});
+
+it("erases once, however often somebody presses", async () => {
+  let answer = (_: undefined) => {};
+  const asked = await open(
+    { canEdit: true, canErase: true },
+    { erase: () => new Promise((resolve) => void (answer = resolve)) },
+  );
+  await button("Erase Ída Falk now").click();
+  await expect.element(page.getByRole("textbox")).toHaveFocus();
+  await userEvent.keyboard("ida falk{Enter}{Enter}");
+  await expect.element(button("Erasing…")).toHaveAttribute("aria-disabled", "true");
+  await userEvent.keyboard("{Enter}");
+  // Nobody has to wait for it, and nothing else can be done with it meanwhile.
+  await button("Close").click();
+  await expect
+    .element(button("Restore Ída Falk"))
+    .toHaveAttribute("aria-disabled", "true");
+  answer(undefined);
+  await expect.element(page.getByText("Ída Falk is erased")).toBeVisible();
+  expect(asked).toHaveLength(1);
+});
+
+it("does not say that it is erased when nobody answered", async () => {
+  await open({ canEdit: true, canErase: true }, { erase: () => Promise.resolve("lost") });
+  await button("Erase Berg s.r.o. now").click();
+  await userEvent.keyboard("berg s.r.o.{Enter}");
+  await expect
+    .element(page.getByText("Could not confirm that Berg s.r.o. is erased"))
+    .toBeVisible();
+  await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
+  await expect.element(button("Try again")).toBeVisible();
+});
+
+it("erases a note without a name to type", async () => {
+  const note = { kind: "note", id: "note", version: 1, name: "Untitled", trashed_at: daysAgo(1) };
+  const asked = await open({ canEdit: true, canErase: true }, { more: [note as RecordData] });
+  expect(said(0)).toContain("Untitled noteNote, 29 days left");
+  await button("Erase Untitled note now").click();
+  await expect.element(page.getByText("This cannot be undone.", { exact: true })).toBeVisible();
+  expect(page.getByRole("textbox").query()).toBeNull();
+  await button("Erase now").click();
+  await expect.element(page.getByText("Untitled note is erased")).toBeVisible();
+  expect(asked).toEqual([["erase", "note"]]);
 });

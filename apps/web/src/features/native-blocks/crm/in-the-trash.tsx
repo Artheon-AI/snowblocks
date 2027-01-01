@@ -2,7 +2,7 @@ import { Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { EraseQuestion, RestoreButton } from "@/features/records/erase";
+import { EraseQuestion, RestoreButton, useErasing } from "@/features/records/erase";
 import { useSource } from "@/features/records/source";
 import { daysLeft } from "@/lib/dates";
 import type { RecordKind } from "@/lib/place";
@@ -25,6 +25,7 @@ export function InTheTrash({
   const { canEdit, canErase } = useSource();
   const { one, goes, stays } = recordKinds[kind];
   const [isAsking, ask] = useState(false);
+  const isErasing = !!useErasing(id);
   const button = useRef<HTMLButtonElement>(null);
   return (
     <div className="flex min-h-(--head-h) shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hair bg-(--wash) px-(--space-4) py-(--space-1-5) sm:px-(--space-6)">
@@ -41,9 +42,10 @@ export function InTheTrash({
             variant="outline"
             size="sm"
             className="max-sm:h-11"
-            onClick={() => ask(true)}
+            aria-disabled={isErasing}
+            onClick={() => !isErasing && ask(true)}
           >
-            Erase now
+            {isErasing ? "Erasing…" : "Erase now"}
           </Button>
           <EraseQuestion
             {...{ kind, id, goes, stays }}

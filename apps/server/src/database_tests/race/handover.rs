@@ -126,6 +126,60 @@ async fn only_a_manager_of_this_person_can_count_what_goes_over() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_left_with_records_is_listed_until_somebody_has_them() {
+    let office = Office::open().await;
+    let (owner, admin) = (&office.business.owner, &office.business.admin);
+    let editor = joins(&office.db, &office.business, "editor").await;
+    let other = joins(&office.db, &office.business, "editor").await;
+    office
+        .save(
+            &editor,
+            json!([
+                {"kind":"contact","add":{"first_name":"Ira"}},
+                {"kind":"task","add":{"title":"First"}}
+            ]),
+        )
+        .await;
+    let done = office
+        .save(&other, json!([{"kind":"task","add":{"title":"Over"}}]))
+        .await;
+    office
+        .save(
+            &other,
+            json!([{"kind":"task","id":done["records"][0]["id"],"finish":true}]),
+        )
+        .await;
+    let left = "records/left";
+    // A member is no one who left.
+    assert_eq!(office.plain(admin, left).await.1, json!([]));
+    for member in [&editor, &other] {
+        let (status, answer) = office
+            .post(
+                admin,
+                "members/remove",
+                json!({"membership_id":member.membership}),
+            )
+            .await;
+        assert_eq!(status, 204, "{answer}");
+    }
+    let (_, now) = office.plain(admin, left).await;
+    assert_eq!(now.as_array().unwrap().len(), 1, "{now}");
+    assert_eq!(now[0]["account_id"], json!(editor.account));
+    assert_eq!(now[0]["counts"], json!({"contact":1,"task":1}));
+    let reader = joins(&office.db, &office.business, "editor").await;
+    let (_, answer) = office.plain(&reader, left).await;
+    assert_eq!(answer["error"], "forbidden");
+    let stranger = super::super::Business::start(&office.db).await;
+    // Another workspace hears nothing of it.
+    assert_eq!(office.plain(&stranger.owner, left).await.1, json!([]));
+    let give =
+        json!({"from":editor.account,"to":owner.account,"operation_id":uuid::Uuid::new_v4()});
+    office.ok(owner, "records/hand-over", give).await;
+    assert_eq!(office.plain(admin, left).await.1, json!([]));
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
 async fn access_ends_first_and_another_manager_can_finish_the_handover() {
     let office = Office::open().await;
     let (owner, admin) = (&office.business.owner, &office.business.admin);

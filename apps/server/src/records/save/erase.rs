@@ -8,6 +8,7 @@ mod meanwhile;
 mod texts;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fmt::Write as _;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,10 @@ pub(crate) struct EraseRecords {
     /// Of any kinds, and all of them in the trash. All are erased, or none.
     #[schema(min_items = 1, max_items = 500)]
     ids: Vec<String>,
+    /// What `findMentions` gave as `goes`. If something else would go by now, or other files would
+    /// stay, nothing is erased and the reason is `changed`.
+    #[serde(default)]
+    saw: Option<String>,
 }
 
 /// What was erased, also when it is repeated.
@@ -98,7 +103,10 @@ pub(crate) async fn erase(
     // A company with 20,000 contacts takes almost three seconds. Until the revision at the end only
     // whoever changes one of these waits.
     write.extend().await?;
-    let done = wipe(&mut write, actor.workspace, kinds, &ids, true).await?;
+    let saw = input.saw.as_deref();
+    let Some(done) = wipe(&mut write, actor.workspace, kinds, &ids, saw, true).await? else {
+        return Err(others_go(&ids));
+    };
     let missing: Vec<_> = ids
         .iter()
         .enumerate()
@@ -164,6 +172,38 @@ pub(super) async fn earlier(
     }
 }
 
+/// A name for these records that go and these files that stay, in whatever order they come.
+pub(in crate::records) fn what_goes(
+    gone: impl IntoIterator<Item = Uuid>,
+    stay: impl IntoIterator<Item = Uuid>,
+) -> String {
+    let in_order = |ids: BTreeSet<Uuid>| {
+        let ids: Vec<_> = ids.iter().map(Uuid::to_string).collect();
+        ids.join(" ")
+    };
+    let gone = in_order(gone.into_iter().collect());
+    let stay = in_order(stay.into_iter().collect());
+    let mut name = String::new();
+    for byte in digest(&format!("{gone}, not {stay}")) {
+        let _ = write!(name, "{byte:02x}");
+    }
+    name
+}
+
+/// Somebody confirmed a list, and by now it is another one.
+fn others_go(ids: &[Uuid]) -> Unsaved {
+    let problems = ids.iter().enumerate().map(|(at, id)| Problem {
+        at,
+        id: Some(id.to_string()),
+        reason: Reason::Changed,
+        ..Problem::default()
+    });
+    Unsaved::Refused(Refused {
+        error: RefusedBecause::RecordsRefused,
+        problems: problems.collect(),
+    })
+}
+
 /// Say for each that was not erased whether it is not there or not in the trash.
 async fn refused(
     write: &mut Write,
@@ -215,14 +255,16 @@ struct Held {
 }
 
 /// Remove those of these records that are in the trash. All that this touches is held before the
-/// first is removed, each kind before those that link to it, as in every save.
+/// first is removed, each kind before those that link to it, as in every save. With `saw` it gives
+/// nothing, and removed nothing, if that names something else than what would go.
 async fn wipe(
     write: &mut Write,
     workspace: Uuid,
     kinds: Kinds,
     ids: &[Uuid],
+    saw: Option<&str>,
     immediate: bool,
-) -> Result<Vec<Done>, Failure> {
+) -> Result<Option<Vec<Done>>, Failure> {
     let shape = Shape::read(write.db(), kinds, workspace).await?;
     let (mut held, mut done) = (Vec::new(), Vec::new());
     let (mut people, mut forgets) = (People::default(), Forgets::default());
@@ -292,6 +334,16 @@ async fn wipe(
             follows: Vec::new(),
         }));
     }
+    // Whatever can join or leave is held by now. One that is not in the trash is refused as that.
+    if let Some(saw) = saw
+        && ids.iter().all(|id| forgets.gone.contains(id))
+    {
+        let files = held.iter().filter(|one| one.kind.needs_upload());
+        let stay = files.flat_map(|one| one.left.iter().copied());
+        if what_goes(forgets.gone.iter().copied(), stay) != saw {
+            return Ok(None);
+        }
+    }
     let mut said = Vec::new();
     for one in &held {
         let mut was = Vec::new();
@@ -314,7 +366,7 @@ async fn wipe(
     if !forgets.gone.is_empty() {
         forgets.forget(write, workspace).await?;
     }
-    Ok(done)
+    Ok(Some(done))
 }
 
 /// Remove dependants before the records they depended on.
@@ -484,7 +536,8 @@ async fn erase_due(
         }
     }
     // The contents of files wait, so that whoever goes back to an earlier copy still finds them.
-    let done = wipe(&mut write, workspace, kinds, &ids, false).await?;
+    let done = wipe(&mut write, workspace, kinds, &ids, None, false).await?;
+    let done = done.unwrap_or_default();
     if !done.is_empty() {
         let operation = (&*operation, Vec::new());
         record(write, &actor, &operation, &done, Beside::default()).await?;

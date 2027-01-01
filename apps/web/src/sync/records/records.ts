@@ -364,6 +364,8 @@ export function createRecords(
     called(id: string) {
       const record = store.get(id);
       if (!record) return newName(id) ?? edits.calledNew(id);
+      const { unnamed } = kindOf(record.kind) ?? {};
+      if (unnamed && !(record as { title?: string | null }).title?.trim()) return unnamed;
       return calledBy(record) || "No name";
     },
     whoChanged: whoChanged(requests),

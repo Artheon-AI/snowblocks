@@ -80,7 +80,16 @@ impl Office {
     /// `more` is what a request says beside who asks for which workspace.
     pub(super) async fn post(&self, who: &Person, path: &str, more: Value) -> (StatusCode, Value) {
         few_enough(&more["records"]);
-        let body: Value = who.asks(more);
+        self.send(who, path, &who.asks(more)).await
+    }
+
+    /// Who asks for which workspace is all that this request says.
+    pub(super) async fn plain(&self, who: &Person, path: &str) -> (StatusCode, Value) {
+        let asks: Value = who.asks(json!({}));
+        self.send(who, path, &asks["workspace"]).await
+    }
+
+    async fn send(&self, who: &Person, path: &str, body: &Value) -> (StatusCode, Value) {
         let path = format!("/api/workspaces/{}/{path}", who.context.workspace_id);
         let request = Request::post(path)
             .header(header::HOST, "127.0.0.1:4010")

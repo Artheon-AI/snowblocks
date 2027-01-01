@@ -61,7 +61,7 @@ use super::query::{Sums, together};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, Role, Write, valid_operation};
 
-pub(super) use self::erase::only_about;
+pub(super) use self::erase::{only_about, what_goes};
 pub(crate) use self::erase::{EraseRecords, Erased, erase, tidy};
 pub(crate) use self::follows::make_for_existing;
 pub(crate) use self::options::change as change_option;

@@ -4,8 +4,8 @@ use axum::response::IntoResponse;
 use axum::{Extension, Json};
 use http::{HeaderMap, header};
 
-use crate::platform::{Database, Failure, request, session_token};
-use crate::records::assigned::{self, Assigned, CountAssigned};
+use crate::platform::{Database, Failure, WorkspaceContext, request, session_token};
+use crate::records::assigned::{self, Assigned, CountAssigned, Gone};
 use crate::records::kind::Kinds;
 use crate::records::save::{self, HandOver, HandedOver};
 
@@ -36,6 +36,40 @@ pub(super) async fn count_assigned(
         let (instance, input) = request::<CountAssigned>(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         assigned::count(&database, kinds, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Lists who left and still has records or open tasks, for the Owner and Admins.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/records/left",
+    params(("workspace_id" = String, Path)),
+    operation_id = "listLeft",
+    tag = "records",
+    request_body = WorkspaceContext,
+    responses(
+        (status = 200, description = "Everybody who is no member any more, with what nobody took over.", body = Vec<Gone>),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+pub(super) async fn list_left(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request::<WorkspaceContext>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        assigned::left(&database, kinds, input, token, &workspace_id)
             .await
             .map(Json)
     }

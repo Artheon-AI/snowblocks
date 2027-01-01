@@ -47,7 +47,7 @@ pub const LIST: Action = Action {
         "Count what they can hand over (managers only)",
     )],
     in_workspace: true,
-    operations: &["listMembers", "countAssigned"],
+    operations: &["listMembers", "countAssigned", "listLeft"],
     effect: Effect::Reads,
     who: MEMBERS,
     look: None,
@@ -103,6 +103,10 @@ pub(crate) fn named(team: &Value, work: &Work<'_>) -> Result<Value, Problem> {
     one("member", wanted, known, "membership_id", "username")
 }
 
+fn all_of(team: &Value) -> impl Iterator<Item = &Value> {
+    team.as_array().into_iter().flatten()
+}
+
 /// Everyone but the person who asks.
 pub(crate) fn others(team: &Value) -> Vec<String> {
     let all = team.as_array().into_iter().flatten();
@@ -125,7 +129,13 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
             json!({"workspace":place.shown,"person":assigned["person"],"counts":assigned["counts"]}),
         );
     }
-    Ok(json!({ "workspace": place.shown, "members": team }))
+    let mut said = json!({ "workspace": place.shown, "members": team });
+    let me = all_of(&said["members"]).find(|one| one["current"] == true);
+    if me.is_some_and(|me| me["role"] == "owner" || me["role"] == ADMIN) {
+        // Work that nobody took over is seen wherever somebody looks at the team.
+        said["left_with_records"] = work.find("listLeft", &place).await?;
+    }
+    Ok(said)
 }
 
 /// Someone as an answer shows them.

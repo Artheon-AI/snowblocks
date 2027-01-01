@@ -3,6 +3,7 @@ import { useId, useRef, useState } from "react";
 import { Alert } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { numbered } from "@/features/records/changes";
 import { useUndoLast } from "@/features/records/messages";
 import type { TeamProps } from "@/features/team/types";
 import type { Problem } from "@/lib/api";
@@ -72,10 +73,10 @@ function Trash({ open }: { open: () => void }) {
         <span className="flex min-w-0 flex-col">
           <span className="font-medium">
             {count === undefined
-              ? "Deleted records"
+              ? "What was deleted"
               : count === 0
                 ? "Empty"
-                : `${count.toLocaleString("en")} ${count === 1 ? "record" : "records"}`}
+                : numbered(count, "thing")}
           </span>
           <span className="text-text-2">Kept for 30 days</span>
         </span>

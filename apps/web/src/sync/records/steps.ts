@@ -120,7 +120,8 @@ export const dropped = (steps: Steps, id: string): Steps => ({
 /** The record was erased, so nothing about it can be taken back. */
 export const forgotten = (steps: Steps, id: string): Steps => ({
   ...steps,
-  all: steps.all.filter((step) => !isAbout(step.what, id)),
+  // That it was erased stays, and nothing before that is taken back in its place.
+  all: steps.all.filter((step) => step.what.did === "erased" || !isAbout(step.what, id)),
 });
 
 /**

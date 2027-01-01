@@ -1,4 +1,4 @@
-import { isOver, isThere, withoutValuesOf, type Act, type OptionAct } from "./act";
+import { isOver, isThere, withoutValuesOf, type Act, type Erasing, type OptionAct } from "./act";
 import type { At } from "./edits";
 import { createFinishing, isDone, type Rows } from "./finishing";
 import { createMoves, type Move } from "./moves";
@@ -164,16 +164,28 @@ export function createActs({
     wake();
   }
 
-  /** Erase a record for good. Nothing of it stays on this page either, and nobody undoes it. */
-  async function erase(record: Named, called?: string) {
+  /**
+   * Erase a record for good. Nothing of it stays on this page either, and nobody undoes it. What
+   * they did before that stays as well, so that an undo right after it does not surprise anybody.
+   */
+  async function erase(record: Named, { called, saw, erased, refused }: Erasing = {}) {
     const what: Did = { did: "erased", ...record };
     const act = begin({
       ...{ id: crypto.randomUUID(), does: "erase", what, state: "waiting" },
       ...(called && { called }),
     });
-    const answer = await ask(act, () => requests.erase(act.id, record.id));
+    done = steps.add(done, { id: act.id, what });
+    made();
+    const answer = await ask(act, () => requests.erase(act.id, record.id, saw));
     if (!answer) return;
-    if ("problem" in answer) return set(act.id, { state: "refused", problem: answer.problem });
+    if ("problem" in answer) {
+      done = steps.dropped(done, act.id);
+      if (refused?.(answer.problem)) all = all.filter((one) => one.id !== act.id);
+      else set(act.id, { state: "refused", problem: answer.problem });
+      return changed();
+    }
+    // The page of the record is there until the next line.
+    erased?.();
     edits.forget(record.id);
     // Whoever has the record says now that it is gone.
     store.take({ ...answer, records: [], linked: [], people: [] }, [record.id]);
@@ -460,7 +472,7 @@ export function createActs({
       made();
     },
     restore: (record: Named) => void move("restore", [record], { did: "restored", ...record }),
-    erase: (record: Named, called?: string) => void erase(record, called),
+    erase: (record: Named, how?: Erasing) => void erase(record, how),
     forget,
     undo,
     undoPart,
@@ -469,7 +481,8 @@ export function createActs({
     /** Take back what this person did last on this page. Says whether there was anything. */
     undoLast: (): boolean => {
       const step = steps.last(done);
-      if (!step) return false;
+      // Nothing brings back what was erased, and nobody asked for what was before it.
+      if (!step || step.what.did === "erased") return false;
       if (step.back) {
         done = steps.dropped(done, step.id);
         takeBack(step, step.back);

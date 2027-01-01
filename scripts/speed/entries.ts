@@ -127,6 +127,12 @@ export async function following(who: Context, steps: Query, busy: string) {
   if (!(await measure("Company with 12,000 tasks", 100, () => list(who, on)))) met = false;
   if (!(await measure("First tasks on the company", 100, () => list(who, { ...on, limit: 8 }))))
     met = false;
+  const files = {
+    kind: "file",
+    sort: [sort("created_at", true)],
+    where: [{ field: "about", is: "is", value: busy }],
+  };
+  if (!(await measure("Files of the same company", 100, () => list(who, files)))) met = false;
   if (
     !(await measure("Contact name after @", 150, () =>
       list(who, { kind: "contact", named: "nor", limit: 30 }),

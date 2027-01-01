@@ -575,3 +575,7 @@ CREATE INDEX changed_records_when_erased ON changed_records (workspace_id,revisi
 -- A task supplied for an existing deal can be in a revision of its own.
 CREATE INDEX changed_records_source ON changed_records (workspace_id,((effect->>'source')::uuid))
     WHERE effect IS NOT NULL;
+
+-- The Notes page counts its authors even during a search. The same index
+-- lets a search for an agent skip notes written without one.
+CREATE INDEX note_authors ON notes (workspace_id, added_with, added_by, trashed_at);

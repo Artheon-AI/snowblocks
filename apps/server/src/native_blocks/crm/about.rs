@@ -36,20 +36,29 @@ pub(super) const SUBJECTS: Elsewhere = Elsewhere {
     of_few: None,
 };
 
+// A record ID belongs to one kind in a workspace. Joining by target lets
+// PostgreSQL read both ends from entry_about_target without fetching every
+// task linked to each matching deal when looking for a note.
 pub(super) const COMPANIES: Beside = Beside {
     kind: "company",
-    ids: "SELECT entry_id FROM entry_subjects WHERE workspace_id = $1 AND kind = 'company' AND ",
-    search: "fold(name)",
+    ids: "SELECT a.entry_id FROM entry_about a JOIN companies k
+        ON k.workspace_id = a.workspace_id AND k.id = a.target
+        WHERE a.workspace_id = $1 AND k.trashed_at IS NULL AND ",
+    search: "fold(k.name)",
 };
 pub(super) const CONTACTS: Beside = Beside {
     kind: "contact",
-    ids: "SELECT entry_id FROM entry_subjects WHERE workspace_id = $1 AND kind = 'contact' AND ",
-    search: "fold(name)",
+    ids: "SELECT a.entry_id FROM entry_about a JOIN contacts k
+        ON k.workspace_id = a.workspace_id AND k.id = a.target
+        WHERE a.workspace_id = $1 AND k.trashed_at IS NULL AND ",
+    search: "fold(coalesce(k.name, k.main_email, k.main_phone))",
 };
 pub(super) const DEALS: Beside = Beside {
     kind: "deal",
-    ids: "SELECT entry_id FROM entry_subjects WHERE workspace_id = $1 AND kind = 'deal' AND ",
-    search: "fold(name)",
+    ids: "SELECT a.entry_id FROM entry_about a JOIN deals k
+        ON k.workspace_id = a.workspace_id AND k.id = a.target
+        WHERE a.workspace_id = $1 AND k.trashed_at IS NULL AND ",
+    search: "fold(k.name)",
 };
 
 pub(super) const BESIDE: &[Beside] = &[COMPANIES, CONTACTS, DEALS];

@@ -170,14 +170,14 @@ impl Query<'_> {
             all.at(at).sql(" AS cut, g.id, count(s.part").at(at);
             all.sql(") AS count, ");
             if at == 0 {
-                // Finding the first ones of a part takes less than sorting all of it.
+                // Limit before building JSON. The sort can see thousands of rows per card.
                 all.sql("ARRAY(SELECT json_build_array(f.id, ");
                 self.keys(&mut all, "f");
-                all.sql(") FROM ")
+                all.sql(") FROM (SELECT * FROM ")
                     .sql(ordered)
                     .sql(" f WHERE f.part0 = g.id");
                 self.in_order(&mut all, "f");
-                all.sql(" LIMIT ").bind(first).sql(")");
+                all.sql(" LIMIT ").bind(first).sql(") f)");
             } else {
                 all.sql("ARRAY[]::json[]");
             }

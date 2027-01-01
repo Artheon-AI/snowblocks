@@ -11,37 +11,43 @@ use crate::records::{Adds, Description, Elsewhere, Type, Worth};
 macro_rules! one {
     ($deal:literal) => {
         concat!(
-            "round(",
+            "CASE WHEN ",
             $deal,
-            ".total * CASE
+            ".rate_to = (SELECT currency FROM workspaces WHERE id = $1) THEN CASE WHEN ",
+            $deal,
+            ".rate = 1 THEN ",
+            $deal,
+            ".total ELSE round(",
+            $deal,
+            ".total * ",
+            $deal,
+            ".rate, 2) END
     WHEN ",
             $deal,
-            ".rate_to = (SELECT currency FROM workspaces WHERE id = $1) THEN ",
+            ".rate IS NOT NULL THEN round(",
             $deal,
-            ".rate
-    WHEN ",
-            $deal,
-            ".rate IS NOT NULL THEN ",
+            ".total * (",
             $deal,
             ".rate * ((SELECT all_factors($1))->>",
             $deal,
-            ".rate_to)::numeric
+            ".rate_to)::numeric), 2)
     WHEN ",
             $deal,
-            ".closed IS NULL AND ",
+            ".closed IS NULL THEN CASE WHEN ",
             $deal,
-            ".currency = (SELECT currency FROM workspaces WHERE id = $1) THEN 1
-    WHEN ",
+            ".currency = (SELECT currency FROM workspaces WHERE id = $1) THEN ",
             $deal,
-            ".closed IS NULL THEN ((SELECT all_rates($1))->>",
+            ".total ELSE round(",
             $deal,
-            ".currency)::numeric END, 2)"
+            ".total * ((SELECT all_rates($1))->>",
+            $deal,
+            ".currency)::numeric, 2) END END"
         )
     };
 }
 macro_rules! chance {
     () => {
-        "((SELECT all_chances($1))->>r.stage::text)::numeric"
+        "((SELECT all_chances($1))->r.stage::text)::numeric"
     };
 }
 const ONE: &str = one!("r");

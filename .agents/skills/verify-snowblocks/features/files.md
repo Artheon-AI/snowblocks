@@ -75,7 +75,7 @@ Use the server of a checkout, because the one of `just desktop-trial` has no fol
 - A file of 25 MB goes up with its progress and comes back the same.
 - **Download** says what it is called in Downloads. The same file again gets a number, and `What next?.pdf` becomes `What next_.pdf`.
 - **Show** selects it in the file manager. After it was moved or deleted there, the app says that it is not in Downloads any more.
-- Files can be dropped on the tab from the file manager.
+- Files can be dropped on the tab from the file manager. On Linux nothing happens then, because WebKitGTK 2.52 tells no page about dropped files. **Add a file** works.
 - Closing the window while a file is on its way or has failed asks first.
 - On a Mac `xattr -p com.apple.quarantine` shows that it came from the internet.
 

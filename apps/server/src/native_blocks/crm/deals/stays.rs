@@ -7,9 +7,8 @@ use super::STAGE;
 use crate::platform::Failure;
 use crate::records::{Change, Description, Elsewhere, Type};
 
-/// For how many days a deal is in its stage, as `days_since` counts them. All of them are read at once,
-/// and not for each deal. What day it is now, and when a stay began, takes a while to say in another
-/// time zone. So the first is worked out once, and the second only for the last stay of each deal.
+/// For how many days a deal is in its stage, as `days_since` counts them. A whole list reads all
+/// the stays together. Work out today once and convert only the last stay of each deal to local time.
 pub(super) const DAYS: Description = Description::new("days_in_stage", "Days in stage", Type::Days)
     .follows()
     .elsewhere(Elsewhere {

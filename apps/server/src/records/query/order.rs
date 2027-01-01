@@ -131,6 +131,22 @@ impl Query<'_> {
         }
     }
 
+    /// The sort keys a row needs for an order and its cursor.
+    pub(super) fn sort_keys(&self, all: &mut Statement, order: &[By<'_>]) -> Result<(), Failure> {
+        for (at, by) in order.iter().enumerate() {
+            all.sql(", ");
+            match (&self.named, self.local_key(by)) {
+                (Some(named), _) if at == 0 => named.key(all)?,
+                (_, Some(key)) => {
+                    all.sql(key);
+                }
+                _ => by.key(all, at)?,
+            }
+            all.sql(" AS k").at(at);
+        }
+        Ok(())
+    }
+
     /// Which list a cursor belongs to, as far as its keys are of that order.
     fn name(&self) -> String {
         let all = self.order.iter().map(|by| {

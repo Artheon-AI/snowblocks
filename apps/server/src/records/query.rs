@@ -368,17 +368,7 @@ impl<'a> Query<'a> {
             all.sql("SELECT * FROM (");
         }
         all.sql("SELECT r.id");
-        for (at, by) in order.iter().enumerate() {
-            all.sql(", ");
-            match (&self.named, self.local_key(by)) {
-                (Some(named), _) if at == 0 => named.key(all)?,
-                (_, Some(key)) => {
-                    all.sql(key);
-                }
-                _ => by.key(all, at)?,
-            }
-            all.sql(" AS k").at(at);
-        }
+        self.sort_keys(all, order)?;
         for (at, (field, when)) in self.cuts.iter().enumerate() {
             all.sql(", CASE WHEN ");
             match when {

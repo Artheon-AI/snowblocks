@@ -31,13 +31,16 @@ async function open(
     refuses,
     erase = () => Promise.resolve(refuses && { problem: refuses }),
     more = [],
+    others = [],
     mentions = () => going({}),
   }: {
     refuses?: "not_trashed";
     /** Nothing where it is erased, and `undefined` in the answer where nobody answered. */
     erase?: () => Promise<{ problem: Problem } | "lost" | undefined>;
     more?: RecordData[];
-    mentions?: () => Mentions | undefined;
+    /** What a page has to ask for before it knows it. */
+    others?: RecordData[];
+    mentions?: () => Mentions | undefined | Promise<Mentions | undefined>;
   } = {},
 ) {
   let revision = 1;
@@ -83,7 +86,7 @@ async function open(
       read: (ids) =>
         Promise.resolve({
           ...point(),
-          records: [...trash, ...there].filter(({ id }) => ids.includes(id)),
+          records: [...trash, ...there, ...others].filter(({ id }) => ids.includes(id)),
         }),
       fields: () => Promise.resolve(fields),
       move: (_, [one], to) => {
@@ -225,6 +228,21 @@ it("lists first what only a person can judge, and leads there", async () => {
   await expect.element(first).not.toBeInTheDocument();
 });
 
+it("marks only what stays, and not the same word in a whole name", async () => {
+  const text = "📞 Ida Falk and Other spoke. Ida will write.";
+  const marks = [{ from: 28, to: 31 }];
+  const mentions = () =>
+    going({ mentions: [named("note", { kind: "note", field: "text", text, marks })], count: 1 });
+  await open({ canEdit: true, canErase: true }, { mentions });
+  await button("Erase Ída Falk now").click();
+  const line = page.getByRole("region", { name: "Look at these first" }).getByRole("listitem");
+  await expect.element(line.getByText(/spoke/)).toHaveTextContent(text);
+  const marked = [...line.element().querySelectorAll("b")];
+  expect(marked.map((one) => [one.textContent, one.nextSibling?.textContent])).toEqual([
+    ["Ida", " will write."],
+  ]);
+});
+
 it("leads to a note, a task and a file that keep the name", async () => {
   const entry = (kind: string, more = {}) => named(kind, { kind, name: `A ${kind}`, ...more });
   const mentions = () =>
@@ -288,6 +306,30 @@ it("says how much goes with somebody, and leads into the files that stay", async
     .toBeVisible();
   await window.getByRole("button", { name: "Plan.txt" }).click();
   await expect.element(page.getByText("A look at plan")).toBeInTheDocument();
+});
+
+it("shows the whole name elsewhere apart, and waits for nobody who writes there", async () => {
+  const call = named("call", { kind: "task", name: "Call Ida Falk", text: "Call Ida Falk" });
+  const others = [{ kind: "task", id: "call", version: 1, name: "Call Ida Falk" } as RecordData];
+  const answer = going({
+    elsewhere: { mentions: [call, { ...call, text: "… Ida Falk" }], count: 53 },
+  });
+  let times = 0;
+  // The page learns of a change in that task as soon as it has it, and the second answer never comes.
+  const mentions = () => (times++ ? new Promise<undefined>(() => {}) : answer);
+  const asked = await open({ canEdit: true, canErase: true }, { mentions, others });
+  await button("Erase Ída Falk now").click();
+  const elsewhere = page.getByRole("region", { name: "The name elsewhere" });
+  await expect
+    .element(elsewhere.getByText(/^The whole name is also in these, and stays/))
+    .toBeVisible();
+  await expect.element(elsewhere.getByText("and 51 more")).toBeVisible();
+  expect(elsewhere.getByRole("button").elements()).toHaveLength(2);
+  expect(page.getByRole("region", { name: "Look at these first" }).query()).toBeNull();
+  await expect.poll(() => times).toBe(2);
+  await userEvent.keyboard("ida falk{Enter}");
+  await expect.element(page.getByText("Ída Falk is erased")).toBeVisible();
+  expect(asked).toEqual([["erase", "ida", "all"]]);
 });
 
 it("asks again when something else would go by now", async () => {

@@ -49,6 +49,12 @@ function lineAt(tops: number[], height: number) {
 }
 
 /**
+ * The empty space for lines that are not drawn. After a long way at once only that is in sight. The
+ * browser must not hold on to it, or the list moves along with it once the lines are there.
+ */
+export const spaceOf = (height: number) => ({ height, overflowAnchor: "none" as const });
+
+/**
  * Which lines of `list` are drawn: those in sight in the box that scrolls, and as many again on
  * both sides. So a long list costs no more than a short one. The others are empty space between
  * them, as high as they are or would be.

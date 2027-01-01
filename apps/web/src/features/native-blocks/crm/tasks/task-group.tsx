@@ -3,7 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useSource } from "@/features/records/source";
 import { useShown } from "@/sync/records/use-records";
 import { TaskLine, type OnRecord, type Picking } from "./task-line";
-import { useLines, type LineHeights } from "@/features/records/use-lines";
+import { useLines, type LineHeights, spaceOf } from "@/features/records/use-lines";
 
 /** So many more are read before somebody gets there. */
 const AHEAD = 20;
@@ -64,7 +64,7 @@ export function TaskLines({
             picking={picking && { ...picking, isPicked: picking.picked.has(part.id) }}
           />
         ) : (
-          <li key={`after ${part.after}`} aria-hidden style={{ height: part.space }} />
+          <li key={`after ${part.after}`} aria-hidden style={spaceOf(part.space)} />
         ),
       )}
     </ul>

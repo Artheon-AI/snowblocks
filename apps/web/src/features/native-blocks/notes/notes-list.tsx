@@ -16,7 +16,7 @@ import { NameOf } from "@/features/records/record-link";
 import { RecordMark } from "@/features/records/record-mark";
 import { useShownLines, useSource } from "@/features/records/source";
 import { useHold } from "@/features/records/table/use-rows-held";
-import { useLines } from "@/features/records/use-lines";
+import { useLines, spaceOf } from "@/features/records/use-lines";
 import { useNear } from "@/features/records/use-near";
 import { Face, whoIs } from "@/features/records/who";
 import { periodIn, timeIn, wholeMoment } from "@/lib/moments";
@@ -111,7 +111,7 @@ export function NotesList({
                 isOpen={part.id === open}
               />
             ) : (
-              <li key={`after ${part.after}`} aria-hidden style={{ height: part.space }} />
+              <li key={`after ${part.after}`} aria-hidden style={spaceOf(part.space)} />
             ),
           )}
         </ul>

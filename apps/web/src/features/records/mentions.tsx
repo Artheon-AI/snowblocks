@@ -236,7 +236,10 @@ function Line({
   const { records, open } = useSource();
   const { kind, id, name, field, text, marks, trashed } = one;
   const link = useRecordLink(kind, id);
-  const label = useFields(records, kind).fields?.find((is) => is.field === field)?.name;
+  // Such as the job title, which a link says.
+  const label = useFields(records, kind)
+    .fields?.flatMap((one) => [one, ...(one.parts ?? [])])
+    .find((is) => is.field === field)?.name;
   // The title of a task is what it is called.
   const isName = field === "name" || text === name;
   const className =
@@ -304,7 +307,7 @@ function Marked({
   marks,
   isLong = false,
 }: Pick<Mention, "text" | "marks"> & { isLong?: boolean }) {
-  const all = [...text];
+  const all = Array.from(text);
   const start = isLong ? startNear(all, marks[0]?.from ?? 0) : 0;
   return (
     <>

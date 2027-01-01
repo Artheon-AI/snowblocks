@@ -1,9 +1,18 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  use,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { calledAmong, PersonPicture } from "@/components/person";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { noteOf } from "@/features/records/picker";
-import { RecordMark } from "@/features/records/record-mark";
+import { KindLooks, RecordMark, type KindLook } from "@/features/records/record-mark";
 import { useSource, type Source } from "@/features/records/source";
 import { fold } from "@/lib/fold";
 import { cn } from "@/lib/utils";
@@ -11,46 +20,43 @@ import type { RecordData } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
 import type { Editor } from "./editor";
 import type { Naming } from "./naming";
-import { createWhom, type Whom, type Who } from "./whom";
+import { createWhom, type Everybody, type Whom, type Who } from "./whom";
 
 /** A search asks for more rows than a list has, so that the next letters often need no answer. */
 const SOME = 30;
 
+const everybody = ({ records, members }: Source): Everybody => ({
+  team: [...(members?.values() ?? [])]
+    .map(({ account_id: id, name }) => ({ mention: "member" as const, id, name }))
+    .toSorted((a, b) => a.name.localeCompare(b.name, "en")),
+  async find(mention, text) {
+    // What stands behind a name is one of these.
+    if (!records.fields(mention)) void records.learn(mention);
+    const answer = await records.findNamed(mention, text, SOME);
+    return answer && { ...answer, found: answer.found.map((one) => ({ mention, ...one })) };
+  },
+  isErased: ({ mention, id }) => mention !== "member" && records.isMissing(id),
+});
 /** Whom somebody can mention here. The server is asked only while a list is open. */
 export function useWhom(): Whom {
   const source = useSource();
-  const latest = useRef(source);
-  useLayoutEffect(() => void (latest.current = source));
-  const [whom] = useState(() =>
-    createWhom({
-      team: () =>
-        [...(latest.current.members?.values() ?? [])]
-          .map(({ account_id: id, name }) => ({ mention: "member" as const, id, name }))
-          .toSorted((a, b) => a.name.localeCompare(b.name, "en")),
-      async find(mention, text) {
-        const { records } = latest.current;
-        // What stands behind a name is one of these.
-        if (!records.fields(mention)) void records.learn(mention);
-        const answer = await records.findNamed(mention, text, SOME);
-        return answer && { ...answer, found: answer.found.map((one) => ({ mention, ...one })) };
-      },
-      isErased: ({ mention, id }) =>
-        mention !== "member" && latest.current.records.isMissing(id),
-    }),
-  );
+  const [whom] = useState(() => createWhom(everybody(source)));
+  useLayoutEffect(() => whom.know(everybody(source)), [whom, source]);
   useEffect(() => () => whom.close(), [whom]);
   return whom;
 }
 
+type Looks = Record<string, KindLook>;
 /** What tells somebody from whoever has the same name here. Most need no more than where they work. */
-function noteBeside(source: Source, one: Who, rows: Who[]) {
+function noteBeside(source: Source, looks: Looks, one: Who, rows: Who[]) {
   const { mention, id, name } = one;
   if (mention === "member") return "Your team";
+  const { isPerson } = looks[mention] ?? {};
   const same = rows.filter((other) => other.id !== id && fold(other.name) === fold(name));
   const note = noteOf(source, mention, id);
-  if (mention === "contact" && note && !same.some((it) => noteOf(source, it.mention, it.id) === note))
+  if (isPerson && note && !same.some((it) => noteOf(source, it.mention, it.id) === note))
     return note;
-  if (!same.length) return mention === "contact" ? note : undefined;
+  if (!same.length) return isPerson ? note : undefined;
   const { main_email, main_domain } = (source.records.get(id) ?? {}) as RecordData & {
     main_email?: string | null;
     main_domain?: string | null;
@@ -77,6 +83,7 @@ function Row({
 }) {
   const source = useSource();
   const { records, members, people } = source;
+  const looks = use(KindLooks);
   const member = one.mention === "member" ? members?.get(one.id) : undefined;
   const isErased = useOf(records, one.id, () => !member && records.isMissing(one.id));
   const name = member ? calledAmong(people, member) : one.name || "No name";
@@ -109,7 +116,7 @@ function Row({
       <span className="truncate">{isErased ? `Removed ${one.mention}` : name}</span>
       {!isErased && (
         <span className="ml-auto max-w-[45%] shrink-0 truncate text-text-3">
-          {noteBeside(source, one, rows)}
+          {noteBeside(source, looks, one, rows)}
         </span>
       )}
     </div>
@@ -138,11 +145,17 @@ export function WhomList({
     for (const [name, value] of Object.entries(all)) editor.dom.setAttribute(name, value);
     return () => Object.keys(all).forEach((name) => editor.dom.removeAttribute(name));
   }, [editor, active, own]);
-  if (!isOpen) return null;
-  const anchor = {
-    contextElement: editor.dom,
-    getBoundingClientRect: () => editor.placeOf(at.from),
-  };
+  // Another object says that the "@" may be somewhere else now.
+  const anchor = useMemo(
+    () =>
+      at &&
+      editor && {
+        contextElement: editor.dom,
+        getBoundingClientRect: () => editor.placeOf(at.from),
+      },
+    [at, editor],
+  );
+  if (!isOpen || !anchor) return null;
   return (
     <Popover open onOpenChange={(open) => open || editor.closeList()}>
       <PopoverContent

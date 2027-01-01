@@ -116,6 +116,24 @@ After `just fresh`, choose **About anything** as Felix, find Halden Robotics and
 
 ### Naming somebody and linking
 
+Type **@** at the start of a line, after a space or after a bracket, or choose **Mention** below the text. The list **Whom to mention** has up to seven rows: the team, then contacts with their company, companies and deals. Each typed word begins a word of the name, and names that begin with the first word come first. Up and down go round, **Enter** and **Tab** take the marked row, **Esc** closes the list and typing on opens it again. In an email address an @ opens nothing.
+
+After `just fresh`, write `Ask @` as Nora in a note on Halden Robotics, choose Felix, then write ` and @marta q` and choose Marta Queirós. The note stands on her page too. Read what was saved:
+
+```sh
+just snowblocks record list note --search "Marta" -w Tidewell --as nora
+```
+
+- **⌘Z** or **Ctrl+Z** brings back the letters that were typed, without the list. A mention goes with one Backspace and can be cut and pasted.
+- A press on a contact, company or deal opens its page, with **⌘**, **Ctrl** or the middle button in a new tab. A colleague opens nothing and is told nothing.
+- Rename Marta as Felix: an open note says the new name at once. In the trash she is paler and says **In the trash**, and once erased she is **Removed contact** and leads nowhere.
+- With a second person in the note, add a line above while the list is open. It goes with its line and replaces only what was typed.
+- Without a connection the list has the team and says **Could not search**.
+
+**Link** makes a link of the chosen words, or puts the address at the cursor if none are chosen. `https://` is added where it is missing, and an email address becomes `mailto:`. Only `http`, `https`, `mailto` and `tel` can be links, wherever the text comes from. Try `javascript:alert(1)` in the form, in a paste and with `record edit`: it stays words. While you write, **⌘** or **Ctrl** and a press follow a link. Where a note is only read, a press does.
+
+`just journey notes` does this in Chromium, in WebKit and as on a phone.
+
 ### Drafts without a connection
 
 ### Activity, trash and erasing

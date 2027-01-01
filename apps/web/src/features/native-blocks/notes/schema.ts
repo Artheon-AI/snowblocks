@@ -1,7 +1,15 @@
 /** A note as the editor holds it. A line of a list is a block like a paragraph, one below the other. */
 import { Schema, type DOMOutputSpec, type Mark, type Node, type NodeSpec } from "prosemirror-model";
 
-import { addressOf, isMention, type Block, type Kind, type Line, type Mention, type Piece } from "./format";
+import {
+  addressOf,
+  isMention,
+  type Block,
+  type Kind,
+  type Line,
+  type Mention,
+  type Piece,
+} from "./format";
 import { tidy } from "./tidy";
 import { joinBlocks, writeBlock } from "./write";
 

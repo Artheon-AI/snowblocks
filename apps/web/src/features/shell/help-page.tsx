@@ -91,6 +91,8 @@ const groups: {
       ["Add a task", { keys: ["T"] }],
       ["Write a note about a record", { keys: ["C"] }],
       ["Start a note in Notes", { keys: ["N"] }],
+      ["Mention somebody in a note", { keys: ["@"] }],
+      ["Open a link in a note you write", { keys: ["mod", "press"] }],
       ["Finish the task you are at", { keys: ["D"] }],
       ["Move a deal to the next stage", { keys: ["Shift", "→"] }],
       ["Select a row", { keys: ["X"] }],

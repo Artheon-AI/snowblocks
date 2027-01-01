@@ -1,7 +1,7 @@
 // Naming somebody with "@", a press on a mention and the form for a link, for test/notes.mts.
 import assert from "node:assert/strict";
 
-import type { Note } from "../notes.mts";
+import type { Note } from "./on.mts";
 
 const uuid = (at: number) => `019b7000-1111-7222-8333-${String(at).padStart(12, "0")}`;
 const contact = (id: string) => `@[contact:${id}]`;
@@ -14,7 +14,12 @@ async function rowsAre(note: Note, wanted: string[], about: string) {
   const rows = listOf(note).getByRole("option");
   const read = () =>
     rows.evaluateAll((all) =>
-      all.map((row) => [...row.children].slice(1).map((one) => one.textContent).join(" · ")),
+      all.map((row) =>
+        [...row.children]
+          .slice(1)
+          .map((one) => one.textContent)
+          .join(" · "),
+      ),
     );
   for (let left = 60; left && JSON.stringify(await read()) !== JSON.stringify(wanted); left--)
     await note.page.waitForTimeout(25);
@@ -129,10 +134,11 @@ async function leavesTheList(note: Note) {
 
 async function waitsForAnswers(note: Note) {
   const { open, type, press, ask, is, page } = note;
-  await ask.server({ delay: 400 });
+  await ask.server({ holds: true });
   await open("");
   await type("@ines");
   await rowsAre(note, ["Ines Novak · Your team"], "the team is there at once");
+  await ask.server({ holds: false });
   await rowsAre(
     note,
     [
@@ -141,14 +147,17 @@ async function waitsForAnswers(note: Note) {
     ],
     "the others stand below it",
   );
+  await ask.server({ holds: true });
   await open("");
   await type("@voss");
   await rowsAre(note, ["Mara Voss · Your team"], "a member by the second word");
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(150);
+  await ask.server({ holds: false });
+  await page.waitForTimeout(50);
   await rowsAre(note, ["Mara Voss · Your team"], "who keeps their place");
   await press("Enter");
   await is(mara, "chosen");
-  await ask.server({ delay: 0, fails: true });
+  await ask.server({ fails: true });
   await type("@ines");
   await rowsAre(note, ["Ines Novak · Your team"], "only the team");
   await page.getByText("Could not search. Check your connection.").waitFor();
@@ -164,7 +173,10 @@ async function staysAtItsPlace(note: Note) {
   await listOf(note).waitFor();
   const gap = async () => {
     await note.page.waitForTimeout(80);
-    const [list, line] = [await listOf(note).boundingBox(), await text.locator("p").last().boundingBox()];
+    const [list, line] = [
+      await listOf(note).boundingBox(),
+      await text.locator("p").last().boundingBox(),
+    ];
     return Math.round(list!.y - line!.y);
   };
   const before = await gap();
@@ -257,7 +269,15 @@ async function links(note: Note) {
   await field.waitFor({ state: "detached" });
   assert(await back(), "the keyboard is back in the text");
   const saved = await note.ask.text();
-  assert.equal(await text.locator("a").evaluateAll((all) => all.every((one) => one.getAttribute("href") === "https://a.example/x_(y)*z")), true, to);
+  assert.equal(
+    await text
+      .locator("a")
+      .evaluateAll((all) =>
+        all.every((one) => one.getAttribute("href") === "https://a.example/x_(y)*z"),
+      ),
+    true,
+    to,
+  );
   assert.match(saved, /@\[contact:/, "whoever is mentioned stays");
   await open(saved);
   await is(saved, "the same link when it is read again");
@@ -266,7 +286,14 @@ async function links(note: Note) {
   await field.waitFor({ state: "detached" });
   assert(!(await note.ask.text()).includes("a.example"), "another address takes the place of it");
 
-  for (const no of ["javascript:alert(1)", "data:text/html,x", "//host/x", "java\tscript:x", "two words", "word"]) {
+  for (const no of [
+    "javascript:alert(1)",
+    "data:text/html,x",
+    "//host/x",
+    "java\tscript:x",
+    "two words",
+    "word",
+  ]) {
     await open("word");
     await press("Mod+a");
     await choose(no);

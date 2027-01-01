@@ -58,8 +58,7 @@ export function link(state: EditorState, typed: string) {
   if (from < to) {
     // Whoever is mentioned leads to their own page.
     state.doc.nodesBetween(from, to, (node, at) => {
-      if (node.isText)
-        tr.addMark(Math.max(from, at), Math.min(to, at + node.nodeSize), mark);
+      if (node.isText) tr.addMark(Math.max(from, at), Math.min(to, at + node.nodeSize), mark);
     });
     return tr.scrollIntoView();
   }

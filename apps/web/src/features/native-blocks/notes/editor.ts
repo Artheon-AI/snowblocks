@@ -76,7 +76,8 @@ const listRoom = () => (matchMedia("(width < 40rem)").matches ? 330 : 240);
 /** Who is mentioned at this place of the page, if that leads somewhere, or which link is there. */
 function wayAt({ target }: Event, isOpen: (mention: Mention) => boolean) {
   if (!(target instanceof Element)) return undefined;
-  const [mention, id] = target.closest<HTMLElement>("[data-mention]")?.dataset.mention?.split(":") ?? [];
+  const [mention, id] =
+    target.closest<HTMLElement>("[data-mention]")?.dataset.mention?.split(":") ?? [];
   if (id) {
     const one = { mention, id } as Mention;
     return hasPage(one.mention) && isOpen(one) ? one : undefined;

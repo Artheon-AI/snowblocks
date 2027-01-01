@@ -53,7 +53,15 @@ const nowhere: InTrash = () => false;
 
 /** The editor. Ask for it through `NoteEditor`, which loads it. */
 export function NoteWriting(props: WritingProps) {
-  const { nameOf, inTrash = nowhere, placeholder = "", ref, children, questions = none, asks } = props;
+  const {
+    nameOf,
+    inTrash = nowhere,
+    placeholder = "",
+    ref,
+    children,
+    questions = none,
+    asks,
+  } = props;
   const place = useRef<HTMLDivElement>(null);
   const editor = useRef<Editor>(null);
   const [shown, setShown] = useState<Shown>();

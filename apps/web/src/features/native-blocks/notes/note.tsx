@@ -63,7 +63,8 @@ export function Note({ id, on, gone, isLarge = false }: About) {
     return note && !note.partial ? JSON.stringify([note.title ?? "", note.text ?? ""]) : undefined;
   });
   const [title, text] = read ? (JSON.parse(read) as [string, string]) : [];
-  if (canEdit && state.isRead) return <Writing {...{ id, on, gone, isLarge, state, ...mentioned }} />;
+  if (canEdit && state.isRead)
+    return <Writing {...{ id, on, gone, isLarge, state, ...mentioned }} />;
   if (text === undefined)
     return (
       <p role="status" className="text-text-3">
@@ -79,7 +80,11 @@ export function Note({ id, on, gone, isLarge = false }: About) {
       </TitleLine>
       <NoteMeta {...{ id, on }} />
       <div className={written(isLarge)}>
-        {text ? <NoteText {...{ text, ...mentioned }} opens /> : <p className="text-text-3">Empty</p>}
+        {text ? (
+          <NoteText {...{ text, ...mentioned }} opens />
+        ) : (
+          <p className="text-text-3">Empty</p>
+        )}
       </div>
       {state.isUnsaved && <Unsaved {...{ id, state }} />}
     </article>

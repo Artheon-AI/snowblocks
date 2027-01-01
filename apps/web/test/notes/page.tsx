@@ -49,7 +49,10 @@ function Page() {
       rename,
       trash: (id) => remove([id, ""]),
       erase: (id) => remove(["", id]),
-      server: (how) => void Object.assign(server, how),
+      server(how) {
+        Object.assign(server, how);
+        if (!server.holds) for (const go of server.held.splice(0)) go();
+      },
       searched: () => server.asked.splice(0),
       opened: () => opened.splice(0),
     };

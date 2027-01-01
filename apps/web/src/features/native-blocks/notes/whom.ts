@@ -26,24 +26,26 @@ function begins(name: string, words: string[]) {
 }
 const isFirst = (name: string, [first = ""]: string[]) => fold(name).trimStart().startsWith(first);
 
+export type Everybody = {
+  /** The members, in the order of their names. */
+  team: Who[];
+  /** Nothing if nobody answered. */
+  find: (kind: Kind, text: string) => Promise<Found | undefined>;
+  isErased: (one: Who) => boolean;
+};
 export type Whom = ReturnType<typeof createWhom>;
 /**
  * The list behind one "@". It shows at once what is certain, and what an answer brings later goes
  * below: a row that somebody sees stays in its place until they type on.
  */
-export function createWhom({
-  team,
-  find,
-  isErased,
-}: {
-  /** The members, in the order of their names. */
-  team: () => Who[];
-  /** Nothing if nobody answered. */
-  find: (kind: Kind, text: string) => Promise<Found | undefined>;
-  isErased: (one: Who) => boolean;
-}) {
+export function createWhom(given: Everybody) {
+  let { team, find, isErased } = given;
   const watching = new Set<() => void>();
-  let now: { rows: Who[]; marked: number; failed: boolean } = { rows: [], marked: 0, failed: false };
+  let now: { rows: Who[]; marked: number; failed: boolean } = {
+    rows: [],
+    marked: 0,
+    failed: false,
+  };
   /** What is typed behind the "@". Nothing while no list is open. */
   let text: string | undefined;
   let isAbove = false;
@@ -75,7 +77,7 @@ export function createWhom({
   /** Every row whose place is certain by now, in the order of the list. */
   function certain(typed: string) {
     const words = wordsOf(typed);
-    const members = team().filter(({ name }) => begins(name, words));
+    const members = team.filter(({ name }) => begins(name, words));
     const known = kinds.map((kind) => ({
       isSettled: isSettled(kind, typed),
       found: (knownOf(kind, typed)?.found ?? []).filter(({ name }) => begins(name, words)),
@@ -125,6 +127,8 @@ export function createWhom({
     if (now.rows.length || now.failed) show({ rows: [], marked: 0, failed: false });
   }
   return {
+    /** The team can be another one now. */
+    know: (next: Everybody) => void ({ team, find, isErased } = next),
     get: () => now,
     watch(changed: () => void) {
       watching.add(changed);

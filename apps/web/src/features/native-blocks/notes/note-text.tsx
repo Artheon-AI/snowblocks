@@ -26,7 +26,8 @@ const Mentioned = ({ piece, nameOf, inTrash }: OfMention) => (
 /** The same with a way to its page. A member has none, and what was erased none any more. */
 function Opens({ piece, nameOf, inTrash }: OfMention) {
   const link = useRecordLink(piece.mention, piece.id);
-  if (nameOf(piece) === undefined || !("href" in link)) return <Mentioned {...{ piece, nameOf, inTrash }} />;
+  if (nameOf(piece) === undefined || !("href" in link))
+    return <Mentioned {...{ piece, nameOf, inTrash }} />;
   return (
     <a {...looksOf(piece, inTrash)} {...link}>
       {nameIn(nameOf, piece)}

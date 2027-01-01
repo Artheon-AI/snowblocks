@@ -38,7 +38,8 @@ export const naming: Plugin<Naming | undefined> = new Plugin<Naming | undefined>
       const isTheirs = first.getMeta("addToHistory") === false;
       if (tr.docChanged && !isTheirs) {
         // What they take back, paste or drop is not typed behind it.
-        if (isHistoryTransaction(first) || first.getMeta("paste") || first.getMeta("uiEvent"))
+        const how = first.getMeta("uiEvent") as string | undefined;
+        if (isHistoryTransaction(first) || first.getMeta("paste") || (how && how !== "input"))
           return undefined;
         const isTyped = tr.steps.some((step) => "slice" in step && !("gapFrom" in step));
         return now || isTyped ? namingAt(next) : undefined;

@@ -1,5 +1,6 @@
 import type { components } from "@snowblocks/api-client";
 
+import { contactFields } from "../native-blocks/crm/contact-fields";
 import { kinds } from "@/features/native-blocks/crm/kinds";
 import { createRecords } from "@/sync/records/records";
 import type { Field, RecordData } from "@/sync/records/types";
@@ -24,7 +25,7 @@ const companies = [
 const contact = (id: string, name: string, at?: RecordData) =>
   ({
     ...{ kind: "contact", id, version: 1, name },
-    companies: at ? [{ id: at.id }] : [],
+    ...(at && { companies: [{ id: at.id }], main_company: at.id }),
   }) as unknown as RecordData;
 const contacts = [
   contact(ines, "Ines Castell", companies[0]),
@@ -38,24 +39,29 @@ export const nameOfId = (id: string) =>
   members.find((one) => one.account_id === id)?.name;
 
 const about = { needed: false, made: false, operators: [] };
-const fields: Field[] = [
-  { field: "name", name: "Name", ...about, type: "text", longest: 200, lines: false },
-  {
-    ...{ field: "companies", name: "Companies", ...about, type: "link", kind: "company" },
-    ...{ several: true, main: "main_company" },
-  } as unknown as Field,
-];
+const fields: Record<string, Field[]> = {
+  contact: contactFields,
+  company: [
+    { field: "location", name: "Location", ...about, type: "text", longest: 200, lines: false },
+  ],
+  deal: [{ field: "company", name: "Company", ...about, type: "link", kind: "company" } as Field],
+};
 
-/** Records that answer as slowly as the test says, or not at all. */
+/** Records whose answers the test can hold back, or take away. */
 export function makeRecords() {
-  const server = { delay: 0, fails: false, asked: [] as string[] };
+  const server = { holds: false, fails: false, asked: [] as string[], held: [] as (() => void)[] };
   const point = { revision: 5, mark: "five" };
   const nothing = () => Promise.resolve(undefined);
   const named = (name: string, text: string) =>
     text
       .toLowerCase()
       .split(/\s+/)
-      .every((word) => name.toLowerCase().split(" ").some((part) => part.startsWith(word)));
+      .every((word) =>
+        name
+          .toLowerCase()
+          .split(" ")
+          .some((part) => part.startsWith(word)),
+      );
   const records = createRecords(
     kinds,
     {
@@ -63,12 +69,11 @@ export function makeRecords() {
       ...{ change: nothing, option: nothing, put: nothing, save: nothing, add: nothing },
       ...{ keepRun: nothing, mentions: nothing, stays: nothing, subjects: nothing, erase: nothing },
       ...{ history: nothing, run: nothing, undo: nothing, move: nothing },
-      fields: () => Promise.resolve(fields),
+      fields: (kind) => Promise.resolve(fields[kind] ?? []),
       async list({ kind, named: text = "" }) {
         server.asked.push(`${kind} ${text}`.trim());
-        const { delay, fails } = server;
-        if (delay) await new Promise((done) => setTimeout(done, delay));
-        if (fails) return undefined;
+        if (server.holds) await new Promise<void>((done) => server.held.push(done));
+        if (server.fails) return undefined;
         const first = (one: RecordData) =>
           one.name?.toLowerCase().startsWith(text.toLowerCase().split(" ")[0]!) ? 0 : 1;
         const those = all[kind as keyof typeof all]

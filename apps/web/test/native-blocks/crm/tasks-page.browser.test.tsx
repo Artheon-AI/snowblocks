@@ -120,6 +120,30 @@ it("finishes one task with a double click, and not the one that moves under the 
   await expect.element(line("Prepare the demo")).not.toBeInTheDocument();
 });
 
+it("finishes nothing that moved under the pointer, whatever the browser calls the press", async () => {
+  const p = await open();
+  await expect.element(line("Call Beth")).toBeVisible();
+  const press = (title: string) => {
+    const box = button(`Finish ${title}`).element();
+    const { x, y, width, height } = box.getBoundingClientRect();
+    const at = { clientX: x + width / 2, clientY: y + height / 2 };
+    const how = { bubbles: true, detail: 1, pointerType: "mouse" };
+    box.dispatchEvent(new PointerEvent("click", { ...how, ...at }));
+  };
+  const isOpen = (id: string) => p.all.get(id)!.finished_at === undefined;
+  press("Call Beth");
+  await expect.element(line("Call Beth")).not.toBeInTheDocument();
+  press("Prepare the demo");
+  // What stands above did not move, so that was meant.
+  press("Send the contract");
+  await expect.element(line("Send the contract")).not.toBeInTheDocument();
+  expect([isOpen("call"), isOpen("demo"), isOpen("contract")]).toEqual([false, true, false]);
+  // Nobody has to wait long for the next one.
+  await new Promise((done) => setTimeout(done, 550));
+  press("Prepare the demo");
+  await expect.poll(() => isOpen("demo")).toBe(false);
+});
+
 it("brings a line back that the server refused, and says so of an answer that is lost", async () => {
   const p = await open();
   await expect.element(line("Call Beth")).toBeVisible();

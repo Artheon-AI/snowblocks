@@ -55,9 +55,9 @@ The suite uses the released program after each setup, as a script on some system
 just test-release debian-12 debian-13
 ```
 
-In a disposable installation [check the folder](../../../../docs/restore.md#if-the-folder-of-files-is-wrong). With a replacement folder, `snowblocks server status` should explain the warning. Run `snowblocks server go-on-without-files` and cancel once. Check the counts before confirming. Upload again without restarting. Repeating the command should change nothing.
+In a disposable installation [check the folder](../../../../docs/restore.md#if-the-folder-of-files-is-wrong). With the original safely set aside, try a missing folder, an empty folder and a copy from a different instance. Expect `missing`, `empty` and `foreign` under `files` in the JSON from `snowblocks server status`. Check the logs. The server stays ready and records still work. Run `snowblocks server go-on-without-files` and cancel once. Check the counts before confirming. An old file whose contents are gone says **This file is missing**. Upload again without restarting. Repeating the command should change nothing.
 
-It stops, breaks and removes each service and follows what `status` advises, restarts the machine with `autostart off` and `on`, reads all logs for passwords, links and sessions, and compares the other accounts before and after `recover`. Before setup it puts another PostgreSQL, another Caddy and files with similar names on the machine. After `uninstall` the whole system has to look as it did then, and the neighbours answer without having been restarted.
+The release test stops, breaks and removes each service and follows what `status` advises, restarts the machine with `autostart off` and `on`, reads all logs for passwords, links and sessions, and compares the other accounts before and after `recover`. Before setup it puts another PostgreSQL, another Caddy and files with similar names on the machine. After `uninstall` the whole system has to look as it did then, and the neighbours answer without having been restarted.
 
 `just test-release mac` does the same on a Mac, where a start of the machine is a new login: it ends the services, and launchd starts whatever is in their folder.
 

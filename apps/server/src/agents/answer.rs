@@ -155,7 +155,12 @@ fn the_page(said: &Map<String, Value>) -> Option<String> {
         return Some(format!("block-{block}"));
     }
     if let Some((kind, id)) = the_record(said) {
-        return Some(format!("record-{kind}-{id}"));
+        // Only these records have addresses of their own. Tasks open in the list,
+        // and files have no page outside the records they are about.
+        return match kind {
+            "contact" | "company" | "deal" | "note" => Some(format!("record-{kind}-{id}")),
+            _ => list_page(kind),
+        };
     }
     // The board, or the stages and reasons that it has.
     if said.contains_key("stages") || said.contains_key("options") && said.contains_key("deals") {
@@ -175,8 +180,17 @@ fn the_page(said: &Map<String, Value>) -> Option<String> {
     let kind = said.get("kind").and_then(Value::as_str).map(str::to_owned);
     let kind = kind.or_else(|| own(all.first()?))?;
     let one_kind = all.iter().filter_map(own).all(|other| other == kind);
-    let page = PAGES.iter().find(|(of, _)| *of == kind)?.1;
-    one_kind.then(|| page.to_owned())
+    if !one_kind {
+        return None;
+    }
+    list_page(&kind)
+}
+
+fn list_page(kind: &str) -> Option<String> {
+    PAGES
+        .iter()
+        .find(|(of, _)| *of == kind)
+        .map(|(_, page)| (*page).to_owned())
 }
 
 /// The one record that an answer is about. A list is about all that it could have.
@@ -256,6 +270,19 @@ mod tests {
         assert_eq!(link(json!({ "records": [one] })), page);
         let added = json!({ "kind": "contact", "records": [{ "id": "c1" }] });
         assert_eq!(link(added), page);
+
+        assert_eq!(
+            link(json!({ "record": { "kind": "note", "id": "n1" } })),
+            format!("{APP}/workspaces/w1?page=record-note-n1")
+        );
+        assert_eq!(
+            link(json!({ "kind": "task", "records": [{ "id": "t1" }] })),
+            format!("{APP}/workspaces/w1?page=crm-tasks")
+        );
+        assert_eq!(
+            link(json!({ "record": { "kind": "file", "id": "f1" } })),
+            format!("{APP}/workspaces/w1")
+        );
 
         let moved = json!({ "deal": { "kind": "deal", "id": "d1" }, "stage": "Won" });
         assert_eq!(

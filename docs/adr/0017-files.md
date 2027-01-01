@@ -22,7 +22,7 @@ Most products that people host themselves write files to a folder, in Docker a v
 
 **A page fetches the content like any other answer and draws it itself.** Every answer with content is marked as a download, with a type that says nothing, and with no rights should a browser open it anyway. Pictures are shown if the server recognised them. An SVG is only ever shown as a picture, in which no script runs. A PDF is drawn by a library, with scripts off, and with its fonts from this server. The viewer of the browser would need a frame, which our pages forbid, and phones and the desktop app have none or another one. Text is shown as letters. Everything else can be downloaded.
 
-**A file stays on the disk for 15 days after nothing names it any more.** An update keeps its copies of the database for 14 days, so whoever goes back to one still finds the files. "Erase now" removes the content at once. An upload that nobody put on a record goes after one day.
+**A file stays on the disk for 15 days after nothing names it any more.** A file in the trash is still named, so its contents go 15 days after the 30 days there. An update keeps its copies of the database for 14 days, so whoever goes back to one still finds the files. "Erase now" removes the content at once. An upload that nobody put on a record goes after one day.
 
 **A file that the database does not know waits 15 days as well, from the day on which this database first saw it.** Its age does not count. After going back to a copy, everything that was added since is unknown, and would otherwise be gone within the hour. The files of a deleted workspace go the same way.
 

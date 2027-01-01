@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file_contents SET unused_since=now()-make_interval(hours=>$2) WHERE workspace_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cca0b3dab1d1d4f8fd008c6708a517a4fc7fd748147e4177084e813b62726fae"
+}

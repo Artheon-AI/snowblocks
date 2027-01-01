@@ -86,7 +86,7 @@ just snowblocks member remove felix --records-to nora --confirm felix -w Tidewel
 just snowblocks member remove felix --records-to nora -w Tidewell --as adam
 ```
 
-Choose an Editor, Admin or Owner from the team, or `me`. The first answer counts each kind, the second asks before removing anyone. Access ends before the first save of up to 500. Interrupt after that save and the last command finishes what is left. If everything went over, it says there is no such member. The tools take `records_of` on `member_list` and `records_to` on `member_remove`.
+Choose an Editor, Admin or Owner from the team, or `me`. The first answer counts contacts, companies, deals (also won and lost) and open tasks. The second asks before removing anyone. Access ends before the first save of up to 500. On a larger workspace, interrupt after that save. Run the last command and confirm with `--confirm felix` if asked to finish what is left. If everything went over, it says there is no such member. The tools take `records_of` on `member_list` and `records_to` on `member_remove`.
 
 Without a choice, records and open tasks stay with the person who left. The answer says how many and how to hand them over later. Finished tasks and the trash stay with them either way. Check the history as the new owner. An undo names the former owner and counts what could not go back in `not_returned`. Invite the person again and a different part can go back.
 

@@ -66,7 +66,7 @@ async fn the_last_record_takes_the_content_even_if_both_go_together() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
-async fn a_file_in_the_trash_lasts_thirty_days() {
+async fn a_file_lasts_thirty_days_in_the_trash_and_its_contents_fifteen_more() {
     let (dir, office) = opened().await;
     let owner = &office.business.owner;
     let token = upload(&office, "details").await;
@@ -88,16 +88,25 @@ async fn a_file_in_the_trash_lasts_thirty_days() {
         .unwrap();
         // A stopped server finishes just the current round.
         office.db.live.stop();
-        crate::records::tidy(
-            office.db.clone(),
-            crate::native_blocks::crm::KINDS,
-            Store::new(Some(dir.path().to_owned())),
-        )
-        .await;
+        crate::records::tidy(office.db.clone(), crate::native_blocks::crm::KINDS).await;
         if days == 29 {
             assert!(!unused(&office, &token).await);
             assert!(path.exists());
         }
+    }
+    assert!(unused(&office, &token).await);
+    let store = Store::new(Some(dir.path().to_owned()));
+    for hours in [359, 361] {
+        sqlx::query!(
+            "UPDATE file_contents SET unused_since=now()-make_interval(hours=>$2) WHERE workspace_id=$1",
+            office.business.workspace,
+            hours
+        )
+        .execute(office.db.pool().unwrap())
+        .await
+        .unwrap();
+        store.expire(&office.db).await.unwrap();
+        assert_eq!(path.exists(), hours == 359);
     }
     removed(&dir, &office, &token).await;
 }
@@ -339,12 +348,7 @@ async fn undoing_an_addition_keeps_the_grace_period_after_the_last_reference() {
     .unwrap();
     office.db.live.stop();
     let store = Store::new(Some(dir.path().to_owned()));
-    crate::records::tidy(
-        office.db.clone(),
-        crate::native_blocks::crm::KINDS,
-        store.clone(),
-    )
-    .await;
+    crate::records::tidy(office.db.clone(), crate::native_blocks::crm::KINDS).await;
     for upload in [&first, &second] {
         assert!(unused(&office, upload).await);
         assert!(

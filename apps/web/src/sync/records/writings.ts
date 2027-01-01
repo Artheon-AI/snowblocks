@@ -132,6 +132,9 @@ export function writingsOf(
         remove(at(one.id));
         return "lost";
       }
+      // Whoever goes on typing is not leaving any more, and was not told that this goes too.
+      if (read("localStorage", leaving(actor)) && saysElse(one, readAt(at(one.id))))
+        endLeaving(actor);
       if (!write("localStorage", at(one.id), pack(one))) return "here";
       stored.add(one.id);
       return "kept";
@@ -224,6 +227,8 @@ const left = createTold();
 export type Left = Place & { kind: string; texts: Record<string, string> };
 const mineOf = ({ own }: KeptWriting) =>
   Object.fromEntries(Object.entries(own).map(([field, { mine }]) => [field, mine]));
+const saysElse = (one: KeptWriting, was: KeptWriting | undefined) =>
+  JSON.stringify(mineOf(one)) !== JSON.stringify(was && mineOf(was));
 /**
  * Where that is, with a space between each. It is what this person has of memberships that are not
  * among `memberships`. Of those among `readers` it is what waits in a window that they cannot open.

@@ -199,6 +199,22 @@ it("removes it when only the answer to the sign-out was lost, and never by a ses
   expect(left()).toEqual([1, 1]);
 });
 
+it("keeps what somebody typed after nobody confirmed that they logged out", () => {
+  const one = browserWindow();
+  one.kept.set(text("n", "told that it goes"));
+  beginLeaving(nora);
+  // It is written down once more on the way out, and says the same.
+  one.kept.set(text("n", "told that it goes", { sent: { operation: "op", fields: {} } }));
+  settleLeaving("one", undefined);
+  expect(countWritings(nora)).toBe(0);
+  const next = browserWindow();
+  next.kept.set(text("n", "before"));
+  beginLeaving(nora);
+  next.kept.set(text("n", "before and after"));
+  settleLeaving("one", undefined);
+  expect(countWritings(nora)).toBe(1);
+});
+
 it("shows a Viewer what they typed in a window that they cannot open any more", () => {
   const one = browserWindow();
   one.kept.set(text("n", "in a note"));

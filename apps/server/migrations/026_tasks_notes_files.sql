@@ -581,3 +581,8 @@ CREATE INDEX changed_records_source ON changed_records (workspace_id,((effect->>
 -- The Notes page counts its authors even during a search. The same index
 -- lets a search for an agent skip notes written without one.
 CREATE INDEX note_authors ON notes (workspace_id, added_with, added_by, trashed_at);
+
+-- Search in notes by the names of linked records, without visiting the
+-- links to tasks and files that happen to name the same records.
+CREATE INDEX notes_by_target ON entry_about (workspace_id, target, note_id)
+    WHERE note_id IS NOT NULL;

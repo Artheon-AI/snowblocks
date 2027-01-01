@@ -36,32 +36,46 @@ pub(super) const SUBJECTS: Elsewhere = Elsewhere {
     of_few: None,
 };
 
-// A record ID belongs to one kind in a workspace. Joining by target lets
-// PostgreSQL read both ends from entry_about_target without fetching every
-// task linked to each matching deal when looking for a note.
-pub(super) const COMPANIES: Beside = Beside {
-    kind: "company",
-    ids: "SELECT a.entry_id FROM entry_about a JOIN companies k
-        ON k.workspace_id = a.workspace_id AND k.id = a.target
-        WHERE a.workspace_id = $1 AND k.trashed_at IS NULL AND ",
-    search: "fold(k.name)",
-};
-pub(super) const CONTACTS: Beside = Beside {
-    kind: "contact",
-    ids: "SELECT a.entry_id FROM entry_about a JOIN contacts k
-        ON k.workspace_id = a.workspace_id AND k.id = a.target
-        WHERE a.workspace_id = $1 AND k.trashed_at IS NULL AND ",
-    search: "fold(coalesce(k.name, k.main_email, k.main_phone))",
-};
-pub(super) const DEALS: Beside = Beside {
-    kind: "deal",
-    ids: "SELECT a.entry_id FROM entry_about a JOIN deals k
-        ON k.workspace_id = a.workspace_id AND k.id = a.target
-        WHERE a.workspace_id = $1 AND k.trashed_at IS NULL AND ",
-    search: "fold(k.name)",
-};
+// A record ID belongs to one kind in a workspace. Look up both ends
+// by target. For a note, discard links to tasks and files before the
+// union with the matches in the text, even for a very common name.
+macro_rules! beside {
+    ($kind:literal, $table:literal, $name:literal, $links:literal) => {
+        Beside {
+            kind: $kind,
+            ids: concat!(
+                "SELECT a.entry_id FROM ",
+                $links,
+                " a JOIN ",
+                $table,
+                " k ON k.workspace_id = a.workspace_id AND k.id = a.target
+                 WHERE a.workspace_id = $1 AND k.trashed_at IS NULL AND "
+            ),
+            search: $name,
+        }
+    };
+}
 
-pub(super) const BESIDE: &[Beside] = &[COMPANIES, CONTACTS, DEALS];
+macro_rules! subjects {
+    ($links:literal) => {
+        [
+            beside!("company", "companies", "fold(k.name)", $links),
+            beside!(
+                "contact",
+                "contacts",
+                "fold(coalesce(k.name, k.main_email, k.main_phone))",
+                $links
+            ),
+            beside!("deal", "deals", "fold(k.name)", $links),
+        ]
+    };
+}
+
+pub(super) const NOTES: [Beside; 3] = subjects!(
+    "(SELECT workspace_id, target, note_id AS entry_id FROM entry_about WHERE note_id IS NOT NULL)"
+);
+
+pub(super) const BESIDE: &[Beside] = &subjects!("entry_about");
 
 /// The records are locked and written already. Copy the day and whether a task is open
 /// from the saved row, also for an undo, a move to the trash or a return from it.

@@ -57,27 +57,30 @@ const AROUND: Description = Description::new("around", "Shown on", about::LINK)
         ..about::SUBJECTS
     });
 
-const BESIDE: &[Beside] = &[
-    about::COMPANIES,
-    about::CONTACTS,
-    about::DEALS,
-    Beside {
-        kind: "note",
-        ids: "SELECT note_id FROM mentioned_names WHERE workspace_id = $1 AND ",
-        search: "fold(name)",
-    },
-    Beside {
-        kind: "note",
-        ids: "SELECT n.id FROM notes n JOIN accounts a ON a.id=n.added_by
+const BESIDE: &[Beside] = &{
+    let [companies, contacts, deals] = about::NOTES;
+    [
+        companies,
+        contacts,
+        deals,
+        Beside {
+            kind: "note",
+            ids: "SELECT note_id FROM mentioned_names WHERE workspace_id = $1 AND ",
+            search: "fold(name)",
+        },
+        Beside {
+            kind: "note",
+            ids: "SELECT n.id FROM notes n JOIN accounts a ON a.id=n.added_by
                         WHERE n.workspace_id = $1 AND ",
-        search: "fold(a.name)",
-    },
-    Beside {
-        kind: "note",
-        ids: "SELECT id FROM notes WHERE workspace_id = $1 AND added_with IS NOT NULL AND ",
-        search: "fold(added_with)",
-    },
-];
+            search: "fold(a.name)",
+        },
+        Beside {
+            kind: "note",
+            ids: "SELECT id FROM notes WHERE workspace_id = $1 AND added_with IS NOT NULL AND ",
+            search: "fold(added_with)",
+        },
+    ]
+};
 
 pub(super) struct Notes;
 

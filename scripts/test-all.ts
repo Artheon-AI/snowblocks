@@ -1,4 +1,3 @@
-import { Database } from "bun:sqlite";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   closeSync,
@@ -16,6 +15,7 @@ import { availableParallelism, totalmem } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { logs, lockCheckout } from "./check-lock.ts";
 import { begin, enter, handOver, leave } from "./queue.ts";
 import { all, always, long, longMinutes, more, suites, type Suite } from "./suites.ts";
 
@@ -27,22 +27,7 @@ import { all, always, long, longMinutes, more, suites, type Suite } from "./suit
 const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).trim();
 
-const logs = path.resolve("target/test-all");
-mkdirSync(logs, { recursive: true });
-// One run at a time in a checkout, because all of them write the same programs, web client and logs.
-// SQLite gives the lock back when this process ends for any reason.
-const lock = new Database(path.join(logs, "lock"));
-// Used at the end, or Bun throws it away before, and the lock with it.
-process.on("exit", () => lock.close());
-for (let told = false; ; told = true)
-  try {
-    lock.run("BEGIN EXCLUSIVE");
-    break;
-  } catch (error) {
-    if ((error as { code?: string }).code !== "SQLITE_BUSY") throw error;
-    if (!told) console.log("Waiting for the run of checks that uses this checkout.");
-    await delay(500);
-  }
+await lockCheckout();
 
 type Lane = "browser" | "other";
 type Part = Suite & { command: string[]; after: string[]; lane?: Lane };

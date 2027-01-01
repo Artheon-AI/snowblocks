@@ -94,6 +94,7 @@ export const recordKinds: Record<RecordKind, AboutKind> = {
     above: ["description", "open_deals"],
     goes: "It goes from everywhere, with its history.",
     stays: "Its contacts and deals stay.",
+    about: "A note, a task or a file is about it since.",
     holds: "Another deal of theirs is won.",
     Stays: CompanyStays,
   },
@@ -133,6 +134,7 @@ export const recordKinds: Record<RecordKind, AboutKind> = {
     told: ["paused_until"],
     goes: "It goes from everywhere, with its history.",
     stays: "Its company and contacts stay.",
+    about: "A note, a task or a file is about it since.",
   },
 };
 /** Those that are about the others. Each is an icon and a name where somebody sees one of them. */

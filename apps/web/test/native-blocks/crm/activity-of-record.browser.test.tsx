@@ -4,6 +4,7 @@ import { render } from "vitest-browser-react";
 
 import { kinds } from "@/features/shell/joined";
 import { Activity } from "@/features/records/activity";
+import { StayedValue } from "@/features/records/stayed";
 import { createRecords } from "@/sync/records/records";
 import type { Entry, Field, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
@@ -348,4 +349,19 @@ it("lets a Viewer read everything and write nothing", async () => {
   await expect.element(page.getByRole("article", { name: "Call" })).toBeVisible();
   expect(page.getByRole("textbox").query()).toBeNull();
   expect(button(/Undo|Delete/).query()).toBeNull();
+});
+
+it("says why an undo left somebody there who was added", async () => {
+  const { engine } = await open({ entries: [] });
+  const stayed = { kind: "company", id: "berg", because: "about" } as const;
+  await render(
+    <InCrm records={engine}>
+      <p data-testid="stayed">
+        <StayedValue one={stayed as never} />
+      </p>
+    </InCrm>,
+  );
+  await expect
+    .element(page.getByTestId("stayed"))
+    .toHaveTextContent("Berg & Co stayed. A note, a task or a file is about it since.");
 });

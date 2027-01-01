@@ -9,7 +9,7 @@
 - A machine with Debian 12, Ubuntu 24.04 or newer, on x86-64 or ARM (64 bit). Other systems with systemd and glibc 2.36 can work too, but nobody tries them.
 - Or a Mac with Apple silicon that stays where it is, such as a Mac mini. See [On a Mac](#on-a-mac).
 - 512 MB of memory and about 1.5 GB of free space.
-- More memory for a large workspace. With 100,000 contacts, 400,000 tasks and 50,000 notes on 4 GB, a search in notes can take a little over 150 ms, and erasing 500 contacts at once several seconds, until PostgreSQL has read that data once.
+- **More memory for a large workspace.** With 100,000 contacts, 400,000 tasks and 50,000 notes on 4 GB, a search in notes can take a little over 150 ms and erasing 500 contacts several seconds. Allow more than 4 GB so that PostgreSQL can keep more of the data in memory. Run large erases at a quiet time if you can. Other people can still save. A note that names someone being erased may have to wait. The app keeps the text and tries again. If a command cannot confirm a save, read the note before trying again.
 - The right to use `sudo`, or root.
 - For people who connect over the internet: a public IPv4 address, with the ports 80 and 443 open in the firewall of your provider and of the machine.
 
@@ -81,7 +81,7 @@ They start with the machine. A fourth, `snowblocks-update`, runs only when someb
 | `/var/lib/snowblocks` | The database in `postgres`, files in `files` and certificates in `web`. [How to copy them](restore.md) |
 | `/etc/snowblocks` | Settings that setup writes. `setup.json` is what you answered. There is no secret in them |
 
-Setup gives `files` to the server account. The first update from a version without files makes it too. If the folder goes missing later, put the original disk back and restart the service. Setup and updates leave it missing so that new files cannot hide behind a mount.
+Setup gives `files` to the server account alone (mode `0700`). The first update from a version without files makes it too. If the folder goes missing later, put the original disk back and restart the service. Setup and updates leave it missing so that new files cannot hide behind a mount.
 
 Nobody else on the machine can read the database or the files, connect to it or read the certificates. There is no password for the database: PostgreSQL asks the system who connects. A PostgreSQL that you have already is neither used nor disturbed.
 
@@ -123,11 +123,13 @@ It needs only the database. To let somebody in again before the others can conne
 
 ### If files are unavailable
 
-Run `snowblocks server status` and `snowblocks server logs`. A missing disk, an empty folder left behind by a mount, a wrong or damaged mark, or read-only permissions stop uploads and cleanup. The rest of the server works. Check the disk and owner and restore the whole folder, including its hidden mark. With less than 1 GB available for uploads, free space on the disk. Existing files still open and cleanup continues on a full disk.
+Run `snowblocks server status` and `snowblocks server logs`. In JSON, look for `files` in the status. It is absent when the folder is working. A missing disk, an empty folder left behind by a mount, a wrong or damaged mark, or read-only permissions stop uploads and cleanup. The rest of the server works. Check the disk and owner and restore the whole folder, including its hidden mark. With less than 1 GB available for uploads, free space on the disk. Existing files still open and cleanup continues on a full disk.
 
 If the original is lost, [prepare a replacement](restore.md#if-the-folder-of-files-is-wrong) and run `snowblocks server go-on-without-files`. It counts what is missing and asks before marking the folder. It deletes nothing. Check the folder carefully. Giving it to this server takes it away from any other instance and allows ordinary cleanup to resume.
 
 ## Update it
+
+Before updating, [save the database and then the files](restore.md#make-a-copy-or-move-to-another-machine). The copy that an update makes does not include files. After an erase even a recent database copy can name files that are gone.
 
 Snowblocks looks once a day whether there is a newer version. Each administrator of the instance then hears of it once, in the app. Under **Settings → Snowblocks instance** they see what is new and select **Update**. Nobody else is asked or told, and only an administrator can start it. In a terminal anywhere, `snowblocks version update` does what the button does.
 
@@ -182,7 +184,7 @@ The rates that it has are kept and still count. `SNOWBLOCKS_RATES` can also be t
 snowblocks server uninstall
 ```
 
-This removes the services, their accounts, the programs and the settings. The database and files stay in `/var/lib/snowblocks`, where only root can read it, and `snowblocks setup` uses it again. A copy from before an update stays there too, and nothing deletes it until Snowblocks is set up again.
+This removes the services, their accounts, the programs and the settings. The database and files stay in `/var/lib/snowblocks`, where only root can read them. In a script add `--yes` to keep the data without a question. To use it again, run `snowblocks setup` with the same address and port. A copy from before an update stays there too, and nothing deletes it until Snowblocks is set up again.
 
 ```sh
 snowblocks server uninstall --delete-data
@@ -249,6 +251,7 @@ Setup then starts no web server and leaves the ports 80 and 443 alone. Your prox
 - It answers with a certificate that browsers trust.
 - It keeps the header `Host`. Snowblocks answers `421` at any other name.
 - It names the visitor in `X-Forwarded-For`, by which Snowblocks knows that a request came from elsewhere.
+- It allows uploads of 25 MB plus room for the request.
 - It waits at least 60 seconds for an answer. Erasing records and deleting a large workspace take the longest.
 
 With [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) that is all of it:
@@ -267,6 +270,7 @@ server {
     server_name crm.example.com;
 
     location / {
+        client_max_body_size 26m;
         proxy_pass http://127.0.0.1:3001;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-For $remote_addr;

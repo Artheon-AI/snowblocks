@@ -588,11 +588,7 @@ async fn the_server_erases_what_was_in_the_trash_for_30_days() {
         .save(owner, json!([trash("company", &last["id"])]))
         .await;
 
-    let tidying = tokio::spawn(tidy(
-        office.db.clone(),
-        KINDS,
-        crate::uploads::Store::default(),
-    ));
+    let tidying = tokio::spawn(tidy(office.db.clone(), KINDS));
     let left = || async {
         sqlx::query_scalar!(
             r#"SELECT (SELECT count(*) FROM contacts WHERE workspace_id = $1)
@@ -716,11 +712,7 @@ async fn the_count_of_a_list_stays_true_in_every_way_a_record_comes_and_goes() {
     let ed = &more["records"][0]["id"];
     office.save(owner, json!([trash("contact", ed)])).await;
     days_ago(&office, 31).await;
-    let tidying = tokio::spawn(tidy(
-        office.db.clone(),
-        KINDS,
-        crate::uploads::Store::default(),
-    ));
+    let tidying = tokio::spawn(tidy(office.db.clone(), KINDS));
     let started = Instant::now();
     while !office
         .ok(owner, "records/read", json!({ "ids": [ed] }))

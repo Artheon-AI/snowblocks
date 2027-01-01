@@ -36,6 +36,10 @@ The list says **Untitled** and shows the first words. Only the direct read has `
 
 After `just fresh`, look at **Importing the warehouse roster** on Halden Robotics. Adam wrote it first and Nora changed it. It mentions a contact, company, deal and member. **Kestrel before the demo** was written by Nora’s agent. Fenna Bos has an untitled note. In Oatfield Bakery, Oscar wrote **Brød til kafeen** about Kvernmill and the deal for its café.
 
+### Through an agent
+
+[Call the tools](agents.md#call-a-tool) with `kind` set to `note`. Look for `partial` in `record_list` and read the whole note with `record_show`. Pass `{"note":"A visit","text":"Bring a map."}` to `note_append` and read the note as Félix before the handover. It has both paragraphs. For a replacement with `record_edit`, give the version that you read.
+
 ### Formatting, merging and stretches of writing
 
 To try two writers on one text, use a fresh title and keep the first version.

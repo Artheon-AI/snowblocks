@@ -244,6 +244,8 @@ async function inWindow({ one, north, name }: Given) {
   await one.signIn(page, "cam");
   const open = async (at: Page) => {
     await at.getByRole("button", { name: "New in CRM" }).waitFor();
+    // While Cancel closes the previous window, the shortcut still belongs to it.
+    await at.locator('[role="dialog"]').waitFor({ state: "detached" });
     await at.keyboard.press("c");
     await one.text(at).waitFor();
     return one.windowOf(at);

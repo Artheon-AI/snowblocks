@@ -190,8 +190,8 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
         move |database| async move {
             tokio::join!(
                 accounts::tidy(database.clone()),
-                uploads::tidy(database.clone(), store.clone(), compose),
-                records::tidy(database.clone(), crm::KINDS, store),
+                uploads::tidy(database.clone(), store, compose),
+                records::tidy(database.clone(), crm::KINDS),
                 platform::count_again(database.clone()),
                 address::follow(database.clone(), followed),
                 versions::look_daily(database.clone(), looks),

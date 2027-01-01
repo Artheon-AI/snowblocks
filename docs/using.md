@@ -14,8 +14,8 @@ If the address begins with `http://127.0.0.1`, Snowblocks runs only for that mac
 
 | Role | What it adds |
 | --- | --- |
-| Viewer | Open the blocks of the workspace, see its contacts, companies and deals, its settings and who else is in it, arrange their own rail, and add personal blocks |
-| Editor | Add and change contacts, companies and deals |
+| Viewer | Open the blocks of the workspace, see its contacts, companies, deals, tasks, notes and files, its settings and who else is in it, arrange their own rail, and add personal blocks |
+| Editor | Add and change contacts, companies, deals, tasks, notes and files |
 | Admin | Add, edit and remove blocks for everyone, rename the workspace, change its settings, and invite, change and remove Editors and Viewers |
 | Owner | Everything, also with Admins. Hands over or deletes the workspace. There is always exactly one |
 
@@ -58,6 +58,25 @@ A workspace keeps the people it knows. **CRM** below **Home** shows them in a ta
 - **You see what your agent changed.** A line above the pages of the CRM says how much it was. Behind **Show** is each value before and after, and you take back one, or all of them, or keep the changes. Your team sees on each record what an agent changed there.
 - **The history stays.** **Recent changes** has everything, and takes back one change or all that an agent did in one go. It names who changed what, and which agent did it for them. Every member of the workspace can read it.
 
+### Tasks, notes and files
+
+Open a contact, company or deal and choose **Tasks**, **Notes** or **Files**. A company also shows those of its contacts and deals. Everyone in the workspace can read them.
+
+- **Tasks** in the CRM shows your tasks or everyone’s. The day changes at midnight in the workspace. On a deal the earliest open task is its next step.
+- **Notes** in the CRM searches the words inside notes. Use it to find a note. The search with ⌘K opens pages but does not find individual tasks, notes or files.
+- Under **Files**, choose **Add a file**. Each file can be up to 25 MB. Choose its name to preview or download it. If a PDF needs a closer look, download it. The preview has no zoom and can miss fonts and form values.
+
+In a terminal, use the name of a company you have in place of Lind:
+
+```sh
+snowblocks record add task "Send proposal" due=tomorrow about=Lind
+snowblocks record add note "First meeting" about=Lind text="Call in March."
+snowblocks file add offer.pdf --about Lind
+snowblocks file get offer.pdf --to ~/Downloads
+```
+
+**Before erasing a record**, look at what goes with it. Notes, tasks and files only about that record go too, even those in the trash. Those also about others stay. A first name alone can stay in a note, task or file name. Read the passages shown and check the files that stay yourself. Snowblocks does not look inside them.
+
 ## Invite people
 
 The Owner and Admins make a link under **Settings → Workspace** and send it themselves, because Snowblocks sends no messages. The Owner can invite Admins, Editors and Viewers, and an Admin only Editors and Viewers.
@@ -74,7 +93,7 @@ All three are at the end of **Settings → Workspace**.
 
 - **Transfer.** The new Owner has everything at once, and the former one becomes an Admin. Only the new Owner can give it back. Open invitations for Admins stop working until the new Owner replaces them.
 - **Leave.** You lose access at once, together with your rail and your personal blocks. Blocks that you added for everyone stay. The Owner has to transfer the workspace first, or delete it.
-- **Delete.** Blocks, contacts, companies and deals with their history, rails, memberships and invitations are gone for good. Accounts, other workspaces and the apps behind the blocks stay. An earlier [copy of the database](restore.md) still has the workspace.
+- **Delete.** Blocks, contacts, companies, deals, tasks, notes and files with their history, rails, memberships and invitations are gone for good. Accounts, other workspaces and the apps behind the blocks stay. An earlier [copy of the database](restore.md) still has the workspace.
 
 ## Changes by several people
 
@@ -96,7 +115,7 @@ If someone puts back an earlier copy of the database, the page says that the wor
 
 ## The desktop app
 
-It works like the browser and has a session of its own. It can also be connected to several independent instances, for example one for each business. **Connections** in the workspace menu lists them.
+It works like the browser and has a session of its own. On Linux, dragging a file into the desktop app does nothing. Use **Add a file** instead. It can also be connected to several independent instances, for example one for each business. **Connections** in the workspace menu lists them.
 
 - No instance learns of another one, and each has its own account and tabs.
 - **Log out** ends the session and keeps the connection. **Forget** also removes everything that this device keeps of it. If the instance cannot be reached then, you may still be signed in there, and the app says so.

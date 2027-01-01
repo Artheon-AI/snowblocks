@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { useSource } from "@/features/records/source";
+import { putDown } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 import type { Choice } from "@/sync/records/together";
 import { useOf } from "@/sync/records/use-records";
@@ -172,7 +173,7 @@ function Writing({
               setOnward(!editor.current);
               editor.current?.focus();
             }
-            if (event.key === "Escape") event.currentTarget.blur();
+            if (event.key === "Escape") putDown(event.currentTarget);
           }}
           className={cn(
             "field-sizing-content min-w-0 flex-1 resize-none bg-transparent type-title outline-none placeholder:text-faint",

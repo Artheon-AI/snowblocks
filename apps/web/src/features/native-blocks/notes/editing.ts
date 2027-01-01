@@ -7,6 +7,7 @@ import type { Node, NodeType } from "prosemirror-model";
 import { Plugin, TextSelection, type Command, type EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 
+import { putDown } from "@/lib/focus";
 import type { Kind } from "./format";
 import { marks, nodes } from "./schema";
 
@@ -93,7 +94,7 @@ const plain: Command = ({ selection, tr }, dispatch) => {
   return true;
 };
 const leave: Command = (_, __, view) => {
-  view?.dom.blur();
+  if (view) putDown(view.dom);
   return true;
 };
 

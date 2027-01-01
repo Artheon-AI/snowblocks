@@ -35,7 +35,9 @@ export function goOnHere(element: HTMLElement | null) {
 
 /** Whoever is done with a field goes on with the page or the window around it. */
 export function putDown(field: HTMLElement) {
-  const around = field.parentElement?.closest<HTMLElement>("[data-holds], [data-peek]");
+  const around = field.parentElement?.closest<HTMLElement>(
+    "[data-holds], [data-peek], [role=dialog]",
+  );
   if (around) around.focus({ preventScroll: true });
   else field.blur();
 }

@@ -23,8 +23,9 @@ pub(super) fn install(app: &App) -> anyhow::Result<()> {
         })
         .context("Missing Quit item")?;
     let quit = MenuItem::new(app, "Quit Snowblocks", true, Some("Cmd+Q"))?;
+    // Keep the built-in item until the new one is in the menu.
+    application.insert(&quit, position + 1)?;
     application.remove_at(position)?;
-    application.insert(&quit, position)?;
     app.on_menu_event(move |app, event| {
         if event.id() != quit.id() {
             return;

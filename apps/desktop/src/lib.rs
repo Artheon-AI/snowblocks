@@ -134,7 +134,9 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
             app.manage(updates);
 
             #[cfg(target_os = "macos")]
-            quit::install(app)?;
+            if let Err(error) = quit::install(app) {
+                tracing::warn!("Could not replace the Mac Quit item: {error}");
+            }
             open_window(app, &windows, &identifier)?;
             Ok(())
         })

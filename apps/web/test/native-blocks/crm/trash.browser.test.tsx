@@ -322,9 +322,7 @@ it("shows the whole name elsewhere apart, and waits for nobody who writes there"
   const elsewhere = page.getByRole("region", { name: "Contact details elsewhere" });
   await expect
     .element(
-      elsewhere.getByText(
-        /^These records keep a full name, email address, phone number or profile link/,
-      ),
+      elsewhere.getByText(/^Their name, address, number or profile is also in these, and stays/),
     )
     .toBeVisible();
   await expect.element(elsewhere.getByText("and 51 more")).toBeVisible();

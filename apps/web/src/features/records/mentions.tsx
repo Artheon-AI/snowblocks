@@ -131,8 +131,8 @@ function Elsewhere({ found, leave }: { found: Mentions["elsewhere"]; leave: () =
       leave={leave}
       says={
         isOne
-          ? "This record keeps a full name, email address, phone number or profile link."
-          : "These records keep a full name, email address, phone number or profile link."
+          ? "Their name, address, number or profile is also here, and stays. It may mean somebody else:"
+          : "Their name, address, number or profile is also in these, and stays. It may mean somebody else:"
       }
     />
   );

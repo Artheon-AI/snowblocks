@@ -1,10 +1,15 @@
 import { retryAfter, type Store } from "./store";
 import { createTold } from "./told";
-import type { Choice, Own, Sent, Together } from "./together";
+import type { Own, Sent, Together } from "./together";
 import { createTurns } from "./turns";
+import { createAdd } from "./add-written";
+import { createChoices } from "./choices";
+import { idsIn, without, withoutGone } from "./named";
+import { createPlaces } from "./places";
+import { createSaid } from "./said";
+import { asked, isAccess } from "./sending";
 import type { FieldProblem, RecordData, Writes } from "./types";
-import { nothing } from "./written";
-import type { Adds, Hand, KeptWriting, KeptWritings, Sending, Writing, Written } from "./written";
+import type { Adds, Hand, KeptWriting, KeptWritings, Sending, Writing } from "./written";
 
 /** Whoever types saves after resting for so long. */
 const REST = 2_000;
@@ -16,9 +21,6 @@ const STORE = 250;
 const SHORT = 5_000;
 const says = (record: RecordData, field: string) =>
   ((record as unknown as Record<string, unknown>)[field] as string | null | undefined) ?? "";
-const dirtyCount = (all: Iterable<Writing>, isDirty: (one: Writing) => boolean) =>
-  [...all].filter(isDirty).length;
-
 /**
  * Records in which people write long texts together. They save themselves, and what others save
  * comes in while somebody types. All of it is kept until the server has it, also after they left
@@ -49,7 +51,8 @@ export function createWriting({
 }) {
   const told = createTold();
   const all = new Map<string, Writing>();
-  const states = new Map<string, Written>();
+  const said = createSaid(all, rules);
+  const { fieldsOf, isDirty, state } = said;
   let unsaved = 0;
   let isOver = false;
   let deaf: (() => void) | undefined;
@@ -61,18 +64,8 @@ export function createWriting({
   const show = () => (hide ??= store.show(shown, true));
   let hide: (() => void) | undefined;
 
-  const fieldsOf = (one: Writing) => Object.entries(rules(one.kind));
-  const isDirty = (one: Writing) =>
-    !!one.sent ||
-    fieldsOf(one).some(([field, rule]) => one.own[field] && !rule.isSaved(one.own[field]));
-
-  /** The records on whose pages somebody sees the notes. */
-  const visited = new Map<string, number>();
-  /** Until a list has a new one, only this page can show it there. */
-  const isAwaited = (one: Writing) => !!one.isNew && !one.adds && !!visited.get(one.on ?? "");
-
   function recount() {
-    const now = dirtyCount(all.values(), isDirty);
+    const now = [...all.values()].filter(isDirty).length;
     if (now === unsaved) return;
     unsaved = now;
     counted();
@@ -80,10 +73,10 @@ export function createWriting({
   /** Something about it is different now. */
   function changed(one: Writing) {
     // Whoever still looks at it hears of that, and nobody else needs it.
-    if (!one.viewers && !isDirty(one) && !isAwaited(one)) {
+    if (!one.viewers && !isDirty(one) && !places.isAwaited(one)) {
       [one.rest, one.retry, one.slow, one.takes, one.stores].forEach(clearTimeout);
       all.delete(one.id);
-      states.delete(one.id);
+      said.forget(one.id);
     }
     keepSoon(one);
     recount();
@@ -265,21 +258,7 @@ export function createWriting({
       one.isSlow = true;
       changed(one);
     }, SLOW);
-    const all = Object.entries(sent.fields);
-    const what = sent.adds
-      ? {
-          add: {
-            ...sent.adds,
-            ...Object.fromEntries(all.map(([field, { want }]) => [field, want])),
-          },
-        }
-      : {
-          ...(sent.version && { version: sent.version }),
-          edit: all.map(([field, { saw, want }]) => ({
-            ...{ field, saw: saw || null, want: want || null },
-          })),
-        };
-    const answer = await write(sent.operation, one.kind, one.id, what, isLast);
+    const answer = await write(sent.operation, one.kind, one.id, asked(sent), isLast);
     if (one.asking === sent) one.asking = undefined;
     // It is erased, or another history counts by now.
     if (isOver || one.sent !== sent) return;
@@ -396,16 +375,11 @@ export function createWriting({
     } else if (one.isBack) fold(one);
     else onward(one);
   });
-  /** The records that a new one is about or names. */
-  const idsIn = (one: Writing) => [
-    ...Object.values(one.adds ?? {}).flatMap(namedIn),
-    ...fieldsOf(one).flatMap(([field, { names }]) => names?.(one.own[field]?.mine ?? "") ?? []),
-  ];
   /** A new one that waited may name somebody who was erased since. The server cannot tell. */
   function check(one: Writing) {
     if (one.checks) return;
     // It can be there itself, if only the answer was lost.
-    one.checks = [...(one.sent ? [one.id] : []), ...idsIn(one)];
+    one.checks = [...(one.sent ? [one.id] : []), ...idsIn(one, rules(one.kind))];
     changed(one);
     show();
     store.load();
@@ -418,7 +392,7 @@ export function createWriting({
     const isGone = (id: string) => store.isGone(id);
     // Without its answer nobody here knew that it had arrived.
     if (sent && store.get(one.id)) return void ask(one);
-    if (idsIn(one).some(isGone)) {
+    if (idsIn(one, rules(one.kind)).some(isGone)) {
       if (sent) ended(sent.operation);
       one.sent = one.last = undefined;
       one.adds = withoutGone(one.adds!, isGone);
@@ -430,45 +404,12 @@ export function createWriting({
     else onward(one);
   }
 
-  function look(id: string): Written {
-    const one = all.get(id);
-    if (!one) return nothing;
-    const questions = fieldsOf(one).flatMap(([field, rule]) => {
-      const own = one.own[field];
-      const asked = own && !one.isRestored && !one.isGone ? rule.questions(own) : [];
-      return asked.length ? [[field, asked] as const] : [];
-    });
-    // One that says something else by now waits only for its turn.
-    const refused = Object.entries(one.refused ?? {}).filter(([field, { want }]) => {
-      const own = one.own[field];
-      return own && rules(one.kind)[field]!.sending(own)?.want === want;
-    });
-    return {
-      isUnborn: !!one.adds,
-      isRead: !!one.version || !!one.isGone || !!one.isOwn,
-      isUnsaved: isDirty(one) && (one.failures > 0 || !!one.isSlow || !!one.stopped),
-      problem: isDirty(one) ? one.stopped : undefined,
-      refused: Object.fromEntries(refused.map(([field, { problem }]) => [field, problem])),
-      questions: Object.fromEntries(questions),
-      ...{ isRestored: !!one.isRestored, isGone: !!one.isGone, isLook: !!one.isLook },
-      isOnlyHere: !!one.isOnlyHere && isDirty(one),
-    };
-  }
-  /** Whether it waits for its person, and not only for a connection. */
-  function isNeeding(one: Writing) {
-    const { problem, refused, questions, isRestored, isGone, isLook } = state(one.id);
-    const isAsked = Object.keys(refused).length + Object.keys(questions).length > 0;
-    return isDirty(one) && (!!problem || isRestored || isGone || isLook || isAsked);
-  }
-  /** The same as before while it says the same. */
-  function state(id: string): Written {
-    const [now, last] = [look(id), states.get(id)];
-    if (last && JSON.stringify(last) === JSON.stringify(now)) return last;
-    if (all.has(id)) states.set(id, now);
-    return now;
-  }
-
+  const places = createPlaces({ all, said, told, changed });
   return {
+    ...places.parts,
+    /** Add one that was written in a window of its own. */
+    add: createAdd({ all, said, told, kept, begin, changed, keep, check, recount }),
+    ...createChoices({ all, rules, pull, put, changed, send }),
     load,
     /**
      * Somebody begins a new record on the page of another one. Nobody hears of it before its first
@@ -484,50 +425,6 @@ export function createWriting({
       Object.assign(one, { on, adds, isOwn: true, isNew: true });
       told.tell("left");
       return one.id;
-    },
-    /**
-     * Add one that was written in a window of its own. "waits" if the server did not answer, and then
-     * it goes out later. One that the server refuses is the window's again, with the reason.
-     */
-    async add(
-      { kind, id, on, adds, own }: Omit<KeptWriting, "version">,
-      /** It is kept as a record now, so the window has to let go of it. */
-      moved: () => void,
-    ): Promise<"added" | "waits" | { refused: Written; adds: Adds }> {
-      const one = begin(kind, id);
-      Object.assign(one, { on, adds, own, isOwn: true, isNew: true });
-      one.stopped = one.refused = undefined;
-      moved();
-      changed(one);
-      keep(one);
-      // It can name somebody who was erased since they typed it.
-      check(one);
-      if (one.checks) one.slow = setTimeout(() => ((one.isSlow = true), changed(one)), SLOW);
-      const outcome = () => {
-        if (all.get(id) !== one || !one.adds) return "added";
-        const now = state(id);
-        if (isNeeding(one)) return { refused: now, adds: one.adds };
-        return now.isUnsaved ? "waits" : undefined;
-      };
-      const is = await new Promise<NonNullable<ReturnType<typeof outcome>>>((done) => {
-        const look = () => {
-          const is = outcome();
-          if (!is) return;
-          stop();
-          done(is);
-        };
-        const stop = told.watch(id, look);
-        look();
-      });
-      if (typeof is === "object") {
-        [one.rest, one.retry, one.slow, one.stores].forEach(clearTimeout);
-        all.delete(id);
-        states.delete(id);
-        kept.delete(id);
-        recount();
-        told.tell("left");
-      }
-      return is;
     },
     /** What a new one says beside its texts, until the server has it. */
     beside: (id: string) => all.get(id)?.adds,
@@ -547,43 +444,6 @@ export function createWriting({
       one.adds = { ...one.adds, ...adds };
       changed(one);
       return true;
-    },
-    /**
-     * Those that this person began on the page of this record and that no list has shown yet, the
-     * newest first. `isWritten` is for those with a letter, which are the only ones that count. One
-     * that waits is also on the page of whoever it is about, and with `isOfAll` wherever they began it.
-     */
-    newOn(on: string, isWritten = false, isOfAll = false) {
-      const waits = (one: Writing) =>
-        !!one.adds &&
-        isDirty(one) &&
-        (isOfAll || Object.values(one.adds).flatMap(namedIn).includes(on));
-      const isHere = (one: Writing) =>
-        !!one.isNew && (one.on === on || waits(one)) && !one.isGone && one.stopped !== "trashed";
-      const isThere = (one: Writing) => !one.adds || isDirty(one);
-      const those = [...all.values()].filter((one) => isHere(one) && (!isWritten || isThere(one)));
-      return those
-        .map(({ id }) => id)
-        .toReversed()
-        .join(" ");
-    },
-    /** Somebody sees what is written on the page of this record until the returned function is called. */
-    visit(on: string) {
-      visited.set(on, (visited.get(on) ?? 0) + 1);
-      return () => {
-        visited.set(on, visited.get(on)! - 1);
-        // They can be back in the same moment.
-        queueMicrotask(() => [...all.values()].forEach((one) => one.on === on && changed(one)));
-      };
-    },
-    /** A list shows these, and says from now on whether they are there. */
-    listed(ids: string[]) {
-      const those = ids.flatMap((id) => (all.get(id)?.isNew ? [all.get(id)!] : []));
-      for (const one of those) {
-        one.isNew = false;
-        changed(one);
-      }
-      if (those.length) told.tell("left");
     },
     /** Done once the server has what they wrote in it, or cannot have it now. */
     settled(id: string) {
@@ -622,17 +482,6 @@ export function createWriting({
         if (one.hands.get(field) === hand) one.hands.delete(field);
       };
     },
-    /**
-     * Those in the trash or erased, with something that this person wrote on the page of this record
-     * and that is not saved. That page lists them no more. Without a record it is all of them.
-     */
-    leftOn(on?: string) {
-      const isLeft = (one: Writing) => !!one.isGone || one.stopped === "trashed";
-      const left = [...all.values()].filter(
-        (one) => (on === undefined || one.on === on) && isLeft(one) && isDirty(one),
-      );
-      return left.map(({ id }) => id).join(" ");
-    },
     watchLeft: (changed: () => void) => told.watch("left", changed),
     /** What only this person wrote in a field. */
     wrote(id: string, field: string) {
@@ -662,57 +511,7 @@ export function createWriting({
       const one = all.get(id);
       if (one) send(one);
     },
-    choose(id: string, field: string, at: number, choice: Choice) {
-      const one = all.get(id);
-      const own = one?.own[field];
-      if (!one || !own) return;
-      pull(one);
-      const next = rules(one.kind)[field]!.choose(one.own[field]!, at, choice);
-      if (!put(one, { ...one.own, [field]: next }, choice === "saved")) return;
-      one.last = undefined;
-      changed(one);
-      send(one);
-    },
-    /** Which of two whole texts counts after the database went back to a copy. */
-    chooseAll(id: string, choice: "saved" | "mine") {
-      const one = all.get(id);
-      if (!one) return;
-      pull(one);
-      const next = Object.entries(one.own).map(([field, { saved, mine }]) => {
-        return [field, { base: saved, saved, mine: choice === "saved" ? saved : mine }] as const;
-      });
-      if (!put(one, Object.fromEntries(next))) return;
-      one.isRestored = false;
-      changed(one);
-      send(one);
-    },
-    /** Give up everything that is not saved. */
-    discard(id: string) {
-      const one = all.get(id);
-      if (!one) return;
-      const next = Object.entries(one.own).map(([field, own]) => {
-        return [field, { base: own.saved, saved: own.saved, mine: own.saved }] as const;
-      });
-      if (!put(one, Object.fromEntries(next))) return;
-      one.sent = one.answer = one.refused = one.stopped = undefined;
-      changed(one);
-    },
     state,
-    /** They looked through what they wrote, so it goes. */
-    looked(id: string) {
-      const one = all.get(id);
-      if (!one?.isLook) return;
-      pull(one);
-      one.isLook = false;
-      one.last = one.refused = undefined;
-      changed(one);
-      send(one);
-    },
-    /** Those that wait for this person and that they do not have open. */
-    needing() {
-      const those = [...all.values()].filter((one) => !one.viewers && isNeeding(one));
-      return those.map(({ id }) => id).join(" ");
-    },
     watch: told.watch,
     /** Another version of a record was read, or that there is none. */
     read(id: string) {
@@ -778,18 +577,3 @@ export function createWriting({
     },
   };
 }
-
-const isAccess = (problems: FieldProblem[]) =>
-  problems.some(({ problem }) => problem === "forbidden" || problem === "unauthorized");
-/** The IDs in what a new record says beside its texts. */
-const idOf = (one: unknown) => (typeof one === "string" ? one : (one as { id: string }).id);
-const namedIn = (value: unknown) => (Array.isArray(value) ? value.map(idOf) : []);
-const withoutGone = (adds: Adds, isGone: (id: string) => boolean): Adds =>
-  Object.fromEntries(
-    Object.entries(adds).map(([field, value]) => [
-      field,
-      Array.isArray(value) ? value.filter((one) => !isGone(idOf(one))) : value,
-    ]),
-  );
-const without = <T>(all: Record<string, T>, isOut: (key: string) => boolean) =>
-  Object.fromEntries(Object.entries(all).filter(([key]) => !isOut(key)));

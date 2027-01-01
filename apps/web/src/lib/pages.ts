@@ -15,7 +15,9 @@ const lockOf = (page: string) => `snowblocks:page:${page}`;
 function pagesWithLocks(own: string): Pages {
   const hold = () =>
     // Nothing ever ends it but the page.
-    void navigator.locks.request(lockOf(own), {}, () => new Promise<never>(() => {})).catch(() => {});
+    void navigator.locks
+      .request(lockOf(own), {}, () => new Promise<never>(() => {}))
+      .catch(() => {});
   hold();
   // A browser can take the lock away while the page is in its memory.
   window.addEventListener("pageshow", ({ persisted }) => persisted && hold());

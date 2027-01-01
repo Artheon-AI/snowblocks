@@ -62,7 +62,8 @@ const tell = (key: string | null, newValue: string | null = null) =>
   window.dispatchEvent(new StorageEvent("storage", { key, newValue, storageArea: localStorage }));
 const words = ({ took }: { took: KeptWriting[] }) => took.map(({ own }) => own.text!.mine);
 /** All of both stores. "[[],[]]" without anything. */
-const everything = () => JSON.stringify([localStorage, sessionStorage].map((store) => Object.entries(store)));
+const everything = () =>
+  JSON.stringify([localStorage, sessionStorage].map((store) => Object.entries(store)));
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
 afterEach(() => {

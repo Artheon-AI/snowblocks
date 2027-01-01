@@ -99,11 +99,8 @@ export function createRecords(
   const seen = new Map<string, RecordData | undefined>();
   /** The cells of a record that are open, as the same list while they are the same. */
   const openIn = new Map<string, At[]>();
-  const count = () =>
-    unsaved(
-      open.length + acts.unfinished() + lines.unsaved() + uploads.unsaved(),
-      writing.unsaved(),
-    );
+  const changes = () => open.length + acts.unfinished() + lines.unsaved() + uploads.unsaved();
+  const count = () => unsaved(changes(), writing.unsaved());
   const lines = createLines(() => count());
   function changed(id: string) {
     const [now, next] = [edits.unsaved(), edits.needing()];

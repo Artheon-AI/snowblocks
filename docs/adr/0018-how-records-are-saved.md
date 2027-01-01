@@ -84,7 +84,7 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 ### Trash and erasing
 
-**Every Editor can delete a record and bring it back for 30 days.** After that the server erases it, in batches, once an hour. A batch that does not fit into the time for a write is halved, and a workspace where something fails holds up no other.
+**Every Editor can delete a record and bring it back for 30 days.** After that the server erases it, in batches, once an hour, with the notes, tasks and files that are about nothing else. The page of a deleted record says so, because nobody is asked then. A batch that does not fit into the time for a write is halved, and a workspace where something fails holds up no other.
 
 **Only the Owner and Admins erase something earlier, and only from the trash. No agent can**, as with [handing over a workspace](0011-agents.md#what-it-can-never-do).
 

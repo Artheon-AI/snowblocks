@@ -1,6 +1,7 @@
 //! Only a call inside the guarded API can request a pass. Its links are the
 //! records resolved by the action. The terminal cannot supply or alter them.
 use super::command::commands;
+use crate::agents::current_run;
 use crate::origin::Site;
 use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest, id, secret};
 use crate::uploads::Store;
@@ -134,15 +135,9 @@ impl Issuer<'_> {
             )
             .fetch_one(write.db())
             .await?;
-            let run = crate::agents::current_run(
-                write.db(),
-                actor.workspace,
-                actor.account_id,
-                "agent",
-                &actor.name,
-                None,
-            )
-            .await?;
+            let (workspace, account) = (actor.workspace, actor.account_id);
+            let run = current_run(write.db(), workspace, account, "agent", &actor.name, None);
+            let run = run.await?;
             sqlx::query!("UPDATE file_passes SET run=$2 WHERE digest=$1", hash, run)
                 .execute(write.db())
                 .await?;

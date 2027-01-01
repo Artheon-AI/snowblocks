@@ -229,7 +229,7 @@ pub(crate) async fn find(
 
 impl Elsewhere {
     fn look(&mut self, kind: &str, row: &Passage, names: &WholeNames<'_>, skip: &[Uuid]) {
-        let mut note = |field: &str, text: &str, places: &[Range<usize>]| {
+        let mut add = |field: &str, text: &str, places: &[Range<usize>]| {
             for group in groups(text, places) {
                 self.count += 1;
                 // Once we have the first fifty, a later record can only increase the count.
@@ -254,11 +254,11 @@ impl Elsewhere {
             }
         };
         if let Some(field) = row.heading {
-            note(field, &row.name, &names.find(&row.name, skip));
+            add(field, &row.name, &names.find(&row.name, skip));
         }
         if let Some((field, body)) = &row.body {
             for (text, places) in body.find(|text| names.find(text, skip)) {
-                note(field, text, &places);
+                add(field, text, &places);
             }
         }
     }

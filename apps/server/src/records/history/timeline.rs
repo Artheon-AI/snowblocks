@@ -331,7 +331,7 @@ async fn changes(
     )
     .fetch_all(reading.write.db())
     .await?;
-    let placed = rows.into_iter().map(|one| Placed {
+    let ends = rows.into_iter().map(|one| Placed {
         at: (one.at, one.at_place),
         row: Row {
             revision: one.revision,
@@ -343,5 +343,5 @@ async fn changes(
             fields: one.fields,
         },
     });
-    Ok((placed.collect(), first.total))
+    Ok((ends.collect(), first.total))
 }

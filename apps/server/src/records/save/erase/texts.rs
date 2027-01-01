@@ -41,9 +41,9 @@ impl People {
         })
     }
 
-    /// What is left of the name of a file. Its endings can look like the end of an address, so the
+    /// What is left of the name of an upload. Its endings can look like the end of an address, so the
     /// name is also read without them.
-    fn without_in_file(&self, name: &str, who: &[Uuid], instead: &str) -> Option<String> {
+    fn without_in_name(&self, name: &str, who: &[Uuid], instead: &str) -> Option<String> {
         let mut clean = self.without(name, who, false, instead);
         let mut endings = 0;
         loop {
@@ -93,7 +93,7 @@ impl People {
         }
         let without = |instead| {
             if upload {
-                self.without_in_file(text, who, instead)
+                self.without_in_name(text, who, instead)
             } else {
                 self.without(text, who, false, instead)
             }

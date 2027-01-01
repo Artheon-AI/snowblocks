@@ -633,10 +633,7 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
              months and currency. Without months it is for 12, and without a currency in that of the \
              amount it replaces, or else of the workspace"
         }
-        "text" if (kind, text(&field["field"])) == ("note", "text") => {
-            "Markdown. @[contact:ID] mentions a contact, and company, deal or member in its place \
-             another one. It shows the name of today"
-        }
+        "text" if (kind, text(&field["field"])) == ("note", "text") => note::MENTIONS,
         "person" => "A username. {member list} has them",
         "link" => &link,
         "domain" => "Such as berg.example, but none that many share",

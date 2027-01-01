@@ -131,10 +131,6 @@ pub(super) async fn answer(
             (SELECT count(*) FROM record_changes c JOIN changed_records r
                 ON r.workspace_id = $1 AND r.revision = c.revision
                 WHERE c.workspace_id = $1 AND (c.run = $2 OR c.operation_id = $2::text)) AS "records!",
-            (SELECT r.kind FROM record_changes c JOIN changed_records r
-                ON r.workspace_id = $1 AND r.revision = c.revision
-                WHERE c.workspace_id = $1 AND (c.run = $2 OR c.operation_id = $2::text)
-                    AND r.what = 'deleted' LIMIT 1) AS "trashed?",
             (SELECT count(*) FROM record_undo_kept
                 WHERE workspace_id = $1 AND run = $2) AS "stayed!",
             (SELECT mark FROM record_changes
@@ -210,7 +206,7 @@ pub(super) async fn answer(
     linked.extend(records.values().map(|(kind, one)| Record::new(*kind, one)));
     Ok(Undone {
         undo: run,
-        stretch: stretch(counts.saves, counts.stayed, counts.trashed.as_deref()),
+        stretch: stretch(reading, run, counts.saves, counts.stayed).await?,
         options: options_changed(reading, run).await?,
         changes: counts.changes,
         change: counts.change,
@@ -244,19 +240,35 @@ fn reason(current: Option<&(&dyn Kind, Loaded)>, because: Stays) -> Option<Strin
 }
 
 /// A stretch that began with the record has no text before it, so the record itself goes.
-fn stretch(saves: i64, stayed: i64, trashed: Option<&str>) -> Option<String> {
-    (saves > 1).then(|| {
-        if let Some(kind) = trashed {
-            format!(
-                "This took back a stretch of {saves} saves, which began with the {kind} itself. \
-                 The {kind} is in the trash. To bring it back, undo this undo or restore it."
-            )
-        } else if stayed > 0 {
-            format!("The undo covered a stretch of {saves} saves. Some changes stayed.")
-        } else {
-            format!("This took back a stretch of {saves} saves.")
-        }
-    })
+async fn stretch(
+    reading: &mut Reading,
+    run: Uuid,
+    saves: i64,
+    stayed: i64,
+) -> Result<Option<String>, Failure> {
+    if saves < 2 {
+        return Ok(None);
+    }
+    let trashed = sqlx::query_scalar!(
+        "SELECT r.kind FROM record_changes c JOIN changed_records r
+            ON r.workspace_id = $1 AND r.revision = c.revision
+            WHERE c.workspace_id = $1 AND (c.run = $2 OR c.operation_id = $2::text)
+                AND r.what = 'deleted' LIMIT 1",
+        reading.workspace,
+        run,
+    )
+    .fetch_optional(reading.write.db())
+    .await?;
+    Ok(Some(if let Some(kind) = trashed {
+        format!(
+            "This took back a stretch of {saves} saves, which began with the {kind} itself. \
+             The {kind} is in the trash. To bring it back, undo this undo or restore it."
+        )
+    } else if stayed > 0 {
+        format!("The undo covered a stretch of {saves} saves. Some changes stayed.")
+    } else {
+        format!("This took back a stretch of {saves} saves.")
+    }))
 }
 
 async fn holders(

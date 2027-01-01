@@ -277,8 +277,7 @@ async fn wipe(
         if !people.all.is_empty() {
             // After those were held, so nobody comes to be about one of them any more.
             let who = people.ids();
-            let all = kind.once_about(write.db(), workspace, &who).await?;
-            for (record, person) in all {
+            for (record, person) in kind.once_about(write.db(), workspace, &who).await? {
                 about.entry(record).or_default().push(person);
             }
         }

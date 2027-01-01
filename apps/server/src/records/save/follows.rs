@@ -217,10 +217,10 @@ pub(super) async fn apply(
             let Some(at) = effect.id.and_then(|id| named.get(&id)) else {
                 return true;
             };
-            if let Cause::Named(read) = from {
-                if let Some(read) = read.get(*at) {
-                    done[*at].joins(read, effect);
-                }
+            if let Cause::Named(read) = from
+                && let Some(read) = read.get(*at)
+            {
+                done[*at].joins(read, effect);
             }
             false
         });

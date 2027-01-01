@@ -44,8 +44,8 @@ impl Chosen {
 
 /// Something that nobody can take back.
 pub struct Risk<'a> {
-    /// What happens, and to whom.
-    pub happens: String,
+    /// What happens, and to whom. Each line stands alone, even when a name contains a line break.
+    pub happens: Vec<String>,
     /// The name of what goes, which confirms it.
     pub name: &'a str,
     /// The action that does it, such as `block share`.
@@ -197,7 +197,7 @@ pub trait Client: Sync {
     /// Says that nobody confirmed it.
     fn ask(&self, risk: &Risk<'_>) -> Result<(), Outcome> {
         let message = "Nothing was changed, because nobody confirmed it.";
-        Err(Problem::new("not_confirmed", message, &risk.happens).into())
+        Err(Problem::new("not_confirmed", message, &risk.happens.join("\n")).into())
     }
 
     /// Something that is no secret and that the action lacks. None if nobody can be asked.

@@ -1,34 +1,38 @@
 import { Upload as UploadSign, X } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import { RecordLines } from "@/features/records/record-lines";
 import { personIn, useSource } from "@/features/records/source";
 import { whoIs } from "@/features/records/who";
 import { agoOf, fullDate } from "@/lib/dates";
+import { useFileDrop } from "@/lib/drops";
+import { useHeldFocus } from "@/lib/focus";
 import { useClock } from "@/lib/today";
-import type { Upload } from "@/sync/records/uploads";
+import { calledBy } from "@/sync/records/columns";
 import { useSeen } from "@/sync/records/use-records";
 import { sizeOf, type FileRecord } from "./file";
 import { FileLook } from "./file-look";
+import { FileName } from "./file-name";
 import { FileSign } from "./file-sign";
 import { useFilesOf } from "./files-of";
 import "./files.css";
-import { canTryAgain, whyNot } from "./why";
+import { OnItsWay } from "./on-its-way";
 
-const size = "w-16 shrink-0 text-right text-text-3 tabular-nums @max-xs:hidden";
-
-/** The files about a record, the newest first, each to look at and to download. */
+/**
+ * The files about a record, the newest first, each to look at, to download and to remove. Files
+ * can be dropped anywhere on the tab.
+ */
 export function FilesOfRecord({ id }: { id: string }) {
   const source = useSource();
   const { records, canEdit } = source;
   const { uploads } = records;
-  const { list, ids, count, failed } = useFilesOf(id);
+  const { list, ids, count, failed, gone } = useFilesOf(id);
   const all = useSyncExternalStore(uploads.watch, () => uploads.of(id));
   useEffect(() => uploads.show(id), [uploads, id]);
-  useEffect(() => uploads.arrived(ids), [uploads, ids, all]);
+  useEffect(() => uploads.arrived([...ids, ...gone]), [uploads, ids, gone, all]);
   // One that arrived is in both for a moment.
-  const own = all.filter(({ id }) => !ids.includes(id)).toReversed();
+  const own = all.filter(({ id }) => !ids.includes(id) && !gone.has(id)).toReversed();
   const [looked, look] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
   const head = useRef<HTMLDivElement>(null);
@@ -41,8 +45,23 @@ export function FilesOfRecord({ id }: { id: string }) {
     return `${count.toLocaleString("en")} ${count === 1 ? "file" : "files"}`;
   };
   const goOn = () => head.current?.focus();
+  const box = useRef<HTMLDivElement>(null);
+  const onFocus = useHeldFocus(head);
+  const on = useMemo(() => (canEdit && kind ? { kind, id } : undefined), [canEdit, kind, id]);
+  useFileDrop(box, id, on && (({ files, folders }) => uploads.start("file", files, on, folders)));
+  const choose = () => input.current?.click();
+  /** The keyboard goes on to the file that takes the place of this one. */
+  const remove = (file: string) => {
+    const at = ids.indexOf(file);
+    const next = [ids[at + 1], ids[at - 1]]
+      .map((one) => one && box.current?.querySelector<HTMLElement>(`[data-file="${one}"]`))
+      .find(Boolean);
+    if (next) next.focus({ preventScroll: true });
+    else goOn();
+    records.delete({ kind: "file", id: file });
+  };
   return (
-    <div className="@container flex flex-col">
+    <div ref={box} onFocus={onFocus} className="@container flex flex-col">
       <div
         ref={head}
         tabIndex={-1}
@@ -61,14 +80,9 @@ export function FilesOfRecord({ id }: { id: string }) {
               Retry
             </Button>
           )}
-          {canEdit && kind && (
+          {on && (
             <>
-              <Button
-                variant="outline"
-                size="sm"
-                className="max-sm:h-11"
-                onClick={() => input.current?.click()}
-              >
+              <Button variant="outline" size="sm" className="max-sm:h-11" onClick={choose}>
                 <UploadSign aria-hidden />
                 Add a file
               </Button>
@@ -79,7 +93,7 @@ export function FilesOfRecord({ id }: { id: string }) {
                 hidden
                 aria-label="Files to add"
                 onChange={({ target }) => {
-                  uploads.start("file", [...(target.files ?? [])], { kind, id });
+                  uploads.start("file", [...(target.files ?? [])], on);
                   // The same one can be chosen again.
                   target.value = "";
                 }}
@@ -106,6 +120,7 @@ export function FilesOfRecord({ id }: { id: string }) {
           line={(file) => (
             <FileLine
               id={file}
+              remove={canEdit ? () => remove(file) : undefined}
               look={(from) => {
                 opener.current = from;
                 look(file);
@@ -113,6 +128,15 @@ export function FilesOfRecord({ id }: { id: string }) {
             />
           )}
         />
+      )}
+      {on && count === 0 && !own.length && (
+        <button
+          type="button"
+          onClick={choose}
+          className="file-empty grid min-h-32 place-items-center rounded-lg border border-dashed border-hair-2 text-text-2 hover:bg-(--wash)"
+        >
+          Drop a file here, or choose one
+        </button>
       )}
       {looked && (
         <FileLook
@@ -126,90 +150,56 @@ export function FilesOfRecord({ id }: { id: string }) {
   );
 }
 
-function FileLine({ id, look }: { id: string; look: (from: HTMLElement) => void }) {
+function FileLine({
+  id,
+  look,
+  remove,
+}: {
+  id: string;
+  look: (from: HTMLElement) => void;
+  /** Missing for whoever can only read. */
+  remove: (() => void) | undefined;
+}) {
   const source = useSource();
   const file = useSeen(source.records, id) as FileRecord | undefined;
   const ago = useClock(() => (file ? agoOf(file.created_at).toLowerCase() : ""));
   if (!file) return null;
-  const { name, created_at, added_by, added_with } = file;
+  const { created_at, added_by, added_with } = file;
+  const name = calledBy(file);
   const person = added_by ? personIn(source, added_by)?.person : undefined;
   const who = whoIs(source.people, { person, agent: added_with } as Parameters<typeof whoIs>[1]);
   return (
-    <button
-      type="button"
-      title={name}
-      onClick={({ currentTarget }) => look(currentTarget)}
-      className="flex size-full items-center gap-(--space-2-5) text-left -outline-offset-2 hover:bg-(--wash-hover)"
-    >
-      <FileSign name={name} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-medium">{name}</span>
-        <span className="truncate text-text-3" title={fullDate(created_at)}>
-          {who}, {ago}
+    <div className="file-row flex size-full items-center gap-1 hover:bg-(--wash-hover)">
+      <button
+        type="button"
+        data-file={id}
+        title={name}
+        onClick={({ currentTarget }) => look(currentTarget)}
+        className="flex min-w-0 flex-1 items-center gap-(--space-2-5) self-stretch text-left -outline-offset-2"
+      >
+        <FileSign name={name} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <FileName name={name} className="font-medium" />
+          <span className="truncate text-text-3" title={fullDate(created_at)}>
+            {who}, {ago}
+          </span>
         </span>
-      </span>
-      <span className={size}>{sizeOf(file.size)}</span>
-    </button>
-  );
-}
-
-/** One that somebody chose on this page and that no list has yet, or that did not get there. */
-function OnItsWay({ upload, leave }: { upload: Upload; leave: () => void }) {
-  const { records, canEdit } = useSource();
-  const { id, name, state, sent } = upload;
-  const isFailed = state === "failed";
-  const says = () => {
-    if (isFailed) return whyNot(upload);
-    if (state === "waiting") return "Waiting…";
-    if (state === "unknown") return "Not known to be saved yet";
-    const part = Math.floor((sent / upload.size) * 100);
-    return state === "sending" && part > 0 && part < 100
-      ? `Uploading… ${String(part)}%`
-      : "Uploading…";
-  };
-  const act = (does: () => void) => () => {
-    leave();
-    does();
-  };
-  return (
-    <div className="file-on-its-way flex items-center gap-(--space-2-5) py-1">
-      <FileSign name={name} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span title={name} className={`truncate font-medium ${isFailed ? "" : "text-text-2"}`}>
-          {name}
-        </span>
-        <span
-          role={isFailed ? "alert" : undefined}
-          className={isFailed ? "text-pretty text-destructive" : "truncate text-text-3"}
+      </button>
+      {remove && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Remove ${name}`}
+          title="Remove"
+          className="file-remove text-icon"
+          onClick={remove}
         >
-          {says()}
-        </span>
-      </span>
-      {isFailed ? (
-        <>
-          {canEdit && canTryAgain(upload) && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="max-sm:h-11"
-              onClick={act(() => records.uploads.again(id))}
-            >
-              Try again
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Dismiss ${name}`}
-            title="Dismiss"
-            onClick={act(() => records.uploads.drop(id))}
-          >
-            <X aria-hidden />
-          </Button>
-        </>
-      ) : (
-        <span className={size}>{sizeOf(upload.size)}</span>
+          <X aria-hidden />
+        </Button>
       )}
+      <span className="w-16 shrink-0 text-right text-text-3 tabular-nums @max-xs:hidden">
+        {sizeOf(file.size)}
+      </span>
     </div>
   );
 }

@@ -1,23 +1,10 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
+import { deletedBy } from "@/features/records/deleted";
 import { useSource } from "@/features/records/source";
-import type { Act } from "@/sync/records/act";
-import { isThere } from "@/sync/records/act";
-import { idsOf } from "@/sync/records/steps";
 import { useActs, useList } from "@/sync/records/use-records";
 
 export const counted = (count: number) => count.toLocaleString("en");
-
-/** Those that this person deletes, from the moment they press it. */
-function deletedBy(acts: Act[]) {
-  const gone = new Set<string>();
-  for (const act of acts) {
-    if (!("kind" in act.what) || act.what.kind !== "note" || act.state === "refused") continue;
-    if (act.does === "delete") idsOf(act.what).forEach((id) => gone.add(id));
-    else if (isThere(act)) idsOf(act.what).forEach((id) => gone.delete(id));
-  }
-  return gone;
-}
 
 /**
  * The notes of a record, the newest first. A company has those of its contacts and deals too. `own`
@@ -46,7 +33,7 @@ export function useOwn(
   const acts = useActs(records);
   useEffect(() => writing.listed(found.ids), [writing, found.ids]);
   return useMemo(() => {
-    const gone = deletedBy(acts);
+    const gone = deletedBy(acts, "note", found);
     const listed = new Set(found.ids);
     const newIn = (all: string) =>
       all.split(" ").filter((one) => one && !listed.has(one) && !gone.has(one));
@@ -55,5 +42,5 @@ export function useOwn(
     const more = newIn(written).length - (found.ids.length - ids.length);
     const count = found.count === undefined ? undefined : found.count + more;
     return { list: found.list, failed: found.failed, ids, count, more, own: newIn(begun), gone };
-  }, [found.list, found.failed, found.ids, found.count, begun, written, acts]);
+  }, [found, begun, written, acts]);
 }

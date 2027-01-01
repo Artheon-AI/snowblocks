@@ -170,6 +170,8 @@ fn open_window(app: &tauri::App, config: &DesktopConfig, identifier: &str) -> an
             NewWindowResponse::Deny
         })
         .on_download(|_, _| false)
+        // A file that somebody drops belongs to the page, which has a place for it.
+        .disable_drag_drop_handler()
         .on_page_load(|window, page| {
             if page.event() == PageLoadEvent::Finished {
                 sync_fullscreen(&window);

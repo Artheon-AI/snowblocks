@@ -31,7 +31,7 @@ import {
 } from "@/lib/machine";
 import { newCache } from "@/lib/query-cache";
 import { watchUpdates } from "@/lib/updating";
-import { afterForms } from "@/sync/unsaved";
+import { afterForms, useAskBeforeLeaving } from "@/sync/unsaved";
 import { Address } from "./address";
 import { Connect } from "./connect-form";
 import { Connections } from "./connections";
@@ -236,6 +236,8 @@ export function DesktopApp({
     }
     return {
       ...{ sessionOf, open, refresh, launch, arrive, look, enterOwn },
+      /** Of every instance that was on screen. Files go on to one while they look at another. */
+      caches: () => [...sessions.values()].map(({ cache }) => cache),
       ownServer: {
         start: () => act(machineHost.start),
         repair: () => act(async () => enterOwn(await machineHost.setUp())),
@@ -299,6 +301,7 @@ export function DesktopApp({
       },
     };
   });
+  useAskBeforeLeaving(app.caches);
   useEffect(() => {
     overviews.clear();
     void app.launch();

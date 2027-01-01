@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { useAskBeforeLeaving, useLosing } from "./unsaved";
 
@@ -19,6 +19,7 @@ export function Losing({
 
 /** The browser asks before it takes unfinished changes away. */
 export function AskBeforeLeaving() {
-  useAskBeforeLeaving();
+  const cache = useQueryClient();
+  useAskBeforeLeaving(() => [cache]);
   return null;
 }

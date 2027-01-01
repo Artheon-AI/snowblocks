@@ -6,13 +6,17 @@ import { Button } from "@/components/ui/button";
 import { Close, Scrim } from "@/components/window";
 import { useNotice } from "@/features/records/messages";
 import { useSource } from "@/features/records/source";
+import { calledBy } from "@/sync/records/columns";
 import { useSeen } from "@/sync/records/use-records";
 import type { TransferProblem } from "@/sync/transfers/types";
 import { sizeOf, type FileRecord } from "./file";
+import { FileName } from "./file-name";
 import { FileSign } from "./file-sign";
 import { NoPreview } from "./no-preview";
 import { Pdf } from "./pdf";
+import { TextSheet } from "./text-sheet";
 import { whyOf } from "./why";
+import { isText, wordsOf, type Words } from "./words-of";
 
 const PDF = "application/pdf";
 /** As pictures only. In a picture an SVG runs no script and loads nothing. */
@@ -20,7 +24,12 @@ const pictures = [
   ...["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/svg+xml"],
 ];
 /** The content of a file, as far as this window has it. */
-type Content = { blob: Blob } & ({ bytes: Uint8Array } | { picture: string });
+type Content = { blob: Blob } & (
+  | { bytes: Uint8Array }
+  | { picture: string }
+  /** Nothing if it only says that it is a text. */
+  | { words: Words | undefined }
+);
 
 /** A look at a file. What is in it is only here, and goes with the window. */
 export function FileLook({
@@ -41,12 +50,14 @@ export function FileLook({
   const [isOpen, setOpen] = useState(true);
   const download = useRef<HTMLButtonElement>(null);
   const type = now?.media_type ?? "";
-  const isShown = type === PDF || pictures.includes(type);
+  const hasWords = isText(type, last?.name ?? "");
+  const isShown = type === PDF || pictures.includes(type) || hasWords;
   const [times, setTimes] = useState(0);
   const { content, problem } = useContent(isShown && !isGone ? id : undefined, type, times);
   const saving = useSaving(content?.blob);
   if (!last) return null;
-  const { name, size } = last;
+  const { size } = last;
+  const name = calledBy(last);
 
   const inside = (): ReactNode => {
     const why = isGone ? whyOf.gone : problem && whyOf[problem];
@@ -79,6 +90,13 @@ export function FileLook({
         </p>
       );
     if ("bytes" in content) return <Pdf bytes={content.bytes} name={name} />;
+    if ("words" in content)
+      return (
+        <TextSheet
+          {...{ words: content.words, name, isSaving: saving.isSaving }}
+          save={() => void saving.save({ id, name })}
+        />
+      );
     return <Picture address={content.picture} name={name} />;
   };
   return (
@@ -96,8 +114,8 @@ export function FileLook({
         >
           <div className="flex h-(--head-h) shrink-0 items-center gap-2 border-b border-hair pr-2 pl-(--space-4)">
             <FileSign name={name} />
-            <Dialog.Title title={name} className="type-title min-w-0 truncate text-base">
-              {name}
+            <Dialog.Title title={name} className="type-title min-w-0 text-base">
+              <FileName name={name} />
             </Dialog.Title>
             <span className="shrink-0 text-text-3 tabular-nums">{sizeOf(size)}</span>
             <span className="ml-auto flex shrink-0 items-center gap-1">
@@ -163,6 +181,8 @@ function useContent(id: string | undefined, type: string, times: number) {
       const { content: blob } = answer;
       if (type === PDF)
         return { content: { blob, bytes: new Uint8Array(await blob.arrayBuffer()) } };
+      if (!pictures.includes(type))
+        return { content: { blob, words: wordsOf(new Uint8Array(await blob.arrayBuffer())) } };
       return { content: { blob, picture: await drawable(blob, type) } };
     }
     fetch(id).then(

@@ -5,6 +5,8 @@ mod connections;
 mod credentials;
 mod host;
 mod machine;
+#[cfg(target_os = "macos")]
+mod quit;
 mod sign_in;
 mod update;
 
@@ -131,6 +133,10 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
             updates.watch();
             app.manage(updates);
 
+            #[cfg(target_os = "macos")]
+            if let Err(error) = quit::install(app) {
+                tracing::warn!("Could not replace the Mac Quit item: {error}");
+            }
             open_window(app, &windows, &identifier)?;
             Ok(())
         })

@@ -27,20 +27,29 @@ async function close() {
   return preventDefault.mock.calls.length > 0;
 }
 
-it("closes at once while nothing would be lost, and asks first if something would", async () => {
-  render(<AskBeforeClosing />);
-  expect(await close()).toBe(false);
-  expect(screen.queryByRole("alertdialog")).toBeNull();
+async function quit() {
+  const held = !window.dispatchEvent(new Event("snowblocks-quit", { cancelable: true }));
+  await Promise.resolve();
+  return held;
+}
 
-  // What a page does that has a file on its way.
-  const hold = (event: Event) => event.preventDefault();
-  window.addEventListener("beforeunload", hold);
-  const user = userEvent.setup();
-  expect(await close()).toBe(true);
-  await user.click(await screen.findByRole("button", { name: "Keep it open" }));
-  expect(native.destroy).not.toHaveBeenCalled();
-  expect(await close()).toBe(true);
-  await user.click(await screen.findByRole("button", { name: "Close" }));
-  expect(native.destroy).toHaveBeenCalledOnce();
-  window.removeEventListener("beforeunload", hold);
-});
+for (const request of [close, quit]) {
+  it(`${request.name} asks only when something would be lost`, async () => {
+    native.destroy.mockClear();
+    render(<AskBeforeClosing />);
+    expect(await request()).toBe(false);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    // What a page does that has a file on its way.
+    const hold = (event: Event) => event.preventDefault();
+    window.addEventListener("beforeunload", hold);
+    const user = userEvent.setup();
+    expect(await request()).toBe(true);
+    await user.click(await screen.findByRole("button", { name: "Keep it open" }));
+    expect(native.destroy).not.toHaveBeenCalled();
+    expect(await request()).toBe(true);
+    await user.click(await screen.findByRole("button", { name: "Close" }));
+    expect(native.destroy).toHaveBeenCalledOnce();
+    window.removeEventListener("beforeunload", hold);
+  });
+}

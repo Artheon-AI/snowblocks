@@ -122,6 +122,40 @@ async function splitsAtTheCursor({ open, is, type, press, page }: Note) {
   await is("## Title\n\nunder", "split where the cursor is");
 }
 
+/** What an iPhone says of Enter: on the screen with Shift on its own, on a keyboard as a paragraph. */
+async function readsShift({ open, is, type, press, page }: Note) {
+  await open("- one");
+  await page.evaluate(() => {
+    const says = globalThis as unknown as { screen: boolean };
+    says.screen = true;
+    const tell = (event: Event, name: string, value: unknown) =>
+      Object.defineProperty(event, name, { value });
+    addEventListener(
+      "keydown",
+      (event) => says.screen && event.key === "Enter" && tell(event, "shiftKey", true),
+      true,
+    );
+    addEventListener(
+      "beforeinput",
+      (event) =>
+        event.inputType === "insertLineBreak" && tell(event, "inputType", "insertParagraph"),
+      true,
+    );
+  });
+  await press("Enter", "Enter");
+  await type("after");
+  await is("- one\n\nafter", "Enter on the screen leaves the list");
+  await page.evaluate(() => {
+    (globalThis as unknown as { screen: boolean }).screen = false;
+  });
+  await open("- one");
+  await press("Shift+Enter");
+  await type("more");
+  await press("Enter");
+  await type("two");
+  await is("- one\n  more\n- two", "Shift and Enter on a keyboard stay in the item");
+}
+
 async function ticksAndTurns({ open, is, press, ask, text, tap, tool, page }: Note) {
   await open("- [ ] one\n- [x] two");
   await page.getByRole("button", { name: "After it" }).focus();
@@ -172,7 +206,9 @@ async function leaves({ open, press, ask, text, page, type }: Note) {
   await hint.waitFor();
   await type("- ");
   await hint.waitFor({ state: "detached" });
-  await press("Tab");
+  // On a Mac, WebKit includes buttons in the tab order with Option held down.
+  const safari = page.context().browser()?.browserType().name() === "webkit";
+  await press(process.platform === "darwin" && safari ? "Alt+Tab" : "Tab");
   const after = page.getByRole("button", { name: "After it" });
   assert(await after.evaluate((element) => element === document.activeElement), "Tab leaves");
   assert.equal(await ask.left(), 1);
@@ -351,6 +387,10 @@ async function takesIn({ open, is, type, press, ask, take, page, text }: Note) {
       return [line.getBoundingClientRect().top, line.textContent] as const;
     });
   for (let step = 0; step < 20; step++) await press("ArrowUp");
+  // Let the browser finish scrolling to the last arrow key before measuring the change.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
   const before = await place();
   await take(["Above", "Above", ...lines.slice(0, 50), "Between", ...lines.slice(50)].join("\n\n"));
   await page.evaluate(
@@ -522,7 +562,8 @@ async function checkNotes(
   await page.goto(`${url}/test/notes/index.html`);
   const note = await noteOn(page, !!given.isMobile);
   const isChromium = browser.browserType().name() === "chromium";
-  for (const check of [...checks, ...(isChromium ? [composes] : [])]) {
+  const own = [...(isChromium ? [composes] : []), ...(given.isMobile ? [readsShift] : [])];
+  for (const check of [...checks, ...own]) {
     try {
       await check(note);
     } catch (error) {

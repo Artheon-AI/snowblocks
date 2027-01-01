@@ -197,7 +197,7 @@ it("brings a new card into sight in a column that somebody scrolled", async () =
   await open({ deals: many, linked });
   const last = () => document.querySelector<HTMLElement>("[data-card][aria-label^='Deal 14,']");
   await userEvent.click(page.getByRole("article", { name: /^Deal 0,/ }), {
-    modifiers: ["Control"],
+    modifiers: ["ControlOrMeta"],
   });
   const box = document.querySelector("[data-card][aria-label^='Deal 0,']")!.closest("[data-id]")!;
   const column = (function scrolls(part: Element): Element {

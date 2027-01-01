@@ -39,6 +39,7 @@ impl Store {
         let rows = sqlx::query!(
             "WITH mine AS (SELECT id FROM file_contents
                 WHERE workspace_id = $1 AND id = ANY($2) AND sent_by = $3
+                    AND membership_id = (SELECT id FROM memberships WHERE workspace_id = $1 AND account_id = $3)
                     AND used_at IS NULL AND sent_at > statement_timestamp() - interval '24 hours'
                 ORDER BY id FOR UPDATE)
             UPDATE file_contents c SET used_at = clock_timestamp(), unused_since = NULL
@@ -82,7 +83,6 @@ pub(crate) async fn tidy(db: Database, store: Store, compose: bool) {
              add SNOWBLOCKS_FILES: /files to environment and - files:/files to volumes. \
              Add files: under the top-level volumes, then run docker compose up --detach --wait."
         );
-        return;
     }
     loop {
         if expire_passes(&db).await.is_err() {

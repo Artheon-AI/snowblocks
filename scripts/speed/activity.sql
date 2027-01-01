@@ -54,8 +54,8 @@ INSERT INTO notes (workspace_id,id,version,title,added_by,created_at,text,excerp
             'Send a quote before the meeting. ','Call back next month. '])[1+n%4],
         CASE WHEN n%101=0 THEN 500 WHEN n%11=0 THEN 40 ELSE 1+n%10 END)) AS body) b
     WHERE kind = 'note';
-INSERT INTO file_contents (workspace_id,id,size,media_type,sha256,sent_by,used_at)
-    SELECT :'workspace',id,0,'text/plain',sha256(''::bytea),:'person',at FROM entries WHERE kind = 'file';
+INSERT INTO file_contents (workspace_id,id,size,media_type,sha256,sent_by,membership_id,used_at)
+    SELECT :'workspace',id,0,'text/plain',sha256(''::bytea),:'person',gen_random_uuid(),at FROM entries WHERE kind = 'file';
 INSERT INTO files (workspace_id,id,version,name,content_id,added_by,created_at,search)
     SELECT :'workspace',id,1,'Visit.txt',id,:'person',at,'visit.txt' FROM entries WHERE kind = 'file';
 INSERT INTO record_counts (workspace_id,kind,count)

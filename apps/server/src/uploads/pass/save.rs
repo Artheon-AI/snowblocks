@@ -107,7 +107,8 @@ impl Delivery {
             .publish(store, instance, p.workspace, self.upload)
             .await?;
         self.writing = Some(writing);
-        register(write.db(), p.workspace, self.upload, &data, p.account).await?;
+        let who = (p.account, p.membership);
+        register(write.db(), p.workspace, self.upload, &data, who).await?;
         Ok((p.workspace, p.account, actor.name))
     }
 

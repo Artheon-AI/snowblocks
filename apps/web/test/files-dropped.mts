@@ -107,15 +107,18 @@ export async function browserDrops(database: Postgres, browser: Browser) {
   assert.equal(await viewer.page.getByText("late.txt").count(), 0);
 
   // The colleague looks at one while it is removed and comes back.
-  await viewer.page.getByRole("button", { name: "part 03.txt " }).click();
+  await viewer.page.locator('button[title="part 03.txt"]').click();
   const look = viewer.page.getByRole("dialog", { name: "part 03.txt" });
   await look.getByText("The text of part 3").waitFor();
-  await page.getByRole("button", { name: "part 03.txt " }).hover();
+  await page.locator('button[title="part 03.txt"]').hover();
   await alex.button("Remove part 03.txt").click();
-  const removed = page.getByRole("dialog").filter({ hasText: "part 03.txt is removed" });
   await page.getByText("8 files", { exact: true }).waitFor();
   await look.getByText("This file is not there any more.").waitFor();
-  await removed.getByRole("button", { name: "Undo" }).click();
+  await page
+    .getByRole("dialog")
+    .filter({ hasText: "part 03.txt is removed" })
+    .getByRole("button", { name: "Undo" })
+    .click();
   await page.getByText("9 files", { exact: true }).waitFor();
   await look.getByText("The text of part 3").waitFor();
 

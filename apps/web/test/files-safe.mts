@@ -48,7 +48,7 @@ const files: { name: string; content: string | Buffer; shown: Shown }[] = [
 
 async function look(engine: string, browser: Browser, address: string, policy?: string) {
   const where = `${engine}, ${policy ? "desktop" : "server"}`;
-  const { page, context } = await visit(browser, address, "North", "cam", {
+  const { page, context } = await visit(browser, address.split("?")[0]!, "North", "cam", {
     ...{ width: 1280, height: 800 },
   });
   const elsewhere: string[] = [];
@@ -70,7 +70,7 @@ async function look(engine: string, browser: Browser, address: string, policy?: 
       const headers = { ...response.headers(), "content-security-policy": policy };
       return route.fulfill({ response, headers });
     });
-  await page.reload();
+  await page.goto(address);
   await page.getByRole("tab", { name: /^Files/ }).click();
   await page.getByText(`${String(files.length)} files`, { exact: true }).waitFor();
   const before = page.url();
@@ -112,8 +112,10 @@ export async function browserSafeFiles(database: Postgres, chromium: Browser) {
   const id = crypto.randomUUID();
   await expect(await saveContacts(north, [{ id, add: { last_name: "Berg" } }]), 200);
   const origin = await webOrigin("127.0.0.1", running.url);
-  const at = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}?page=record-contact-${id}`;
+  const at = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
+  const open = `${at}?page=record-contact-${id}`;
   const alex = await visit(chromium, at, "North", "alex", { width: 1280, height: 800 });
+  await alex.page.goto(open);
   await alex.page.getByRole("tab", { name: /^Files/ }).click();
   await alex.page.getByText("No files yet").waitFor();
   await alex.page.getByLabel("Files to add").setInputFiles(
@@ -132,8 +134,8 @@ export async function browserSafeFiles(database: Postgres, chromium: Browser) {
   try {
     await Promise.all(
       Object.entries(engines).map(async ([name, browser]) => {
-        await look(name, browser, at);
-        await look(name, browser, at, ofDesktop);
+        await look(name, browser, open);
+        await look(name, browser, open, ofDesktop);
       }),
     );
   } finally {

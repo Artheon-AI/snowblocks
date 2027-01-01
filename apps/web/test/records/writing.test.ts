@@ -46,7 +46,7 @@ test("what others save comes in while somebody types", async () => {
   await wait(2_000);
   expect(s.note()!.text).toBe("one!\n\ntwo and more\n\nthree");
   // The server tells by the version whether they wrote before somebody was erased.
-  expect(p.asked.map((one) => "version" in one && one.version)).toEqual([2]);
+  expect(p.asked.map((one) => "version" in one && one.version)).toEqual([1]);
   expect(p.questions()).toEqual([]);
 });
 
@@ -599,6 +599,74 @@ test("after an erase only the lines of this person wait for a look, and go as th
   p.writing.looked("note-1");
   await wait(0);
   expect([s.note()!.text, p.state().isLook, p.kept.size]).toEqual([`${text}\n\nWe both`, false, 0]);
+});
+
+test("words that waited are as old as their first letter, whatever the page read since", async () => {
+  const s = writers("Call", "Ada said\n\ntwo");
+  const erased = "Removed contact said\n\ntwo";
+  // The page is closed before anything went out, and reads the note without Ada when it is back.
+  let p = s.page();
+  await p.open();
+  p.type(add("Ada waited"));
+  await wait(0);
+  await s.eraseIn({ text: erased }, false);
+  p = p.reload(true);
+  await wait(5_000);
+  expect([s.note()!.text, p.state().isLook]).toEqual([erased, true]);
+  p.writing.looked("note-1");
+  await wait(0);
+  expect([s.note()!.text, p.state().isLook]).toEqual([`${erased}\n\nAda waited`, false]);
+
+  // Or it hears of it while they type.
+  await p.open();
+  p.type(add("Ada again"));
+  await s.eraseIn({ text: erased });
+  p.type((text) => `${text} and more`);
+  await wait(3_000);
+  expect([s.note()!.text, p.state().isLook]).toEqual([erased, true]);
+  p.writing.looked("note-1");
+  await wait(0);
+  const then = s.note()!.text;
+  expect(then).toContain("Ada again and more");
+  // What they write after that is newer than the erase.
+  p.type(add("later"));
+  await wait(3_000);
+  expect([s.note()!.text, p.state().isLook]).toEqual([`${then}\n\nlater`, false]);
+});
+
+test("words typed while a new note is on its way are older than an erase after it", async () => {
+  const s = writers(null);
+  const p = s.page();
+  await p.start("contact-1");
+  p.line("waits");
+  p.type(() => "A");
+  await wait(0);
+  p.type(() => "Ada waited");
+  await s.eraseIn({}, false);
+  await p.answers();
+  await wait(3_000);
+  expect([s.note()!.text, p.state().isLook]).toEqual(["A", true]);
+});
+
+test("whoever never stops typing is not asked about somebody erased long before", async () => {
+  const s = writers("Call", "Ada said");
+  const p = s.page();
+  await p.open();
+  p.type(add("one"));
+  p.line("waits");
+  await wait(2_000);
+  p.type(add("two"));
+  await p.answers();
+  await wait(2_000);
+  await s.eraseIn({ text: s.note()!.text.replace("Ada", "Removed contact") });
+  p.line("waits");
+  p.type(add("three"));
+  await wait(2_000);
+  p.type(add("four"));
+  await p.answers();
+  await wait(3_000);
+  expect(s.note()!.text).toBe("Removed contact said\n\none\n\ntwo\n\nthree\n\nfour");
+  expect([p.state().isLook, p.state().isUnsaved]).toEqual([false, false]);
 });
 
 test("whom a note is about can change while its first save is on its way", async () => {

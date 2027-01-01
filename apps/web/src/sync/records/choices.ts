@@ -38,7 +38,7 @@ export function createChoices({
         return [field, { base: saved, saved, mine: choice === "saved" ? saved : mine }] as const;
       });
       if (!put(one, Object.fromEntries(next))) return;
-      one.isRestored = false;
+      [one.isRestored, one.since] = [false, one.version];
       changed(one);
       send(one);
     },
@@ -59,6 +59,8 @@ export function createChoices({
       if (!one?.isLook) return;
       pull(one);
       one.isLook = false;
+      // They saw who is not there any more, so it counts as written now.
+      one.since = Math.max(one.version, one.least);
       one.last = one.refused = undefined;
       changed(one);
       send(one);

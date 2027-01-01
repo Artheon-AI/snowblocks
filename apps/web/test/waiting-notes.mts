@@ -392,6 +392,40 @@ async function erased({ one, north, name }: Given) {
   await until(`${name}: gone from the machine`, async () => !(await isKept(again)));
 }
 
+/** The same in a note that everybody has. The page reads it without them before it sends anything. */
+async function erasedInNote({ one, north, name }: Given) {
+  const sees = seenBy(north);
+  const { contact, note } = await noteAbout(north, `${name} erased in a note`);
+  const gone = crypto.randomUUID();
+  const add = { first_name: "Ines", last_name: `${name} mentioned` };
+  await expect(await saveContacts(north, [{ id: gone, add }]), 200);
+  await change(north, {
+    ...{ kind: "note", id: note, version: 1 },
+    edit: [{ field: "text", saw: "Begun", want: `Begun\n\n@[contact:${gone}]` }],
+  });
+  let page = await one.start(ofContact(contact));
+  await one.signIn(page, "cam");
+  await toNotes(page);
+  await one.text(page).waitFor();
+  await one.offline(true);
+  await writeAt(one, page, " called Ines");
+  await until(`${name}: kept`, async () => (await stored(page)).includes("called Ines"));
+  await one.close();
+  await change(north, { kind: "contact", id: gone, trash: true });
+  await expect(await north.send("records/erase", { ...operation(north), ids: [gone] }), 200);
+
+  page = await one.start();
+  await page.getByText("A note is not saved").waitFor();
+  const says = async () => (await sees.note(note)).text;
+  assert.doesNotMatch(await says(), /called Ines/, "Nothing goes out unseen");
+  await page.getByRole("button", { name: "Look", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Open" }).click();
+  const look = page.getByRole("group", { name: "What you wrote" });
+  await look.getByText("called Ines").waitFor();
+  await look.getByRole("button", { name: "Save" }).click();
+  await until(`${name}: saved`, async () => /called Ines/.test(await says()));
+}
+
 /** They lost the workspace while the machine was off. Their words are theirs until they are done. */
 async function removed({ one, north, name }: Given) {
   const { contact } = await noteAbout(north, `${name} removed`);
@@ -463,7 +497,7 @@ async function full({ one, north, name }: Given) {
   );
 }
 
-const parts = { restarts, others, inWindow, twoWindows, erased, full, removed };
+const parts = { restarts, others, inWindow, twoWindows, erased, erasedInNote, full, removed };
 
 export async function browserWaitingNotes(database: Postgres, type: BrowserType = chromium) {
   const { running, instance_id } = await seedTeam(database, "waiting-notes");

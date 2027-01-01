@@ -27,6 +27,11 @@ export type KeptWriting = {
   id: string;
   /** The version that `own` knows. */
   version: number;
+  /**
+   * The version on which the oldest words that wait were written. A later one would tell the server
+   * that they were written after everybody was erased who was in it by then.
+   */
+  since?: number | undefined;
   own: Record<string, Own>;
   sent?: Sending | undefined;
   /** Fields that were refused, as they were sent. They go again once they say something else. */

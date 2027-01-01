@@ -30,8 +30,10 @@ const mentioned = new RegExp(
   String.raw`@\[(?:${whom.filter((one) => one !== "member").join("|")}):([0-9a-f-]{36})\]`,
   "g",
 );
-const idsIn = (text: string) =>
-  [...new Set([...text.matchAll(mentioned)].map(([, id]) => id!))].join(" ");
+/** The records that a text mentions. */
+export const idsIn = (text: string) => [
+  ...new Set([...text.matchAll(mentioned)].map(([, id]) => id!)),
+];
 
 /**
  * The same for the note that is open, where a new name shows at once, and which of them are in the
@@ -48,7 +50,7 @@ export function useMentioned(id: string, text: () => string): { nameOf: NameOf; 
       },
       [records, id],
     ),
-    () => idsIn(text()),
+    () => idsIn(text()).join(" "),
   );
   const ids = useMemo(() => all.split(" ").filter(Boolean), [all]);
   useShown(records, ids);

@@ -188,6 +188,29 @@ export function forgetWritings(actor: Account) {
   removeKeys((key) => key.startsWith(startOf(actor)));
   write("localStorage", signedOut(actor), "now");
   remove(signedOut(actor));
+  remove(leaving(actor));
+}
+
+/** They asked to be signed out and nobody confirmed it, so the answer can be lost. */
+const leaving = ({ instance_id, account_id }: Account) => `${LEAVING}${instance_id}:${account_id}`;
+const LEAVING = "snowblocks:leaving:";
+/** After that it is not what they wanted a moment ago. */
+const SOON = 60 * 60 * 1000;
+export const beginLeaving = (actor: Account) =>
+  void write("localStorage", leaving(actor), String(Date.now()));
+export const endLeaving = (actor: Account) => remove(leaving(actor));
+/**
+ * The instance said who is signed in. Whoever wanted to sign out and is not there any more was told
+ * what it takes along. Nobody else loses a word.
+ */
+export function settleLeaving(instance_id: string, account_id: string | undefined) {
+  const start = `${LEAVING}${instance_id}:`;
+  for (const key of keysAt(start)) {
+    const one = { instance_id, account_id: key.slice(start.length) };
+    const isSoon = Date.now() - Number(read("localStorage", key)) < SOON;
+    if (one.account_id !== account_id && isSoon) forgetWritings(one);
+    else remove(key);
+  }
 }
 /** Whether a key is about what somebody wrote. Nobody removes that in passing. */
 export const isWriting = (key: string) => key.startsWith(START);

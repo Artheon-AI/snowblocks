@@ -7,6 +7,7 @@ import { called, type Person } from "@/components/person";
 import { useWhileShown } from "@/lib/while-shown";
 import { Losing } from "@/sync/losing";
 import { signOutHere } from "./session";
+import { useSigningOut } from "./signing-out";
 
 /** Who is signed in, and beside that the way to be someone else. For pages without a workspace. */
 export function SignedInAs({
@@ -52,6 +53,7 @@ export function SignedInAs({
       });
     }
   }
+  const signingOut = useSigningOut(actor, () => void leave());
   return (
     <footer className="flex flex-col gap-1 px-1 text-text-2">
       <div className="flex flex-wrap items-center justify-between gap-x-4">
@@ -64,7 +66,9 @@ export function SignedInAs({
             type="button"
             className={choice}
             aria-disabled={pending || locked}
-            onClick={() => void leave()}
+            onClick={() => {
+              if (!pending && !locked) signingOut.ask();
+            }}
           >
             {pending ? "Logging out…" : label}
           </button>
@@ -76,6 +80,7 @@ export function SignedInAs({
         </p>
       )}
       <Losing cache={useQueryClient()} />
+      {signingOut.question}
     </footer>
   );
 }

@@ -21,7 +21,7 @@ import { recordNamed, useRecordIn } from "./names";
 type Wrong = { line?: string | undefined; all?: string | undefined };
 
 /** A new task from anywhere, about the record that was open, one that its line names, or nothing. */
-export function NewTask({ known, toTasks, close, finalFocus }: Adds) {
+export function NewTask({ known, toAll, close, finalFocus }: Adds) {
   const { records, zone, open } = useSource();
   const ownerFor = useOwnerFor();
   const { tell } = useNotice();
@@ -94,7 +94,7 @@ export function NewTask({ known, toTasks, close, finalFocus }: Adds) {
         ...{ said: "Task added", passes: true },
         does: {
           name: "Open",
-          act: () => (to && hasPage(to.kind) ? open(to.kind, to.id) : toTasks()),
+          act: () => (to && hasPage(to.kind) ? open(to.kind, to.id) : toAll()),
         },
       });
     }

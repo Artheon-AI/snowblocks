@@ -45,7 +45,7 @@ import type { TypedDeal } from "./deals/deal-draft";
 import { EndingOfDeals } from "./deals/use-ending";
 import { ofDeals } from "./deals/of-deals";
 import type { Draft } from "./making";
-import type { NewOneProps } from "./forms";
+import type { NewOneProps, OwnWindow } from "./forms";
 import { allKinds, allOf } from "./kinds";
 import { KeepsLines } from "./lines";
 import { useRates } from "./settings-query";
@@ -70,6 +70,10 @@ const NewOne = later<NewOneProps>(
   ),
 );
 const AFTER = 1_000;
+/** A window for a new one that another block brings, with a `ready` that asks for its code. */
+export type OtherWindow = FC<Omit<NewOneProps, "kind">> & { ready: () => Promise<unknown> };
+/** They go by the kind that they add. */
+export type OtherWindows = Record<Exclude<KindWith<"window">, OwnWindow>, OtherWindow>;
 
 /**
  * All open pages of an instance see midnight in the same quarter of a minute, so each of them asks
@@ -113,7 +117,11 @@ export type Begins = {
   key: string;
   icon: LucideIcon;
 } & (
-  | { begin: (records: RecordsOfPage, about: Named) => void }
+  | {
+      /** What it begins. With a record in front nobody needs the window for that. */
+      kind: KindWith<"window">;
+      begin: (records: RecordsOfPage, about: Named) => void;
+    }
   /** It is typed in the field with this `data-line`. Where that is in sight nobody goes elsewhere. */
   | { line: string }
 );
@@ -153,7 +161,11 @@ export type Crm = {
   toTaskLine: () => boolean;
   /** That page has one now, until the answer is called. */
   hasTaskLine: (go: () => void) => () => void;
+  /** The page of the record in front begins one of this kind itself, until the answer is called. */
+  begins: (begin: Beginner) => () => void;
 };
+/** False if it has no place for one of this kind. */
+type Beginner = (kind: KindWith<"window">) => boolean;
 const none: PartOfRecord[] = [];
 /** Nobody did anything before the records are there. */
 const nothingDone = { acts: () => [], watchActs: () => () => {} };
@@ -174,6 +186,7 @@ export function CrmAround({
   nav,
   views: { way },
   more = none,
+  windows,
   children,
 }: {
   /** Missing until this membership has its records. */
@@ -182,6 +195,7 @@ export function CrmAround({
   nav: Navigation;
   views: Views;
   more?: PartOfRecord[];
+  windows: OtherWindows;
   children: ReactNode;
 }) {
   /** By the step of the tab at which they opened the record. */
@@ -298,7 +312,15 @@ export function CrmAround({
   /** What had the keyboard. The window takes it before anything else could note that. */
   const opener = useRef<Element>(null);
   const isShowing = useRef(false);
+  const beginner = useRef<Beginner>(undefined);
+  const begins = useCallback((begin: Beginner) => {
+    beginner.current = begin;
+    return () => {
+      if (beginner.current === begin) beginner.current = undefined;
+    };
+  }, []);
   const add = useCallback((kind: KindWith<"window">, known?: Partial<Draft>) => {
+    if (beginner.current?.(kind)) return;
     isShowing.current = false;
     opener.current = document.activeElement;
     setAbout({ kind, known });
@@ -343,7 +365,7 @@ export function CrmAround({
       follow,
       isAdding: isAdding && canEdit,
       ...{ openedAt, typed, keepTyped, more, tasks, toTasks },
-      ...{ questions, steps, toTaskLine, hasTaskLine },
+      ...{ questions, steps, toTaskLine, hasTaskLine, begins },
     }),
     [
       canEdit,
@@ -365,6 +387,7 @@ export function CrmAround({
       steps,
       toTaskLine,
       hasTaskLine,
+      begins,
     ],
   );
   const { ending, block } = useMemo(
@@ -374,9 +397,38 @@ export function CrmAround({
   useEffect(() => {
     if (!canEdit) return;
     // One that does not load now is asked for again once somebody opens it.
-    const timer = setTimeout(() => void NewOne.ready().catch(() => {}), AFTER);
+    const all = [NewOne, ...Object.values(windows)];
+    const timer = setTimeout(() => all.forEach((one) => void one.ready().catch(() => {})), AFTER);
     return () => clearTimeout(timer);
-  }, [canEdit]);
+  }, [canEdit, windows]);
+  /** What the window is told, whichever it is. */
+  const given = {
+    ...{ opened, isOpen: crm.isAdding, known: about?.known },
+    toAll() {
+      const page = about && allKinds[about.kind].all;
+      if (page) latest.current.go(page);
+    },
+    close: () => setAdding(false),
+    // They go on in the one that opens beside the page.
+    finalFocus() {
+      const from = opener.current;
+      if (isShowing.current) {
+        setTimeout(() => goOnHere(document.querySelector("[data-peek]")));
+        return false;
+      }
+      if (!(from instanceof HTMLElement) || !from.isConnected) return true;
+      if (from.tabIndex >= 0) return from;
+      // A line of a list has it itself, and not the first button in it.
+      setTimeout(() => from.focus({ preventScroll: true }));
+      return false;
+    },
+    show(kind: RecordKind, id: string) {
+      setAdding(false);
+      isShowing.current = true;
+      beside(kind, id);
+    },
+  };
+  const Other = about && windows[about.kind as keyof OtherWindows];
   return (
     <RecordsProvider
       {...{ people, records, open, beside, canEdit, rates, askRates, block }}
@@ -393,33 +445,10 @@ export function CrmAround({
               <Messages />
               {more.map(({ name, Everywhere }) => Everywhere && <Everywhere key={name} />)}
               <DealWindows {...asking} />
-              {about && (
-                <NewOne
-                  opened={opened}
-                  isOpen={crm.isAdding}
-                  kind={about.kind}
-                  known={about.known}
-                  toTasks={toTasks}
-                  close={() => setAdding(false)}
-                  // They go on in the one that opens beside the page.
-                  finalFocus={() => {
-                    const from = opener.current;
-                    if (isShowing.current) {
-                      setTimeout(() => goOnHere(document.querySelector("[data-peek]")));
-                      return false;
-                    }
-                    if (!(from instanceof HTMLElement) || !from.isConnected) return true;
-                    if (from.tabIndex >= 0) return from;
-                    // A line of a list has it itself, and not the first button in it.
-                    setTimeout(() => from.focus({ preventScroll: true }));
-                    return false;
-                  }}
-                  show={(kind, id) => {
-                    setAdding(false);
-                    isShowing.current = true;
-                    beside(kind, id);
-                  }}
-                />
+              {Other ? (
+                <Other {...given} />
+              ) : (
+                about && <NewOne {...given} kind={about.kind as OwnWindow} />
               )}
             </>
           )}

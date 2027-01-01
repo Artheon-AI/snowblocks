@@ -15,14 +15,14 @@ const lockOf = (page: string) => `snowblocks:page:${page}`;
 function pagesWithLocks(own: string): Pages {
   const hold = () =>
     // Nothing ever ends it but the page.
-    void navigator.locks.request(lockOf(own), () => new Promise<never>(() => {})).catch(() => {});
+    void navigator.locks.request(lockOf(own), {}, () => new Promise<never>(() => {})).catch(() => {});
   hold();
   // A browser can take the lock away while the page is in its memory.
   window.addEventListener("pageshow", ({ persisted }) => persisted && hold());
   return {
     own,
     whenGone: (page, call) =>
-      void navigator.locks.request(lockOf(page), call).catch((error: unknown) => {
+      void navigator.locks.request(lockOf(page), {}, call).catch((error: unknown) => {
         // The browser refuses locks. What is there stays for the next page.
         if (!(error instanceof DOMException)) throw error;
       }),
@@ -57,6 +57,7 @@ function pagesWithQuestions(own: string): Pages {
 }
 
 let here: Pages | undefined;
+const hasLocks = () => !!(navigator.locks as LockManager | undefined);
 /** This page among the others. */
 export const pagesHere = () =>
-  (here ??= ("locks" in navigator ? pagesWithLocks : pagesWithQuestions)(crypto.randomUUID()));
+  (here ??= (hasLocks() ? pagesWithLocks : pagesWithQuestions)(crypto.randomUUID()));

@@ -32,7 +32,7 @@ import { isOwn } from "@/lib/machine";
 import { notKept } from "@/lib/session-cookie";
 import { cn } from "@/lib/utils";
 import { forget } from "@/sync/kept";
-import { forgetWritings } from "@/sync/records/writings";
+import { forgetWritings, settleLeaving } from "@/sync/records/writings";
 import { forgetWork } from "@/sync/work";
 import { WorkspaceGate } from "./workspace-gate";
 
@@ -124,8 +124,10 @@ export function InstanceGate({
       );
   }, [cache, instance, account]);
   useEffect(() => {
-    if (instance)
-      void forget((at) => at.instance_id === instance && at.account_id !== account);
+    if (instance) settleLeaving(instance, account);
+  }, [instance, account]);
+  useEffect(() => {
+    if (instance) void forget((at) => at.instance_id === instance && at.account_id !== account);
   }, [instance, account]);
   const invalidDestination =
     destination &&

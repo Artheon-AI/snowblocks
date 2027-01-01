@@ -16,14 +16,13 @@ import type { Written } from "@/sync/records/written";
 import { Asked, AskedLine, Choose, Restored } from "./asked";
 import { isFresh } from "./fresh";
 import type { InTrash, NameOf } from "./names";
-import { longestText, tooLong, Unsaved } from "./not-saved";
+import { longestText, longestTitle, LookThrough, tooLong, Unsaved } from "./not-saved";
 import { NoteEditor } from "./note-editor";
 import { NoteMeta, TitleLine, type NoteRecord } from "./note-head";
 import { NoteText } from "./note-text";
 import type { NoteHandle } from "./note-writing";
 import { useMentioned } from "./use-names";
 
-const longestTitle = 400;
 const paper = "group/note @container flex min-w-0 flex-col gap-(--space-2)";
 
 type About = {
@@ -133,7 +132,7 @@ function Writing({
     if (!writing.drop(id)) records.delete({ kind: "note", id });
   }
   const [other] = state.questions.title ?? [];
-  const isOff = state.isUnsaved || Object.keys(state.refused).length > 0;
+  const isOff = state.isUnsaved || state.isOnlyHere || Object.keys(state.refused).length > 0;
   return (
     <article aria-label={title || "Untitled"} className={paper}>
       <TitleLine {...{ drop, isLarge }}>
@@ -181,6 +180,7 @@ function Writing({
       )}
       <NoteMeta {...{ id, on }} />
       {state.isRestored && <Restored {...{ id, nameOf }} />}
+      {state.isLook && <LookThrough {...{ id, nameOf }} />}
       <NoteEditor
         ref={hold}
         start={writing.text(id, "text") ?? ""}
@@ -212,7 +212,7 @@ function Writing({
                 {tooLong(length)}
               </p>
             )}
-            {isOff && !state.isRestored && <Unsaved {...{ id, state }} />}
+            {isOff && !state.isRestored && !state.isLook && <Unsaved {...{ id, state }} />}
             {/* It keeps its place, so nothing moves when somebody begins to write. */}
             {!isLarge && (
               <div className="pointer-events-none -ml-1 min-h-(--ctl-xs) opacity-0 group-focus-within/note:pointer-events-auto group-focus-within/note:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">

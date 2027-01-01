@@ -106,16 +106,18 @@ const contact: Form = {
       : undefined,
 };
 
-export const windows: Record<KindWith<"window">, FC<Adds>> = {
+export const windows: Record<OwnWindow, FC<Adds>> = {
   company: (props) => <AddRecord kind="company" form={company} {...props} />,
   contact: (props) => <AddRecord kind="contact" form={contact} {...props} />,
   deal: NewDeal,
   task: NewTask,
 };
 
+/** Another block brings the window for a note. */
+export type OwnWindow = Exclude<KindWith<"window">, "note">;
 /** What the window for a new one is told, whether its code is here or not. */
 export type NewOneProps = Adds & {
-  kind: KindWith<"window">;
+  kind: OwnWindow;
   isOpen: boolean;
   /** Another number each time that somebody opens it, which begins with nothing typed. */
   opened: number;

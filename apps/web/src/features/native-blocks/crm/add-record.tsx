@@ -24,8 +24,8 @@ export type Adds = {
   known?: Partial<Draft> | undefined;
   /** Closes the window and opens the new one, or the one that is here already. */
   show: (kind: RecordKind, id: string) => void;
-  /** Leads to the page with all tasks. */
-  toTasks: () => void;
+  /** Leads to the page with all of its kind, where that is no table. */
+  toAll: () => void;
   close: () => void;
   /** Whether the keyboard goes back to where it was. */
   finalFocus: () => HTMLElement | boolean;

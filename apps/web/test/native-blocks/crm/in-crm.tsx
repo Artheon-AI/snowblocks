@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { CrmAround, type PartOfRecord } from "@/features/native-blocks/crm/around";
+import { windows } from "@/features/shell/joined";
 import { createViews, type Views } from "@/features/records/table/views";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
@@ -69,7 +70,7 @@ export function InCrm({
   } as unknown as TeamProps;
   return (
     <QueryClientProvider client={cache}>
-      <CrmAround {...{ records, people, nav, more }} views={views ?? own}>
+      <CrmAround {...{ records, people, nav, more, windows }} views={views ?? own}>
         {children}
       </CrmAround>
     </QueryClientProvider>

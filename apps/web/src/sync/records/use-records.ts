@@ -57,7 +57,10 @@ export function useRecordsOf(
   // A phone can end a page that is out of sight without another word.
   useEffect(() => {
     if (!known) return;
-    const flush = () => known.writing.flush();
+    const flush = () => {
+      known.writing.flush();
+      known.draft.flush();
+    };
     const hidden = () => document.hidden && flush();
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", hidden);

@@ -371,7 +371,11 @@ export function createWriting({
     const made = known ?? begin(one.kind, one.id);
     if (!put(made, one.own)) return false;
     moved();
-    Object.assign(made, { on: made.on ?? one.on }, without(one, (key) => key === "on"));
+    Object.assign(
+      made,
+      { on: made.on ?? one.on },
+      without(one, (key) => key === "on"),
+    );
     Object.assign(made, { failures: one.sent ? 1 : 0, isAgain: !!one.sent, isBack: !one.isGone });
     made.isOwn = made.isNew = !!one.adds;
     made.answer = made.stopped = made.last = undefined;
@@ -392,16 +396,16 @@ export function createWriting({
     } else if (one.isBack) fold(one);
     else onward(one);
   });
-  /** The records that a new one is about or names, and the one itself. */
+  /** The records that a new one is about or names. */
   const idsIn = (one: Writing) => [
-    one.id,
     ...Object.values(one.adds ?? {}).flatMap(namedIn),
     ...fieldsOf(one).flatMap(([field, { names }]) => names?.(one.own[field]?.mine ?? "") ?? []),
   ];
   /** A new one that waited may name somebody who was erased since. The server cannot tell. */
   function check(one: Writing) {
     if (one.checks) return;
-    one.checks = idsIn(one);
+    // It can be there itself, if only the answer was lost.
+    one.checks = [...(one.sent ? [one.id] : []), ...idsIn(one)];
     changed(one);
     show();
     store.load();
@@ -414,7 +418,7 @@ export function createWriting({
     const isGone = (id: string) => store.isGone(id);
     // Without its answer nobody here knew that it had arrived.
     if (sent && store.get(one.id)) return void ask(one);
-    if (checks.slice(1).some(isGone)) {
+    if (idsIn(one).some(isGone)) {
       if (sent) ended(sent.operation);
       one.sent = one.last = undefined;
       one.adds = withoutGone(one.adds!, isGone);
@@ -486,7 +490,7 @@ export function createWriting({
      * it goes out later. One that the server refuses is the window's again, with the reason.
      */
     async add(
-      { kind, id, on, adds, own }: KeptWriting,
+      { kind, id, on, adds, own }: Omit<KeptWriting, "version">,
       /** It is kept as a record now, so the window has to let go of it. */
       moved: () => void,
     ): Promise<"added" | "waits" | { refused: Written; adds: Adds }> {
@@ -496,7 +500,9 @@ export function createWriting({
       moved();
       changed(one);
       keep(one);
-      send(one);
+      // It can name somebody who was erased since they typed it.
+      check(one);
+      if (one.checks) one.slow = setTimeout(() => ((one.isSlow = true), changed(one)), SLOW);
       const outcome = () => {
         if (all.get(id) !== one || !one.adds) return "added";
         const now = state(id);
@@ -549,7 +555,9 @@ export function createWriting({
      */
     newOn(on: string, isWritten = false, isOfAll = false) {
       const waits = (one: Writing) =>
-        !!one.adds && isDirty(one) && (isOfAll || Object.values(one.adds).flatMap(namedIn).includes(on));
+        !!one.adds &&
+        isDirty(one) &&
+        (isOfAll || Object.values(one.adds).flatMap(namedIn).includes(on));
       const isHere = (one: Writing) =>
         !!one.isNew && (one.on === on || waits(one)) && !one.isGone && one.stopped !== "trashed";
       const isThere = (one: Writing) => !one.adds || isDirty(one);

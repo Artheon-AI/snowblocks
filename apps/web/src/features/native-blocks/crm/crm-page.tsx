@@ -122,13 +122,17 @@ function Pages({ nav, views, headEnd, side, covered, trash, Notes }: Props) {
   const toAll = record && (() => void nav.go(allOf(record.kind).page));
   const leave = record && (() => nav.leave(allOf(record.kind).page));
   useLeaveKey(peek || isAway ? undefined : leave);
-  /** The record in front, or the one that the card or the line with the keyboard is about. */
-  function inFront() {
+  /** The record whose page or side view is in front, also beside the task that somebody is at. */
+  function recordInFront() {
     const { walk } = tasks;
     const isWalking = place === "crm-tasks" && canEdit && walk?.records === records;
     const task = isWalking ? walk.ids[walk.at] : undefined;
     if (!open && task !== undefined) return besideOf(walk!, task);
-    const there = open ?? record;
+    return open ?? record;
+  }
+  /** That one, or the one that the card or the line with the keyboard is about. */
+  function inFront() {
+    const there = recordInFront();
     if (there) return there;
     const { activeElement } = document;
     const card = activeElement?.closest('[id^="card-"]')?.id.slice("card-".length);
@@ -136,14 +140,23 @@ function Pages({ nav, views, headEnd, side, covered, trash, Notes }: Props) {
     const line = activeElement?.closest<HTMLElement>("[data-task]")?.dataset["task"];
     return line === undefined ? undefined : (records.get(line) as TaskData | undefined)?.about?.[0];
   }
+  /** Nothing new is about what is in the trash. */
+  const isThere = (one: { id: string } | undefined) =>
+    !!one && !records.get(one.id)?.trashed_at && !records.isMissing(one.id);
   function addTask() {
     if (toTaskLine()) return;
     const about = inFront();
-    // Nothing new is about what is in the trash.
-    const isThere = about && !records.get(about.id)?.trashed_at && !records.isMissing(about.id);
-    add?.("task", isThere ? { records: [{ kind: about.kind, id: about.id }] } : undefined);
+    add?.(
+      "task",
+      about && isThere(about) ? { records: [{ kind: about.kind, id: about.id }] } : undefined,
+    );
   }
-  useKeys({ t: add && !isAway ? addTask : undefined }, !!peek);
+  /** The page of a record begins it there, also a moment later when it is read. */
+  function addNote() {
+    if (!isThere(recordInFront())) add?.("note");
+  }
+  const isHere = !!add && !isAway;
+  useKeys({ t: isHere ? addTask : undefined, c: isHere ? addNote : undefined }, !!peek);
   return (
     <>
       <div

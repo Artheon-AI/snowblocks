@@ -47,8 +47,7 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
     const refuse = (problem: Problem, field?: string) => ({ problems: [{ problem, field }] });
     if ("add" in what) {
       const { title, text, about } = what.add as Partial<Note>;
-      if (isNamed("erased", about))
-        return Promise.resolve(refuse("missing", "about"));
+      if (isNamed("erased", about)) return Promise.resolve(refuse("missing", "about"));
       note = { version: 1, title: title ?? "", text: text ?? "", about };
       [id, revision, added] = [of, revision + 1, added + 1];
       const answer: Answer = { version: 1, revision, mark: mark(), conflicts: [] };

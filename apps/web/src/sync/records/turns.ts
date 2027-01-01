@@ -21,7 +21,9 @@ export function createTurns<One extends { viewers: number }>(go: (one: One) => v
       if (!pause) next();
     },
     /** Somebody looks at it now. */
-    hurry: (one: One) => void (line.delete(one) && go(one)),
+    hurry(one: One) {
+      if (line.delete(one)) go(one);
+    },
     end: () => clearTimeout(pause),
   };
 }

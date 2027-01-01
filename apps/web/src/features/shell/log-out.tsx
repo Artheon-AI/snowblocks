@@ -3,6 +3,8 @@ import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-q
 
 import { Button } from "@/components/ui/button";
 import { signOutHere } from "@/features/account/session";
+import { useSigningOut } from "@/features/account/signing-out";
+import { endLeaving } from "@/sync/records/writings";
 
 /**
  * Logging out, from wherever it is asked for. The menu it was asked in may close and the
@@ -30,24 +32,30 @@ export function useLogOut(
       loggedOut();
     },
   });
+  const signingOut = useSigningOut(actor, () => {
+    if (!cache.isMutating({ mutationKey })) mutate();
+  });
   return {
     asked: states.at(-1) === "pending",
     /** Nobody confirmed it. It stays so while they try again. */
     failed: states.includes("error"),
-    dismiss,
-    start: () => {
-      if (!cache.isMutating({ mutationKey })) mutate();
+    dismiss: () => {
+      endLeaving(actor);
+      dismiss();
     },
+    start: signingOut.ask,
+    question: signingOut.question,
   };
 }
 export type LoggingOut = ReturnType<typeof useLogOut>;
 
 /** Whoever closed the menu and walks away must not think that it worked. */
 export function LogOutNotice({ logOut, inMenu }: { logOut: LoggingOut; inMenu: boolean }) {
-  const { asked, failed, dismiss, start } = logOut;
+  const { asked, failed, dismiss, start, question } = logOut;
   return (
     // An open window hides everything from a screen reader except what has this attribute.
     <div aria-live="assertive">
+      {question}
       {failed && !inMenu && (
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 border-b border-hair bg-(--wash) py-(--space-1-5) pr-(--space-2) pl-(--space-4)">
           <p className="min-w-0 flex-1 basis-56 text-pretty text-destructive">

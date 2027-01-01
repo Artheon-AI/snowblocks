@@ -61,7 +61,8 @@ function browserWindow(who = nora, membership_id = "first", workspace_id = "nort
 const tell = (key: string | null, newValue: string | null = null) =>
   window.dispatchEvent(new StorageEvent("storage", { key, newValue, storageArea: localStorage }));
 const words = ({ took }: { took: KeptWriting[] }) => took.map(({ own }) => own.text!.mine);
-const everything = () => JSON.stringify({ ...localStorage, ...sessionStorage });
+/** All of both stores. "[[],[]]" without anything. */
+const everything = () => JSON.stringify([localStorage, sessionStorage].map((store) => Object.entries(store)));
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
 afterEach(() => {
@@ -75,7 +76,11 @@ afterEach(() => {
 
 it("gives back what waited, after the browser was closed, and keeps it until it is saved", () => {
   const long = "a long line of words ".repeat(20);
-  const sent = { operation: "op", version: 3, fields: { text: { saw: "was", want: long, base: long } } };
+  const sent = {
+    operation: "op",
+    version: 3,
+    fields: { text: { saw: "was", want: long, base: long } },
+  };
   const first = browserWindow();
   first.kept.set(text("n", long, { sent }));
   expect(everything().split("a long line").length - 1).toBe(20);
@@ -84,7 +89,7 @@ it("gives back what waited, after the browser was closed, and keeps it until it 
   expect(next.took).toEqual([text("n", long, { sent })]);
   expect(countWritings(nora)).toBe(1);
   next.kept.delete("n");
-  expect([countWritings(nora), everything()]).toEqual([0, "{}"]);
+  expect([countWritings(nora), everything()]).toEqual([0, "[[],[]]"]);
 });
 
 it("leaves alone what another window writes, and goes on with it once when that one is closed", () => {
@@ -119,7 +124,7 @@ it("does not go on with a text that another window took over or that its person 
   one.kept.set(text("n", "from one"));
   for (const key of Object.keys(localStorage)) localStorage.removeItem(key);
   expect(one.kept.set(text("n", "from one, later"))).toBe("lost");
-  expect(everything()).toBe("{}");
+  expect(everything()).toBe("[[],[]]");
   one.kept.set(text("m", "another"));
   const key = Object.keys(localStorage)[0]!;
   localStorage.removeItem(key);
@@ -169,7 +174,10 @@ it("keeps what somebody wrote where they have no access any more, until they are
   expect([again.took, again.kept.takeDraft("note")]).toEqual([[], undefined]);
   for (let reload = 0; reload < 2; reload++) {
     stripLeft(nora, ["later"]);
-    expect(leftIn(["later"]).map((key) => readLeft(key)?.texts.text)).toEqual(["in North", "a draft"]);
+    expect(leftIn(["later"]).map((key) => readLeft(key)?.texts.text)).toEqual([
+      "in North",
+      "a draft",
+    ]);
     expect(everything()).not.toMatch(/was|op/);
   }
   forgetLeft(leftIn(["later"])[0]!);
@@ -205,7 +213,12 @@ it("says so when the browser has no room", () => {
   one.kept.set(text("n", "fits"));
   const store = window.localStorage;
   const full = vi.spyOn(window, "localStorage", "get").mockReturnValue({
-    ...{ getItem: (key: string) => store.getItem(key), length: 0, clear: () => {}, key: () => null },
+    ...{
+      getItem: (key: string) => store.getItem(key),
+      length: 0,
+      clear: () => {},
+      key: () => null,
+    },
     removeItem: (key: string) => store.removeItem(key),
     setItem() {
       throw new DOMException("full", "QuotaExceededError");

@@ -15,6 +15,7 @@ import { describeConnection, inText, useDesktop, type Connection } from "@/lib/d
 import { continueHere } from "@/lib/focus";
 import { isOwn } from "@/lib/machine";
 import { Losing } from "@/sync/losing";
+import { forgetWritings } from "@/sync/records/writings";
 import { unsaved } from "@/sync/unsaved";
 import { describeState, useElsewhere, type Elsewhere } from "./elsewhere";
 
@@ -54,6 +55,8 @@ export function Connections({
     setFailure("");
     try {
       await forget(asked.connection);
+      // They were told. What others wrote there stays for them.
+      if (asked.known) forgetWritings(asked.known.actor);
       setAsking(false);
     } catch (error) {
       // It is gone already, whoever did it.
@@ -161,7 +164,7 @@ export function Connections({
               This logs you out there and forgets your tabs and recent places. Your account and
               workspaces stay.
             </AlertDialogDescription>
-            <Losing cache={desktop.sessionOf(asked.connection).cache} />
+            <Losing cache={desktop.sessionOf(asked.connection).cache} actor={asked.known?.actor} />
             {failure && (
               <p role="alert" className="text-pretty text-destructive">
                 {failure}

@@ -13,7 +13,7 @@ import {
 
 import type { KindLook } from "@/features/records/record-mark";
 import { everyKind, kindsWith, type KindName } from "@/lib/kinds";
-import { recordPages, type RecordKind, type RecordsPlace } from "@/lib/place";
+import { recordPages, type Place, type RecordKind, type RecordsPlace } from "@/lib/place";
 import type { Kind } from "@/sync/records/types";
 import { companies } from "./companies";
 import { contacts } from "./contacts";
@@ -31,6 +31,8 @@ type SaidOfKind = KindLook & {
   adds?: LucideIcon;
   /** The letter that adds one wherever somebody is in the CRM. */
   key?: string;
+  /** The page with all of them, where that is no table. */
+  all?: Place;
   /**
    * What goes with one that is erased, and what does not. Without it only the one itself goes, and
    * nobody has to type its name.
@@ -142,8 +144,17 @@ const entries: Record<Exclude<KindName, RecordKind>, SaidOfKind> = {
     isBare: true,
     adds: SquareCheck,
     key: "T",
+    all: "crm-tasks",
   },
-  note: { cells: notes, one: "Note", many: "Notes", icon: NotebookPen, isBare: true },
+  note: {
+    cells: notes,
+    one: "Note",
+    many: "Notes",
+    icon: NotebookPen,
+    isBare: true,
+    key: "C",
+    all: "crm-notes",
+  },
   file: { cells: files, one: "File", many: "Files", icon: FileText, isBare: true },
 };
 /** Every kind of record that the CRM has. */

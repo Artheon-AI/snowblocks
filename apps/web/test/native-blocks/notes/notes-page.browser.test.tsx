@@ -35,6 +35,7 @@ type Given = { notes?: Note[]; canEdit?: boolean; place?: Parameters<typeof OneT
 /** The page with all notes in a tab, and a server that has these. */
 async function open({ notes = three, canEdit = true, place = "crm-notes" }: Given = {}) {
   let all = notes;
+  const line = { isCut: false };
   const point = { revision: 5, mark: "5" };
   const nothing = () => Promise.resolve(undefined);
   const people = members.map((one) => ({ ...one, left: false }));
@@ -91,6 +92,7 @@ async function open({ notes = three, canEdit = true, place = "crm-notes" }: Give
       writings: {
         ...noWritings,
         write(_, __, id, what) {
+          if (line.isCut) return nothing();
           const old = all.find((one) => one.id === id) ?? { ...note(0, "", ""), id, version: 0 };
           const says =
             "add" in what
@@ -111,7 +113,7 @@ async function open({ notes = three, canEdit = true, place = "crm-notes" }: Give
     <OneTab {...{ records, place, seen, canEdit, members }} width={1100} Notes={NotesPage} />,
   );
   return {
-    ...{ records, asked, read, seen },
+    ...{ records, asked, read, seen, line },
     said: (id: string) => all.find((one) => one.id === id),
     /** Somebody else says this. */
     async other(id: string, change: Partial<Note>) {
@@ -255,6 +257,23 @@ it("begins one with a key about the record they look at, and nobody has it witho
   expect(p.seen.place).toBe(notePlace(other));
   await button(/^Visit/).click();
   await expect.poll(rows).toEqual(["Terms", ...names]);
+});
+
+it("has what somebody wrote elsewhere without a connection, until it is saved", async () => {
+  const p = await open();
+  await says("3");
+  p.line.isCut = true;
+  const own = (mine: string) => ({ base: "", saved: "", mine });
+  const begun = { kind: "note", id: uuid(7), on: berg.id, adds: { about: [berg] } };
+  const words = { title: own("On the train"), text: own("They call back") };
+  void p.records.writing.add({ ...begun, own: words }, () => {});
+  const waits = button(/^On the train Not saved yet/);
+  await expect.element(waits).toBeVisible();
+  await says("4");
+  expect(rows()).toEqual(["On the train", ...names]);
+  p.line.isCut = false;
+  await expect.element(waits).not.toBeInTheDocument();
+  await says("4");
 });
 
 it("keeps the row of the open one while its words fit no more, until they look for something else", async () => {

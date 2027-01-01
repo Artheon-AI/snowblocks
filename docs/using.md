@@ -86,7 +86,11 @@ If two people change different fields of a block, both changes are saved. If the
 
 The page keeps what it had, says that it may be out of date and catches up by itself.
 
-There is no work offline. A change that you could not save waits on the open page until you try again, and closing the page discards it. **Not confirmed** means that the answer got lost, so nobody knows yet whether the change was saved. Trying again never makes it twice.
+The page has to be open already, because Snowblocks does not open without a connection. A change that you could not save waits on the open page until you try again, and closing the page discards it. **Not confirmed** means that the answer got lost, so nobody knows yet whether the change was saved. Trying again never makes it twice.
+
+**Notes are the exception.** You can go on writing in a note and begin new ones, and each says **Not saved yet**. They wait in this browser, also after you close it or your session ends, and are saved by themselves once you are signed in and Snowblocks is open again. Logging out asks first and then removes them. If the note or your access is gone meanwhile, you can still copy your text.
+
+Until they are saved, these words are on this machine only and not encrypted, so somebody who uses the same browser profile could read them with its tools. Safari removes them after seven days without a visit.
 
 If someone puts back an earlier copy of the database, the page says that the workspace was restored. It drops what is gone and leaves your unsaved work to you.
 

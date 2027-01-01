@@ -136,7 +136,37 @@ just snowblocks record list note --search "Marta" -w Tidewell --as nora
 
 ### Drafts without a connection
 
+Use a browser with a real profile folder, such as `launchPersistentContext` of Playwright, because a private context forgets everything when it closes. Open a contact as Cam, go offline and write in a note and in a new one. Both say **Not saved yet**. Close the browser, open it again with a connection and look at **Notes** without opening either: they are saved within seconds, each once. Look with `record list note` from a terminal.
+
+- **Two windows** with the same note keep their own words. Close one, and the other goes on with them.
+- **Somebody else** who signs in on that browser sees nothing of it: no note, no number, no question when they log out. Look in `localStorage` too: the keys name the account.
+- **Log out** asks **Log out?** and says how many notes may not be saved. A session that ended by itself asks nothing and removes nothing, and the same person has the words after they sign in.
+- **Remove the person** while their browser is closed. Where they land then stands **What you wrote in a note**, with **Copy the text** and **Discard**, also after a reload. Back in the workspace, a message says **A note is not saved** and **Look** opens it.
+- **Erase somebody** whom a waiting note mentions. It is not sent. **A note is not saved** leads to it, and **What you wrote** has the lines to look through before **Save**.
+- **No room:** let `localStorage.setItem` throw. The note says so while somebody types, and closing the tab asks.
+
+`just journey waiting-notes-browser` does all of this with a browser that closes and opens, and `just journey waiting-notes-webkit` in WebKit. `SNOWBLOCKS_CASE=erased` before it runs one part.
+
+### New note from anywhere
+
+**C** anywhere in the CRM, **Note** in the menu of **New** and **New note** in ⌘K open the window **New note**. On the page of a record, and with a record beside the list, they begin a note there instead. Nobody has it before **Add note**, **Enter** in the title or **⌘Enter**.
+
+Type a title and a text, choose somebody in **About**, and close it with Esc, a press beside it or the tab: everything is there when it opens again. **Cancel** empties it. Without a word it says **Write something first.** Without a connection **Add note** says **Note not saved yet**, and the note waits like any other. **Open** in the message leads to the first record it is about, or to **Notes**. A Viewer has none of it.
+
 ### Activity, trash and erasing
+
+The tab **Activity** of a record has the notes about it: that somebody wrote one, changed it or deleted it, and which fields changed. `record history ID --show note` gives the same for one record.
+
+```sh
+NOTE=$(just snowblocks record add note "The old plan" text="Meet by the door" about="Marta Queirós" -w Tidewell --as nora | jq -r '.records[0].id')
+just snowblocks record remove "$NOTE" -w Tidewell --as nora
+just snowblocks record restore "$NOTE" -w Tidewell --as felix
+just snowblocks record remove "$NOTE" -w Tidewell --as felix
+just snowblocks record erase "$NOTE" --confirm "The old plan" -w Tidewell --as nora
+just snowblocks record history -w Tidewell --as nora
+```
+
+A note in the trash still opens by its address and says so, with **Restore**. After the erase `record show` finds nothing, and the history has the same entries without a name or a word: `name` is null and `fields` is empty. Erasing takes an Admin or the Owner.
 
 ## Gotchas
 

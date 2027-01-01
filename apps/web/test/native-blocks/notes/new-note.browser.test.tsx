@@ -146,7 +146,9 @@ it("closes only what is open in the text with Escape", async () => {
   await press("Ask @be");
   await expect.element(page.getByRole("option", { name: /^Berg, starter/ })).toBeVisible();
   await press("{Escape}");
-  await expect.element(page.getByRole("option", { name: /^Berg, starter/ })).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("option", { name: /^Berg, starter/ }))
+    .not.toBeInTheDocument();
   await expect.element(text).toHaveFocus();
   await button("Link").click();
   const link = page.getByRole("textbox", { name: "Address" });

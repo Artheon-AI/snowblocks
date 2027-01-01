@@ -89,7 +89,7 @@ const groups: {
       ["Filter the page", { keys: ["/"] }],
       [`Add a ${anyKind}`, { keys: ["N"] }],
       ["Add a task", { keys: ["T"] }],
-      ["Write a note about a record", { keys: ["C"] }],
+      ["Write a note", { keys: ["C"] }],
       ["Start a note in Notes", { keys: ["N"] }],
       ["Mention somebody in a note", { keys: ["@"] }],
       ["Open a link in a note you write", { keys: ["mod", "press"] }],

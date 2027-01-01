@@ -4,11 +4,11 @@ What a block has to do so that everyone sees the same and no business sees anoth
 
 ## The rules
 
-1. **PostgreSQL decides.** A page shows its own change at once, but only the instance says that it is saved. Nothing on a device counts as saved, and there is no work offline.
+1. **PostgreSQL decides.** A page shows its own change at once, but only the instance says that it is saved. Nothing on a device counts as saved, and only [a text that saves itself](#a-text-that-saves-itself) goes on without a connection.
 2. **Every answer is from one snapshot.** The session, the membership, the role, the position and the data come from it. A check in one query and a read in the next can disagree. So an answer is one statement, or a transaction that only reads and is `REPEATABLE READ`, as a list of records is.
 3. **A position has a place in one history.** Each change to a workspace takes the next position and gets a random mark. A page names the points it relies on, so it can tell a gap from a silence and a restored database from its own.
 4. **What a reader may not see is counted and never described.** Someone else's rail takes a position, and the reader learns only that nothing there is for them. So does a change to someone else's personal block.
-5. **An access that ended takes everything with it:** what is on screen, in memory, in unfinished work and on the device. Someone who comes back is a new member and starts with nothing.
+5. **An access that ended takes everything with it:** what is on screen, in memory, in unfinished work and on the device. Someone who comes back is a new member and starts with nothing. Only the words that they typed themselves and that were never saved are left, for them alone, to copy or discard.
 
 ## Read
 
@@ -44,10 +44,14 @@ The title and the text of a note have no button. [writing.ts](../apps/web/src/sy
 - **One save at a time.** After a lost answer the very same request goes out again under its old operation ID, and what was typed since waits. So nobody meets their own words as those of somebody else.
 - **The server puts together, and the page does it too.** The server merges what two saves bring. The page merges what comes in with what somebody is typing at that moment, which the server cannot know. The page does it by words and the server by the place of a line, so the page asks less.
 - **A line that both changed waits for its writer.** What was saved first stays saved, and what they wrote stays in their editor with the question below it. Every other line is saved meanwhile. Their answer is a new save.
-- **What the server does not have is kept in the tab**, in `sessionStorage`, with the request that is on its way. A reload goes on from there. It is written before each save goes out, and otherwise four times a second at most.
+- **What the server does not have is kept in the browser**, in `localStorage`, with the request that is on its way and the version it was written on. A reload or a new start of the browser goes on from there, and asks for that request again before it sends anything else. It is written before each save goes out. A text of up to 5,000 characters is written at each letter and a longer one four times a second.
+- **The key names whose it is:** the instance, the account, the workspace, the membership, the page that is open and the record. [writings.ts](../apps/web/src/sync/records/writings.ts) is the only part that reads it. Two windows never write over each other, and what a closed one leaves is taken over once, by one that is open. Each holds a lock under its name for that, and where a browser has no locks they ask each other. Nothing that another account wrote is shown, counted or removed.
+- **Only logging out removes it.** A session that ends by itself leaves it for the same person. Once an access ended nothing of it is sent any more, and its writer finds it as **What you wrote in a note** wherever they land, until they discard it.
+- **Before a new one goes out after a wait, the page asks who in it is still there.** The server refuses a text written on a version before an erase, but of a new note it cannot know that. So whoever it is about or mentions is read first, and if somebody was erased its writer looks through it. A name that was only typed cannot be found that way.
+- **A window for a new record keeps what was typed in the same place**, as a [draft](../apps/web/src/sync/records/draft.ts) that is never sent. The next window that opens has it, and adding it makes it a text that waits like any other.
 - **A refusal keeps the text on the page**, to copy. Once the note is in the trash or erased, the page of the record and the page with all notes show what they wrote in it, and a note that comes back takes it.
 
-[together.test.ts](../apps/web/test/native-blocks/notes/together.test.ts) lets two people type, save, lose answers and choose at random, and looks for every word.
+[windows.test.ts](../apps/web/test/records/windows.test.ts) lets two windows of one browser close, crash and come back while the connection fails. [together.test.ts](../apps/web/test/native-blocks/notes/together.test.ts) lets two people type, save, lose answers and choose at random, and looks for every word.
 
 ### What only one member may see
 

@@ -2,10 +2,11 @@ import { StrictMode } from "react";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { kinds } from "@/features/native-blocks/crm/kinds";
+import { kinds } from "@/features/shell/joined";
 import { today } from "@/lib/days";
 import type { Place } from "@/lib/place";
 import { createRecords } from "@/sync/records/records";
+import { writingsOf } from "@/sync/records/writings";
 import type {
   Added,
   Adding,
@@ -15,9 +16,11 @@ import type {
   PutProblem,
   Query,
   RecordData,
+  Writes,
 } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { taskFields } from "../../records/tasks";
+import { noteFields } from "../notes/note-fields";
 import { contactFields, role } from "./contact-fields";
 import { OneTab, type Seen } from "./one-tab";
 
@@ -120,6 +123,10 @@ const sumsOf = (deals: Told[], chance = 0) => {
   const expected = String((total * chance) / 100);
   return { currency: "EUR", total: String(total), expected, without_rate: 0 };
 };
+const context = {
+  ...{ actor: { instance_id: "one", account_id: "nora" }, workspace_id: "north" },
+  membership_id: "first",
+} as unknown as Parameters<typeof writingsOf>[0];
 /** The page of the deals in one tab, which goes its way as in the app. */
 export async function open({
   place = "crm-deals" as Place,
@@ -131,6 +138,10 @@ export async function open({
   refuses = (() => undefined) as (all: Adding[]) => Added | "silent" | undefined,
   /** What the server does by itself because of a save of cards. */
   brings = (() => []) as (all: Putting[]) => Follows[],
+  /** What the server says to somebody who writes. The browser keeps it meanwhile. */
+  writes = undefined as Writes["write"] | undefined,
+  /** The notes that it has by now. */
+  notes = (() => []) as () => RecordData[],
 } = {}) {
   const nobody = { linked, people: [] };
   const nothing = () => Promise.resolve(undefined);
@@ -308,19 +319,28 @@ export async function open({
       read: (ids) =>
         Promise.resolve({
           ...{ ...now(), ...nobody, worth: { [id(0)]: "7590" } },
-          records: deals.filter((deal) => ids.includes(deal.id)),
+          records: [...deals, ...notes()].filter((one) => ids.includes(one.id)),
         }),
       history: () => Promise.resolve({ entries: [], ...nobody }),
       fields: (kind) =>
         Promise.resolve(
           {
-            ...{ deal: fields, contact: contactFields, company: companyFields, task: taskFields },
+            ...{
+              deal: fields,
+              contact: contactFields,
+              company: companyFields,
+              task: taskFields,
+              note: noteFields,
+            },
           }[kind as "deal"] ?? [],
         ),
     },
-    { restored: () => {}, unsaved: () => {} },
+    {
+      ...{ restored: () => {}, unsaved: () => {} },
+      ...(writes && { writings: { ...writingsOf(context), write: writes } }),
+    },
   );
-  await Promise.all(["deal", "company", "contact"].map(records.learn));
+  await Promise.all(["deal", "company", "contact", "note"].map(records.learn));
   const seen: Seen = {};
   await page.viewport(1300, 700);
   // As in the app, where React does everything twice while it is developed.

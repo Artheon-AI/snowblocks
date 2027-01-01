@@ -3,7 +3,7 @@ import { createStore } from "../../src/sync/records/store";
 import { byValue } from "../../src/sync/records/together";
 import type { Problem, RecordData, Writes } from "../../src/sync/records/types";
 import { createWriting } from "../../src/sync/records/writing";
-import type { KeptWriting } from "../../src/sync/records/written";
+import type { KeptWriting, KeptWritings } from "../../src/sync/records/written";
 import { mergeThere } from "../native-blocks/notes/server";
 import { settled } from "./page";
 
@@ -83,8 +83,8 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
     return Promise.resolve(answer);
   };
 
-  /** Somebody's page. `kept` is what their tab still has after a reload. */
-  function page(kept = new Map<string, string>()) {
+  /** Somebody's page. `kept` is what their tab still has after a reload, if it has no real store. */
+  function page(kept = new Map<string, string>(), real?: KeptWritings) {
     const asked: ({ operation: string } & Parameters<Writes["write"]>[3])[] = [];
     const heard = { unsaved: 0, began: [] as string[], ended: [] as string[], since: "" };
     /** What becomes of the next requests. */
@@ -129,7 +129,7 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
         if (how === "waits") await new Promise<void>((go) => waiting.push(go));
         return how === "loses the answer" ? undefined : answer;
       },
-      kept: {
+      kept: real ?? {
         set(one) {
           if (room === "none") return "here";
           if (room === "taken") return "lost";
@@ -208,6 +208,12 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
         if (!known) writing.restored();
         writing.askAgain();
         await settled();
+      },
+      /** The window is gone for good. */
+      quit(isCrash: boolean) {
+        if (!isCrash) writing.flush();
+        all.splice(all.indexOf(one), 1);
+        writing.end();
       },
       /** The tab begins anew with what it kept. A crash does not say so before. */
       reload(isCrash = false) {

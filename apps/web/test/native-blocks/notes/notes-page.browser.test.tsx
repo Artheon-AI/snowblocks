@@ -7,19 +7,11 @@ import { kinds } from "@/features/shell/joined";
 import { notePlace } from "@/lib/place";
 import { noWritings } from "../../../src/sync/records/without";
 import { createRecords } from "@/sync/records/records";
-import type { Field, Query, RecordData } from "@/sync/records/types";
+import type { Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { OneTab, type Seen } from "../crm/one-tab";
+import { noteFields } from "./note-fields";
 
-const about = { needed: false, made: false, operators: [] };
-const fields: Field[] = [
-  { field: "title", name: "Title", ...about, type: "text", longest: 400, lines: false },
-  { field: "text", name: "Text", ...about, type: "text", longest: 50_000, lines: true },
-  {
-    ...{ field: "about", name: "About", ...about, type: "link", kind: "record" },
-    ...{ kinds: ["company", "contact", "deal"], most: 50 },
-  },
-];
 const uuid = (at: number) => `00000000-0000-4000-8000-${String(at).padStart(12, "0")}`;
 const berg = { kind: "company", id: uuid(900), version: 1, name: "Berg Interiors" } as RecordData;
 type Note = RecordData & { title: string; text: string; created_at: string; added_by: string };
@@ -62,7 +54,7 @@ async function open({ notes = three, canEdit = true, place = "crm-notes" }: Give
       ...{ change: nothing, option: nothing, put: nothing, save: nothing, add: nothing },
       ...{ keepRun: nothing, mentions: nothing, stays: nothing, erase: nothing },
       ...{ history: nothing, run: nothing, undo: nothing },
-      fields: (kind) => Promise.resolve(kind === "note" ? fields : []),
+      fields: (kind) => Promise.resolve(kind === "note" ? noteFields : []),
       subjects: () => Promise.resolve({ ...point, ...with_, records: [berg], having: 1 }),
       list(query) {
         if (query.kind !== "note") return nothing();

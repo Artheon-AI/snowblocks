@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import {
+  beginLeaving,
   countWritings,
+  endLeaving,
   forgetLeft,
   forgetWritings,
   leftOf,
   readLeft,
+  settleLeaving,
   stripLeft,
   writingsOf,
 } from "../../src/sync/records/writings";
@@ -162,6 +165,47 @@ it("removes what belongs to whoever signs out, in every window, and nothing of a
   // The other window of Nora has something in memory only.
   tell("snowblocks:signed-out:one:nora", "now");
   expect([two.lost, other.lost]).toEqual([[undefined], []]);
+});
+
+it("removes it when only the answer to the sign-out was lost, and never by a session that ended", () => {
+  const begin = () => {
+    localStorage.clear();
+    for (const who of [nora, felix]) browserWindow(who).kept.set(text("n", "mine"));
+  };
+  const left = () => [countWritings(nora), countWritings(felix)];
+  // Nobody asked for it: it ran out, or it was ended elsewhere.
+  begin();
+  settleLeaving("one", undefined);
+  expect(left()).toEqual([1, 1]);
+  beginLeaving(nora);
+  // She is still there, so it did not happen.
+  settleLeaving("one", "nora");
+  settleLeaving("one", undefined);
+  expect(left()).toEqual([1, 1]);
+  beginLeaving(nora);
+  endLeaving(nora);
+  settleLeaving("one", undefined);
+  expect(left()).toEqual([1, 1]);
+  beginLeaving(nora);
+  settleLeaving("two", undefined);
+  settleLeaving("one", "felix");
+  expect(left()).toEqual([0, 1]);
+  // What she wanted long ago says nothing about now.
+  begin();
+  beginLeaving(nora);
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2 * 60 * 60 * 1000);
+  settleLeaving("one", undefined);
+  now.mockRestore();
+  expect(left()).toEqual([1, 1]);
+});
+
+it("shows a Viewer what they typed in a window that they cannot open any more", () => {
+  const one = browserWindow();
+  one.kept.set(text("n", "in a note"));
+  one.kept.set(text("d", "a draft", { isDraft: true }));
+  expect(leftOf(nora, ["first"])).toBe("");
+  const keys = leftOf(nora, ["first"], ["first"]).split(" ");
+  expect(keys.map((key) => readLeft(key)?.texts.text)).toEqual(["a draft"]);
 });
 
 const leftIn = (memberships: string[]) => leftOf(nora, memberships).split(" ").filter(Boolean);

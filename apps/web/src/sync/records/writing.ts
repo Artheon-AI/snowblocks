@@ -155,6 +155,8 @@ export function createWriting({
     const { sent, answer } = one;
     if (sent && !answer) return;
     const isBack = !!one.isBack && !sent;
+    // What this page read before can be older than what another window wrote on.
+    if (isBack && !store.isCurrent(one.id)) return;
     one.isBack = false;
     if (isBack) {
       const isOther = fieldsOf(one).some(
@@ -350,19 +352,18 @@ export function createWriting({
     const made = known ?? begin(one.kind, one.id);
     if (!put(made, one.own)) return false;
     moved();
-    Object.assign(
-      made,
-      { on: made.on ?? one.on },
-      without(one, (key) => key === "on"),
-    );
-    Object.assign(made, { failures: one.sent ? 1 : 0, isAgain: !!one.sent, isBack: !one.isGone });
+    Object.assign(made, one, {
+      on: made.on ?? one.on,
+      ...{ failures: one.sent ? 1 : 0, isAgain: !!one.sent, isBack: !one.isGone },
+    });
     made.isOwn = made.isNew = !!one.adds;
     made.answer = made.stopped = made.last = undefined;
     if (one.isGone) made.hands.clear();
     keep(made);
     changed(made);
     show();
-    store.load();
+    if (made.adds) store.load();
+    else store.reread(one.id);
     turns.take(made);
     return true;
   }

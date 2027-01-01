@@ -241,8 +241,10 @@ export function createWriting({
     clearTimeout(one.rest);
     one.rest = undefined;
     if (isOver) return;
+    // If the page closes before all of them are read, it is kept and goes after the next start.
+    if (one.adds && one.isStale) return check(one);
     if (one.sent) {
-      if (!one.asking && !one.answer) void ask(one, isLast);
+      if (!one.asking && !one.answer && !one.checks) void ask(one, isLast);
       return;
     }
     if (one.stopped || one.isRestored || one.isGone || one.isLook || one.isBack) return;
@@ -289,6 +291,7 @@ export function createWriting({
     if (!answer || ("problems" in answer && one.isAgain && isAccess(answer.problems))) {
       // Without access nobody says what became of the first one either.
       [one.isAgain, one.stopped] = [true, answer ? "forbidden" : one.stopped];
+      one.isStale = !!one.adds;
       one.retry = setTimeout(() => turns.take(one), retryAfter(++one.failures));
       return changed(one);
     }
@@ -344,6 +347,7 @@ export function createWriting({
     Object.assign(made, one, {
       on: made.on ?? one.on,
       ...{ failures: one.sent ? 1 : 0, isAgain: !!one.sent, isBack: !one.isGone },
+      isStale: !!one.adds,
     });
     made.isOwn = made.isNew = !!one.adds;
     made.answer = made.stopped = made.last = undefined;
@@ -359,10 +363,8 @@ export function createWriting({
   /** Each in its turn, so that many that waited do not all go out at once. */
   const turns = createTurns<Writing>((one) => {
     if (isOver || all.get(one.id) !== one) return;
-    if (one.adds && (one.isBack || one.failures)) check(one);
-    else if (one.sent) {
-      if (!one.asking && !one.answer) void ask(one);
-    } else if (one.isBack) fold(one);
+    if (one.isBack && !one.adds && !one.sent) fold(one);
+    else if (one.sent || (one.adds && one.isStale)) send(one);
     else onward(one);
   });
   const { check, checked } = createCheck({ store, rules, changed, show, ended, ask, onward });
@@ -490,6 +492,7 @@ export function createWriting({
         if (one.adds) {
           // It was in no history, so there is nothing to choose from.
           one.sent = one.last = undefined;
+          one.isStale = true;
           clearTimeout(one.retry);
           turns.take(one);
           continue;

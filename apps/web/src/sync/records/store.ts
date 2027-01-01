@@ -37,7 +37,7 @@ export function createStore({
   workedOut: (kind: string) => string[];
   /** The page has its first records, and can hear of changes from now on. */
   first: () => void;
-  /** Another record is there now, or none, or it was read again and is the same. */
+  /** Another record is there now, or none, or a read of it ended that told nothing new. */
   changed: (id: string) => void;
   /** Somebody else is among `named`, or is called something else. */
   met: () => void;
@@ -125,7 +125,11 @@ export function createStore({
       const isOlder =
         before && (came && before.record && isNewer ? isNewer < 0 : revision < before.at);
       // One that went because of some news does not come back with an answer from before that.
-      if (isOlder || (!before && revision < newsOf(id, came))) continue;
+      if (isOlder || (!before && revision < newsOf(id, came))) {
+        // Something newer came while this was read, and somebody can wait for the read to end.
+        if (asked.includes(id)) news.push(id);
+        continue;
+      }
       // Whoever has the text open keeps what they see until all of the next one is there.
       if (isNewer && came?.partial && before?.record && !before.record.partial && wanted.has(id)) {
         old.push(id);

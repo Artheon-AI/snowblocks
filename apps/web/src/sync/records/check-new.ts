@@ -24,6 +24,7 @@ export function createCheck({
   ended: (operation: string) => void;
   /** Ask for its save once more. */
   ask: (one: Writing) => Promise<void>;
+  /** Send what is left of it, without another check. */
   onward: (one: Writing) => void;
 }) {
   /** See who in it is still there. */
@@ -40,7 +41,7 @@ export function createCheck({
   function checked(one: Writing) {
     const { checks, sent } = one;
     if (!checks?.every((id) => store.isCurrent(id))) return;
-    [one.checks, one.isBack] = [undefined, false];
+    [one.checks, one.isBack, one.isStale] = [undefined, false, false];
     const isGone = (id: string) => store.isGone(id);
     // Without its answer nobody here knew that it had arrived.
     if (sent && store.get(one.id)) return void ask(one);

@@ -97,6 +97,8 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
     let line: "fine" | "loses the request" | "loses the answer" | "waits" = "fine";
     let waiting: (() => void)[] = [];
     let refusal: Answer;
+    let isReading = false;
+    const reading: (() => void)[] = [];
     let room: "enough" | "none" | "taken" = "enough";
     let loses: (id?: string) => void = () => {};
     const store = createStore({
@@ -113,7 +115,9 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
         }));
         if (note && ids.includes(id)) records.push({ kind: "note", id, name: "", ...note });
         const all = { records: records as unknown as RecordData[], linked: [], people: [] };
-        return Promise.resolve({ revision, mark: mark(), ...all });
+        const answer = { revision, mark: mark(), ...all };
+        if (isReading) await new Promise<void>((go) => reading.push(go));
+        return answer;
       },
       links: () => [],
       workedOut: () => [],
@@ -203,6 +207,11 @@ export function writers(title: string | null = "Call", text = "one\n\ntwo\n\nthr
       /** They signed out in another window. */
       loses: () => loses(),
       line: (is: typeof line) => void (line = is),
+      /** What was read by now arrives later. */
+      reads(how: "wait" | "come") {
+        isReading = how === "wait";
+        reading.splice(0).forEach((go) => go());
+      },
       refuse: (is: Answer) => void (refusal = is),
       async answers() {
         const now = waiting;

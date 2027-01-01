@@ -677,8 +677,10 @@ async fn each_card_leads_to_its_own_contact_and_first_live_task() {
             assert_eq!(card["contacts"][0]["id"], *contact);
             assert_eq!(card["next_step"]["id"], *live);
             let person = linked.iter().find(|r| r["id"] == *contact).unwrap();
+            assert_eq!(person["kind"], "contact");
             assert_eq!(person["first_name"], *name);
             let task = linked.iter().find(|r| r["id"] == *live).unwrap();
+            assert_eq!(task["kind"], "task");
             assert_eq!(task["title"], *name);
             assert_eq!(task["about"][0]["id"], *id);
         }

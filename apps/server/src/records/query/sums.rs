@@ -15,7 +15,7 @@ use super::{Query, With};
 use crate::platform::Failure;
 use crate::records::answer::Record;
 use crate::records::field::{Description, Made, Stored, Type};
-use crate::records::kind::Kind;
+use crate::records::kind::{Kind, Loaded, Row};
 
 /// How a kind says what its records are worth, in the currency of the workspace. In each piece `r`
 /// is the record and `$1` the workspace.
@@ -265,7 +265,13 @@ pub(in crate::records) async fn together(
 
 /// The ID of a record, what it is worth, the currency of the workspace, and what is worked out in
 /// the order of the fields.
-type Row = (Uuid, Option<String>, String, Vec<Option<String>>);
+type Amounts = (
+    Uuid,
+    Option<String>,
+    String,
+    Vec<Option<String>>,
+    Option<Json<Row>>,
+);
 
 /// What each of these is worth, and the amounts that are worked out for it.
 pub(in crate::records) async fn each(
@@ -274,6 +280,27 @@ pub(in crate::records) async fn each(
     kind: &dyn Kind,
     ids: Vec<Uuid>,
 ) -> Result<Valued, Failure> {
+    Ok(read(db, workspace, kind, ids, false).await?.1)
+}
+
+/// Read the cards and their amounts together. A list has already read its
+/// records, but a board has only their IDs at this point.
+pub(in crate::records) async fn cards(
+    db: &mut PgConnection,
+    workspace: Uuid,
+    kind: &dyn Kind,
+    ids: Vec<Uuid>,
+) -> Result<(Vec<Loaded>, Valued), Failure> {
+    read(db, workspace, kind, ids, true).await
+}
+
+async fn read(
+    db: &mut PgConnection,
+    workspace: Uuid,
+    kind: &dyn Kind,
+    ids: Vec<Uuid>,
+    cards: bool,
+) -> Result<(Vec<Loaded>, Valued), Failure> {
     let worth = kind.worth();
     let worked_out = kind.fields().iter().filter_map(|field| match field {
         Description {
@@ -286,8 +313,8 @@ pub(in crate::records) async fn each(
         _ => None,
     });
     let worked_out: Vec<_> = worked_out.collect();
-    if ids.is_empty() || worth.is_none() && worked_out.is_empty() {
-        return Ok(Valued::default());
+    if ids.is_empty() || !cards && worth.is_none() && worked_out.is_empty() {
+        return Ok((Vec::new(), Valued::default()));
     }
     let mut all = Statement::new(workspace);
     all.sql("SELECT r.id, amount(")
@@ -297,13 +324,25 @@ pub(in crate::records) async fn each(
         all.sql(if at == 0 { "amount(" } else { ", amount(" });
         all.sql(value).sql(")");
     }
-    all.sql("]::text[] FROM ").sql(kind.table().name).sql(" r");
+    let table = kind.table();
+    all.sql("]::text[], ")
+        .sql(if cards { "row" } else { "NULL::json" });
+    all.sql(" FROM ").sql(table.name).sql(" r");
+    if cards {
+        all.sql(" CROSS JOIN LATERAL ")
+            .sql(table.row)
+            .sql("(r) row");
+    }
     all.sql(" WHERE r.workspace_id = $1 AND r.id = ANY(")
         .bind(ids)
         .sql(")");
-    let rows: Vec<Row> = all.build_query_as().fetch_all(db).await?;
+    let rows: Vec<Amounts> = all.build_query_as().fetch_all(db).await?;
+    let mut records = Vec::new();
     let mut valued = Valued::default();
-    for (id, one, currency, amounts) in rows {
+    for (id, one, currency, amounts, row) in rows {
+        if let Some(Json(row)) = row {
+            records.push(row.loaded(kind.fields()));
+        }
         valued.each.extend(one.map(|one| (id.to_string(), one)));
         let amounts = worked_out.iter().zip(amounts);
         let amounts = amounts.filter_map(|(&(field, _), all)| {
@@ -312,5 +351,5 @@ pub(in crate::records) async fn each(
         });
         valued.worked_out.insert(id, amounts.collect());
     }
-    Ok(valued)
+    Ok((records, valued))
 }

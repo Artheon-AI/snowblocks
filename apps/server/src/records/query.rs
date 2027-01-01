@@ -39,7 +39,7 @@ pub(super) use self::condition::operators;
 pub(crate) use self::condition::{Condition, Operator};
 pub(crate) use self::order::{Days, Sort};
 pub(crate) use self::sums::{Adds, Each, Share, Sums, Worth};
-pub(super) use self::sums::{Placed, Valued, each, together};
+pub(super) use self::sums::{Placed, Valued, cards, each, together};
 pub(super) use self::writers::overall;
 pub(crate) use self::writers::{Overall, Writer};
 
@@ -52,6 +52,45 @@ const MOST_SHOWN: usize = 100;
 static NAME: Description = Description::new("name", "Name", Type::line(LONGEST_NAME)).searched();
 /// The order of the trash.
 static TRASHED: Description = Description::new("trashed_at", "Deleted", Type::Moment);
+
+/// Read each target once, using the same short rows as a list. A card's
+/// next step is already a link, so it needs no further lookup by deal.
+pub(super) async fn linked(
+    db: &mut PgConnection,
+    workspace: Uuid,
+    mut groups: Vec<(&'static dyn Kind, Vec<Uuid>)>,
+) -> Result<Vec<super::answer::Record>, Failure> {
+    use super::answer::Record;
+
+    if groups.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut statement = Statement::new(workspace);
+    for (at, (kind, ids)) in groups.iter_mut().enumerate() {
+        let table = kind.table();
+        if at != 0 {
+            statement.sql(" UNION ALL ");
+        }
+        statement
+            .sql("SELECT ")
+            .at(at)
+            .sql(", row FROM ")
+            .sql(table.name)
+            .sql(" r CROSS JOIN LATERAL ")
+            .sql(table.row)
+            .sql("(r) row WHERE r.workspace_id = $1 AND r.id = ANY(")
+            .bind(std::mem::take(ids))
+            .sql(")");
+    }
+    let rows: Vec<(i32, Json<Row>)> = statement.build_query_as().fetch_all(db).await?;
+    let mut linked = Vec::with_capacity(rows.len());
+    for (at, Json(row)) in rows {
+        let at = usize::try_from(at).map_err(|_| Failure::Unavailable)?;
+        let (kind, _) = groups.get(at).ok_or(Failure::Unavailable)?;
+        linked.push(Record::new(*kind, &row.loaded(kind.fields())));
+    }
+    Ok(linked)
+}
 
 /// What a value of this field is. A main one is what its field has.
 fn kept<'a>(all: &'a [Description], field: &'a Description) -> &'a Type {

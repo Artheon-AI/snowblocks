@@ -57,6 +57,7 @@ pnpm-debug.log*
 # Build outputs and caches
 target/
 apps/desktop/gen/
+/apps/web/src/routeTree.gen.ts.[0-9]*.ts
 *.rs.bk
 node_modules/
 dist/

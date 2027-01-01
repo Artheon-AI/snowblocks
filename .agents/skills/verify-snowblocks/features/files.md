@@ -81,7 +81,7 @@ Use the server of a checkout, because the one of `just desktop-trial` has no fol
 
 ### A missing, wrong or full folder
 
-Stop the server, give `.data/files` another name and start it again. An administrator reads why in **Settings → Instance**, in the card under **Version**, with what to do. Everybody else only reads in the row of a file that this server can’t take files right now. Give the folder its name back afterwards.
+Stop the server, give `.data/files` another name and start it again. An administrator reads why in **Settings → Snowblocks instance**, in the card under **Version**, with what to do. Everybody else only reads in the row of a file that this server can’t take files right now. Give the folder its name back afterwards.
 
 To see one file without its content, move it out of `.data/files`. Its window and **Download** say "This file is missing."
 

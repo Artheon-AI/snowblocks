@@ -57,8 +57,8 @@ async fn one_upload_in_an_old_copy_might_have_been_used_a_second_later() {
         .join(workspace.to_string())
         .join(token.as_str().unwrap());
     assert_eq!(fs::read(&path).unwrap(), b"details");
-    // A server that restarts every day never runs for a whole one. After fifteen days no copy that
-    // an update kept is that old.
+    // A manual backup can be older than the copies kept by an update. Once the upload
+    // is fifteen days old, even the first cleanup after a restore can remove it.
     sqlx::query!(
         "UPDATE file_contents SET sent_at = now() - interval '361 hours' WHERE workspace_id = $1",
         workspace

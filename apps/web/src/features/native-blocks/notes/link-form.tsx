@@ -42,7 +42,7 @@ export function LinkForm({ editor }: { editor: RefObject<Editor | null> }) {
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-72"
+        className="w-72 p-2.5"
         initialFocus={field}
         finalFocus={() => {
           editor.current?.resume();

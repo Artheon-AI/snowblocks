@@ -197,6 +197,7 @@ async function staysAtItsPlace(note: Note) {
 async function opensMentions(note: Note) {
   const { open, ask, page, text, press, is, type } = note;
   const all = `${contact(ines)} ${mara} [site](https://a.example/x)`;
+  await ask.rename("Ines Castell");
   await open(all);
   await ask.opened();
   const chip = (name: string) => text.locator("[data-mention]").filter({ hasText: name });

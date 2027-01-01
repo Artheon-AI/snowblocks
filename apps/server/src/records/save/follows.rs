@@ -156,6 +156,23 @@ pub(super) enum Cause<'a> {
     Undo,
 }
 
+impl Cause<'_> {
+    /// An explicit finish or removal wins. Reopening still allows the rule to edit other fields.
+    fn allows(&self, at: usize, record: &Loaded, action: &Action) -> bool {
+        let Self::Named(read) = self else {
+            return false;
+        };
+        let Some(own) = read.get(at) else {
+            return false;
+        };
+        match own.asked.given {
+            Given::Change(_, None) => record.trashed_at.is_none(),
+            Given::Finish { finish: false, .. } => matches!(action, Action::Edit(_)),
+            _ => false,
+        }
+    }
+}
+
 /// Only named records can set off a rule. Decide against settled values so that,
 /// for instance, a name borrowed from a new link is already known.
 pub(super) async fn apply(
@@ -220,17 +237,7 @@ pub(super) async fn apply(
         let Some(at) = effect.id.and_then(|id| named.get(&id)) else {
             return true;
         };
-        let Cause::Named(read) = from else {
-            return false;
-        };
-        let Some(own) = read.get(*at) else {
-            return false;
-        };
-        match own.asked.given {
-            Given::Change(_, None) => done[*at].record.trashed_at.is_none(),
-            Given::Finish { finish: false, .. } => matches!(effect.action, Action::Edit(_)),
-            _ => false,
-        }
+        from.allows(*at, &done[*at].record, &effect.action)
     });
     if effects.is_empty() {
         return Ok(());

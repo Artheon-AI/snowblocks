@@ -181,10 +181,11 @@ impl Statement {
             }
             Day::After(day) => self.bind(day.clone()).sql("::text::date + 1"),
             Day::Begins((unit, long), by) => {
-                self.sql("(date_trunc(").sql(unit);
+                // Compute the boundary once, even in a sum over many rows.
+                self.sql("(SELECT (date_trunc(").sql(unit);
                 self.sql(", now() AT TIME ZONE ").sql(ZONE);
                 self.sql(") + ").bind(*by).sql(" * ").sql(long);
-                self.sql(")::date")
+                self.sql(")::date)")
             }
         };
         match has {

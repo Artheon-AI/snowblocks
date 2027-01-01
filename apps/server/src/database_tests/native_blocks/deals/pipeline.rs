@@ -637,6 +637,56 @@ async fn an_order_forgets_whoever_left_long_ago() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+async fn each_card_leads_to_its_own_contact_and_first_live_task() {
+    let board = Board::open().await;
+    let office = &board.office;
+    let owner = board.owner();
+    let viewer = joins(&office.db, &office.business, "viewer").await;
+    let other = Business::start(&office.db).await;
+    let mut expected = Vec::new();
+    for name in ["Ada", "Finn"] {
+        let contact = office.add(owner, json!({"first_name": name})).await;
+        let elsewhere = json!([{"id": contact, "kind":"contact","add":{"first_name":"Elsewhere"}}]);
+        office.save(&other.owner, elsewhere).await;
+        let id = board
+            .one("New", name, json!({"contacts":[{"id":contact}]}))
+            .await;
+        let task = |title: &str| {
+            json!({"kind":"task", "add":{
+                "title":title,"about":[{"kind":"deal","id":id}]
+            }})
+        };
+        let tasks = office.save(owner, json!([task("Gone"), task(name)])).await;
+        let gone = &tasks["records"][0]["id"];
+        trash(office, "task", gone.as_str().unwrap(), true).await;
+        let live = tasks["records"][1]["id"].clone();
+        expected.push((id, contact, live, name));
+    }
+    let removed = board.one("New", "Removed", json!({})).await;
+    trash(office, "deal", &removed, true).await;
+    for who in [owner, &viewer] {
+        let all = office.ok(who, "crm/pipeline", json!({})).await;
+        let cards = all["records"].as_array().unwrap();
+        let linked = all["linked"].as_array().unwrap();
+        assert_eq!(cards.len(), 2);
+        // Two contacts, two tasks and the one company they share.
+        assert_eq!(linked.len(), 5);
+        assert!(linked.iter().all(|r| r["trashed_at"].is_null()));
+        for (id, contact, live, name) in &expected {
+            let card = cards.iter().find(|r| r["id"] == *id).unwrap();
+            assert_eq!(card["contacts"][0]["id"], *contact);
+            assert_eq!(card["next_step"]["id"], *live);
+            let person = linked.iter().find(|r| r["id"] == *contact).unwrap();
+            assert_eq!(person["first_name"], *name);
+            let task = linked.iter().find(|r| r["id"] == *live).unwrap();
+            assert_eq!(task["title"], *name);
+            assert_eq!(task["about"][0]["id"], *id);
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
 async fn whoever_only_reads_sees_the_board_and_puts_nothing_in_order() {
     let board = Board::open().await;
     let ids = board.add("New", &["A", "B"]).await;

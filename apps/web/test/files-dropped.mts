@@ -1,5 +1,5 @@
 // Ten files are dropped on a contact as from a folder of this machine, in a browser that opens a
-// dropped file in place of the page unless the page takes it. Then one is stopped, removed and
+// dropped file by itself unless the page takes it. Then one is stopped, removed and
 // brought back while a colleague looks.
 import assert from "node:assert/strict";
 import { mkdirSync, truncateSync, writeFileSync } from "node:fs";
@@ -49,7 +49,15 @@ export async function browserDrops(database: Postgres, browser: Browser) {
     return one;
   };
   const [alex, viewer] = await Promise.all([open("alex"), open("dev")]);
-  const isSame = (page: Page) => page.evaluate(() => "isSame" in window);
+  /** Some browsers open the file in place of the page, and others in a tab of its own. */
+  const nothingOpened = async (page: Page) => {
+    assert(
+      await page.evaluate(() => "isSame" in window),
+      "A dropped file took the place of the page",
+    );
+    const tabs = page.context().pages();
+    assert.equal(tabs.length, 1, `A dropped file was opened: ${tabs.at(-1)!.url()}`);
+  };
   const files = Array.from({ length: 10 }, (_, index) => {
     const file = path.join(folder, `part ${String(index + 1).padStart(2, "0")}.txt`);
     writeFileSync(file, `The text of part ${String(index + 1)}`);
@@ -68,7 +76,7 @@ export async function browserDrops(database: Postgres, browser: Browser) {
   await drop(viewer.page, [files[0]!], await middle(viewer.page));
   await page.waitForTimeout(500);
   for (const one of [page, viewer.page]) {
-    assert(await isSame(one), "A dropped file took the place of the page");
+    await nothingOpened(one);
     assert.equal(await one.getByText("No files yet").count(), 1);
   }
 
@@ -77,7 +85,7 @@ export async function browserDrops(database: Postgres, browser: Browser) {
   await drop(page, files, await middle(page));
   await page.getByText("8 files", { exact: true }).waitFor({ timeout: 20_000 });
   await viewer.page.getByText("8 files", { exact: true }).waitFor();
-  assert(await isSame(page));
+  await nothingOpened(page);
   const why = await page.getByRole("alert").allInnerTexts();
   assert.deepEqual(why.toSorted(), [
     "It has 25.1 MB, and 25 MB is the most.",

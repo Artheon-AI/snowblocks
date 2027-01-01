@@ -15,8 +15,8 @@ const canBeTyped = (target: EventTarget | null) => {
 const hasFiles = ({ dataTransfer }: DragEvent) => !!dataTransfer?.types.includes("Files");
 
 /**
- * A browser opens what somebody drops on a page in place of that page, and all that was not saved
- * is gone. So nothing can be dropped here, except words in a field. A place for files allows it
+ * A browser opens what somebody drops on a page, often in place of that page, and then all that
+ * was not saved is gone. So nothing can be dropped here, except words in a field. A place for files allows it
  * again for itself, which is why this hears of a drag before anything on the page.
  */
 export function guardDrops() {

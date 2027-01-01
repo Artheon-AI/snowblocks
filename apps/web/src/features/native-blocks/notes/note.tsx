@@ -92,7 +92,13 @@ export function Note({ id, on, gone, isLarge = false }: About) {
           <p className="text-text-3">Empty</p>
         )}
       </div>
-      {state.isUnsaved && <BeforeTheyOnlyRead id={id} nameOf={mentioned.nameOf} />}
+      {/* In the trash its own words stand above it, with the reason. */}
+      {state.isUnsaved &&
+        (state.problem === "trashed" ? (
+          <Unsaved {...{ id, state }} />
+        ) : (
+          <BeforeTheyOnlyRead id={id} nameOf={mentioned.nameOf} />
+        ))}
     </article>
   );
 }

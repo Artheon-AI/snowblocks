@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
+import { NOTES } from "@/features/native-blocks/notes/all-notes";
 import { NotesPage } from "@/features/native-blocks/notes/notes-page";
 import { kinds } from "@/features/shell/joined";
 import { notePlace } from "@/lib/place";
@@ -325,6 +326,23 @@ it("goes on with the first of the others after a note is deleted", async () => {
   await expect.poll(rows).toEqual(["Second call", "Visit"]);
   await says("2");
   expect(p.said(uuid(1))?.trashed_at).toBeTruthy();
+});
+
+it("gives whoever can only read now what they wrote before", async () => {
+  const p = await open({ canEdit: false, place: notePlace(uuid(1)) });
+  await expect.element(page.getByText("They want quarterly billing.").last()).toBeVisible();
+  p.line.isCut = true;
+  const { writing } = p.records;
+  const close = writing.open("note", uuid(1), NOTES);
+  await expect.poll(() => writing.state(uuid(1)).isRead).toBe(true);
+  writing.type(uuid(1), "text", "They want quarterly billing.\n\nFrom May on");
+  const left = page.getByRole("group", { name: "What you wrote in a note" });
+  await expect.element(left).toBeVisible();
+  await expect.element(left.getByText("From May on")).toBeVisible();
+  await expect.element(left.getByRole("button", { name: "Copy the text" })).toBeVisible();
+  await left.getByRole("button", { name: "Discard" }).click();
+  await expect.element(left).not.toBeInTheDocument();
+  close();
 });
 
 it("lets a viewer read and look for all of them, and change none", async () => {

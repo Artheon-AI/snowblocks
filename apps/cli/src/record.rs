@@ -180,8 +180,7 @@ fn said(value: &Value) -> String {
     said_as(value, &Value::Null)
 }
 
-/// The same for a link to a record, with what it says. `reads` has the words for that, see `reads`.
-/// The same for a field of a record, which can say more than its value.
+/// The value of a field of a record, which can say more than its value.
 fn field_said(record: &Value, field: &str, reads: &Value) -> String {
     let value = &record[field];
     match field {
@@ -191,6 +190,7 @@ fn field_said(record: &Value, field: &str, reads: &Value) -> String {
     }
 }
 
+/// The same for a link to a record, with what it says. `reads` has the words for that, see `reads`.
 fn said_as(value: &Value, reads: &Value) -> String {
     match value {
         Value::Null => String::new(),

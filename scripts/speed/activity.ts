@@ -37,7 +37,18 @@ ${fixture}`);
     FROM tasks WHERE workspace_id='${workspace}'`);
   if (counts !== "400000|100000|50000|20000") throw new Error(`Incomplete fill: ${counts}`);
   console.log("400,000 tasks (100,000 open), 50,000 notes and 20,000 files.");
-  return { company, busy };
+  // Choose records with files from the same company, also when the IDs change.
+  const [contact, deal] = sql(`SELECT
+    (SELECT a.contact_id FROM entry_about a JOIN contact_companies c
+        ON c.workspace_id=a.workspace_id AND c.contact_id=a.contact_id
+        WHERE a.workspace_id='${workspace}' AND c.company_id='${company}' AND a.file_id IS NOT NULL
+        GROUP BY a.contact_id ORDER BY count(*) DESC, a.contact_id LIMIT 1),
+    (SELECT a.deal_id FROM entry_about a JOIN deals d
+        ON d.workspace_id=a.workspace_id AND d.id=a.deal_id
+        WHERE a.workspace_id='${workspace}' AND d.company='${company}' AND a.file_id IS NOT NULL
+        GROUP BY a.deal_id ORDER BY count(*) DESC, a.deal_id LIMIT 1)`).split("|");
+  if (!contact || !deal) throw new Error("Missing contact or deal with files");
+  return { company, busy, contact, deal };
 }
 
 export async function activity(

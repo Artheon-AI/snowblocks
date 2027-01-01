@@ -106,7 +106,16 @@ export async function entryRequests(
 }
 
 /** The page asks for IDs behind the first rows. A cursor can also continue with whole rows. */
-export async function following(who: Context, steps: Query, busy: string) {
+export async function following(
+  who: Context,
+  steps: Query,
+  {
+    busy,
+    company,
+    contact,
+    deal,
+  }: { busy: string; company: string; contact: string; deal: string },
+) {
   let met = true;
   const on = { kind: "task", sort: due, where: [open, { field: "around", is: "is", value: busy }] };
   for (const [what, query] of [
@@ -127,12 +136,26 @@ export async function following(who: Context, steps: Query, busy: string) {
   if (!(await measure("Company with 12,000 tasks", 100, () => list(who, on)))) met = false;
   if (!(await measure("First tasks on the company", 100, () => list(who, { ...on, limit: 8 }))))
     met = false;
-  const files = {
-    kind: "file",
-    sort: [sort("created_at", true)],
-    where: [{ field: "about", is: "is", value: busy }],
-  };
-  if (!(await measure("Files of the same company", 100, () => list(who, files)))) met = false;
+  for (const [what, kind, value] of [
+    ["Files of the company with 12,000 tasks", "file", busy],
+    ["Files of the company with 600 linked records", "file", company],
+    ["Files of a contact", "file", contact],
+    ["Files of a deal", "file", deal],
+    ["Notes of the company with 600 linked records", "note", company],
+  ] as const) {
+    const query = {
+      kind,
+      sort: [sort("created_at", true)],
+      where: [{ field: "around", is: "is", value }],
+    };
+    const read = async () => {
+      const page = await list(who, query);
+      if (value === company ? page.count !== 4000 : value !== busy && !page.count)
+        throw new Error(`${what} returned ${String(page.count)}`);
+      return page;
+    };
+    if (!(await measure(what, 100, read))) met = false;
+  }
   if (
     !(await measure("Contact name after @", 150, () =>
       list(who, { kind: "contact", named: "nor", limit: 30 }),

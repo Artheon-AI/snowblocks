@@ -782,7 +782,8 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     );
     console.log(`PostgreSQL was done with its tables by itself after ${String(await settle())}s.`);
   }
-  const { company, busy } = await fillEntries(owner, sql);
+  const subjects = await fillEntries(owner, sql);
+  const { company } = subjects;
   const { requests: entries, steps } = await entryRequests(people, company, sql);
   if (process.argv.includes("--activity")) {
     met = await activity(owner, sql, restart, company);
@@ -808,7 +809,7 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     console.log("On their own with fresh statistics, 20 answers each, in milliseconds.");
     if (!(await activity(owner, sql, restart, company))) met = false;
     if (!(await (await dealRequests(people)).alone())) met = false;
-    if (!(await following(people[0]!, steps, busy))) met = false;
+    if (!(await following(people[0]!, steps, subjects))) met = false;
     for (const [group, request] of Object.entries(entries) as [keyof Entries, () => Request][]) {
       if (!(await measure(titles[group], limits[group], () => request().work()))) met = false;
     }

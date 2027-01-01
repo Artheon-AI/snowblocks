@@ -457,7 +457,7 @@ just snowblocks record remove "$ID" -w Tidewell --as nora
 - After it the first deal is `Removed contact, rollout`, and the note says `Removed contact said no, call Removed contact`. **Recent changes** has `erased a contact for good and changed 2 other records`. What was erased since has no **Undo**, and of a change with something left **Undo the other 1** takes back that.
 - Félix has **Restore** alone, and Mia neither. No agent erases.
 - To see that nothing is left, search every table: `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`, and in each one `t::text ILIKE '%varnas%'`. Only the company Varnas is left, which came with the address. It is a record of its own, and somebody erases it too if it says who that was.
-- **In the trash** a deal has its own line, `Deal, 30 days left`, and comes back into its stage. A company or a contact in the trash has no tab **Deals** or **Contacts**, because no list finds anybody by it.
+- **In the trash** a deal has its own line, `Deal, 30 days left`, and comes back into its stage. A company or a contact in the trash has no tab **Deals** or **Contacts**, because no list finds anybody by it. It keeps **Notes**, **Tasks** and **Files**, to read.
 
 ## Gotchas
 

@@ -4,7 +4,7 @@ Write a note about contacts, companies and deals and find it again by its words.
 
 ## Sub-features
 
-- A title takes up to 400 characters. Without it the note is called **Untitled**, including in the trash.
+- A title takes up to 400 characters. Without it the note is called **Untitled**, and **Untitled note** in the trash and in messages.
 - The text takes up to 50,000 characters. Search looks in all of it. A list gives only an excerpt with `partial` set to true.
 - About takes up to 50 contacts, companies and deals in all.
 - Editors, Admins and the Owner write. Every member reads.
@@ -170,7 +170,7 @@ just snowblocks record erase "$NOTE" --confirm "The old plan" -w Tidewell --as n
 just snowblocks record history -w Tidewell --as nora
 ```
 
-A note in the trash still opens by its address and says so, with **Restore**. After the erase `record show` finds nothing, and the history has the same entries without a name or a word: `name` is null and `fields` is empty. Erasing takes an Admin or the Owner.
+A note in the trash still opens by its address and says so, with **Restore**. After the erase `record show` finds nothing, and the history has the same entries without a name or a word: `name` is null and `fields` is empty. Erasing takes an Admin or the Owner. In **Trash** it asks once. Whoever was writing in the note gets their words to copy.
 
 ## Gotchas
 

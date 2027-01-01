@@ -170,7 +170,7 @@ Keep **Tasks** open over midnight in the workspace. An unfinished task due today
 
 ### Trash and erasing
 
-Move the restored task above to the trash again. As Nora, erase it by ID. A Viewer can read the trash but cannot restore or erase. Agents cannot erase.
+Move the restored task above to the trash again. As Nora, erase it by ID. A Viewer can read the trash but cannot restore or erase. Agents cannot erase. In the app, **Trash** has the task with **Restore** and **Erase now**, which asks once.
 
 ```sh
 just snowblocks record remove "$TASK" -w Tidewell --as nora

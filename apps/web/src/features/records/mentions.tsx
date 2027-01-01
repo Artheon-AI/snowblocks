@@ -221,8 +221,8 @@ function Line({
     if (!separate) leave();
     open(kind === "note" ? "note" : "task", id, { separate });
   }
-  // Nobody corrects what is in the trash, and a later version may name a kind that this one cannot open.
-  const leads = !trashed && (kind === "file" ? !!look : kind === "note" || kind === "task");
+  // Of these only a note can be read in the trash. A later version may name a kind that nothing opens.
+  const leads = kind === "note" || (!trashed && (kind === "file" ? !!look : kind === "task"));
   return leads ? (
     <button type="button" onClick={toIt} className={cn(className, "hover:bg-(--wash-on)")}>
       {says}

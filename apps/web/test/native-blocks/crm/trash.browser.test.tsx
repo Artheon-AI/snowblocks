@@ -219,11 +219,11 @@ it("lists first what only a person can judge, and leads there", async () => {
   await expect.element(first).not.toBeInTheDocument();
 });
 
-it("leads to a note, a task and a file that keep the name, and to none in the trash", async () => {
+it("leads to a note, a task and a file that keep the name", async () => {
   const entry = (kind: string, more = {}) => named(kind, { kind, name: `A ${kind}`, ...more });
   const mentions = () =>
     going({
-      mentions: [entry("note"), entry("task"), entry("file"), entry("note", { trashed: true })],
+      mentions: [entry("note"), entry("task"), entry("file"), entry("task", { trashed: true })],
       count: 4,
     });
   const asked = await open({ canEdit: true, canErase: true }, { mentions });

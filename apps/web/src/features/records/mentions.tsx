@@ -1,99 +1,192 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { calledBy } from "@/sync/records/columns";
 import type { Mentions } from "@/sync/records/types";
 import { useFields, useShown } from "@/sync/records/use-records";
+import { inWords, numbered } from "./changes";
 import { NameOf, useRecordLink } from "./record-link";
-import { RecordMark } from "./record-mark";
+import { RecordMark, useCounts, useKindOrder, useLook } from "./record-mark";
 import { useSource } from "./source";
 
 type Mention = Mentions["mentions"][number];
 
-/** The texts that keep a first or a last name of somebody who is erased, for a person to decide. */
-export function MentionsOf({ id, leave }: { id: string; leave: () => void }) {
+/** What goes and stays with a record in the trash, as the instance said it last. */
+export type Going = {
+  /** Nothing until it is loaded, and not after it failed. */
+  found: Mentions | undefined;
+  isLoading: boolean;
+  again: () => void;
+};
+/** Asks what goes with a record, and again once one of the texts that it names is different. */
+export function useGoing(id: string): Going {
   const { records } = useSource();
-  const [found, setFound] = useState<Mentions | "failed">();
+  const [answer, setAnswer] = useState<{ to: number; found: Mentions | undefined }>();
   const [asked, ask] = useState(0);
+  const again = useCallback(() => ask((asked) => asked + 1), []);
   useEffect(() => {
     let isOver = false;
-    void records.mentions(id).then((now) => {
-      if (!isOver) setFound(now ?? "failed");
+    void records.mentions(id).then((found) => {
+      if (!isOver) setAnswer({ to: asked, found });
     });
     return () => void (isOver = true);
   }, [records, id, asked]);
-  const all = typeof found === "object" ? found.mentions : undefined;
+  const found = answer?.found;
   // Somebody corrects one while this is open.
-  const ids = useMemo(() => [...new Set(all?.map((one) => one.id))], [all]);
+  const ids = useMemo(() => [...new Set(found?.mentions.map((one) => one.id))], [found]);
   useShown(records, ids);
   useEffect(() => {
-    const stops = ids.map((id) => records.watch(id, () => ask((asked) => asked + 1)));
+    const stops = ids.map((id) => records.watch(id, again));
     return () => stops.forEach((stop) => stop());
-  }, [records, ids]);
+  }, [records, ids, again]);
+  return { found, isLoading: answer?.to !== asked, again };
+}
 
-  if (found === "failed")
-    return (
+/**
+ * What goes with a record besides itself, what only a person can judge before that, and the files
+ * that stay because they are about others too.
+ */
+export function GoesAlong({
+  kind,
+  going: { found, isLoading, again },
+  leave,
+}: {
+  kind: string;
+  going: Going;
+  /** They follow a link to one of the texts. */
+  leave: () => void;
+}) {
+  const { isPerson } = useLook(kind) ?? {};
+  const order = useKindOrder();
+  const counted = useCounts();
+  if (!found)
+    return isLoading ? (
+      <p role="status" className="text-text-3">
+        Looking for what goes with {isPerson ? "them" : "it"}…
+      </p>
+    ) : (
       <div className="flex items-center justify-between gap-2">
-        <p role="alert">Could not look for texts with a part of the name.</p>
-        <Button
-          variant="outline"
-          size="sm"
-          className="max-sm:h-11"
-          onClick={() => {
-            setFound(undefined);
-            ask(asked + 1);
-          }}
-        >
+        <p role="alert">Could not find out what goes with {isPerson ? "them" : "it"}.</p>
+        <Button variant="outline" size="sm" className="max-sm:h-11" onClick={again}>
           Retry
         </Button>
       </div>
     );
-  if (!found)
-    return (
-      <p role="status" className="text-text-3">
-        Looking for texts with a part of the name…
-      </p>
-    );
-  if (!all?.length) return null;
-  const more = found.count - all.length;
+  const along = Object.entries(found.along)
+    .filter(([, count]) => count > 0)
+    .toSorted(([a], [b]) => order(a) - order(b));
+  const all = along.reduce((sum, [, count]) => sum + count, 0);
   return (
-    <section aria-label="Look at these first" className="flex min-h-0 flex-col gap-1">
+    <>
+      {all > 0 && (
+        <p className="text-pretty">
+          {inWords(along.map(([kind, count]) => counted(kind, count)))} {all === 1 ? "goes" : "go"}{" "}
+          with {isPerson ? "them" : "it"}.
+        </p>
+      )}
+      {found.mentions.length > 0 && <Passages found={found} leave={leave} />}
+      {found.shared.length > 0 && <Shared files={found.shared} />}
+    </>
+  );
+}
+
+/** The texts that keep a first or a last name of somebody who is erased, for a person to decide. */
+function Passages({ found, leave }: { found: Mentions; leave: () => void }) {
+  const all = found.mentions;
+  const more = found.count - all.length;
+  const file = useFileLook();
+  return (
+    <section aria-label="Look at these first" className="flex flex-col gap-1">
       <p className="font-medium">
         {found.count === 1 ? "This keeps" : "These keep"} a part of the name. Correct{" "}
         {found.count === 1 ? "it" : "them"} first:
       </p>
-      <ul className="max-h-[30dvh] divide-y divide-hair overflow-y-auto rounded-lg border border-hair-2">
+      <ul className={box}>
         {all.map((one) => (
           <li key={`${one.id} ${one.field}`}>
-            <Line one={one} leave={leave} />
+            <Line one={one} leave={leave} look={file.look} />
           </li>
         ))}
         {more > 0 && (
           <li className="px-2.5 py-2 text-text-2">and {more.toLocaleString("en")} more</li>
         )}
       </ul>
+      {file.window}
     </section>
   );
 }
 
-function Line({ one, leave }: { one: Mention; leave: () => void }) {
+/** Files that are about others as well. Nobody else can say whether they may stay as they are. */
+function Shared({ files }: { files: Mentions["shared"] }) {
   const { records } = useSource();
+  useShown(
+    records,
+    useMemo(() => files.map(({ id }) => id), [files]),
+  );
+  const { look, window } = useFileLook();
+  const isOne = files.length === 1;
+  return (
+    <section aria-label="Files that stay" className="flex flex-col gap-1">
+      <p className="font-medium text-pretty">
+        {numbered(files.length, "file")} {isOne ? "is" : "are"} also about others and{" "}
+        {isOne ? "stays" : "stay"}. Look into {isOne ? "it" : "them"}.
+      </p>
+      <ul className={box}>
+        {files.map(({ id, name }) => (
+          <li key={id}>
+            <button
+              type="button"
+              disabled={!look}
+              className="flex min-h-9 w-full items-center gap-2.5 px-2.5 py-1.5 text-left enabled:hover:bg-(--wash-on) max-sm:min-h-11"
+              onClick={(event) => look?.(id, event.currentTarget)}
+            >
+              <RecordMark kind="file" name={name} />
+              <span className="min-w-0 flex-1 truncate">{calledBy({ name })}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {window}
+    </section>
+  );
+}
+/** A look at a file over the question, which stays as it is under it. */
+function useFileLook() {
+  const { Look } = useSource().onTimeline.file ?? {};
+  const [looked, setLooked] = useState<{ id: string; from: HTMLElement }>();
+  return {
+    look: Look && ((id: string, from: HTMLElement) => setLooked({ id, from })),
+    window: Look && looked && (
+      <Look
+        key={looked.id}
+        id={looked.id}
+        closed={() => setLooked(undefined)}
+        finalFocus={() => looked.from}
+      />
+    ),
+  };
+}
+const box = "max-h-[30dvh] divide-y divide-hair overflow-y-auto rounded-lg border border-hair-2";
+
+/** Leads to where somebody can correct it. */
+function Line({
+  one,
+  leave,
+  look,
+}: {
+  one: Mention;
+  leave: () => void;
+  look: ReturnType<typeof useFileLook>["look"];
+}) {
+  const { records, open } = useSource();
   const { kind, id, name, field, text, words, trashed } = one;
   const link = useRecordLink(kind, id);
   const label = useFields(records, kind).fields?.find((is) => is.field === field)?.name;
-  return (
-    <a
-      {...link}
-      onClick={(event) => {
-        if (!link.onClick) return;
-        if (!event.metaKey && !event.ctrlKey) leave();
-        link.onClick(event);
-      }}
-      className={cn(
-        "flex min-h-9 items-center gap-2.5 px-2.5 py-1.5 max-sm:min-h-11",
-        link.href && "hover:bg-(--wash-on)",
-      )}
-    >
+  const className =
+    "flex min-h-9 w-full items-center gap-2.5 px-2.5 py-1.5 text-left max-sm:min-h-11";
+  const says = (
+    <>
       <RecordMark {...{ kind, name }} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate">
@@ -107,7 +200,35 @@ function Line({ one, leave }: { one: Mention; leave: () => void }) {
           </span>
         )}
       </span>
-    </a>
+    </>
+  );
+  if ("href" in link)
+    return (
+      <a
+        {...link}
+        onClick={(event) => {
+          if (!event.metaKey && !event.ctrlKey) leave();
+          link.onClick?.(event);
+        }}
+        className={cn(className, "hover:bg-(--wash-on)")}
+      >
+        {says}
+      </a>
+    );
+  function toIt(event: MouseEvent<HTMLElement>) {
+    if (kind === "file") return look?.(id, event.currentTarget);
+    const separate = event.metaKey || event.ctrlKey;
+    if (!separate) leave();
+    open(kind === "note" ? "note" : "task", id, { separate });
+  }
+  // Of these only a note can be read in the trash. A later version may name a kind that nothing opens.
+  const leads = kind === "note" || (!trashed && (kind === "file" ? !!look : kind === "task"));
+  return leads ? (
+    <button type="button" onClick={toIt} className={cn(className, "hover:bg-(--wash-on)")}>
+      {says}
+    </button>
+  ) : (
+    <div className={className}>{says}</div>
   );
 }
 

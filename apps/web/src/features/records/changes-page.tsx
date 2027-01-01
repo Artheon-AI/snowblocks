@@ -11,7 +11,7 @@ import { Activity } from "./activity";
 import { whatOf } from "./changes";
 import { isLeft } from "./entry";
 import { useSource } from "./source";
-import { StayedValue } from "./stayed";
+import { NotReturned, StayedValue } from "./stayed";
 import { Face, Who } from "./who";
 
 /** Everything that changed, or one run or one change with the way back for all of it. */
@@ -168,6 +168,7 @@ function Head({ id }: { id: string }) {
           </p>
         )
       )}
+      {act?.undone && <NotReturned undone={act.undone} />}
     </>
   );
 }

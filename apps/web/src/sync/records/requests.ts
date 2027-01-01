@@ -269,12 +269,12 @@ export function requestsOf(
             : { trash: to === "trash" }),
         })),
       ),
-    async erase(operation_id, id) {
+    async erase(operation_id, id, saw) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/erase", {
           // Longer than the instance takes at most. Whoever gives up earlier undoes it.
           ...options(65_000),
-          body: { workspace, operation_id, ids: [id] },
+          body: { workspace, operation_id, ids: [id], ...(saw && { saw }) },
         });
         if (answer.data) return answer.data;
         const problem = knownRefusal(answer);

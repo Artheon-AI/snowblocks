@@ -78,6 +78,27 @@ fn listed(answer: &Value, here: &Here) -> Text {
         &counted(team.len(), "member"),
     )
     .rows(&rows);
+    let left = answer["left_with_records"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    let list = if let [first, ..] = left {
+        let rows: Vec<_> = left
+            .iter()
+            .map(|one| {
+                let how_many = format!("{} records and open tasks", total(&one["counts"]));
+                Row::new(text(&one["username"]), &about(one, &how_many))
+            })
+            .collect();
+        let name = text(&first["username"]);
+        list.line("Left, and nobody took these over:")
+            .rows(&rows)
+            .line(&format!(
+                "Hand them over with {}",
+                here.command(&format!("member remove {name} --records-to me"))
+            ))
+    } else {
+        list
+    };
     let me = team.iter().find(|member| member["current"] == true);
     if !me.is_some_and(|me| ["owner", "admin"].contains(&text(&me["role"]))) {
         return list;

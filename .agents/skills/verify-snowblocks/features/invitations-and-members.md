@@ -88,7 +88,9 @@ just snowblocks member remove felix --records-to nora -w Tidewell --as adam
 
 Choose an Editor, Admin or Owner from the team, or `me`. The first answer counts contacts, companies, deals (also won and lost) and open tasks. The second asks before removing anyone. Access ends before the first save of up to 500. On a larger workspace, interrupt after that save. Run the last command and confirm with `--confirm felix` if asked to finish what is left. If everything went over, it says there is no such member. The tools take `records_of` on `member_list` and `records_to` on `member_remove`.
 
-Without a choice, records and open tasks stay with the person who left. The answer says how many and how to hand them over later. Finished tasks and the trash stay with them either way. Check the history as the new owner. An undo names the former owner and counts what could not go back in `not_returned`. Invite the person again and a different part can go back.
+In the app, **Remove** asks who gets their records and open tasks, with the person who removes them chosen. It does not ask where there is nothing to hand over, and says so if it could not count. Once their access ended, the window counts up. Close it in the middle: the part under way is the last one. Below the members, **Left** then names them with how much is still theirs, and **Hand over** goes on, also for another Admin and after a reload. Only the Owner and Admins see it. To see it with more than one part, give Félix more than 500 contacts with `record add contact -`.
+
+Without a choice, records and open tasks stay with the person who left. `member list` names them under `left_with_records`. The answer says how many and how to hand them over later. Finished tasks and the trash stay with them either way. Check the history as the new owner. An undo names the former owner and counts what could not go back in `not_returned`. Invite the person again and a different part can go back.
 
 ## Gotchas
 

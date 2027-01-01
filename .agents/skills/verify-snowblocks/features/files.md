@@ -55,7 +55,7 @@ Open a deal as nora and as felix, both on **Files**, and as mia, who is a Viewer
 
 - All three people see the new rows without a reload, the newest first: the name, who added it and when, and the size.
 - A company shows the files of its contacts and deals too, each of them once.
-- mia has no **Add a file**, no box to drop on and no **Remove**. What she drops is not taken. A record in the trash has no tab **Files**.
+- mia has no **Add a file**, no box to drop on and no **Remove**. What she drops is not taken. A record in the trash shows its files and takes no new ones.
 - Files can be dropped anywhere on the tab, also below the list, and the tab has a dashed line while they are over it. Beside it nothing is taken, and no dropped file ever opens in place of Snowblocks. A folder gets a row that says so.
 - While one goes up its row is faded, with a thin bar and **Stop**. Three go at a time. Nothing of a stopped one stays on the record.
 - **Remove** is there when you point at a row or reach it with the keyboard, and always on a touch screen. It asks nothing, and the message has **Undo**. The file is also in the trash.
@@ -118,6 +118,8 @@ just snowblocks record erase "$FILE" --confirm Offer.md -w Tidewell --as nora
 ```
 
 Check the trash for the name and the original size. The download after restore must match `README.md`. After erasure the record and its contents are gone. The earlier download on your machine stays.
+
+In **Trash** a file has **Erase now**, which asks once. A file that is about others too stays when one of them is erased. The window names it there, and a press on the name opens the look at it.
 
 ### Activity
 

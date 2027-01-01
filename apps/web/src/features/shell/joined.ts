@@ -50,7 +50,7 @@ export const partsOfRecord: PartOfRecord[] = [
     begins: { name: "Note", key: "c", icon: NotebookPen, kind: "note", begin: startNote },
   },
   {
-    ...{ name: "Tasks", Count: TaskCount, Shows: TasksOfRecord, isInTrash: true },
+    ...{ name: "Tasks", Count: TaskCount, Shows: TasksOfRecord },
     begins: { name: "Task", key: "t", icon: SquareCheck, line: "task" },
   },
   { name: "Files", Count: FileCount, Shows: FilesOfRecord, Everywhere: LostFiles },

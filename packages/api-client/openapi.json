@@ -6123,6 +6123,86 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/left": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Lists who left and still has records or open tasks, for the Owner and Admins.",
+        "operationId": "listLeft",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Everybody who is no member any more, with what nobody took over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LeftWithRecords"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/records/list": {
       "post": {
         "tags": [
@@ -9291,6 +9371,13 @@
           "operation_id": {
             "type": "string"
           },
+          "saw": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What `findMentions` gave as `goes`. If something else would go by now, or other files would\nstay, nothing is erased and the reason is `changed`."
+          },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
           }
@@ -11817,6 +11904,36 @@
         ],
         "description": "A block by its ID, or a folder of blocks."
       },
+      "LeftWithRecords": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Person"
+          },
+          {
+            "type": "object",
+            "required": [
+              "account_id",
+              "counts"
+            ],
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "counts": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ],
+        "description": "Somebody who is no member any more, with what nobody took over."
+      },
       "LineConflict": {
         "type": "object",
         "description": "One unresolved line in the written Markdown. Send the chosen text in another\nedit with the merged text as saw and a fresh operation ID.",
@@ -12275,7 +12392,8 @@
           "mentions",
           "count",
           "along",
-          "shared"
+          "shared",
+          "goes"
         ],
         "properties": {
           "along": {
@@ -12292,6 +12410,10 @@
           "count": {
             "type": "integer",
             "minimum": 0
+          },
+          "goes": {
+            "type": "string",
+            "description": "Stands for exactly what would go and which uploads would stay. Whoever gives it to\n`eraseRecords` as `saw` erases nothing else."
           },
           "mentions": {
             "type": "array",

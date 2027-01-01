@@ -193,6 +193,18 @@ fn unknown_currency(field: Option<&Value>, problem: &Value) -> Option<(String, S
     None
 }
 
+/// A list that is longer than its field takes.
+fn too_many(problem: &Value, field: &Value) -> (String, String) {
+    let (kind, what) = (text(&problem["kind"]), text(&field["name"]).to_lowercase());
+    (
+        format!(
+            "A {kind} has up to {} {what}, so nothing was saved.",
+            field["most"]
+        ),
+        "Leave some of them out.".to_owned(),
+    )
+}
+
 /// Say what is in the way. The first problem says it best, and all of them are in the answer.
 fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, String)> {
     if let Some(message) = problem["message"].as_str() {
@@ -224,15 +236,7 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, String)> {
         ));
     }
     if text(&problem["reason"]) == "too_many" {
-        let field = field?;
-        let (kind, what) = (text(&problem["kind"]), text(&field["name"]).to_lowercase());
-        return Some((
-            format!(
-                "A {kind} has up to {} {what}, so nothing was saved.",
-                field["most"]
-            ),
-            "Leave some of them out.".to_owned(),
-        ));
+        return Some(too_many(problem, field?));
     }
     if is == "money"
         && let Some(said) = unknown_currency(field, problem)
@@ -243,6 +247,11 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, String)> {
         return Some(with_lost(names, said));
     }
     let (message, next) = match (text(&problem["reason"]), is) {
+        // No save leaves out the field that changed.
+        ("changed", "") if problem["field"].is_null() || problem["field"] == "" => (
+            "Something else would go by now than you were shown, so nothing was erased.",
+            "Run this again to see what goes.",
+        ),
         ("changed", _) => (
             "Someone changed this meanwhile, so nothing was saved.",
             "The answer has both values. Look at the record again with {record show}, then decide.",

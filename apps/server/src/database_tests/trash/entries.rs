@@ -314,3 +314,75 @@ async fn a_disputed_mention_that_never_reached_the_note_also_goes() {
         "operation_reused"
     );
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_erase_takes_only_what_somebody_was_shown() {
+    use super::super::native_blocks::files::{opened, upload};
+    let (_dir, office) = opened().await;
+    let owner = &office.business.owner;
+    let a = office.add(owner, json!({"first_name":"Ada"})).await;
+    let b = office.add(owner, json!({"first_name":"Cy"})).await;
+    let only = json!([{"kind":"contact","id":a}]);
+    let both = json!([{"kind":"contact","id":a},{"kind":"contact","id":b}]);
+    let content = upload(&office, "offer").await;
+    let made = office
+        .save(
+            owner,
+            json!([
+                {"kind":"note","add":{"text":"First","about":only}},
+                {"kind":"note","add":{"text":"Second","about":both}},
+                {"kind":"file","upload":content,"add":{"name":"Offer.pdf","about":both}}
+            ]),
+        )
+        .await;
+    office
+        .save(owner, json!([trash("contact", &json!(a))]))
+        .await;
+    let look = || async {
+        let seen = office
+            .ok(owner, "records/mentions", json!({"ids":[a]}))
+            .await;
+        seen["goes"].clone()
+    };
+    let erase = |saw: serde_json::Value| {
+        let mut input = erasing(json!([a]));
+        input["saw"] = saw;
+        input
+    };
+    let first = look().await;
+    // One more note is only about them, then the shared file is, and then nothing of both is new.
+    let (second, file) = (&made["records"][1]["id"], &made["records"][2]["id"]);
+    for (kind, id) in [("note", second), ("file", file)] {
+        let seen = look().await;
+        office
+            .save(
+                owner,
+                json!([{"kind":kind,"id":id,"edit":[
+                    {"field":"about","saw":{"kind":"contact","id":b},"want":null}]}]),
+            )
+            .await;
+        let (status, answer) = office.post(owner, "records/erase", erase(seen)).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(answer["problems"][0]["reason"], "changed", "{answer}");
+        assert!(office.read(owner, &a).await["trashed_at"].is_string());
+        assert_eq!(office.read(owner, id.as_str().unwrap()).await["id"], *id);
+    }
+    let (_, old) = office.post(owner, "records/erase", erase(first)).await;
+    assert_eq!(old["problems"][0]["reason"], "changed");
+    let request = erase(look().await);
+    let done = office.ok(owner, "records/erase", request.clone()).await;
+    // Whoever lost the answer hears the same again, although nothing of the list is there.
+    assert_eq!(office.ok(owner, "records/erase", request).await, done);
+    // One that a colleague brought back is refused as that and not as another list.
+    office
+        .save(owner, json!([trash("contact", &json!(b))]))
+        .await;
+    office
+        .save(owner, json!([{"kind":"contact","id":b,"trash":false}]))
+        .await;
+    let mut back = erasing(json!([b]));
+    back["saw"] = "another".into();
+    let (_, back) = office.post(owner, "records/erase", back).await;
+    assert_eq!(back["problems"][0]["reason"], "not_trashed");
+}

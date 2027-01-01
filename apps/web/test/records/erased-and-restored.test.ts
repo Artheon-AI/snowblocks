@@ -108,6 +108,28 @@ test("whoever was erased is in no list, act or cell of the page any more", async
   expect([p.records.undoLast(), p.heard.unsaved]).toEqual([false, 0]);
 });
 
+test("an undo right after an erase takes back nothing that was before it", async () => {
+  const p = page();
+  await p.open();
+  p.records.show(["id-0", "id-1"]);
+  await settled();
+  const bea = { kind: "contact", id: "id-1" };
+  p.records.delete(bea);
+  const ada = { kind: "contact", id: "id-0" };
+  p.records.delete(ada);
+  await wait(0);
+  p.records.erase(ada);
+  expect(p.records.undoLast()).toBe(false);
+  await wait(0);
+  expect(p.records.undoLast()).toBe(false);
+  expect(p.records.acts().map(({ does }) => does)).toEqual(["delete", "erase"]);
+  // What they do from here on goes back as always.
+  p.records.delete({ kind: "contact", id: "id-2" });
+  await wait(0);
+  expect([p.records.undoLast(), p.records.undoLast()]).toEqual([true, false]);
+  await wait(0);
+});
+
 test("whoever a colleague erased leaves only what this person typed", async () => {
   const p = page();
   await p.open();

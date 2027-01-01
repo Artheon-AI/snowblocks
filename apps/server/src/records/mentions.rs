@@ -38,6 +38,9 @@ pub(crate) struct Mentions {
     along: BTreeMap<String, usize>,
     /// Uploads that also belong to other records. A person should check their contents.
     shared: Vec<SharedUpload>,
+    /// Stands for exactly what would go and which uploads would stay. Whoever gives it to
+    /// `eraseRecords` as `saw` erases nothing else.
+    goes: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -159,6 +162,7 @@ pub(crate) async fn find(
         passages: found,
         count,
         along,
+        goes: super::save::what_goes(gone, shared.iter().map(|one| one.id)),
         shared,
     })
 }

@@ -175,7 +175,7 @@ pub(super) async fn erase(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let mut names = Names::new(&place);
     let these = names.read(work, &ids).await?;
-    let input = json!({ "workspace": place.context, "ids": ids });
+    let mut input = json!({ "workspace": place.context, "ids": ids });
     // One is confirmed by its name, and many by how many they are.
     let name = match &these[..] {
         [one] => match text(&one["name"]) {
@@ -210,6 +210,8 @@ pub(super) async fn erase(work: &mut Work<'_>) -> Result<Value, Outcome> {
             command: "record erase",
             what: &ids,
         })?;
+        // They confirmed this list and no other one.
+        input["saw"] = mentions["goes"].clone();
     }
     save_with(work, &place, &mut names, "eraseRecords", input).await?;
     Ok(json!({ "workspace": place.shown, "records": these }))

@@ -36,6 +36,7 @@ const line: Column = {
 
 export const tasks: Kind = {
   name: "task",
+  unnamed: "Task",
   columns: { line },
   links,
   isEntry: true,
@@ -50,5 +51,5 @@ export const tasks: Kind = {
     },
   },
 };
-export const notes: Kind = { name: "note", links, isEntry: true };
+export const notes: Kind = { name: "note", unnamed: "Untitled note", links, isEntry: true };
 export const files: Kind = { name: "file", links, isEntry: true };

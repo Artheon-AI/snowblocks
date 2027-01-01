@@ -12,6 +12,7 @@ import { useActs, useShown } from "@/sync/records/use-records";
 import { Words } from "./message-words";
 import { NameOf } from "./record-link";
 import { useSource } from "./source";
+import { NotReturned } from "./stayed";
 
 /** What a message is about: something that this person did, or that there was nothing to undo. */
 type About = {
@@ -54,7 +55,7 @@ const isSilent = ({ does, state, what }: Pick<Act, "does" | "state" | "what">) =
     (does === "finish" && what.did === "reopened"));
 /** Whether somebody has to read it, and not only may. */
 const needsReading = ({ state, undone, kept }: Act) =>
-  state !== "done" || !!undone?.stayed_count || !!kept;
+  state !== "done" || !!undone?.stayed_count || !!undone?.not_returned?.length || !!kept;
 
 const isMove = ({ did }: Act["what"]) => did === "moved" || did === "placed";
 /** It is about which option a record has, or what goes with that. */
@@ -327,6 +328,7 @@ function Message({ act }: { act: Act }) {
       }
     >
       <Words act={act} />
+      {undone && <NotReturned undone={undone} />}
       {also && <p className="text-text-2">{also}</p>}
       {brought && (
         <p className="text-text-2">

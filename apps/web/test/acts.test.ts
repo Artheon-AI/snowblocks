@@ -75,7 +75,6 @@ async function page(undos = new Map<string, string>(), changes = 1200) {
       similar: nothing,
       add: nothing,
       change: nothing,
-      erase: nothing,
       run: nothing,
       keepRun: nothing,
       mentions: nothing,
@@ -92,6 +91,7 @@ async function page(undos = new Map<string, string>(), changes = 1200) {
         ...change({ trashed_at: to === "trash" ? "2026-12-28T10:00:00Z" : undefined }),
         taken: [],
       })),
+    erase: (operation) => once("erase", operation, () => change({})),
     option: (operation) => once("option", operation, () => ({ records: 0, ...change({}) })),
     async undo(operation, id) {
       const said = (count: number, left: number) => ({
@@ -399,4 +399,20 @@ test("the undos on this machine go with the session or the membership", () => {
   expect([one!.get(run), other!.get(run)]).toEqual([undefined, "c"]);
   forgetUndos((at) => at.account_id === "nora");
   expect(other!.get(run)).toBeUndefined();
+});
+
+test("an erase that was refused leaves the last step where it was", async () => {
+  const { records, refuse, asked } = await page();
+  const one = { kind: "contact", id: "ada" };
+  records.delete(one);
+  await settled();
+  const step = records.lastStep();
+  refuse("changed");
+  const heard: string[] = [];
+  records.erase(one, { refused: (why) => !!heard.push(why) });
+  await settled();
+  // Somebody read it in the window, so no message says it again.
+  expect([heard, records.acts().map(({ does }) => does)]).toEqual([["changed"], ["delete"]]);
+  expect(records.lastStep()).toBe(step);
+  expect(asked.map(([name]) => name)).toEqual(["move", "erase"]);
 });

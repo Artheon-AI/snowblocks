@@ -209,7 +209,7 @@ const iconOf = (element: Element | undefined) =>
 
 it("has a task, a note and a file in the trash, with their icons, and brings them back", async () => {
   const p = await open({ isTrash: true });
-  const lines = page.getByRole("list", { name: "Deleted records" }).getByRole("listitem");
+  const lines = page.getByRole("list", { name: "In the trash" }).getByRole("listitem");
   const said = () => lines.elements().map((one) => one.querySelector("span + span")!.textContent);
   await expect
     .poll(said)

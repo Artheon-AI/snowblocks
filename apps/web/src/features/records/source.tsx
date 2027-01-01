@@ -86,8 +86,11 @@ export type Source = {
   block: OfBlock;
   /** What stands on the timeline of a record beside its changes. */
   onTimeline: KindsOnTimeline;
-  /** Open the page of a record, of a change or of a run. The page with all changes has no ID. */
-  open: (kind: RecordKind | "changes", id: string, how?: Opening) => void;
+  /**
+   * Open the page of a record, of a change or of a run. The page with all changes has no ID. A note
+   * opens among all notes, and a task on the page of what it is about.
+   */
+  open: (kind: RecordKind | "changes" | "note" | "task", id: string, how?: Opening) => void;
   /** Show a record beside the page, or on a phone in a sheet over it. */
   beside: (kind: RecordKind, id: string, how?: OpeningBeside) => void;
 };

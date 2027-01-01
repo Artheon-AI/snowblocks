@@ -163,6 +163,8 @@ export function Words({ act }: { act: Act }) {
       return `Nothing was changed. ${whyNoneOf(problem, records.column(act.what)?.label ?? "Value")}`;
     if (problem === "options_for_admins")
       return "Nothing was taken back. Only the Owner and Admins change stages and reasons.";
+    if (does === "erase" && problem === "changed")
+      return `${act.called ?? "The record"} is not erased. Something else would go by now than you were shown.`;
     if (problem === "not_trashed") return "This is not in the trash any more, so it stays.";
     if (problem === "missing" && act.what.did === "trashed")
       return "Nothing was deleted. One of them is not there any more.";

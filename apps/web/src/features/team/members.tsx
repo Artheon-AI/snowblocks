@@ -1,14 +1,9 @@
 import type { components } from "@snowblocks/api-client";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import { called, PersonName, PersonPicture } from "@/components/person";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -20,10 +15,13 @@ import {
 } from "@/components/ui/select";
 import { privateRequest } from "@/lib/api";
 import { day } from "@/lib/dates";
-import { roleNames, withArticle } from "@/lib/roles";
+import { knownRefusal } from "@/lib/refusal";
+import { managesTeam, roleNames, withArticle } from "@/lib/roles";
 import { useWhileShown } from "@/lib/while-shown";
-import { useTeam } from "./queries";
+import { LeavingWindow, type Removed } from "./leaving-window";
+import { leftKey, useTeam } from "./queries";
 import type { Member, TeamProps } from "./types";
+import { WhoLeft } from "./who-left";
 
 type Role = components["schemas"]["Role"];
 
@@ -33,16 +31,16 @@ type Outcome = {
   to: Role | "removed";
   status: number;
   at: number;
+  /** Who has their records now. */
+  heir?: Member | undefined;
 };
 
 export function Members({
-  client,
-  actor,
-  workspace,
-  signedOut,
-  recheck,
   focusHeading,
+  ...props
 }: TeamProps & { focusHeading: () => HTMLElement | null }) {
+  const { client, actor, workspace, signedOut, recheck } = props;
+  const cache = useQueryClient();
   const whileShown = useWhileShown();
   const { workspace_id, membership_id } = workspace;
   const context = { actor, workspace_id, membership_id };
@@ -50,22 +48,33 @@ export function Members({
   const [pending, setPending] = useState<string>();
   const [outcome, setOutcome] = useState<Outcome>();
   const [removing, setRemoving] = useState<Member>();
-  const [unconfirmed, setUnconfirmed] = useState(false);
+  /** Somebody who left before has nothing any more, and who has it now. */
+  const [handed, setHanded] = useState<string>();
   const removed = useRef(false);
   const team = useTeam({ client, actor, workspace, signedOut, recheck });
 
   // A list read before the reply cannot confirm or contradict it.
   const latest = outcome && team.dataUpdatedAt >= outcome.at ? team.data : undefined;
-  const notice = outcome && describe(outcome, workspace.name, latest ?? undefined);
+  const notice = outcome
+    ? describe(outcome, workspace.name, latest ?? undefined)
+    : handed
+      ? { failed: false, text: handed }
+      : undefined;
 
   /** Send one change, then show what the instance has now rather than what was asked. */
-  async function send(member: Member, request: () => Promise<{ response: Response }>) {
+  async function send(
+    member: Member,
+    request: () => Promise<{ response: Response; error?: { error?: string } }>,
+  ) {
     setPending(member.membership_id);
     setOutcome(undefined);
-    setUnconfirmed(false);
+    setHanded(undefined);
     let status = 0;
+    let why: string | undefined;
     try {
-      status = (await request()).response.status;
+      const answer = await request();
+      status = answer.response.status;
+      why = knownRefusal(answer);
     } catch {
       // The change may have been saved. The list read next decides.
     }
@@ -74,7 +83,7 @@ export function Members({
     const at = Date.now();
     const { data, isError } = await team.refetch();
     setPending(undefined);
-    return { status, at, members: isError ? undefined : (data ?? undefined) };
+    return { status, why, at, members: isError ? undefined : (data ?? undefined) };
   }
 
   async function changeRole(member: Member, to: Role) {
@@ -95,24 +104,34 @@ export function Members({
     setOutcome({ member, to, status, at });
   }
 
-  async function remove(member: Member) {
-    if (pending) return;
-    const { status, at, members } = await send(member, () =>
+  /** `to` gets their records afterwards. The instance says before that whether that can be. */
+  async function remove(member: Member, to?: string): Promise<Removed> {
+    if (pending) return "unknown";
+    const { status, why, at, members } = await send(member, () =>
       client.POST("/api/workspaces/{workspace_id}/members/remove", {
         ...privateRequest,
         signal: AbortSignal.timeout(15000),
         params: { path },
-        body: { workspace: context, membership_id: member.membership_id },
+        body: {
+          workspace: context,
+          membership_id: member.membership_id,
+          ...(to && { records_to: to }),
+        },
       }),
     );
-    const gone = members && !isMember(members, member);
-    if (status !== 204 && status !== 403 && status !== 409 && !gone) {
-      setUnconfirmed(true);
-      return;
-    }
-    removed.current = status === 204 || !!gone;
+    if (why === "recipient_unavailable") return why;
+    const gone = status === 204 || (!!members && !isMember(members, member));
+    if (!gone && status !== 403 && status !== 409) return "unknown";
+    removed.current = gone;
     setOutcome({ member, to: "removed", status, at });
+    if (gone) return "gone";
     setRemoving(undefined);
+    return "refused";
+  }
+  /** Whoever is gone can have left something. */
+  function over() {
+    setRemoving(undefined);
+    if (removed.current) void cache.invalidateQueries({ queryKey: leftKey });
   }
 
   return (
@@ -142,7 +161,7 @@ export function Members({
                 changeRole={(role) => void changeRole(member, role)}
                 remove={() => {
                   removed.current = false;
-                  setUnconfirmed(false);
+                  setHanded(undefined);
                   setOutcome(undefined);
                   setRemoving(member);
                 }}
@@ -178,6 +197,16 @@ export function Members({
           </Button>
         </div>
       )}
+      {team.data && managesTeam(workspace.role) && (
+        <WhoLeft
+          {...{ ...props, focusHeading }}
+          members={team.data}
+          handed={(from, to) => {
+            setOutcome(undefined);
+            setHanded(to ? hasNow(to, called(from)) : undefined);
+          }}
+        />
+      )}
       {/* Stays in sight while a long team scrolls. */}
       <div className="sticky bottom-0 -mx-(--space-4) rounded-b-xl bg-card px-(--space-4)">
         {/* Both are always there, so that screen readers announce what appears in them. */}
@@ -199,39 +228,21 @@ export function Members({
       <AlertDialog
         open={!!removing}
         onOpenChange={(open) => {
-          if (!open && !pending) setRemoving(undefined);
+          if (!open && !pending) over();
         }}
       >
         {removing && (
           <AlertDialogContent finalFocus={() => (removed.current ? focusHeading() : true)}>
-            <AlertDialogTitle>
-              Remove {called(removing)} from {workspace.name}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              They lose access at once. Their account stays.
-            </AlertDialogDescription>
-            {unconfirmed && (
-              <p role="alert" className="text-destructive wrap-anywhere">
-                Could not confirm that {called(removing)} was removed. Try again.
-              </p>
-            )}
-            <div className="mt-2 flex justify-end gap-2">
-              <AlertDialogCancel
-                disabled={!!pending}
-                render={<Button variant="outline" className="max-sm:h-11 max-sm:flex-1" />}
-              >
-                Cancel
-              </AlertDialogCancel>
-              <Button
-                variant="destructive"
-                className="max-sm:h-11 max-sm:flex-1"
-                disabled={!!pending}
-                focusableWhenDisabled
-                onClick={() => void remove(removing)}
-              >
-                {pending ? "Removing…" : "Remove"}
-              </Button>
-            </div>
+            <LeavingWindow
+              {...props}
+              leaver={removing}
+              members={team.data ?? []}
+              remove={(to) => remove(removing, to)}
+              done={(heir) => {
+                if (heir) setOutcome((now) => now && { ...now, heir });
+                over();
+              }}
+            />
           </AlertDialogContent>
         )}
       </AlertDialog>
@@ -243,9 +254,12 @@ export function Members({
 const isMember = (members: Member[], { username }: Member) =>
   members.some((m) => m.username === username);
 
+const hasNow = (heir: Member, whose?: string) =>
+  `${heir.current ? "You have" : `${called(heir)} has`} ${whose ? `the records of ${whose}` : "their records"} now.`;
+
 /** Say nothing once the list shows that a saved change has been overtaken. */
 function describe(
-  { member, to, status }: Outcome,
+  { member, to, status, heir }: Outcome,
   workspace: string,
   members: Member[] | undefined,
 ): { failed: boolean; text: string } | undefined {
@@ -260,7 +274,7 @@ function describe(
       failed: false,
       text:
         to === "removed"
-          ? `${called(member)} no longer has access to ${workspace}.`
+          ? `${called(member)} no longer has access to ${workspace}.${heir ? ` ${hasNow(heir)}` : ""}`
           : `${called(member)} is now ${withArticle(to)}.`,
     };
   return saved ? undefined : { failed: true, text: refusal(member, status) };

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT owner AS \"person!\", count(*) AS \"count!\" FROM contacts o WHERE workspace_id=$1 AND trashed_at IS NULL AND owner IS NOT NULL AND NOT EXISTS (SELECT FROM memberships m WHERE m.workspace_id=$1\n                            AND m.account_id=o.owner) GROUP BY owner",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "person!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contacts",
+            "name": "owner"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "8346e126d39263611753c9b7578cd6a687f01de6ce7cf22b0580a7b67e3c5532"
+}

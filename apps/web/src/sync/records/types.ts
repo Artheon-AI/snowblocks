@@ -40,7 +40,10 @@ export type RunChanges = Schemas["RunChanges"];
 /** Of a run only what it changed on one record, or in one field of it. */
 export type PartOfRun = { record: string; field?: string };
 
-/** Texts that keep a part of a name when somebody is erased, and how many there are. */
+/**
+ * What goes with a record that is erased, what stays, and the texts that keep a part of a name.
+ * `goes` stands for exactly that.
+ */
 export type Mentions = Schemas["Mentions"];
 
 /** What the server says about one field of a kind: its name, its type and what it can hold. */
@@ -158,6 +161,8 @@ export type Words = {
 /** What the engine has to know of a kind of record. Each block describes its own. */
 export type Kind = {
   name: string;
+  /** What one is called in a list or a sentence that nobody gave a title. */
+  unnamed?: string;
   /** Cells that show something else than one field, such as a name in two parts. */
   columns?: Record<string, Column>;
   /** What else a cell says, such as that a day has passed, by what the record says elsewhere. */
@@ -377,8 +382,8 @@ export type Requests = {
     operation: string,
     change: OptionChange,
   ) => Promise<({ records: number } & Partial<RecordPoint>) | OptionRefused | undefined>;
-  /** Erase a record from the trash for good. */
-  erase: (operation: string, id: string) => Promise<Erased | undefined>;
+  /** Erase a record from the trash for good, if what goes with it is still what they `saw`. */
+  erase: (operation: string, id: string, saw?: string) => Promise<Erased | undefined>;
   /** Take back a change or a run. The same operation goes on with it, until nothing is left. */
   undo: (
     operation: string,

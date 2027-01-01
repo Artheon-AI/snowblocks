@@ -106,3 +106,15 @@ export type OptionAct = {
   to?: string | undefined;
   refused: (why: OptionRefused) => boolean;
 };
+
+/** What somebody was shown before they erased a record, and who hears what came of it. */
+export type Erasing = {
+  /** The name that they typed. */
+  called?: string;
+  /** Stands for what goes with it, see `Mentions`. If that is something else by now, it stays. */
+  saw?: string | undefined;
+  /** It is erased, and the page still has it. */
+  erased?: () => void;
+  /** Says whether somebody reads that where they are. */
+  refused?: (why: Problem) => boolean;
+};

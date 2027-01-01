@@ -1354,6 +1354,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/records/left": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lists who left and still has records or open tasks, for the Owner and Admins. */
+        post: operations["listLeft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/records/list": {
         parameters: {
             query?: never;
@@ -2255,6 +2272,11 @@ export interface components {
             /** @description Of any kinds, and all of them in the trash. All are erased, or none. */
             ids: string[];
             operation_id: string;
+            /**
+             * @description What `findMentions` gave as `goes`. If something else would go by now, or other files would
+             *     stay, nothing is erased and the reason is `changed`.
+             */
+            saw?: string | null;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         /** @description What was erased, also when it is repeated. */
@@ -2888,6 +2910,13 @@ export interface components {
         } | {
             folder: components["schemas"]["Folder"];
         };
+        /** @description Somebody who is no member any more, with what nobody took over. */
+        LeftWithRecords: components["schemas"]["Person"] & {
+            account_id: string;
+            counts: {
+                [key: string]: number;
+            };
+        };
         /**
          * @description One unresolved line in the written Markdown. Send the chosen text in another
          *     edit with the merged text as saw and a fresh operation ID.
@@ -3075,6 +3104,11 @@ export interface components {
                 [key: string]: number;
             };
             count: number;
+            /**
+             * @description Stands for exactly what would go and which uploads would stay. Whoever gives it to
+             *     `eraseRecords` as `saw` erases nothing else.
+             */
+            goes: string;
             /** @description The first 50. */
             mentions: components["schemas"]["Mention"][];
             /** @description Uploads that also belong to other records. A person should check their contents. */
@@ -9413,6 +9447,64 @@ export interface operations {
             };
             /** @description The page is from an earlier version of the server. Load it again. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    listLeft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceContext"];
+            };
+        };
+        responses: {
+            /** @description Everybody who is no member any more, with what nobody took over. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeftWithRecords"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

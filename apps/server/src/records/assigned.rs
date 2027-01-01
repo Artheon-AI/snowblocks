@@ -13,9 +13,13 @@ use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest, 
 
 type Owned = for<'a> fn(&'a mut PgConnection, Uuid, Uuid, i64) -> Pending<'a, (i64, Vec<Uuid>)>;
 
+type Left = for<'a> fn(&'a mut PgConnection, Uuid) -> Pending<'a, Vec<(Uuid, i64)>>;
+
 pub(crate) struct Assignment {
     pub(crate) field: &'static str,
     pub(crate) owned: Owned,
+    /// Everybody who is no member and still has some, with how many.
+    pub(crate) left: Left,
 }
 
 /// Keep the table and column names as literals so that the compiler checks
@@ -34,6 +38,17 @@ macro_rules! assigned {
                         workspace, person, limit
                     ).fetch_one(db).await?;
                     Ok((row.count,row.ids))
+                }),
+                left: |db, workspace| Box::pin(async move {
+                    let rows = sqlx::query!(
+                        "SELECT " + $field + r#" AS "person!", count(*) AS "count!" FROM "# + $table +
+                        " o WHERE workspace_id=$1 AND trashed_at IS NULL AND " + $field + " IS NOT NULL"
+                        $(+ " AND " + $finished + " IS NULL")? +
+                        " AND NOT EXISTS (SELECT FROM memberships m WHERE m.workspace_id=$1
+                            AND m.account_id=o." + $field + ") GROUP BY " + $field,
+                        workspace
+                    ).fetch_all(db).await?;
+                    Ok(rows.into_iter().map(|row| (row.person,row.count)).collect())
                 })
             })
         }
@@ -91,21 +106,7 @@ pub(super) async fn count(
 ) -> Result<Assigned, Failure> {
     let workspace = input.workspace.at(destination)?;
     let mut write = Write::reading(db).await?;
-    let actor = sqlx::query!(
-        r#"SELECT workspace_id,role AS "role: Role" FROM active_membership($1,$2,$3,$4,$5)"#,
-        digest(token),
-        workspace.actor.instance_id,
-        workspace.actor.account_id,
-        workspace.workspace_id,
-        workspace.membership_id
-    )
-    .fetch_optional(write.db())
-    .await?
-    .ok_or(Failure::Unauthorized)?;
-    let (here, role) = actor
-        .workspace_id
-        .zip(actor.role.filter(|r| r.manages()))
-        .ok_or(Failure::Forbidden)?;
+    let (here, role) = manager(&mut write, &workspace, token).await?;
     let found = sqlx::query!(
         r#"SELECT a.id AS "id!", a.username AS "username!", a.name AS "name!",
             m.id AS "membership?", m.role AS "role?: Role"
@@ -138,4 +139,79 @@ pub(super) async fn count(
             },
         });
     Ok(Assigned { person, counts })
+}
+
+/// The workspace of an Owner or Admin, and which of the two they are.
+async fn manager(
+    write: &mut Write,
+    workspace: &WorkspaceContext,
+    token: &str,
+) -> Result<(Uuid, Role), Failure> {
+    let actor = sqlx::query!(
+        r#"SELECT workspace_id,role AS "role: Role" FROM active_membership($1,$2,$3,$4,$5)"#,
+        digest(token),
+        workspace.actor.instance_id,
+        workspace.actor.account_id,
+        workspace.workspace_id,
+        workspace.membership_id
+    )
+    .fetch_optional(write.db())
+    .await?
+    .ok_or(Failure::Unauthorized)?;
+    actor
+        .workspace_id
+        .zip(actor.role.filter(|r| r.manages()))
+        .ok_or(Failure::Forbidden)
+}
+
+/// Somebody who is no member any more, with what nobody took over.
+#[derive(Serialize, ToSchema)]
+#[schema(as = LeftWithRecords)]
+pub(super) struct Gone {
+    account_id: String,
+    #[serde(flatten)]
+    person: Named,
+    #[schema(value_type = BTreeMap<String, i64>)]
+    counts: Counts,
+}
+
+/// However they left: removed without a new owner, in a handover that broke off, or by themselves.
+pub(super) async fn left(
+    db: &Database,
+    kinds: Kinds,
+    input: WorkspaceContext,
+    token: &str,
+    destination: &str,
+) -> Result<Vec<Gone>, Failure> {
+    let workspace = input.at(destination)?;
+    let mut write = Write::reading(db).await?;
+    let (here, _) = manager(&mut write, &workspace, token).await?;
+    let mut all: BTreeMap<Uuid, Counts> = BTreeMap::new();
+    for kind in kinds {
+        if let Some(assignment) = kind.assignment() {
+            for (person, count) in (assignment.left)(write.db(), here).await? {
+                all.entry(person)
+                    .or_default()
+                    .insert(kind.name().to_owned(), count);
+            }
+        }
+    }
+    let ids: Vec<_> = all.keys().copied().collect();
+    let people = sqlx::query!(
+        "SELECT id,username,name FROM accounts WHERE id=ANY($1) ORDER BY lower(username)",
+        &ids
+    )
+    .fetch_all(write.db())
+    .await?;
+    Ok(people
+        .into_iter()
+        .map(|row| Gone {
+            account_id: row.id.to_string(),
+            person: Named {
+                username: row.username,
+                name: row.name,
+            },
+            counts: all.remove(&row.id).unwrap_or_default(),
+        })
+        .collect())
 }

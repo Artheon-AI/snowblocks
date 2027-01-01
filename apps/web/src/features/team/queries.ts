@@ -8,6 +8,7 @@ import type { TeamProps } from "./types";
 
 const invitations = ["invitations"];
 const members = ["members"];
+export const leftKey = [...members, "left"];
 /**
  * Read whatever names people again, because one of them changed, or an agent of whoever is here. The
  * instance says it in the same way when a setting of the workspace or of a block changed, so the
@@ -80,6 +81,35 @@ export function useTeam(
         return null;
       }
       if (!data) throw new Error("Team unavailable");
+      return data;
+    },
+  });
+}
+
+/** Who left while nobody took over what they had. The key is one of the members, as it changes with them. */
+export function useLeft({ client, actor, workspace, signedOut, recheck }: TeamProps) {
+  const whileShown = useWhileShown();
+  const { workspace_id, membership_id } = workspace;
+  const context = { actor, workspace_id, membership_id };
+  return useQuery({
+    queryKey: [...leftKey, context],
+    gcTime: 0,
+    networkMode: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: 30000,
+    queryFn: async ({ signal }) => {
+      const { response, data } = await client.POST("/api/workspaces/{workspace_id}/records/left", {
+        ...privateRequest,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+        params: { path: { workspace_id } },
+        body: context,
+      });
+      if (response.status === 401 && !signal.aborted) whileShown(signedOut);
+      if (response.status === 403) {
+        if (!signal.aborted) whileShown(recheck);
+        return null;
+      }
+      if (!data) throw new Error("Those who left unavailable");
       return data;
     },
   });

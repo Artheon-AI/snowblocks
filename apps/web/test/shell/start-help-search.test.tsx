@@ -185,3 +185,20 @@ it("leaves the width of the page list to the look until someone chooses one", as
   await screen.findByRole("separator", { name: "Resize the page list" });
   expect(chosen()).toBe("");
 });
+
+it("opens the trash from search for an Editor, and offers it to no Viewer", async () => {
+  instance.role = "editor";
+  const user = open();
+  await user.click(await button("Search North"));
+  await user.type(await screen.findByRole("combobox"), "trash");
+  await user.click(await screen.findByRole("option", { name: /^Open the trash/ }));
+  await screen.findByRole("dialog", { name: "Trash" });
+  cleanup();
+  localStorage.clear();
+  instance.role = "viewer";
+  const viewer = open();
+  await viewer.click(await button("Search North"));
+  await viewer.type(await screen.findByRole("combobox"), "trash");
+  await settled();
+  expect(screen.queryByRole("option", { name: /^Open the trash/ })).toBeNull();
+});

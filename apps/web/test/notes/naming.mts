@@ -306,6 +306,8 @@ async function links(note: Note) {
   await press("Mod+a");
   await choose("ada@berg.example");
   await is("[word](mailto:ada@berg.example)", "the address of a person");
+  await type("!");
+  await is("[word](mailto:ada@berg.example)!", "what comes next takes the place of no word");
   await open("word");
   await choose("");
   await field.waitFor({ state: "detached" });

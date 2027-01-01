@@ -60,7 +60,8 @@ export function link(state: EditorState, typed: string) {
     state.doc.nodesBetween(from, to, (node, at) => {
       if (node.isText) tr.addMark(Math.max(from, at), Math.min(to, at + node.nodeSize), mark);
     });
-    return tr.scrollIntoView();
+    // Behind them, so that what they type next does not take the place of their words.
+    return tr.setSelection(TextSelection.create(tr.doc, to)).scrollIntoView();
   }
   const $from = state.doc.resolve(from);
   const looks = $from.marks().filter(({ type }) => type !== marks.link);

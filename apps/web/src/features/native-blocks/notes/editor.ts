@@ -23,6 +23,7 @@ import { clipboard } from "./paste";
 import { choices, type Choices } from "./choices";
 import { read } from "./read";
 import { docOf, mentionOf, nodes, writeDoc } from "./schema";
+import { spareSpace } from "./spare-space";
 import { takeIn } from "./take-in";
 import type { Whom } from "./whom";
 import { isComposing } from "@/lib/keys";
@@ -190,7 +191,7 @@ export function edit(place: HTMLElement, wanted: Wanted) {
           new Plugin({ props: { handleKeyDown: ofList } }),
           ...editing(takes),
           history({ newGroupDelay: piece }),
-          ...[choices, naming, linking],
+          ...[choices, naming, linking, spareSpace],
         ],
       }),
       scrollThreshold: beside,

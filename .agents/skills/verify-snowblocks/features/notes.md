@@ -54,7 +54,7 @@ printf '## Morning visit\n\n- [ ] Call\n\nSend a letter' | just snowblocks recor
 just snowblocks record show "$NOTE" -w Tidewell --as felix
 ```
 
-Look for **Morning visit** and the tick. Repeat from version 1 with another heading and change the last line too. The new last line stays. The answer has the heading under `conflicts`, with `saw`, `saved` and `want`. The current version lets you choose a heading with another edit.
+Look for **Morning visit** and the tick. Repeat from version 1 with another heading and change the last line too. The new last line stays. The answer has the heading under `conflicts`, with `saw`, `saved` and `want`, its place in the saved text as `line` and in the text that was sent as `want_line`. The current version lets you choose a heading with another edit.
 
 Without `--version` a text edit is refused. A missing file is refused too. `text=@@someone` writes **@someone**. In the tools, give the text itself, even when it begins with @.
 

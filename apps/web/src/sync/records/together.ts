@@ -14,6 +14,11 @@ export type Sent = {
   want: string;
   /** What this person began from once it is saved. */
   base: string;
+  /**
+   * The places among the lines of `base` for which `want` has none, because somebody else took them
+   * out and this person has not answered yet.
+   */
+  unsent?: number[];
 };
 /** Two people changed the same. One who took it out has nothing there. */
 export type Question = {
@@ -23,8 +28,11 @@ export type Question = {
   mine: string | undefined;
 };
 export type Choice = "saved" | "mine" | "both";
-/** A line that the server kept as somebody else saved it. */
-export type Conflict = { saw: string; want?: string | null };
+/**
+ * A line that the server kept as somebody else saved it. `want_line` is its place among the lines
+ * of what was sent that are not empty, or the gap where it was taken out.
+ */
+export type Conflict = { saw: string; want?: string | null; want_line: number };
 
 /**
  * How what somebody writes and what others save become one. All of it can be worked out from what

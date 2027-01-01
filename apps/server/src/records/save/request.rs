@@ -162,6 +162,9 @@ pub(crate) struct LineConflict {
     /// Zero-based index among nonempty lines in the merged text. For a deletion
     /// this is the gap before that line (the line count means the end).
     pub(crate) line: usize,
+    /// Zero-based index among nonempty lines in the text that this writer sent.
+    /// For a deletion this is the gap where the line was.
+    pub(crate) want_line: usize,
     /// Original line from the base text.
     pub(crate) saw: String,
     /// First writer's line, retained in the document. Null if they deleted it.

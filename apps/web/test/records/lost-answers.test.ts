@@ -48,6 +48,29 @@ test.each([false, true])(
   },
 );
 
+test("a line in dispute that says what another one says is still asked about", async () => {
+  const { server, felix } = await disputed((text) => text.replace("two", "three"));
+  expect(server.note()!.text).toBe("one\n\ntheirs\n\nthree");
+  expect(felix.sees()).toBe("one\n\nthree\n\nthree");
+  expect([felix.heard.unsaved, felix.state().isLook]).toEqual([1, true]);
+  expect(felix.questions()).toMatchObject([{ line: 1, saved: "theirs", mine: "three" }]);
+  felix.writing.looked(felix.id());
+  felix.choose("both");
+  await wait(2_000);
+  expect(server.note()!.text).toBe("one\n\ntheirs\n\nthree\n\nthree");
+});
+
+test("a line that was added above an edited one is not lost with the answer", async () => {
+  const { server, felix } = await disputed((text) => text.replace("two", "new\n\ntwo edited"));
+  expect(server.note()!.text).toBe("one\n\ntheirs\n\ntwo edited\n\nthree");
+  expect(felix.sees()).toBe("one\n\ntheirs\n\nnew\n\ntwo edited\n\nthree");
+  expect([felix.heard.unsaved, felix.state().isLook]).toEqual([1, true]);
+  felix.writing.looked(felix.id());
+  await wait(2_000);
+  expect(server.note()!.text).toBe("one\n\ntheirs\n\nnew\n\ntwo edited\n\nthree");
+  expect(felix.heard.unsaved).toBe(0);
+});
+
 test("what did arrive is there once, and nobody has to look through it", async () => {
   const { server, felix } = await disputed((text) => text + "\n\nfour");
   expect(server.note()!.text).toBe("one\n\ntheirs\n\nthree\n\nfour");

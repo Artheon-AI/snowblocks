@@ -60,6 +60,7 @@ pub(super) fn merge(
             replies[one.asked.at].extend(conflicts.into_iter().map(|both| LineConflict {
                 field: field.clone(),
                 line: both.line,
+                want_line: both.want_line,
                 saw: both.saw,
                 saved: both.saved,
                 want: both.want,

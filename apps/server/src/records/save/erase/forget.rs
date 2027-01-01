@@ -44,13 +44,15 @@ impl Forgets {
         .fetch_all(write.db())
         .await?;
         // In one order, because two records of one import can be erased by two people at once.
+        // A long list of sources can make PostgreSQL scan the whole history.
+        // As a set it can be joined to the index of effects alone.
         let revisions = sqlx::query_scalar!(
             "SELECT c.revision FROM record_changes c WHERE c.workspace_id = $1 AND c.revision IN
                 (SELECT revision FROM record_changes WHERE workspace_id=$1 AND operation_id=ANY($5)
                 UNION ALL SELECT r.revision FROM changed_records r
                     WHERE r.workspace_id = $1 AND r.record_id = ANY($2)
                 UNION ALL SELECT revision FROM changed_records
-                    WHERE workspace_id=$1 AND effect IS NOT NULL AND (effect->>'source')::uuid=ANY($2)
+                    WHERE workspace_id=$1 AND effect IS NOT NULL AND (effect->>'source')::uuid IN (SELECT unnest($2::uuid[]))
                 UNION ALL SELECT r.revision FROM changed_records r
                     WHERE r.workspace_id = $1 AND r.record_id = ANY($3) AND (r.what = 'added' OR r.stretch > 0
                         OR EXISTS (SELECT FROM jsonb_array_elements(r.fields) f
@@ -72,14 +74,18 @@ impl Forgets {
         )
         .execute(write.db())
         .await?;
+        // A single revision may have hundreds of unrelated records. Use the
+        // source index for effects on other records and the record index
+        // for the ones erased. The two sets must be disjoint.
         sqlx::query!(
             "WITH kept AS (DELETE FROM record_undo_kept
-                WHERE workspace_id = $1 AND record_id = ANY($2))
-            UPDATE changed_records SET effect=NULL, fields = CASE
-                WHEN record_id <> ALL($2) THEN fields WHEN what='edited' THEN '[]'::jsonb END
-            WHERE workspace_id=$1 AND revision=ANY($3) AND (
-                (record_id=ANY($2) AND (fields IS NOT NULL OR effect IS NOT NULL))
-                OR (effect->>'source')::uuid=ANY($2))",
+                WHERE workspace_id = $1 AND record_id = ANY($2)),
+            indirect AS (UPDATE changed_records SET effect=NULL
+                WHERE workspace_id=$1 AND revision=ANY($3) AND record_id <> ALL($2)
+                    AND effect IS NOT NULL AND (effect->>'source')::uuid IN (SELECT unnest($2::uuid[])))
+            UPDATE changed_records SET effect=NULL, fields = CASE WHEN what='edited' THEN '[]'::jsonb END
+            WHERE workspace_id=$1 AND revision=ANY($3) AND record_id=ANY($2)
+                AND (fields IS NOT NULL OR effect IS NOT NULL)",
             workspace,
             &self.gone,
             &revisions,

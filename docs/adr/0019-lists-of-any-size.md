@@ -67,7 +67,7 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 ## What counts as fast enough
 
-With 100,000 contacts, 20,000 companies and the load described below, on a server and a PostgreSQL that share two processors and 4 GB, 19 of 20 answers over HTTP take less than this:
+These are the targets over HTTP for 19 of 20 requests with 100,000 contacts, 20,000 companies and the load below. PostgreSQL and the server share two processors and 4 GB.
 
 | Request | Limit |
 | --- | --- |
@@ -75,19 +75,47 @@ With 100,000 contacts, 20,000 companies and the load described below, on a serve
 | 10,000 IDs in any order | 250 ms |
 | A search, or where it stands in the table | 150 ms |
 | Save an edit, or open a record | 50 ms |
+| Tasks for one person or everyone, deals by next step, or a page of activity | 100 ms |
+| Finish a task or save a note | 50 ms |
+| Search in notes | 150 ms |
+| The board in any order | 100 ms |
+| Move a card | 50 ms |
 
-The board has the limit of the first rows, and moving a card that of an edit, with 5,000 open and 20,000 closed deals beside the rest. We measured it over HTTP on 30 December 2026, on a quiet server with 16 processors, with 2,000 cards in one column and none of the load below. The first figure is from a workspace with 1,000 companies, the second from one with 20,000 companies and 100,000 contacts:
+On 1 January 2027 the release server and PostgreSQL 17 shared two processors and 4 GB. The client ran on other processors. The workspace held 5,000 open and 20,000 closed deals, with 2,000 cards in one column. The server with tasks also had 400,000 tasks, 100,000 of them open, 50,000 notes and 20,000 files.
 
-| Request | Limit | Half of the answers | 19 of 20 |
-| --- | --- | --- | --- |
-| The board in its own order | 100 ms | 51 and 80 ms | 68 and 97 ms |
-| The board in another order, with a filter | 100 ms | 50 and 55 ms | 62 and 79 ms |
-| The board with a search | 150 ms | 45 and 77 ms | 66 and 109 ms |
-| Move a card, with a place or without | 50 ms | 8 to 18 ms | 10 to 22 ms |
+We alternated the server before tasks and the server with tasks for five rounds on the same deals. Each round started a fresh server and collected new database statistics. We sent each request 20 times without other traffic. Each cell gives the median of the five nineteenth-fastest replies in milliseconds. The Pipeline tab adds a condition on open stages. The first two columns omit it.
 
-One statement gives the sums of a board with its first cards, and an index has all that it reads of a deal. The row of a record comes from a function that PostgreSQL works into the query, because one that it has to start for each row takes several times as long. A day is compared as a `date`, which an index by stage and closing day finds. A search finds its deals once for the whole board, and each of several words once. The figures [under the load](#consequences) are below.
+| Order and condition | Before tasks | With tasks | Tab before tasks | Tab with tasks |
+| --- | ---: | ---: | ---: | ---: |
+| Order by hand | 103.9 | 85.2 | 95.4 | 70.8 |
+| Days in stage, no owner | 132.7 | 72.9 | 128.0 | 73.6 |
+| Value over 5,000 | 113.2 | 92.0 | 109.7 | 75.8 |
+| Expected close within 30 days | 74.3 | 71.2 | 75.8 | 81.8 |
+| Name, one owner | 71.8 | 67.1 | 66.4 | 62.3 |
 
-The load is 29 requests a second beside an import of 2,500 contacts a second. Half of the first rows are sorted by name, as the table opens, and the rest are in twelve other orders and filters. **The limits hold for this mix as a whole, not for each order by itself.** `just speed` measures it. With deals come 6 more requests a second: the board in its own order, in others and with a search, cards that move, a list of deals with its sums, the page of a company, and companies with their open deals.
+The target is 100 ms in each order. The server with tasks met it in 49 of 50 groups. By value without the tab condition it took **101.1**, 75.9, 92.0, 75.0 and 93.5 ms. The host load rose later in the first pair, during a different order. We repeated the pair and kept the original results above. In the repeat all ten groups with tasks were within 100 ms, including 91.7 ms by value.
+
+One snapshot supplies the first cards, the sums for open and recently closed stages and the counts over all time. Counting one closed stage at a time let PostgreSQL use the index by stage even with a filter by value. For days in stage the board looks up the last stay of each matching deal. It builds cursors only for the first cards of a stage, reads those cards with their amounts and reads their linked records in one statement. The next step is read only for open cards.
+
+A fresh `just speed` run on another database gave these nineteenth-fastest replies in milliseconds.
+
+| Order | Board | Pipeline tab |
+| --- | ---: | ---: |
+| Order by hand | 84.5 | 89.1 |
+| Days in stage | 66.0 | 67.3 |
+| Value | 72.4 | 77.4 |
+| Expected close | 68.3 | 68.5 |
+| Name | 65.9 | 60.3 |
+
+A board with a search took 85.1 ms against 150 ms. Moving a card took 24.5 ms against 50 ms.
+
+The load starts with 29 requests a second beside an import of 2,500 contacts a second. Half of the first rows are sorted by name, as the table opens, and the rest are in twelve other orders and filters. The limits apply to the mix as a whole. `just speed` measures it. Deals add six requests a second for boards, moves, lists with sums, the page of a company and companies with their open deals. Tasks, notes and activity add another six requests a second. A pair of people saving the same note sends two writes together.
+
+We alternated three runs of the original load with deals on each server, with 20 seconds of arrivals per run. Both processors were at least 98% busy together. Of 300 batches of 500 contacts, 179 succeeded before tasks and 188 with tasks. Both servers returned errors, so equal import throughput is unproved. Among successful requests the middle of the three 95th percentiles for the first rows was 1,708 ms before tasks and 1,215 ms with tasks. For a search it was 1,217 and 1,133 ms respectively. **Both servers missed the limits under this load.**
+
+The fresh `just speed` run sent 20 requests for each of the other 415 orders and filters. The nineteenth reply exceeded 100 ms for 58 of them. In ten batches of 500 contacts, the slowest erase took 1,489.4 ms against 2,000 ms.
+
+Erasing contacts also clears references to them. Looking up the sources of effects as a set lets PostgreSQL use the index on those sources. The history update handles erased records and effects on other records separately. In five alternating rounds of ten erases with fresh servers and separate database copies, 39 batches exceeded two seconds before these changes and 24 afterwards. The slowest batch took 8,967 and 12,807 ms respectively. The misses continued beyond the first batch. In two extra rounds after the host load rose, 19 of 20 batches still missed on the updated server. The load rose again during both rounds.
 
 In a browser on the same machine rows show within 300 ms after a click or the last key of a search. An edit shows in the next frame, no frame takes longer than 50 ms while somebody scrolls, and a colleague sees a change within 1.5 seconds. A script measures it by hand. In CI it would fail by chance. A limit that cannot be met is reported with its numbers and does not move.
 

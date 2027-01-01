@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT DISTINCT entry_id AS \"id!\" FROM entry_about\n                    WHERE workspace_id = $1 AND target = ANY($2) AND task_id IS NOT NULL",
+  "query": "SELECT DISTINCT note_id AS \"id!\" FROM entry_about\n                    WHERE workspace_id = $1 AND target = ANY($2) AND note_id IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -10,7 +10,7 @@
         "origin": {
           "Table": {
             "table": "entry_about",
-            "name": "entry_id"
+            "name": "note_id"
           }
         }
       }
@@ -22,8 +22,8 @@
       ]
     },
     "nullable": [
-      false
+      true
     ]
   },
-  "hash": "ff876f9bdc77789c717d7be839e47acd512908a1d07f03500da01fbdf46ac329"
+  "hash": "0b381c4a51e54fdf09ea890f0b01e06876b2b967ee537cafbea2f2ab8794bd1d"
 }

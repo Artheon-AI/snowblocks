@@ -276,7 +276,13 @@ pub(super) async fn list(
     }
     let limit = if input.count_only { 0 } else { limit };
     let (listed, count) = query
-        .rows(reading.write.db(), workspace, from.as_ref(), limit)
+        .rows(
+            reading.write.db(),
+            workspace,
+            from.as_ref(),
+            limit,
+            days.as_ref(),
+        )
         .await?;
     let records = listed
         .rows

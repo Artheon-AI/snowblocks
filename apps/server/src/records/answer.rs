@@ -191,15 +191,15 @@ impl Reading {
                 wanted.entry(target).or_default().insert(id);
             }
         }
-        let mut linked = Vec::new();
-        for (kind, ids) in wanted {
-            let kind = find(kinds, kind).ok_or(Failure::Unavailable)?;
+        let mut groups = Vec::with_capacity(wanted.len());
+        for (name, ids) in wanted {
+            let kind = find(kinds, name).ok_or(Failure::Unavailable)?;
             let mut ids: Vec<_> = ids.into_iter().collect();
-            ids.sort();
-            let loaded = kind.summary(self.write.db(), self.workspace, &ids).await?;
-            linked.extend(loaded.iter().map(|record| Record::new(kind, record)));
+            ids.sort_unstable();
+            groups.push((kind, ids));
         }
-        Ok(linked)
+        groups.sort_unstable_by_key(|(kind, _)| kind.name());
+        super::query::linked(self.write.db(), self.workspace, groups).await
     }
 
     /// Everybody whom these values name, each once.

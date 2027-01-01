@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { loadavg } from "node:os";
 
-import { ask, save, type Context } from "./asking.ts";
+import { ask, save, report, host, type Context } from "./asking.ts";
 
 type Page = {
   entries: { entry: string; id: string }[];
@@ -10,29 +9,14 @@ type Page = {
   older: number;
   available: string[];
 };
-const host = () => loadavg()[0]!.toFixed(2);
-
-/** Nearest rank. In a group of twenty the nineteenth counts, even when the last one is slow. */
-function report(what: string, ms: number[], limit: number, before: string, every = false) {
-  const values = ms.toSorted((a, b) => a - b);
-  const p95 = values[Math.ceil(values.length * 0.95) - 1]!;
-  const median = (values[9]! + values[10]!) / 2;
-  const worst = values.at(-1)!;
-  const met = (every ? worst : p95) <= limit;
-  console.log(
-    `  ${what} (${String(values.length)}): median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${worst.toFixed(1)} ms, limit ${String(limit)} ms. Load ${before} to ${host()}.${met ? "" : " OVER"}`,
-  );
-  return met;
-}
-
-/** Measure on its own, in the same large workspace as the lists, after they are done. */
-export async function activity(
-  owner: Context,
-  sql: (text: string) => string,
-  restart: () => Promise<void>,
-) {
+/** Both companies are new so nothing that was linked before can change the counts. */
+export async function fillEntries(owner: Context, sql: (text: string) => string) {
   const company = randomUUID();
-  await save(owner, [{ id: company, kind: "company", add: { name: "Quay Works" } }]);
+  const busy = randomUUID();
+  await save(owner, [
+    { id: company, kind: "company", add: { name: "Quay Works" } },
+    { id: busy, kind: "company", add: { name: "Long List" } },
+  ]);
   const workspace = String(owner.workspace["workspace_id"]);
   const person = (owner.workspace["actor"] as { account_id: string }).account_id;
   console.log(
@@ -40,11 +24,40 @@ export async function activity(
   );
   const fixture = readFileSync(new URL("./activity.sql", import.meta.url), "utf8");
   sql(`\\set workspace ${workspace}
+\\set busy ${busy}
 \\set company ${company}
 \\set person ${person}
 ${fixture}`);
   sql("VACUUM ANALYZE");
 
+  const counts =
+    sql(`SELECT count(*), count(*) FILTER (WHERE finished_at IS NULL AND trashed_at IS NULL),
+    (SELECT count(*) FROM notes WHERE workspace_id='${workspace}'),
+    (SELECT count(*) FROM files WHERE workspace_id='${workspace}')
+    FROM tasks WHERE workspace_id='${workspace}'`);
+  if (counts !== "400000|100000|50000|20000") throw new Error(`Incomplete fill: ${counts}`);
+  console.log("400,000 tasks (100,000 open), 50,000 notes and 20,000 files.");
+  // Choose records with files from the same company, also when the IDs change.
+  const [contact, deal] = sql(`SELECT
+    (SELECT a.contact_id FROM entry_about a JOIN contact_companies c
+        ON c.workspace_id=a.workspace_id AND c.contact_id=a.contact_id
+        WHERE a.workspace_id='${workspace}' AND c.company_id='${company}' AND a.file_id IS NOT NULL
+        GROUP BY a.contact_id ORDER BY count(*) DESC, a.contact_id LIMIT 1),
+    (SELECT a.deal_id FROM entry_about a JOIN deals d
+        ON d.workspace_id=a.workspace_id AND d.id=a.deal_id
+        WHERE a.workspace_id='${workspace}' AND d.company='${company}' AND a.file_id IS NOT NULL
+        GROUP BY a.deal_id ORDER BY count(*) DESC, a.deal_id LIMIT 1)`).split("|");
+  if (!contact || !deal) throw new Error("Missing contact or deal with files");
+  return { company, busy, contact, deal };
+}
+
+export async function activity(
+  owner: Context,
+  sql: (text: string) => string,
+  restart: () => Promise<void>,
+  company: string,
+) {
+  const workspace = String(owner.workspace["workspace_id"]);
   const read = async (ms: number[], remaining: number, cursor?: string) => {
     const start = performance.now();
     const page = await ask<Page>(owner, "records/history", { id: company, cursor });
@@ -94,6 +107,7 @@ ${fixture}`);
   // Move 500 finished tasks back and forth. This replaces 500 pointers on every save.
   const rows = sql(`SELECT t.entry_id, t.contact_id FROM timeline t
     WHERE t.workspace_id = '${workspace}' AND t.kind='task' AND t.contact_id IS NOT NULL
+      AND (SELECT count(*) FROM entry_about a WHERE a.workspace_id=t.workspace_id AND a.entry_id=t.entry_id)=1
       AND NOT EXISTS (SELECT FROM contact_companies c WHERE c.workspace_id=t.workspace_id
         AND c.contact_id=t.contact_id AND c.company_id='${company}') LIMIT 500`);
   const tasks = rows.split("\n").map((row) => row.split("|"));

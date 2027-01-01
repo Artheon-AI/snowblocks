@@ -32,7 +32,7 @@ A company shows what happened with its contacts and deals. A contact can move to
 
 ## Consequences
 
-- We measured a company with 600 linked contacts and deals, 35,714 changes and 12,000 entries, on PostgreSQL alone in a workspace with a million changes. A page and the number of older entries took about 85 ms once the data was in memory. The history alone took 100 ms the first time.
+- For a company with 600 linked records, 35,000 changes and 12,000 entries, the slowest group of ordinary pages took 64.4 ms for 19 of 20 over HTTP. [How we measured](#reading-a-large-company) is below.
 - The entries of a contact who moves on leave the company with them. What is about the company as well stays.
 - An entry that is saved late, with a time above the place where somebody reads, is seen when the page is opened again.
 - A new kind of entry says in its save what it points to and who may read it. The page needs a sentence for it.
@@ -49,17 +49,19 @@ On 31 December 2026 we measured the optimised server over HTTP with PostgreSQL 1
 
 Before limiting the records by revision, the nineteenth first page took 106.2 ms. In a repeat it took 104.6 ms even though all the queries in that group found their blocks in memory and wrote none. A forced checkpoint after four rounds did not make the next four faster. The cost followed first use of a connection. After a restart, seven other connections each parsed 20 statements. In three traces, parsing and binding averaged 19.1 ms on first use and 7.2 ms on reuse. We include these requests. There is no wait or warmup between the restarts and the page measurements.
 
-In the full `just speed` run, the measurements followed the concurrent load, imports into another workspace and the long history with 5,000 erased contacts. Times are milliseconds for 20 requests per row, with the host’s one-minute load before and after. The nineteenth must be within 100 ms in **each** group of ordinary pages. Every first response after a restart must be within 300 ms. Each save must finish within two seconds. We test both orders and then alternate the two pages.
+On 1 January 2027 we repeated the measurement in `just speed` with the [large workspace](0019-lists-of-any-size.md#what-counts-as-fast-enough), including 400,000 tasks, 50,000 notes and 20,000 files. The same company still had 47,000 items in its activity, with a second company for the list of 12,000 tasks. We ran `VACUUM ANALYZE` and read the activity before the mixed load with tasks and the erase exercise.
+
+Times are milliseconds for 20 requests per row, with the host’s one-minute load before and after. The nineteenth fastest must be within 100 ms in **each** group of ordinary pages. Every first response after a restart must be within 300 ms. Each save must finish within two seconds. We test both orders and then alternate the two pages.
 
 | Request | Median | 19th | Slowest | Load |
 | --- | ---: | ---: | ---: | --- |
-| First after restarting the server | 78.0 | 105.2 | 110.0 | 1.18–1.62 |
-| First page, round 1 | 58.5 | 87.2 | 87.5 | 1.62–1.62 |
-| Second page, round 1 | 52.3 | 68.7 | 77.9 | 1.62–1.62 |
-| Second page, round 2 | 48.5 | 63.6 | 67.0 | 1.62–1.57 |
-| First page, round 2 | 46.9 | 60.0 | 61.0 | 1.57–1.57 |
-| First page, alternating | 45.9 | 50.1 | 52.5 | 1.57–1.57 |
-| Second page, alternating | 46.6 | 55.2 | 64.0 | 1.57–1.57 |
-| Move 500 tasks | 170.7 | 206.4 | 229.4 | 1.57–1.53 |
+| First after restarting the server | 62.9 | 76.7 | 87.5 | 1.20–1.49 |
+| First page, round 1 | 50.3 | 64.4 | 67.3 | 1.49–1.45 |
+| Second page, round 1 | 45.0 | 60.8 | 63.3 | 1.45–1.45 |
+| Second page, round 2 | 47.0 | 60.4 | 61.8 | 1.45–1.45 |
+| First page, round 2 | 42.0 | 55.7 | 56.0 | 1.45–1.45 |
+| First page, alternating | 39.0 | 56.0 | 58.3 | 1.45–1.45 |
+| Second page, alternating | 40.6 | 53.0 | 54.3 | 1.45–1.45 |
+| Move 500 tasks | 152.8 | 210.3 | 255.0 | 1.45–1.42 |
 
-All the activity groups met their limits. The earlier concurrent load still missed its limits with both processors fully busy, as it did before these timeline changes.
+The two processors were too busy to meet the limits [under concurrent load](0019-lists-of-any-size.md#what-counts-as-fast-enough).

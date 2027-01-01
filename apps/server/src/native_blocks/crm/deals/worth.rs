@@ -6,31 +6,48 @@ use crate::records::{Adds, Description, Elsewhere, Type, Worth};
 /// A deal that closed keeps its rate, and the factor leads on to the currency that the workspace has
 /// now. An open one follows the rate that counts today. Nobody can say what one without a rate is
 /// worth. Each list of rates and the chances of the stages are read once, however many
-/// deals there are.
+/// deals there are. In the workspace currency the factor is exactly one,
+/// so no lookup in the map or conversion from text is needed.
 macro_rules! one {
     ($deal:literal) => {
         concat!(
-            "round(",
+            "CASE WHEN ",
             $deal,
-            ".total * CASE
+            ".rate_to = (SELECT currency FROM workspaces WHERE id = $1) THEN CASE WHEN ",
+            $deal,
+            ".rate = 1 THEN ",
+            $deal,
+            ".total ELSE round(",
+            $deal,
+            ".total * ",
+            $deal,
+            ".rate, 2) END
     WHEN ",
             $deal,
-            ".rate IS NOT NULL THEN ",
+            ".rate IS NOT NULL THEN round(",
+            $deal,
+            ".total * (",
             $deal,
             ".rate * ((SELECT all_factors($1))->>",
             $deal,
-            ".rate_to)::numeric
+            ".rate_to)::numeric), 2)
     WHEN ",
             $deal,
-            ".closed IS NULL THEN ((SELECT all_rates($1))->>",
+            ".closed IS NULL THEN CASE WHEN ",
             $deal,
-            ".currency)::numeric END, 2)"
+            ".currency = (SELECT currency FROM workspaces WHERE id = $1) THEN ",
+            $deal,
+            ".total ELSE round(",
+            $deal,
+            ".total * ((SELECT all_rates($1))->>",
+            $deal,
+            ".currency)::numeric, 2) END END"
         )
     };
 }
 macro_rules! chance {
     () => {
-        "((SELECT all_chances($1))->>r.stage::text)::numeric"
+        "((SELECT all_chances($1))->r.stage::text)::numeric"
     };
 }
 const ONE: &str = one!("r");
@@ -48,7 +65,9 @@ const LIKELY: &str = concat!(
 
 pub(super) const WORTH: Worth = Worth {
     one: ONE,
-    chance: chance!(),
+    joins: " LEFT JOIN record_options probability ON probability.workspace_id = r.workspace_id
+             AND probability.list = 'stage' AND probability.id = r.stage",
+    chance: "probability.chance",
     valued: "r.currency IS NOT NULL",
 };
 

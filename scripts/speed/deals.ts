@@ -1,4 +1,4 @@
-import { ask, pick, save, type Context } from "./asking.ts";
+import { ask, host, measure, report, pick, save, type Context } from "./asking.ts";
 
 // What people do with deals during the load: the board in its own order, in another one and with a
 // search, cards that move, and the lists that say what deals are worth.
@@ -71,6 +71,11 @@ export async function dealRequests(people: Context[]) {
     },
     "by name, somebody's": { sort: asc("name"), where: where("owner", "is", [owner]) },
   });
+  // The Pipeline tab also asks to leave out closed stages. The server
+  // applies that condition only to the open columns.
+  const inView = boards.map(
+    ([called, query]) => [called, { ...query, where: [...isOpen, ...query.where] }] as const,
+  );
   const words = ["pilot", "nora", "capek", "north", "no", "stone", "second site", "zzzz"];
   const tables = Object.entries({
     "value more than 5,000": { where: where("value", "more_than", "5000") },
@@ -118,6 +123,24 @@ export async function dealRequests(people: Context[]) {
       return { called, work: () => ask(pick(people), asks) };
     };
   return {
+    async alone() {
+      let met = await measure("Board, own order", 100, () => board(people[0]!));
+      for (const [called, query] of boards)
+        if (!(await measure(`Board, ${called}`, 100, () => board(people[0]!, query)))) met = false;
+      if (!(await measure("Pipeline, own order", 100, () => board(people[0]!, { where: isOpen }))))
+        met = false;
+      for (const [called, query] of inView)
+        if (!(await measure(`Pipeline, ${called}`, 100, () => board(people[0]!, query))))
+          met = false;
+      if (
+        !(await measure("Board with a search", 150, () =>
+          board(people[0]!, { where: isOpen, search: "pilot" }),
+        ))
+      )
+        met = false;
+      if (!(await measure("Move a card", 50, () => move().work()))) met = false;
+      return met;
+    },
     board: (): Request => ({ called: "", work: () => board(pick(people)) }),
     ordered: some(boards, board),
     sought: some(
@@ -145,4 +168,39 @@ export async function dealRequests(people: Context[]) {
       return { called: "", work };
     },
   };
+}
+
+/** Losing a deal can make a task. Leave the open columns intact until the load is over. */
+export async function loseDeals(who: Context, sql: (text: string) => string) {
+  const workspace = String(who.workspace["workspace_id"]);
+  const lost = await lostOf(who);
+  const day = sql("SELECT current_date + 14");
+  const open = sql(`SELECT id, stage FROM deals WHERE workspace_id='${workspace}'
+    AND closed IS NULL AND trashed_at IS NULL ORDER BY id LIMIT 520`).split("\n");
+  if (open.length !== 520) throw new Error("Too few open deals.");
+  const batch = (n: number) =>
+    open.splice(0, n).map((row) => {
+      const [id, saw] = row.split("|");
+      return {
+        kind: "deal",
+        id,
+        edit: [
+          { field: "stage", saw, want: lost.stage },
+          { field: "lost_because", want: lost.lost_because },
+          { field: "try_again_on", want: day },
+        ],
+      };
+    });
+  const one = await measure("Lose one deal and set a reminder", 50, () => save(who, batch(1)));
+  const before = host();
+  const from = performance.now();
+  await save(who, batch(500));
+  const many = report(
+    "Lose 500 deals and set reminders",
+    [performance.now() - from],
+    2000,
+    before,
+    true,
+  );
+  return one && many;
 }

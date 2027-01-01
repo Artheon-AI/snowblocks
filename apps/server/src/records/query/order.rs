@@ -48,6 +48,12 @@ pub(crate) struct Days {
     without: i64,
 }
 
+impl Days {
+    pub(super) const fn total(&self) -> i64 {
+        self.before + self.today + self.after + self.without
+    }
+}
+
 /// A part of a list, with where it goes on.
 pub(in crate::records) struct Listed<T> {
     pub(in crate::records) rows: Vec<T>,
@@ -116,6 +122,31 @@ impl By<'_> {
 }
 
 impl Query<'_> {
+    /// A board orders a subset of the list. Some keys can be read directly
+    /// for the matching rows instead of joining a whole workspace.
+    pub(super) fn local_key(&self, by: &By<'_>) -> Option<&'static str> {
+        match by.field.stored {
+            Stored::Elsewhere(at) if !self.cuts.is_empty() && at.order.is_none() => at.of_few,
+            _ => None,
+        }
+    }
+
+    /// The sort keys a row needs for an order and its cursor.
+    pub(super) fn sort_keys(&self, all: &mut Statement, order: &[By<'_>]) -> Result<(), Failure> {
+        for (at, by) in order.iter().enumerate() {
+            all.sql(", ");
+            match (&self.named, self.local_key(by)) {
+                (Some(named), _) if at == 0 => named.key(all)?,
+                (_, Some(key)) => {
+                    all.sql(key);
+                }
+                _ => by.key(all, at)?,
+            }
+            all.sql(" AS k").at(at);
+        }
+        Ok(())
+    }
+
     /// Which list a cursor belongs to, as far as its keys are of that order.
     fn name(&self) -> String {
         let all = self.order.iter().map(|by| {

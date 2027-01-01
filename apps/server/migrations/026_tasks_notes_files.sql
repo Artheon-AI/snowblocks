@@ -199,14 +199,16 @@ CREATE OR REPLACE FUNCTION deal_row(d deals) RETURNS SETOF json LANGUAGE sql STA
 $$;
 
 -- Only the search, filters and order leave out targets in the trash. The link stays.
+-- Each arm has exactly one target. Name that column so a filter by target
+-- can also find the company, contact or deal by its ID.
 CREATE VIEW entry_subjects AS
-    SELECT a.workspace_id, a.entry_id, a.target, a.place, k.name, 'company' AS kind FROM entry_about a
+    SELECT a.workspace_id, a.entry_id, a.company_id AS target, a.place, k.name, 'company' AS kind FROM entry_about a
         JOIN companies k ON k.workspace_id = a.workspace_id AND k.id = a.company_id
         WHERE k.trashed_at IS NULL
-    UNION ALL SELECT a.workspace_id, a.entry_id, a.target, a.place, coalesce(k.name, k.main_email, k.main_phone), 'contact'
+    UNION ALL SELECT a.workspace_id, a.entry_id, a.contact_id, a.place, coalesce(k.name, k.main_email, k.main_phone), 'contact'
         FROM entry_about a JOIN contacts k ON k.workspace_id = a.workspace_id AND k.id = a.contact_id
         WHERE k.trashed_at IS NULL
-    UNION ALL SELECT a.workspace_id, a.entry_id, a.target, a.place, k.name, 'deal' FROM entry_about a
+    UNION ALL SELECT a.workspace_id, a.entry_id, a.deal_id, a.place, k.name, 'deal' FROM entry_about a
         JOIN deals k ON k.workspace_id = a.workspace_id AND k.id = a.deal_id
         WHERE k.trashed_at IS NULL;
 
@@ -575,3 +577,17 @@ CREATE INDEX changed_records_when_erased ON changed_records (workspace_id,revisi
 -- A task supplied for an existing deal can be in a revision of its own.
 CREATE INDEX changed_records_source ON changed_records (workspace_id,((effect->>'source')::uuid))
     WHERE effect IS NOT NULL;
+
+-- The Notes page counts its authors even during a search. The same index
+-- lets a search for an agent skip notes written without one.
+CREATE INDEX note_authors ON notes (workspace_id, added_with, added_by, trashed_at);
+
+-- Search in notes by the names of linked records, without visiting the
+-- links to tasks and files that happen to name the same records.
+CREATE INDEX notes_by_target ON entry_about (workspace_id, target, note_id)
+    WHERE note_id IS NOT NULL;
+
+-- Erasing contacts checks for files that would lose their last link.
+-- The target and the file ID together answer that without reading unrelated files.
+CREATE INDEX files_by_target ON entry_about (workspace_id, target, file_id)
+    WHERE file_id IS NOT NULL;

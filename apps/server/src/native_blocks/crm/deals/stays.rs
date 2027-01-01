@@ -7,9 +7,8 @@ use super::STAGE;
 use crate::platform::Failure;
 use crate::records::{Change, Description, Elsewhere, Type};
 
-/// For how many days a deal is in its stage, as `days_since` counts them. All of them are read at once,
-/// and not for each deal. What day it is now, and when a stay began, takes a while to say in another
-/// time zone. So the first is worked out once, and the second only for the last stay of each deal.
+/// For how many days a deal is in its stage, as `days_since` counts them. A whole list reads all
+/// the stays together. Work out today once and convert only the last stay of each deal to local time.
 pub(super) const DAYS: Description = Description::new("days_in_stage", "Days in stage", Type::Days)
     .follows()
     .elsewhere(Elsewhere {
@@ -21,6 +20,15 @@ pub(super) const DAYS: Description = Description::new("days_in_stage", "Days in 
                         WHERE s.workspace_id = $1 AND s.counts
                         ORDER BY s.deal_id, s.number DESC) l) stay
                 ON stay.deal_id = r.id"],
+        // A board sorts only open or recently closed records, often filtered further.
+        // Look up their latest stay in the primary key instead of sorting every stay twice.
+        of_few: Some(
+            "(SELECT (now() AT TIME ZONE w.time_zone)::date
+                    - (s.entered_at AT TIME ZONE w.time_zone)::date
+                FROM deal_stays s JOIN workspaces w ON w.id = s.workspace_id
+                WHERE s.workspace_id = $1 AND s.deal_id = r.id AND s.counts
+                ORDER BY s.number DESC LIMIT 1)",
+        ),
         ..Elsewhere::value("stay.days")
     });
 

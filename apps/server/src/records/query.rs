@@ -6,6 +6,7 @@
 //! somebody looks for, and the order, which all write into the one `Statement`.
 mod asked;
 mod condition;
+mod linked;
 mod named;
 mod order;
 mod search;
@@ -37,9 +38,10 @@ use crate::platform::Failure;
 
 pub(super) use self::condition::operators;
 pub(crate) use self::condition::{Condition, Operator};
+pub(super) use self::linked::linked;
 pub(crate) use self::order::{Days, Sort};
 pub(crate) use self::sums::{Adds, Each, Share, Sums, Worth};
-pub(super) use self::sums::{Placed, Valued, each, together};
+pub(super) use self::sums::{Placed, Valued, cards, each, together};
 pub(super) use self::writers::overall;
 pub(crate) use self::writers::{Overall, Writer};
 
@@ -344,9 +346,13 @@ impl<'a> Query<'a> {
         // often an index alone. With one it is worked out once for both. Whoever only counts reads
         // it once anyway.
         let is_whole = self.takes_all() || matches!(with, With::Parts);
-        all.sql(", found AS ")
-            .sql(if is_whole { "NOT " } else { "" });
-        all.sql("MATERIALIZED (");
+        // With a single use (IDs or groups by day), let PostgreSQL read in index
+        // order and stop at the limit. Two uses still share the work by default.
+        all.sql(", found AS ");
+        if is_whole {
+            all.sql("NOT MATERIALIZED ");
+        }
+        all.sql("(");
         self.rows_with(&mut all, with)?;
         all.sql(") ");
         Ok(all)
@@ -364,14 +370,7 @@ impl<'a> Query<'a> {
             all.sql("SELECT * FROM (");
         }
         all.sql("SELECT r.id");
-        for (at, by) in order.iter().enumerate() {
-            all.sql(", ");
-            match &self.named {
-                Some(named) if at == 0 => named.key(all)?,
-                _ => by.key(all, at)?,
-            }
-            all.sql(" AS k").at(at);
-        }
+        self.sort_keys(all, order)?;
         for (at, (field, when)) in self.cuts.iter().enumerate() {
             all.sql(", CASE WHEN ");
             match when {
@@ -409,6 +408,9 @@ impl<'a> Query<'a> {
         };
         all.sql(" FROM ").sql(table.name).sql(" r");
         self.join(all, order, added)?;
+        if let With::Worth(worth) | With::Board(worth) = with {
+            all.sql(worth.joins);
+        }
         all.sql(" WHERE r.workspace_id = $1");
         // Which rows count.
         all.sql(if self.trash {
@@ -469,8 +471,14 @@ impl<'a> Query<'a> {
         let cuts = self.cuts.iter();
         let cuts =
             cuts.flat_map(|(field, when)| [Some(*field), when.as_ref().map(|one| one.field)]);
-        let fields = self.asked().chain(cuts.flatten());
-        let fields = fields.chain(order.iter().map(|by| by.field)).chain(added);
+        // A condition on several values already has its own EXISTS. Only
+        // an order or a shown cell needs the join for the first value.
+        let conditions = self
+            .asked()
+            .filter(|field| !matches!(field.stored, Stored::Elsewhere(at) if at.all.is_some()));
+        let fields = conditions.chain(cuts.flatten());
+        let ordered = order.iter().filter(|by| self.local_key(by).is_none());
+        let fields = fields.chain(ordered.map(|by| by.field)).chain(added);
         let joins = fields.flat_map(|field| match field.stored {
             Stored::Elsewhere(at) => at.joins,
             _ => &[],
@@ -503,15 +511,24 @@ impl<'a> Query<'a> {
         workspace: Uuid,
         from: Option<&Cursor>,
         limit: i64,
+        days: Option<&Days>,
     ) -> Result<Statement, Failure> {
         let table = self.kind.table();
-        let mut all = if from.is_none()
+        let count_only = limit == 0 && from.is_none();
+        let mut all = if !count_only
+            && from.is_none()
             && let Some(sparse) = self.sparse(workspace, limit + 1)?
         {
             sparse
         } else {
-            let mut all = self.found(workspace)?;
-            if self.takes_all() && !self.trash {
+            let mut all = if count_only {
+                self.found_with(workspace, With::Parts)?
+            } else {
+                self.found(workspace)?
+            };
+            if let Some(days) = days {
+                all.sql("SELECT ").bind(days.total());
+            } else if self.takes_all() && !self.trash {
                 all.sql("SELECT ");
                 self.total(&mut all);
             } else {
@@ -519,6 +536,10 @@ impl<'a> Query<'a> {
             }
             all
         };
+        if count_only {
+            all.sql(", ARRAY[]::json[]");
+            return Ok(all);
+        }
         all.sql(", ARRAY(SELECT json_build_object('keys', ");
         self.keys(&mut all, "p");
         all.sql(", 'row', row) FROM (");
@@ -541,8 +562,9 @@ impl<'a> Query<'a> {
         workspace: Uuid,
         from: Option<&Cursor>,
         limit: i64,
+        days: Option<&Days>,
     ) -> Result<(Listed<Row>, i64), Failure> {
-        let mut all = self.first(workspace, from, limit)?;
+        let mut all = self.first(workspace, from, limit, days)?;
         let (count, rows): (i64, Vec<Json<Keyed>>) =
             all.build_query_as().persistent(false).fetch_one(db).await?;
         let rows = rows.into_iter().map(|Json(row)| row).collect();

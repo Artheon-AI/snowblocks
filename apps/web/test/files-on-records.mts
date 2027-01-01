@@ -43,7 +43,7 @@ export async function browserFiles(database: Postgres, browser: Browser) {
   );
   const add = (page: Page, ...files: { name: string; mimeType: string; buffer: Buffer }[]) =>
     page.getByLabel("Files to add").setInputFiles(files);
-  const row = (page: Page, name: string) => page.getByRole("button", { name: `${name} ` });
+  const row = (page: Page, name: string) => page.locator(`button[title="${name}"]`);
 
   // The answer to the first save gets lost. Asked again, there is still one file of it.
   let lost = 0;

@@ -21,6 +21,8 @@ export type KindLook = {
   holds?: string;
   /** One is somebody, whom the texts of others can name. */
   isPerson?: boolean;
+  /** What a message says of one that somebody deleted, instead of "is in the trash". */
+  gone?: string;
   /** Ends the sentence that one is in the trash with what stays without it. */
   Stays?: ComponentType<{ id: string }>;
 };

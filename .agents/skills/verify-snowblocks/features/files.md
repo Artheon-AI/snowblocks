@@ -41,7 +41,7 @@ just snowblocks record edit README.md name=Offer.md -w Tidewell --as nora
 just snowblocks file get Offer.md --to .data -w Tidewell --as mia
 ```
 
-Compare the bytes with `cmp README.md .data/Offer.md`. A second download to that path must leave it untouched. A file can be up to 25 MB.
+Compare the bytes with `cmp README.md .data/Offer.md`. A second download to that path must leave it untouched. A file can be up to 25 MB. The app, the commands and the tools count 1,048,576 bytes as 1 MB.
 
 ### The folder and its installation
 
@@ -54,15 +54,19 @@ The checkout uses `.data/files` beside `.data/postgres`. Both go with `just fres
 Open a deal as nora and as felix, both on **Files**, and as mia, who is a Viewer. Give the input **Files to add** a PDF, a picture and an SVG with a script in it, several at once.
 
 - All three people see the new rows without a reload, the newest first: the name, who added it and when, and the size.
-- mia has no **Add a file**. A record in the trash has no tab **Files**.
+- A company shows the files of its contacts and deals too, each of them once.
+- mia has no **Add a file**, no box to drop on and no **Remove**. What she drops is not taken. A record in the trash has no tab **Files**.
+- Files can be dropped anywhere on the tab, also below the list, and the tab has a dashed line while they are over it. Beside it nothing is taken, and no dropped file ever opens in place of Snowblocks. A folder gets a row that says so.
+- While one goes up its row is faded, with a thin bar and **Stop**. Three go at a time. Nothing of a stopped one stays on the record.
+- **Remove** is there when you point at a row or reach it with the keyboard, and always on a touch screen. It asks nothing, and the message has **Undo**. The file is also in the trash.
 - A press on a row opens a window with **Download** and **Close**. The keyboard starts on **Download**, and goes back to the row after Escape. On a phone the window comes from below.
-- A PDF and a picture are drawn. Everything else says "There is no preview for this kind of file." What counts is **Type**, which the server finds out, and not the name: text called `page.png` has no preview.
+- A PDF and a picture are drawn. Text whose name ends with `.txt`, `.md`, `.csv` or `.json` is shown as letters, the first 20,000 of them, and then **The rest is in the file**. Everything else says "There is no preview for this kind of file." What counts is **Type**, which the server finds out, and not the name: text called `page.png` has no preview.
 - **Download** saves the same bytes under the same name.
 - Removing the file in another session while its window is open takes its content away and says so.
 
-To see one that does not get there, block `**/files/upload` in the browser and add a file. Its row says why, with **Try again** and **Dismiss**. On another page a message says it, and its **Show** leads to the row. A file above the limit in `catalog/file-limit.json` is refused before it goes anywhere. The browser asks before somebody leaves while a file is on its way or has failed.
+To see one that does not get there, block `**/files/upload` in the browser and add a file. Its row says why, with **Try again** and **Dismiss**. On another page a message says it, and its **Show** leads to the row. If the record went to the trash, it offers **Restore** instead, and **Try again** works after that. A file above the limit in `catalog/file-limit.json` is refused before it goes anywhere. The browser asks before somebody leaves while a file is on its way or has failed.
 
-`just journey files-browser` does the main way for three people, with a save whose answer gets lost and an access that ends while a file is open.
+`just journey files-dropped-browser` drops ten files at once as from a folder, stops one that the server has already, and removes one while a colleague looks at it. `just journey files-safe-browser` looks at files that try to run something in Chromium, Firefox and WebKit, also under the policy of the desktop app. `just journey files-browser` does the main way for three people, with a save whose answer gets lost and an access that ends while a file is open.
 
 ### Files in the desktop app
 
@@ -71,9 +75,15 @@ Use the server of a checkout, because the one of `just desktop-trial` has no fol
 - A file of 25 MB goes up with its progress and comes back the same.
 - **Download** says what it is called in Downloads. The same file again gets a number, and `What next?.pdf` becomes `What next_.pdf`.
 - **Show** selects it in the file manager. After it was moved or deleted there, the app says that it is not in Downloads any more.
+- Files can be dropped on the tab from the file manager. On Linux nothing happens then, because WebKitGTK 2.52 tells no page about dropped files. **Add a file** works.
+- Closing the window while a file is on its way or has failed asks first.
 - On a Mac `xattr -p com.apple.quarantine` shows that it came from the internet.
 
 ### A missing, wrong or full folder
+
+Stop the server, give `.data/files` another name and start it again. An administrator reads why in **Settings → Snowblocks instance**, in the card under **Version**, with what to do. Everybody else only reads in the row of a file that this server can’t take files right now. Give the folder its name back afterwards.
+
+To see one file without its content, move it out of `.data/files`. Its window and **Download** say "This file is missing."
 
 ### Agent transfers
 

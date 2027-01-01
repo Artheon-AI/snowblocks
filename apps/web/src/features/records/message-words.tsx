@@ -12,7 +12,7 @@ import { KeptWhere, MovedTo, NamesOf, SetTo, whyNoneOf } from "./where";
 function Outcome({ act }: { act: Act }) {
   const { records, block } = useSource();
   const { what, does, state, isAgain, undone } = act;
-  const { Stays } = useLook("kind" in what ? what.kind : undefined) ?? {};
+  const { Stays, gone } = useLook("kind" in what ? what.kind : undefined) ?? {};
   const own = block.words?.(act);
   if (own) return own;
   switch (what.did) {
@@ -24,7 +24,7 @@ function Outcome({ act }: { act: Act }) {
       if (isThere(act)) return <>{name} is back</>;
       return (
         <>
-          {name} is in the trash
+          {name} {gone ?? "is in the trash"}
           {Stays && state === "done" && <Stays id={what.id} />}
         </>
       );

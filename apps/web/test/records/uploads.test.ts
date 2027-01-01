@@ -48,9 +48,13 @@ function putting() {
       });
     });
   let count = 0;
-  const uploads = createUploads({ transfers: { send }, add, counted: () => count++ });
+  const removed: string[] = [];
+  const uploads = createUploads({
+    ...{ transfers: { send }, add, counted: () => count++ },
+    remove: ({ id }) => removed.push(id),
+  });
   const states = () => uploads.of(company.id).map(({ state }) => state);
-  return { uploads, sent, saves, states, stopped: () => stopped, counted: () => count };
+  return { uploads, sent, saves, states, removed, stopped: () => stopped, counted: () => count };
 }
 
 test("the content goes up first, and then a save makes it a file on this record", async () => {
@@ -156,4 +160,73 @@ test("nothing more goes to the server once the access ends", async () => {
   expect([stopped(), states()]).toEqual([3, []]);
   await sent[0]!.ok();
   expect([saves.length, sent.length]).toEqual([0, 3]);
+});
+
+test("stopping one in the middle of ten leaves the others as they are", async () => {
+  const { uploads, sent, saves, stopped } = putting();
+  const names = Array.from({ length: 10 }, (_, at) => `file ${String(at)}`);
+  uploads.start(
+    "file",
+    names.map((name) => file(name)),
+    company,
+  );
+  const [, second, , , fifth] = uploads.of(company.id);
+  uploads.stop(fifth!.id);
+  expect([stopped(), sent.length]).toEqual([0, 3]);
+  uploads.stop(second!.id);
+  // The next one takes its place at once.
+  expect([stopped(), sent.length]).toEqual([1, 4]);
+  await sent[1]!.fail("stopped");
+  for (let at = 0; at < sent.length; at++) {
+    if (at === 1) continue;
+    await sent[at]!.ok();
+    await saves.at(-1)!.ok();
+  }
+  expect(saves.map(({ record }) => record.add.name)).toEqual(
+    names.filter((_, at) => at !== 1 && at !== 4),
+  );
+  expect(uploads.unsaved()).toBe(0);
+});
+
+test("one that was stopped while it was being saved is gone once it is there", async () => {
+  const { uploads, sent, saves, states, removed } = putting();
+  uploads.start("file", [file("a"), file("b")], company);
+  const [a, b] = uploads.of(company.id);
+  await sent[0]!.ok();
+  await sent[1]!.ok();
+  uploads.stop(a!.id);
+  uploads.stop(b!.id);
+  // Nobody knows yet whether it is there, so it is not over.
+  await saves[0]!.lost();
+  expect([uploads.of(company.id)[0]!.isStopped, uploads.unsaved(), removed]).toEqual([true, 2, []]);
+  uploads.askAgain();
+  await saves[2]!.ok();
+  await saves[1]!.refuse("trashed", "about");
+  expect([removed, states(), uploads.unsaved(), uploads.unseen()]).toEqual([[a!.id], [], 0, []]);
+});
+
+test("a folder is named and never sent, and the files beside it are", () => {
+  const { uploads, sent } = putting();
+  uploads.start("file", [file("a")], company, ["Plans"]);
+  expect(uploads.of(company.id)).toMatchObject([
+    { name: "a", state: "sending" },
+    { name: "Plans", state: "failed", problem: { of: "content", is: "folder" } },
+  ]);
+  expect(sent).toHaveLength(1);
+});
+
+test("a name is one line that fits, and keeps its ending", () => {
+  const { uploads } = putting();
+  uploads.start(
+    "file",
+    [`${"é".repeat(300)}.tar.gz`, "\n\t", ".env"].map((name) => file(name)),
+    company,
+  );
+  const [long, none, hidden] = uploads.of(company.id).map(({ name }) => name);
+  expect([Array.from(long!).length, long!.slice(-4), none, hidden]).toEqual([
+    255,
+    "é.gz",
+    "No name",
+    ".env",
+  ]);
 });

@@ -25,6 +25,8 @@ export type Upload = {
   problem?: { of: "content"; is: TransferProblem } | ({ of: "record" } & FieldProblem);
   /** It failed while nobody looked at the record that it was for. */
   isUnseen?: boolean;
+  /** They stopped it while it was being saved. It goes once the server said whether it is there. */
+  isStopped?: boolean;
 };
 type One = {
   content: Blob;
@@ -35,6 +37,17 @@ type One = {
   stop?: AbortController;
 };
 
+/** How long the name of a file can be. */
+const LONGEST = 255;
+/** A name is one line, and keeps its ending, because that says what it is. */
+function nameOf(text: string) {
+  const name = text.replace(/[\s\p{Cc}]+/gu, " ").trim() || "No name";
+  const letters = Array.from(name);
+  if (letters.length <= LONGEST) return name;
+  const [ending = ""] = /\.[^.]{1,20}$/u.exec(name) ?? [];
+  return letters.slice(0, LONGEST - Array.from(ending).length).join("") + ending;
+}
+
 /**
  * Puts files on records. The content goes up first, and then a save adds the record. All of it goes
  * on while somebody looks at something else, and what fails stays until they decide about it.
@@ -42,10 +55,13 @@ type One = {
 export function createUploads({
   transfers,
   add,
+  remove,
   counted,
 }: {
   transfers: Pick<Transfers, "send">;
   add: (operation: string, record: Adding) => Promise<Added | undefined>;
+  /** Somebody stopped one that was there already. */
+  remove: (record: Named) => void;
   /** Another number of them is not known to be saved. */
   counted: () => void;
 }) {
@@ -99,6 +115,8 @@ export function createUploads({
         sent: (sent) => now(id)?.state === "sending" && set(id, { sent }),
       });
       if (isOver) return;
+      // They stopped it. Content that no record names goes by itself.
+      if (!now(id)) return goOn();
       if ("problem" in answer) {
         fail(id, { of: "content", is: answer.problem });
         return goOn();
@@ -121,17 +139,27 @@ export function createUploads({
       // The server said something in the meantime, and may say nothing more for long.
       return times === before ? undefined : save(id);
     }
+    const isStopped = !!now(id)?.isStopped;
     if ("also" in answer) {
       about.delete(id);
+      if (isStopped) {
+        forget(id);
+        return remove({ kind, id });
+      }
       set(id, { state: "saved" });
       setTimeout(() => put(all.filter((other) => other.id !== id)), SHOWN);
       return;
     }
+    if (isStopped) return forget(id);
     const [{ reason, field } = { reason: answer.problem }] = answer.problems;
     one.operation = undefined;
     // It waited for too long, or the database went back to a copy without it.
     if (reason === "missing" && !field) one.upload = undefined;
     fail(id, { of: "record", problem: reason, ...(field && { field }) });
+  }
+  function forget(id: string) {
+    about.delete(id);
+    put(all.filter((one) => one.id !== id));
   }
   function listed(key: string, which: (one: Upload) => boolean): Upload[] {
     const known = lists.get(key);
@@ -147,19 +175,25 @@ export function createUploads({
   }
 
   return {
-    /** Put files on a record. Each becomes one of this kind, with a save of its own. */
-    start(kind: string, files: File[], on: Named) {
+    /**
+     * Put files on a record. Each becomes one of this kind, with a save of its own. `folders` are
+     * the names of those that somebody gave with them, which cannot be added.
+     */
+    start(kind: string, files: File[], on: Named, folders: string[] = []) {
       const chosen = files.map((content): Upload => {
         const id = crypto.randomUUID();
         about.set(id, { content });
-        // A name is one line.
-        const name = content.name.replace(/[\s\p{Cc}]+/gu, " ").trim();
+        const name = nameOf(content.name);
         const upload = { id, kind, name, size: content.size, about: on, sent: 0 };
         if (content.size <= limit) return { ...upload, state: "waiting" };
         return { ...upload, state: "failed", problem: { of: "content", is: "too_large" } };
       });
+      const refused = folders.map((name): Upload => ({
+        ...{ id: crypto.randomUUID(), kind, name: nameOf(name), size: 0, about: on, sent: 0 },
+        ...{ state: "failed", problem: { of: "content", is: "folder" } },
+      }));
       // The last one is the newest, as in the list that they go to.
-      put([...all, ...chosen]);
+      put([...all, ...chosen, ...refused]);
       goOn();
     },
     /** Try one again that failed. */
@@ -170,9 +204,22 @@ export function createUploads({
     },
     /** They read why, and do without it. */
     drop(id: string) {
-      if (now(id)?.state !== "failed") return;
-      about.delete(id);
-      put(all.filter((one) => one.id !== id));
+      if (now(id)?.state === "failed") forget(id);
+    },
+    /**
+     * They do not want it there after all. Nothing of it stays on the record, also if the server
+     * took it already.
+     */
+    stop(id: string) {
+      const upload = now(id);
+      if (!upload || upload.state === "failed") return;
+      const { kind, state } = upload;
+      // Nobody can take a save back before its answer.
+      if (state === "saving" || state === "unknown") return set(id, { isStopped: true });
+      about.get(id)?.stop?.abort();
+      forget(id);
+      if (state === "saved") remove({ kind, id });
+      goOn();
     },
     /** Those that are put on this record, the oldest first. */
     of: (on: string) => listed(on, (one) => one.about.id === on),

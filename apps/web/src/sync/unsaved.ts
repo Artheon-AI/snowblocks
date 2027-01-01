@@ -1,5 +1,5 @@
 import { notifyManager, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import { subscribe } from "@/lib/browser-store";
 import { countWritings } from "./records/writings";
@@ -64,26 +64,30 @@ export function useLosing(
   return `${all.join(" and ")} may not be saved. This device forgets ${isOne ? "it" : "them"} if you go on.`;
 }
 
+/** Whether something in one of these would be lost if the page went now. */
+function isLosing(cache: QueryClient) {
+  const isGoing = worksIn(cache).some(([, work]) => {
+    const { writing, draft } = work?.records ?? {};
+    draft?.flush();
+    return !!writing?.isAtRisk() || !!draft?.isOnlyHere();
+  });
+  return isGoing || !!unsaved(unfinishedIn(cache, count)) || formsOf(cache).typed > 0;
+}
 /**
  * Ask before a reload or a closed tab takes changes that may not be saved, in the browser's own
- * words.
+ * words. `caches` are those of all instances that this page has something of.
  */
-export function useAskBeforeLeaving() {
-  const cache = useQueryClient();
+export function useAskBeforeLeaving(caches: () => QueryClient[]) {
+  const latest = useEffectEvent(caches);
   useEffect(() => {
     // It looks when they leave. Nothing on the page has to be drawn again for it before that.
     const ask = (event: BeforeUnloadEvent) => {
-      const isGoing = worksIn(cache).some(([, work]) => {
-        const { writing, draft } = work?.records ?? {};
-        draft?.flush();
-        return !!writing?.isAtRisk() || !!draft?.isOnlyHere();
-      });
-      if (isGoing || unsaved(unfinishedIn(cache, count)) || formsOf(cache).typed)
-        event.preventDefault();
+      // Each of them writes down what it still has.
+      if (latest().map(isLosing).some(Boolean)) event.preventDefault();
     };
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
-  }, [cache]);
+  }, []);
 }
 
 type Forms = { open: number; typed: number; later?: (() => void) | undefined };

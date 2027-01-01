@@ -13,6 +13,7 @@ use serde_json::Value;
 use snowblocks_actions::amount::{Amount, Money};
 use snowblocks_actions::person::called;
 use snowblocks_actions::record as shared;
+use snowblocks_actions::size;
 use snowblocks_actions::words::time;
 
 use self::asked::asked_about;
@@ -177,6 +178,16 @@ pub(crate) fn name(record: &Value) -> &str {
 /// A value as a person reads it, also somebody.
 fn said(value: &Value) -> String {
     said_as(value, &Value::Null)
+}
+
+/// The value of a field of a record, which can say more than its value.
+fn field_said(record: &Value, field: &str, reads: &Value) -> String {
+    let value = &record[field];
+    match field {
+        "created_at" if value.is_string() => time(text(value)),
+        "size" if record["kind"] == "file" => value.as_u64().map_or_default(size::said),
+        _ => said_as(value, reads),
+    }
 }
 
 /// The same for a link to a record, with what it says. `reads` has the words for that, see `reads`.
@@ -710,6 +721,13 @@ mod tests {
         answer["records"][0]["expected_close"] = Value::Null;
         answer["sort"] = Value::Null;
         assert_eq!(row(&answer), "Pilot  d1, New");
+    }
+
+    #[test]
+    fn the_size_of_a_file_reads_as_in_the_app() {
+        let size = |kind| field_said(&json!({"kind":kind,"size":1_572_864}), "size", &Value::Null);
+        assert_eq!(size("file"), "1.5 MB");
+        assert_eq!(size("company"), "1572864");
     }
 
     #[test]

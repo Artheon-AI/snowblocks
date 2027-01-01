@@ -39,9 +39,11 @@ export const cellOf = {
   part: (field: string, id = "") => `${field}${id && `#${id}`}`,
 };
 
+/** Signs that turn the letters after them around, so "offer[turn]fdp.exe" looks like a PDF. */
+const turns = /[\u202a-\u202e\u2066-\u2069]/g;
 /** What people call a record. Some have only an address, and few not even that. */
 export const calledBy = (record: RecordData & { main_email?: string }) =>
-  record.name || record.main_email || "";
+  (record.name || record.main_email || "").replace(turns, "");
 
 /** What a link says about both ends, by what the link calls it. */
 type Said = Record<string, unknown>;

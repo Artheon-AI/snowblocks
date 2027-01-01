@@ -10,6 +10,8 @@ export type TransferProblem =
   /** The file on this machine changed, moved or cannot be read. */
   | "unreadable"
   | "too_large"
+  /** Somebody dropped a folder. */
+  | "folder"
   | "lost"
   /** The server has no folder for files, or cannot use it now. */
   | "no_folder"

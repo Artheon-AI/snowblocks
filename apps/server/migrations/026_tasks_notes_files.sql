@@ -384,6 +384,8 @@ CREATE TABLE made_tasks (
     purpose text NOT NULL CHECK (purpose IN ('try_again', 'renew')),
     made_for date NOT NULL,
     task_id uuid,
+    -- Once the task is erased nothing else says that no person had deleted it.
+    put_away boolean NOT NULL DEFAULT false,
     PRIMARY KEY (workspace_id, deal_id, stay, revision),
     FOREIGN KEY (workspace_id, deal_id, stay) REFERENCES deal_stays ON DELETE CASCADE,
     FOREIGN KEY (workspace_id, revision) REFERENCES record_changes ON DELETE CASCADE,

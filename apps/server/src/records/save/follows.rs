@@ -4,14 +4,16 @@
 //!
 //! Which record that is can change until the first one is held. So this looks before and after, and
 //! begins again if it was another one meanwhile.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use uuid::Uuid;
 
 use super::{Asked, Found, Given, Read, What, Yields};
 use crate::platform::{Failure, Write};
+use crate::records::field::find as described;
 use crate::records::kind::{
-    Action, Around, Change, Field, Follows, Kind, Kinds, Settled, Wish, find,
+    Action, Around, Caused, Change, Field, Following, Follows, Kind, Kinds, Loaded, Settled, Wish,
+    find,
 };
 use crate::records::shape::Shape;
 
@@ -148,8 +150,8 @@ impl Read<'_> {
     }
 }
 
-pub(super) enum Cause {
-    Named(usize),
+pub(super) enum Cause<'a> {
+    Named(&'a [Read<'a>]),
     First,
     Undo,
 }
@@ -162,10 +164,10 @@ pub(super) async fn apply(
     kinds: Kinds,
     shape: &Shape,
     (found, done): (&mut Found, &mut Vec<super::Done>),
-    from: Cause,
+    from: Cause<'_>,
 ) -> Result<(), Failure> {
     let named = match from {
-        Cause::Named(count) => count,
+        Cause::Named(read) => read.len(),
         Cause::First | Cause::Undo => done.len(),
     };
     let mut effects = Vec::new();
@@ -208,11 +210,20 @@ pub(super) async fn apply(
             .await?,
         );
     }
-    // A named record has its own place, version and history. Never write it
-    // twice or replace the person's explicit choice with an automatic one.
+    // A named record has its own place, version and history, so it is never written twice.
     if !effects.is_empty() {
-        let named: BTreeSet<_> = done.iter().map(|one| one.record.id).collect();
-        effects.retain(|one| one.id.is_none_or(|id| !named.contains(&id)));
+        let named: HashMap<_, _> = (0..done.len()).map(|at| (done[at].record.id, at)).collect();
+        effects.retain(|effect| {
+            let Some(at) = effect.id.and_then(|id| named.get(&id)) else {
+                return true;
+            };
+            if let Cause::Named(read) = from {
+                if let Some(read) = read.get(*at) {
+                    done[*at].joins(read, effect);
+                }
+            }
+            false
+        });
     }
     if effects.is_empty() {
         return Ok(());
@@ -236,10 +247,75 @@ pub(super) async fn apply(
         .extend(super::found::members(write, actor.workspace, &read).await?);
     let more = super::fit(&mut read, found, actor, problems).map_err(|_| Failure::Unavailable)?;
     for (mut one, effect) in more.into_iter().zip(effects) {
+        let fields: Vec<_> = match &effect.action {
+            Action::Add(fields) => fields.keys().cloned().collect(),
+            _ => one.replaced.iter().map(|one| one.field.clone()).collect(),
+        };
+        one.caused = Some(effect.caused(&one.record, fields));
         one.effect = Some(effect.effect);
         done.push(one);
     }
     Ok(())
+}
+
+impl Following {
+    fn caused(&self, record: &Loaded, mut fields: Vec<String>) -> Caused {
+        let stands_for = self.stands_for.as_ref();
+        let stands_for = stands_for.filter(|one| record.fields.get(&one.field) == Some(&one.says));
+        if let Some(one) = stands_for
+            && !fields.iter().any(|field| *field == one.field.name)
+        {
+            fields.push(one.field.name.clone().into_owned());
+        }
+        Caused {
+            source: self.effect.source,
+            purpose: self.effect.purpose.clone(),
+            stands_for: stands_for.map(|one| one.what.clone()),
+            fields,
+        }
+    }
+}
+
+impl super::Done {
+    /// Somebody changed this record in the same save. What they said of it counts, and the rule
+    /// says the rest. Where both say the same, it goes on following.
+    fn joins(&mut self, read: &Read<'_>, effect: &Following) {
+        let Action::Edit(edits) = &effect.action else {
+            return;
+        };
+        let ended = self
+            .kind
+            .completion()
+            .is_some_and(|(at, _)| self.record.fields.contains_key(&Field::once(at)));
+        if self.happens != super::Happens::Edited || self.record.trashed_at.is_some() || ended {
+            return;
+        }
+        let was_there = self.changes();
+        let mut fields = Vec::new();
+        for edit in edits {
+            let Some(field) = described(read.fields, &edit.field).map(super::read::place) else {
+                continue;
+            };
+            if read.names(&field) {
+                if self.record.fields.get(&field) == edit.want.as_ref() {
+                    fields.push(edit.field.clone());
+                }
+                continue;
+            }
+            match &edit.want {
+                Some(want) => self.record.fields.insert(field, want.clone()),
+                None => self.record.fields.remove(&field),
+            };
+            self.replaced.push(super::Replaced {
+                field: edit.field.clone(),
+                before: edit.saw.clone(),
+                after: edit.want.clone(),
+            });
+            fields.push(edit.field.clone());
+        }
+        self.record.version += i64::from(!was_there && self.changes());
+        self.caused = Some(effect.caused(&self.record, fields));
+    }
 }
 
 /// Keep what belongs to the revision only once the history gives it a number.
@@ -250,14 +326,20 @@ pub(super) async fn remember(
     done: &[super::Done],
     takes_back: bool,
 ) -> Result<(), Failure> {
-    let changed = done.iter().filter(|one| one.changes());
-    let kinds: BTreeMap<_, _> = changed.map(|one| (one.kind.name(), one.kind)).collect();
+    let concerned = done
+        .iter()
+        .filter(|one| one.changes() || one.caused.is_some());
+    let kinds: BTreeMap<_, _> = concerned.map(|one| (one.kind.name(), one.kind)).collect();
     for (name, kind) in kinds {
         let changed = done.iter().filter(|one| one.changes());
         let changed =
             changed.filter(|one| one.kind.name() == name && one.happens != super::Happens::Erased);
         let change = Change {
-            caused: done.iter().any(|one| one.effect.is_some()),
+            caused: done
+                .iter()
+                .filter(|one| one.kind.name() == name)
+                .filter_map(|one| Some((&one.record, one.caused.as_ref()?)))
+                .collect(),
             revision,
             takes_back,
             records: changed.map(|one| (&one.record, &*one.replaced)).collect(),
@@ -270,7 +352,7 @@ pub(super) async fn remember(
 /// Reuse the same validation, completion and history as a direct request.
 fn intentions(
     kinds: Kinds,
-    effects: &[crate::records::Following],
+    effects: &[Following],
     named: usize,
 ) -> Result<Vec<Asked<'_>>, Failure> {
     let mut extra = Vec::new();
@@ -343,6 +425,7 @@ pub(crate) async fn make_for_existing(
                 replaced: Vec::new(),
                 follows: Vec::new(),
                 effect: None,
+                caused: None,
             })
             .collect();
         apply(

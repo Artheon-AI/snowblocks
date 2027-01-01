@@ -331,6 +331,7 @@ async fn wipe(
             },
             replaced: Vec::new(),
             effect: None,
+            caused: None,
             follows: Vec::new(),
         }));
     }
@@ -454,6 +455,7 @@ async fn others(
             record,
             replaced,
             effect: None,
+            caused: None,
             follows: Vec::new(),
         });
     }

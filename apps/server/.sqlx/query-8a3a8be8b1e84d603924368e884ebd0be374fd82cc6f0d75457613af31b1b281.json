@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH made AS MATERIALIZED (SELECT * FROM jsonb_to_recordset($3) AS m (task uuid,deal uuid,\n            purpose text,made_for date,due date,owner uuid,title text)),\n        kept AS (INSERT INTO made_tasks (workspace_id,deal_id,stay,revision,purpose,made_for,task_id)\n            SELECT $1,m.deal,s.number,$2,m.purpose,m.made_for,m.task FROM made m\n            CROSS JOIN LATERAL (SELECT number FROM deal_stays s WHERE s.workspace_id=$1\n                AND s.deal_id=m.deal AND s.counts ORDER BY number DESC LIMIT 1) s\n            WHERE m.made_for IS NOT NULL)\n        INSERT INTO made_task_values (workspace_id,task_id,revision,due,owner,title,deal_id)\n        SELECT $1,m.task,$2,m.due,m.owner,m.title,m.deal FROM made m\n        WHERE num_nonnulls(m.due,m.owner,m.title) > 0",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8a3a8be8b1e84d603924368e884ebd0be374fd82cc6f0d75457613af31b1b281"
+}

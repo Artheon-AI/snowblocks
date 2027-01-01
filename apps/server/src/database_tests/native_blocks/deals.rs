@@ -2,6 +2,7 @@
 mod around;
 mod endings;
 mod erased;
+mod followed;
 mod kept_rates;
 mod options;
 mod pipeline;

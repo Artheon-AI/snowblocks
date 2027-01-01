@@ -129,7 +129,7 @@ impl Kind for Tasks {
         said(fields, &Field::once("title")).to_owned()
     }
 
-    entries::table!("tasks");
+    entries::table!("tasks", super::deals::reminders::part);
     about::links!("tasks", "task_id");
     about::passages!("tasks", "title", "NULL::text");
 

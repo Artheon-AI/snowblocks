@@ -2,7 +2,7 @@
 //! tables. `src/native_blocks/crm/contacts.rs` is the example to copy.
 mod following;
 
-pub(crate) use self::following::{Action, Change, Effect, Following, Settled};
+pub(crate) use self::following::{Action, Caused, Change, Effect, Following, Settled, StandsFor};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::mem;

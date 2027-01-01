@@ -18,7 +18,7 @@ Tools that make such tasks usually do it with a rule that somebody builds. The r
 
 **Snowblocks makes its tasks in the same save as the change of the deal.** So they come however the deal changes: in the app, from the command line, by an agent or through an undo. There is one for trying again and one for renewing, a month before the last month ends. If the end is closer than that, it is for the day on which it is made. If it has passed, there is none.
 
-**A made task belongs to one loss or one win.** A row beside the [stay](0023-stages-stays-and-endings.md#stays) of the deal says which task was made, and for which day. It outlives the task, so one that somebody finished or deleted never comes back by itself. A deal that is lost a second time gets another one.
+**A made task belongs to one loss or one win.** A row beside the [stay](0023-stages-stays-and-endings.md#stays) of the deal says which task was made, and for which day. It outlives the task, so one that somebody finished or deleted never comes back by itself. One that Snowblocks put away, because its day was gone, is made again even after it was erased. A deal that is lost a second time gets another one.
 
 **While it is open, a made task follows its deal.**
 
@@ -30,6 +30,12 @@ Tools that make such tasks usually do it with a rule that somebody builds. The r
 | It is opened again | The task to try again is finished, the one to renew goes to the trash |
 | The change that made the task is undone | The task goes with it |
 | The end moves a month or more past the one that the last task was made for, and that task was finished or deleted | Another task to renew |
+
+**Whoever changes the deal and its task in one save decides what they say of the task, and the rest follows.** Where they say what Snowblocks would say, the task goes on following. So after a handover of both, the task still goes to whoever gets the deal next. If a colleague only gets the task, it stays with them.
+
+**An undo of the deal brings its owner and its name to the task, and never the day.** A task made since the change that is taken back has the day of a later decision.
+
+**A task that somebody had already put on the new day is for that day.** Nothing about it changes, and once they finish it, no second one comes for the same day.
 
 A renewal day set by hand stays until the end moves at least a calendar month past the end for which the task was made or its day was last moved by Snowblocks, and both 30 and 31 March put the reminder on the last day of February.
 

@@ -6,13 +6,14 @@ import { render } from "vitest-browser-react";
 import { guardDrops } from "@/lib/drops";
 import { kinds, partsOfRecord } from "@/features/shell/joined";
 import { createRecords } from "@/sync/records/records";
-import type { Added, Adding, RecordData, Requests, Undone } from "@/sync/records/types";
+import type { Added, Adding, Named, RecordData, Requests, Undone } from "@/sync/records/types";
 import type { Transfers } from "@/sync/transfers/types";
 import "@/styles/globals.css";
 import { InCrm, type Opened } from "../crm/in-crm";
 
 const uuid = (at: number) => `00000000-0000-4000-8000-00000000000${String(at)}`;
 const company = { kind: "company", id: uuid(9), version: 1, name: "Berg Interiors" };
+const other = { ...company, id: uuid(8), name: "Lake Works" };
 const file = (at: number, name: string, media_type: string, size = 412_300) => ({
   ...{ kind: "file", id: uuid(at), version: 1, name, media_type, size, added_by: "nora" },
   ...{ about: [{ kind: "company", id: company.id }], created_at: new Date().toISOString() },
@@ -31,7 +32,7 @@ type Given = {
 /** The tab with the files of a company, on a server that has these. */
 async function open({ canEdit = true, files = [], transfers, add, move }: Given = {}) {
   let all = files;
-  let on: RecordData[] = [company];
+  let on: RecordData[] = [company, other];
   let revision = 5;
   const now = () => ({ revision, mark: `mark ${String(revision)}` });
   /** What to take back, by the mark of its change. */
@@ -94,27 +95,27 @@ async function open({ canEdit = true, files = [], transfers, add, move }: Given 
       },
     },
   );
-  records.show([company.id]);
+  records.show([company.id, other.id]);
   await expect.poll(() => records.get(company.id)).toBeDefined();
   await page.viewport(1000, 700);
   const { Shows, Everywhere } = partsOfRecord.find(({ name }) => name === "Files")!;
   const opened: Opened[] = [];
-  const here = (isThere: boolean) => (
+  const here = (...ids: string[]) => (
     <InCrm
       {...{ records, canEdit, opened }}
       members={[{ name: "Nora Berg", username: "nora", account_id: "nora", role: "admin" }]}
       more={[{ name: "Files", Count: () => null, Shows, ...(Everywhere && { Everywhere }) }]}
     >
-      {isThere && (
-        <div className="page-scroll h-150 w-150 overflow-y-auto">
-          <Shows id={company.id} />
+      {ids.map((id, place) => (
+        <div key={place} className="page-scroll h-150 w-100 overflow-y-auto">
+          <Shows id={id} />
         </div>
-      )}
+      ))}
     </InCrm>
   );
-  const { rerender } = await render(here(true));
+  const { rerender } = await render(here(company.id));
   /** Somebody else did something, and this page hears of it. */
-  const other = async (does: () => void) => {
+  const elsewhere = async (does: () => void) => {
     does();
     revision++;
     const changed = [...all, company].map(({ kind, id }) => ({ kind, id }));
@@ -122,18 +123,20 @@ async function open({ canEdit = true, files = [], transfers, add, move }: Given 
     await Promise.resolve();
   };
   const colleague = {
-    trashes: (id: string) => other(() => moves([id], true)),
-    restores: (id: string) => other(() => moves([id], false)),
-    erases: () => other(() => (on = [])),
-    adds: (one: RecordData) => other(() => (all = [one, ...all])),
+    trashes: (id: string) => elsewhere(() => moves([id], true)),
+    restores: (id: string) => elsewhere(() => moves([id], false)),
+    erases: () => elsewhere(() => (on = [other])),
+    adds: (one: RecordData) => elsewhere(() => (all = [one, ...all])),
   };
   return {
     records,
     added,
     opened,
     colleague,
-    leave: () => rerender(here(false)),
-    back: () => rerender(here(true)),
+    leave: () => rerender(here()),
+    back: () => rerender(here(company.id)),
+    /** The pages of these are open, such as one and another beside it. */
+    shows: (...ids: string[]) => rerender(here(...ids)),
   };
 }
 /** The page has it from its start. */
@@ -291,7 +294,29 @@ it("takes files anywhere on the tab, and only files", async () => {
   tab().dispatchEvent(new DragEvent("dragstart", { bubbles: true }));
   const own = drag(tab(), { files: [new File(["c"], "c.png")] });
   expect([...own.over(), own.drop()]).toEqual([true, true, true]);
+  tab().dispatchEvent(new DragEvent("dragend", { bubbles: true }));
   expect(p.added).toHaveLength(2);
+});
+
+it("puts files on the record that they were dropped on, whatever comes after it", async () => {
+  const p = await open();
+  await p.shows(company.id, other.id);
+  await expect.poll(() => page.getByText("No files yet").elements()).toHaveLength(2);
+  const [left, right] = document.querySelectorAll(".page-scroll");
+  const one = drag(right!, { files: [new File(["a"], "a.txt")] });
+  one.over();
+  expect(left).not.toHaveAttribute("data-dropping");
+  one.drop();
+  // The same place shows another record in the same moment.
+  drag(left!, { files: [new File(["b"], "b.txt")] }).drop();
+  await p.shows(other.id);
+  drag(left!, { files: [new File(["c"], "c.txt")] }).drop();
+  await expect.poll(() => p.added).toHaveLength(3);
+  expect(p.added.map(({ add }) => [add.name, (add.about as Named[])[0]!.id])).toEqual([
+    ["a.txt", other.id],
+    ["b.txt", company.id],
+    ["c.txt", other.id],
+  ]);
 });
 
 it("opens no file that is dropped beside the tab or by a Viewer", async () => {
@@ -349,7 +374,7 @@ it("removes a file at once, goes on to the next one, and brings it back", async 
   expect(button(/^b\.txt/).elements()).toHaveLength(0);
   await expect.element(button(/^c\.txt/)).toHaveFocus();
   await button("Undo").click();
-  await expect.element(page.getByText("b.txt is back")).toBeVisible();
+  await expect.element(page.getByText("Undone: removed a file")).toBeVisible();
   await expect.element(button(/^b\.txt/)).toBeVisible();
   // Somebody else can bring it back too, and then it is there again for whoever removed it.
   await button("Remove b.txt").click();
@@ -430,6 +455,7 @@ it("says that a record is in the trash, and offers the way back", async () => {
   expect(button("Show").elements()).toHaveLength(0);
   await button("Restore").click();
   await expect.poll(() => p.records.get(company.id)?.trashed_at).toBeFalsy();
+  await expect.poll(() => page.getByText(/was not added to/).elements()).toHaveLength(0);
   expect(p.opened).toHaveLength(1);
   await p.back();
   await expect.element(page.getByText("This company was in the trash.")).toBeVisible();
@@ -440,7 +466,7 @@ it("says that a record is in the trash, and offers the way back", async () => {
   refuse();
   await expect.element(page.getByText("This company is not there any more.")).toBeVisible();
   expect(button("Show").elements()).toHaveLength(0);
-  await button("Dismiss").click();
+  await page.getByLabelText("Dismiss").click();
   // Nothing of it can ever be added, and nobody could find it to say so.
   await expect.poll(() => p.records.uploads.unsaved()).toBe(0);
 });

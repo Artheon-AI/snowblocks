@@ -25,12 +25,16 @@ export function TextSheet({
       className="min-h-0 flex-1 overflow-y-auto p-(--space-4) -outline-offset-2"
     >
       <div className="surface-card mx-auto min-h-full w-full max-w-xl rounded-sm px-[8%] py-10">
-        <pre dir="auto" className="file-text font-mono text-xs">
-          {words.text}
-        </pre>
+        {words.text ? (
+          <pre dir="auto" className="file-text font-mono text-xs">
+            {words.text}
+          </pre>
+        ) : (
+          <p className="text-text-2">This file is empty.</p>
+        )}
         {words.isCut && (
           <p className="mt-(--space-4) flex flex-wrap items-center justify-between gap-2 border-t border-hair pt-(--space-3) text-text-2">
-            The rest is in the file
+            <span>The rest is in the file</span>
             <Button
               variant="outline"
               size="sm"

@@ -186,7 +186,7 @@ fn field_said(record: &Value, field: &str, reads: &Value) -> String {
     let value = &record[field];
     match field {
         "created_at" if value.is_string() => time(text(value)),
-        "size" if record["kind"] == "file" => value.as_u64().map(size::said).unwrap_or_default(),
+        "size" if record["kind"] == "file" => value.as_u64().map_or_default(size::said),
         _ => said_as(value, reads),
     }
 }

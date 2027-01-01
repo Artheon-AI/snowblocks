@@ -10,7 +10,7 @@ import { useFileDrop } from "@/lib/drops";
 import { useHeldFocus } from "@/lib/focus";
 import { useClock } from "@/lib/today";
 import { calledBy } from "@/sync/records/columns";
-import { useSeen } from "@/sync/records/use-records";
+import { useOf, useSeen } from "@/sync/records/use-records";
 import { sizeOf, type FileRecord } from "./file";
 import { FileLook } from "./file-look";
 import { FileName } from "./file-name";
@@ -37,7 +37,7 @@ export function FilesOfRecord({ id }: { id: string }) {
   const input = useRef<HTMLInputElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement>(null);
-  const kind = records.get(id)?.kind;
+  const kind = useOf(records, id, () => records.get(id)?.kind);
   const isKnown = count !== undefined;
   const says = () => {
     if (!isKnown) return "Loading files…";

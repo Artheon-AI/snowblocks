@@ -7,7 +7,9 @@ import { checkAccountCommands } from "./account-commands.mts";
 import { browserAdministrators } from "./administrators-browser.mts";
 import { browserBlockEdits, browserBlockRecovery, checkBlockEdits } from "./block-edits.mts";
 import { browserBlocks, checkBlocks } from "./blocks.mts";
+import { browserDrops } from "./files-dropped.mts";
 import { browserFiles } from "./files-on-records.mts";
+import { browserSafeFiles } from "./files-safe.mts";
 import { browserFind } from "./find.mts";
 import {
   browserInvitations,
@@ -158,6 +160,9 @@ const inBrowser: Record<string, Journey | WithTwo> = {
   // Each starts browsers of its own, because a profile has to be closed and opened again.
   "waiting-notes-browser": (a) => browserWaitingNotes(a),
   "files-browser": async (a, open) => browserFiles(a, await open()),
+  "files-dropped-browser": async (a, open) => browserDrops(a, await open()),
+  // In all three browsers, because each has its own ways to run something.
+  "files-safe-browser": async (a, open) => browserSafeFiles(a, await open()),
   "logos-browser": async (a, open) => browserLogos(a, await open()),
   cookies: async (a, open) => checkBrowserCookies(a, await open()),
   "helper-browser": async (a, open) => browserHelper(a, await open()),

@@ -223,7 +223,7 @@ test("a name is one line that fits, and keeps its ending", () => {
     company,
   );
   const [long, none, hidden] = uploads.of(company.id).map(({ name }) => name);
-  expect([[...long!].length, long!.slice(-4), none, hidden]).toEqual([
+  expect([Array.from(long!).length, long!.slice(-4), none, hidden]).toEqual([
     255,
     "é.gz",
     "No name",

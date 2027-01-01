@@ -42,10 +42,10 @@ const LONGEST = 255;
 /** A name is one line, and keeps its ending, because that says what it is. */
 function nameOf(text: string) {
   const name = text.replace(/[\s\p{Cc}]+/gu, " ").trim() || "No name";
-  const letters = [...name];
+  const letters = Array.from(name);
   if (letters.length <= LONGEST) return name;
   const [ending = ""] = /\.[^.]{1,20}$/u.exec(name) ?? [];
-  return letters.slice(0, LONGEST - [...ending].length).join("") + ending;
+  return letters.slice(0, LONGEST - Array.from(ending).length).join("") + ending;
 }
 
 /**

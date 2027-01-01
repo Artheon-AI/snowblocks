@@ -36,7 +36,7 @@ test("what is no text is not shown, whatever it is called", () => {
 test("a long text ends after 20,000 letters, and never within one", () => {
   const ends = (text: string) => {
     const { text: shown, isCut } = wordsOf(bytes(text))!;
-    return [[...shown].length, shown.slice(-2), isCut];
+    return [Array.from(shown).length, shown.slice(-2), isCut];
   };
   expect(ends("a".repeat(20_000))).toEqual([20_000, "aa", false]);
   expect(ends("a".repeat(20_001))).toEqual([20_000, "aa", true]);

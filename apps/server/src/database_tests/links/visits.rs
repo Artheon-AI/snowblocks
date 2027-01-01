@@ -187,7 +187,7 @@ const FIELDS: &[Description] = &[
         word: None,
         ids: Some("SELECT visit_id FROM visit_subjects WHERE workspace_id = $1 AND fold(name) LIKE ?"),
     }),
-    Description::new("added_by", "Added by", Type::Person)
+    Description::new("added_by", "Added by", Type::Person { edits: false })
         .starts(Start::Adder)
         .made(),
 ];

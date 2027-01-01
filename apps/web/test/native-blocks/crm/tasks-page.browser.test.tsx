@@ -31,7 +31,14 @@ async function open({
   canEdit = true,
   isBeside = false,
   hold = false,
-}: { tasks?: Task[]; canEdit?: boolean; isBeside?: boolean; hold?: boolean } = {}) {
+  members = [],
+}: {
+  tasks?: Task[];
+  canEdit?: boolean;
+  isBeside?: boolean;
+  hold?: boolean;
+  members?: object[];
+} = {}) {
   await page.viewport(1100, 800);
   const p = tasksOn(today(), tasks, {
     others: [halden],
@@ -40,7 +47,7 @@ async function open({
   const opened: Opened[] = [];
   if (hold) p.hold();
   await render(
-    <InCrm {...{ records: p.records, canEdit, opened }} place="crm-tasks">
+    <InCrm {...{ records: p.records, canEdit, opened, members }} place="crm-tasks">
       <div tabIndex={-1} data-holds="" className="flex h-175 flex-col">
         <TasksPage {...alone} isBeside={isBeside} />
       </div>
@@ -319,6 +326,47 @@ it("changes the ticked tasks as one change each, and says how many that were", a
     "change",
     "trash",
   ]);
+});
+
+it("gives a task only to those who can edit, and still shows the Viewer who has one", async () => {
+  const person = (id: string, name: string, role: string) => ({
+    ...{ account_id: id, name, username: id, role },
+  });
+  const p = await open({
+    tasks: [mine("call", "Call Beth"), { id: "chart", title: "Draw the chart", owner: "mia" }],
+    members: [
+      person("nora", "Nora Berg", "admin"),
+      person("felix", "Félix Moreau", "editor"),
+      person("mia", "Mia Lind", "viewer"),
+    ],
+  });
+  const names = ["Félix Moreau", "Mia Lind", "Nora Berg"];
+  /** Whom the open list has. The picture of each says a letter as well. */
+  const offered = () =>
+    [...document.querySelectorAll('[role="option"]')].map((one) =>
+      names.find((name) => one.textContent.includes(name)),
+    );
+  await page.getByText("Everyone’s").click();
+  await line("Call Beth").getByRole("button", { name: "Assign" }).click();
+  await expect.poll(offered).toEqual(["Félix Moreau", "Nora Berg"]);
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(offered).toEqual([]);
+  await line("Draw the chart").getByTitle("Assign, now Mia Lind").click();
+  await expect.poll(offered).toEqual(names);
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(offered).toEqual([]);
+  await tick("Call Beth").click();
+  await bar.getByRole("button", { name: "Assign" }).click();
+  await expect.poll(offered).toEqual(["Félix Moreau", "Nora Berg"]);
+  // He became a Viewer a moment ago.
+  p.refuse("only_reads");
+  await page.getByRole("option", { name: "Félix Moreau" }).click();
+  const why = /A Viewer cannot be given this\. Choose somebody who can edit\./;
+  await expect.element(page.getByText(why)).toBeVisible();
+  p.refuse();
+  await bar.getByRole("button", { name: "Assign" }).click();
+  await page.getByRole("option", { name: "Félix Moreau" }).click();
+  await expect.poll(() => p.all.get("call")!.owner).toBe("felix");
 });
 
 it("counts no ticked task that a colleague finishes or gives away, and ticks again what was refused", async () => {

@@ -26,6 +26,13 @@ pub(super) struct Office {
 }
 
 impl Office {
+    /// What the Owner does in the team. It waits for a save that gives this person something.
+    pub(super) async fn becomes(&self, who: &Person, from: &str, to: &str) {
+        let asked = json!({ "membership_id": who.membership, "from": from, "to": to });
+        let (status, answer) = self.post(&self.business.owner, "members/role", asked).await;
+        assert_eq!(status, 204, "{answer}");
+    }
+
     pub(super) async fn open() -> Self {
         Self::at(connect().await).await
     }

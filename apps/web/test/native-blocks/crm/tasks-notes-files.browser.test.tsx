@@ -27,7 +27,14 @@ const fields: Record<string, Field[]> = {
     { field: "title", name: "Title", ...about, ...text },
     aboutThem,
     { field: "finished_at", name: "Finished", ...about, made: true, type: "moment" },
-    { field: "finished_by", name: "Finished by", ...about, made: true, type: "person" },
+    {
+      field: "finished_by",
+      name: "Finished by",
+      ...about,
+      made: true,
+      type: "person",
+      edits: false,
+    },
   ],
   note: [
     { field: "title", name: "Title", ...about, ...text },

@@ -9,6 +9,8 @@ export function refusedMoney(currencies: string[], read: Money | Refused) {
     return `This workspace has amounts in ${new Intl.ListFormat("en-GB").format(currencies)}.`;
   return "Not an amount.";
 }
+/** Somebody became a Viewer while they were being chosen for something to do. */
+export const onlyReads = "A Viewer cannot be given this. Choose somebody who can edit.";
 /** What is wrong with a value that the server refused. */
 export function invalid(is: FieldType, text = "") {
   switch (is.type) {

@@ -33,6 +33,7 @@ const task = (id: string, title: string, deals: string[], more: Partial<Task> = 
 const members = [
   { account_id: "nora", name: "Nora Berg", username: "nora", role: "admin" },
   { account_id: "felix", name: "Félix Moreau", username: "felix", role: "editor" },
+  { account_id: "mia", name: "Mia Lind", username: "mia", role: "viewer" },
 ];
 const parts = partsOfRecord.filter(({ name }) => name === "Tasks");
 
@@ -79,6 +80,15 @@ it("finishes the last step on a card, asks what comes next and takes the answer 
   await expect.element(button("Finish Call Beth")).toBeVisible();
   // The page of the deal has nothing to ask any more.
   expect(p.seen.place).toBe("crm-deals");
+});
+
+it("gives the next step of a deal of a Viewer to whoever adds it", async () => {
+  const others = allRecords().map((one) => (one.id === pilot ? { ...one, owner: "mia" } : one));
+  const p = await open([], { others });
+  await none("Pilot").click();
+  await press("Call Beth{Enter}");
+  await expect.element(card("Pilot").getByText("Call Beth")).toBeVisible();
+  expect(p.adds[0]!.all[0]!.add).toMatchObject({ title: "Call Beth", owner: "nora" });
 });
 
 it("leaves the question to the page of the deal where nobody answers it", async () => {

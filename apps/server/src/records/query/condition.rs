@@ -148,7 +148,7 @@ pub(in crate::records) fn operators(
             &[MoreThan, LessThan, Empty, Filled]
         }
         Type::Link(link) if link.by_day => &[Empty, Filled],
-        Type::Choice { .. } | Type::Person | Type::Link(_) => &[Is, IsNot, Empty, Filled],
+        Type::Choice { .. } | Type::Person { .. } | Type::Link(_) => &[Is, IsNot, Empty, Filled],
         Type::Date { ahead: true } => &[
             Before,
             After,

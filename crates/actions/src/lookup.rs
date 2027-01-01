@@ -16,7 +16,7 @@ const REFUSED: &str = "lookup_refused";
 /// What stands for the account of a session that ended.
 const ENDED: &str = "session-ended";
 /// So many are listed when a name fits none of them.
-const FEW: usize = 30;
+pub(crate) const FEW: usize = 30;
 
 /// Someone with a session here, and who they are to the instance.
 #[derive(Clone)]

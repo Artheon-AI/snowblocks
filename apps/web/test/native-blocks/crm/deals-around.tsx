@@ -52,7 +52,7 @@ export const fields: Field[] = [
     operators: ["empty", "filled"],
   },
   { ...about("expected_close", "Expected close"), type: "date" },
-  { ...about("owner", "Owner"), type: "person" },
+  { ...about("owner", "Owner"), type: "person", edits: false },
   { ...about("company", "Company"), type: "link", kind: "company", adds: "name" },
   {
     ...{ ...about("contacts", "Contacts"), type: "link", kind: "contact", most: 50, adds: "name" },

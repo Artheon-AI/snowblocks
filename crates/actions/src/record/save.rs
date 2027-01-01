@@ -63,6 +63,11 @@ pub(super) async fn save_with(
                 let left = left.map(|one| json!({ "name": one["name"] }));
                 more.insert("choices".to_owned(), left.collect());
             }
+            if problems[0]["reason"] == "only_reads"
+                && let Some(those) = names.who_can_edit()
+            {
+                more.insert("choices".to_owned(), those);
+            }
             let (message, next) = said.unwrap_or((message, next));
             if !problems.is_null() {
                 more.insert("problems".to_owned(), with_names(names, &problems));
@@ -268,6 +273,11 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, String)> {
         ("missing", _) => (
             "Somebody that a field names is not in this workspace, so nothing was saved.",
             "The answer says which field. Name somebody else there.",
+        ),
+        ("only_reads", _) => (
+            "A Viewer cannot be given this, so nothing was saved.",
+            "Choose somebody who can edit. The Owner and Admins can also give them that role with \
+             {member role}.",
         ),
         ("trashed", _) => (
             "This record is in the trash, so nothing was saved.",

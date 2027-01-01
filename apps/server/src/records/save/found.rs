@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use uuid::Uuid;
 
 use super::{Found, Identity, Read, called};
-use crate::platform::{Failure, Write};
+use crate::platform::{Failure, Role, Write};
 use crate::records::field::{Description, Type, find as described, id_in};
 use crate::records::kind::{Fields, Kind, Kinds, Loaded, find};
 use crate::records::shape::Shape;
@@ -190,32 +190,35 @@ async fn linked(
     Ok(there)
 }
 
-/// Which of the people that the save names are members.
+/// Which of the people that the save names are members, and what they may do. A change of their
+/// role holds the membership `FOR UPDATE`, so it waits for this save, or this save waits and reads
+/// the new role.
 pub(super) async fn members(
     write: &mut Write,
     workspace: Uuid,
     read: &[Read<'_>],
-) -> Result<HashSet<Uuid>, Failure> {
+) -> Result<HashMap<Uuid, Role>, Failure> {
     let mut wanted = HashSet::new();
     for one in read {
         let people = one.values().filter(|(field, _)| {
             let of = described(one.fields, &field.name);
-            of.is_some_and(|of| matches!(of.is, Type::Person))
+            of.is_some_and(|of| matches!(of.is, Type::Person { .. }))
         });
         wanted.extend(people.filter_map(|(_, value)| id_in(value)));
     }
     if wanted.is_empty() {
-        return Ok(wanted);
+        return Ok(HashMap::new());
     }
-    let there = sqlx::query_scalar!(
-        "SELECT account_id FROM memberships WHERE workspace_id = $1 AND account_id = ANY($2)
-        ORDER BY account_id FOR KEY SHARE",
+    let there = sqlx::query!(
+        r#"SELECT account_id, role AS "role: Role" FROM memberships
+        WHERE workspace_id = $1 AND account_id = ANY($2) ORDER BY account_id FOR KEY SHARE"#,
         workspace,
         &wanted.into_iter().collect::<Vec<_>>(),
     )
     .fetch_all(write.db())
     .await?;
-    Ok(there.into_iter().collect())
+    let there = there.into_iter().map(|one| (one.account_id, one.role));
+    Ok(there.collect())
 }
 
 /// Hold everything that identifies somebody in this save, and say who has it.

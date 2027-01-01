@@ -10953,9 +10953,14 @@
             "type": "object",
             "description": "The ID of the account of a member.",
             "required": [
+              "edits",
               "type"
             ],
             "properties": {
+              "edits": {
+                "type": "boolean",
+                "description": "Whether it can only be given to somebody who can edit, so to no Viewer. Whoever became\none keeps what they have."
+              },
               "type": {
                 "type": "string",
                 "enum": [
@@ -14201,6 +14206,7 @@
           "changed",
           "taken",
           "missing",
+          "only_reads",
           "used",
           "trashed",
           "erased",
@@ -15695,6 +15701,7 @@
           "changed",
           "taken",
           "missing",
+          "only_reads",
           "invalid",
           "trashed",
           "erased",

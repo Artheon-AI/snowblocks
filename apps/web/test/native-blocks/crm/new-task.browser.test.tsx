@@ -87,6 +87,30 @@ it("does nothing at that key for a Viewer, and while somebody types", async () =
   await expect.element(dialog).not.toBeInTheDocument();
 });
 
+it("gives the step of a new deal to whoever adds it where a Viewer has the deal", async () => {
+  const members = [
+    { account_id: "nora", name: "Nora Berg", username: "nora", role: "admin" },
+    { account_id: "mia", name: "Mia Lind", username: "mia", role: "viewer" },
+  ];
+  const p = await open({ deals: all, linked, members });
+  await expect.element(page.getByRole("article").first()).toBeVisible();
+  await press("n");
+  const deal = page.getByRole("dialog", { name: "New deal" });
+  await deal.getByRole("combobox", { name: "Company" }).click();
+  await press("berg");
+  await page.getByRole("option", { name: /^Berg$/ }).click();
+  await deal.getByRole("textbox", { name: "Next step" }).click();
+  await press("Send proposal");
+  // A Viewer can have a deal, as before.
+  await deal.getByRole("combobox", { name: "Owner" }).click();
+  await page.getByRole("option", { name: "Mia Lind" }).click();
+  await deal.getByRole("button", { name: "Add deal" }).click();
+  await expect.element(page.getByText("Berg has a new deal")).toBeVisible();
+  const [step, added] = p.adds[0]!.all;
+  expect(added).toMatchObject({ kind: "deal", add: { owner: "mia" } });
+  expect(step).toMatchObject({ kind: "task", add: { title: "Send proposal", owner: "nora" } });
+});
+
 it("adds a deal and its next step in one save, for whoever has the deal", async () => {
   let answer: "silent" | object | undefined = { problem: "invalid", problems: [invalid] };
   const members = [

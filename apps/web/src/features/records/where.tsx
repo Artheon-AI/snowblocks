@@ -5,6 +5,7 @@ import { small } from "./changes";
 import { removed } from "./notice";
 import { NameOf } from "./record-link";
 import { useCount } from "./record-mark";
+import { onlyReads } from "./refused";
 import { personIn, useSource } from "./source";
 import { whoIs } from "./who";
 
@@ -121,6 +122,8 @@ export function whyNoneOf(problem: Act["problem"], label: string) {
       return "One of them is in the trash.";
     case "erased":
       return "Somebody in it was just erased. Take their name out of your text and try again.";
+    case "only_reads":
+      return onlyReads;
     case "removed":
       return removed(label);
     default:

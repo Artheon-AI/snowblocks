@@ -5,6 +5,7 @@ Give someone a task for a day and link it to the people and deals they need.
 ## Sub-features
 
 - A task needs a title of up to 400 characters. It can have a due day and one owner. Without a choice it goes to the person adding it. An empty owner leaves it unassigned.
+- Only somebody who can edit can be given a task, so no Viewer. Whoever becomes one keeps what they have, and all else about those tasks can still change. An undo that would give one back to a Viewer leaves that out and says so.
 - About takes up to 50 contacts, companies and deals together. It can stay empty.
 - Two tasks can have the same title. Give an ID when more than one fits.
 - All tasks stand on one page in five groups: Overdue, Today, Upcoming, No date and Done. The earliest day is first, and of one day the task that was added first. Done is folded, with the last one finished at the top.
@@ -120,10 +121,10 @@ As Nora open **Tasks** and press N.
 - Type `Call Ada West, tomorrow`. Ada West and **Tomorrow** stand at the end. Enter adds it, and the line is empty and keeps the keyboard. Type the next one at once.
 - **Not about Ada West** and **No date** take one off. **Add a contact, company or deal** and **Add a date** choose another one. Esc empties the line.
 - Press the title of a task. It is a field with "Call Ada West, Tomorrow", all of it selected. Enter and leaving it save both as one change, Esc leaves it as it was, and Ctrl+Z takes back both. Without the day in it the task has none.
-- Press the day for the small window: type a day, or choose one. Press the picture for the members. A task about nothing has a plus once somebody points at it or its line has the keyboard.
-- T opens **New task** on every page of the CRM without a record, about the card or the task with the keyboard. On a record it leads to the line of that record. A task about a deal begins with the owner of the deal. **Task** under **New in CRM** and **New task** in Cmd+K open it empty or about that record. **Open** in the message leads to the record of the new task.
+- Press the day for the small window: type a day, or choose one. Press the picture for the members who can edit, and whoever has the task now. A task about nothing has a plus once somebody points at it or its line has the keyboard.
+- T opens **New task** on every page of the CRM without a record, about the card or the task with the keyboard. On a record it leads to the line of that record. A task about a deal begins with the owner of the deal, or with you if that is a Viewer. **Task** under **New in CRM** and **New task** in Cmd+K open it empty or about that record. **Open** in the message leads to the record of the new task.
 - With a record beside the page N opens that window too.
-- **New deal** has **Next step** as its last field. The deal and its step are one save: one line in Recent changes, one Undo, and the task belongs to the owner of the deal.
+- **New deal** has **Next step** as its last field. The deal and its step are one save: one line in Recent changes, one Undo, and the task belongs to the owner of the deal, or to you if that is a Viewer.
 
 What is not saved stays: a task that was refused stands below the line with the reason and **Edit**, one without an answer has **Try again** and is never added twice. If a colleague changed the same words, the line asks whose count. If they deleted the task, the words stand above the list.
 
@@ -133,7 +134,7 @@ As Nora open **Tasks**. **Go through** counts what is overdue and due today amon
 
 - The task stands on the left with the list of all of them, and its record on the right with its whole page. That set stays as it was at the start, also over midnight.
 - D finishes the task and goes on. J and K go forward and back, Esc leads to the list. T and C work on the record beside, and N opens an empty **New task**.
-- Finish the only open task of an open deal. **What is the next step?** takes a line such as `Send proposal, Friday` for the owner of the finished task. **Skip** goes on, and Ctrl+Z in the empty line takes the finish back.
+- Finish the only open task of an open deal. **What is the next step?** takes a line such as `Send proposal, Friday` for the owner of the finished task, or for you if that is a Viewer. **Skip** goes on, and Ctrl+Z in the empty line takes the finish back.
 - **Tomorrow**, **Next week** and **Another date** move the task and go on. The title is a field that reads no day.
 - The end says how many are done, moved and still open. **Back to open tasks** goes to the first one that is.
 - Sign in as Félix in a second browser and finish the task that Nora is at. She reads "Félix finished this task" and only **Done and next**. A later task that he finishes or deletes is passed over with his name.
@@ -152,7 +153,7 @@ Tick two lines, or one and with Shift another one for all between them. The bar 
 As Nora open the pilot at Halden. **Next steps** in its overview has up to four open tasks and a line for the next one. A contact and a company call it **To do**. **All 6** leads to the tab **Tasks**, which has every open task, the line and what is done. The number at the tab is that of the open ones.
 
 - A company also has the tasks of its contacts and deals, each once and with that record at its line. A contact who leaves takes theirs along within seconds. In a terminal it is `just snowblocks record list task --where "around is Halden Robotics" -w Tidewell --as nora`.
-- **Task** at the top and T lead to the line, from another tab to **Tasks** first. With a record beside the page they are for that one. On a deal the task belongs to the owner of the deal, elsewhere to whoever types it.
+- **Task** at the top and T lead to the line, from another tab to **Tasks** first. With a record beside the page they are for that one. On a deal the task belongs to the owner of the deal unless that is a Viewer, elsewhere to whoever types it.
 - D finishes the task that has the keyboard. J and K still go to the next record.
 - Finish the last open task of an open deal. The line asks **What comes next?** and has the cursor. Type a step, press Enter, then Shift+Tab and D, and it asks again.
 - Undo, or Ctrl+Z in the empty line, takes the question back with the finish. So does a step that Félix adds in a second browser, and what Nora typed stays.

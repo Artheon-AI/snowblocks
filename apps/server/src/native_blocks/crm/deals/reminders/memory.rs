@@ -66,11 +66,12 @@ pub(super) async fn memory(
             ORDER BY m.revision DESC LIMIT 1) m
         LEFT JOIN LATERAL (SELECT
             (array_agg(v.owner ORDER BY v.revision DESC)
-                FILTER (WHERE v.owner IS NOT NULL AND part.owner IS NOT TRUE))[1] AS owner,
+                FILTER (WHERE v.owner IS NOT NULL AND part.owner IS NOT TRUE
+                    AND (counts.it OR stayed.it)))[1] AS owner,
             (array_agg(v.title ORDER BY v.revision DESC)
-                FILTER (WHERE v.title IS NOT NULL AND part.title IS NOT TRUE))[1] AS title,
+                FILTER (WHERE v.title IS NOT NULL AND part.title IS NOT TRUE AND counts.it))[1] AS title,
             (array_agg(v.due ORDER BY v.revision DESC)
-                FILTER (WHERE v.due IS NOT NULL AND part.due IS NOT TRUE))[1] AS due
+                FILTER (WHERE v.due IS NOT NULL AND part.due IS NOT TRUE AND counts.it))[1] AS due
             FROM made_task_values v
             LEFT JOIN LATERAL (SELECT bool_or(r.fields @> '[{"field":"owner"}]') AS owner,
                 bool_or(r.fields @> '[{"field":"title"}]') AS title,
@@ -79,8 +80,15 @@ pub(super) async fn memory(
                     ON c.workspace_id=$1 AND c.revision=r.revision
                 WHERE r.workspace_id=$1 AND r.record_id=v.task_id AND r.what='edited'
                     AND v.revision=ANY(c.part_of) AND in_force($1,c.revision)) part ON true
-            WHERE v.workspace_id=$1 AND v.task_id=m.task_id
-                AND (v.revision=m.revision OR in_force($1,v.revision))) v ON true
+            CROSS JOIN LATERAL (SELECT v.revision=m.revision OR in_force($1,v.revision) AS it) counts
+            -- An undo could not give it back to somebody who can have no task by now. So this one
+            -- still has it, and nobody chose them by hand.
+            CROSS JOIN LATERAL (SELECT EXISTS (SELECT FROM record_changes u JOIN record_undo_kept k
+                ON k.workspace_id=$1 AND k.run=u.run AND k.record_id=v.task_id
+                WHERE u.workspace_id=$1 AND u.undoes=v.revision AND k.field='owner'
+                    AND k.because IN ('missing','only_reads') AND v.revision=ANY(k.changes)
+                    AND in_force($1,u.revision)) AS it) stayed
+            WHERE v.workspace_id=$1 AND v.task_id=m.task_id AND (counts.it OR stayed.it)) v ON true
         LEFT JOIN LATERAL (SELECT r.effect IS NOT NULL AS automatic FROM changed_records r
             JOIN record_changes c ON c.workspace_id=$1 AND c.revision=r.revision
             WHERE r.workspace_id=$1 AND r.record_id=m.task_id AND r.what='deleted'

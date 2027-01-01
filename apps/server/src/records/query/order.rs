@@ -67,7 +67,7 @@ fn cast(field: &Description, is: &Type) -> &'static str {
         Type::Text { .. }
         | Type::Profile { .. }
         | Type::Website
-        | Type::Person
+        | Type::Person { .. }
         | Type::Link(_)
         | Type::MainOf(_) => "::text COLLATE neutral",
         Type::Date { .. } if field.date().is_some() => "::date",
@@ -103,7 +103,7 @@ impl By<'_> {
                 }
                 all.sql(" END");
             }
-            (Type::Person, _) => {
+            (Type::Person { .. }, _) => {
                 all.sql("p").at(at).sql(".name");
             }
             (_, Stored::Elsewhere(at)) => {

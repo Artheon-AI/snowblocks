@@ -63,6 +63,7 @@ export function StayedValue({ one }: { one: Stayed }) {
       {because === "invalid" && "The field does not take this any more."}
       {because === "holds" && (holds ?? "Something else still depends on it.")}
       {because === "missing" && "It is not there any more."}
+      {because === "only_reads" && "A Viewer cannot be given this."}
       {because === "trashed" && "That is in the trash."}
       {because === "erased" && "That was erased."}
     </>

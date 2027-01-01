@@ -268,6 +268,8 @@ pub(crate) enum Reason {
     /// This workspace has no such record. With a `field` it is the record or the member that the
     /// field names.
     Missing,
+    /// The member that the field names can only read, and the field needs somebody who can edit.
+    OnlyReads,
     /// This ID was used before.
     Used,
     /// It is in the trash, where nothing changes it.

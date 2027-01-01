@@ -2638,6 +2638,11 @@ export interface components {
             /** @enum {string} */
             type: "choice";
         } | {
+            /**
+             * @description Whether it can only be given to somebody who can edit, so to no Viewer. Whoever became
+             *     one keeps what they have.
+             */
+            edits: boolean;
             /** @enum {string} */
             type: "person";
         } | {
@@ -3716,7 +3721,7 @@ export interface components {
             want?: unknown;
         };
         /** @enum {string} */
-        RecordProblemReason: "invalid" | "removed" | "too_many" | "changed" | "taken" | "missing" | "used" | "trashed" | "erased" | "not_trashed";
+        RecordProblemReason: "invalid" | "removed" | "too_many" | "changed" | "taken" | "missing" | "only_reads" | "used" | "trashed" | "erased" | "not_trashed";
         RecordSubjects: {
             /**
              * @description How many of these have something, a company also through its contacts and deals. They come
@@ -4243,7 +4248,7 @@ export interface components {
          * @description Why it stays.
          * @enum {string}
          */
-        StaysBecause: "changed" | "taken" | "missing" | "invalid" | "trashed" | "erased" | "about" | "linked" | "holds" | "last";
+        StaysBecause: "changed" | "taken" | "missing" | "only_reads" | "invalid" | "trashed" | "erased" | "about" | "linked" | "holds" | "last";
         /** @description An address that somebody else has now. */
         TakenValue: {
             field: string;

@@ -21,6 +21,7 @@ import { cellOf, linesOf } from "@/sync/records/columns";
 import { useActs, useCell, useFields, useOf, useSeen, useShown } from "@/sync/records/use-records";
 import { AddTask } from "./add-task";
 import { DayPicker } from "./day-picker";
+import { useDoer } from "./owner-for";
 import { TaskDay } from "./task-day";
 import { TaskNotices } from "./task-notices";
 import { OwnerButton } from "./task-people";
@@ -419,6 +420,7 @@ function NextStep({
   on: () => void;
 }) {
   const onKeyDown = useUndoWhileEmpty();
+  const doer = useDoer();
   return (
     <div
       role="group"
@@ -433,7 +435,7 @@ function NextStep({
         autoFocus
         onAdded={on}
         className="border-b-0"
-        {...{ owner }}
+        owner={doer(owner)}
       />
       <Button
         variant="ghost"

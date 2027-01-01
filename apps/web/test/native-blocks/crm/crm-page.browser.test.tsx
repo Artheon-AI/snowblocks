@@ -42,7 +42,7 @@ const fields: Field[] = [
   { ...about("phones", "Phone numbers"), type: "phone", most: 20 },
   { ...about("main_phone", "Main phone number"), type: "main", of: "phones" },
   { ...about("status", "Status"), type: "choice", options: [] },
-  { ...about("owner", "Owner"), type: "person" },
+  { ...about("owner", "Owner"), type: "person", edits: false },
   { ...about("emails", "Email addresses"), type: "email", most: 20 },
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },
   { ...about("location", "Location"), ...line },

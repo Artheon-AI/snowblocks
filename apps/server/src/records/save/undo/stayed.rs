@@ -375,7 +375,7 @@ async fn not_returned(
             continue;
         };
         let field = crate::records::field::find(shape.of(kind), &row.field);
-        if field.is_some_and(|field| matches!(field.is, crate::records::Type::Person))
+        if field.is_some_and(|field| matches!(field.is, crate::records::Type::Person { .. }))
             && let Some(id) = crate::records::field::id_in(&row.want)
         {
             values.push((kind, row.field.as_str(), &row.want));

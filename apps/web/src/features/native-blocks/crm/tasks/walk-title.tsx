@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { readTask, textOfTask } from "@/features/native-blocks/crm/entries";
 import { useSource } from "@/features/records/source";
+import { putDown } from "@/lib/focus";
 import { isComposing } from "@/lib/keys";
 import { useCell } from "@/sync/records/use-records";
 
@@ -48,7 +49,7 @@ export function WalkTitle({ id }: { id: string }) {
         event.preventDefault();
         isCancelled.current = event.key === "Escape";
         // They go on with the task, and its keys work again.
-        event.currentTarget.closest<HTMLElement>("[data-holds]")?.focus();
+        putDown(event.currentTarget);
       }}
       className="-mx-1.5 field-sizing-content resize-none rounded-md bg-transparent px-1.5 type-title text-lg outline-none hover:bg-(--wash-hover) focus:bg-popover focus:outline-2 focus:outline-ring focus:outline-solid max-sm:max-h-[4lh]"
     />

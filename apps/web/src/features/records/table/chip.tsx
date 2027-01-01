@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { X } from "lucide-react";
-import { Fragment, memo, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { MenuChoice, MenuRule, menuSurface } from "@/components/menu";
 import { calledAmong } from "@/components/person";
@@ -22,6 +22,7 @@ import {
   daysAsked,
   isBlank,
   operatorsOf,
+  saysAll,
   takesEmpty,
   waysOf,
   words,
@@ -111,6 +112,8 @@ export const stopOf = (chip: Element | null | undefined) =>
 export function Chip({
   kind,
   filter: saved,
+  isAdded,
+  settle,
   change,
   remove,
   abandon,
@@ -118,6 +121,10 @@ export function Chip({
   kind: string;
   /** A blank one was just added, and asks for its value at once. */
   filter: Filter;
+  /** It was just added. Without a value to ask for, it shows how else it can ask. */
+  isAdded: boolean;
+  /** It is there, and not just added any more. */
+  settle: () => void;
   change: (filter: Filter) => void;
   remove: () => void;
   /** Nobody is at it any more, and it asks for nothing. */
@@ -128,7 +135,13 @@ export function Chip({
   /** Another question that needs a value first. Until then the one before goes on. */
   const [draft, setDraft] = useState<Filter>();
   const filter = draft ?? saved;
-  const [open, setOpen] = useState<Part | undefined>(isBlank(saved) ? "value" : undefined);
+  const [open, setOpen] = useState<Part | undefined>(
+    isBlank(saved) ? "value" : isAdded && saysAll(saved) ? "way" : undefined,
+  );
+  const settled = useEffectEvent(settle);
+  useEffect(() => {
+    if (isAdded) settled();
+  }, [isAdded]);
   const chip = useRef<HTMLSpanElement>(null);
   /** The part that somebody pressed. The lists after the first one open by themselves. */
   const pressed = useRef<Part>("value");

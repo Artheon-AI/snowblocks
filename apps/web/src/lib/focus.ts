@@ -33,6 +33,13 @@ export function goOnHere(element: HTMLElement | null) {
   if (element && isFree() && mayMove()) element.focus({ preventScroll: true });
 }
 
+/** Whoever is done with a field goes on with the page or the window around it. */
+export function putDown(field: HTMLElement) {
+  const around = field.parentElement?.closest<HTMLElement>("[data-holds], [data-peek]");
+  if (around) around.focus({ preventScroll: true });
+  else field.blur();
+}
+
 /**
  * Safari leaves a clicked button without focus, so nothing could return to it. A button with
  * `data-no-focus` leaves the keyboard where it is.

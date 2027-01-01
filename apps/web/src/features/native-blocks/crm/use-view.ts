@@ -125,11 +125,16 @@ export function useView({ kind, view: name, layout = {}, arrange, asked, ask }: 
   const [isChoosing, choose] = useState(false);
   /** A condition without a value. It is gone once somebody leaves it, or the page. */
   const [unfinished, setUnfinished] = useState<Unfinished & { kind: string }>();
+  /** The condition that was added last, until it stands there. */
+  const [added, setAdded] = useState<string>();
   const filterButton = useRef<HTMLButtonElement>(null);
   function addFilter(filter: Filter) {
     if (filters.length >= MOST) return say(tooMany);
     if (isBlank(filter)) setUnfinished({ kind, filter, at: chips.length, isNew: true });
-    else ask({ filters: [...filters, filter] });
+    else {
+      setAdded(filter.id);
+      ask({ filters: [...filters, filter] });
+    }
   }
   useKeys({ n: addOne, "/": () => choose(true) });
   useFind(openSearch);
@@ -160,6 +165,8 @@ export function useView({ kind, view: name, layout = {}, arrange, asked, ask }: 
     /** They look for something else than the view does. */
     isChanged: !isEqual(filters, ofView),
     unfinished: unfinished?.kind === kind ? unfinished : undefined,
+    added,
+    settle: () => setAdded(undefined),
     setUnfinished: (next: Unfinished | undefined) => setUnfinished(next && { kind, ...next }),
     clearSearch: () => {
       ask({ search: "", only: false });

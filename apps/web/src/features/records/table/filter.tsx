@@ -7,7 +7,7 @@ import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { canAsk, Chip, listWidth, operatorsIn, stopOf } from "./chip";
-import { isBlank, MOST, newFilter, ownOf, type Filter } from "./condition";
+import { isBlank, MOST, newFilter, ownOf, saysAll, type Filter } from "./condition";
 import { FieldList } from "./field-list";
 
 /** A new condition about a cell, which needs a value. Nothing if a list cannot be asked about it. */
@@ -41,7 +41,7 @@ export function FilterButton({
   const isAsking = useRef(false);
   const isFull = count >= MOST;
   function choose(filter: Filter) {
-    isAsking.current = isBlank(filter);
+    isAsking.current = isBlank(filter) || saysAll(filter);
     setOpen(false);
     add(filter);
   }
@@ -69,7 +69,7 @@ export function FilterButton({
       <PopoverContent
         aria-label="Filter"
         className={cn("w-64", listWidth)}
-        // The keyboard goes on to the value.
+        // The keyboard goes on to the value, or to how it asks.
         finalFocus={() => !isAsking.current}
       >
         <FieldList
@@ -104,6 +104,8 @@ export function Filters({
   setAny,
   unfinished,
   setUnfinished,
+  added,
+  settle,
   toButton,
 }: {
   kind: string;
@@ -115,6 +117,9 @@ export function Filters({
   setAny: (is: boolean) => void;
   unfinished: Unfinished | undefined;
   setUnfinished: (next: Unfinished | undefined) => void;
+  /** The one that was just added, until `settle` says that it is there. */
+  added: string | undefined;
+  settle: () => void;
   /** Gives the keyboard to the button that adds one. */
   toButton: () => void;
 }) {
@@ -191,7 +196,8 @@ export function Filters({
               <Joins {...{ isAny }} isFirst={at === firstOwn + 1} change={() => setAny(!isAny)} />
             ))}
           <Chip
-            {...{ kind, filter }}
+            {...{ kind, filter, settle }}
+            isAdded={filter.id === added}
             change={(next) => put(at, next)}
             remove={() => remove(at)}
             abandon={() => abandon(at)}

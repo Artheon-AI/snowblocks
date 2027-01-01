@@ -48,6 +48,8 @@ export function PageBars({
         setAny={(next) => ask({ isAny: next })}
         unfinished={looking.unfinished}
         setUnfinished={looking.setUnfinished}
+        added={looking.added}
+        settle={looking.settle}
         toButton={() => filterButton.current?.focus()}
       />
     </>

@@ -224,6 +224,11 @@ function Body({
   );
   // However wide somebody makes it, a peek stays one column.
   const isNarrow = under === "peek" || width < 700;
+  /** The button that led there goes with the part it stood in, so they go on from its name. */
+  function goToPart(part: string) {
+    flushSync(() => setPart(part));
+    box.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus();
+  }
   const shows = () => {
     if (!fields && failed)
       return (
@@ -248,7 +253,7 @@ function Body({
     const parts: Part[] = [
       {
         name: "Overview",
-        shows: <Overview {...{ kind, id, isTrashed }} isBeside={!isNarrow} go={setPart} />,
+        shows: <Overview {...{ kind, id, isTrashed }} isBeside={!isNarrow} go={goToPart} />,
       },
       ...(isNarrow ? [{ name: "Details", shows: details }] : []),
       { name: "Activity", shows: <Activity about={{ kind, id }} empty="Nothing here yet." /> },

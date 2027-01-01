@@ -564,7 +564,10 @@ export async function apart(
     await cam.page.locator("#sheet h2").getByText(name).waitFor();
     await desk.page.goto(`${desk.address("North")}?page=record-contact-${gone}`);
     await desk.button("Erase now").press("Enter");
-    await desk.page.getByRole("alertdialog").getByRole("textbox").fill(name.toUpperCase());
+    const eraseWindow = desk.page.getByRole("alertdialog");
+    await eraseWindow.getByRole("textbox").fill(name.toUpperCase());
+    // Nobody can confirm before it is known what goes along.
+    await eraseWindow.locator('button[type="submit"]:not([aria-disabled="true"])').waitFor();
     await desk.page.keyboard.press("Enter");
     // That page is gone for Alex too. A message says it once more, until it is dismissed.
     await desk.page.getByRole("grid", { name: "Contacts" }).waitFor();

@@ -53,7 +53,7 @@ async function writer(browser: Browser, address: string, who: string, view: type
     /** Put the cursor at the end of the line that has these words. */
     async at(words: string) {
       await text.locator("p", { hasText: words }).last().click();
-      await page.keyboard.press("End");
+      await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
     },
     type: (words: string) => page.keyboard.type(words),
   };

@@ -4329,7 +4329,8 @@
         "tags": [
           "files"
         ],
-        "summary": "Downloads a file with the access of the current membership.\nA member who can see the record gets `file_trashed` until the file is restored.\nA missing or inaccessible record gives `file_unavailable`.",
+        "summary": "Downloads a file with the access of the current membership.",
+        "description": "A member who can see the record gets `file_trashed` until the file is restored.\nA missing or inaccessible record gives `file_unavailable`.",
         "operationId": "downloadFile",
         "parameters": [
           {

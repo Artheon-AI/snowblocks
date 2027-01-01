@@ -117,6 +117,7 @@ struct Download {
 }
 
 /// Downloads a file with the access of the current membership.
+///
 /// A member who can see the record gets `file_trashed` until the file is restored.
 /// A missing or inaccessible record gives `file_unavailable`.
 #[utoipa::path(

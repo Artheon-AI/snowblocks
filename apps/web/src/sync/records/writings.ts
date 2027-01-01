@@ -247,7 +247,7 @@ export function readLeft(key: string, rules: Rules): Left | undefined {
   return one && { ...parts(key).place, kind: one.kind, texts: wroteIn(one, rules) };
 }
 /** How each field is written, by its name. */
-type Rules = Record<string, Pick<Together, "wrote">>;
+export type Rules = Record<string, Pick<Together, "wrote">>;
 /** What only this person wrote in it. The rest others wrote, where this person has no access. */
 const wroteIn = ({ own }: KeptWriting, rules: Rules) =>
   Object.fromEntries(

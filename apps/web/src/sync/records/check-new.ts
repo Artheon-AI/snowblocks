@@ -32,7 +32,7 @@ export function createCheck({
     // It can be there itself, if only the answer was lost.
     one.checks = [...(one.sent ? [one.id] : []), ...idsIn(one, rules(one.kind))];
     show();
-    one.checks.forEach(store.reread);
+    for (const id of one.checks) store.reread(id);
     changed(one);
     checked(one);
   }

@@ -25,6 +25,7 @@ import { ConnectedAgents } from "@/features/agents/agent-settings";
 import { OtherConnections } from "@/features/connections/connections";
 import { MachineSettings } from "@/features/machine/machine-settings";
 import { resume } from "@/features/tabs/storage";
+import { textRules } from "@/features/shell/text-rules";
 import { Ownership } from "@/features/team/ownership";
 import type { Departed, Departing } from "@/features/team/ownership-parts";
 import { TeamSettings } from "@/features/team/team-settings";
@@ -110,6 +111,7 @@ export function WorkspaceGate({
     actor,
     workspaceId,
     signedOut: check,
+    rules: textRules,
   });
   /**
    * Leave or delete the workspace. This page usually hears that its access ended before

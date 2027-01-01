@@ -209,3 +209,19 @@ async fn a_reminder_that_already_had_the_day_is_for_that_day() {
         .await;
     assert_eq!(corrected["also"], json!([]));
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_day_in_the_answer_is_the_one_the_reminder_kept() {
+    let sales = Sales::open().await;
+    let office = &sales.office;
+    let (id, task) = lost(&sales, "2130-03-03").await;
+    let change = json!({"try_again_on":"2130-04-04","owner":office.business.admin.account});
+    let both = json!([
+        {"kind":"deal","id":id,"edit":sales.edits(&id, &change).await},
+        {"kind":"task","id":task,"edit":[{"field":"due","saw":"2130-03-03","want":"2130-05-05"}]}
+    ]);
+    let answer = office.save(&office.business.owner, both).await;
+    assert_eq!(answer["records"][1]["effect"]["day"], "2130-05-05");
+    assert_eq!(sales.read(&task).await["due"], "2130-05-05");
+}

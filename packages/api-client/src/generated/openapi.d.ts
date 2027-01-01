@@ -3524,6 +3524,8 @@ export interface components {
          */
         RecordEffect: {
             day?: string | null;
+            /** @description When someone also edited this record, only these fields came from the rule. */
+            fields?: string[] | null;
             purpose: string;
             source: string;
             what: string;

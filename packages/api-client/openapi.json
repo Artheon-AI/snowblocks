@@ -13641,6 +13641,16 @@
               "null"
             ]
           },
+          "fields": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "When someone also edited this record, only these fields came from the rule."
+          },
           "purpose": {
             "type": "string"
           },

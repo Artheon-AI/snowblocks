@@ -14,7 +14,7 @@ pub(in crate::native_blocks::crm) use self::memory::{part, remember};
 use super::{NAME, STAGE};
 use crate::platform::Failure;
 use crate::records::{
-    Action, Around, EditField, Effect, Field, Following, Loaded, Settled, StandsFor, said,
+    Action, Around, EditField, Field, Following, Loaded, Settled, StandsFor, said,
 };
 
 const OWNER: Field = Field::once("owner");
@@ -270,38 +270,14 @@ impl Rule {
             .and_then(|was| self.day(was));
         let appointment = next.map(|day| day.for_day.as_str());
         let day = next.map(|day| day.due.as_str());
-        let effect = |action: Action| {
-            let what = match &action {
-                Action::Add(_) => "added",
-                Action::Delete => "deleted",
-                Action::Finish => "finished",
-                Action::Edit(_) => "edited",
-                Action::Restore(_) => "restored",
-            };
-            let sets_day = match &action {
-                Action::Add(_) => true,
-                Action::Edit(edits) | Action::Restore(edits) => {
-                    edits.iter().any(|e| e.field == "due")
-                }
-                Action::Delete | Action::Finish => false,
-            };
-            Following {
-                effect: Effect {
-                    source: deal.id,
-                    purpose: self.purpose.to_owned(),
-                    what: what.to_owned(),
-                    day: if sets_day {
-                        day.map(str::to_owned)
-                    } else {
-                        task.and_then(|t| t.fields.get(&Field::once("due"))?.as_str())
-                            .map(str::to_owned)
-                    },
-                },
-                kind: "task",
-                id: task.map(|t| t.id),
-                action,
-                stands_for: None,
-            }
+        let effect = |action: Action| Following {
+            source: deal.id,
+            purpose: self.purpose,
+            day: Some(Field::once("due")),
+            kind: "task",
+            id: task.map(|t| t.id),
+            action,
+            stands_for: None,
         };
         let open = task.filter(|t| !t.fields.contains_key(&Field::once("finished_at")));
         let visible = open.is_some_and(|t| t.trashed_at.is_none());

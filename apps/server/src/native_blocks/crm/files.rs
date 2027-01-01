@@ -58,6 +58,7 @@ impl Kind for Files {
             visible: "true",
             by: "added_by",
             agent: Some("added_with"),
+            since: None,
         })
     }
 

@@ -61,6 +61,9 @@ pub(crate) struct History {
     /// The kinds present on the whole timeline, even when asking for one kind or an older page.
     #[serde(skip_serializing_if = "Option::is_none")]
     available: Option<Vec<String>>,
+    /// What `linked` says is from after this change, however old the entries are.
+    revision: i64,
+    mark: String,
 }
 
 /// One thing that happened. A client leaves out those that it does not know.
@@ -573,10 +576,11 @@ async fn answer(
         }
     }
     let people = reading.people(&shape, &values).await?;
+    let agents = timeline::agents(reading, &entries, &own).await?;
     for entry in &mut entries {
         if let Entry::Pointer(pointer) = entry {
             let (kind, record) = own.get(&pointer.id).ok_or(Failure::Unavailable)?;
-            pointer.identify(*kind, record, &people)?;
+            pointer.identify(*kind, record, &people, &agents)?;
         }
     }
     Ok(History {
@@ -587,5 +591,7 @@ async fn answer(
         next: next.as_ref().map(Cursor::text).transpose()?,
         older: None,
         available: None,
+        revision: reading.revision,
+        mark: reading.mark.clone(),
     })
 }

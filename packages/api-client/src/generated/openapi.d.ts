@@ -3481,6 +3481,7 @@ export interface components {
             kind?: string | null;
             /** @description The records that the entries name, as they are now. One that was erased is missing. */
             linked: components["schemas"]["Record"][];
+            mark: string;
             /** @description Where to go on. None after the first change. */
             next?: string | null;
             /**
@@ -3490,6 +3491,11 @@ export interface components {
             older?: number | null;
             /** @description Everybody whom those values name. */
             people: components["schemas"]["RecordPerson"][];
+            /**
+             * Format: int64
+             * @description What `linked` says is from after this change, however old the entries are.
+             */
+            revision: number;
         };
         RecordHit: {
             /** @description The places in `shown` of the fields that say it, from 0. */

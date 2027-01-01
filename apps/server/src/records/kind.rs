@@ -416,6 +416,8 @@ pub(crate) struct OnTimeline {
     /// The fields of the summary that name who did it and, if present, with which agent.
     pub(crate) by: &'static str,
     pub(crate) agent: Option<&'static str>,
+    /// Without a field for the agent, the change that gave this one its value names it.
+    pub(crate) since: Option<&'static str>,
 }
 
 pub(crate) trait Kind: Sync {

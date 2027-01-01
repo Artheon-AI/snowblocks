@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT one.id AS \"id!\", first.agent AS \"agent!\"\n        FROM unnest($2::uuid[], $3::text[], $4::text[]) one(id, field, value)\n        CROSS JOIN LATERAL (SELECT c.agent FROM changed_records r JOIN record_changes c\n                ON c.workspace_id = $1 AND c.revision = r.revision\n            WHERE r.workspace_id = $1 AND r.record_id = one.id AND r.fields @>\n                jsonb_build_array(jsonb_build_object('field', one.field, 'after', one.value))\n            ORDER BY r.revision LIMIT 1) first\n        WHERE first.agent IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "agent!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "agent"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      true
+    ]
+  },
+  "hash": "2ae8dcbaf1bbd4541d82fe19004773809c391667fc3d0d16d483543b4335ed73"
+}

@@ -79,7 +79,12 @@ export async function noteOn(page: Page, isPhone: boolean) {
       }, held),
     /** "Mod" is the key that commands have there. */
     press: async (...keys: string[]) => {
-      for (const key of keys) await keyboard.press(key.replace("Mod", mod));
+      for (const key of keys) {
+        // In WebKit on a Mac, Home and End scroll the page and leave the cursor in place.
+        if (process.platform === "darwin" && (key === "Home" || key === "End"))
+          await keyboard.press(key === "Home" ? "Meta+ArrowLeft" : "Meta+ArrowRight");
+        else await keyboard.press(key.replace("Mod", mod));
+      }
     },
     type: (words: string) => keyboard.type(words),
     tap: (...[place]: Parameters<typeof text.click>) =>

@@ -269,7 +269,9 @@ async function opensMentions(note: Note) {
   // Cut and pasted two lines below it stays one piece with its name.
   await open(`${contact(ines)}\n\ntwo\n\nthree`);
   await page.waitForTimeout(250);
-  await press("Mod+Home", "Shift+ArrowRight", "Mod+x");
+  if (process.platform === "darwin") await press("Mod+a", "ArrowLeft");
+  else await press("Mod+Home");
+  await press("Shift+ArrowRight", "Mod+x");
   await press("ArrowDown", "ArrowDown", "End", "Mod+v");
   await type("!");
   await is(`two\n\nthree${contact(ines)}!`, "moved with the keys");

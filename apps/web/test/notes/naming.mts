@@ -71,7 +71,8 @@ async function namesWithKeys(note: Note) {
   await type("and @mar");
   await rowsAre(note, ["Mara Voss · Your team", "Mara Ines Holm · "], "by the first word");
   await press("Tab");
-  await type("agree.");
+  // Whoever types the space too has only the one that is there.
+  await type(" agree.");
   const all = `Ask ${contact(uuid(11))} and ${mara} agree.`;
   await is(all, "with keys alone, the one of two with the same name");
   await press("Mod+z");
@@ -80,6 +81,34 @@ async function namesWithKeys(note: Note) {
   await is(`Ask ${contact(uuid(11))} and @mar`, "one step brings the letters back");
   await page.waitForTimeout(100);
   assert.equal(await listOf(note).count(), 0, "and no list");
+}
+
+/** Only the first space that is typed directly behind a name goes into the one that is there. */
+async function spareSpace(note: Note) {
+  const { open, type, press, is, take } = note;
+  const named = async (before = "") => {
+    await open(before);
+    await type(before ? " @mar" : "@mar");
+    await listOf(note).waitFor();
+    await press("Enter");
+    await isGone(note);
+  };
+  await named();
+  await type("  and");
+  await is(`${mara}  and`, "a second one is theirs");
+  await named();
+  await type("a");
+  await press("Backspace");
+  await type(" b");
+  await is(`${mara}  b`, "not after something else was typed");
+  await named();
+  await press("ArrowLeft", "ArrowRight");
+  await type(" b");
+  await is(`${mara}  b`, "nor after the cursor went elsewhere");
+  await named("one");
+  await take(`zero\n\none ${mara}`);
+  await type(" b");
+  await is(`zero\n\none ${mara} b`, "also when somebody else wrote meanwhile");
 }
 
 async function leavesTheList(note: Note) {
@@ -260,7 +289,7 @@ async function links(note: Note) {
   await type(" ");
   await choose("halden-robotics.example");
   await field.waitFor({ state: "detached" });
-  await type("now");
+  await type(" now");
   const here = "[halden-robotics.example](https://halden-robotics.example)";
   await is(`See ${here} now`, "the address itself, with a space after it");
   await open(`one **two** ${contact(ines)} three\n\nfour`);
@@ -363,6 +392,6 @@ async function takesWithoutKeys(note: Note) {
 }
 
 export const namingChecks = [
-  ...[namesWithKeys, leavesTheList, waitsForAnswers, staysAtItsPlace],
+  ...[namesWithKeys, spareSpace, leavesTheList, waitsForAnswers, staysAtItsPlace],
   ...[opensMentions, links, takesWithoutKeys],
 ];

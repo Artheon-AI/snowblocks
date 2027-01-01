@@ -6,6 +6,7 @@ import { Decoration, DecorationSet } from "prosemirror-view";
 
 import { typedAddress } from "./format";
 import { marks, nodes, schema } from "./schema";
+import { withSpare } from "./spare-space";
 
 /** `words` is what was chosen. It is empty where the cursor only stood somewhere. */
 type Chosen = { from: number; to: number; words: string; isGone?: boolean };
@@ -71,5 +72,5 @@ export function link(state: EditorState, typed: string) {
     ...(isSpaced ? [] : [schema.text(" ", looks)]),
   ]);
   tr.setSelection(TextSelection.create(tr.doc, from + words.length + 1));
-  return tr.ensureMarks(looks).scrollIntoView();
+  return withSpare(tr.ensureMarks(looks).scrollIntoView());
 }

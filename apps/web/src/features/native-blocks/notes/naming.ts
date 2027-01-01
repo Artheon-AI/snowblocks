@@ -4,6 +4,7 @@ import { Plugin, PluginKey, TextSelection, type EditorState } from "prosemirror-
 
 import type { Mention } from "./format";
 import { marks, nodes, schema } from "./schema";
+import { withSpare } from "./spare-space";
 
 /** Where the "@" stands, and what follows it up to the cursor. */
 export type Naming = { from: number; to: number; text: string };
@@ -70,5 +71,5 @@ export function name(state: EditorState, { mention, id }: Mention) {
     ...(isSpaced ? [] : [schema.text(" ", looks)]),
   ]);
   tr.setSelection(TextSelection.create(tr.doc, from + 2));
-  return closeHistory(tr.ensureMarks(looks)).scrollIntoView();
+  return withSpare(closeHistory(tr.ensureMarks(looks)).scrollIntoView());
 }

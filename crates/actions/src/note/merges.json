@@ -1,0 +1,653 @@
+[
+  {
+    "texts": ["a\n\nb", "a mine\n\nb", "a\n\nb mine"],
+    "text": "a mine\n\nb mine",
+    "conflicts": []
+  },
+  {
+    "texts": ["a\n\nb", "a theirs\n\nb", "a mine\n\nb"],
+    "text": "a theirs\n\nb",
+    "conflicts": [
+      {
+        "line": 0,
+        "saved": "a theirs",
+        "saw": "a",
+        "want": "a mine"
+      }
+    ]
+  },
+  {
+    "texts": ["a\n\nb", "b", "a mine\n\nb"],
+    "text": "b",
+    "conflicts": [
+      {
+        "line": 0,
+        "saw": "a",
+        "want": "a mine"
+      }
+    ]
+  },
+  {
+    "texts": ["a\n\nb", "a theirs\n\nb", "b"],
+    "text": "a theirs\nb",
+    "conflicts": [
+      {
+        "line": 0,
+        "saved": "a theirs",
+        "saw": "a"
+      }
+    ]
+  },
+  {
+    "texts": ["a\n\nb", "b", "b"],
+    "text": "b",
+    "conflicts": []
+  },
+  {
+    "texts": ["a", "a\n\nb", "a\n\nb"],
+    "text": "a\n\nb",
+    "conflicts": []
+  },
+  {
+    "texts": ["a", "a\n\nfirst", "a\n\nnext"],
+    "text": "a\n\nfirst\n\nnext",
+    "conflicts": []
+  },
+  {
+    "texts": ["", "first", "next"],
+    "text": "first\nnext",
+    "conflicts": []
+  },
+  {
+    "texts": ["a\n\nb", "", ""],
+    "text": "",
+    "conflicts": []
+  },
+  {
+    "texts": ["a\n\nb", "", "a\n\nb mine"],
+    "text": "",
+    "conflicts": [
+      {
+        "line": 0,
+        "saw": "b",
+        "want": "b mine"
+      }
+    ]
+  },
+  {
+    "texts": ["1. a\n2. b", "1. new\n2. a\n3. b", "1. a\n2. B"],
+    "text": "1. new\n2. a\n3. B",
+    "conflicts": []
+  },
+  {
+    "texts": ["1. a\n2. b", "1. a", "1. a\n2. b\n3. c"],
+    "text": "1. a\n2. c",
+    "conflicts": []
+  },
+  {
+    "texts": ["- a\n- b", "- [x] a\n- b", "- a!\n- b"],
+    "text": "- [x] a\n\n- b",
+    "conflicts": [
+      {
+        "line": 0,
+        "saved": "- [x] a",
+        "saw": "- a",
+        "want": "- a!"
+      }
+    ]
+  },
+  {
+    "texts": ["a\n\nb", "a\ntheirs\nb", "a\nmine\nb"],
+    "text": "a\ntheirs\nb",
+    "conflicts": [
+      {
+        "line": 1,
+        "saved": "theirs",
+        "saw": "",
+        "want": "mine"
+      }
+    ]
+  },
+  {
+    "texts": ["a\n\na\n\na", "a\n\na", "a\n\na\n\na\n\na"],
+    "text": "a\n\na\n\na",
+    "conflicts": []
+  },
+  {
+    "texts": ["a\n\nb\n\nc", "c\n\na\n\nb", "a\n\nB\n\nc"],
+    "text": "c\n\na\n\nB",
+    "conflicts": []
+  },
+  {
+    "texts": ["# Call\n\nYes\n\nNo", "# Call\n\nNo", "# Call\n\nYes\n\nYes\n\nNo"],
+    "text": "## Call\n\nYes\n\nNo",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "a @[contact:0198c0de-0000-7000-8000-000000000001]\n\nb",
+      "a Removed contact\n\nb",
+      "a @[contact:0198c0de-0000-7000-8000-000000000001] again\n\nb"
+    ],
+    "text": "a Removed contact\n\nb",
+    "conflicts": [
+      {
+        "line": 0,
+        "saved": "a Removed contact",
+        "saw": "a @[contact:0198c0de-0000-7000-8000-000000000001]",
+        "want": "a @[contact:0198c0de-0000-7000-8000-000000000001] again"
+      }
+    ]
+  },
+  {
+    "texts": [
+      "- item\n\n1. first\n\ntwo\n\nthree",
+      "- item\n\ntheirs 7\n\n1. first\n\ntwo\n\nthree",
+      "- item\n\n1. first\n\ntwo mine\n\nthree"
+    ],
+    "text": "- item\n\ntheirs 7\n\n1. first\n\ntwo mine\n\nthree",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "two\n\nfive\n\n- item",
+      "theirs 5\n\ntheirs 3\n\ntwo\n\nfive\n\n- item",
+      "two\n\n- item\n\nmine 0"
+    ],
+    "text": "theirs 5\n\ntheirs 3\n\ntwo\n\n- item\n\nmine 0",
+    "conflicts": []
+  },
+  {
+    "texts": ["one\n\n1. first", "one theirs\n\ntheirs 6\n\n1. first", "one\n\nmine 2"],
+    "text": "one theirs\n\ntheirs 6\n\nmine 2",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "one\n\n- item\n\n> said\n\ntwo\n\nthree",
+      "theirs 4\n\none\n\n- item\n\n> said\n\nthree",
+      "one\n\n- item\n\n> said\n\ntwo\n\nthree"
+    ],
+    "text": "theirs 4\n\none\n\n- item\n\n> said\n\nthree",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "two\n\n> said\n\none\n\n- item",
+      "two\n\n> said theirs\n\none\n\n- item",
+      "two\n\nmine 0\n\n> said\n\none mine\n\n- item"
+    ],
+    "text": "two\n\nmine 0\n\n> said theirs\n\none mine\n\n- item",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "four\n\nthree\n\n> said\n\nsix",
+      "four\n\nthree\n\n> said\n\nsix",
+      "four\n\nthree\n\n> said\n\nsix"
+    ],
+    "text": "four\n\nthree\n\n> said\n\nsix",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "two\n\n> said\n\nfour\n\n- item\n\nfive",
+      "theirs 7\n\ntwo\n\n> said\n\nfour\n\ntheirs 2\n\n- item\n\nfive",
+      "two\n\n> said\n\nmine 5\n\nfour\n\nfive"
+    ],
+    "text": "theirs 7\n\ntwo\n\n> said\n\nmine 5\n\ntheirs 2\n\nfour\n\nfive",
+    "conflicts": []
+  },
+  {
+    "texts": ["1. first\n\n> said", "theirs 7\n\n1. first\n\n> said", ""],
+    "text": "theirs 7",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "- item\n\n1. first\n\n> said\n\nfive",
+      "- item\n\ntheirs 5\n\n1. first\n\n> said\n\nfive",
+      "1. first\n\nmine 8\n\n> said\n\nfive"
+    ],
+    "text": "theirs 5\n\n1. first\n\nmine 8\n\n> said\n\nfive",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "- item\n\nfour\n\ntwo\n\n1. first\n\n> said\n\nsix",
+      "theirs 0\n\n- item\n\nfour\n\n1. first\n\n> said\n\nsix",
+      "- item\n\nfour\n\ntwo\n\n1. first\n\nmine 1\n\n> said\n\nsix"
+    ],
+    "text": "theirs 0\n\n- item\n\nfour\n\n1. first\n\nmine 1\n\n> said\n\nsix",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "1. first\n\nfour\n\ntwo\n\nsix\n\nthree\n\n- item",
+      "1. first\n\nfour\n\ntwo\n\nsix theirs\n\nthree\n\n- item",
+      "four\n\ntwo\n\nsix\n\nthree"
+    ],
+    "text": "four\n\ntwo\n\nsix theirs\n\nthree",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "> said\n\ntwo\n\nfour\n\nthree\n\nsix\n\nfive",
+      "> said\n\ntwo\n\nfour\n\nthree\n\nsix theirs\n\nfive",
+      "> said\n\ntwo\n\nmine 1\n\nfour\n\nthree\n\nsix\n\nfive"
+    ],
+    "text": "> said\n\ntwo\n\nmine 1\n\nfour\n\nthree\n\nsix theirs\n\nfive",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "four\n\n- item\n\n> said\n\ntwo\n\none",
+      "four\n\n- item theirs\n\n> said\n\ntwo",
+      "four\n\n- item\n\n> said mine\n\ntwo\n\none"
+    ],
+    "text": "four\n\n- item theirs\n\n> said mine\n\ntwo",
+    "conflicts": []
+  },
+  {
+    "texts": ["1. first\n\n> said\n\nsix", "> said\n\nsix", "1. first\n\n> said mine"],
+    "text": "> said mine",
+    "conflicts": []
+  },
+  {
+    "texts": ["two\n\n- item\n\nfour", "- item\n\nfour\n\ntheirs 6", "two\n\nfour"],
+    "text": "four\n\ntheirs 6",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "four\n\n1. first\n\n> said\n\none\n\nsix\n\ntwo",
+      "four\n\n1. first\n\n> said theirs\n\none\n\nsix theirs\n\ntwo",
+      "four\n\n1. first\n\n> said\n\nmine 1\n\none\n\nsix\n\ntwo\n\nmine 2"
+    ],
+    "text": "four\n\n1. first\n\n> said theirs\n\nmine 1\n\none\n\nsix theirs\n\ntwo\n\nmine 2",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "- item\n\nfive\n\n> said\n\none",
+      "- item\n\nfive\n\n> said\n\none theirs",
+      "five\n\n> said"
+    ],
+    "text": "five\n\n> said\none theirs",
+    "conflicts": [
+      {
+        "line": 2,
+        "saved": "one theirs",
+        "saw": "one"
+      }
+    ]
+  },
+  {
+    "texts": [
+      "1. first\n\n- item\n\nfive",
+      "theirs 0\n\n1. first\n\n- item\n\nfive",
+      "1. first mine\n\n- item"
+    ],
+    "text": "theirs 0\n\n1. first mine\n\n- item",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "1. first\n\nsix\n\n> said\n\nfive\n\nfour",
+      "six\n\n> said\n\nfour",
+      "1. first\n\nsix\n\n> said\n\nfive\n\nmine 4\n\nfour"
+    ],
+    "text": "six\n\n> said\n\nmine 4\n\nfour",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "1. first\n\nthree\n\ntwo\n\nfour\n\nfive",
+      "two\n\nfour\n\nfive",
+      "1. first\n\ntwo\n\nfour\n\nfive"
+    ],
+    "text": "two\n\nfour\n\nfive",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "three\n\nfive\n\n1. first",
+      "three\n\nfive\n\n1. first",
+      "mine 4\n\nthree\n\nfive\n\n1. first"
+    ],
+    "text": "mine 4\n\nthree\n\nfive\n\n1. first",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "four\n\n> said\n\none\n\nthree",
+      "four\n\none\n\nthree",
+      "four\n\n> said\n\none\n\nthree\n\nmine 5"
+    ],
+    "text": "four\n\none\n\nthree\n\nmine 5",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "- item\n\n1. first\n\nthree",
+      "1. first\n\nthree",
+      "- item\n\n1. first mine\n\nthree\n\nmine 3"
+    ],
+    "text": "1. first mine\n\nthree\n\nmine 3",
+    "conflicts": []
+  },
+  {
+    "texts": ["one\n\n> said\n\nfour", "one\n\n> said\n\ntheirs 3\n\nfour", "one"],
+    "text": "one\ntheirs 3",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "two\n\none\n\n1. first\n\nthree\n\nfour",
+      "two\n\n1. first\n\nfour",
+      "two\n\nmine 0\n\none\n\n1. first\n\nthree"
+    ],
+    "text": "two\n\nmine 0\n\n1. first",
+    "conflicts": []
+  },
+  {
+    "texts": ["one\n\n- item", "one\n\ntheirs 3\n\n- item", "one mine\n\n- item"],
+    "text": "one mine\n\ntheirs 3\n\n- item",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "five\n\nsix\n\n1. first\n\nthree",
+      "five\n\nsix\n\n1. first theirs\n\nthree",
+      "five\n\nsix\n\n1. first\n\nthree mine"
+    ],
+    "text": "five\n\nsix\n\n1. first theirs\n\nthree mine",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "six\n\none\n\n- item\n\nfive",
+      "six\n\none\n\n- item\n\nfive theirs\n\ntheirs 6",
+      "six\n\none\n\n- item mine"
+    ],
+    "text": "six\n\none\n\n- item mine\n\nfive theirs\n\ntheirs 6",
+    "conflicts": [
+      {
+        "line": 3,
+        "saved": "five theirs",
+        "saw": "five"
+      }
+    ]
+  },
+  {
+    "texts": ["one\n\nfour", "one\n\nfour\n\ntheirs 1", "one\n\nfour"],
+    "text": "one\n\nfour\n\ntheirs 1",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "five\n\none\n\ntwo\n\nthree",
+      "five\n\none\n\ntwo\n\nthree\n\ntheirs 3\n\ntheirs 2",
+      "mine 0\n\nfive\n\none\n\ntwo\n\nmine 6\n\nthree"
+    ],
+    "text": "mine 0\n\nfive\n\none\n\ntwo\n\nmine 6\n\nthree\n\ntheirs 3\n\ntheirs 2",
+    "conflicts": []
+  },
+  {
+    "texts": ["- item\n\nfive", "- item theirs\n\nfive", "- item"],
+    "text": "- item theirs",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "three\n\n1. first\n\nsix\n\nfive\n\nfour",
+      "three\n\n1. first\n\ntheirs 2\n\nsix\n\nfive\n\nfour theirs",
+      "mine 8\n\nthree\n\n1. first\n\nsix mine\n\nfive\n\nfour"
+    ],
+    "text": "mine 8\n\nthree\n\n1. first\n\ntheirs 2\n\nsix mine\n\nfive\n\nfour theirs",
+    "conflicts": []
+  },
+  {
+    "texts": ["one\n\n- item\n\ntwo", "one\n\ntheirs 2 theirs\n\n- item\n\ntwo", "one\n\n- item"],
+    "text": "one\n\ntheirs 2 theirs\n\n- item",
+    "conflicts": []
+  },
+  {
+    "texts": ["six\n\n- item", "six\n\n- item theirs\n\ntheirs 3", "six\n\n- item mine"],
+    "text": "six\n\n- item theirs\n\ntheirs 3",
+    "conflicts": [
+      {
+        "line": 1,
+        "saved": "- item theirs",
+        "saw": "- item",
+        "want": "- item mine"
+      }
+    ]
+  },
+  {
+    "texts": [
+      "five\n\n1. first\n\ntwo\n\n> said\n\nthree",
+      "five\n\n1. first\n\ntwo theirs\n\n> said\n\nthree",
+      "five\n\n1. first\n\nmine 2\n\ntwo\n\n> said"
+    ],
+    "text": "five\n\n1. first\n\nmine 2\n\ntwo theirs\n\n> said",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "five\n\ntwo\n\none\n\n> said\n\nsix",
+      "five\n\ntwo\n\none\n\ntheirs 5\n\n> said\n\nsix\n\ntheirs 4",
+      "five\n\ntwo\n\none\n\n> said\n\nsix"
+    ],
+    "text": "five\n\ntwo\n\none\n\ntheirs 5\n\n> said\n\nsix\n\ntheirs 4",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "1. first\n\nfour\n\nfive\n\ntwo",
+      "four\n\nfive",
+      "mine 0\n\n1. first\n\nfour\n\nmine 6\n\nfive\n\ntwo"
+    ],
+    "text": "mine 0\n\nfour\n\nmine 6\n\nfive",
+    "conflicts": []
+  },
+  {
+    "texts": ["two\n\nfour\n\nsix", "two\n\nsix", "mine 5\n\ntwo\n\nsix"],
+    "text": "mine 5\n\nsix",
+    "conflicts": [
+      {
+        "line": 1,
+        "saw": "four",
+        "want": "two"
+      }
+    ]
+  },
+  {
+    "texts": [
+      "- item\n\nthree\n\nfour\n\nfive\n\n> said\n\none",
+      "- item\n\nthree\n\nfour\n\nfive",
+      "- item\n\nthree\n\nfour\n\n> said"
+    ],
+    "text": "- item\n\nthree\n\nfour",
+    "conflicts": []
+  },
+  {
+    "texts": ["three\n\nsix\n\ntwo", "three\n\nsix\n\ntwo theirs", "six\n\ntwo"],
+    "text": "six\n\ntwo theirs",
+    "conflicts": []
+  },
+  {
+    "texts": ["six\n\n1. first", "six\n\n1. first theirs", "six mine\n\n1. first"],
+    "text": "six mine\n\n1. first theirs",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "five\n\nsix\n\ntwo\n\nthree\n\none\n\n> said",
+      "five\n\nthree\n\none\n\n> said",
+      "five\n\nsix\n\ntwo\n\nthree\n\none\n\n> said\n\nmine 5"
+    ],
+    "text": "five\n\nthree\n\none\n\n> said\n\nmine 5",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "1. first\n\nfive\n\n- item",
+      "theirs 2\n\n1. first\n\nfive\n\n- item",
+      "1. first\n\n- item"
+    ],
+    "text": "theirs 2\n\n1. first\n\n- item",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "four\n\n> said\n\ntwo\n\n- item\n\none\n\nthree",
+      "theirs 6\n\nfour\n\n> said\n\ntwo\n\n- item\n\none\n\ntheirs 4\n\nthree",
+      "four mine\n\ntwo\n\n- item\n\none\n\nthree"
+    ],
+    "text": "theirs 6\n\nfour mine\n\ntwo\n\n- item\n\none\n\ntheirs 4\n\nthree",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "> said\n\nfive\n\nthree\n\ntwo\n\none",
+      "> said theirs\n\nfive\n\nthree\n\ntwo\n\none theirs",
+      "> said\n\nfive\n\nthree\n\nmine 3\n\ntwo\n\none"
+    ],
+    "text": "> said theirs\n\nfive\n\nthree\n\nmine 3\n\ntwo\n\none theirs",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "four\n\n- item\n\none\n\n> said\n\nfive",
+      "four theirs\n\n- item\n\none\n\n> said",
+      "four\n\n- item\n\none\n\n> said\n\nmine 1\n\nfive mine"
+    ],
+    "text": "four theirs\n\n- item\n\none\n\n> said\n\nfive mine",
+    "conflicts": [
+      {
+        "line": 4,
+        "saw": "five",
+        "want": "mine 1"
+      }
+    ]
+  },
+  {
+    "texts": ["three\n\nfive\n\none", "three\n\nfive", "mine 0\n\nthree\n\nfive"],
+    "text": "mine 0\n\nthree\n\nfive",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "five\n\n- item\n\n> said\n\none\n\nsix\n\n1. first",
+      "five\n\n- item\n\n> said\n\none\n\nsix\n\n1. first",
+      "five\n\n- item\n\n> said\n\none\n\nmine 8\n\nsix\n\n1. first"
+    ],
+    "text": "five\n\n- item\n\n> said\n\none\n\nmine 8\n\nsix\n\n1. first",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "five\n\ntwo\n\nthree\n\none\n\n> said\n\n- item",
+      "five\n\ntwo\n\nthree\n\none\n\n> said theirs\n\n- item",
+      "five\n\nthree\n\none\n\n> said\n\n- item"
+    ],
+    "text": "five\n\nthree\n\none\n\n> said theirs\n\n- item",
+    "conflicts": []
+  },
+  {
+    "texts": ["> said\n\ntwo\n\none\n\nsix", "one\n\nsix", "> said\n\ntwo\n\none\n\nsix\n\nmine 8"],
+    "text": "one\n\nsix\n\nmine 8",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "- item\n\n> said\n\n1. first\n\nfour\n\ntwo\n\nfive",
+      "- item\n\n> said\n\n1. first\n\ntheirs 0\n\ntwo\n\nfive",
+      "> said\n\n1. first\n\nfour\n\ntwo\n\nfive"
+    ],
+    "text": "> said\n\n1. first\n\ntheirs 0\n\ntwo\n\nfive",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "> said\n\n- item\n\ntwo\n\none\n\nfour",
+      "> said\n\ntheirs 5\n\ntheirs 6\n\n- item\n\ntwo\n\none\n\nfour",
+      "> said\n\n- item\n\ntwo\n\none\n\nfour"
+    ],
+    "text": "> said\n\ntheirs 5\n\ntheirs 6\n\n- item\n\ntwo\n\none\n\nfour",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "- item\n\nthree\n\nfour\n\nsix\n\ntwo\n\n> said",
+      "three\n\nfour\n\nsix theirs\n\ntwo\n\n> said",
+      "three\n\nfour mine\n\nsix\n\ntwo\n\n> said"
+    ],
+    "text": "three\n\nfour mine\n\nsix theirs\n\ntwo\n\n> said",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "six\n\n1. first\n\nfive\n\n> said\n\nfour\n\none",
+      "six\n\n1. first\n\nfive\n\n> said\n\nfour\n\none theirs",
+      "mine 5\n\nsix\n\n1. first\n\nfive\n\n> said\n\nfour\n\none"
+    ],
+    "text": "mine 5\n\nsix\n\n1. first\n\nfive\n\n> said\n\nfour\n\none theirs",
+    "conflicts": []
+  },
+  {
+    "texts": ["- item\n\ntwo\n\nfour", "- item\n\nfour", "- item\n\ntwo mine\n\nfour"],
+    "text": "- item\n\nfour",
+    "conflicts": [
+      {
+        "line": 1,
+        "saw": "two",
+        "want": "two mine"
+      }
+    ]
+  },
+  {
+    "texts": [
+      "one\n\nthree\n\nfour\n\ntwo\n\nfive\n\n1. first",
+      "one\n\nthree\n\ntheirs 0\n\nfour\n\ntwo\n\nfive\n\n1. first",
+      "one\n\nthree\n\nfour\n\ntwo\n\n1. first"
+    ],
+    "text": "one\n\nthree\n\ntheirs 0\n\nfour\n\ntwo\n\n1. first",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "one\n\nfour\n\nthree\n\n- item\n\n1. first",
+      "one\n\nfour\n\nthree\n\n- item\n\n1. first\n\ntheirs 1",
+      "one\n\nfour\n\nthree\n\nmine 6\n\n- item\n\n1. first"
+    ],
+    "text": "one\n\nfour\n\nthree\n\nmine 6\n\n- item\n\n1. first\n\ntheirs 1",
+    "conflicts": []
+  },
+  {
+    "texts": [
+      "- item\n\nfour\n\nsix\n\nfive\n\nthree",
+      "- item theirs\n\nfour\n\nsix\n\nfive\n\nthree",
+      "- item mine mine\n\nfour\n\nsix\n\nfive\n\nthree"
+    ],
+    "text": "- item theirs\n\nfour\n\nsix\n\nfive\n\nthree",
+    "conflicts": [
+      {
+        "line": 0,
+        "saved": "- item theirs",
+        "saw": "- item",
+        "want": "- item mine mine"
+      }
+    ]
+  },
+  {
+    "texts": [
+      "one\n\n1. first\n\ntwo\n\n> said\n\nthree\n\nsix",
+      "one\n\ntwo\n\n> said\n\nthree\n\nsix",
+      "one\n\n1. first\n\ntwo\n\nthree\n\nsix"
+    ],
+    "text": "one\n\ntwo\n\nthree\n\nsix",
+    "conflicts": []
+  }
+]

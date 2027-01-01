@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { byLines } from "@/features/native-blocks/notes/together";
 import { write } from "@/features/native-blocks/notes/write";
 import { byValue, type Choice, type Own } from "@/sync/records/together";
+import merges from "../../../../../crates/actions/src/note/merges.json";
 import { generate } from "./generated";
 import { mergeThere } from "./server";
 import { writeTogether } from "./write-together";
@@ -59,6 +60,11 @@ test("one of them took the line out", () => {
   expect(byLines.questions(taken)).toEqual([{ line: 1, saved: "b theirs", mine: undefined }]);
   expect(byLines.choose(taken, 0, "saved").mine).toBe("a\n\nb theirs\n\nc");
   expect(byLines.sending(byLines.choose(taken, 0, "mine"))?.want).toBe("a\n\nc");
+});
+
+test("the server of these tests puts texts together as the real one does", () => {
+  for (const { texts, ...merged } of merges)
+    expect(mergeThere(...(texts as [string, string, string])), texts.join(" / ")).toEqual(merged);
 });
 
 test("the server met somebody else first, and what I typed since goes on", () => {

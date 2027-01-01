@@ -16,6 +16,12 @@
   },
   "overrides": [
     {
+      "files": ["apps/web/test/**/*.browser.test.{ts,tsx}", "apps/web/test/**/*.mts"],
+      "rules": {
+        "snowblocks/portable-selection": "error"
+      }
+    },
+    {
       "files": ["apps/web/src/**"],
       "rules": {
         "snowblocks/ask-no-kind-by-name": "error",

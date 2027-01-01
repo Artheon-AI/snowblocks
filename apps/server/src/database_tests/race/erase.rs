@@ -372,3 +372,53 @@ async fn losing_a_deal_while_its_last_open_task_goes_to_the_trash() {
         office.check_task_links(0).await;
     }
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "queue an erase behind a save of a note that names the person"
+)]
+async fn a_line_added_to_a_note_that_names_somebody_never_locks_out_their_erase() {
+    let office = Office::open().await;
+    let (owner, admin) = (&office.business.owner, &office.business.admin);
+    for append in [true, false] {
+        let contact = office.add(owner, json!({"first_name":"Ada"})).await;
+        let text = format!("Met @[contact:{contact}]");
+        let made = office
+            .save(owner, json!([{"kind":"note","add":{"text":text}}]))
+            .await;
+        let id = &made["records"][0]["id"];
+        office
+            .save(owner, json!([{"kind":"contact","id":contact,"trash":true}]))
+            .await;
+        let mut held = office.db.pool().unwrap().begin().await.unwrap();
+        sqlx::query!(
+            "SELECT id FROM notes WHERE workspace_id=$1 FOR NO KEY UPDATE",
+            office.business.workspace
+        )
+        .fetch_all(&mut *held)
+        .await
+        .unwrap();
+        let more = if append {
+            json!([{"kind":"note","id":id,"append":"More"}])
+        } else {
+            let edit = json!({"field":"text","saw":text,"want":format!("{text}\nMore")});
+            json!([{"kind":"note","id":id,"edit":[edit]}])
+        };
+        let erase = json!({"ids":[contact],"operation_id":Uuid::new_v4()});
+        let (saved, (erased, ())) =
+            tokio::join!(office.post(admin, "records/save", saving(more)), async {
+                until_waiting(&mut held, 1).await;
+                tokio::join!(office.post(owner, "records/erase", erase), async {
+                    until_waiting(&mut held, 2).await;
+                    held.commit().await.unwrap();
+                })
+            });
+        assert!(saved.0.is_success(), "{} {}", saved.0, saved.1);
+        assert!(erased.0.is_success(), "{} {}", erased.0, erased.1);
+        let now = office.read(owner, id.as_str().unwrap()).await;
+        let gap = if append { "\n\n" } else { "\n" };
+        assert_eq!(now["text"], format!("{text}{gap}More"));
+    }
+}

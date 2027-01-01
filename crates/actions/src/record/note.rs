@@ -18,7 +18,12 @@ pub const APPEND: Action = Action {
     more: "",
     arguments: &[
         Argument::text("note", "NOTE", "Title or ID").needed(Need::Required),
-        Argument::text("text", "TEXT", "New paragraph or list items").needed(Need::Required),
+        Argument::text(
+            "text",
+            "TEXT",
+            "New paragraph or list items. @[contact:ID] mentions one",
+        )
+        .needed(Need::Required),
     ],
     in_workspace: true,
     operations: &["saveRecords"],

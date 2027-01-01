@@ -134,7 +134,7 @@ pub const ADD: Action = Action {
     more: "See {record fields}. Use names or new_company and new_contact. Email can add a company. \
            also lists additions, similar possible duplicates. Deals need a company or contact and \
            can take its name. E.g. 1,500 + 600/month for 24 months. Tasks take title, due, owner, \
-           about. Notes take title, text, about. Days take YYYY-MM-DD, today, tomorrow or a weekday.",
+           about. Notes take title, text, about. In text @[contact:ID] mentions one. Days take YYYY-MM-DD, today, tomorrow or a weekday.",
     arguments: &[
         KIND,
         Argument::new(
@@ -632,6 +632,10 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
             "Such as 18k, 600 a month, 1,500 + 600/month for 24 months, or JSON with once, monthly, \
              months and currency. Without months it is for 12, and without a currency in that of the \
              amount it replaces, or else of the workspace"
+        }
+        "text" if (kind, text(&field["field"])) == ("note", "text") => {
+            "Markdown. @[contact:ID] mentions a contact, and company, deal or member in its place \
+             another one. It shows the name of today"
         }
         "person" => "A username. {member list} has them",
         "link" => &link,

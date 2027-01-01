@@ -36,9 +36,14 @@ export async function checkFileCommands(database: Postgres) {
   }
   await done("record", "add", "company", "name=Lake Works");
   assert.match((await call("alex", "record", "add", "file")).output, /file add/);
-  const added = await done("file", "add", first, second, "--about", "Lake Works");
+  await done("record", "add", "contact", "name=Jana Holm");
+  const added = await done(
+    ...["file", "add", first, second, "--about", "Lake Works", "--about", "Jana Holm"],
+  );
   assert.equal(added.records.length, 2);
   const id = added.records[0]!.id;
+  const about = (await call("alex", "record", "show", id)).output;
+  assert(about.includes("Lake Works") && about.includes("Jana Holm"), about);
   const raw = path.join(folder, "raw");
   await done("api", "downloadFile", "--id", id, "--to", raw);
   assert.deepEqual(readFileSync(raw), bytes);

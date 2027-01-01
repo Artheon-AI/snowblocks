@@ -9,7 +9,7 @@ import type { Browser, Page } from "playwright";
 
 import { visit } from "./blocks.mts";
 import { saveContacts } from "./contacts.mts";
-import { webOrigin } from "./support.mts";
+import { nextRequest, webOrigin } from "./support.mts";
 import { expect, seedTeam, signIn, type Member } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -98,17 +98,21 @@ export async function browserDrops(database: Postgres, browser: Browser) {
   await page.getByRole("list", { name: "Files on their way" }).waitFor({ state: "detached" });
 
   // One is stopped while its save is asked for, so the server has it already.
-  await page.route("**/records/save", async (route) => {
-    const response = await route.fetch();
-    await alex.button("Stop late.txt").click();
-    await route.fulfill({ response });
+  // The list can hear of it before the answer and replace Stop with the saved row.
+  const clicked = Promise.withResolvers<void>();
+  await page.route("**/records/list", async (route) => {
+    await clicked.promise;
+    await route.continue();
   });
+  const save = await nextRequest(page, "**/records/save").holdsReply();
   const late = path.join(folder, "late.txt");
   writeFileSync(late, "Too late");
-  const stopped = page.waitForResponse("**/records/save");
   await drop(page, [late], await middle(page));
-  await stopped;
-  await page.unroute("**/records/save");
+  await save.done;
+  await alex.button("Stop late.txt").click();
+  clicked.resolve();
+  await page.unroute("**/records/list");
+  await save.release();
   await page.getByText("late.txt is removed").waitFor();
   await page.getByText("9 files", { exact: true }).waitFor();
   await viewer.page.getByText("9 files", { exact: true }).waitFor();

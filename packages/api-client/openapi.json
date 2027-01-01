@@ -4329,7 +4329,7 @@
         "tags": [
           "files"
         ],
-        "summary": "Downloads a file with the access of the current membership.",
+        "summary": "Downloads a file with the access of the current membership. One in the trash has to be restored first.",
         "operationId": "downloadFile",
         "parameters": [
           {

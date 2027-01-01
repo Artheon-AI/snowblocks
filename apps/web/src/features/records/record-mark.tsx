@@ -19,6 +19,8 @@ export type KindLook = {
   isBare?: boolean;
   /** Why a value of one had to stay while something else in the block still depends on it. */
   holds?: string;
+  /** Why one had to stay that was added, because others are about it since. */
+  about?: string;
   /** One is somebody, whom the texts of others can name. */
   isPerson?: boolean;
   /** What a message says of one that somebody deleted, instead of "is in the trash". */
@@ -29,6 +31,11 @@ export type KindLook = {
 /** By the kind. */
 export const KindLooks = createContext<Record<string, KindLook>>({});
 export const useLook = (kind: string | undefined) => use(KindLooks)[kind ?? ""];
+/** How any of the kinds looks. */
+export function useLooks() {
+  const looks = use(KindLooks);
+  return (kind: string) => looks[kind];
+}
 /** Says how many of a kind these are, such as "2 deals". */
 export function useCounts() {
   const looks = use(KindLooks);

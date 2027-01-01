@@ -69,12 +69,19 @@ export function StayedValue({ one }: { one: Stayed }) {
 }
 
 function WholeRecord({ one: { kind, id, because } }: { one: Stayed }) {
+  const { about } = useLook(kind) ?? {};
   const it = <Named {...{ kind, id }} />;
   switch (because) {
     case "changed":
       return <>{it} stayed. Somebody changed it since.</>;
     case "linked":
       return <>{it} stayed. Others are linked to it since.</>;
+    case "about":
+      return (
+        <>
+          {it} stayed. {about ?? "Something is about it since."}
+        </>
+      );
     case "trashed":
       return <>{it} is in the trash, so nothing in it changed.</>;
     case "erased":

@@ -170,6 +170,22 @@ export function useTimeline(records: RecordsOfPage, about: About) {
   useEffect(() => (isOfOne ? showCalmly(timeline.show) : timeline.show()), [timeline, isOfOne]);
   return { timeline, ...useSyncExternalStore(timeline.watch, timeline.get) };
 }
+/**
+ * The same where somebody chooses what shows. The entries of the last choice stay until there is an
+ * answer about the new one.
+ */
+export function useChangingTimeline(records: RecordsOfPage, about: About) {
+  const now = useTimeline(records, about);
+  const key = JSON.stringify([about.kind, about.id, about.fields]);
+  const [last, setLast] = useState({ records, key, timeline: now.timeline });
+  const before = useSyncExternalStore(last.timeline.watch, last.timeline.get);
+  const isOther = last.records !== records || last.key !== key;
+  const isKnown = !!now.entries || now.failed;
+  if (last.timeline !== now.timeline && (isOther || isKnown))
+    setLast({ records, key, timeline: now.timeline });
+  if (isOther || isKnown) return { ...now, isBefore: false };
+  return { timeline: last.timeline, ...before, isBefore: last.timeline !== now.timeline };
+}
 /** Keep these records up to date for as long as this is on screen. */
 export function useShown(records: RecordsOfPage, ids: string[]) {
   // A name can have a space in it, see `newText`.

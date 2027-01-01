@@ -38,6 +38,7 @@ export const tasks: Kind = {
   name: "task",
   columns: { line },
   links,
+  isEntry: true,
   finishes: { at: "finished_at", by: "finished_by" },
   words: {
     due: { what: "due day" },
@@ -49,5 +50,5 @@ export const tasks: Kind = {
     },
   },
 };
-export const notes: Kind = { name: "note", links };
-export const files: Kind = { name: "file", links };
+export const notes: Kind = { name: "note", links, isEntry: true };
+export const files: Kind = { name: "file", links, isEntry: true };

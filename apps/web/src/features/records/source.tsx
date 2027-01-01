@@ -20,6 +20,7 @@ import type { RecordsOfPage } from "@/sync/records/records";
 import type { ChangedOption, FieldType, Query } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
 import { KindLooks, type KindLook } from "./record-mark";
+import type { KindsOnTimeline } from "./on-timeline";
 import type { Way } from "./way-back";
 
 /** How a record is opened. */
@@ -83,6 +84,8 @@ export type Source = {
   rates: Record<string, string>;
   askRates: () => void;
   block: OfBlock;
+  /** What stands on the timeline of a record beside its changes. */
+  onTimeline: KindsOnTimeline;
   /** Open the page of a record, of a change or of a run. The page with all changes has no ID. */
   open: (kind: RecordKind | "changes", id: string, how?: Opening) => void;
   /** Show a record beside the page, or on a phone in a sheet over it. */
@@ -91,6 +94,7 @@ export type Source = {
 const nobody: People = new Map();
 const noRates: Record<string, string> = {};
 const noBlock: OfBlock = {};
+const nothingElse: KindsOnTimeline = {};
 const never = () => {};
 const notYet = () => () => {};
 const RecordsSource = createContext<Source | null>(null);
@@ -107,9 +111,10 @@ export function RecordsProvider({
   rates = noRates,
   askRates = never,
   block = noBlock,
+  onTimeline = nothingElse,
   children,
 }: Pick<Source, "canEdit" | "open" | "beside"> &
-  Partial<Pick<Source, "canErase" | "rates" | "askRates" | "block">> & {
+  Partial<Pick<Source, "canErase" | "rates" | "askRates" | "block" | "onTimeline">> & {
     /** Missing until this membership has its records. Then nothing in here may show any. */
     records: RecordsOfPage | undefined;
     /** How each kind looks. A mark is drawn also before there are records. */
@@ -137,10 +142,24 @@ export function RecordsProvider({
       records
         ? {
             ...{ records, canEdit, canErase, me, zone, members, people },
-            ...{ rates, askRates, block, open, beside },
+            ...{ rates, askRates, block, onTimeline, open, beside },
           }
         : null,
-    [records, canEdit, canErase, me, zone, members, people, rates, askRates, block, open, beside],
+    [
+      records,
+      canEdit,
+      canErase,
+      me,
+      zone,
+      members,
+      people,
+      rates,
+      askRates,
+      block,
+      onTimeline,
+      open,
+      beside,
+    ],
   );
   return (
     <KindLooks value={kinds}>

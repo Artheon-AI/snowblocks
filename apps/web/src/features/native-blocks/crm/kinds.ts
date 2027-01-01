@@ -111,6 +111,7 @@ export const recordKinds: Record<RecordKind, AboutKind> = {
     leads: ["companies.job_title"],
     goes: "They go from everywhere, with their history.",
     stays: "In their deals it says Removed contact.",
+    about: "A note, a task or a file is about them since.",
     isPerson: true,
     Stays: ContactStays,
   },

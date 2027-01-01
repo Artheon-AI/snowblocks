@@ -1,15 +1,27 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import { dayOf, headOf } from "@/lib/dates";
 import { useTodayHere } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
-import type { About, Change } from "@/sync/records/types";
-import { useShown, useTimeline } from "@/sync/records/use-records";
+import { isChange, isPointer, keyOf } from "@/sync/records/entries";
+import type { About, Change, Entry as AnyEntry, Pointer } from "@/sync/records/types";
+import { useChangingTimeline, useShown } from "@/sync/records/use-records";
 import { namedIn } from "./changes";
-import { Entry, keyOf, Run, SaysDay, undoneBy, type Edited, kindAmong } from "./entry";
+import { Entry, Run, SaysDay, undoneBy, type Edited, kindAmong } from "./entry";
+import { useAsSeen } from "./pointers";
 import { useSource } from "./source";
+import { useStillTyping, useWriting } from "./still-typing";
+import { useChoices, WhatShows } from "./what-shows";
 import { Doer } from "./who";
 
 /** Learns what the records of these kinds can say. A line about several of them names the fields. */
@@ -38,25 +50,41 @@ export function Activity({
   /** Only so many lines, each with its day, where another place has all of them. */
   limit?: number;
 }) {
-  const { records, block } = useSource();
+  const { records, block, onTimeline } = useSource();
   // The headings say "Today" and "Yesterday".
   useTodayHere();
   const saysOptions = !!block.options;
-  const { timeline, entries, hasMore, older, isReading, failed } = useTimeline(records, about);
+  const isWhole = limit === undefined;
+  const isOfRecord = !!about.kind && !about.fields;
+  const [show, setShow] = useState<string>();
+  const { timeline, entries, hasMore, older, available, isReading, failed, isBefore } =
+    useChangingTimeline(records, show ? { ...about, show } : about);
+  const { seen, isOpen, setOpen, closeAll } = useAsSeen(timeline, entries);
+  const choices = useChoices(isWhole && isOfRecord ? available : []);
   const known = useMemo(
-    // A newer server can tell of something that this version does not know.
-    () =>
-      entries?.filter(
-        ({ entry }) =>
-          entry === "change" || entry === "save" || (entry === "options" && saysOptions),
-      ) ?? [],
-    [entries, saysOptions],
+    // Whoever has no list of the options sees nothing of those.
+    () => seen.filter(({ entry }) => entry !== "options" || saysOptions),
+    [seen, saysOptions],
   );
+  const changes = useMemo(() => known.filter(isChange), [known]);
   useShown(
     records,
-    useMemo(() => [...new Set(known.flatMap(namedIn))], [known]),
+    useMemo(
+      () => [
+        ...new Set([
+          ...changes.flatMap(namedIn),
+          ...(entries ?? []).filter(isPointer).map(({ id }) => id),
+          ...known.filter(isPointer).map(({ id }) => id),
+        ]),
+      ],
+      [changes, entries, known],
+    ),
   );
-  useAllFields(records, known);
+  useAllFields(records, changes);
+  /** The lines of several changes that are open, by what is in them. */
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const [looked, look] = useState<Pick<Pointer, "kind" | "id">>();
+  const opener = useRef<HTMLElement>(null);
   const [asked, setAsked] = useState(false);
   const list = useRef<HTMLOListElement>(null);
   const isAtEnd = asked && !hasMore;
@@ -65,6 +93,26 @@ export function Activity({
     if (isAtEnd && document.activeElement === document.body)
       list.current?.focus({ preventScroll: true });
   }, [isAtEnd]);
+  const { box, hold, letters } = useStillTyping<HTMLDivElement>();
+  const { follow, wasWriting } = useWriting();
+  const all = useRef<HTMLButtonElement>(null);
+  /** The line that had the keyboard may be gone, and with it what somebody typed in. */
+  const had = useRef(false);
+  const goOn = useEffectEvent(() => {
+    if (!had.current || document.activeElement !== document.body) return;
+    had.current = false;
+    if (wasWriting()) hold();
+    else (all.current ?? box.current)?.focus({ preventScroll: true });
+  });
+  const places = known.map(keyOf).join("\n");
+  useLayoutEffect(() => goOn(), [places, show]);
+  const choose = (next: string | undefined) => {
+    setShow(next);
+    setAsked(false);
+    closeAll();
+  };
+  // Nobody stays in front of an empty list, whoever took the last one away.
+  if (show && !isBefore && entries && !known.length && !hasMore) choose(undefined);
   // Nobody presses a button fourteen times to look through a run.
   const more = useRef<HTMLButtonElement>(null);
   const goesOn = !about.kind && hasMore && !isReading && !failed;
@@ -80,41 +128,76 @@ export function Activity({
     near.observe(more.current);
     return () => near.disconnect();
   }, [timeline, goesOn, entries]);
-  if (!entries)
-    return failed ? (
-      <div role="alert" className="flex flex-col items-start gap-2">
-        <p className="text-text-2">Could not load this.</p>
-        <Button variant="outline" className="max-sm:h-11" onClick={timeline.retry}>
-          Retry
-        </Button>
-      </div>
-    ) : (
-      <p role="status" className="text-text-3">
-        Loading…
-      </p>
-    );
+  const Look = looked && onTimeline[looked.kind]?.Look;
+
   // A line that only took back another one in here is no news: that one says it.
-  const saysIt = ({ undoes }: Change) =>
-    known.some(({ id, ...one }) => id === undoes && !one.undoes);
-  const isWhole = limit === undefined;
-  const all = about.kind ? folded(known.filter((one) => !saysIt(one))) : known.map((one) => [one]);
-  const rows = all.slice(0, limit);
-  if (!rows.length && !hasMore) return <p className="py-(--space-3) text-text-2">{empty}</p>;
+  const saysIt = (one: AnyEntry) =>
+    isChange(one) && changes.some(({ id, ...other }) => id === one.undoes && !other.undoes);
+  const folds = about.kind
+    ? folded(known.filter((one) => !saysIt(one)))
+    : known.map((one) => [one]);
+  const rows = folds.slice(0, limit);
   const dayAt = (at: number) => rows[at]?.[0] && headOf(rows[at][0].at);
   const olderOnes = older ? `Show older, ${older.toLocaleString("en")} more` : "Show older";
-  return (
-    <SaysDay value={!isWhole}>
-      <div className="flex min-w-0 flex-col">
+  const line = (entries: AnyEntry[]) => {
+    const [entry] = entries as [AnyEntry, ...AnyEntry[]];
+    if (isPointer(entry)) {
+      const { Line } = onTimeline[entry.kind]!;
+      return (
+        <Line
+          {...{ entry }}
+          on={about.id!}
+          isOpen={isOpen(entry)}
+          setOpen={(open) => setOpen(entry, open)}
+          look={(from) => {
+            opener.current = from;
+            look(entry);
+          }}
+        />
+      );
+    }
+    if (entries.length === 1) return <Entry {...{ entry, about }} by={undoneBy(entry, changes)} />;
+    const keys = entries.map(keyOf);
+    return (
+      <Run
+        {...{ about }}
+        entries={entries as Edited[]}
+        all={changes}
+        open={keys.some((key) => unfolded.has(key))}
+        setOpen={(open) =>
+          setUnfolded((now) => {
+            const others = [...now].filter((key) => !keys.includes(key));
+            return new Set(open ? [...others, ...keys] : others);
+          })
+        }
+      />
+    );
+  };
+  const shown = () => {
+    if (!entries)
+      return failed ? (
+        <div role="alert" className="flex flex-col items-start gap-2">
+          <p className="text-text-2">Could not load this.</p>
+          <Button variant="outline" className="max-sm:h-11" onClick={timeline.retry}>
+            Retry
+          </Button>
+        </div>
+      ) : (
+        <p role="status" className="text-text-3">
+          Loading…
+        </p>
+      );
+    if (!rows.length && !hasMore) return <p className="py-(--space-3) text-text-2">{empty}</p>;
+    return (
+      <>
         <ol ref={list} tabIndex={-1} aria-label="Activity" className="flex flex-col outline-none">
           {rows.map((entries, at) => {
-            const [entry] = entries as [Change, ...Change[]];
+            const [entry] = entries as [AnyEntry, ...AnyEntry[]];
             const day = dayAt(at);
             const joins = isWhole ? dayAt(at + 1) === day : at + 1 < rows.length;
             return (
-              <li
-                // Whoever reads a line that they opened keeps it open when something is added to it.
-                key={entries.length > 1 ? day : keyOf(entry)}
-              >
+              // Whoever reads a line that they opened keeps it when something is added to it.
+              <li key={keyOf(entries.at(-1)!)}>
                 {isWhole && dayAt(at - 1) !== day && (
                   <h4
                     title={dayOf(new Date(entry.at))}
@@ -133,12 +216,13 @@ export function Activity({
                       className="absolute top-6 bottom-0 left-2.5 w-px -translate-x-1/2 bg-hair"
                     />
                   )}
-                  <Doer entry={entry} kind={kindAmong(entries, about)} />
-                  {entries.length > 1 ? (
-                    <Run {...{ entries: entries as Edited[], about, all: known }} />
-                  ) : (
-                    <Entry {...{ entry, about }} by={undoneBy(entry, known)} />
-                  )}
+                  <Doer
+                    entry={entry}
+                    kind={
+                      isPointer(entry) ? entry.kind : kindAmong(entries.filter(isChange), about)
+                    }
+                  />
+                  {line(entries)}
                 </div>
               </li>
             );
@@ -163,13 +247,51 @@ export function Activity({
             Could not load more. Try again.
           </p>
         )}
+      </>
+    );
+  };
+  return (
+    <SaysDay value={!isWhole}>
+      <div
+        ref={box}
+        tabIndex={-1}
+        {...letters}
+        onFocus={(event) => {
+          had.current = true;
+          follow.onFocus(event);
+        }}
+        onBlur={(event) => {
+          had.current = false;
+          follow.onBlur();
+          letters.onBlur(event);
+        }}
+        className="flex min-w-0 flex-col outline-none"
+      >
+        <WhatShows {...{ choices, show, choose, all }} />
+        {isOfRecord &&
+          Object.entries(onTimeline).map(
+            ([kind, { Left }]) => Left && <Left key={kind} on={about.id!} />,
+          )}
+        {shown()}
+        {Look && (
+          <Look
+            key={looked.id}
+            id={looked.id}
+            closed={() => look(undefined)}
+            finalFocus={() => (opener.current?.isConnected ? opener.current : box.current)}
+          />
+        )}
       </div>
     </SaysDay>
   );
 }
-/** Three or more in a row on one day are one line, and two of what an agent did in one go. */
-function folded(all: Change[]) {
-  const rows: Change[][] = [];
+
+/**
+ * Three or more changes in a row on one day are one line, and two of what an agent did in one go.
+ * Anything else stands by itself.
+ */
+function folded(all: AnyEntry[]) {
+  const rows: AnyEntry[][] = [];
   let row: Change[] = [];
   const end = () => {
     const run = row[0]?.run;
@@ -179,8 +301,9 @@ function folded(all: Change[]) {
     row = [];
   };
   for (const entry of all) {
-    if (row[0] && headOf(row[0].at) !== headOf(entry.at)) end();
-    row.push(entry);
+    if (isPointer(entry) || (row[0] && headOf(row[0].at) !== headOf(entry.at))) end();
+    if (isPointer(entry)) rows.push([entry]);
+    else row.push(entry);
   }
   end();
   return rows;

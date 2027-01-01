@@ -73,7 +73,7 @@ async function open({ canEdit = true } = {}) {
       read: (ids) =>
         Promise.resolve({ ...point(), records: ids.flatMap((id) => now.get(id) ?? []) }),
       save: () => Promise.resolve({ problem: "trashed" }),
-      history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
+      history: () => Promise.resolve({ ...point(), entries: [], linked: [], people: [] }),
       fields: () => Promise.resolve(fields),
       move: (_, [record], to) => {
         moved.push([record, to]);

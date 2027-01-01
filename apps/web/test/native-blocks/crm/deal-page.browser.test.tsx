@@ -127,7 +127,7 @@ async function open(
           ...{ ...point(), ...nobody },
           records: [deal, ...linked].filter(({ id }) => ids.includes(id)),
         }),
-      history: () => Promise.resolve({ entries: [], ...nobody }),
+      history: () => Promise.resolve({ ...point(), entries: [], ...nobody }),
       fields: (kind) =>
         Promise.resolve({ deal: now, contact: contactFields }[kind as "deal" | "contact"] ?? []),
       save: (_, __, ___, edit) => Promise.resolve({ ...save(edit), version: deal.version }),

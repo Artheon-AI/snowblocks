@@ -14,7 +14,7 @@ import { useClock } from "@/lib/today";
 import { useOf } from "@/sync/records/use-records";
 import { LeftNote } from "./not-saved";
 import { Note } from "./note";
-import { useStillTyping, useWriting } from "./still-typing";
+import { useStillTyping, useWriting } from "@/features/records/still-typing";
 
 /** The note that the address names, whatever became of it. */
 export function OpenNote({ id, on, gone }: { id: string; on: string; gone: () => void }) {

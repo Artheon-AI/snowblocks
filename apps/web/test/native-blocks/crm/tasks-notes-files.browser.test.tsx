@@ -131,7 +131,12 @@ async function open({
       },
       history: () =>
         Promise.resolve({
-          ...{ entries: entries as Change[], linked: [...listed(), ...others], people: [] },
+          ...{
+            ...point,
+            entries: entries as Change[],
+            linked: [...listed(), ...others],
+            people: [],
+          },
         }),
       fields: (kind) => Promise.resolve(fields[kind] ?? []),
       run: () =>

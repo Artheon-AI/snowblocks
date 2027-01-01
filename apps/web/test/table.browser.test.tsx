@@ -200,7 +200,7 @@ async function open({
       hits: () => Promise.resolve(undefined),
       board: () => Promise.resolve(undefined),
       column: () => Promise.resolve(undefined),
-      history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
+      history: () => Promise.resolve({ ...point(), entries: [], linked: [], people: [] }),
       fields: () => Promise.resolve(can),
       similar: () => Promise.resolve({ similar: [], links_to: null }),
       add: () => Promise.resolve(undefined),

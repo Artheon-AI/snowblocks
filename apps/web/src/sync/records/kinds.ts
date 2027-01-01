@@ -1,7 +1,7 @@
 import { addDays, type Days } from "@/lib/days";
 import { cellsOf } from "./columns";
 import type { At } from "./edits";
-import type { Field, Kind, Words } from "./types";
+import type { About, Field, Kind, Words } from "./types";
 
 const noWords: Record<string, Words> = {};
 
@@ -38,5 +38,10 @@ export function createKinds(kinds: Kind[], fields: ReadonlyMap<string, Field[]>)
   /** Whether records of another kind say something of one of these, as a deal does of its tasks. */
   const isSaidElsewhere = (those: { kind: string }[]) =>
     kinds.some(({ follows = [] }) => those.some(({ kind }) => follows.includes(kind)));
-  return { of, isSaidElsewhere, answers };
+  /** The kinds beside its own whose changes and records can be on the timeline of a record. */
+  const onTimelineOf = ({ kind, fields }: About) => [
+    ...((!fields && of(kind ?? "")?.joins) || []),
+    ...kinds.filter(({ isEntry }) => isEntry && !fields).map(({ name }) => name),
+  ];
+  return { of, isSaidElsewhere, onTimelineOf, answers };
 }

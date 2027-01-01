@@ -7,7 +7,7 @@ import type { By, Named, Requests } from "./types";
 export const whoChanged =
   (requests: Pick<Requests, "history">) =>
   async ({ kind, id }: Named, what: string[] | "deleted"): Promise<By | undefined> => {
-    const history = await requests.history({ kind, id });
+    const history = await requests.history({ kind, id, show: "change" });
     for (const entry of history?.entries ?? []) {
       if (entry.entry !== "change" || entry.record_id !== id) continue;
       const isIt =

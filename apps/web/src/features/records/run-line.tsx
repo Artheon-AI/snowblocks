@@ -9,7 +9,7 @@ import type { Marked } from "@/sync/records/runs";
 import type { PartOfRun, RunCount } from "@/sync/records/types";
 import { useActs, useOwnRun, useRun } from "@/sync/records/use-records";
 import { changeOf, inWords, numbered, partsOf } from "./changes";
-import { useCounts, useKindOrder } from "./record-mark";
+import { useCounts, useKindOrder, useLooks } from "./record-mark";
 import { amountIn } from "./sentence";
 import { useSource, wordsOf, type Source } from "./source";
 import { whoIs } from "./who";
@@ -48,12 +48,20 @@ export function hintOf(source: Source, kind: string, { value }: Marked, who: str
 export function useDone() {
   const count = useCounts();
   const placeOf = useKindOrder();
-  const some = (did: RunCount[], key: "records" | "added" | "deleted" | "restored") =>
-    inWords(
-      did
-        .toSorted((a, b) => placeOf(a.kind) - placeOf(b.kind))
-        .flatMap((one) => (one[key] ? [count(one.kind, one[key])] : [])),
-    );
+  const lookOf = useLooks();
+  const some = (did: RunCount[], key: "records" | "added" | "deleted" | "restored") => {
+    const those = did
+      .filter((one) => one[key])
+      .toSorted((a, b) => placeOf(a.kind) - placeOf(b.kind));
+    // What is about the others is one number, such as "5 tasks, notes and files".
+    const about = those.filter(({ kind }) => lookOf(kind)?.isBare);
+    if (about.length < 2) return inWords(those.map((one) => count(one.kind, one[key])));
+    const all = about.reduce((sum, one) => sum + one[key], 0);
+    return inWords([
+      ...those.filter((one) => !about.includes(one)).map((one) => count(one.kind, one[key])),
+      `${all.toLocaleString("en")} ${inWords(about.map(({ kind }) => lookOf(kind)!.many.toLowerCase()))}`,
+    ]);
+  };
   const valuesOf = (did: RunCount[]) => did.reduce((all, { values }) => all + values, 0);
   const changed = (did: RunCount[]) =>
     `${numbered(valuesOf(did), "value")} on ${some(did, "records")}`;

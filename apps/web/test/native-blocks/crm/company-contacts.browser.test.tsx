@@ -88,7 +88,7 @@ async function open(
         return Promise.resolve({ ...point, records: found });
       },
       save: () => Promise.resolve(undefined),
-      history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
+      history: () => Promise.resolve({ ...point, entries: [], linked: [], people: [] }),
       fields: (kind) => Promise.resolve(fields[kind]),
       similar: () => Promise.resolve(undefined),
       add: () => Promise.resolve(undefined),

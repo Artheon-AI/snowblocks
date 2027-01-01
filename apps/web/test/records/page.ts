@@ -219,7 +219,7 @@ export function page(count = 3) {
     },
     history: ({ id }) => {
       asked.history++;
-      return answer({ entries: history.get(id!) ?? [], ...nobody });
+      return answer({ revision, mark: mark(), entries: history.get(id!) ?? [], ...nobody });
     },
     fields: () => {
       const of = [...currencies];

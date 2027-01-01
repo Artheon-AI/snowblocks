@@ -1,16 +1,14 @@
 import { ChevronRight } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 
 import { calledAmong } from "@/components/person";
 import { useSource } from "@/features/records/source";
 import { Face, whoIs } from "@/features/records/who";
 import { whenIn } from "@/lib/moments";
 import { useClock } from "@/lib/today";
-import { useSeen } from "@/sync/records/use-records";
-import { gistOf } from "./gist";
 import { Note } from "./note";
-import { writerOf, type NoteRecord } from "./note-head";
-import { useNames } from "./use-names";
+import { writerOf } from "./note-head";
+import { useWords } from "./use-words";
 
 /** A note in the list of a record: one line, which opens into the whole of it. */
 export function NoteLine({
@@ -46,20 +44,11 @@ export function NoteLine({
 
 function Closed({ id, open }: { id: string; open: () => void }) {
   const source = useSource();
-  const { records, zone, people } = source;
-  const { writing } = records;
-  const note = useSeen(records, id) as NoteRecord | undefined;
-  const nameOf = useNames(id);
-  const watch = (changed: () => void) => writing.watch(id, changed);
-  /** What this person wrote in it and the server does not have yet. */
-  const [title, text] = [
-    useSyncExternalStore(watch, () => writing.text(id, "title")),
-    useSyncExternalStore(watch, () => writing.text(id, "text")),
-  ];
-  const isUnsaved = useSyncExternalStore(watch, () => writing.state(id).isUnsaved);
+  const { zone, people } = source;
+  const { note, isRead, title, gist, isUnsaved } = useWords(id);
   const at = note?.created_at;
   const when = useClock(() => (at ? whenIn(at, zone) : ""));
-  if (!note && text === undefined)
+  if (!isRead)
     return (
       <p role="status" className="py-(--space-2-5) text-text-3">
         Loading…
@@ -71,8 +60,6 @@ function Closed({ id, open }: { id: string; open: () => void }) {
     : writer.person
       ? calledAmong(people, writer.person, true)
       : whoIs(people, writer);
-  const words = text ?? note?.text;
-  const gist = words == null ? note?.excerpt : gistOf(words, nameOf);
   return (
     <button
       type="button"
@@ -85,9 +72,7 @@ function Closed({ id, open }: { id: string; open: () => void }) {
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-baseline gap-2">
-          <span className="min-w-0 flex-1 truncate font-medium">
-            {(title ?? note?.title)?.trim() || "Untitled"}
-          </span>
+          <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
           <span className="shrink-0 text-xs text-text-3 tabular-nums">
             {isUnsaved ? "Not saved yet" : when}
           </span>
@@ -95,7 +80,7 @@ function Closed({ id, open }: { id: string; open: () => void }) {
         <span className="flex min-w-0 items-center gap-1.5 text-text-2">
           <Face entry={writer} />
           <span className="truncate">
-            {who}: {gist || "Empty"}
+            {who}: {gist}
           </span>
         </span>
       </span>

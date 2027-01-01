@@ -1,16 +1,19 @@
 import type { Act } from "@/sync/records/act";
 import { isThere } from "@/sync/records/act";
-import type { List } from "@/sync/records/list";
 import { idsOf } from "@/sync/records/steps";
 
 /** What each list dropped after this person deleted it, by the act. */
-const through = new WeakMap<List, Set<string>>();
+const through = new WeakMap<object, Set<string>>();
 
 /**
  * The records of a kind that this person deletes, from the moment they press it. Once the list went
  * on without one, the list knows better: somebody else can have brought it back.
  */
-export function deletedBy(acts: Act[], kind: string, { list, ids }: { list: List; ids: string[] }) {
+export function deletedBy(
+  acts: Act[],
+  kind: string,
+  { list, ids }: { list: object; ids: string[] },
+) {
   const over = through.get(list) ?? new Set();
   through.set(list, over);
   const gone = new Set<string>();

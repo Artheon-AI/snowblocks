@@ -144,15 +144,16 @@ export function requestsOf(
           body: { workspace, kind, search },
         }),
       ),
-    history: ({ kind, id, fields }, cursor) =>
+    history: ({ kind, id, fields, show }, cursor, limit) =>
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/history", {
           ...options(10_000),
           body: {
             workspace,
             ...(id && { id }),
-            ...(kind && { show: "change" as const }),
-            ...(fields && { fields }),
+            // Only changes say something of a field.
+            ...(kind && (fields ? { show: "change", fields } : show && { show })),
+            ...(limit !== undefined && { limit }),
             ...from(cursor),
           },
         }),

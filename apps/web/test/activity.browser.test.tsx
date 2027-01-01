@@ -108,7 +108,7 @@ async function open(
       history: (about) => {
         asked.push(about);
         const people = [{ account_id: "mia", name: "Mia Lind", username: "mia", left: true }];
-        return Promise.resolve({ entries: all, linked: records, people });
+        return Promise.resolve({ ...point, entries: all, linked: records, people });
       },
       fields: () => Promise.resolve(fields),
     },

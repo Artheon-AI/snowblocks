@@ -16,7 +16,10 @@ export type ReplacedField = Schemas["ReplacedField"];
 export type Known = Map<string, string>;
 export type EditField = Schemas["EditField"];
 export type News = Schemas["RecordNews"];
-export type Change = Exclude<Schemas["HistoryEntry"], { entry: "pointer" }>;
+export type Entry = Schemas["HistoryEntry"];
+/** A record that stands on the timeline of what it is about, such as a note. It is in `linked`. */
+export type Pointer = Extract<Entry, { entry: "pointer" }>;
+export type Change = Exclude<Entry, Pointer>;
 export type ChangedOption = Schemas["ChangedOption"];
 /** Whoever did something. An agent did it for a person, and the server by itself has nobody. */
 export type By = Pick<Change, "person" | "agent">;
@@ -193,6 +196,8 @@ export type Kind = {
   finishes?: { at: string; by: string };
   /** The kinds of records whose changes are in the history of this one too. */
   joins?: string[];
+  /** One stands on the timeline of what it is about, as an entry of its own. */
+  isEntry?: boolean;
   /** The column under which a table says what all of them come to together. */
   sum?: string;
   /** What the server works out for an answer about the record itself, and leaves out elsewhere. */
@@ -384,8 +389,8 @@ export type Requests = {
   run: (run: string, cursor?: string) => Promise<RunChanges | undefined>;
   /** Be done with a run of this person. */
   keepRun: (run: string) => Promise<"kept" | "refused" | undefined>;
-  /** The newest first, a page at a time. */
-  history: (about: About, cursor?: string) => Promise<History | undefined>;
+  /** The newest first, a page at a time, or only so many of the next ones. */
+  history: (about: About, cursor?: string, limit?: number) => Promise<History | undefined>;
   /** What the records of a kind can say. */
   fields: (kind: string) => Promise<Field[] | undefined>;
   /** The texts that a person looks at before a record is erased. */
@@ -400,9 +405,9 @@ export type Requests = {
 
 /**
  * What a history is about: a record, some of its fields, or a run, which has no kind. Without an
- * ID it is everything.
+ * ID it is everything. `show` is one kind of entry alone, such as `change` or `note`.
  */
-export type About = { kind?: string; id?: string; fields?: string[] };
+export type About = { kind?: string; id?: string; fields?: string[]; show?: string };
 /** A person by themselves, or an agent for them. */
 export type Writer = Schemas["RecordWriter"];
 /** Which list it is: every record of a kind that fits, in an order. By name if it says none. */

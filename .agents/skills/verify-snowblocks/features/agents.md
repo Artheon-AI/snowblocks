@@ -114,7 +114,7 @@ Use a fresh name. The last two answers give the same day. For the other [record 
 | `record_remove`, then `record_restore` | `{"records":["ID"]}` |
 | `record_history` | `{"record":"ID"}` |
 
-Try [finishing and reopening tasks](tasks.md), [appending to notes](notes.md#through-an-agent) and [both ways to transfer files](files.md#agent-transfers). A task link leads to **Tasks**, a note opens in **Notes** and a file leads to the workspace. Open the record it is about and choose **Files**.
+Try [finishing and reopening tasks](tasks.md), [appending to notes](notes.md#through-an-agent) and [both ways to transfer files](files.md#agent-transfers). With `record_show`, the link for a task leads to **Tasks**, a note opens in **Notes** and a file leads to the workspace. Open the record it is about and choose **Files**.
 
 ### With a real program
 

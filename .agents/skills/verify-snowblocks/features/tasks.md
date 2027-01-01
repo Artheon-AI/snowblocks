@@ -129,8 +129,6 @@ What is not saved stays: a task that was refused stands below the line with the 
 
 ### Going through tasks and changing several
 
-[Call the tools](agents.md#call-a-tool) with `kind` set to `task`. For `task_finish` and `task_reopen` give `{"tasks":["Call the port"]}`. Read the task after each call. Finishing sets `finished_at` and `finished_by` together, reopening clears both.
-
 As Nora open **Tasks**. **Go through** counts what is overdue and due today among the tasks shown, and is **Go through it** for one. Without any it is not there.
 
 - The task stands on the left with the list of all of them, and its record on the right with its whole page. That set stays as it was at the start, also over midnight.

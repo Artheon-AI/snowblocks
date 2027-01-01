@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { RecordLines } from "@/features/records/record-lines";
 import { personIn, useSource } from "@/features/records/source";
 import { whoIs } from "@/features/records/who";
-import { agoOf, fullDate } from "@/lib/dates";
+import { agoIn, wholeMoment } from "@/lib/moments";
 import { useFileDrop } from "@/lib/drops";
 import { useHeldFocus } from "@/lib/focus";
 import { useClock } from "@/lib/today";
@@ -162,7 +162,7 @@ function FileLine({
 }) {
   const source = useSource();
   const file = useSeen(source.records, id) as FileRecord | undefined;
-  const ago = useClock(() => (file ? agoOf(file.created_at).toLowerCase() : ""));
+  const ago = useClock(() => (file ? agoIn(file.created_at, source.zone) : ""));
   if (!file) return null;
   const { created_at, added_by, added_with } = file;
   const name = calledBy(file);
@@ -180,7 +180,7 @@ function FileLine({
         <FileSign name={name} />
         <span className="flex min-w-0 flex-1 flex-col">
           <FileName name={name} className="font-medium" />
-          <span className="truncate text-text-3" title={fullDate(created_at)}>
+          <span className="truncate text-text-3" title={wholeMoment(created_at, source.zone)}>
             {who}, {ago}
           </span>
         </span>

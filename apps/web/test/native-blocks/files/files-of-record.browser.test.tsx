@@ -190,7 +190,7 @@ it("goes by what the server says a file is, and runs nothing of it", async () =>
 
 it("asks for no content that it does not draw, whatever the name says", async () => {
   await open({ files: [file(1, "page.png", "text/plain"), file(2, "a.html", "text/plain")] });
-  await button(/^page\.png Nora Berg, just now/).click();
+  await button(/^page\.png Nora Berg, today/).click();
   await expect.element(page.getByText("There is no preview for this kind of file.")).toBeVisible();
   await expect.element(button("Download")).toHaveFocus();
   await userEvent.keyboard("{Escape}");

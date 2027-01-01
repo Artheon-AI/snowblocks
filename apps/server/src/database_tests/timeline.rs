@@ -752,8 +752,8 @@ async fn a_stretch_that_goes_on_stays_where_somebody_began_to_read() {
     let of_note = json!({"id":id,"limit":1});
     let page = ask(of_note.clone(), &Value::Null).await;
     assert_eq!(page["older"], 2, "{page}");
-    // The same for all changes, of which a page has fifty.
-    let people: Vec<_> = (0..50)
+    // The same for all changes, of which a page has twenty-five.
+    let people: Vec<_> = (0..25)
         .map(|_| json!({"kind":"contact","add":{"first_name":"Bo"}}))
         .collect();
     for one in people {

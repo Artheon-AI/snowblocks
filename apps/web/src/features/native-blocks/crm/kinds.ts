@@ -155,7 +155,10 @@ const entries: Record<Exclude<KindName, RecordKind>, SaidOfKind> = {
     key: "C",
     all: "crm-notes",
   },
-  file: { cells: files, one: "File", many: "Files", icon: FileText, isBare: true },
+  file: {
+    ...{ cells: files, one: "File", many: "Files", icon: FileText, isBare: true },
+    gone: "is removed",
+  },
 };
 /** Every kind of record that the CRM has. */
 export const allKinds: Record<KindName, SaidOfKind> = { ...recordKinds, ...entries };

@@ -155,3 +155,15 @@ it("tells an administrator once about a version, and why settings are worth a lo
   expect(asked).toEqual([["version/dismiss", { notice: "available 0.2.0" }]]);
   expect(open).not.toHaveBeenCalled();
 });
+
+it("says why no files are taken, and nothing while all is well", async () => {
+  settings();
+  await screen.findByText("Snowblocks 0.1.0");
+  expect(screen.queryByText("Files can’t be added")).toBeNull();
+  cleanup();
+  const advice = "The folder of files is read only. Give the server write access.";
+  version = { ...version, files: { reason: "read_only", advice } };
+  settings();
+  await screen.findByText("Files can’t be added");
+  expect(screen.getByRole("alert").textContent).toBe(advice);
+});

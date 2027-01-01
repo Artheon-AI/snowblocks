@@ -296,7 +296,7 @@ export function createRecords(
     transfers,
     // The list that they are in shows them, so no message has to.
     add: (operation, file) => add(operation, [file], { isSeen: () => Promise.resolve(true) }),
-    counted: () => count(),
+    ...{ remove: (file) => acts.delete(file), counted: () => count() },
   });
 
   const finding = createFind({ store, requests });

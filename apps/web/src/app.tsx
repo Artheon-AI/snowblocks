@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { AskBeforeClosing } from "@/features/connections/ask-before-closing";
 import { DesktopApp } from "@/features/connections/desktop-app";
 import { BeingUpdated } from "@/features/instance/being-updated";
 import { desktopPlatform, type Session } from "@/lib/desktop";
@@ -24,7 +25,13 @@ export type SnowblocksAppProps = {
 };
 
 export function SnowblocksApp(props: SnowblocksAppProps) {
-  if (desktopPlatform()) return <DesktopApp start={start} show={show} />;
+  if (desktopPlatform())
+    return (
+      <>
+        <DesktopApp start={start} show={show} />
+        <AskBeforeClosing />
+      </>
+    );
   return <InstanceApp {...props} />;
 }
 

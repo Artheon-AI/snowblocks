@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { buttonVariants } from "@/components/ui/button";
+import { useWayBack } from "@/lib/focus";
 import { hasPage } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
 import type { Act } from "@/sync/records/act";
@@ -179,9 +180,13 @@ export function Messages() {
     },
     [records],
   );
+  const wayBack = useWayBack();
   return (
     <Toast.Portal>
-      <Toast.Viewport className="fixed inset-x-2 bottom-12 z-60 flex flex-col items-center gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 max-sm:in-[body:has([data-ticked-bar])]:bottom-28 sm:max-xl:in-[body:has([data-ticked-bar])]:bottom-22">
+      <Toast.Viewport
+        onFocus={wayBack}
+        className="fixed inset-x-2 bottom-12 z-60 flex flex-col items-center gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 max-sm:in-[body:has([data-ticked-bar])]:bottom-28 sm:max-xl:in-[body:has([data-ticked-bar])]:bottom-22"
+      >
         {toasts.map((toast) => {
           const act = acts.find(({ id }) => id === toast.data?.act);
           const { step, does } = toast.data ?? {};

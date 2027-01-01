@@ -125,7 +125,7 @@ function SetTo({
     );
   return (
     <>
-      {some} {person ? `assigned to ${calledAmong(source.people, person)}` : "changed"}
+      {some} {person ? `assigned to ${calledAmong(source.people, person, true)}` : "changed"}
       {again}
     </>
   );

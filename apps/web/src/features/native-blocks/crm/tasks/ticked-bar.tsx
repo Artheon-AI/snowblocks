@@ -65,7 +65,7 @@ export function TickedBar({
         <Tool icon={CalendarClock} label="Postpone" className="w-60" {...{ isOff, hides }}>
           {(close) => (
             <PickDay
-              label="Due day"
+              label="Day"
               value=""
               pick={(day) => {
                 close();

@@ -31,6 +31,8 @@ const WalkThrough = later<WalkProps>("tasks", () =>
   import("./walk-page").then(({ WalkPage }) => WalkPage),
 );
 const SOON = 1_000;
+/** So long the server has to answer for what somebody changed themselves. */
+const ANSWERS = 5_000;
 
 /** All tasks, or one after another for whoever goes through those of today. */
 export function TasksPage({ isBeside, ...props }: Omit<WalkProps, "walk">) {
@@ -42,6 +44,21 @@ export function TasksPage({ isBeside, ...props }: Omit<WalkProps, "walk">) {
 }
 
 /** Those of one person or of everyone: what is late, due today, coming up, and what is done. */
+/**
+ * A task goes to its group at once when somebody changes it themselves, also with the pointer on it.
+ * Only what others change waits for that.
+ */
+function useOwnMove({ list, isWaiting }: ReturnType<typeof useChangingList>) {
+  const { records } = useSource();
+  const made = useRef(0);
+  useEffect(() => records.watchMade(() => void (made.current = Date.now())), [records]);
+  useEffect(() => {
+    if (!isWaiting || Date.now() - made.current > ANSWERS) return;
+    made.current = 0;
+    void list.renew();
+  }, [isWaiting, list]);
+}
+
 function AllTasks({
   isBeside,
 }: {
@@ -63,6 +80,8 @@ function AllTasks({
   const isNear = useNear(box);
   useHold(open.list, isNear);
   useHold(done.list, isNear);
+  useOwnMove(open);
+  useOwnMove(done);
 
   const { days, ids: openIds, list: openList } = open;
   const groups = useMemo(() => {
@@ -178,7 +197,7 @@ function AllTasks({
               </Button>
             )}
           </div>
-          {canEdit && <AddTask input={line} className="mb-(--space-1-5) px-(--space-2)" />}
+          {canEdit && <AddTask input={line} className="px-(--space-2)" />}
           {canEdit && <LostTasks shown={ids} className="px-(--space-2)" />}
           {open.count === undefined &&
             (open.failed ? (

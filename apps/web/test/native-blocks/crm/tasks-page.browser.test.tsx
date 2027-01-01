@@ -80,8 +80,8 @@ it("shows your tasks by their day, and those of everyone when asked", async () =
   await page.getByText("Everyone’s").click();
   await expect.element(line("Write to the port")).toBeVisible();
   expect(shown()).toMatchObject({ Overdue: ["contract", "port"], Today: ["call", "demo", "free"] });
-  await expect.element(line("Write to the port").getByTitle("Félix (left)")).toBeVisible();
-  await expect.element(line("Nobody has this one").getByTitle("Nobody")).toBeVisible();
+  await expect.element(line("Write to the port").getByTitle("Assign, now Félix (left)")).toBeVisible();
+  await expect.element(line("Nobody has this one").getByTitle("Assign, now Nobody")).toBeVisible();
 });
 
 it("finishes a task at once, says so and takes it back", async () => {

@@ -242,7 +242,7 @@ it("keeps the words for a task that a colleague deleted meanwhile", async () => 
 it("changes the day, the owner and the record of a line at a press", async () => {
   const p = await open();
   await button("Add a date").click();
-  const typing = page.getByRole("textbox", { name: "Due day" });
+  const typing = page.getByRole("textbox", { name: "Day", exact: true });
   await expect.element(typing).toHaveFocus();
   await expect.element(button("No date")).not.toBeInTheDocument();
   await press("nonsense{Enter}");

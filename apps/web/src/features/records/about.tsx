@@ -125,7 +125,7 @@ export function AddOne({
       items={items}
       filter={null}
       value={null}
-      autoHighlight={(text ? "always" : true) as boolean}
+      autoHighlight={"always" as unknown as boolean}
       open={isOpen}
       inputValue={text}
       onInputValueChange={(next, { reason }) => {

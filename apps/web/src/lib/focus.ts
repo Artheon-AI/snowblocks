@@ -84,6 +84,25 @@ export function useHandOn(part: RefObject<HTMLElement | null>, leave: () => void
   }, [part]);
 }
 
+/**
+ * For a part that stands beside the page, such as the messages: once what had the keyboard in it is
+ * gone, somebody goes on where they were before they came to it.
+ */
+export function useWayBack() {
+  const last = useRef<Element>(null);
+  const before = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (last.current?.isConnected !== false) return;
+    last.current = null;
+    if (before.current?.isConnected) continueHere(before.current);
+  });
+  return ({ currentTarget, target, relatedTarget }: FocusEvent) => {
+    if (!currentTarget.contains(relatedTarget))
+      before.current = relatedTarget as HTMLElement | null;
+    last.current = target;
+  };
+}
+
 /** Give the keyboard to `container` when the control that had it goes away. */
 export function useHeldFocus(container: RefObject<HTMLElement | null>) {
   const last = useRef<Element>(null);

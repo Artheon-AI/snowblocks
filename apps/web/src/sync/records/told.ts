@@ -17,6 +17,7 @@ export function createTold() {
         all.forEach(tell);
       };
     },
+    isWatched: (name: string) => watching.has(name),
     watch: (name: string, changed: () => void) => {
       const all = watching.get(name) ?? new Set();
       watching.set(name, all.add(changed));

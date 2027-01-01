@@ -149,6 +149,7 @@ export function createRecords(
   });
   const { fields, options, learn, ...learning } = createFields({
     ask: requests.fields,
+    isWatched: () => told.isWatched("fields"),
     told() {
       linking.go();
       told.tell("fields");

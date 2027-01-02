@@ -16,7 +16,7 @@ The people and companies a workspace knows. People change them in the table of t
 - **What a tab looks for** stays in that tab, also after another page, and each tab has its own. It is gone with the tab and after a reload, because no name stays on a device.
 - **Search everywhere** (Cmd+K or Ctrl+K) has no contacts in it. When nothing else fits it offers **Search contacts for “…”**, which opens the table of contacts with that search, and with ⌘ or Ctrl in a tab of its own. It takes the place of the filters there, and no device keeps it.
 - **An empty table** says why, with the way out: **Clear the search**, **Remove the filters**, or **New contact** and **New company** when there are none at all. A Viewer finds no button that changes something.
-- **Selected rows** are counted in a bar at the foot of the table, with **Delete** and **Clear the selection**. **Delete** takes up to 500 as one change. With more it does nothing and says so. A row that somebody deletes is not selected any more. The box in the heading takes every row of the list, also those that nobody scrolled to. Another filter clears them, and so does the first letter of another search. Another order does not. A Viewer has no boxes.
+- **Selected rows** are counted in a bar at the foot of the table, with **Edit a field**, **Assign**, **Delete** and **Clear the selection**. More than 500 are [a large change](#a-large-change-on-the-page). A row that somebody deletes is not selected any more. The box in the heading takes every row of the list, also those that nobody scrolled to. Another filter clears them, and so does the first letter of another search. Another order does not. A Viewer has no boxes.
 - **The menu of a row** opens with a right-click, and has **Open**, **Open in new tab**, **Open beside** (not on a phone), **Copy name** and **Delete**.
 - **On a phone** the table is a list. Each line has the name, the job title and company, and the status or what the list is sorted by. A press opens the page of the record, with the tabs **Details** and **Activity**, where it is changed, and the arrow at the top leads back. Only somebody who was just added comes as a sheet from below. **Not saved** opens it too, or shows the text itself where the record has no line for it. The windows for adding and for the trash are sheets there too, as wide as the screen.
 - **A name opens the page of its record**, in the table, in a list on a page and in the record beside a table. So do Enter, **Open** in the menu of the row and a result of ⌘K. With ⌘ or Ctrl a press opens another tab.
@@ -54,7 +54,7 @@ The people and companies a workspace knows. People change them in the table of t
 - **Look-alikes** are added, and the answer lists them under `similar` with the reason, `name` or `phone`.
 - **Editing** says what it replaced. Different fields merge, and so do different addresses of one contact. The same field, changed since the version that somebody read, is refused with both values, and nothing of that edit is saved.
 - **Removing the main address** makes the next one the main one in the same change.
-- **Deleting** moves up to 500 records to the trash as one change. They are in no list then but that of the trash, and others can have their addresses. Whoever has the ID still sees everything they had, and nothing changes them there. A contact keeps the link to a deleted company, and neither shows it nor its status.
+- **Deleting** moves records to the trash as one change, also more than 500. They are in no list then but that of the trash, and others can have their addresses. Whoever has the ID still sees everything they had, and nothing changes them there. A contact keeps the link to a deleted company, and neither shows it nor its status.
 - **The trash** has a list of its own, with the last one first. A look-alike in it is named too, after the others and with `trashed_at`.
 - **Bringing back** gives a record everything it had. An address that somebody else has now stays with them, and the answer names it under `taken`.
 - **Undoing** takes back one change, or a whole run from the newest change on. A field goes back only if nobody changed it since. The answer names what stayed under `stayed`, with the reason. An undo has an ID and can be undone.
@@ -122,6 +122,18 @@ just snowblocks record change contact --where "status is customer" set owner=fel
 just snowblocks job show -w Tidewell --as felix
 just snowblocks job stop JOB_ID -w Tidewell --as nora
 ```
+
+## A large change on the page
+
+`just snowblocks dev fill --one-in 4` makes the workspace Large with 25,000 contacts, for Adam alone. Invite somebody to see the other side.
+
+- **The message** has a bar, **Changing Status, 4,250 of 12,000** and **Stop**. It stands on every page, after a reload and in the other windows of the same person. While another large change runs it says **Waiting for Mara’s change**. The selection stays, and everybody works on.
+- **At the end** it says **Status changed for 11,980 contacts** and below **20 were skipped**, with **Undo** and **Look**. Stopped it says **Stopped after 4,250 of 12,000 contacts**. If the field or the option was deleted, or its person may not edit any more, it ends with the reason. What is done stays. Once somebody closed a finished message it does not come back.
+- **What is sent:** with all rows ticked the filter and the search of the page, and how many they are. If another number fits by then, nothing changes and the message asks again with the new one. With some not ticked it is the IDs.
+- **Everybody else** reads **Mara is changing 12,000 contacts** beside the count, on a phone above the lines, and a line in **Recent changes**. They get no message.
+- **Look** opens the page of the change: the bar, how many changed and were skipped, and the skipped ones by reason, 20 names at first. **Stop** is there for whoever began it, the Owner and Admins. A Viewer has no button.
+- **The undo** is a large change too. Stopped it has **Go on**, also after a reload.
+- **Only up to 500:** the main company, email address and phone of contacts, and links to several records. The editor says so.
 
 ## Driving the table
 

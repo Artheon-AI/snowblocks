@@ -311,7 +311,7 @@ The keys are those of the [tables of contacts](contacts.md): letters type over a
 - **A stage** offers all six. [Lost asks why](#winning-losing-and-pausing-in-the-app), also where it was pasted. A row stays where it is until **Update rows**.
 - **Why it was lost** and when to try again open only on a lost deal, **Paused until** only on an open one.
 - **Paste** takes what a spreadsheet has, for one cell, such as `18k USD`, `3 March` or the name of a stage. It says **1 cell pasted** with an Undo, or **Nothing was pasted** and why. A copied value keeps its months in the CRM and is a plain number outside.
-- **Several rows:** tick them, then **Edit a field** or **Assign**. Up to 500 change as one, all or none, with one Undo. The rows stay ticked. Every [field of a deal](contacts.md) is there. Why a deal was lost is changed only for the lost ones, and the message says how many stayed the same. **Lost** asks for one reason for all of them.
+- **Several rows:** tick them, then **Edit a field** or **Assign**. Up to 500 change as one, all or none, with one Undo. More are [a large change](contacts.md#a-large-change-on-the-page). The rows stay ticked. Every [field of a deal](contacts.md) is there. Why a deal was lost is changed only for the lost ones, and the message says how many stayed the same. **Lost** asks for one reason for all of them.
 - **A Viewer** has no boxes, and a cell opens nothing.
 
 To see two people at once, open the table as Nora and as Félix. Change the value of a deal in one and its expected close in the other: both stay. Change the same day in both, and the second one chooses between **Use saved** and **Keep mine**.

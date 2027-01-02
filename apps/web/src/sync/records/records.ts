@@ -203,15 +203,8 @@ export function createRecords(
     );
   }
   const jobs = createJobs({
-    requests: {
-      stopJob: requests.stopJob,
-      /** Its message names fields, also on a page where nobody looked at a record yet. */
-      async job(id) {
-        const job = await requests.job(id);
-        if (job && !fields.has(job.kind)) await learn(job.kind);
-        return job;
-      },
-    },
+    requests,
+    learn: (kind) => (fields.has(kind) ? undefined : learn(kind)),
     told: () => told.tell("jobs"),
     changed: (job) => acts.large.progressed(job),
   });

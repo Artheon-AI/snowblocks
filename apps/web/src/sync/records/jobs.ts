@@ -20,10 +20,13 @@ const numbersOf = ({ done, changed, skipped, same }: Job) => ({ done, changed, s
  */
 export function createJobs({
   requests,
+  learn,
   told,
   changed,
 }: {
   requests: Pick<Requests, "job" | "stopJob">;
+  /** Wait for the names of the fields of this kind, unless they are known. */
+  learn: (kind: string) => Promise<void> | undefined;
   /** One of them is further. */
   told: () => void;
   /** The same, with everything that is known of one that somebody follows. */
@@ -42,6 +45,12 @@ export function createJobs({
   const reading = new Set<string>();
   const stopping = new Set<string>();
 
+  /** Its message names fields, also on a page where nobody looked at a record yet. */
+  async function ask(id: string) {
+    const job = await requests.job(id);
+    if (job) await learn(job.kind);
+    return job;
+  }
   function over(id: string, job: Job | undefined) {
     const those = waiting.get(id) ?? [];
     waiting.delete(id);
@@ -67,7 +76,7 @@ export function createJobs({
     reading.add(id);
     stale.delete(id);
     heard.set(id, performance.now());
-    const answer = await (stopping.has(id) ? requests.stopJob(id) : requests.job(id));
+    const answer = await (stopping.has(id) ? requests.stopJob(id) : ask(id));
     reading.delete(id);
     if (answer) {
       take(answer);
@@ -115,7 +124,7 @@ export function createJobs({
     },
     take,
     /** Everything about one that this page does not know yet. */
-    ask: requests.job,
+    ask,
     /** Read the rest of one as long as somebody needs it. */
     follow(id: string) {
       followed.set(id, (followed.get(id) ?? 0) + 1);

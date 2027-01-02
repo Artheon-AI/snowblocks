@@ -460,3 +460,39 @@ async fn undo_says_which_field_was_erased_and_keeps_its_value_out() {
     assert_eq!(office.read(who, &id).await["first_name"], "Ada");
     cleaned(&office, key).await;
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_search_in_names_and_own_text_counts_records_and_marks_each_matching_cell() {
+    let office = Office::alone().await;
+    let who = &office.business.owner;
+    let remark = field(&office, "Remark", "text").await;
+    let key = remark["key"].as_str().unwrap();
+    let both = office
+        .add(who, json!({"first_name":"Éva",(key):"Eva"}))
+        .await;
+    let name = office.add(who, json!({"first_name":"Evan"})).await;
+    let own = office
+        .add(who, json!({"first_name":"Max",(key):"Éva"}))
+        .await;
+    let gone = office
+        .add(who, json!({"first_name":"Eva",(key):"eva"}))
+        .await;
+    office
+        .save(who, json!([{"kind":"contact","id":gone,"trash":true}]))
+        .await;
+    let ask = json!({"kind":"contact","shown":["name",key],"search":"eva"});
+    let list = office.ok(who, "records/list", ask.clone()).await;
+    assert_eq!(list["count"], 3);
+    let found = office.ok(who, "records/hits", ask).await;
+    assert_eq!(found["count"], 4);
+    for (id, fields) in [(both, json!([0, 1])), (name, json!([0])), (own, json!([1]))] {
+        let row = found["hits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .unwrap();
+        assert_eq!(row["fields"], fields);
+    }
+}

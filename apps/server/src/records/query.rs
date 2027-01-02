@@ -19,6 +19,7 @@ mod statement;
 mod sums;
 pub(super) mod timeline;
 mod typed;
+pub(super) use typed::filled;
 #[cfg(test)]
 pub(crate) use typed::grouped;
 mod writers;
@@ -411,6 +412,7 @@ impl<'a> Query<'a> {
         };
         let source = self.source(with, order);
         all.typed = source.alias();
+        let names = matches!(source, typed::Source::Typed).then_some(self.kind.table().name);
         if hits {
             all.sql("SELECT * FROM (");
         }
@@ -433,7 +435,7 @@ impl<'a> Query<'a> {
             for (word, cells) in seen.cells.chunks(PLACES).enumerate() {
                 all.sql(", 0");
                 for (at, cell) in cells.iter().enumerate() {
-                    all.sql(" + CASE WHEN ").says(cell, seen)?;
+                    all.sql(" + CASE WHEN ").says(cell, seen, names)?;
                     all.sql(" THEN ").bind(1_i64 << at).sql(" ELSE 0 END");
                 }
                 all.sql(" AS w").at(word);
@@ -481,7 +483,9 @@ impl<'a> Query<'a> {
         if let Some(named) = &self.named {
             named.write(all);
         }
-        self.narrow(all)?;
+        if names.is_none() {
+            self.narrow(all)?;
+        }
         let Some(seen) = &self.seen else {
             for word in &self.words {
                 word.write(all, self.kind, self.words.len() == 1);
@@ -499,7 +503,7 @@ impl<'a> Query<'a> {
         }
         for (at, cell) in seen.cells.iter().enumerate() {
             all.sql(if at == 0 { " AND (" } else { " OR " });
-            all.says(cell, seen)?;
+            all.says(cell, seen, names)?;
         }
         all.sql(")");
         Ok(())

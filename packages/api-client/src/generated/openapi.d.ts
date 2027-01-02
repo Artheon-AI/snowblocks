@@ -2241,6 +2241,8 @@ export interface components {
             won_makes_customer: boolean;
         };
         DescribeFields: {
+            /** @description Count records outside the trash, and how many have a value in each own field. */
+            counts?: boolean;
             /** @description Such as `contact`. */
             kind: string;
             /** @description Only own fields in the trash. */
@@ -2639,6 +2641,11 @@ export interface components {
             ask?: boolean | null;
             /** @description What a record calls it, such as `first_name`. It never changes. */
             field: string;
+            /**
+             * Format: int64
+             * @description Records outside the trash that have a value in this own field.
+             */
+            filled?: number | null;
             id?: string | null;
             /** @description Snowblocks says it, and nobody changes it. */
             made: boolean;
@@ -2662,6 +2669,11 @@ export interface components {
             paths?: {
                 [key: string]: components["schemas"]["FieldPath"];
             };
+            /**
+             * Format: int64
+             * @description Records of this kind outside the trash, when counts were requested.
+             */
+            records?: number | null;
             /** @description Today in the workspace, for reading days such as Friday. */
             today: string;
         };

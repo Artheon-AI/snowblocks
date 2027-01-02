@@ -158,12 +158,16 @@ impl Statement {
             Has::Text => "to_char((",
         });
         match day {
-            Day::Given(day) => self.bind(day.clone()).sql("::text::date"),
+            // The text-to-date cast is stable. Parse it once per request.
+            Day::Given(day) => self.sql("(SELECT ").bind(day.clone()).sql("::text::date)"),
             Day::Ago(days) => {
                 self.sql("(now() AT TIME ZONE ").sql(ZONE);
                 self.sql(")::date - ").bind(*days)
             }
-            Day::After(day) => self.bind(day.clone()).sql("::text::date + 1"),
+            Day::After(day) => self
+                .sql("(SELECT ")
+                .bind(day.clone())
+                .sql("::text::date + 1)"),
             Day::Begins((unit, long), by) => {
                 // Compute the boundary once, even in a sum over many rows.
                 self.sql("(SELECT (date_trunc(").sql(unit);

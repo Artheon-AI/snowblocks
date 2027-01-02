@@ -579,6 +579,12 @@ fn fields(answer: &Value, here: &Here) -> Text {
             let parts = [
                 text(&one["name"]).to_owned(),
                 text(&one["own_type"]).to_owned(),
+                one["filled"]
+                    .as_i64()
+                    .zip(answer["records"].as_i64())
+                    .map_or_default(|(filled, records)| {
+                        format!("Filled in on {filled} of {records}")
+                    }),
                 text(&one["trashed_at"]).to_owned(),
                 options,
                 text(&one["about"]).to_owned(),

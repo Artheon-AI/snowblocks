@@ -343,6 +343,39 @@ impl Fits<'_> {
         Ok(())
     }
 
+    fn contains(
+        &self,
+        all: &mut Statement,
+        text: &str,
+        value: impl Fn(&mut Statement) -> Result<(), Failure>,
+    ) -> Result<(), Failure> {
+        let field = self.field;
+        match self.is {
+            Type::Email | Type::Domain | Type::Phone => {
+                let text = match self.is {
+                    Type::Phone => digits(text).unwrap_or_else(|| text.to_owned()),
+                    _ => text.to_owned(),
+                };
+                value(all)?;
+                all.sql(" LIKE ").bind(anywhere(&text));
+            }
+            _ => {
+                if field.searched {
+                    // The text is in there as well, and the index finds it.
+                    all.sql("r.search LIKE ").bind(anywhere(text)).sql(" AND ");
+                }
+                if field.slot().is_some() {
+                    all.contains_text(field, text)?;
+                } else {
+                    all.sql("fold(");
+                    value(all)?;
+                    all.sql(") LIKE ").bind(anywhere(text));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Whether one value fits.
     fn test(
         &self,
@@ -353,25 +386,7 @@ impl Fits<'_> {
         let has = Has::of(field, is);
         // Each of these is `value`, a sign and what to compare with.
         match &self.test {
-            Test::Contains(text) => match is {
-                Type::Email | Type::Domain | Type::Phone => {
-                    let text = match is {
-                        Type::Phone => digits(text).unwrap_or_else(|| text.clone()),
-                        _ => text.clone(),
-                    };
-                    value(all)?;
-                    all.sql(" LIKE ").bind(anywhere(&text));
-                }
-                _ => {
-                    if field.searched {
-                        // The text is in there as well, and the index finds it.
-                        all.sql("r.search LIKE ").bind(anywhere(text)).sql(" AND ");
-                    }
-                    all.sql("fold(");
-                    value(all)?;
-                    all.sql(") LIKE ").bind(anywhere(text));
-                }
-            },
+            Test::Contains(text) => self.contains(all, text, value)?,
             Test::Rating(n) => {
                 value(all)?;
                 all.sql(" = ").bind(*n);

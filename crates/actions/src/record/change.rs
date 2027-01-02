@@ -73,7 +73,7 @@ async fn change(work: &mut Work<'_>) -> Result<Value, Outcome> {
     if work.flag("trash") {
         input["trash"] = true.into();
     } else {
-        let set = changes::drafted(work, &mut names, kind, work.given("set")).await?;
+        let set = changes::drafted(work, &mut names, kind, work.given("set"), true).await?;
         if set.is_empty() {
             return Err(Problem::new(
                 "usage",
@@ -87,4 +87,17 @@ async fn change(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let mut answer = work.call("changeRecords", input).await?;
     answer["workspace"] = place.shown;
     Ok(answer)
+}
+
+/// A column such as the job title is one value per main link.
+pub(super) fn column(names: &Names<'_>, kind: &str, key: &str) -> Option<Value> {
+    let (field, "") = super::condition::named(kind, &names.listed(kind), key).ok()? else {
+        return None;
+    };
+    (field["type"] == "text"
+        && names
+            .fields(kind)
+            .iter()
+            .any(|link| super::names::all(&link["parts"]).contains(&field)))
+    .then_some(field)
 }

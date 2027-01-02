@@ -313,8 +313,18 @@ export function requestsOf(
         return undefined;
       }
     },
-    async undo(operation_id, id, part) {
+    async undo(operation_id, id, part, stop) {
       try {
+        if (stop) {
+          const stopped = await client.POST("/api/workspaces/{workspace_id}/jobs/stop", {
+            ...options(10_000),
+            body: { workspace, id: stop },
+          });
+          if (!stopped.data) {
+            const problem = knownRefusal(stopped);
+            return problem && { problem };
+          }
+        }
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/undo", {
           // As for `erase`: it can bring a stage back with all of its deals.
           ...options(65_000),

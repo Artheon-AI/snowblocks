@@ -1,4 +1,6 @@
 //! A server that goes away takes its unfinished part with it.
+mod back;
+mod queue;
 use super::{Person, records::Office, undo::undo};
 use crate::{native_blocks::crm::KINDS, platform::Write, records::job_part};
 use serde_json::{Value, json};
@@ -37,20 +39,9 @@ async fn show(office: &Office, id: &Value) -> Value {
         .await
 }
 
-#[tokio::test]
-#[ignore = "needs PostgreSQL: just test-database"]
-async fn a_large_change_over_a_restart() {
-    let office = Office::open().await;
-    let owner = &office.business.owner;
-    let ids = contacts(&office).await;
-    let started = start(&office, owner, &ids).await;
-    assert_eq!(started["total"], 501);
-    let id = &started["id"];
+async fn interrupt(office: &Office) {
     let workspace = office.business.workspace;
     let part = || job_part(&office.db, KINDS, workspace);
-    assert!(part().await.unwrap());
-    assert_eq!(show(&office, id).await["done"], 250);
-
     // Block the second part between writing its records and writing its history.
     // Drop the worker future just as shutdown does. No timer decides when to stop.
     let mut block = Write::begin(&office.db).await.unwrap();
@@ -70,6 +61,23 @@ async fn a_large_change_over_a_restart() {
         ()=waiting=>{}
     }
     drop(block);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_large_change_over_a_restart() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let ids = contacts(&office).await;
+    let started = start(&office, owner, &ids).await;
+    assert_eq!(started["total"], 501);
+    let id = &started["id"];
+    let workspace = office.business.workspace;
+    let part = || job_part(&office.db, KINDS, workspace);
+    assert!(part().await.unwrap());
+    assert_eq!(show(&office, id).await["done"], 250);
+
+    interrupt(&office).await;
     assert_eq!(show(&office, id).await["done"], 250);
     while part().await.unwrap() {}
     let job = show(&office, id).await;
@@ -88,7 +96,19 @@ async fn a_large_change_over_a_restart() {
             records[0]
         );
     }
-    undo(&office, owner, &job["run"]).await;
+    let undo = undo(&office, owner, &job["run"]).await;
+    let id = &undo["job"]["id"];
+    assert_eq!(show(&office, id).await["done"], 0);
+    assert!(part().await.unwrap());
+    assert_eq!(show(&office, id).await["done"], 1);
+    interrupt(&office).await;
+    assert_eq!(show(&office, id).await["done"], 1);
+    while part().await.unwrap() {}
+    assert_eq!(show(&office, id).await["changed"], 501);
+    let history = office
+        .ok(owner, "records/history", json!({"id":undo["undo"]}))
+        .await;
+    assert_eq!(history["entries"].as_array().unwrap().len(), 3);
     let list=office.ok(owner,"records/list",json!({"kind":"contact","where":[{"field":"owner","is":"is","value":office.business.admin.account}]})).await;
     assert_eq!(list["count"], 0);
 }
@@ -287,6 +307,7 @@ async fn signing_out_keeps_the_change_but_leaving_ends_it() {
     let ids = contacts(&office).await;
     let editor = super::actions::joins(&office.db, &office.business, "editor").await;
     let job = start(&office, &editor, &ids).await;
+    let next = start(&office, &office.business.owner, &ids).await;
     sqlx::query!("DELETE FROM sessions WHERE account_id = $1", editor.account)
         .execute(office.db.pool().unwrap())
         .await
@@ -301,6 +322,9 @@ async fn signing_out_keeps_the_change_but_leaving_ends_it() {
         )
         .await;
     assert!(answer.is_null(), "{answer}");
+    let waiting = show(&office, &next["id"]).await;
+    assert_eq!(waiting["waiting_for"]["left"], true);
+    assert_eq!(waiting["waiting_for"]["account_id"], json!(editor.account));
     assert!(!part().await.unwrap());
     let after = show(&office, &job["id"]).await;
     assert_eq!(after["reason"], "left");
@@ -452,7 +476,7 @@ async fn a_status_inherited_from_a_company_is_left_alone() {
     let job=office.ok(owner,"records/change",json!({"operation_id":Uuid::new_v4(),"kind":"contact","where":[],"set":{"status":customer["id"]}})).await;
     assert_eq!(job["changed"], 1, "{job}");
     assert_eq!(job["reasons"][0]["id"], there);
-    assert_eq!(job["reasons"][0]["reason"], "inherited");
+    assert_eq!(job["reasons"][0]["reason"], "borrowed");
     assert_eq!(office.read(owner, &here).await["status"], customer["id"]);
     assert_eq!(office.read(owner, &there).await["version"], 1);
 }

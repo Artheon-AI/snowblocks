@@ -301,3 +301,158 @@ CREATE TRIGGER field_in_jobs AFTER UPDATE OF removed_at ON record_fields
 CREATE TRIGGER option_in_jobs AFTER UPDATE OF removed_at ON record_options
     FOR EACH ROW WHEN (OLD.removed_at IS NULL AND NEW.removed_at IS NOT NULL)
     EXECUTE FUNCTION retire_job_input('option_removed');
+
+-- An undo has a run of its own. Its parts use the negative revision for
+-- their order, so the latest save goes back first.
+ALTER TABLE jobs ADD COLUMN undoes uuid,
+    ADD COLUMN needs_admin boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX one_undo ON jobs (workspace_id,undoes)
+    WHERE undoes IS NOT NULL AND ended_at IS NULL;
+
+-- Job notices have their own position. Even stopping a job or finishing
+-- with a part that changed nothing has to wake a page. An ordinary edit in
+-- between must never swallow the final refresh.
+CREATE TABLE job_clocks (
+    workspace_id uuid PRIMARY KEY REFERENCES workspaces ON DELETE CASCADE,
+    position bigint NOT NULL
+);
+ALTER TABLE jobs
+    ADD COLUMN told bigint,
+    ADD COLUMN refreshed bigint,
+    ADD COLUMN told_at timestamptz,
+    ADD COLUMN refreshed_at timestamptz,
+    ADD COLUMN progress jsonb,
+    ADD COLUMN latest bigint,
+    ADD COLUMN affected text[] NOT NULL DEFAULT '{}';
+CREATE INDEX job_notices ON jobs (workspace_id,told) WHERE told IS NOT NULL;
+
+CREATE FUNCTION tell_job() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    at_time timestamptz := clock_timestamp();
+    last_save bigint;
+BEGIN
+    IF NEW.run IS NULL OR OLD.ended_at IS NOT NULL OR
+        (NEW.done=OLD.done AND NEW.total=OLD.total AND NEW.ended_at IS NULL) THEN
+        RETURN NEW;
+    END IF;
+    IF NEW.done > OLD.done THEN
+        SELECT revision INTO last_save FROM record_changes
+            WHERE workspace_id=NEW.workspace_id AND run=NEW.run ORDER BY revision DESC LIMIT 1;
+        IF last_save IS DISTINCT FROM OLD.latest THEN
+            NEW.latest := last_save;
+            NEW.affected := ARRAY(SELECT unnest(OLD.affected) UNION
+                SELECT kind FROM changed_records WHERE workspace_id=NEW.workspace_id
+                    AND revision=last_save);
+        END IF;
+    END IF;
+    IF NEW.ended_at IS NULL AND at_time < OLD.told_at + interval '2 seconds' THEN
+        RETURN NEW;
+    END IF;
+    INSERT INTO job_clocks AS n VALUES(NEW.workspace_id,1)
+        ON CONFLICT (workspace_id) DO UPDATE SET position=n.position+1
+        RETURNING position INTO NEW.told;
+    NEW.told_at := at_time;
+    IF NEW.ended_at IS NOT NULL OR at_time >= OLD.refreshed_at + interval '5 seconds' THEN
+        NEW.refreshed := NEW.told;
+        NEW.refreshed_at := at_time;
+    END IF;
+    NEW.refreshed_at := coalesce(NEW.refreshed_at,at_time);
+    NEW.progress := jsonb_build_object('id',NEW.id,'account_id',NEW.account_id,'kind',NEW.kind,
+        'total',NEW.total,'done',NEW.done,'changed',NEW.changed,'skipped',NEW.skipped,
+        'same',NEW.done-NEW.changed-NEW.skipped,'ended',NEW.ended_at IS NOT NULL);
+    PERFORM pg_notify('snowblocks','records/' || NEW.workspace_id);
+    RETURN NEW;
+END $$;
+CREATE TRIGGER progress BEFORE UPDATE OF total,done,ended_at ON jobs
+    FOR EACH ROW EXECUTE FUNCTION tell_job();
+
+-- Only the clock announces parts. All other changes still wake everyone.
+CREATE FUNCTION announce_save() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.run IS NULL OR NOT EXISTS (SELECT FROM jobs
+        WHERE workspace_id=NEW.workspace_id AND run=NEW.run) THEN
+        PERFORM pg_notify('snowblocks','records/' || NEW.workspace_id);
+    END IF;
+    RETURN NULL;
+END $$;
+DROP TRIGGER announce ON record_changes;
+CREATE TRIGGER announce AFTER INSERT ON record_changes
+    FOR EACH ROW EXECUTE FUNCTION announce_save();
+
+-- Keep the usual news for edits between parts, including the IDs of
+-- precisely those tasks that changed outside a job.
+CREATE VIEW ordinary_records AS
+    SELECT r.* FROM changed_records r WHERE NOT EXISTS (
+        SELECT FROM record_changes c JOIN jobs j ON j.workspace_id=c.workspace_id AND j.run=c.run
+        WHERE c.workspace_id=r.workspace_id AND c.revision=r.revision);
+
+CREATE OR REPLACE FUNCTION direct_record_news(workspace uuid, since bigint, seen jsonb, kinds text[])
+RETURNS TABLE (revision bigint, mark text, known boolean, changed jsonb, many text[],
+    arranged text[], options boolean)
+LANGUAGE sql STABLE AS $$
+    SELECT now.revision, record_mark(workspace, now.revision), past.known,
+        CASE WHEN past.known AND told.count <= 200 THEN told.records ELSE '[]' END,
+        CASE WHEN past.known AND told.count > 200 THEN ARRAY(
+            SELECT kind FROM unnest(kinds) kind WHERE EXISTS (SELECT FROM ordinary_records c
+                WHERE c.workspace_id = workspace AND c.kind = kind.kind AND c.revision > since)
+        ) ELSE '{}' END,
+        CASE WHEN past.known THEN ARRAY(SELECT DISTINCT a.one->>'column' FROM record_changes c
+            CROSS JOIN LATERAL jsonb_array_elements(c.arranged) a (one)
+            WHERE c.workspace_id = workspace AND c.revision > since AND c.arranged IS NOT NULL
+            ORDER BY 1) ELSE '{}' END,
+        coalesce(past.known, false) AND EXISTS (SELECT FROM record_changes c
+            WHERE c.workspace_id = workspace AND c.revision > since AND c.options IS NOT NULL)
+    FROM (SELECT coalesce((SELECT r.revision FROM record_revisions r
+        WHERE r.workspace_id = workspace), 0) AS revision) now
+    CROSS JOIN LATERAL (SELECT bool_and(coalesce(record_mark(workspace, s.revision) = s.mark, false))
+        AS known FROM jsonb_to_recordset(seen) AS s (revision bigint, mark text)) past
+    CROSS JOIN LATERAL (SELECT count(*) AS count, coalesce(jsonb_agg(DISTINCT
+            jsonb_build_object('kind', c.kind, 'id', c.record_id)), '[]') AS records
+        FROM (SELECT kind, record_id FROM ordinary_records WHERE workspace_id = workspace
+            AND ordinary_records.revision > since
+            ORDER BY ordinary_records.revision LIMIT 201) c) told
+$$;
+
+CREATE OR REPLACE FUNCTION news_before_fields(workspace uuid, since bigint, seen jsonb, kinds text[])
+RETURNS TABLE (revision bigint, mark text, known boolean, changed jsonb, many text[],
+    arranged text[], options boolean, steps uuid[])
+LANGUAGE sql STABLE AS $$
+    SELECT n.*, CASE WHEN n.changed @> '[{"kind":"task"}]' THEN (
+        WITH changes AS (
+            SELECT record_id, fields, what FROM ordinary_records
+            WHERE workspace_id = workspace AND revision > since AND kind = 'task'
+        ), affected AS (
+            SELECT a.deal_id FROM changes c JOIN entry_about a
+                ON a.workspace_id = workspace AND a.task_id = c.record_id
+                WHERE a.deal_id IS NOT NULL
+            UNION
+            SELECT (f->'before'->>'id')::uuid FROM changes c, jsonb_array_elements(c.fields) f
+                WHERE f->>'field' = 'about' AND f->'before'->>'kind' = 'deal'
+        )
+        SELECT CASE WHEN count(*) <= 200 AND NOT EXISTS (SELECT FROM changes WHERE what = 'erased')
+            THEN coalesce(array_agg(deal_id ORDER BY deal_id), '{}') END FROM affected
+    ) END FROM direct_record_news(workspace, since, seen, kinds) n
+$$;
+
+-- A page that missed several notices needs only the latest per job and
+-- one refresh for all affected kinds. A new page already has a revision.
+CREATE FUNCTION job_news(workspace uuid, since bigint, heard bigint)
+RETURNS TABLE (jobs bigint, progress jsonb, refresh text[], quiet boolean)
+LANGUAGE sql STABLE AS $$
+    WITH notices AS MATERIALIZED (
+        SELECT j.progress,j.affected,j.refreshed FROM jobs j
+        WHERE j.workspace_id=workspace AND j.told IS NOT NULL
+            AND CASE WHEN heard IS NULL THEN j.ended_at IS NULL OR j.latest>since
+                ELSE j.told>heard END ORDER BY j.told
+    )
+    SELECT coalesce((SELECT position FROM job_clocks WHERE workspace_id=workspace),0),
+        coalesce((SELECT jsonb_agg(n.progress) FROM notices n),'[]'),
+        ARRAY(SELECT DISTINCT unnest(n.affected) FROM notices n
+            WHERE n.refreshed>coalesce(heard,0) ORDER BY 1),
+        NOT EXISTS (SELECT FROM record_changes c WHERE c.workspace_id=workspace AND c.revision>since
+            AND NOT EXISTS (SELECT FROM jobs j WHERE j.workspace_id=workspace AND j.run=c.run))
+$$;
+
+-- An unsuccessful save retries the same part after 1, 2, 4, 8 and 16 seconds.
+ALTER TABLE jobs ADD COLUMN failures integer NOT NULL DEFAULT 0,
+    ADD COLUMN retry_at timestamptz;

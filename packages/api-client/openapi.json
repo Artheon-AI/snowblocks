@@ -4922,6 +4922,93 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/jobs/stop": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Stops a job and leaves completed parts in place.",
+        "operationId": "stopJob",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StopJob"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stops a job and leaves completed parts in place.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/layout": {
       "post": {
         "tags": [
@@ -12506,6 +12593,7 @@
           "account_id",
           "kind",
           "state",
+          "same",
           "total",
           "done",
           "changed",
@@ -12555,12 +12643,80 @@
               "null"
             ]
           },
+          "same": {
+            "type": "integer",
+            "format": "int64"
+          },
           "skipped": {
             "type": "integer",
             "format": "int64"
           },
           "state": {
             "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "undoes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "waiting_for": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WaitingFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "JobProgress": {
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "kind",
+          "total",
+          "done",
+          "changed",
+          "skipped",
+          "same",
+          "ended"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "changed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ended": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "same": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int64"
           },
           "total": {
             "type": "integer",
@@ -14073,6 +14229,10 @@
             "format": "int64",
             "description": "Entries on one record page, from 1 to 25. Without it, 25."
           },
+          "mine": {
+            "type": "boolean",
+            "description": "Only my changes, for finding my latest change in this workspace."
+          },
           "show": {
             "type": [
               "string",
@@ -15003,6 +15163,13 @@
             },
             "description": "Up to 200 records that changed. Read again what is on screen."
           },
+          "jobs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
           "known": {
             "type": "boolean",
             "description": "Whether the server knows the revision that was asked about. If not, the database went back to\na copy, and nothing that the client has is certain any more."
@@ -15021,6 +15188,16 @@
           "options": {
             "type": "boolean",
             "description": "Whether a field or one of its options changed. Ask again what the fields are, and read lists\nagain that are sorted by one or say what is expected."
+          },
+          "progress": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobProgress"
+            }
+          },
+          "quiet": {
+            "type": "boolean",
+            "description": "Only job parts since the last revision. No ordinary timeline edit."
           },
           "revision": {
             "type": "integer",
@@ -15165,7 +15342,10 @@
           "invalid",
           "removed",
           "too_many",
-          "inherited",
+          "borrowed",
+          "nowhere",
+          "barred",
+          "alone",
           "changed",
           "taken",
           "missing",
@@ -16208,6 +16388,14 @@
           "mark"
         ],
         "properties": {
+          "jobs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Progress can change without a new record revision."
+          },
           "mark": {
             "type": "string"
           },
@@ -16740,6 +16928,23 @@
           "last"
         ]
       },
+      "StopJob": {
+        "type": "object",
+        "description": "Always name the job, so a retry can never stop the next one.",
+        "required": [
+          "workspace",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "TakenValue": {
         "type": "object",
         "description": "An address that somebody else has now.",
@@ -16953,10 +17158,21 @@
             "format": "int64",
             "description": "How many it left alone, because everything that they changed was erased since."
           },
+          "job": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Job",
+                "description": "An undo that continues on the server. Follow it with job show."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "left": {
             "type": "integer",
             "format": "int64",
-            "description": "How many changes are left. Repeat the request until there are none."
+            "description": "How many changes are left. With a job, the server continues on its own."
           },
           "linked": {
             "type": "array",
@@ -17149,6 +17365,28 @@
             "description": "Whether someone asked for an update that is not over."
           }
         }
+      },
+      "WaitingFor": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Person"
+          },
+          {
+            "type": "object",
+            "required": [
+              "account_id",
+              "left"
+            ],
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "left": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
       },
       "Workspace": {
         "type": "object",

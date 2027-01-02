@@ -53,7 +53,7 @@ pub(super) async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
     names.describe(work, kind).await?;
     let mut new = Vec::new();
     for (at, record) in given.iter().enumerate() {
-        let add = drafted(work, &mut names, kind, record).await;
+        let add = drafted(work, &mut names, kind, record, false).await;
         let add = add.map_err(|outcome| about(outcome, at, given))?;
         new.push(json!({ "kind": kind, "add": add }));
     }
@@ -186,6 +186,7 @@ pub(super) async fn drafted(
     names: &mut Names<'_>,
     kind: &str,
     record: &Value,
+    for_many: bool,
 ) -> Result<Map<String, Value>, Outcome> {
     let mut draft = Map::new();
     for (key, given) in record.as_object().into_iter().flatten() {
@@ -193,6 +194,14 @@ pub(super) async fn drafted(
             let (first, last) = split(name_in(given)?);
             draft.insert("first_name".to_owned(), first.into());
             draft.insert("last_name".to_owned(), last.into());
+            continue;
+        }
+        if for_many && let Some(field) = super::change::column(names, kind, key) {
+            let value = names.value(work, &field, given).await?;
+            let key = text(&field["field"]).to_owned();
+            if draft.insert(key, value).is_some() {
+                return Err(both(&field).into());
+            }
             continue;
         }
         let new = names.adds(kind, key);

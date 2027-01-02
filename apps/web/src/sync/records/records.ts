@@ -555,7 +555,8 @@ export function createRecords(
               if (changed.length) one.hear(changed);
             });
           // Whoever is done with a run changed nothing that a history has.
-          if (isOther) timelines.forEach((timeline) => timeline.hear(news));
+          if ((isOther && !news.quiet) || news.many.length)
+            timelines.forEach((timeline) => timeline.hear(news));
         } else {
           options.clear();
           edits.restored();

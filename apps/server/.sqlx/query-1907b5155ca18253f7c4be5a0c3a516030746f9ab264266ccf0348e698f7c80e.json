@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,account_id,membership_id FROM jobs\n        WHERE workspace_id=$1 AND ended_at IS NULL ORDER BY started_at,id LIMIT 1",
+  "query": "SELECT id,run AS \"run!\" FROM jobs WHERE workspace_id=$1 AND undoes=$2\n            AND (ended_at IS NULL OR (reason IS NULL AND NOT EXISTS (\n                SELECT FROM record_changes WHERE workspace_id=$1 AND run=$2 AND in_force($1,revision))))\n            ORDER BY started_at DESC LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -16,37 +16,26 @@
       },
       {
         "ordinal": 1,
-        "name": "account_id",
+        "name": "run!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "jobs",
-            "name": "account_id"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
-        "name": "membership_id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "jobs",
-            "name": "membership_id"
+            "name": "run"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
     "nullable": [
       false,
-      false,
-      false
+      true
     ]
   },
-  "hash": "588b0f06ec507fcb490bae2fcd85495e963dd7311f00763f0e59eb96771c31ae"
+  "hash": "1907b5155ca18253f7c4be5a0c3a516030746f9ab264266ccf0348e698f7c80e"
 }

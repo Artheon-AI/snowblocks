@@ -1117,6 +1117,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/jobs/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stops a job and leaves completed parts in place. */
+        post: operations["stopJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/layout": {
         parameters: {
             query?: never;
@@ -3048,8 +3065,28 @@ export interface components {
             reasons: components["schemas"]["Skipped"][];
             run?: string | null;
             /** Format: int64 */
+            same: number;
+            /** Format: int64 */
             skipped: number;
             state: string;
+            /** Format: int64 */
+            total: number;
+            undoes?: string | null;
+            waiting_for?: components["schemas"]["WaitingFor"] | null;
+        };
+        JobProgress: {
+            account_id: string;
+            /** Format: int64 */
+            changed: number;
+            /** Format: int64 */
+            done: number;
+            ended: boolean;
+            id: string;
+            kind: string;
+            /** Format: int64 */
+            same: number;
+            /** Format: int64 */
+            skipped: number;
             /** Format: int64 */
             total: number;
         };
@@ -3588,6 +3625,8 @@ export interface components {
              * @description Entries on one record page, from 1 to 25. Without it, 25.
              */
             limit?: number | null;
+            /** @description Only my changes, for finding my latest change in this workspace. */
+            mine?: boolean;
             /** @description Only this kind of timeline entry, such as `change`, `note`, `task` or `file`. */
             show?: string | null;
             workspace: components["schemas"]["WorkspaceContext"];
@@ -3897,6 +3936,8 @@ export interface components {
             arranged?: string[];
             /** @description Up to 200 records that changed. Read again what is on screen. */
             changed: components["schemas"]["ChangedRecord"][];
+            /** Format: int64 */
+            jobs?: number | null;
             /**
              * @description Whether the server knows the revision that was asked about. If not, the database went back to
              *     a copy, and nothing that the client has is certain any more.
@@ -3911,6 +3952,9 @@ export interface components {
              *     again that are sorted by one or say what is expected.
              */
             options?: boolean;
+            progress?: components["schemas"]["JobProgress"][];
+            /** @description Only job parts since the last revision. No ordinary timeline edit. */
+            quiet?: boolean;
             /** Format: int64 */
             revision: number;
             runs?: components["schemas"]["RunNews"] | null;
@@ -3950,7 +3994,7 @@ export interface components {
             want?: unknown;
         };
         /** @enum {string} */
-        RecordProblemReason: "invalid" | "removed" | "too_many" | "inherited" | "changed" | "taken" | "missing" | "only_reads" | "used" | "trashed" | "erased" | "not_trashed";
+        RecordProblemReason: "invalid" | "removed" | "too_many" | "borrowed" | "nowhere" | "barred" | "alone" | "changed" | "taken" | "missing" | "only_reads" | "used" | "trashed" | "erased" | "not_trashed";
         RecordSubjects: {
             /**
              * @description How many of these have something, a company also through its contacts and deals. They come
@@ -4322,6 +4366,11 @@ export interface components {
         };
         /** @description Up to which revision a client heard of every change. */
         SeenRecords: {
+            /**
+             * Format: int64
+             * @description Progress can change without a new record revision.
+             */
+            jobs?: number | null;
             mark: string;
             /** Format: int64 */
             revision: number;
@@ -4499,6 +4548,11 @@ export interface components {
          * @enum {string}
          */
         StaysBecause: "changed" | "taken" | "missing" | "only_reads" | "invalid" | "trashed" | "erased" | "about" | "linked" | "holds" | "last";
+        /** @description Always name the job, so a retry can never stop the next one. */
+        StopJob: {
+            id: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         /** @description An address that somebody else has now. */
         TakenValue: {
             field: string;
@@ -4575,9 +4629,10 @@ export interface components {
              * @description How many it left alone, because everything that they changed was erased since.
              */
             erased?: number;
+            job?: components["schemas"]["Job"] | null;
             /**
              * Format: int64
-             * @description How many changes are left. Repeat the request until there are none.
+             * @description How many changes are left. With a job, the server continues on its own.
              */
             left: number;
             /**
@@ -4648,6 +4703,10 @@ export interface components {
             updated_by: components["schemas"]["UpdatedBy"];
             /** @description Whether someone asked for an update that is not over. */
             updating: boolean;
+        };
+        WaitingFor: components["schemas"]["Person"] & {
+            account_id: string;
+            left: boolean;
         };
         Workspace: {
             /** @description By its ISO code, such as `EUR`. */
@@ -8756,6 +8815,73 @@ export interface operations {
         };
         responses: {
             /** @description Reports how far a job has got. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    stopJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StopJob"];
+            };
+        };
+        responses: {
+            /** @description Stops a job and leaves completed parts in place. */
             200: {
                 headers: {
                     [name: string]: unknown;

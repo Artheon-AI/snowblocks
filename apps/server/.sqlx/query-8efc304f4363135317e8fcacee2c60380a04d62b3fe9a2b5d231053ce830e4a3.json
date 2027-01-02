@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT FROM record_changes c\n                WHERE c.workspace_id = $1 AND (c.mark = $2 OR c.run = $2)\n                    AND NOT c.only_arranged AND NOT EXISTS\n                    (SELECT FROM changed_records r WHERE r.workspace_id = $1\n                        AND r.revision = c.revision AND r.what = 'erased')) AS \"there!\",\n            EXISTS (SELECT FROM jobs WHERE workspace_id=$1 AND run=$3) OR\n            EXISTS (SELECT FROM record_changes u LEFT JOIN record_changes c\n                ON c.workspace_id = $1 AND c.revision = u.undoes AND (c.mark = $2 OR c.run = $2)\n                WHERE u.workspace_id = $1 AND u.run = $3\n                    AND (c.revision IS NULL OR u.account_id <> $4)) AS \"other!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "there!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "other!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "8efc304f4363135317e8fcacee2c60380a04d62b3fe9a2b5d231053ce830e4a3"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET failures=failures+1,\n                retry_at=clock_timestamp()+make_interval(secs=>least(16,1<<failures)),\n                reason=CASE WHEN failures>=5 THEN 'could_not_save' END,\n                ended_at=CASE WHEN failures>=5 THEN clock_timestamp() END,\n                work=CASE WHEN failures<5 THEN work END\n            WHERE workspace_id=$1 AND id=$2 AND done=$3 AND ended_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3b0f3d87ab7aef758176c9ddab4950ce30e9cdf21406703cad5f4c4657b32caa"
+}

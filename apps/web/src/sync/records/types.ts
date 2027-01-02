@@ -28,7 +28,7 @@ export type History = Schemas["RecordHistory"];
 /** A revision, and the mark that it has in its history. Another history has another mark there. */
 export type RecordPoint = { revision: number; mark: string };
 /** Up to where the page heard of every change, and the later points that answers were from. */
-export type Relied = RecordPoint & { seen: RecordPoint[] };
+export type Relied = RecordPoint & { seen: RecordPoint[]; jobs?: number };
 /** What agents changed, as far as somebody still has a line about it. */
 export type RunNews = Schemas["RunNews"];
 /** How much is left of a run in one kind. */
@@ -417,6 +417,7 @@ export type Requests = {
     operation: string,
     id: string,
     part?: PartOfRun,
+    stop?: string,
   ) => Promise<Undone | { problem: Problem } | undefined>;
   /** What is left of a run, a page at a time. */
   run: (run: string, cursor?: string) => Promise<RunChanges | undefined>;

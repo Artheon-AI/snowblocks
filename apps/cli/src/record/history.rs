@@ -180,6 +180,9 @@ fn saved(one: &Value) -> String {
 }
 
 pub(super) fn undone(answer: &Value, here: &Here) -> Text {
+    if answer["state"].is_string() {
+        return crate::job::shown(answer, here);
+    }
     let stayed = answer["stayed"].as_array().map_or(&[][..], Vec::as_slice);
     let mut done = Text::done(&format!(
         "Took back {}",

@@ -4,7 +4,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { ask, type Context, host, report, save } from "./asking.ts";
 import type { Sql } from "./own-data.ts";
 
-type Job = { id: string; state: string; total: number; done: number; changed: number };
+type Job = { id: string; run: string; state: string; total: number; done: number; changed: number };
 const show = (who: Context, id: string) => ask<Job>(who, "jobs/show", { id });
 const start = (who: Context, selection: object, location: string) =>
   ask<Job>(who, "records/change", {
@@ -14,19 +14,13 @@ const start = (who: Context, selection: object, location: string) =>
     ...selection,
   });
 
-async function beside(
-  owner: Context,
-  people: Context[],
-  ids: string[],
-  other: string,
-  place: string,
-) {
+async function beside(job: Job, people: Context[], undo: boolean, other: string, place: string) {
   const who = people[0]!;
   const read = () =>
     ask<{ records: { location?: string }[] }>(who, "records/read", { ids: [other] });
   let saw = (await read()).records[0]!.location ?? null;
   const before = host();
-  let job = await start(owner, { ids, count: 25000 }, place);
+
   const started = performance.now();
   // Only edits made while the worker is saving parts count.
   while (job.done === 0 && job.state === "running" && performance.now() - started < 30000) {
@@ -71,7 +65,14 @@ async function beside(
     job = await show(who, job.id);
   }
   if (job.changed !== 25000) throw new Error(`Only ${String(job.changed)} contacts changed.`);
-  return report("An edit beside a change of 25,000 contacts", times, 50, before);
+  return report(
+    undo
+      ? "An edit beside the undo of 25,000 contacts"
+      : "An edit beside a change of 25,000 contacts",
+    times,
+    50,
+    before,
+  );
 }
 
 async function first(owner: Context, sql: Sql, place: string) {
@@ -100,7 +101,14 @@ export async function jobs(owner: Context, people: Context[], sql: Sql) {
   let met = true;
   for (const place of ["Oslo East", "Oslo West"]) {
     sql("ANALYZE");
-    if (!(await beside(owner, people, ids, other, place))) met = false;
+    const change = await start(owner, { ids, count: 25000 }, place);
+    if (!(await beside(change, people, false, other, place))) met = false;
+    sql("ANALYZE");
+    const { job } = await ask<{ job: Job }>(owner, "records/undo", {
+      operation_id: randomUUID(),
+      id: change.run,
+    });
+    if (!(await beside(job, people, true, other, place))) met = false;
     ids.reverse();
   }
   for (const place of ["North", "South"]) {

@@ -99,6 +99,7 @@ The people and companies a workspace knows. People change them in the table of t
 | `record edit` | `record_edit` |
 | `record change` | `record_change` |
 | `job show` | `job_show` |
+| `job stop` | `job_stop` |
 | `record remove` | `record_remove` |
 | `record restore` | `record_restore` |
 | `record undo` | `record_undo` |
@@ -113,11 +114,12 @@ The people and companies a workspace knows. People change them in the table of t
 | `crm show` | `crm_show` |
 | `crm edit` | `crm_edit` |
 
-Use `record change contact --where "status is customer" set owner=mara` or `record change contact --ids ID --ids ID --trash`. An agent must give the exact `--count`. Up to 500 records the command returns the result. For more, `--wait` follows progress and `--no-wait` returns the job. Ctrl+C leaves it running. Use `job show` or `job show ID` to see progress and skipped records.
+Use `record change contact --where "status is customer" set owner=mara` or `record change contact --ids ID --ids ID --trash`. An agent must give the exact `--count`. Up to 500 records the command returns the result. For more, `--wait` follows progress and `--no-wait` returns the job. Ctrl+C leaves it running. Use `job show` or `job show ID` to see progress and skipped records. A second change waits and names whose turn it is. Use `job stop ID` to stop your own change, or anyone’s as Owner or Admin. Without an ID this stops the running one. Completed parts stay. Give their run to `record undo` to take them back together. Undoing a running change stops it first. A large undo has its own job and accepts the same wait flags.
 
 ```sh
 just snowblocks record change contact --where "status is customer" set owner=felix --no-wait -w Tidewell --as nora
 just snowblocks job show -w Tidewell --as felix
+just snowblocks job stop JOB_ID -w Tidewell --as nora
 ```
 
 ## Driving the table
@@ -279,7 +281,7 @@ just snowblocks record history "$ID" -w Tidewell --as mia
 
 The trash has Ida first and then Jirka. Ida comes back without `ida@storm.example`, and `taken` names the new contact. The undo puts Ida into the trash again. Félix is an Editor and may not erase. Nora may, and in a terminal without `--confirm` the command asks for the name. After that `no_record` is the answer for the ID, and the history still says who changed it and when, with no value in it.
 
-For a run, sign a terminal in as [Command line](command-line.md) says and let an agent change a few records there. `record history` without an ID has the `run`, and `record undo RUN` takes all of it back. Press Ctrl-C in between, and `record history` has the run of the undo for `--undo`.
+Without an ID, `record undo` takes back your latest change, including a whole job or its undo. For a run, sign a terminal in as [Command line](command-line.md) says and let an agent change a few records there. `record history` without an ID has the `run`, and `record undo RUN` takes all of it back. Press Ctrl-C in between, and `record history` has the run of the undo for `--undo`.
 
 `just journey run-browser` lets an agent change 1,600 contacts in four saves and takes them back on the screen, with a stop, a reload and a lost answer. `just journey agent-tools` runs an agent beside a person. To see an agent in the history, connect one as [Agents](agents.md) shows, or let it use a terminal that is [signed in](command-line.md). Ask for two changes: both entries have its name and the same `run`.
 

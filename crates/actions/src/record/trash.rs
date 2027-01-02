@@ -28,7 +28,35 @@ fn reason(said: &mut Value, one: &Value) {
 }
 
 async fn requested(work: &mut Work<'_>, place: &crate::work::Place) -> Result<Value, Outcome> {
-    let id = work.given("id");
+    let latest;
+    let id = if work.given("id").is_null()
+        && ["undo", "record", "field"]
+            .iter()
+            .all(|key| work.text(key).is_none())
+    {
+        latest = work
+            .call(
+                "recordHistory",
+                json!({"workspace":place.context,"mine":true}),
+            )
+            .await?;
+        let first = &latest["entries"][0];
+        if first.is_null() {
+            return Err(Problem::new(
+                "change_unknown",
+                "You have no changes to undo here.",
+                "Check the workspace.",
+            )
+            .into());
+        }
+        if first["run"].is_string() {
+            &first["run"]
+        } else {
+            &first["id"]
+        }
+    } else {
+        work.given("id")
+    };
     if !is_id(text(id)) {
         let message = format!(
             "This takes the ID of a change, and \"{}\" is none.",
@@ -67,9 +95,15 @@ async fn requested(work: &mut Work<'_>, place: &crate::work::Place) -> Result<Va
 pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let mut input = requested(work, &place).await?;
-    let id = work.given("id");
+    let target = input["id"].clone();
+    let id = &target;
     work.looks(format!("record history {}", text(id)));
     let mut undone = work.call("undoRecords", input.clone()).await?;
+    if undone["job"].is_object() {
+        let mut job = undone["job"].take();
+        job["workspace"] = place.shown;
+        return Ok(job);
+    }
     // A terminal waits for all of it. An agent asks for each part, so that it can stop.
     while !work.is_agent() && undone["left"] != 0 {
         input["operation_id"] = undone["undo"].clone();

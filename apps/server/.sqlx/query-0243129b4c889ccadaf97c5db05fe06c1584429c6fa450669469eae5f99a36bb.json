@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH parts AS (\n            INSERT INTO job_parts(workspace_id,job_id,part,ids,versions)\n            SELECT $1,$2,-c.revision,coalesce(array_agg(r.record_id ORDER BY r.place) FILTER (WHERE r.kind=$4),'{}'),\n                coalesce(array_agg(r.version ORDER BY r.place) FILTER (WHERE r.kind=$4),'{}')\n            FROM record_changes c LEFT JOIN changed_records r ON r.workspace_id=$1 AND r.revision=c.revision\n            WHERE c.workspace_id=$1 AND c.run=$3 AND in_force($1,c.revision)\n            GROUP BY c.revision RETURNING cardinality(ids) AS n)\n        UPDATE jobs SET total=coalesce((SELECT sum(n) FROM parts),0) WHERE workspace_id=$1 AND id=$2 RETURNING total AS \"total!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "total"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0243129b4c889ccadaf97c5db05fe06c1584429c6fa450669469eae5f99a36bb"
+}

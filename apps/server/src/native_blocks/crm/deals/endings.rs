@@ -104,6 +104,18 @@ fn end(around: &Around<'_>, fields: &Fields) -> Option<End> {
     }
 }
 
+fn foreign(is: Option<End>) -> &'static [&'static str] {
+    match is {
+        None => &[CLOSED, LOST_IN, BECAUSE, NOTE, AGAIN],
+        Some(End::Won) => &[PAUSED, LOST_IN, BECAUSE, NOTE, AGAIN],
+        Some(End::Lost) => &[PAUSED],
+    }
+}
+
+pub(super) fn barred(around: &Around<'_>, fields: &Fields, field: &str) -> bool {
+    foreign(end(around, fields)).contains(&field)
+}
+
 /// Apply what the stage means for everything else. Names the fields that do not fit it.
 pub(super) fn settle(
     around: &Around<'_>,
@@ -116,11 +128,7 @@ pub(super) fn settle(
     let changed =
         |after: &Fields, name| after.get(&Field::once(name)) != before.get(&Field::once(name));
     let mut wrong = Vec::new();
-    let foreign: &[&'static str] = match is {
-        None => &[CLOSED, LOST_IN, BECAUSE, NOTE, AGAIN],
-        Some(End::Won) => &[PAUSED, LOST_IN, BECAUSE, NOTE, AGAIN],
-        Some(End::Lost) => &[PAUSED],
-    };
+    let foreign = foreign(is);
     for name in foreign {
         let asked = changed(after, name);
         // What the deal said before goes without a word.

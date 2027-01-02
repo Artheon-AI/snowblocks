@@ -179,6 +179,14 @@ impl Kind for Deals {
         FIELDS
     }
 
+    fn subjects_needed(&self) -> &'static [&'static str] {
+        &["company", CONTACTS]
+    }
+
+    fn barred(&self, around: &Around<'_>, record: &Fields, field: &str) -> bool {
+        endings::barred(around, record, field)
+    }
+
     /// A deal is about somebody. It loses them only when they are erased, and then it can still be
     /// changed. Without a name of its own it is called like its company or its first contact, and
     /// if nobody is there to give it one, it keeps the name that it has.

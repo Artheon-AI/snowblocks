@@ -68,6 +68,7 @@ pub(super) fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way
             | "subjects" | "undo" | "assigned" | "left" | "hand-over" | "erase" | "mentions"
             | "run",
         ]
+        | ["workspaces", id, "jobs", "stop"]
         | ["workspaces", id, "records", "run", "keep"]
         | ["workspaces", id, "records", "options" | "fields", "change"]
         | ["workspaces", id, "members", "role" | "remove"]

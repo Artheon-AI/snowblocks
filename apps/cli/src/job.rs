@@ -1,4 +1,6 @@
 //! Waiting belongs to the terminal. The job continues when it closes.
+use std::fmt::Write;
+
 use crate::ask::text;
 use crate::outcome::{Outcome, Problem};
 use crate::output::{Here, note_text};
@@ -12,12 +14,20 @@ use snowblocks_actions::job as shared;
 pub(crate) const GROUP: Group = Group {
     of: &shared::GROUP,
     help: "",
-    commands: &[Entry::of(
-        &shared::SHOW,
-        "Examples:\n  NAME job show\n  NAME job show ID",
-        &["id"],
-        shown,
-    )],
+    commands: &[
+        Entry::of(
+            &shared::SHOW,
+            "Examples:\n  NAME job show\n  NAME job show ID",
+            &["id"],
+            shown,
+        ),
+        Entry::of(
+            &shared::STOP,
+            "Examples:\n  NAME job stop\n  NAME job stop ID",
+            &["id"],
+            shown,
+        ),
+    ],
 };
 
 pub(crate) const CHANGE: Entry = Entry::of(
@@ -33,7 +43,7 @@ pub(crate) const CHANGE: Entry = Entry::of(
 .with(options)
 .by(|work| Box::pin(change(work)));
 
-fn options(options: Vec<Arg>) -> Vec<Arg> {
+pub(crate) fn options(options: Vec<Arg>) -> Vec<Arg> {
     options
         .into_iter()
         .map(|arg| match arg.get_id().as_str() {
@@ -66,10 +76,14 @@ async fn change(work: &mut Work<'_>) -> Result<Value, Outcome> {
         )
         .into());
     }
+    follow(work).await
+}
+
+pub(crate) async fn follow(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let program = work.is_for_programs();
     let wait = work.typed.get_flag("wait") || (!program && !work.typed.get_flag("no_wait"));
     let mut job = work.act().await?;
-    if !wait || job["state"] != "running" {
+    if !wait || !active(&job) {
         return Ok(job);
     }
     let place = work.workspace().await?;
@@ -77,6 +91,7 @@ async fn change(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let command = work
         .here()
         .command(&format!("job show {}", text(&job["id"])));
+    let stop = here_stop(work, &job);
     let interrupt = tokio::signal::ctrl_c();
     tokio::pin!(interrupt);
     loop {
@@ -90,7 +105,7 @@ async fn change(work: &mut Work<'_>) -> Result<Value, Outcome> {
         tokio::select! {
             _ = &mut interrupt => {
                 if program {
-                    note_text(&Text::default().line("The job continues.").next(&command));
+                    note_text(&Text::default().line("The job continues.").next(&command).next(&stop));
                 } else {
                     job["interrupted"] = true.into();
                 }
@@ -99,24 +114,51 @@ async fn change(work: &mut Work<'_>) -> Result<Value, Outcome> {
             result = next => job = result?,
         }
         job["workspace"] = place.shown.clone();
-        if job["state"] != "running" {
+        if !active(&job) {
             return Ok(job);
         }
     }
 }
 
+fn here_stop(work: &Work<'_>, job: &Value) -> String {
+    work.here()
+        .command(&format!("job stop {}", text(&job["id"])))
+}
+fn active(job: &Value) -> bool {
+    matches!(text(&job["state"]), "running" | "waiting")
+}
 fn progress(job: &Value) -> String {
-    format!("Changing records, {} of {}", job["done"], job["total"])
+    if job["state"] == "waiting" {
+        let person = &job["waiting_for"];
+        let name = snowblocks_actions::person::called(person);
+        let left = if person["left"] == true {
+            " (left)"
+        } else {
+            ""
+        };
+        return format!("Waiting for {name}{left} to finish");
+    }
+    let doing = if job["undoes"].is_string() {
+        "Undoing changes"
+    } else {
+        "Changing records"
+    };
+    format!("{doing}, {} of {}", job["done"], job["total"])
 }
 
-fn shown(job: &Value, here: &Here) -> Text {
+pub(crate) fn shown(job: &Value, here: &Here) -> Text {
     let id = text(&job["id"]);
     let command = here.command(&format!("job show {id}"));
-    let title = format!(
+    let stop = here.command(&format!("job stop {id}"));
+    let mut title = format!(
         "{} of {} changed, {} skipped",
         job["changed"], job["total"], job["skipped"]
     );
+    if job["same"].as_i64().is_some_and(|n| n > 0) {
+        let _ = write!(title, ", {} already the same", job["same"]);
+    }
     let why = match text(&job["reason"]) {
+        "could_not_save" => "Part of the change could not be saved.",
         "cannot_edit" => "Whoever started the change can no longer edit.",
         "left" => "Whoever started the change left the workspace.",
         "field_removed" => "A field used by the change was removed.",
@@ -125,10 +167,25 @@ fn shown(job: &Value, here: &Here) -> Text {
         _ => "The change ended early.",
     };
     let mut shown = match text(&job["state"]) {
-        "running" if job["interrupted"] == true => {
-            return Text::default().line("The job continues.").next(&command);
+        "running" | "waiting" if job["interrupted"] == true => {
+            return Text::default()
+                .line("The job continues.")
+                .next(&command)
+                .next(&stop);
         }
-        "running" => return Text::default().line(&progress(job)).next(&command),
+        "running" | "waiting" => {
+            return Text::default()
+                .line(&progress(job))
+                .next(&command)
+                .next(&stop);
+        }
+        "stopped" if job["done"] == 0 => Text::default().line("Stopped. Nothing changed."),
+        "stopped" => Text::default()
+            .line(&format!(
+                "Stopped after {} of {}",
+                job["done"], job["total"]
+            ))
+            .line(&title),
         "failed" => Text::failed(why).line(&title),
         _ if job["changed"] == 0 || job["skipped"] != 0 => Text::default().line(&title),
         _ => Text::done(&title),
@@ -139,7 +196,10 @@ fn shown(job: &Value, here: &Here) -> Text {
         .flatten()
         .map(|one| {
             let why = match text(&one["reason"]) {
-                "inherited" => "Takes its status from its company.",
+                "nowhere" => "Has no company for a job title.",
+                "alone" => "A deal needs a company or a contact.",
+                "barred" => "The field does not apply at this stage.",
+                "borrowed" | "inherited" => "Takes its status from its company.",
                 "changed" => "The field changed since.",
                 "trashed" => "In the trash.",
                 "erased" => "Erased.",

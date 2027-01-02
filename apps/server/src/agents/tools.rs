@@ -390,6 +390,7 @@ mod tests {
                 ("record_history", true, None, false),
                 ("record_fields", true, None, false),
                 ("job_show", true, None, false),
+                ("job_stop", false, Some(false), false),
                 ("field_add", false, Some(false), false),
                 ("field_edit", false, Some(false), false),
                 ("field_remove", false, Some(true), false),

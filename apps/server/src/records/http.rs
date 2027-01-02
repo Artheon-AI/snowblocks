@@ -31,6 +31,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         )
         .routes(routes!(jobs::change_records).layer(DefaultBodyLimit::max(8 * 1024 * 1024)))
         .routes(routes!(jobs::show_job))
+        .routes(routes!(jobs::stop_job))
         .routes(routes!(handover::count_assigned))
         .routes(routes!(handover::list_left))
         .routes(routes!(handover::hand_over))

@@ -199,7 +199,11 @@ pub(crate) async fn changes(
             l.changed AS "changed?: Json<BTreeMap<String, String>>", c.mark AS "mark?",
             history.latest_mark AS "latest_mark?", history.continues AS "continues!",
             history.recorded AS "recorded!", history.people AS "people?",
-            to_jsonb(news) || jsonb_build_object('runs', runs.told) AS "news?: Json<News>"
+            to_jsonb(news) || jsonb_build_object('runs', runs.told, 'jobs', j.jobs,
+                'progress', j.progress, 'quiet', j.quiet,
+                'many', CASE WHEN news.known THEN ARRAY(SELECT DISTINCT unnest(news.many || j.refresh) ORDER BY 1)
+                    ELSE '{}'::text[] END,
+                'steps', CASE WHEN cardinality(j.refresh)=0 THEN news.steps END) AS "news?: Json<News>"
         FROM active_membership($1,$2,$3,$4,$5) actor
         LEFT JOIN workspaces w ON w.id = actor.workspace_id
         -- Once, and not for every change.
@@ -212,6 +216,7 @@ pub(crate) async fn changes(
         -- Whoever has no access has no workspace here either.
         LEFT JOIN LATERAL record_news(w.id, $10, $11, $12) news
             ON w.id IS NOT NULL AND $10::bigint IS NOT NULL
+        LEFT JOIN LATERAL job_news(w.id,$10,$15) j ON news.revision IS NOT NULL
         -- What stands beside ON is asked too late: it was all worked out by then.
         LEFT JOIN LATERAL (SELECT CASE WHEN news.revision IS NOT NULL AND $13::text IS NOT NULL
                 THEN run_news(w.id, m.account_id, $13, CASE WHEN news.known THEN $10::bigint END, $14)
@@ -246,29 +251,23 @@ pub(crate) async fn changes(
         &records::names(kinds),
         records.and_then(|seen| seen.runs.as_deref()),
         records::rules(kinds),
+        records.and_then(|seen| seen.jobs),
     )
     .fetch_all(db.pool()?)
     .await?;
     // The same on every row.
-    let news = rows.first_mut().and_then(|first| first.news.take());
-    let first = rows.first().ok_or(Failure::Unauthorized)?;
-    let position = first.latest.ok_or(Failure::Forbidden)?;
     // The one row without a change is there for the rest.
     let told = rows.iter().filter(|row| row.position.is_some()).count();
-    // Another history, too far behind, or a hole. Only a new list can help.
-    if !first.continues
-        || first.recorded != position - after
-        || i64::try_from(told).is_ok_and(|told| told > MOST_CHANGES)
-    {
-        return Err(Failure::HistoryUnavailable);
-    }
+    let first = rows.first_mut().ok_or(Failure::Unauthorized)?;
+    let position = first.latest.ok_or(Failure::Forbidden)?;
+    complete(first.continues, first.recorded, position - after, told)?;
     Ok(BlockChanges {
         after,
         position,
         mark: first.latest_mark.clone().ok_or(Failure::Unavailable)?,
         role: first.role.ok_or(Failure::Forbidden)?,
         people: first.people.clone().ok_or(Failure::Unavailable)?,
-        records: news.map(|Json(news)| news),
+        records: first.news.take().map(|Json(news)| news),
         changes: rows
             .into_iter()
             .filter_map(|row| row.position.map(|position| (position, row)))
@@ -286,4 +285,15 @@ pub(crate) async fn changes(
             })
             .collect::<Result<_, Failure>>()?,
     })
+}
+
+fn complete(continues: bool, recorded: i64, expected: i64, told: usize) -> Result<(), Failure> {
+    // Another history, too far behind, or a hole. Only a new list can help.
+    if !continues
+        || recorded != expected
+        || i64::try_from(told).is_ok_and(|told| told > MOST_CHANGES)
+    {
+        return Err(Failure::HistoryUnavailable);
+    }
+    Ok(())
 }

@@ -1,6 +1,7 @@
 import type { components, SnowblocksApiClient } from "@snowblocks/api-client";
 
 import { privateRequest } from "@/lib/api";
+import { beginLeaving } from "@/sync/records/writings";
 
 // A shared cookie can change in another tab. Never queue a second sign-in
 // or sign-out behind an operation from an earlier account. Another instance has
@@ -30,6 +31,7 @@ export function signOutHere(
     if (response.status === 401) return;
     const session = data?.find((s) => s.current);
     if (!session) throw new Error("Sessions unavailable");
+    beginLeaving(actor);
     const ended = await client.POST("/api/sessions/revoke", {
       ...options,
       body: { actor, session_id: session.id },

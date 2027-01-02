@@ -30,14 +30,14 @@ export function createStore({
   met,
   runs,
 }: {
-  read: (ids: string[]) => Promise<Records | undefined>;
+  read: (ids: string[], isShort: boolean) => Promise<Records | undefined>;
   /** The records that this one links to. */
   links: (record: RecordData) => string[];
   /** The fields that a kind says only in an answer about the record itself. */
   workedOut: (kind: string) => string[];
   /** The page has its first records, and can hear of changes from now on. */
   first: () => void;
-  /** Another record is there now, or none, or it was read again and is the same. */
+  /** Another record is there now, or none, or a read of it ended that told nothing new. */
   changed: (id: string) => void;
   /** Somebody else is among `named`, or is called something else. */
   met: () => void;
@@ -58,6 +58,8 @@ export function createStore({
   let again = new Set<string>();
   /** Up to where the page heard of every change. */
   let point: RecordPoint | undefined;
+  /** From here on it heard of them. */
+  let start = Infinity;
   /**
    * What answers were from that came since. A copy of the database can be from after `point` and
    * from before one of these, and then something that the page shows was never there.
@@ -66,8 +68,9 @@ export function createStore({
   /** Counts the histories. A database that goes back to a copy starts another. */
   let history = 0;
 
-  /** The records that somebody looks at now. */
+  /** The records that somebody looks at now, and those of which they need every text. */
   const viewers = new Set<() => string[]>();
+  const readers = new Set<() => string[]>();
   let loading = new Set<string>();
   let lanes = 0;
   let failures = 0;
@@ -86,9 +89,22 @@ export function createStore({
   function rely({ revision, mark }: RecordPoint) {
     if (!point) {
       point = { revision, mark };
+      start = revision;
       first();
     } else if (![point, ...seen].some((known) => known.mark === mark))
       seen = [...seen, { revision, mark }].slice(-POINTS);
+  }
+
+  /**
+   * The page shows what was there at this revision. The first answers can arrive in another order
+   * than they were made in, and then it has to hear of everything since the oldest one.
+   */
+  function shows({ revision, mark }: RecordPoint) {
+    if (point && revision < start) {
+      seen = [...seen, point].slice(-POINTS);
+      point = undefined;
+    }
+    rely({ revision, mark });
   }
 
   /** An answer named these people. */
@@ -108,21 +124,33 @@ export function createStore({
     { revision, mark, records, linked, people: somebody, worth = {}, runs: ran = {} }: Records,
     asked: string[] = [],
   ) {
-    rely({ revision, mark });
+    shows({ revision, mark });
     for (const person of somebody) people.set(person.account_id, person);
     meet(somebody);
     const own = new Set(records.map(({ id }) => id));
     const found = new Map([...linked, ...records].map((record) => [record.id, record]));
     const erased = new Set<string>();
     const old: string[] = [];
+    const news: string[] = [];
+    const wanted = readInFull();
     for (const id of new Set([...asked, ...found.keys()])) {
       const before = held.get(id);
-      const now = own.has(id) ? found.get(id) : withKnown(found.get(id), before?.record);
-      const isNewer = (now?.version ?? 0) - (before?.record?.version ?? 0);
+      const came = own.has(id) ? found.get(id) : withKnown(found.get(id), before?.record);
+      const isNewer = (came?.version ?? 0) - (before?.record?.version ?? 0);
       const isOlder =
-        before && (now && before.record && isNewer ? isNewer < 0 : revision < before.at);
+        before && (came && before.record && isNewer ? isNewer < 0 : revision < before.at);
       // One that went because of some news does not come back with an answer from before that.
-      if (isOlder || (!before && revision < newsOf(id, now))) continue;
+      if (isOlder || (!before && revision < newsOf(id, came))) {
+        // Something newer came while this was read, and somebody can wait for the read to end.
+        if (asked.includes(id)) news.push(id);
+        continue;
+      }
+      // Whoever has the text open keeps what they see until all of the next one is there.
+      if (isNewer && came?.partial && before?.record && !before.record.partial && wanted.has(id)) {
+        old.push(id);
+        continue;
+      }
+      const now = withText(came, before?.record);
       if (!now && (!before || before.record)) erased.add(id);
       // Only of the records themselves an answer says what they are worth.
       const isWorth = !own.has(id) || worths.get(id) === worth[id];
@@ -134,11 +162,13 @@ export function createStore({
         record: isSame ? before.record : now,
         at: Math.max(before?.at ?? 0, revision),
       });
-      if (!isSame || !isWorth || isRun || asked.includes(id)) changed(id);
+      if (!isSame || !isWorth || isRun || asked.includes(id)) news.push(id);
       // Another version can be worth something else, and this answer did not say it.
       if (now && isNewer && !own.has(id) && workedOut(now.kind).some((key) => key in now))
         old.push(id);
     }
+    // Whoever hears of one can look at another that came with it.
+    news.forEach(changed);
     if (old.length) {
       old.forEach((id) => again.add(id));
       load();
@@ -163,9 +193,24 @@ export function createStore({
     return Object.fromEntries(said) as RecordData;
   }
 
+  /**
+   * An answer with the first words takes no text away that is there already. What a list said of
+   * them last stays beside the text, because a read does not say it.
+   */
+  function withText(now: RecordData | undefined, before: RecordData | undefined) {
+    if (!now || !before) return now;
+    if (now.partial) {
+      if (before.partial || now.version !== before.version) return now;
+      const { excerpt: _, ...whole } = before;
+      return now.excerpt === undefined ? whole : { ...whole, excerpt: now.excerpt };
+    }
+    return before.excerpt === undefined ? now : { ...now, excerpt: before.excerpt };
+  }
+  const readInFull = () => new Set([...readers].flatMap((ids) => ids()));
+
   /** What somebody looks at, and what those are called that it links to. */
   function inSight() {
-    const ids = [...viewers].flatMap((ids) => ids());
+    const ids = [...viewers, ...readers].flatMap((ids) => ids());
     const behind = ids.flatMap((id) => {
       const record = held.get(id)?.record;
       return record ? links(record) : [];
@@ -179,16 +224,21 @@ export function createStore({
     isQueued = true;
     queueMicrotask(() => {
       isQueued = false;
-      const old = [...inSight()].filter((id) => !loading.has(id) && isOld(id));
-      for (let from = 0; from < old.length && lanes < LANES; from += BATCH)
-        void ask(old.slice(from, from + BATCH));
+      const wanted = readInFull();
+      const isShort = (id: string) => wanted.has(id) && !!held.get(id)?.record?.partial;
+      const old = [...inSight()].filter((id) => !loading.has(id) && (isOld(id) || isShort(id)));
+      for (const isWhole of [true, false]) {
+        const those = old.filter((id) => wanted.has(id) === isWhole);
+        for (let from = 0; from < those.length && lanes < LANES; from += BATCH)
+          void ask(those.slice(from, from + BATCH), !isWhole);
+      }
     });
   }
-  async function ask(ids: string[]) {
+  async function ask(ids: string[], isShort: boolean) {
     const [began, mine, told] = [history, loading, point?.revision ?? 0];
     ids.forEach((id) => (mine.add(id), again.delete(id)));
     lanes++;
-    const answer = await read(ids);
+    const answer = await read(ids, isShort);
     lanes--;
     ids.forEach((id) => mine.delete(id));
     if (began !== history) return load();
@@ -215,6 +265,7 @@ export function createStore({
     isCurrent: (id: string) => !isOld(id) && !loading.has(id),
     take,
     rely,
+    shows,
     load,
     /** Read it once more, because it was just saved. */
     reread(id: string) {
@@ -226,11 +277,15 @@ export function createStore({
       for (const [id, { record }] of held) if (record?.kind === kind) again.add(id);
       load();
     },
-    /** Keep the records with these IDs up to date, until the returned function is called. */
-    show(ids: () => string[]) {
-      viewers.add(ids);
+    /**
+     * Keep the records with these IDs up to date, until the returned function is called. `isWhole`
+     * is for whoever needs also the text that a list leaves out.
+     */
+    show(ids: () => string[], isWhole = false) {
+      const all = isWhole ? readers : viewers;
+      all.add(ids);
       load();
-      return () => void viewers.delete(ids);
+      return () => void all.delete(ids);
     },
     history: () => history,
     /** What the page tells the server that it knows. Nothing before the first record. */
@@ -249,6 +304,7 @@ export function createStore({
       seen = news.known ? seen.filter(({ mark }) => !known.includes(mark)) : [];
       if (news.known) {
         for (const { id } of news.changed) heard.set(id, news.revision);
+        for (const id of news.steps ?? []) heard.set(id, news.revision);
         for (const kind of news.many) many.set(kind, news.revision);
         const seen = inSight();
         const gone = [...held.keys()].filter((id) => !seen.has(id) && isOld(id));
@@ -259,6 +315,7 @@ export function createStore({
       }
       // Versions of another history say nothing about those here.
       history++;
+      start = news.revision;
       const ids = [...held.keys()];
       [held, heard, many, people] = [new Map(), new Map(), new Map(), new Map()];
       worths = new Map();

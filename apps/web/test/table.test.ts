@@ -83,17 +83,25 @@ test("what was copied here keeps its ID, and anything else goes by its name", ()
   expect(paste(status, "Customer")).toEqual({
     problem: "Several are called “Customer”. Choose one.",
   });
-  expect(paste({ type: "person" }, "mia lind")).toEqual({ text: "mia" });
-  expect(paste({ type: "person" }, "Nora Berg")).toEqual({
+  expect(paste({ type: "person", edits: false }, "mia lind")).toEqual({ text: "mia" });
+  expect(paste({ type: "person", edits: false }, "Nora Berg")).toEqual({
     problem: "Several are called “Nora Berg”. Choose one.",
   });
-  expect(paste({ type: "person" }, "Nora Berg (nberg)")).toEqual({ text: "other" });
+  expect(paste({ type: "person", edits: false }, "Nora Berg (nberg)")).toEqual({ text: "other" });
   expect(paste(company, "Berg", own(company, "one"))).toEqual({ text: "one" });
   expect(paste(company, "Berg")).toEqual({ find: "Berg" });
   // The ID of a company is no contact, and no text.
   expect(paste({ type: "link", kind: "contact" }, "Berg", own(company, "one"))).toEqual({
     find: "Berg",
   });
+  // A link to several kinds takes each of them, and none of them takes what can be of any.
+  const about: FieldType = { type: "link", kind: "record", kinds: ["company", "contact"] };
+  expect(paste(about, "Berg", own(company, "one"))).toEqual({ text: "one" });
+  expect(paste(about, "Berg", own(about, "one"))).toEqual({ text: "one" });
+  expect(paste(about, "Berg", own({ type: "link", kind: "deal" }, "one"))).toEqual({
+    find: "Berg",
+  });
+  expect(paste(company, "Berg", own(about, "one"))).toEqual({ find: "Berg" });
   expect(paste(text, "Berg", own(company, "one"))).toEqual({ text: "Berg" });
   expect(paste(status, "Prospect", "{broken")).toEqual({ text: "p" });
   // What the team removed is not chosen again.
@@ -170,7 +178,7 @@ test("everybody whom one cell leads to goes into another one, and only one where
 test("a cell says what somebody looks for as the server counts it", () => {
   vi.useFakeTimers({ now: new Date("2026-02-04T12:00:00") });
   const says = (is: FieldType, own: string, look: string, words = own) =>
-    saysSo(is, own, words, look);
+    saysSo(is, own, words, look, "2026-02-04");
   expect(says(text, "Žluťoučký kůň", " kun ")).toBe(true);
   expect(says(text, "Strauß", "strauss")).toBe(true);
   expect(says({ type: "phone" }, "+420777123456", "00420 777 12")).toBe(true);

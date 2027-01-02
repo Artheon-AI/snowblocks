@@ -1,6 +1,7 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import {
+  use,
   useEffect,
   useMemo,
   useRef,
@@ -19,8 +20,9 @@ import {
   type Item,
 } from "@/components/ui/combobox";
 import { onlyCloses } from "@/lib/press-outside";
+import { editsRecords } from "@/lib/roles";
 import { cn } from "@/lib/utils";
-import { cellOf, linesOf, offered, textsOf } from "@/sync/records/columns";
+import { cellOf, kindsOf, linesOf, offered, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import { newName, newText } from "@/sync/records/newcomers";
 import type { RecordsOfPage } from "@/sync/records/records";
@@ -34,21 +36,23 @@ import {
 import { oneOf } from "./changes";
 import { partOfEditor, type EditorProps } from "./leaving";
 import { useSay } from "./messages";
-import { NewMark, RecordMark } from "./record-mark";
+import { type KindLook, KindLooks, NewMark, RecordMark } from "./record-mark";
 import { isTrashed, useShown, useSource, wordsOf, type Source } from "./source";
-import { Dot, isStatus, Value } from "./value";
+import { Dot, isStatus, MarkOf, Value } from "./value";
 
 /** So long nobody types before records are looked for. */
-const PAUSE = 150;
+export const PAUSE = 150;
 
-type Offer = {
-  items: Item[];
+/** Of a record it says the kind, because one that just changed can be unknown here for a moment. */
+export type Offered = Item & { kind?: string };
+export type Offer = {
+  items: Offered[];
   /** Below the list: that it is not all, or not there. */
   status?: string | undefined;
 };
 
 /** Whether a name has every word that somebody typed, however they write its letters. */
-function fits(name: string, text: string) {
+export function fits(name: string, text: string) {
   const plain = (it: string) => it.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
   return plain(text)
     .split(/\s+/)
@@ -81,22 +85,28 @@ export function useOffer(
   const source = useSource();
   const { records, members, people } = source;
   const kind = is.type === "link" ? is.kind : undefined;
+  const kinds = is.type === "link" ? kindsOf(is).join(" ") : "";
+  const severalKinds = kinds.includes(" ");
+  const looks = use(KindLooks);
   const [answer, setAnswer] = useState<{
     text: string;
-    found: Awaited<ReturnType<typeof records.find>>;
+    found: Awaited<ReturnType<typeof records.findAny>>;
   }>();
   useEffect(() => {
-    if (!kind || !isOpen) return;
+    if (!kinds || !isOpen) return;
     let isLate = false;
     const timer = setTimeout(
-      () => void records.find(kind, text).then((found) => isLate || setAnswer({ text, found })),
+      () =>
+        void records
+          .findAny(kinds.split(" "), text)
+          .then((found) => isLate || setAnswer({ text, found })),
       text ? PAUSE : 0,
     );
     return () => {
       isLate = true;
       clearTimeout(timer);
     };
-  }, [records, kind, text, isOpen]);
+  }, [records, kinds, text, isOpen]);
   return useMemo(() => {
     if (is.type === "choice")
       return {
@@ -112,7 +122,12 @@ export function useOffer(
       };
     if (is.type === "person") {
       if (!members) return { items: [], status: "Loading the members…" };
-      const items = [...members.values()].map((member) => ({
+      // Whoever only asks can name everybody, and who has it now stays in sight.
+      const isAny = !is.edits || now === undefined;
+      const those = [...members.values()].filter(
+        ({ account_id, role }) => isAny || account_id === now || editsRecords(role),
+      );
+      const items = those.map((member) => ({
         ...{ value: member.account_id, label: calledAmong(people, member) },
         mark: <PersonPicture person={member} className="size-5 text-[0.625rem]" />,
       }));
@@ -124,12 +139,12 @@ export function useOffer(
     // The last answer stays until the next one is here. Enter must not choose a record from it
     // that is not what they typed.
     const isLast = answer.text !== text;
-    const items: Item[] = found.found
+    const items: Offered[] = found.found
       .filter(({ id, name }) => !taken.includes(id) && (!isLast || fits(name, text)))
-      .map(({ id, name }) => ({
-        ...{ value: id, label: name || "No name" },
-        mark: <RecordMark kind={kind!} name={name || "No name"} />,
-        note: noteOf(source, kind!, id),
+      .map(({ id, kind, name }) => ({
+        ...{ value: id, label: name || "No name", kind },
+        mark: <RecordMark kind={kind} name={name || "No name"} />,
+        note: severalKinds ? among(source, looks, kind, id) : noteOf(source, kind, id),
       }));
     const chosen = now === undefined ? undefined : newName(now);
     if (chosen !== undefined && fits(chosen, text))
@@ -138,10 +153,14 @@ export function useOffer(
     if (!isLast && now !== undefined && is.type === "link" && is.adds)
       items.push(...newOne(kind!, text, [...found.found.map(({ name }) => name), chosen ?? ""]));
     return { items, status: found.isAll ? undefined : "Type to find another one." };
-  }, [source, is, kind, members, people, answer, taken, text, now]);
+  }, [source, looks, severalKinds, is, kind, members, people, answer, taken, text, now]);
 }
+/** Of several kinds it says which one, and of somebody where they work. */
+export const among = (source: Source, looks: Record<string, KindLook>, kind: string, id: string) =>
+  (looks[kind]?.isPerson && noteOf(source, kind, id)) ||
+  `${kind[0]!.toUpperCase()}${kind.slice(1)}`;
 /** What tells one record from another one with the same name, such as where a contact works. */
-function noteOf(source: Parameters<typeof wordsOf>[0], kind: string, id: string) {
+export function noteOf(source: Parameters<typeof wordsOf>[0], kind: string, id: string) {
   const { records } = source;
   const column = records.besideName(kind);
   if (!column || !records.fields(kind)) return undefined;
@@ -324,7 +343,8 @@ export function PickMany({
   const { records } = source;
   const [text, setText] = useState(typed);
   const isLink = is.type === "link";
-  const { items: found, status } = useOffer(is, text, none, true, sets ? "" : undefined);
+  const now = sets ? (value[0] ?? "") : undefined;
+  const { items: found, status } = useOffer(is, text, none, true, now);
   const offered = [
     ...found.filter(({ value }) => near.includes(value)),
     ...found.filter(({ value }) => !near.includes(value)),
@@ -336,14 +356,12 @@ export function PickMany({
     const known = offered.find((one) => one.value === id);
     if (known) return known;
     const isNew = newName(id) !== undefined;
-    const mark =
-      isLink &&
-      (isNew ? (
-        <NewMark kind={is.kind} />
-      ) : (
-        <RecordMark kind={is.kind} name={records.called(id)} />
-      ));
-    const note = isNew ? "New" : isLink ? noteOf(source, is.kind, id) : undefined;
+    const mark = isLink && (isNew ? <NewMark kind={is.kind} /> : <MarkOf kind={is.kind} id={id} />);
+    const note = isNew
+      ? "New"
+      : isLink
+        ? noteOf(source, records.get(id)?.kind ?? is.kind, id)
+        : undefined;
     return { value: id, label: wordsOf(source, is, id), mark, note };
   };
   const added = value.filter((id) => newName(id) !== undefined && !first.includes(id));

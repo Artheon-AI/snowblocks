@@ -27,6 +27,15 @@ pub(super) fn history(answer: &Value, here: &Here) -> Text {
                 };
                 format!("{did}, version {}", one["version"])
             }
+            "pointer" => {
+                let name = text(&one["name"]);
+                match text(&one["kind"]) {
+                    "note" => format!("wrote a note “{name}”"),
+                    "task" => format!("finished “{name}”"),
+                    "file" => format!("added {name}"),
+                    _ => continue,
+                }
+            }
             "save" => saved(one),
             "options" => String::new(),
             _ => continue,
@@ -57,7 +66,12 @@ pub(super) fn history(answer: &Value, here: &Here) -> Text {
         };
         let at = time(text(&one["at"]));
         let mut rows = changes(answer, &one["fields"]);
-        rows.push(Row::new("ID", text(&one["id"])));
+        let label = if one["entry"] == "pointer" {
+            "Record ID"
+        } else {
+            "ID"
+        };
+        rows.push(Row::new(label, text(&one["id"])));
         rows.extend(one["run"].as_str().map(|run| Row::new("Run", run)));
         // Among everything a run has one entry, whatever it did. Its own history has them all.
         if one["run"] != answer["record"]["id"] {
@@ -73,7 +87,13 @@ pub(super) fn history(answer: &Value, here: &Here) -> Text {
     };
     match answer["cursor"].as_str() {
         Some(cursor) => {
-            history.next(&here.command(&format!("record history{about} --cursor {cursor}")))
+            let filter = answer["show"]
+                .as_str()
+                .map_or_default(|kind| format!(" --show {kind}"));
+            history.next(&here.command(&format!("record history{about}{filter} --cursor {cursor}")))
+        }
+        None if entries.iter().any(|entry| entry["entry"] == "pointer") => {
+            history.next(&here.command("record show ID"))
         }
         None => history.next(&here.command("record undo ID")),
     }
@@ -147,6 +167,9 @@ pub(super) fn undone(answer: &Value, here: &Here) -> Text {
         "Took back {}",
         count(&answer["changes"], "change")
     ));
+    if let Some(stretch) = answer["stretch"].as_str() {
+        done = done.line(stretch);
+    }
     if !answer["erased"].is_null() {
         let what = count(&answer["erased"], "more change");
         done = done.line(&format!("What {what} did was erased since"));
@@ -154,6 +177,13 @@ pub(super) fn undone(answer: &Value, here: &Here) -> Text {
     if let did @ 1.. = answer["options"].as_array().map_or(0, Vec::len) {
         let what = if did == 1 { "It" } else { "They" };
         done = done.line(&format!("{what} {}", did_to_options(answer)));
+    }
+    for person in answer["not_returned"].as_array().into_iter().flatten() {
+        done = done.line(&format!(
+            "{} did not go back to {} because they had left",
+            count(&person["count"], "record"),
+            called(person)
+        ));
     }
     if !stayed.is_empty() {
         let rows: Vec<_> = stayed.iter().map(|one| stays(answer, one)).collect();
@@ -169,6 +199,11 @@ pub(super) fn undone(answer: &Value, here: &Here) -> Text {
 
 /// What an undo left as it is, and why.
 fn stays(answer: &Value, one: &Value) -> Row {
+    if one["because"] == "about" {
+        let name = text(&one["name"]);
+        let why = text(&one["why"]);
+        return Row::new(name, why.strip_prefix(name).unwrap_or(why).trim_start());
+    }
     // An option says why itself.
     if one["because"] != "holds"
         && let Some(why) = one["why"].as_str()
@@ -185,7 +220,11 @@ fn stays(answer: &Value, one: &Value) -> Row {
         "changed" if whole => "changed since".to_owned(),
         "changed" => format!("says {} now, and said {want}", or_nothing(&one["now"])),
         "taken" => format!("{want} {}", whose(&one["has"])),
-        "missing" => format!("{want} is not here any more"),
+        "missing" => match want.strip_suffix(", who left") {
+            Some(person) => format!("{person} is not in the team any more"),
+            None => format!("{want} is not here any more"),
+        },
+        "only_reads" => format!("cannot go back to {want}, who is a Viewer now"),
         "trashed" => "is in the trash".to_owned(),
         "erased" => "was erased".to_owned(),
         "holds" => format!(
@@ -405,7 +444,11 @@ mod tests {
             one("holds", json!({ "field": "status", "label": "Status", "want": "Prospect",
                 "now": "Customer", "why": "another deal of this company is won" })),
             one("linked", json!({})),
+            one("about",json!({"why":"Ina stayed. A note, a task or a file is about them since."})),
             one("erased", json!({ "name": null })),
+            one("only_reads", json!({ "field": "owner", "label": "Owner",
+                "want": { "username": "mia", "name": "Mia" },
+                "now": { "username": "nora", "name": "Nora" } })),
         ] });
         assert_eq!(
             rendered(undone, &answer),
@@ -419,9 +462,11 @@ mod tests {
   Ina, Status           stays Customer, because another deal of this company is
                         won
   Ina                   others are linked to it since
+  Ina                   stayed. A note, a task or a file is about them since.
   c1                    was erased
+  Ina, Owner            cannot go back to mia, who is a Viewer now
 
-  And 5 more
+  And 3 more
 
   Next: snowblocks record undo u1
 

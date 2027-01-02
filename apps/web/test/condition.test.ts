@@ -141,6 +141,9 @@ it("reads days as somebody says them", () => {
     );
   for (const [text, ...said] of [
     ["next q", "during next quarter"],
+    ["tomorrow", "during tomorrow"],
+    ["tmr", "during tomorrow"],
+    ["until tmr", "before 2026-12-18"],
     ["month", "during this month", "during next month", "during last month"],
     ["next year", "during next year"],
     ["last month or empty", "during last month or empty"],
@@ -170,6 +173,9 @@ it("reads days as somebody says them", () => {
     ["45", "more_than_ago 45", "in_last 45"],
     ["next q"],
     ["tomorrow"],
+    // The server does not know the short word.
+    ["tmr"],
+    ["before tmr", "before 2026-12-17"],
     ["yesterday", "before 2026-12-15", "after 2026-12-15"],
     ["more than 30 days away"],
     ["since 1 nov", "after 2026-10-31"],

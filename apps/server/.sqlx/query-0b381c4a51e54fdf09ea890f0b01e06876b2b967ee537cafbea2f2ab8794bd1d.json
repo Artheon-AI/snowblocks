@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT note_id AS \"id!\" FROM entry_about\n                    WHERE workspace_id = $1 AND target = ANY($2) AND note_id IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry_about",
+            "name": "note_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "0b381c4a51e54fdf09ea890f0b01e06876b2b967ee537cafbea2f2ab8794bd1d"
+}

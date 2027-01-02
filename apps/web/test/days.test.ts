@@ -1,6 +1,15 @@
 import { expect, test } from "vitest";
 
+import examples from "../../../crates/actions/src/record/days.json";
 import { dayIn, dayLabel, readDay } from "../src/lib/days";
+
+test("weekdays in the app, terminal and tools agree", () => {
+  for (const row of examples) {
+    if (row.at) expect(dayIn(new Date(row.at), row.zone)).toBe(row.today);
+    for (const [text, day] of Object.entries(row.examples))
+      expect(readDay(text, row.today), text).toBe(day ?? undefined);
+  }
+});
 
 // A Wednesday.
 const now = "2026-12-16";
@@ -8,9 +17,13 @@ const now = "2026-12-16";
 test("a day is read however somebody writes it", () => {
   for (const [text, day] of [
     ["today", "2026-12-16"],
+    ["tmr", "2026-12-17"],
     ["Friday", "2026-12-18"],
     ["wed", "2026-12-23"],
     ["next Friday", "2026-12-25"],
+    ["this Friday", "2026-12-18"],
+    ["this Sunday", "2026-12-20"],
+    ["this Wednesday", "2026-12-16"],
     ["next week", "2026-12-21"],
     ["tue next week", "2026-12-22"],
     ["in two weeks", "2026-12-30"],
@@ -31,6 +44,8 @@ test("a day is read however somebody writes it", () => {
 test("a day is the last one of its name where none lies ahead", () => {
   for (const [text, day] of [
     ["Friday", "2026-12-11"],
+    ["this Monday", "2026-12-14"],
+    ["this Friday", undefined],
     ["wed", "2026-12-09"],
     ["1 Nov", "2026-11-01"],
     ["20 Jan", "2026-01-20"],

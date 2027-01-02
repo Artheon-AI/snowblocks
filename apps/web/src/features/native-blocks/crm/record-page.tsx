@@ -1,4 +1,14 @@
-import { useEffect, useId, useLayoutEffect, useRef, type FC, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type FC,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
@@ -18,8 +28,11 @@ import { DealCount, DealsOfRecord } from "./deals/deals-of-record";
 import { Details } from "./details";
 import { Head } from "./head";
 import { InTheTrash } from "./in-the-trash";
+import { useCrm } from "./around";
 import { allOf, recordKinds } from "./kinds";
 import { Overview } from "./overview";
+import { OnPage } from "./on-page";
+import { useKeys } from "@/features/records/use-keys";
 
 /**
  * What the page of a kind has beside its overview and the activity. The keys can be for something
@@ -66,6 +79,8 @@ type About = {
   under: "page" | "peek";
   /** Another record is open over it, and has the keys. */
   isCovered: boolean;
+  /** The page around it has N for something else. */
+  isPart?: boolean;
   /** Opens the window with what an agent changed. */
   showRun: (what: RunShown) => void;
   /** Closes the peek, or leads back to where they opened the page. */
@@ -119,17 +134,21 @@ export function RecordPage(about: About) {
   );
 }
 
-/** What scrolls on the page. It has the keyboard until somebody chooses something, so the arrows scroll. */
+/**
+ * What scrolls on the page. It has the keyboard until somebody chooses something, so the arrows
+ * scroll. Beside something else that one keeps the keyboard.
+ */
 function Scroller({
   under,
+  isPart,
   className,
   children,
-}: Pick<About, "under"> & { className: string; children: ReactNode }) {
+}: Pick<About, "under" | "isPart"> & { className: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const isPage = under === "page";
   useLayoutEffect(() => {
-    if (isPage && isFree()) box.current!.focus({ preventScroll: true });
-  }, [isPage]);
+    if (isPage && !isPart && isFree()) box.current!.focus({ preventScroll: true });
+  }, [isPage, isPart]);
   return (
     <div
       ref={box}
@@ -141,8 +160,19 @@ function Scroller({
   );
 }
 
-function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: About) {
-  const { records } = useSource();
+function Body({
+  kind,
+  id,
+  part,
+  setPart,
+  under,
+  isCovered,
+  isPart = false,
+  showRun,
+  leave,
+}: About) {
+  const { records, canEdit } = useSource();
+  const { more, hasTaskLine, begins: beginsHere } = useCrm();
   const { fields, failed } = useFields(records, kind);
   const isRead = useOf(records, id, () => !!records.get(id));
   const isTrashed = useOf(records, id, () => !!records.get(id)?.trashed_at);
@@ -150,8 +180,66 @@ function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: Abo
   const width = useWidth(box, 1000);
   const place = useId();
   const what = recordKinds[kind].one.toLowerCase();
+  /** What somebody can begin from the top of the page, each in its part. */
+  const begins =
+    canEdit && isRead && !isTrashed
+      ? more.flatMap(({ name: part, begins: one }) => {
+          if (!one) return [];
+          const begin = () => {
+            if ("begin" in one) {
+              one.begin(records, { kind, id });
+              return setPart(part);
+            }
+            const line = () => box.current?.querySelector<HTMLElement>(`[data-line="${one.line}"]`);
+            // A phone shows its keyboard only for what happens at once.
+            if (!line()) flushSync(() => setPart(part));
+            line()?.focus();
+          };
+          return [{ ...one, begin }];
+        })
+      : [];
+  // What is open over it has the keys.
+  useKeys(
+    isCovered ? {} : Object.fromEntries(begins.map(({ key, begin }) => [key, begin])),
+    under === "peek",
+  );
+  const toLine = useEffectEvent(() => begins.find((one) => "line" in one)?.begin());
+  const hasLine = !isCovered && begins.some((one) => "line" in one);
+  useLayoutEffect(
+    () => (hasLine ? hasTaskLine(() => toLine()) : undefined),
+    [hasLine, hasTaskLine],
+  );
+  const beginOne = useEffectEvent((kind: string) => {
+    const one = begins.find((one) => "kind" in one && one.kind === kind);
+    one?.begin();
+    return !!one;
+  });
+  useLayoutEffect(
+    () => (isCovered ? undefined : beginsHere((kind) => beginOne(kind))),
+    [isCovered, beginsHere],
+  );
+  const onPage = useMemo(
+    () => ({ isCovered, isPart, isInPeek: under === "peek" }),
+    [isCovered, isPart, under],
+  );
   // However wide somebody makes it, a peek stays one column.
   const isNarrow = under === "peek" || width < 700;
+  /** A part shows its beginning, however far they had scrolled in the one before. */
+  function turnTo(part: string) {
+    flushSync(() => setPart(part));
+    const shown = box.current?.querySelector<HTMLElement>("[role=tabpanel]");
+    const scrolled = shown?.closest(".page-scroll");
+    if (!shown || !scrolled) return;
+    // In one column the names of the parts stay on top, and the head above them as it is.
+    const names = isNarrow ? (shown.previousElementSibling as HTMLElement) : undefined;
+    const start = names ? shown.offsetTop - names.offsetHeight : 0;
+    scrolled.scrollTop = Math.min(scrolled.scrollTop, start);
+  }
+  /** The button that led there goes with the part it stood in, so they go on from its name. */
+  function goToPart(part: string) {
+    turnTo(part);
+    box.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus();
+  }
   const shows = () => {
     if (!fields && failed)
       return (
@@ -176,30 +264,34 @@ function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: Abo
     const parts: Part[] = [
       {
         name: "Overview",
-        shows: <Overview {...{ kind, id, isTrashed }} isBeside={!isNarrow} go={setPart} />,
+        shows: <Overview {...{ kind, id, isTrashed }} isBeside={!isNarrow} go={goToPart} />,
       },
       ...(isNarrow ? [{ name: "Details", shows: details }] : []),
       { name: "Activity", shows: <Activity about={{ kind, id }} empty="Nothing here yet." /> },
       // The keys are for the page, and not for what is over it or under it.
-      ...others[kind](id, under === "page" && !isCovered, isTrashed),
+      ...others[kind](id, under === "page" && !isCovered && !isPart, isTrashed),
+      // A record in the trash keeps what was written about it.
+      ...more.map(({ name, Count, Shows }) => ({
+        ...{ name, count: <Count id={id} />, shows: <Shows id={id} /> },
+      })),
     ];
     const open = parts.find(({ name }) => name === part) ?? parts[0]!;
     const Below = below[kind];
     const run = !isTrashed && <RecordRunLine {...{ kind, id }} show={showRun} />;
     const head = (
       <>
-        <Head {...{ kind, id, under, leave }} wide={!isNarrow} />
+        <Head {...{ kind, id, under, leave, begins }} wide={!isNarrow} />
         {isNarrow && run}
         {Below && <Below id={id} isBeside={!isNarrow || open.name === "Details"} />}
       </>
     );
     const row = {
-      ...{ id: place, label: `Parts of this ${what}`, parts, open: open.name, choose: setPart },
+      ...{ id: place, label: `Parts of this ${what}`, parts, open: open.name, choose: turnTo },
     };
     const shown = { id: place, role: "tabpanel", "aria-label": open.name };
     if (isNarrow)
       return (
-        <Scroller {...{ under }} className="@container">
+        <Scroller {...{ under, isPart }} className="@container">
           <div className="flex flex-col gap-(--space-5) px-(--space-5) pt-(--space-6) pb-(--space-4)">
             {head}
           </div>
@@ -217,7 +309,10 @@ function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: Abo
         <div className="flex min-h-0 flex-1">
           <div className="@container flex min-w-0 flex-1 flex-col">
             <PartRow {...row} className="px-(--space-6)" />
-            <Scroller {...{ under }} className="px-(--space-6) pt-(--space-5) pb-(--space-10)">
+            <Scroller
+              {...{ under, isPart }}
+              className="px-(--space-6) pt-(--space-5) pb-(--space-10)"
+            >
               <div className="mx-auto flex max-w-3xl flex-col gap-(--space-5)">
                 {run}
                 <div {...shown}>{open.shows}</div>
@@ -239,8 +334,10 @@ function Body({ kind, id, part, setPart, under, isCovered, showRun, leave }: Abo
     );
   };
   return (
-    <div ref={box} className="flex min-h-0 flex-1 flex-col">
-      {shows()}
-    </div>
+    <OnPage value={onPage}>
+      <div ref={box} className="flex min-h-0 flex-1 flex-col">
+        {shows()}
+      </div>
+    </OnPage>
   );
 }

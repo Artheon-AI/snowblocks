@@ -4324,6 +4324,186 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/files/download": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Downloads a file with the access of the current membership.",
+        "description": "A member who can see the record gets `file_trashed` until the file is restored.\nA missing or inaccessible record gives `file_unavailable`.",
+        "operationId": "downloadFile",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Download"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/files/upload": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Sends the bytes of a file. The Snowblocks-Workspace header holds the usual `WorkspaceContext` as JSON.",
+        "operationId": "uploadFile",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "snowblocks-workspace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Uploaded"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/invitations": {
       "post": {
         "tags": [
@@ -5341,6 +5521,84 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/assigned": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Counts what a manager can hand over when somebody leaves.",
+        "operationId": "countAssigned",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountAssigned"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Counts what a manager can hand over when somebody leaves.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assigned"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/records/erase": {
       "post": {
         "tags": [
@@ -5505,6 +5763,94 @@
             }
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/hand-over": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Hands over up to 500 records of somebody who left. Repeat with a new operation until none are left.",
+        "operationId": "handOverRecords",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandOver"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Hands over up to 500 records of somebody who left. Repeat with a new operation until none are left.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandedOver"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation was reused, the person came back or the recipient is no longer eligible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5778,6 +6124,86 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/left": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Lists who left and still has records or open tasks, for the Owner and Admins.",
+        "operationId": "listLeft",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Everybody who is no member any more, with what nobody took over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LeftWithRecords"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/records/list": {
       "post": {
         "tags": [
@@ -5871,7 +6297,7 @@
           "records"
         ],
         "summary": "Finds the texts that a person looks at before these are erased, for the Owner and Admins.",
-        "description": "Whoever is erased goes out of every text that has their whole name, an address or a number. A\nfirst or a last name alone stays there.",
+        "description": "A first or last name alone stays in texts about them. Full names, email addresses, phone numbers\nand profile links in unrelated texts stay too. Each group lists up to 50 passages.",
         "operationId": "findMentions",
         "parameters": [
           {
@@ -6430,6 +6856,93 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SimilarRecords"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/subjects": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Finds whom the records of a kind can be about, first the ones that have some.",
+        "operationId": "findSubjects",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindSubjects"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The first 60, and how many of these have something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordSubjects"
                 }
               }
             }
@@ -7171,6 +7684,27 @@
           }
         }
       },
+      "AllRecords": {
+        "type": "object",
+        "description": "The whole kind outside of the trash, from the same moment as the list beside it.",
+        "required": [
+          "count",
+          "writers"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "writers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordWriter"
+            },
+            "description": "Everybody who added one of them."
+          }
+        }
+      },
       "AnswerAgent": {
         "type": "object",
         "required": [
@@ -7320,6 +7854,59 @@
           }
         },
         "additionalProperties": false
+      },
+      "Assigned": {
+        "type": "object",
+        "required": [
+          "counts"
+        ],
+        "properties": {
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssignedTo",
+                "description": "Absent for anyone who neither belongs here nor has anything to hand over."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AssignedTo": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Person"
+          },
+          {
+            "type": "object",
+            "required": [
+              "account_id"
+            ],
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "membership_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
       },
       "BTreeMap": {
         "type": "object",
@@ -8393,6 +8980,23 @@
           }
         ]
       },
+      "CountAssigned": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "member"
+        ],
+        "properties": {
+          "member": {
+            "type": "string",
+            "description": "Username or account ID. A membership ID works until they leave."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateInvitation": {
         "type": "object",
         "required": [
@@ -8576,6 +9180,23 @@
           }
         }
       },
+      "Download": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "ID of the record, never the ID of an upload."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "Draft": {
         "type": "object",
         "required": [
@@ -8750,6 +9371,13 @@
           },
           "operation_id": {
             "type": "string"
+          },
+          "saw": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What `findMentions` gave as `goes`. If something else would go by now, or other files would\nstay, nothing is erased and the reason is `changed`."
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -9029,6 +9657,21 @@
                 "type": "string",
                 "enum": [
                   "access_changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A handover needs a different member who may edit records.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "recipient_unavailable"
                 ]
               }
             }
@@ -9788,6 +10431,104 @@
           },
           {
             "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "file_too_large"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "upload_idle"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "file_unavailable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "file_trashed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "file_missing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "no_file_folder"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "no_room"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Nothing here can update this instance: its image comes from Docker Compose, or somebody\nbuilt it.",
             "required": [
               "error"
@@ -9968,6 +10709,7 @@
       "FieldDescriptions": {
         "type": "object",
         "required": [
+          "today",
           "fields"
         ],
         "properties": {
@@ -9977,6 +10719,10 @@
               "$ref": "#/components/schemas/FieldDescription"
             },
             "description": "In the order in which people read them."
+          },
+          "today": {
+            "type": "string",
+            "description": "Today in the workspace, for reading days such as Friday."
           }
         }
       },
@@ -10207,9 +10953,14 @@
             "type": "object",
             "description": "The ID of the account of a member.",
             "required": [
+              "edits",
               "type"
             ],
             "properties": {
+              "edits": {
+                "type": "boolean",
+                "description": "Whether it can only be given to somebody who can edit, so to no Viewer. Whoever became\none keeps what they have."
+              },
               "type": {
                 "type": "string",
                 "enum": [
@@ -10307,6 +11058,13 @@
               "kind": {
                 "type": "string"
               },
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "For a link to several kinds each value gives both its kind and its ID."
+              },
               "ordered": {
                 "type": "boolean",
                 "description": "The list is in the order in which they were added, and each has its `place` there, which\ncan be left out. False if it is not there."
@@ -10339,6 +11097,34 @@
             }
           }
         ]
+      },
+      "FileProblem": {
+        "type": "string",
+        "description": "The only information about the disk that goes into public readiness.",
+        "enum": [
+          "missing",
+          "empty",
+          "unmarked",
+          "foreign",
+          "invalid",
+          "read_only",
+          "full"
+        ]
+      },
+      "FileWarning": {
+        "type": "object",
+        "required": [
+          "reason",
+          "advice"
+        ],
+        "properties": {
+          "advice": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FileProblem"
+          }
+        }
       },
       "FilterCondition": {
         "type": "object",
@@ -10445,6 +11231,31 @@
             },
             "description": "Or these records, up to 100.",
             "maxItems": 100
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FindSubjects": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "The kind that is about others, such as `note`."
+          },
+          "search": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Words that all have to be in what they are found by, as in a list.",
+            "maxLength": 200
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -10572,6 +11383,74 @@
           "globe"
         ]
       },
+      "HandOver": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "from",
+          "to",
+          "operation_id"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "description": "Account ID of somebody who left."
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string",
+            "description": "Account ID of the member who gets their records."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HandedOver": {
+        "type": "object",
+        "required": [
+          "moved",
+          "left"
+        ],
+        "properties": {
+          "left": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "mark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The change to undo. Absent when a colleague already moved the records."
+          },
+          "moved": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Happened": {
         "type": "string",
         "description": "What happened to the ways into an account.",
@@ -10647,6 +11526,29 @@
               }
             ],
             "description": "What a change did to the record."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TimelinePointer",
+                "description": "An entry that stands once, with its current summary in `linked`."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "entry"
+                ],
+                "properties": {
+                  "entry": {
+                    "type": "string",
+                    "enum": [
+                      "pointer"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "An entry that stands once, with its current summary in `linked`."
           },
           {
             "allOf": [
@@ -11022,6 +11924,81 @@
         ],
         "description": "A block by its ID, or a folder of blocks."
       },
+      "LeftWithRecords": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Person"
+          },
+          {
+            "type": "object",
+            "required": [
+              "account_id",
+              "counts"
+            ],
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "counts": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ],
+        "description": "Somebody who is no member any more, with what nobody took over."
+      },
+      "LineConflict": {
+        "type": "object",
+        "description": "One unresolved line in the written Markdown. Send the chosen text in another\nedit with the merged text as saw and a fresh operation ID.",
+        "required": [
+          "field",
+          "line",
+          "want_line",
+          "saw",
+          "saved",
+          "want"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "description": "Zero-based index among nonempty lines in the merged text. For a deletion\nthis is the gap before that line (the line count means the end).",
+            "minimum": 0
+          },
+          "saved": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "First writer's line, retained in the document. Null if they deleted it."
+          },
+          "saw": {
+            "type": "string",
+            "description": "Original line from the base text."
+          },
+          "want": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "This writer's proposed line. Null if they deleted it."
+          },
+          "want_line": {
+            "type": "integer",
+            "description": "Zero-based index among nonempty lines in the text that this writer sent.\nFor a deletion this is the gap where the line was.",
+            "minimum": 0
+          }
+        }
+      },
       "LinksTo": {
         "type": "object",
         "required": [
@@ -11119,6 +12096,25 @@
             "description": "Of these one is enough, beside all of `where`. Both together are up to 20.",
             "maxItems": 20
           },
+          "by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordWriter",
+                "description": "Only what this one added, for a kind that says so of each of its records."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "by_day": {
+            "type": "boolean",
+            "description": "Whether to say how many are before today, today, later and without a day. Only for a list\nthat a day orders first, the earliest one at the top, so that these stand one after the other."
+          },
+          "count_only": {
+            "type": "boolean",
+            "description": "Only say how many there are, without any of them."
+          },
           "cursor": {
             "type": [
               "string",
@@ -11129,6 +12125,32 @@
           "kind": {
             "type": "string",
             "description": "Such as `contact`."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many records to give at once, from 1 to 50. Without it, 50. The count is always that of\nthe whole list.",
+            "maximum": 50,
+            "minimum": 1
+          },
+          "lines": {
+            "type": "boolean",
+            "description": "Whether to say what the line about a long text is, where that is not its first words: these\nwithout a greeting, or the words around what `search` looks for."
+          },
+          "named": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The beginnings of words that its name has, in any order: `ines cas` for Ines Castell. Those\nwhose name begins with the first one come first, and then `sort` counts. Nothing else is\nlooked into.",
+            "maxLength": 200
+          },
+          "overall": {
+            "type": "boolean",
+            "description": "Whether to say as well how many records the kind has outside of the trash and who added them,\nwhatever else this asks for."
           },
           "runs": {
             "type": "boolean",
@@ -11357,7 +12379,7 @@
           "trashed",
           "field",
           "text",
-          "words"
+          "marks"
         ],
         "properties": {
           "field": {
@@ -11370,6 +12392,14 @@
           "kind": {
             "type": "string"
           },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MentionMark"
+            },
+            "description": "What stays, in order, without overlap. Offsets count Unicode scalar values in\n`text`, including a leading ellipsis.",
+            "minItems": 1
+          },
           "name": {
             "type": "string",
             "description": "What the record is called."
@@ -11379,19 +12409,80 @@
           },
           "trashed": {
             "type": "boolean"
+          }
+        }
+      },
+      "MentionMark": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "minimum": 0
           },
-          "words": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The words in it that may name somebody who is erased, as they stand there."
+          "to": {
+            "type": "integer",
+            "description": "The first character after the mark.",
+            "minimum": 0
           }
         }
       },
       "Mentions": {
         "type": "object",
-        "description": "The texts that would still have a part of a name.",
+        "description": "The texts that a person should check before erasing.",
+        "required": [
+          "mentions",
+          "count",
+          "elsewhere",
+          "along",
+          "shared",
+          "goes"
+        ],
+        "properties": {
+          "along": {
+            "type": "object",
+            "description": "Records that would be erased with the requested ones, by kind.",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "elsewhere": {
+            "$ref": "#/components/schemas/MentionsElsewhere",
+            "description": "Full names, email addresses, phone numbers and profile links in unrelated texts. These stay."
+          },
+          "goes": {
+            "type": "string",
+            "description": "Stands for exactly what would go and which uploads would stay. Whoever gives it to\n`eraseRecords` as `saw` erases nothing else."
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mention"
+            },
+            "description": "The first 50."
+          },
+          "shared": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedUpload"
+            },
+            "description": "Uploads that also belong to other records. A person should check their contents."
+          }
+        }
+      },
+      "MentionsElsewhere": {
+        "type": "object",
         "required": [
           "mentions",
           "count"
@@ -11406,7 +12497,7 @@
             "items": {
               "$ref": "#/components/schemas/Mention"
             },
-            "description": "The first 50."
+            "description": "The first 50 passages, in the same order as the first group."
           }
         }
       },
@@ -11434,6 +12525,25 @@
             "type": "string"
           }
         }
+      },
+      "NotReturned": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RecordPerson"
+          },
+          {
+            "type": "object",
+            "required": [
+              "count"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          }
+        ]
       },
       "OpenAgent": {
         "type": "object",
@@ -11743,6 +12853,13 @@
             },
             "description": "The kinds whose records decide what is on the board and in which order."
           },
+          "for_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace day, only when it decided what was shown or in which order."
+          },
           "linked": {
             "type": "array",
             "items": {
@@ -11839,6 +12956,13 @@
               "type": "string"
             },
             "description": "As in the answer with the whole board."
+          },
+          "for_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace day, only when it decided what was shown or in which order."
           },
           "ids": {
             "type": "array",
@@ -12051,6 +13175,21 @@
             ],
             "description": "Which record, which change or which run. None for everything that happened in this workspace,\nwhere a run stands once, at its newest change. A change lists each of its records. A record\nalso has what happened to those that belong to it now: a company to its contacts and deals,\nand a contact to the deals that they are in."
           },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Entries on one record page, from 1 to 25. Without it, 25."
+          },
+          "show": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only this kind of timeline entry, such as `change`, `note`, `task` or `file`."
+          },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
           }
@@ -12117,9 +13256,21 @@
             "maxItems": 100,
             "minItems": 1
           },
+          "lines": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What somebody looks for, or an empty text, to say what the line about a long text is, as in a\nlist.",
+            "maxLength": 200
+          },
           "runs": {
             "type": "boolean",
             "description": "Whether to say what agents changed on them, for the line on each."
+          },
+          "short": {
+            "type": "boolean",
+            "description": "Whether the first words of a long text are enough, as in a list. Not together with a version."
           },
           "stays": {
             "type": "boolean",
@@ -12176,6 +13327,16 @@
               "status"
             ],
             "properties": {
+              "files": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FileProblem"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "instance_id": {
                 "type": "string"
               },
@@ -12194,6 +13355,16 @@
               "status"
             ],
             "properties": {
+              "files": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FileProblem"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "instance_id": {
                 "type": "string"
               },
@@ -12212,6 +13383,16 @@
               "status"
             ],
             "properties": {
+              "files": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FileProblem"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "instance_id": {
                 "type": "string"
               },
@@ -12235,6 +13416,16 @@
             "properties": {
               "account_id": {
                 "type": "string"
+              },
+              "files": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FileProblem"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "instance_id": {
                 "type": "string"
@@ -12265,6 +13456,16 @@
             "properties": {
               "account_id": {
                 "type": "string"
+              },
+              "files": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FileProblem"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "instance_id": {
                 "type": "string"
@@ -12334,7 +13535,7 @@
       },
       "Record": {
         "type": "object",
-        "description": "A record as it is saved. Beside these it has the fields of its kind that say something. One that\nit can have several of is a list.",
+        "description": "A record as it is saved. Beside these it has the fields of its kind that say something. One that\nit can have several of is a list. A full document also has mentions when it names\nothers, one {kind, id, name} per target with the name visible today, and `trashed_at`\nwhile it is in the trash. An erased one is called such as Removed contact. Summaries\nhave partial set to true and only the excerpt, with those names filled in.",
         "required": [
           "kind",
           "id",
@@ -12409,14 +13610,90 @@
           }
         ]
       },
+      "RecordDays": {
+        "type": "object",
+        "description": "How many records of a list are before today, today, later and without a day. In a list that this\nday orders they stand in this order, so the numbers also say where each part begins.",
+        "required": [
+          "before",
+          "today",
+          "after",
+          "without"
+        ],
+        "properties": {
+          "after": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "before": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "today": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "without": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RecordEffect": {
+        "type": "object",
+        "description": "A change caused by another record. The cause travels with the history for\nretries and taking back just one record of a run.",
+        "required": [
+          "source",
+          "purpose",
+          "what"
+        ],
+        "properties": {
+          "day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "When someone also edited this record, only these fields came from the rule."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        }
+      },
       "RecordHistory": {
         "type": "object",
         "required": [
           "entries",
           "linked",
-          "people"
+          "people",
+          "revision",
+          "mark"
         ],
         "properties": {
+          "available": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds present on the whole timeline, even when asking for one kind or an older page."
+          },
           "entries": {
             "type": "array",
             "items": {
@@ -12437,6 +13714,9 @@
               "$ref": "#/components/schemas/Record"
             },
             "description": "The records that the entries name, as they are now. One that was erased is missing."
+          },
+          "mark": {
+            "type": "string"
           },
           "next": {
             "type": [
@@ -12459,6 +13739,11 @@
               "$ref": "#/components/schemas/RecordPerson"
             },
             "description": "Everybody whom those values name."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What `linked` says is from after this change, however old the entries are."
           }
         }
       },
@@ -12505,6 +13790,13 @@
             },
             "description": "As in the list of whole records."
           },
+          "for_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace day, only when it decided what was shown or in which order."
+          },
           "hits": {
             "type": "array",
             "items": {
@@ -12543,6 +13835,13 @@
               "type": "string"
             },
             "description": "As in the list of whole records."
+          },
+          "for_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace day, only when it decided what was shown or in which order."
           },
           "ids": {
             "type": "array",
@@ -12584,12 +13883,40 @@
             "format": "int64",
             "description": "How many records the whole list has."
           },
+          "days": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordDays",
+                "description": "How many of the whole list are on which side of today, if somebody asked for it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "depends_on": {
             "type": "array",
             "items": {
               "type": "string"
             },
             "description": "The kinds whose records decide what is in the list and in which order. It is another one\nonly after one of these changed."
+          },
+          "for_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace day, only when it decided what was shown or in which order."
+          },
+          "lines": {
+            "type": "object",
+            "description": "The lines about these records, by their ID, if somebody asked for them. One is left out if\nits first words are the line.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "linked": {
             "type": "array",
@@ -12608,6 +13935,17 @@
               "null"
             ],
             "description": "Where to go on. None after the last one."
+          },
+          "overall": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AllRecords",
+                "description": "How many there are of the kind, and who added them, if somebody asked for it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "people": {
             "type": "array",
@@ -12736,6 +14074,16 @@
                 "type": "null"
               }
             ]
+          },
+          "steps": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Deals whose next step a changed task may have affected. Without this detail\na change of tasks can affect any deal, as with more than 200 records."
           }
         }
       },
@@ -12832,6 +14180,13 @@
           "kind": {
             "type": "string"
           },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A limit on this particular value, such as the room left for more text."
+          },
           "reason": {
             "$ref": "#/components/schemas/RecordProblemReason"
           },
@@ -12851,11 +14206,58 @@
           "changed",
           "taken",
           "missing",
+          "only_reads",
           "used",
           "trashed",
           "erased",
           "not_trashed"
         ]
+      },
+      "RecordSubjects": {
+        "type": "object",
+        "required": [
+          "revision",
+          "mark",
+          "having",
+          "records",
+          "linked",
+          "people"
+        ],
+        "properties": {
+          "having": {
+            "type": "integer",
+            "description": "How many of these have something, a company also through its contacts and deals. They come\nfirst.",
+            "minimum": 0
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "The records that those link to."
+          },
+          "mark": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPerson"
+            },
+            "description": "Everybody whom the fields of the records name."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "Up to 60, the ones with something and the others each by name, whatever kind they are."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "RecordSums": {
         "type": "object",
@@ -12887,6 +14289,27 @@
           }
         }
       },
+      "RecordWriter": {
+        "type": "object",
+        "description": "Somebody who adds records: a person by themselves, or an agent for them.",
+        "required": [
+          "person"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the agent. None if they did it themselves."
+          },
+          "person": {
+            "type": "string",
+            "description": "The ID of their account."
+          }
+        },
+        "additionalProperties": false
+      },
       "Records": {
         "type": "object",
         "required": [
@@ -12897,6 +14320,16 @@
           "people"
         ],
         "properties": {
+          "lines": {
+            "type": "object",
+            "description": "The lines about these records, by their ID, as in a list.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "linked": {
             "type": "array",
             "items": {
@@ -12981,6 +14414,13 @@
                   "$ref": "#/components/schemas/TouchedRecord"
                 },
                 "description": "The first of its records."
+              },
+              "what": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What happened to each of them, also to those that are not in `records`. None if that differs."
               }
             }
           }
@@ -13074,6 +14514,13 @@
           "membership_id": {
             "type": "string",
             "description": "The member to remove, not the person asking."
+          },
+          "records_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Check this choice before ending access. The records move in a later request."
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -13516,7 +14963,7 @@
       },
       "SaveRecord": {
         "type": "object",
-        "description": "One record, with one of `add`, `edit`, `trash` and `place`. Beside an `edit` there can be a `place`.",
+        "description": "One record, with one of `add`, `edit`, `trash`, `finish` and `place`. Beside an `edit` there can be a `place`.",
         "required": [
           "kind"
         ],
@@ -13532,6 +14979,13 @@
               "type": "string"
             }
           },
+          "append": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Add Markdown after the current document, without replacing any lines."
+          },
           "edit": {
             "type": [
               "array",
@@ -13541,6 +14995,13 @@
               "$ref": "#/components/schemas/EditField"
             },
             "minItems": 1
+          },
+          "finish": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Finish an open record, or reopen a finished one. The server supplies the time and person."
           },
           "id": {
             "type": [
@@ -13570,6 +15031,21 @@
               "null"
             ],
             "description": "`true` puts it in the trash. It keeps everything that it says, and others can have its\naddresses. `false` brings it back, without those that somebody else has by then."
+          },
+          "upload": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ID returned by uploadFile, supplied once alongside add for a new file."
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Version on which this edit began. An intervening erase requires a fresh read."
           }
         },
         "additionalProperties": false
@@ -13620,6 +15096,24 @@
           "replaced"
         ],
         "properties": {
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineConflict"
+            },
+            "description": "Both writers changed these lines of a document. The save succeeded. Keep the\nlocal choices until resolved. Everything else was merged. Use replaced.after\nas the new base (null is empty), or read this version if text did not change.\nRepeating the operation returns these same choices, even after later saves."
+          },
+          "effect": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordEffect",
+                "description": "What another record caused in this save."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "follows": {
             "type": "array",
             "items": {
@@ -13638,7 +15132,7 @@
             "items": {
               "$ref": "#/components/schemas/ReplacedField"
             },
-            "description": "What was there before, for each field that changed. Empty for a new record. For one that came\nback it is what it came back without."
+            "description": "What was there before, for each field that changed. Empty for an addition or append. For one that came\nback it is what it came back without."
           },
           "stood": {
             "oneOf": [
@@ -13680,6 +15174,13 @@
             },
             "description": "New records that those brought along, such as the company of a new contact, and others that\nchanged because of them, such as a company that is a customer now. One that somebody named as\n`new` is missing here if it was there by then."
           },
+          "joined": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first mark of the stretch that this save continued."
+          },
           "mark": {
             "type": [
               "string",
@@ -13712,6 +15213,13 @@
                 "type": "null"
               }
             ]
+          },
+          "without_next_step": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Open records that lost their last step in this save. Each ID appears once."
           }
         }
       },
@@ -13909,6 +15417,21 @@
           }
         },
         "additionalProperties": false
+      },
+      "SharedUpload": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "SignIn": {
         "type": "object",
@@ -14155,6 +15678,12 @@
           },
           "want": {
             "description": "What the undo wanted there. None if it wanted nothing there."
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -14172,9 +15701,11 @@
           "changed",
           "taken",
           "missing",
+          "only_reads",
           "invalid",
           "trashed",
           "erased",
+          "about",
           "linked",
           "holds",
           "last"
@@ -14222,6 +15753,42 @@
           "name": {
             "type": "string",
             "description": "The terminal says so, and nobody checked it."
+          }
+        }
+      },
+      "TimelinePointer": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "at"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "The entry itself, also its ID in `linked`."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -14373,6 +15940,13 @@
             "type": "string",
             "description": "Names this revision in this history."
           },
+          "not_returned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotReturned"
+            },
+            "description": "Assignments that could not go back, counted even beyond the sample."
+          },
           "options": {
             "type": "array",
             "items": {
@@ -14407,6 +15981,13 @@
             "type": "integer",
             "format": "int64",
             "description": "How many there are in all."
+          },
+          "stretch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "If one mark took back a whole stretch, how many saves belonged to it."
           },
           "undo": {
             "type": "string",
@@ -14456,6 +16037,18 @@
           "nobody"
         ]
       },
+      "Uploaded": {
+        "type": "object",
+        "required": [
+          "upload"
+        ],
+        "properties": {
+          "upload": {
+            "type": "string",
+            "description": "Give this ID to saveRecords as upload alongside add."
+          }
+        }
+      },
       "VersionState": {
         "type": "object",
         "required": [
@@ -14468,6 +16061,17 @@
           "daily": {
             "type": "boolean",
             "description": "Whether the server looks for a newer version once a day."
+          },
+          "files": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FileWarning",
+                "description": "What an administrator should tell the operator if uploads are unavailable."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "last": {
             "oneOf": [

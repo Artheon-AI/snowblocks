@@ -32,6 +32,7 @@ import { isOwn } from "@/lib/machine";
 import { notKept } from "@/lib/session-cookie";
 import { cn } from "@/lib/utils";
 import { forget } from "@/sync/kept";
+import { forgetWritings, settleLeaving } from "@/sync/records/writings";
 import { forgetWork } from "@/sync/work";
 import { WorkspaceGate } from "./workspace-gate";
 
@@ -122,6 +123,9 @@ export function InstanceGate({
         ({ actor }) => actor.instance_id === instance && actor.account_id !== account,
       );
   }, [cache, instance, account]);
+  useEffect(() => {
+    if (instance) settleLeaving(instance, account);
+  }, [instance, account]);
   useEffect(() => {
     if (instance) void forget((at) => at.instance_id === instance && at.account_id !== account);
   }, [instance, account]);
@@ -280,9 +284,12 @@ export function InstanceGate({
       account_id: state.account_id,
     };
     const loggedOut = () => {
-      void forget(
-        (at) => at.instance_id === actor.instance_id && at.account_id === actor.account_id,
-      );
+      const isOwn = (at: typeof actor) =>
+        at.instance_id === actor.instance_id && at.account_id === actor.account_id;
+      // They were told what goes with it.
+      forgetWork(cache, (one) => isOwn(one.actor));
+      forgetWritings(actor);
+      void forget(isOwn);
       forgetPictures(cache);
       changed();
     };

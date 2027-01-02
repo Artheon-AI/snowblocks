@@ -201,6 +201,10 @@ fn tauri_manifest_and_capabilities_stay_minimal_and_reuse_shared_web_build() {
             "allow-trust-instance",
             "allow-forget-connection",
             "allow-request",
+            "allow-send-file",
+            "allow-fetch-file",
+            "allow-show-file",
+            "allow-stop-file",
             "allow-open-instance",
             "allow-open-page",
             "allow-begin-sign-in",
@@ -216,6 +220,9 @@ fn tauri_manifest_and_capabilities_stay_minimal_and_reuse_shared_web_build() {
             "allow-link-to-machine",
             "allow-get-update",
             "allow-restart-to-update",
+            "core:event:allow-listen",
+            "core:event:allow-unlisten",
+            "core:window:allow-destroy",
             "core:window:allow-start-dragging",
             "core:window:allow-internal-toggle-maximize"
         ])

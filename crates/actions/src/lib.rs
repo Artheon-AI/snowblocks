@@ -16,6 +16,7 @@
 //! - `link` makes and reads the links that hand someone access.
 //! - `amount` reads what somebody types for an amount of money, and says it.
 //! - `rate` does the same for what a currency is worth in another.
+//! - `size` says how large a file is.
 //! - `person` and `words` say who somebody is, and a time, a role or a few names in a sentence.
 //!
 //! `docs/adr/0010-one-table-of-actions.md` says why.
@@ -27,6 +28,8 @@ pub mod agent;
 pub mod amount;
 pub mod block;
 pub mod client;
+pub mod document;
+pub mod file;
 pub mod invite;
 pub mod link;
 pub mod lookup;
@@ -40,6 +43,7 @@ pub mod picture;
 pub mod rate;
 pub mod record;
 pub mod refusal;
+pub mod size;
 pub mod version;
 pub mod without;
 pub mod words;
@@ -71,3 +75,12 @@ pub async fn run(client: &dyn Client, action: &Action, given: &Values) -> Outcom
 pub fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
 }
+
+/// Maximum number of bytes accepted in one upload, shared with the web client.
+pub const FILE_LIMIT: usize = match usize::from_str_radix(
+    include_str!("../../../catalog/file-limit.json").trim_ascii(),
+    10,
+) {
+    Ok(bytes) => bytes,
+    Err(_) => panic!("Invalid file limit"),
+};

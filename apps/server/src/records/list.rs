@@ -2,13 +2,16 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::answer::{Reading, Record, Somebody, values};
 use super::cursor::Cursor;
 use super::kind::{Kind, Kinds, find};
-use super::query::{Asked, Condition, Each, OnBoard, Query, Sort, Sums, Valued, each};
+use super::lines::Lines;
+use super::query::{Asked, Condition, Days, Each, OnBoard, Query, Sort, Sums, Valued, each};
+use super::query::{Overall, Writer, overall};
 use super::runs::{RunOnRecord, RunsOfRecords, said};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext};
@@ -21,6 +24,10 @@ const FIRST_HITS: i64 = 1000;
 /// Which list, and from where.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is something else that somebody can ask for"
+)]
 pub(crate) struct ListRecords {
     pub(super) workspace: WorkspaceContext,
     /// Such as `contact`.
@@ -33,6 +40,12 @@ pub(crate) struct ListRecords {
     #[serde(default)]
     #[schema(max_length = 200)]
     search: Option<String>,
+    /// The beginnings of words that its name has, in any order: `ines cas` for Ines Castell. Those
+    /// whose name begins with the first one come first, and then `sort` counts. Nothing else is
+    /// looked into.
+    #[serde(default)]
+    #[schema(max_length = 200)]
+    named: Option<String>,
     /// The fields that a table shows, `name` among them. The search then finds the records where
     /// one of these cells has all of it, as people read it there: the name of an owner, or
     /// `yesterday`.
@@ -66,6 +79,29 @@ pub(crate) struct ListRecords {
     /// Whether to say what agents changed on them, for the line on each.
     #[serde(default)]
     runs: bool,
+    /// Whether to say how many are before today, today, later and without a day. Only for a list
+    /// that a day orders first, the earliest one at the top, so that these stand one after the other.
+    #[serde(default)]
+    by_day: bool,
+    /// Only what this one added, for a kind that says so of each of its records.
+    #[serde(default)]
+    by: Option<Writer>,
+    /// Whether to say as well how many records the kind has outside of the trash and who added them,
+    /// whatever else this asks for.
+    #[serde(default)]
+    overall: bool,
+    /// Whether to say what the line about a long text is, where that is not its first words: these
+    /// without a greeting, or the words around what `search` looks for.
+    #[serde(default)]
+    lines: bool,
+    /// Only say how many there are, without any of them.
+    #[serde(default)]
+    count_only: bool,
+    /// How many records to give at once, from 1 to 50. Without it, 50. The count is always that of
+    /// the whole list.
+    #[serde(default)]
+    #[schema(minimum = 1, maximum = 50)]
+    limit: Option<i64>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -73,10 +109,19 @@ pub(crate) struct ListRecords {
 pub(crate) struct List {
     /// All of it is as it was at this revision.
     revision: i64,
+    /// The workspace day, only when it decided what was shown or in which order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    for_day: Option<String>,
     /// Names this revision in this history.
     mark: String,
     /// How many records the whole list has.
     count: i64,
+    /// How many there are of the kind, and who added them, if somebody asked for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    overall: Option<Overall>,
+    /// How many of the whole list are on which side of today, if somebody asked for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    days: Option<Days>,
     /// What the whole list is worth, if somebody asked for it.
     #[serde(skip_serializing_if = "Option::is_none")]
     sums: Option<Sums>,
@@ -89,6 +134,11 @@ pub(crate) struct List {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     #[schema(required = false)]
     runs: BTreeMap<String, Vec<RunOnRecord>>,
+    /// The lines about these records, by their ID, if somebody asked for them. One is left out if
+    /// its first words are the line.
+    #[serde(skip_serializing_if = "Lines::is_empty")]
+    #[schema(required = false, value_type = BTreeMap<String, String>)]
+    lines: Lines,
     /// The next ones, in their order.
     records: Vec<Record>,
     /// The records that those link to.
@@ -106,6 +156,9 @@ pub(crate) struct List {
 #[schema(as = RecordIds)]
 pub(crate) struct OnlyIds {
     revision: i64,
+    /// The workspace day, only when it decided what was shown or in which order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    for_day: Option<String>,
     mark: String,
     /// Up to 10,000, in the order of the list.
     #[schema(value_type = Vec<String>)]
@@ -121,6 +174,9 @@ pub(crate) struct OnlyIds {
 #[schema(as = RecordHits)]
 pub(crate) struct Hits {
     revision: i64,
+    /// The workspace day, only when it decided what was shown or in which order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    for_day: Option<String>,
     mark: String,
     /// How many cells say it in the whole list.
     count: i64,
@@ -176,12 +232,14 @@ impl ListRecords {
     fn asked(&self) -> Asked<'_> {
         Asked {
             search: self.search.as_deref(),
+            named: self.named.as_deref(),
             shown: &self.shown,
             time_zone: self.time_zone.as_deref(),
             sort: &self.sort,
             conditions: &self.conditions,
             any: &self.any,
             trash: self.trash,
+            by: self.by.as_ref(),
             board: OnBoard::default(),
         }
     }
@@ -202,8 +260,29 @@ pub(super) async fn list(
     } = &mut wanted;
     let (kind, workspace, fields) = (*kind, reading.workspace, shape.of(*kind));
     let query = Query::read(reading.write.db(), workspace, (kind, fields), input.asked()).await?;
+    let days = if input.by_day {
+        Some(query.days(reading.write.db(), workspace).await?)
+    } else {
+        None
+    };
+    let overall = if input.overall {
+        Some(overall(reading.write.db(), workspace, kind).await?)
+    } else {
+        None
+    };
+    let limit = input.limit.unwrap_or(ROWS);
+    if !(1..=ROWS).contains(&limit) {
+        return Err(Failure::InvalidRequest);
+    }
+    let limit = if input.count_only { 0 } else { limit };
     let (listed, count) = query
-        .rows(reading.write.db(), workspace, from.as_ref(), ROWS)
+        .rows(
+            reading.write.db(),
+            workspace,
+            from.as_ref(),
+            limit,
+            days.as_ref(),
+        )
         .await?;
     let records = listed
         .rows
@@ -225,14 +304,29 @@ pub(super) async fn list(
         let ids: Vec<_> = records.iter().map(|(_, record)| record.id).collect();
         runs = reading.runs(kinds, &ids).await?;
     }
+    let mut lines = Lines::new();
+    if input.lines {
+        let search = input.search.as_deref().unwrap_or_default();
+        let ids: Vec<_> = records.iter().map(|(_, record)| record.id).collect();
+        lines = reading.lines(kind, &ids, search).await?;
+    }
     let mut all = values(&records);
     all.extend(said(&runs, |_| Some(kind)));
+    let writers = overall.iter().flat_map(|all| &all.writers);
+    let writers: Vec<Value> = writers.map(|one| one.person.to_string().into()).collect();
+    if let Some(says) = kind.on_timeline() {
+        all.extend(writers.iter().map(|one| (kind, says.by, one)));
+    }
     Ok(List {
         count,
+        overall,
         sums,
+        for_day: (query.uses_today || days.is_some()).then(|| shape.today.clone()),
+        days,
         people: reading.people(shape, &all).await?,
         linked: reading.linked(kinds, &all, &known).await?,
         runs,
+        lines,
         records: records
             .iter()
             .map(|(kind, one)| worth.on(Record::new(*kind, one)))
@@ -273,6 +367,7 @@ pub(super) async fn ids(
         ids: listed.rows,
         next: next(listed.next.as_ref())?,
         depends_on: query.depends_on(),
+        for_day: query.uses_today.then(|| shape.today.clone()),
         revision: reading.revision,
         mark: std::mem::take(&mut reading.mark),
     })
@@ -323,6 +418,7 @@ pub(super) async fn hits(
         records: hits.collect(),
         next: next(listed.next.as_ref())?,
         depends_on: query.depends_on(),
+        for_day: query.uses_today.then(|| shape.today.clone()),
         revision: reading.revision,
         mark: std::mem::take(&mut reading.mark),
     })

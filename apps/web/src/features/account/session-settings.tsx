@@ -6,9 +6,11 @@ import { Button } from "@/components/ui/button";
 import { privateRequest } from "@/lib/api";
 import { day } from "@/lib/dates";
 import { useWhileShown } from "@/lib/while-shown";
+import { beginLeaving } from "@/sync/records/writings";
 import { useLosing } from "@/sync/unsaved";
 import { useSessions } from "./queries";
 import { changeSession } from "./session";
+import { useSigningOut } from "./signing-out";
 
 type Session = components["schemas"]["Session"];
 type AccountProps = { client: SnowblocksApiClient; changed: () => void };
@@ -27,11 +29,16 @@ export function SessionSettings({
   const [pending, setPending] = useState("");
   const [failed, setFailed] = useState(false);
   const sessions = useSessions(client, actor, refresh);
+  const signingOut = useSigningOut(actor, () => {
+    const current = sessions.data?.find((one) => one.current);
+    if (current) void revoke(current);
+  });
 
   async function revoke(session: Session) {
     if (pending) return;
     setPending(session.id);
     setFailed(false);
+    if (session.current) beginLeaving(actor);
     try {
       const { response } = await changeSession(actor.instance_id, () =>
         client.POST("/api/sessions/revoke", {
@@ -92,7 +99,7 @@ export function SessionSettings({
                   aria-describedby={session.current && lost ? "lost-here" : undefined}
                   disabled={!!pending}
                   focusableWhenDisabled
-                  onClick={() => void revoke(session)}
+                  onClick={() => (session.current ? signingOut.ask() : void revoke(session))}
                 >
                   {pending === session.id ? "Logging out…" : "Log out"}
                 </Button>
@@ -101,6 +108,7 @@ export function SessionSettings({
           })}
         </ul>
       )}
+      {signingOut.question}
       {failed && (
         <p role="alert" className="pb-(--space-3) text-destructive">
           Could not confirm that it’s logged out.

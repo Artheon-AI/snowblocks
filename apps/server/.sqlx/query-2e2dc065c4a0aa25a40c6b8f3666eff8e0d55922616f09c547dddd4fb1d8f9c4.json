@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT last.mark FROM record_changes first JOIN record_changes last\n    ON last.workspace_id=$1 AND last.revision=last_save($1,first.revision)\n    WHERE first.workspace_id=$1 AND first.mark=$2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mark",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "mark"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2e2dc065c4a0aa25a40c6b8f3666eff8e0d55922616f09c547dddd4fb1d8f9c4"
+}

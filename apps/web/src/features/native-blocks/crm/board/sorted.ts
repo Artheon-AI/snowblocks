@@ -1,5 +1,6 @@
 import { totalOf, type Money } from "@/lib/amounts";
 import type { Source } from "@/features/records/source";
+import type { TaskData } from "@/features/native-blocks/crm/tasks/tasks-of";
 import { textsOf } from "@/sync/records/columns";
 import type { Field, Query, RecordData } from "@/sync/records/types";
 
@@ -22,6 +23,11 @@ function keyOf({ records, members }: Pick<Source, "records" | "members">, is: Fi
       case "person":
         return members?.get(textsOf(record, is.field)[0] ?? "")?.name.toLowerCase();
       case "link":
+        // The next step stands by its day, as on the server.
+        if (is.kind === "task") {
+          const [task = ""] = textsOf(record, is.field);
+          return (records.seen(task) as TaskData | undefined)?.due ?? undefined;
+        }
         return records.called(textsOf(record, is.field)[0] ?? "")?.toLowerCase();
       default:
         return typeof says === "string" ? says.toLowerCase() : undefined;

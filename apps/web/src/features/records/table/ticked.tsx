@@ -7,7 +7,7 @@ import { PickDay } from "@/features/records/pick-day";
 import { PickOne } from "@/features/records/picker";
 import { useCount } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
-import { todayIn } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import { MOST_AT_ONCE } from "@/sync/records/acts";
 import { cn } from "@/lib/utils";
 import { useColumn } from "@/sync/records/use-records";
@@ -18,15 +18,20 @@ import type { Ticks } from "./ticks";
 const Rule = () => <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-hair-2 max-sm:hidden" />;
 
 /** A button of the bar, with what it asks for above it. */
-function Tool({
+export function Tool({
   icon: Icon,
   label,
   isOff,
+  hides = "@max-3xl/page:hidden",
+  className = "w-64",
   children,
 }: {
   icon: LucideIcon;
   label: string;
   isOff: boolean;
+  /** Hides the word where the bar has no room for it. */
+  hides?: string;
+  className?: string;
   children: (close: () => void) => ReactNode;
 }) {
   const [isOpen, setOpen] = useState(false);
@@ -46,9 +51,9 @@ function Tool({
           />
         }
       >
-        <Icon aria-hidden /> <span className="@max-3xl/page:hidden">{label}</span>
+        <Icon aria-hidden /> <span className={hides}>{label}</span>
       </PopoverTrigger>
-      <PopoverContent side="top" aria-label={label} className="w-64">
+      <PopoverContent side="top" {...{ className }} aria-label={label}>
         {children(() => setOpen(false))}
       </PopoverContent>
     </Popover>
@@ -85,6 +90,7 @@ function NewValue({
 }) {
   const { records, zone, block } = useSource();
   const at = { kind, column };
+  const today = useToday(zone);
   // Somebody can change the options while they are open.
   const { is, label, needed } = useColumn(records, at)!;
   const choose = (want: string) => {
@@ -94,7 +100,7 @@ function NewValue({
   const empty = is.type === "person" ? "Nobody" : "Leave empty";
   if (is.type !== "date")
     return <PickOne {...{ is, label, choose }} nothing={needed ? undefined : empty} />;
-  const days = records.daysOf(at, todayIn(zone));
+  const days = records.daysOf(at, today);
   return (
     <PickDay
       {...{ label, days }}
@@ -161,7 +167,7 @@ export function Ticked({
       <div
         role="toolbar"
         aria-label={label}
-        // In a narrow window the messages stand above it.
+        // The messages stand above it.
         data-ticked-bar=""
         className="surface-pop pointer-events-auto flex max-w-full pop-in items-center gap-0.5 rounded-xl p-1 max-sm:flex-wrap max-sm:justify-center max-sm:gap-0"
       >

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM file_contents WHERE workspace_id=$1 AND id IN (\n            SELECT content_id FROM files WHERE workspace_id=$1 AND id=ANY($2)\n        ) ORDER BY id FOR NO KEY UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "file_contents",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fb28d8b824a5611dbbff666ec345328e0fb1932e8a9dee2dd5d0aa0f3980cd42"
+}

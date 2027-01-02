@@ -1,0 +1,80 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.record_id, r.version, r.what, r.fields,\n            (r.joined_into IS NOT NULL OR (r.stretch IS NOT DISTINCT FROM 0 AND EXISTS (\n                SELECT FROM changed_records earlier WHERE earlier.workspace_id=$1\n                    AND earlier.record_id=r.record_id AND earlier.revision<r.revision\n                    AND earlier.joined_into>r.revision))) AS \"intermediate!\",\n            CASE r.what WHEN 'restored' THEN\n            (SELECT moment(c.at) FROM changed_records d JOIN record_changes c\n                ON c.workspace_id = $1 AND c.revision = d.revision\n                WHERE d.workspace_id = $1 AND d.record_id = r.record_id\n                    AND d.revision < r.revision AND d.what = 'deleted'\n                ORDER BY d.revision DESC LIMIT 1) END AS trashed_at\n        FROM changed_records r\n        WHERE r.workspace_id = $1 AND r.record_id = ANY($2) AND r.version >= $3\n        ORDER BY r.revision DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "record_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "record_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "what",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "what"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "fields",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "fields"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "intermediate!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "trashed_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "e495296254a8191fdac758f0cb7320f9a4e933f192181f6e041ccbd9f16dff2c"
+}

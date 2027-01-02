@@ -70,7 +70,7 @@ it("wins a card that is dropped on Won, and asks why one is lost that is dropped
 
 it("brings the two ends to the lower edge of a board that is wider than the page", async () => {
   const p = await open({ deals });
-  document.querySelector<HTMLElement>(".w-300")!.style.width = "360px";
+  document.querySelector<HTMLElement>(".h-150")!.style.width = "360px";
   await expect.element(card("Ada")).toBeInTheDocument();
   await lift("Ada");
   const low = document.querySelectorAll("[data-low] [data-stage]");
@@ -81,7 +81,7 @@ it("brings the two ends to the lower edge of a board that is wider than the page
   expect(document.querySelector("[data-low]")).toBeNull();
   // They go on where they were, and not at the box at the far end.
   expect(document.activeElement!.getAttribute("aria-label")).toBe("Open Signed");
-  const scrolled = [...document.querySelectorAll(".w-300 *")].map((one) => one.scrollLeft);
+  const scrolled = [...document.querySelectorAll(".h-150 *")].map((one) => one.scrollLeft);
   expect(Math.max(...scrolled)).toBe(0);
 });
 
@@ -115,6 +115,29 @@ it("asks once why several were lost, and says what several are worth that were w
   await said("2 deals won");
   await said("€3,000");
   await said("2 selected");
+});
+
+it("says when a task to try again is due, only where a loss made one", async () => {
+  const effect = { source: id(10), purpose: "try_again", what: "added", day: "2090-03-03" };
+  const task = { kind: "task", id: "again", fields: [], effect };
+  await open({
+    deals,
+    brings: (all) => (all.some(({ id: deal }) => deal === id(10)) ? [task] : []),
+  });
+  async function lose(name: string) {
+    await button(`More for ${name}`).click();
+    await item("Lost").click();
+    await chip("Price").click();
+    await button("Move to Lost").click();
+    await said(new RegExp(`^${name} moved to Lost`));
+  }
+  await lose("Ada");
+  await said("A task to try again is due 3 Mar 2090");
+  await button("Undo").click();
+  await said(/^Undone: moved Ada/);
+  await expect.element(page.getByText(/A task to try again/)).not.toBeInTheDocument();
+  await lose("Bea");
+  await expect.element(page.getByText(/A task to try again/)).not.toBeInTheDocument();
 });
 
 it("offers in the menu of a card what fits it, and lets one rest", async () => {

@@ -3,7 +3,7 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { privateRequest } from "@/lib/api";
 import { knownRefusal } from "@/lib/refusal";
 import { asSent, knownFrom } from "./newcomers";
-import type { Follows, OptionRefused, Query, Requests } from "./types";
+import type { Follows, OptionRefused, Query, Requests, Writes } from "./types";
 
 type Schemas = components["schemas"];
 
@@ -11,8 +11,9 @@ type Schemas = components["schemas"];
 const following = (also: Schemas["SavedRecord"][]): { follows?: Follows[] } =>
   also.length
     ? {
-        follows: also.map(({ kind, id, replaced, follows = [] }) => ({
+        follows: also.map(({ kind, id, replaced, follows = [], effect }) => ({
           ...{ kind, id, fields: [...replaced.map(({ field }) => field), ...follows] },
+          ...(effect && { effect }),
         })),
       }
     : {};
@@ -23,7 +24,7 @@ export function requestsOf(
   workspace: Schemas["WorkspaceContext"],
   /** The server refused to say something. The request that follows changes learns why. */
   refused: () => void,
-): Requests {
+): Requests & Writes {
   const options = (ms: number) => ({
     ...privateRequest,
     signal: AbortSignal.timeout(ms),
@@ -54,9 +55,12 @@ export function requestsOf(
         body: { workspace, operation_id, records },
       });
       if (answer.data) {
-        const { records, revision, mark } = answer.data;
+        const { records, revision, mark, without_next_step: leaves = [] } = answer.data;
         const taken = records.flatMap((record) => record.taken ?? []);
-        return { taken, ...(revision && mark && { revision, mark }) };
+        const saved = records.map(({ id, version, replaced }) => ({
+          ...{ id, version, isChanged: replaced.length > 0 },
+        }));
+        return { taken, saved, leaves, ...(revision && mark && { revision, mark }) };
       }
       const problem = knownRefusal(answer);
       if (!problem) return undefined;
@@ -119,18 +123,39 @@ export function requestsOf(
           body: { workspace, ...query, search, ...seenHere(query), ...from(cursor) },
         }),
       ),
-    read: (ids) =>
+    read: (ids, short = false, lines) =>
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/read", {
           ...options(10_000),
-          body: { workspace, ids, worth: true, runs: true },
+          body: {
+            workspace,
+            ids,
+            short,
+            ...(lines !== undefined && { lines }),
+            worth: true,
+            runs: true,
+          },
         }),
       ),
-    history: ({ id, fields }, cursor) =>
+    subjects: (kind, search) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/subjects", {
+          ...options(10_000),
+          body: { workspace, kind, search },
+        }),
+      ),
+    history: ({ kind, id, fields, show }, cursor, limit) =>
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/history", {
           ...options(10_000),
-          body: { workspace, ...(id && { id }), ...(fields && { fields }), ...from(cursor) },
+          body: {
+            workspace,
+            ...(id && { id }),
+            // Only changes say something of a field.
+            ...(kind && (fields ? { show: "change", fields } : show && { show })),
+            ...(limit !== undefined && { limit }),
+            ...from(cursor),
+          },
         }),
       ),
     async fields(kind) {
@@ -237,14 +262,19 @@ export function requestsOf(
     move: (operation, all, to) =>
       together(
         operation,
-        all.map(({ kind, id }) => ({ kind, id, trash: to === "trash" })),
+        all.map(({ kind, id }) => ({
+          ...{ kind, id },
+          ...(to === "done" || to === "open"
+            ? { finish: to === "done" }
+            : { trash: to === "trash" }),
+        })),
       ),
-    async erase(operation_id, id) {
+    async erase(operation_id, id, saw) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/erase", {
           // Longer than the instance takes at most. Whoever gives up earlier undoes it.
           ...options(65_000),
-          body: { workspace, operation_id, ids: [id] },
+          body: { workspace, operation_id, ids: [id], ...(saw && { saw }) },
         });
         if (answer.data) return answer.data;
         const problem = knownRefusal(answer);
@@ -310,11 +340,48 @@ export function requestsOf(
         return undefined;
       }
     },
-    async save(operation_id, kind, id, edit) {
+    async write(operation_id, kind, id, what, isLast = false) {
+      const body = { workspace, operation_id, records: [{ kind, id, ...what }] };
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
           ...options(15_000),
-          body: { workspace, operation_id, records: [{ kind, id, edit: edit.map(asSent) }] },
+          // The browser takes no more than 64 KB along.
+          keepalive: isLast && JSON.stringify(body).length < 20_000,
+          body,
+        });
+        if (answer.data) {
+          const { records, revision, mark, joined } = answer.data;
+          const [{ version, conflicts = [] }] = records as [(typeof records)[number]];
+          return {
+            version,
+            conflicts,
+            ...(joined && { joined }),
+            ...(revision && mark && { revision, mark }),
+          };
+        }
+        const problem = knownRefusal(answer);
+        if (!problem) return undefined;
+        if (answer.error && "problems" in answer.error && answer.error.problems.length)
+          return {
+            problems: answer.error.problems.map(({ field, reason }) => ({
+              ...{ field: field ?? undefined, problem: reason },
+            })),
+          };
+        refused();
+        return { problems: [{ problem }] };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
+    async save(operation_id, kind, id, edit, version) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
+          ...options(15_000),
+          body: {
+            ...{ workspace, operation_id },
+            records: [{ kind, id, version, edit: edit.map(asSent) }],
+          },
         });
         if (answer.data) {
           const { records, revision, mark, also } = answer.data;

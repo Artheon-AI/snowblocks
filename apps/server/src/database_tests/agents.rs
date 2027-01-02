@@ -7,6 +7,8 @@
 //! watch its test fail.
 mod deals;
 mod door;
+mod entries;
+mod files;
 mod finding;
 mod newcomers;
 mod pipeline;

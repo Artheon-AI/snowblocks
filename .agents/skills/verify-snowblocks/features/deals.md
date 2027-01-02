@@ -236,7 +236,7 @@ They do what the [tables of contacts](contacts.md) do, with the same keys. What 
 - **A value** stands in the currency of the deal. Its hint has the amounts by the month and once, and what it is worth to the team.
 - **Late:** an expected close that has passed is red, and days in a stage beyond what the stage allows are amber, with the reason as a hint. Neither shows on a deal that is won or lost.
 - **Back:** **Deals** in the list and Esc on the page of a deal lead to the tab in which somebody was. The arrows on the page go through that tab and say `3 of 11 in Won`.
-- **On a phone** a deal is two lines: its name with the date by which the tab is ordered, and below them two more values.
+- **On a phone** a deal is two lines: its name with the date by which the tab is ordered, and below them two more values. Where the tab has the column **Next step**, that is a third line.
 
 To prove a number, ask for the same in a terminal. The tab, the count and the sum have to agree:
 
@@ -267,7 +267,7 @@ To see somebody else at work, leave the board open and run `record edit "Tarn Ou
 
 ### A card
 
-A card says the company with the rest of the deal's name below it, the value, the contacts, the owner, the expected close and the days in the stage.
+A card says the company with the rest of the deal's name below it, the value, the [next step](#the-next-step), the contacts, the owner, the expected close and the days in the stage.
 
 - **The names:** "Halden Robotics, pilot" is Halden Robotics with Pilot below it. If the deal's name does not begin with the company's, all of it stands below. Without a company, or with one in the trash, the deal's name is the title.
 - **Paused** cards are paler and say until when. **Lost before** stands on one that was opened again, with the reason if it has one. Both show whatever somebody chose.
@@ -282,6 +282,24 @@ just snowblocks option edit stage Proposal --name Offer --days 40 -w Tidewell --
 ```
 
 On an open board the first card turns paler, with "Paused until 11 Jan 2040" and a red close. The hint of the clock on the cards in Proposal says Offer, and only what is there for more than 40 days is amber.
+
+### The next step
+
+The open task with the earliest day is the next step of a deal. It stands on the card, in the column **Next step** of **Open deals**, on the deal's page, and after the stage in the lines of deals on a company or a contact. All of them show the same one.
+
+- **Finish** is the round box, on a card and in a cell. The next task takes its place. After the last one a card asks **What comes next?**, with the keyboard in the line. Enter or leaving it adds the answer for the owner of the deal. Esc leaves **No next step**, and the page of the deal goes on asking. A cell only says **No next step**.
+- **Press the words** on a card for a line with the title and the day, such as `Send the contract, Friday`. What it understood stands below. Enter and leaving save it, Esc drops it, and an empty line keeps the step. **No next step** opens the same line. The card's menu has **Change the next step** or **Add the next step**, also where the cards hide it.
+- **A cell** opens like any other: Enter, F2 or a second press. Typing over it starts a new text, and one without a day takes the day off. The cell is not emptied, filled or pasted into, and says so. A copy has the title alone.
+- **Sort** with **Due soonest first** and **Due latest first** in the head of the column. Deals without a step are last in both. **Filter** has **is empty** and **is filled in**.
+- **A paused deal** says **Paused until** on its card, and its task everywhere else. Won and lost deals show none.
+- **Lost with a day to try again** adds a second line to the message: **A task to try again is due 3 Mar**. Undo takes the task back too.
+- **A Viewer** reads the step, without a box, a line or an item in the menu.
+
+To see two people at once, open the board as Nora and as Félix. Press the words of a step as Félix and type, and finish the same step as Nora. His line stays with his words, which go to the task that Nora finished, and her card asks what comes next. `just journey next-step-browser` does that, and the same in a table.
+
+```sh
+just snowblocks record list deal --where "next_step is empty" --where "closed is empty" -w Tidewell --as nora
+```
 
 ### Changing deals in a table
 
@@ -394,7 +412,7 @@ With the page of Halden Robotics open as Nora, the second command has to show in
 
 An amount that is none turns red, and nothing is added. What the server did not take stays in the form of the next column that somebody opens, with **Try again** or **Edit**.
 
-**In a window:** "New deal" on every tab of deals, N, the plus beside CRM, Cmd+K, the tab Deals of a company or a contact, and **More** in the form. It opens with what is known there: the values that the filters ask for alone, the company or contact of the page, or what the form has. Only here a deal can start as Won or Lost. Then it asks for the day on which it closed, and a lost one for the reason.
+**In a window:** "New deal" on every tab of deals, N, the plus beside CRM, Cmd+K, the tab Deals of a company or a contact, and **More** in the form. It opens with what is known there: the values that the filters ask for alone, the company or contact of the page, or what the form has. Only here a deal can start as Won or Lost. Then it asks for the day on which it closed, and a lost one for the reason. **Next step** at its end adds a [task](tasks.md#adding-and-changing-a-task) with the deal.
 
 Cmd+K offers "New deal" with a typed text only when no place, command or record has that text, below a new company and a new contact with it.
 
@@ -425,7 +443,7 @@ Connect an agent as Nora, as [Agents](agents.md) says, and let it move a deal an
 
 ### Erasing somebody who is in a deal
 
-Erasing takes a contact out of every deal that they are or were in, also those in the trash. Their whole name, also an earlier one, their addresses and their numbers become `Removed contact` in the name and the note of the deal, in its history and in what an undo could bring back. A first or a last name alone can be anybody's, so **Erase now** lists these texts first, each with a link to its deal.
+Erasing takes a contact out of every deal that they are or were in, also those in the trash. Their whole name, also an earlier one, their addresses and their numbers become `Removed contact` in the name and the note of the deal, in its history and in what an undo could bring back. A first or a last name alone can be anybody's, so **Erase now** lists these texts first, each with a link to its deal. An earlier loss that nobody can edit loses a name alone regardless of capitals. **Contact details elsewhere** also lists names, email addresses, phone numbers and profile links in unrelated deals and their earlier losses. Those stay. Where a text is too full for `Removed contact`, `…` stands there and nothing else is cut.
 
 ```sh
 ID=$(just snowblocks record add contact name="Ludmila Varnas" emails=ludmila@varnas.example phones="+420 731 666 028" -w Tidewell --as nora | jq -r '.records[0].id')
@@ -439,7 +457,7 @@ just snowblocks record remove "$ID" -w Tidewell --as nora
 - After it the first deal is `Removed contact, rollout`, and the note says `Removed contact said no, call Removed contact`. **Recent changes** has `erased a contact for good and changed 2 other records`. What was erased since has no **Undo**, and of a change with something left **Undo the other 1** takes back that.
 - Félix has **Restore** alone, and Mia neither. No agent erases.
 - To see that nothing is left, search every table: `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`, and in each one `t::text ILIKE '%varnas%'`. Only the company Varnas is left, which came with the address. It is a record of its own, and somebody erases it too if it says who that was.
-- **In the trash** a deal has its own line, `Deal, 30 days left`, and comes back into its stage. A company or a contact in the trash has no tab **Deals** or **Contacts**, because no list finds anybody by it.
+- **In the trash** a deal has its own line, `Deal, 30 days left`, and comes back into its stage. A company or a contact in the trash has no tab **Deals** or **Contacts**, because no list finds anybody by it. It keeps **Notes**, **Tasks** and **Files**, to read.
 
 ## Gotchas
 

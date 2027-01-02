@@ -6,6 +6,7 @@
 //! two fit, and only what it gives can send anything but the two questions that everyone may ask.
 
 mod browser;
+pub(crate) mod files;
 mod passwords;
 mod way;
 
@@ -137,6 +138,7 @@ struct Inner {
     credentials: Credentials,
     connections: Connections,
     proofs: Proofs,
+    files: files::Files,
     open: Arc<Opener>,
     state: Mutex<State>,
 }
@@ -160,7 +162,7 @@ fn client(local: bool) -> reqwest::Result<Client> {
             env!("CARGO_PKG_VERSION")
         ))
         .redirect(redirect::Policy::none())
-        .timeout(TIMEOUT);
+        .connect_timeout(TIMEOUT);
     if local { builder.no_proxy() } else { builder }.build()
 }
 
@@ -235,6 +237,7 @@ impl Host {
             credentials: Credentials::new(vault, service),
             connections: Connections::open(dir, preset)?,
             proofs: Proofs::default(),
+            files: files::Files::default(),
             open: Arc::new(open),
             state: Mutex::default(),
         };
@@ -449,6 +452,14 @@ impl Host {
         Ok(late.or(token))
     }
 
+    fn client(&self, address: &Address) -> &Client {
+        if address.is_local() {
+            &self.0.local
+        } else {
+            &self.0.remote
+        }
+    }
+
     /// Only for `ask` and `Met`.
     async fn deliver(
         &self,
@@ -458,16 +469,12 @@ impl Host {
         body: Option<String>,
         token: Option<&str>,
     ) -> Result<Response, HostError> {
-        let client = if address.is_local() {
-            &self.0.local
-        } else {
-            &self.0.remote
-        };
-        let mut request = client.request(method, format!("{address}{path}"));
+        let long = body.as_ref().is_some_and(|text| text.len() > TEXT) || removes_much(path);
+        let mut request = self
+            .client(address)
+            .request(method, format!("{address}{path}"))
+            .timeout(if long { LONG_TIMEOUT } else { TIMEOUT });
         if let Some(body) = body {
-            if body.len() > TEXT || removes_much(path) {
-                request = request.timeout(LONG_TIMEOUT);
-            }
             request = request
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(body);
@@ -477,6 +484,24 @@ impl Host {
             request = request.bearer_auth(token);
         }
         request.send().await.map_err(|_| HostError::Unreachable)
+    }
+
+    /// Only the installation the connection remembers can receive its session.
+    async fn session(
+        &self,
+        link: &Connection,
+        there: Option<&str>,
+    ) -> Result<Option<(String, Arc<str>)>, HostError> {
+        let Some(id) = there.filter(|id| link.instance.as_deref() == Some(*id)) else {
+            return Ok(None);
+        };
+        let name = entry_name(&link.address, id);
+        let Some(token) = self.0.credentials.read(&name).await else {
+            return Ok(None);
+        };
+        // The vault can take its time, and the person may have forgotten it since.
+        self.0.connections.get(&link.id)?;
+        Ok(Some((name, token)))
     }
 
     /// Forward one API operation for the webview.
@@ -525,17 +550,12 @@ impl Host {
             why => why,
         })?;
         let there = field(&readiness, "instance_id").filter(|id| instance.as_ref() == Some(id));
-        let name = there.as_deref().map(|id| entry_name(address, id));
-        let token = match (&name, way) {
-            (Some(name), Way::SignedIn) => self.0.credentials.read(name).await,
-            _ => None,
-        };
         match (&there, way) {
             (Some(_), Way::Stranger) => return met.send(method, path, body, None).await,
             (Some(id), Way::Entering) => return self.enter(&met, &link, id, path, body).await,
             _ => {}
         }
-        let (Some(name), Some(token)) = (name, token) else {
+        let Some((name, token)) = self.session(&link, there.as_deref()).await? else {
             if path == "/api/readiness" {
                 return Ok(readiness);
             }
@@ -549,8 +569,6 @@ impl Host {
                 },
             );
         };
-        // The vault can take its time, and the person may have forgotten it since.
-        self.0.connections.get(connection)?;
         let response = met.send_raw(method, path, body, Some(&token)).await?;
         // The instance clears the cookie only for the session making the request.
         let signed_out = path == "/api/sessions/revoke"

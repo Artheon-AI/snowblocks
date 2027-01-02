@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
 
-import type { List } from "@/sync/records/list";
+import type { Hold, List } from "@/sync/records/list";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
 import { useChangingList } from "@/sync/records/use-records";
 
 /** Keep the order of a list. Whoever takes over in the same moment finds it as it was. */
-export function useHold(list: List, isHeld: boolean) {
+export function useHold(list: List, isHeld: boolean, { isFirm = false, id }: Hold = {}) {
   useEffect(() => {
     if (!isHeld) return;
-    const letGo = list.hold();
+    const letGo = list.hold({ isFirm, id });
     return () => queueMicrotask(letGo);
-  }, [list, isHeld]);
+  }, [list, isHeld, isFirm, id]);
 }
 
 /**

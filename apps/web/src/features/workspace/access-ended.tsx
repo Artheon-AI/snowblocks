@@ -24,6 +24,7 @@ export function AccessEnded({
   asking,
   ask,
   workspaces,
+  unsaved,
   open,
   children,
 }: {
@@ -32,6 +33,8 @@ export function AccessEnded({
   asking: boolean;
   ask: () => void;
   workspaces: Workspace[];
+  /** What they wrote there and was not saved. */
+  unsaved: ReactNode;
   open: (workspace: Workspace) => void;
   /** What someone without any workspace can do. */
   children: ReactNode;
@@ -78,6 +81,7 @@ export function AccessEnded({
           {asking ? "Asking…" : "Ask again"}
         </Button>
       )}
+      {unsaved}
       {workspaces.map((workspace) => (
         <Button
           key={workspace.workspace_id}

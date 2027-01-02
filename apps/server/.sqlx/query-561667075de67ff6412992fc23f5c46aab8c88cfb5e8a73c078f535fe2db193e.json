@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE workspaces SET time_zone = 'Pacific/Kiritimati' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "561667075de67ff6412992fc23f5c46aab8c88cfb5e8a73c078f535fe2db193e"
+}

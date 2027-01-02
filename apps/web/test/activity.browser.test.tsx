@@ -33,7 +33,7 @@ const fields: Field[] = [
     ...about("status", "Status"),
     ...{ type: "choice", options: [option("p", "Prospect"), option("c", "Customer")] },
   },
-  { ...about("owner", "Owner"), type: "person" },
+  { ...about("owner", "Owner"), type: "person", edits: false },
   { ...about("location", "Location"), ...line },
   { ...about("notes", "Notes"), type: "text", longest: 5000, lines: true },
 ];
@@ -90,6 +90,7 @@ async function open(
         option: nothing,
         mentions: nothing,
         stays: nothing,
+        subjects: nothing,
         put: nothing,
       },
       undo: (_, id) => {
@@ -107,7 +108,7 @@ async function open(
       history: (about) => {
         asked.push(about);
         const people = [{ account_id: "mia", name: "Mia Lind", username: "mia", left: true }];
-        return Promise.resolve({ entries: all, linked: records, people });
+        return Promise.resolve({ ...point, entries: all, linked: records, people });
       },
       fields: () => Promise.resolve(fields),
     },
@@ -307,21 +308,26 @@ it("tells of a run and of everything without a record", async () => {
     [
       save({ count: 2, records: some }),
       save({ count: 40, records: some, agent: "Helper" }),
+      save({ count: 40, records: some, what: "added" }),
+      save({ count: 2, records: [some[0], { ...some[1], what: "edited" }] }),
+      save({ count: 1, records: [{ ...some[0], what: "restored" }], undoes: "x" }),
       save({ count: 1, records: [{ ...some[0], what: "edited" }], undoes: "x" }),
       save({ count: 0, records: [], undoes: "x" }),
       did([], { record_id: "gone", what: "erased", person: null }),
     ],
     {},
   );
-  await expect
-    .poll(p.says)
-    .toEqual([
-      "Nora Berg added Ada Holm and Berg & Co",
-      "Helper for Nora Berg changed Ada Holm, Berg & Co and 38 more",
-      "Nora Berg took back a change of Ada Holm",
-      "Nora Berg took back a change, but everything stayed as it was",
-      "Snowblocks erased a contact for good",
-    ]);
+  await expect.poll(p.says).toEqual([
+    "Nora Berg added Ada Holm and Berg & Co",
+    // Nobody knows here what happened to the others.
+    "Helper for Nora Berg changed Ada Holm, Berg & Co and 38 more",
+    "Nora Berg added Ada Holm, Berg & Co and 38 more",
+    "Nora Berg added Ada Holm and changed Berg & Co",
+    "Nora Berg took back a change, which restored Ada Holm from the trash",
+    "Nora Berg took back a change of Ada Holm",
+    "Nora Berg took back a change, but everything stayed as it was",
+    "Snowblocks erased a contact for good",
+  ]);
 });
 
 it("counts those who were erased, and not the records that they went out of", async () => {

@@ -1,13 +1,14 @@
 import { Menu } from "@base-ui/react/menu";
 import { X } from "lucide-react";
-import { Fragment, memo, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { MenuChoice, MenuRule, menuSurface } from "@/components/menu";
 import { calledAmong } from "@/components/person";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { personIn, useSource, wordsOf } from "@/features/records/source";
 import { sayAmount } from "@/lib/amounts";
-import { shortDay, todayIn } from "@/lib/days";
+import { shortDay } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import { asList } from "@/lib/press-outside";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
@@ -21,6 +22,7 @@ import {
   daysAsked,
   isBlank,
   operatorsOf,
+  saysAll,
   takesEmpty,
   waysOf,
   words,
@@ -58,6 +60,7 @@ const no: string[] = [];
 /** What a condition says between its field and "or empty": how it asks, and for what. */
 function useSaid(column: Column | undefined, filter: Filter): [way: string, value: string] {
   const source = useSource();
+  const today = useToday(source.zone);
   const { is, value } = filter;
   const chosen = Array.isArray(value) ? value : no;
   useShown(source.records, column?.is.type === "link" ? chosen : no);
@@ -77,7 +80,7 @@ function useSaid(column: Column | undefined, filter: Filter): [way: string, valu
       const end = { more_than_ago: " ago", more_than_away: " away" }[is as string] ?? "";
       return `${daysOf(Number(value))}${end}`;
     }
-    if (is === "before" || is === "after") return shortDay(String(value), todayIn(source.zone));
+    if (is === "before" || is === "after") return shortDay(String(value), today);
     const amount = amountFrom(column.is, String(value));
     if (column.is.type === "days") return daysOf(Number(amount ?? 0));
     // It can come from an address, and asks nothing if it cannot be compared.
@@ -109,6 +112,8 @@ export const stopOf = (chip: Element | null | undefined) =>
 export function Chip({
   kind,
   filter: saved,
+  isAdded,
+  settle,
   change,
   remove,
   abandon,
@@ -116,16 +121,27 @@ export function Chip({
   kind: string;
   /** A blank one was just added, and asks for its value at once. */
   filter: Filter;
+  /** It was just added. Without a value to ask for, it shows how else it can ask. */
+  isAdded: boolean;
+  /** It is there, and not just added any more. */
+  settle: () => void;
   change: (filter: Filter) => void;
   remove: () => void;
   /** Nobody is at it any more, and it asks for nothing. */
   abandon: () => void;
 }) {
   const { records, zone } = useSource();
+  const today = useToday(zone);
   /** Another question that needs a value first. Until then the one before goes on. */
   const [draft, setDraft] = useState<Filter>();
   const filter = draft ?? saved;
-  const [open, setOpen] = useState<Part | undefined>(isBlank(saved) ? "value" : undefined);
+  const [open, setOpen] = useState<Part | undefined>(
+    isBlank(saved) ? "value" : isAdded && saysAll(saved) ? "way" : undefined,
+  );
+  const settled = useEffectEvent(settle);
+  useEffect(() => {
+    if (isAdded) settled();
+  }, [isAdded]);
   const chip = useRef<HTMLSpanElement>(null);
   /** The part that somebody pressed. The lists after the first one open by themselves. */
   const pressed = useRef<Part>("value");
@@ -271,7 +287,7 @@ export function Chip({
         <Popover {...listOf("value")}>
           <PopoverTrigger
             data-part="value"
-            title={daysAsked(filter, todayIn(zone)) || undefined}
+            title={daysAsked(filter, today) || undefined}
             aria-label={`Value: ${value}${orEmpty ? " or empty" : ""}`}
             className={cn(part, "pr-2 pl-1")}
           >

@@ -82,7 +82,7 @@ impl Shape {
                 },
                 // Nobody knows what a team notes there.
                 "date" => Type::Date { ahead: true },
-                "person" => Type::Person,
+                "person" => Type::Person { edits: false },
                 "choice" => Type::Choice {
                     list: format!("{}.{}", row.kind, row.key).into(),
                     options: Vec::new(),
@@ -99,6 +99,7 @@ impl Shape {
                     starts: Start::Empty,
                     made: None,
                     searched: false,
+                    document: false,
                     stored: Stored::Own,
                     says: None,
                 });
@@ -152,6 +153,8 @@ pub(crate) struct DescribeFields {
 #[derive(Serialize, ToSchema)]
 #[schema(as = FieldDescriptions)]
 pub(crate) struct Described {
+    /// Today in the workspace, for reading days such as Friday.
+    today: String,
     /// In the order in which people read them.
     fields: Vec<DescribedField>,
 }
@@ -227,7 +230,11 @@ enum DescribedType {
         options: Vec<Choice>,
     },
     /// The ID of the account of a member.
-    Person,
+    Person {
+        /// Whether it can only be given to somebody who can edit, so to no Viewer. Whoever became
+        /// one keeps what they have.
+        edits: bool,
+    },
     Email,
     Phone,
     /// The address of a profile at `LinkedIn`.
@@ -237,6 +244,9 @@ enum DescribedType {
     /// `id` of a record of this kind, and each of `parts` as it is `called`.
     Link {
         kind: &'static str,
+        /// For a link to several kinds each value gives both its kind and its ID.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        kinds: Vec<&'static str>,
         /// The list is in the order in which they were added, and each has its `place` there, which
         /// can be left out. False if it is not there.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -270,14 +280,19 @@ impl From<&Type> for DescribedType {
             Type::Choice { options, .. } => Self::Choice {
                 options: options.clone(),
             },
-            Type::Person => Self::Person,
+            Type::Person { edits } => Self::Person { edits: *edits },
             Type::Email => Self::Email,
             Type::Phone => Self::Phone,
             Type::Profile { .. } => Self::Profile,
             Type::Domain => Self::Domain,
             Type::Website => Self::Website,
             Type::Link(link) => Self::Link {
-                kind: link.kind,
+                kind: link.only().unwrap_or("record"),
+                kinds: if link.only().is_some() {
+                    Vec::new()
+                } else {
+                    link.kinds().collect()
+                },
                 ordered: link.ordered,
                 adds: link.adds,
             },
@@ -323,5 +338,6 @@ pub(super) async fn describe(
     let fields = all.iter().map(|one| DescribedField::new(all, one));
     Ok(Described {
         fields: fields.collect(),
+        today: shape.today,
     })
 }

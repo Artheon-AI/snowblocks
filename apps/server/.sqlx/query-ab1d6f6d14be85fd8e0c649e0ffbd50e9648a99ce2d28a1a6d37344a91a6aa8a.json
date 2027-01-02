@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO save_replies\n        (workspace_id,operation_id,account_id,request,records,versions,conflicts,without_next_step,replaced,mentions)\n        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Bytea",
+        "UuidArray",
+        "Int8Array",
+        "Jsonb",
+        "UuidArray",
+        "Jsonb",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ab1d6f6d14be85fd8e0c649e0ffbd50e9648a99ce2d28a1a6d37344a91a6aa8a"
+}

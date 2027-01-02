@@ -1,20 +1,34 @@
-import { addDays, daysSince, today, todayIn, type Days } from "@/lib/days";
+import { daysSince, today, todayIn } from "@/lib/days";
+import type { Hands } from "@/lib/hands";
+import type { Transfers } from "@/sync/transfers/types";
 import { saidBy } from "./said-by";
 import { createActs } from "./acts";
+import { rowsOfDone, shownAsDone } from "./done-rows";
 import type { Move } from "./moves";
 import { createBoard, plainBoard, type Board } from "./board";
-import { calledBy, cellsOf, columnOf, textsOf } from "./columns";
+import { calledBy, columnOf, textsOf } from "./columns";
+import { createDraft } from "./draft";
 import { createEdits, type At } from "./edits";
+import { createFind } from "./find";
 import { createHits, type Hits } from "./hits";
+import { keep } from "./looked-at";
+import { createKinds } from "./kinds";
 import { createLines } from "./lines";
 import { createFields } from "./fields";
+import { createLinking } from "./linking";
 import { createList, plainQuery, type List } from "./list";
+import { createNewDay } from "./new-day";
 import { newName } from "./newcomers";
 import { createRuns } from "./runs";
 import { createStore } from "./store";
 import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
 import type { Undos } from "./undos";
+import { createUploads } from "./uploads";
+import { noHands, noTransfers, noWritings } from "./without";
+import { whoChanged } from "./who";
+import { createWriting } from "./writing";
+import type { KeptWritings } from "./written";
 import type {
   About,
   Adding,
@@ -27,14 +41,8 @@ import type {
   RecordData,
   Relied,
   Requests,
-  Words,
+  Writes,
 } from "./types";
-
-/** So long a list or a timeline stays after the last one who looked at it. */
-const KEPT = 60_000;
-const noWords: Record<string, Words> = {};
-/** The server reads no longer search. */
-const LONGEST = 200;
 
 /**
  * The records of one membership, as far as this page has them, with what its person did to them.
@@ -47,63 +55,41 @@ export function createRecords(
     restored,
     unsaved,
     undos = new Map<string, string>(),
+    writings = noWritings,
+    transfers = noTransfers,
+    hands = noHands,
   }: {
     /** The database went back to a copy. */
     restored: () => void;
-    /** How many cells, acts and lines have something that is not known to be saved. */
-    unsaved: (count: number) => void;
+    /** How many cells, acts and lines have something that is not known to be saved, and how many texts. */
+    unsaved: (count: number, texts: number) => void;
     /** Where the undos of runs are kept that are not finished. */
     undos?: Undos;
+    /** How long texts are saved, and where those are kept that the server does not have yet. */
+    writings?: KeptWritings & Writes;
+    /** How the content of files goes to the server and comes back. */
+    transfers?: Transfers;
+    /** What the person does, so that nothing moves under their hands when a day begins. */
+    hands?: Hands;
   },
 ) {
   const told = createTold();
   const requests: Requests = {
     ...given,
-    async history(about, cursor) {
-      const history = await given.history(about, cursor);
+    async history(...asked) {
+      const history = await given.history(...asked);
       if (history) store.meet(history.entries.flatMap(({ person }) => person ?? []));
       return history;
     },
   };
   let ask = () => {};
-  /** Say that nobody looks at it any more. It goes after a while, for whoever comes back to it. */
-  function letGo<T extends { isShown: () => boolean }>(all: Map<string, T>, key: string, one: T) {
-    clearTimeout(leaving.get(one));
-    const go = () => !one.isShown() && all.get(key) === one && all.delete(key);
-    leaving.set(one, setTimeout(go, KEPT));
-  }
-  const leaving = new WeakMap<object, ReturnType<typeof setTimeout>>();
-  /** The one with this key, which is let go a while after nobody looks at it any more. */
-  function keep<T extends { isShown: () => boolean; show: () => () => void }>(
-    all: Map<string, T>,
-    key: string,
-    make: () => T,
-  ): T {
-    const known = all.get(key);
-    if (known) return known;
-    const made = make();
-    const one: T = {
-      ...made,
-      show() {
-        // It can have been let go while its page was only hidden.
-        if (!all.has(key)) all.set(key, one);
-        const hide = made.show();
-        return () => {
-          hide();
-          letGo(all, key, one);
-        };
-      },
-    };
-    all.set(key, one);
-    // Also one that nobody ever looks at.
-    letGo(all, key, one);
-    return one;
-  }
   const lists = new Map<string, List>();
   const hits = new Map<string, Hits>();
   const boards = new Map<string, Board>();
   /** What runs again after a record of its kinds changed. */
-  const followed = [lists, hits, boards];
+  const each = (does: (one: List | Hits | Board) => void) =>
+    [lists, hits, boards].forEach((all) => all.forEach(does));
+  const { day, days, goOn } = createNewDay({ hands, each, kinds: () => [...fields.keys()] });
   const timelines = new Map<string, Timeline>();
   /** The cells with something that is not known to be saved. */
   let open: At[] = [];
@@ -113,7 +99,9 @@ export function createRecords(
   const seen = new Map<string, RecordData | undefined>();
   /** The cells of a record that are open, as the same list while they are the same. */
   const openIn = new Map<string, At[]>();
-  const count = () => unsaved(open.length + acts.unfinished() + lines.unsaved());
+  const changes = () =>
+    open.length + acts.unfinished() + lines.unsaved() + uploads.unsaved() + linking.unsaved();
+  const count = () => unsaved(changes(), writing.unsaved());
   const lines = createLines(() => count());
   function changed(id: string) {
     const [now, next] = [edits.unsaved(), edits.needing()];
@@ -156,13 +144,19 @@ export function createRecords(
     changed(id) {
       if (store.isGone(id)) edits.erased(id);
       edits.read(id);
+      writing.read(id);
       changed(id);
     },
   });
   const { fields, options, learn, ...learning } = createFields({
     ask: requests.fields,
-    told: () => told.tell("fields"),
+    isWatched: () => told.isWatched("fields"),
+    told() {
+      linking.go();
+      told.tell("fields");
+    },
   });
+  const { of: kindOf, isSaidElsewhere, onTimelineOf, answers } = createKinds(kinds, fields);
   const columns = new Map<string, { of: Field[] | undefined; column: Column | undefined }>();
   /** What a cell is about. Nothing as long as nobody knows the fields of its kind. */
   function column({ kind, column: name }: Pick<At, "kind" | "column">) {
@@ -173,6 +167,7 @@ export function createRecords(
       kinds.find((one) => one.name === kind)!,
       of ?? [],
       name,
+      (id) => store.get(id)?.kind,
     );
     columns.set(key, { of, column: made });
     return made;
@@ -187,7 +182,24 @@ export function createRecords(
     fields: (kind) => fields.get(kind) ?? [],
     columnOf: (at) => column(at)!,
   });
-  store.show(edits.needed);
+  store.show(edits.needed, true);
+  const writing = createWriting({
+    ...{ store, kept: writings, counted: () => count() },
+    rules: (kind) => kindOf(kind)?.writes ?? {},
+    async write(operation, kind, id, what, isLast) {
+      const answer = await writings.write(operation, kind, id, what, isLast);
+      if ("add" in what && answer && "version" in answer) admit([{ kind, id }]);
+      return answer;
+    },
+    began: (operation, of) => acts.wrote(operation, of),
+    ended: (operation, mark, joined) => acts.ended(operation, mark, undefined, joined),
+    spokeSince: (record, adds) => linking.add(record, adds),
+  });
+  const draft = createDraft(writings);
+  const linking = createLinking({
+    ...{ knows: (kind) => fields.has(kind), learn: (kind) => void learn(kind) },
+    ...{ set: edits.set, counted: () => count() },
+  });
   /** What a move changes in a record, as far as the page can say. */
   function broughtBy(move: Omit<Move, "ids">, id: string) {
     const record = edits.seen(id);
@@ -204,6 +216,8 @@ export function createRecords(
     ...{ store, requests, undos, options, wake: () => ask() },
     edits: {
       ...edits,
+      // Their last words are saved before it goes to the trash, and are there again when it is back.
+      settled: (id) => Promise.all([edits.settled(id), writing.settled(id)]).then(() => undefined),
       hold: (by, move, ids) =>
         edits.hold(
           by,
@@ -212,6 +226,9 @@ export function createRecords(
       opens: ({ kind, column, to }, was = "") =>
         !!optionIn(kind, column, was)?.means && !optionIn(kind, column, to)?.means,
       ends: ({ kind, column, to }) => !!optionIn(kind, column, to)?.means,
+      holdDone(by, record, isDone) {
+        edits.hold(by, shownAsDone(kindOf(record.kind), edits.seen(record.id), isDone));
+      },
     },
     boards: {
       show: (move) => boards.forEach((board) => board.showMoved(move)),
@@ -228,46 +245,64 @@ export function createRecords(
     columnOf: (at) => column(at)!,
     made: () => told.tell("made"),
     moved(ids, isThere) {
+      uploads.arrived(ids);
       lists.forEach((list) =>
         isThere === !!list.query.trash ? list.takeOut(ids) : list.putBack(ids),
       );
       // One that comes back stands where the next answer says.
       if (!isThere) boards.forEach((board) => board.takeOut(ids));
     },
+    rows: rowsOfDone(lists, kindOf),
     changed() {
       told.tell("acts", true);
       count();
     },
   });
 
-  /** The records of a kind that a search for this text finds, for a choice of one. */
-  async function find(kind: string, text: string) {
+  /**
+   * Add new records, of which the last one is what somebody is after. Whoever got no answer asks
+   * again with the same operation. `isSeen` finds out whether they see it by itself, and `says`
+   * is what the page tells them, if that is more than that it is added.
+   */
+  async function add(
+    operation: string,
+    records: Adding[],
+    { isSeen, says }: { isSeen?: () => Promise<boolean>; says?: string | undefined } = {},
+  ) {
     const began = store.history();
-    const list = await requests.list(plainQuery({ kind, search: text.slice(0, LONGEST) }));
-    // What was so before the database went back to a copy says nothing of it now.
-    if (!list || began !== store.history()) return undefined;
-    store.take(list);
-    const found = list.records;
-    const isAll = list.count <= found.length;
-    // Whoever is called exactly like this can be further down.
-    const similar =
-      isAll || !text ? { similar: [] } : await requests.similar(kind, text.slice(0, LONGEST));
-    if (!similar) return undefined;
-    // Nobody chooses one in the trash.
-    const called = similar.similar.flatMap(({ records }) =>
-      records.filter(({ trashed_at }) => !trashed_at).map(({ id }) => id),
-    );
-    const missing = called.filter((id) => !found.some((record) => record.id === id));
-    const others = missing.length ? await requests.read(missing) : undefined;
-    if ((missing.length && !others) || began !== store.history()) return undefined;
-    if (others) store.take(others);
-    const records = [...found, ...(others?.records ?? [])];
-    return { found: records.map((one) => ({ id: one.id, name: calledBy(one) })), isAll };
+    const answer = await requests.add(operation, records);
+    // It was added before the database went back to a copy, and may not be in that.
+    if (began !== store.history()) return undefined;
+    if (answer && "also" in answer) {
+      store.rely(answer);
+      const { kind, id, add } = records.at(-1)!;
+      const stands = add[kindOf(kind)?.board?.column ?? ""];
+      const others = [...records.slice(0, -1), ...answer.also].filter((one) => one.id !== id);
+      acts.added({ kind, id }, answer, {
+        ...{ brought: others[0], isSeen, says },
+        stands: typeof stands === "string" ? stands : undefined,
+      });
+      admit([{ kind, id }, ...others]);
+    }
+    return answer;
   }
+  /** This person added these. The lists of other records learn of it by the news. */
+  function admit(those: Pick<Adding, "kind" | "id">[]) {
+    // Rows that say something of it stay for whoever added it, as after every other change.
+    if (isSaidElsewhere(those)) told.tell("made");
+    lists.forEach((list) => list.added(those));
+    boards.forEach((board) => board.refresh());
+    ask();
+  }
+  const uploads = createUploads({
+    transfers,
+    // The list that they are in shows them, so no message has to.
+    add: (operation, file) => add(operation, [file], { isSeen: () => Promise.resolve(true) }),
+    ...{ remove: (file) => acts.delete(file), counted: () => count() },
+  });
 
-  /** Ask at once what changed. */
-  const wake = () => ask();
-  const kindOf = (kind: string) => kinds.find(({ name }) => name === kind);
+  const finding = createFind({ store, requests });
+
   /** The option that a record has in this field. */
   const optionOf = (record: RecordData, field: string) =>
     optionIn(record.kind, field, (record as Record<string, unknown>)[field]);
@@ -281,14 +316,15 @@ export function createRecords(
   }
   function listOf(query: Query): List {
     const plain = plainQuery(query);
-    return keep(lists, JSON.stringify(plain), () => createList(plain, { requests, store }));
+    return keep(lists, JSON.stringify(plain), () => createList(plain, { requests, store, day }));
   }
   function boardOf(query: Query): Board {
     const plain = plainBoard(query);
-    return keep(boards, JSON.stringify(plain), () => createBoard(plain, { requests, store }));
+    return keep(boards, JSON.stringify(plain), () => createBoard(plain, { requests, store, day }));
   }
   return {
-    wake,
+    /** Ask at once what changed. */
+    wake: () => ask(),
     /** Whoever follows changes says how to ask at once. */
     follow(atOnce: () => void) {
       ask = atOnce;
@@ -302,22 +338,22 @@ export function createRecords(
     /** The cells of a table in which its search stands. */
     hits(query: Query): Hits {
       const plain = plainQuery(query);
-      return keep(hits, JSON.stringify(plain), () => createHits(plain, { requests, store }));
+      return keep(hits, JSON.stringify(plain), () => createHits(plain, { requests, store, day }));
     },
     /** What happened, by what it is about. */
     timeline(about: About): Timeline {
-      const joined = kinds.find(({ name }) => name === about.kind)?.joins;
-      return keep(timelines, JSON.stringify(about), () =>
-        createTimeline(about, {
-          ...{ requests, store, kinds: (!about.fields && joined) || [] },
-        }),
-      );
+      const needs = { requests, store, kinds: onTimelineOf(about) };
+      return keep(timelines, JSON.stringify(about), () => createTimeline(about, needs));
     },
     /** Keep these records up to date while somebody looks at them. */
     show(ids: string[]) {
       const there = ids.filter((id) => newName(id) === undefined);
       return store.show(() => there);
     },
+    /** The same for whoever needs the long texts too, which a list leaves out. */
+    showWhole: (ids: string[]) => store.show(() => ids, true),
+    /** Whether this cell shows a text that is not there yet. It is not empty then. */
+    lacks: edits.lacks,
     get: store.get,
     /** Whether the server said that no record of this kind has this ID. */
     isGone(kind: string, id: string) {
@@ -330,47 +366,20 @@ export function createRecords(
     called(id: string) {
       const record = store.get(id);
       if (!record) return newName(id) ?? edits.calledNew(id);
+      const { unnamed } = kindOf(record.kind) ?? {};
+      if (unnamed && !(record as { title?: string | null }).title?.trim()) return unnamed;
       return calledBy(record) || "No name";
     },
+    whoChanged: whoChanged(requests),
     person: store.person,
     /** What a record is worth in the currency of the workspace. */
     worth: store.worth,
     /** Everybody whom an answer named, by their username. The same until somebody else is. */
     named: store.named,
     watchNamed: (changed: () => void) => told.watch("named", changed),
-    find,
+    ...finding,
     ...{ similar: requests.similar, mentions: requests.mentions, stays: requests.stays },
-    /**
-     * Add new records, of which the last one is what somebody is after. Whoever got no answer asks
-     * again with the same operation. `isSeen` finds out whether they see it by itself, and `says`
-     * is what the page tells them, if that is more than that it is added.
-     */
-    async add(
-      operation: string,
-      records: Adding[],
-      { isSeen, says }: { isSeen?: () => Promise<boolean>; says?: string | undefined } = {},
-    ) {
-      const began = store.history();
-      const answer = await requests.add(operation, records);
-      // It was added before the database went back to a copy, and may not be in that.
-      if (began !== store.history()) return undefined;
-      if (answer && "also" in answer) {
-        store.rely(answer);
-        const { kind, id, add } = records.at(-1)!;
-        const stands = add[kindOf(kind)?.board?.column ?? ""];
-        const others = [...records.slice(0, -1), ...answer.also].filter((one) => one.id !== id);
-        acts.added({ kind, id }, answer, {
-          ...{ brought: others[0], isSeen, says },
-          stands: typeof stands === "string" ? stands : undefined,
-        });
-        const ids = [id, ...others.map((one) => one.id)];
-        lists.forEach((list) => list.admit(ids));
-        boards.forEach((board) => board.refresh());
-        // The lists learn of it by the news.
-        wake();
-      }
-      return answer;
-    },
+    add,
     /** What the records of a kind can say. */
     fields: (kind: string) => fields.get(kind),
     hasNoFields: (kind: string) => learning.hasFailed(kind),
@@ -379,17 +388,7 @@ export function createRecords(
     /** What the option of a choice is called, also one that the team removed meanwhile. */
     optionName: ({ kind, column }: Pick<At, "kind" | "column">, id = "") =>
       optionIn(kind, column, id)?.name ?? "another stage",
-    /** The cell that says more about one of this kind where people choose one by its name. */
-    besideName: (kind: string) => kinds.find(({ name }) => name === kind)?.beside,
-    /** The cells that a table of this kind can have a column of. */
-    cellsOf: (kind: string) =>
-      cellsOf(
-        kinds.find(({ name }) => name === kind)!,
-        fields.get(kind) ?? [],
-      ),
-    /** Of which record a cell shows something, if it is not its own. */
-    borrows: ({ kind, column }: Pick<At, "kind" | "column">) =>
-      kinds.find(({ name }) => name === kind)?.borrows?.[column],
+    ...answers,
     /** Why nobody can change this cell while its record is as it is, or nothing if they can. */
     barred({ kind, id, column }: At) {
       const only = kindOf(kind)?.only?.[column];
@@ -401,25 +400,6 @@ export function createRecords(
     },
     /** The cell in which somebody changes what this one shows: all values, where they are chosen together. */
     changedIn: (at: At): At => ({ ...at, column: column(at)!.all ?? at.column }),
-    /** How a sentence says what a change did to the fields of a kind, see `Words`. */
-    words: (kind: string) => kindOf(kind)?.words ?? noWords,
-    /** The column whose amounts a table of this kind adds up. */
-    sumOf: (kind: string) => kindOf(kind)?.sum,
-    /** Whether a cell depends on how its record is. */
-    depends: ({ kind, column }: Pick<At, "kind" | "column">) => !!kindOf(kind)?.only?.[column],
-    /** The first and the last day that a cell can say, from the day that it is. */
-    daysOf({ kind, column }: Pick<At, "kind" | "column">, today: string): Days {
-      const { field = "", operators = [] } =
-        fields.get(kind)?.find((one) => one.field === column) ?? {};
-      if (kindOf(kind)?.ahead?.includes(field)) return { first: addDays(today, 1) };
-      // A list can be asked for the days that come, unless none of them ever does.
-      return operators.length && !operators.includes("in_next") ? { last: today } : {};
-    },
-    /** What to say to whoever emptied this cell, if another one says nothing either. */
-    together: ({ kind, column }: Pick<At, "kind" | "column">) => {
-      const { fields: of, says } = kindOf(kind)?.together ?? {};
-      return of?.includes(column.replace(/\W.*$/s, "")) ? says : undefined;
-    },
     /** A record with what this person did to it. The same object while it says the same. */
     seen: seenOf,
     /** What a cell says beside its value. `zone` is the one of the workspace. */
@@ -462,20 +442,26 @@ export function createRecords(
     askAgain: () => {
       edits.askAgain();
       acts.askAgain();
+      uploads.askAgain();
     },
     needing: () => needing,
     /** What somebody typed under a table to add it. */
     lines,
+    /** The records with long texts in which people write together. */
+    ...{ writing, draft },
+    /** The files that they put on records, until those are there. */
+    uploads,
+    /** How the content of a file comes to this page or this machine. */
+    transfers,
 
     /** What this person did to whole records or took back, the last one last. */
     acts: acts.all,
     watchActs: (changed: () => void) => told.watch("acts", changed),
+    ...{ complete: acts.complete, completeAll: acts.completeAll },
+    ...{ delete: acts.delete, deleteAll: acts.deleteAll },
+    ...{ move: acts.move, moveAgain: acts.moveAgain },
     ...{
-      delete: acts.delete,
-      deleteAll: acts.deleteAll,
       editAll: acts.editAll,
-      move: acts.move,
-      moveAgain: acts.moveAgain,
       changeOption: acts.changeOption,
       changedSetting: acts.changedSetting,
       restore: acts.restore,
@@ -529,8 +515,7 @@ export function createRecords(
       const point = store.point();
       return point && { ...point, runs: runs.mark() };
     },
-    /** Another day began, or the days begin at another hour now, so what goes by days can have others. */
-    otherDays: () => followed.forEach((all) => all.forEach((one) => one.hear([...fields.keys()]))),
+    days,
     /** Another rate or another currency counts, so amounts are worth and can be something else. */
     otherRates() {
       const all = [...fields].filter(([, of]) => of.some((one) => one.type === "money"));
@@ -539,7 +524,7 @@ export function createRecords(
         void learn(kind);
         store.outdate(kind);
       }
-      if (kinds.length) followed.forEach((all) => all.forEach((one) => one.hear(kinds)));
+      if (kinds.length) each((one) => one.hear(kinds));
     },
     /** The server answered this membership, with what changed since `asked` if that was said. */
     hear(asked: Relied | undefined, news: News | undefined) {
@@ -558,31 +543,41 @@ export function createRecords(
             boards.forEach((board) => board.refresh());
           }
           // What they say is worked out from others, so they have no change of their own.
-          for (const { name, follows = [] } of kinds)
-            if (follows.some((kind) => heard.includes(kind))) store.outdate(name);
-          // An undo that put nothing back changed no record, and so no list.
-          if (heard.length) followed.forEach((all) => all.forEach((one) => one.hear(heard)));
+          for (const { name, follows = [], affected } of kinds)
+            if (follows.some((kind) => heard.includes(kind) && !affected?.(kind, news)))
+              store.outdate(name);
+          // A change that reached none of this kind cannot reorder its lists either.
+          if (heard.length)
+            each((one) => {
+              const affected = kindOf(one.kind)?.affected;
+              const changed = heard.filter((kind) => affected?.(kind, news)?.length !== 0);
+              if (changed.length) one.hear(changed);
+            });
           // Whoever is done with a run changed nothing that a history has.
           if (isOther) timelines.forEach((timeline) => timeline.hear(news));
         } else {
           options.clear();
           edits.restored();
+          writing.restored();
           acts.restored();
           for (const kind of fields.keys()) void learn(kind);
-          followed.forEach((all) => all.forEach((one) => one.restart()));
+          each((one) => one.restart());
           timelines.forEach((timeline) => timeline.restart());
           restored();
         }
       }
       // Who has read no record yet has no point to hear news from, but may look at the options.
       if (!asked) learning.allAgain();
-      followed.forEach((all) => all.forEach((one) => one.retry()));
+      each((one) => one.retry());
       timelines.forEach((timeline) => timeline.retry());
       learning.retry();
       keeping.forEach((run) => void keepRun(run));
       store.load();
       edits.askAgain();
       acts.askAgain();
+      writing.askAgain();
+      uploads.askAgain();
+      goOn();
     },
   };
 }

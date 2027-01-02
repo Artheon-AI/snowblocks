@@ -141,7 +141,7 @@ export function AddLine({
         </button>
       )}
       <NotAdded
-        {...{ kind }}
+        line={kind}
         isFree={!text.trim()}
         className="sticky left-0 w-full max-w-xl px-3 max-sm:px-5"
         change={(it) => {

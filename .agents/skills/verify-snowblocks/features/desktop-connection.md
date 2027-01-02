@@ -76,6 +76,8 @@ Say in your report which of these you ran, and that the windows were not looked 
 
 ## Gotchas
 
+- On Linux, dropping a file into the desktop app does nothing. Use **Add a file** on [Files](files.md#files-in-the-desktop-app).
+
 - The app looks for a newer version five seconds after it starts. In a checkout and in a test profile it asks nobody, unless `SNOWBLOCKS_RELEASES` names a place. The page for an app that is too old then leads to the download.
 - To see that page in a browser, `apps/web/test/app-update.test.tsx` has a stand-in for each of its answers.
 

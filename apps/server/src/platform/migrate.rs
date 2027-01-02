@@ -214,6 +214,9 @@ pub(super) async fn reorder(db: &mut PgConnection) -> Result<(), Problem> {
             WHERE alike <> public.plain(first_name || ' ' || last_name);
             UPDATE public.companies SET name = name WHERE alike <> public.alike(name);
             UPDATE public.deals SET name = name WHERE alike <> public.plain(name);
+            UPDATE public.tasks SET title = title WHERE alike <> public.plain(title);
+            UPDATE public.notes SET title = title WHERE alike <> public.plain(name);
+            UPDATE public.files SET name = name WHERE alike <> public.plain(name);
             ALTER COLLATION public.neutral REFRESH VERSION;
         END $$"
     )

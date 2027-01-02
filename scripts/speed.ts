@@ -13,19 +13,24 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { asOurselves, isRootless } from "./docker.ts";
 import { portProblem } from "./ports.ts";
-import { ask, at, type Context, pick, round, save, server } from "./speed/asking.ts";
-import { dealRequests, lostOf, type Request } from "./speed/deals.ts";
+import { entryRequests, following } from "./speed/entries.ts";
+import { ask, measure, at, type Context, pick, round, save, server } from "./speed/asking.ts";
+import { activity, fillEntries } from "./speed/activity.ts";
+import { dealRequests, loseDeals, lostOf, type Request } from "./speed/deals.ts";
+import { mentions } from "./speed/mentions.ts";
 import { longHistory } from "./speed/history.ts";
 
 // Measures the limits of docs/adr/0019-lists-of-any-size.md over HTTP: a release build of the
 // server and its PostgreSQL share two processors and 4 GB in one container, with 100,000 contacts,
 // 20,000 companies and 25,000 deals, while eight people work and an import runs into another
-// workspace. At the end it measures by itself what a long history makes slower.
+// workspace. The same workspace has 400,000 tasks, 50,000 notes, 20,000 files and a long history.
+// With --activity it fills the workspace and runs just the activity of one big company (ADR 25).
 //
 // What asks runs outside of the container. It takes none of the two processors on a Mac, whose
 // Docker has a machine of its own, and says so elsewhere. Everything here is made and removed by
 // this run, and nothing else is touched.
 //
+// With --mentions it measures just the list before erasing.
 // With --browser it makes the same load twice, the second time while a person works in the table in
 // a browser on this computer, and says what they see. It leaves out what is about the server alone.
 
@@ -43,6 +48,16 @@ const limits = {
   deals: 100,
   company: 100,
   companies: 100,
+  mine: 100,
+  everyone: 100,
+  steps: 100,
+  without: 100,
+  finish: 50,
+  write: 50,
+  again: 50,
+  notes: 100,
+  searchNotes: 150,
+  activity: 100,
   import: Infinity,
 };
 type Group = keyof typeof limits;
@@ -61,6 +76,16 @@ const rates: Record<Group, number> = {
   deals: 1,
   company: 0.5,
   companies: 0.5,
+  mine: 0.5,
+  everyone: 0.5,
+  steps: 0.5,
+  without: 0.5,
+  finish: 1,
+  write: 1,
+  again: 0.5,
+  notes: 0.5,
+  searchNotes: 0.5,
+  activity: 0.5,
   import: 5,
 };
 const titles: Record<Group, string> = {
@@ -77,6 +102,16 @@ const titles: Record<Group, string> = {
   deals: "First deals and their sums",
   company: "The page of a company",
   companies: "Companies and open deals",
+  mine: "Tasks for one person",
+  everyone: "Tasks for everyone",
+  steps: "Deals by next step",
+  without: "Open without a step",
+  finish: "Finish a task",
+  write: "Save a note",
+  again: "Save again together",
+  notes: "Notes",
+  searchNotes: "Search in notes",
+  activity: "Company activity",
   import: "Import of 500",
 };
 const seconds = Number(process.env["SNOWBLOCKS_SPEED_SECONDS"] ?? 60);
@@ -216,21 +251,38 @@ async function start() {
     "-e",
     `SNOWBLOCKS_${key}=${String(value)}`,
   ]);
-  run("docker", [
-    ...["exec", "--detach", "--user", "postgres", ...env, name],
-    ...["sh", "-c", `exec taskset ${two.join(" ")} snowblocks-server >/tmp/server.log 2>&1`],
-  ]);
-  let instance = "";
-  await until("Snowblocks", async () => {
-    const answer = (await (await fetch(`${server.address}/api/readiness`)).json()) as {
-      instance_id?: string;
-    };
-    if (!answer.instance_id) throw new Error(JSON.stringify(answer));
-    instance = answer.instance_id;
-  });
+  async function launch() {
+    run("docker", [
+      ...["exec", "--detach", "--user", "postgres", ...env, name],
+      ...[
+        "sh",
+        "-c",
+        `echo $$ > /tmp/server.pid; exec taskset ${two.join(" ")} snowblocks-server >>/tmp/server.log 2>&1`,
+      ],
+    ]);
+    let instance = "";
+    await until("Snowblocks", async () => {
+      const answer = (await (await fetch(`${server.address}/api/readiness`)).json()) as {
+        instance_id?: string;
+      };
+      if (!answer.instance_id) throw new Error(JSON.stringify(answer));
+      instance = answer.instance_id;
+    });
+    return instance;
+  }
+  const instance = await launch();
+  const restart = async () => {
+    const pid = inside([name, "cat", "/tmp/server.pid"]);
+    inside([name, "sh", "-c", 'kill -TERM "$1"', "stop", pid]);
+    await until("Server shutdown", () =>
+      Promise.resolve(inside([name, "test", "!", "-d", `/proc/${pid}`])),
+    );
+    await launch();
+  };
   const code = `snowblocks-server --issue-setup-code /tmp/code >/dev/null && cat /tmp/code`;
   return {
     instance,
+    restart,
     code: inside(["--user", "postgres", ...env, name, "sh", "-c", code]),
   };
 }
@@ -491,7 +543,15 @@ const contacts = () =>
   });
 
 /** Eight people and an import for so long. Each request has its moment, whatever became of others. */
-async function load(people: Context[], importer: Context, ids: string[], mix: Mix, long: number) {
+type Entries = Awaited<ReturnType<typeof entryRequests>>["requests"];
+async function load(
+  people: Context[],
+  importer: Context,
+  ids: string[],
+  entries: Entries | undefined,
+  mix: Mix,
+  long: number,
+) {
   const took: Took[] = [];
   const opened: { id: string; location?: string }[] = [];
   const open = async () => {
@@ -505,7 +565,7 @@ async function load(people: Context[], importer: Context, ids: string[], mix: Mi
     const { called, asks } = pick(lists);
     return { called, work: () => ask(pick(people), `records/${what}`, asks) };
   };
-  const requests: Record<Group, () => Request> = {
+  const requests: Partial<Record<Group, () => Request>> = {
     rows: () => list("list", mix.rows),
     ids: () => list("ids", mix.ids),
     search: () => list("list", mix.search),
@@ -527,6 +587,7 @@ async function load(people: Context[], importer: Context, ids: string[], mix: Mi
       };
     },
     ...(await dealRequests(people)),
+    ...entries,
     import: () => ({ called: "", work: () => save(importer, contacts()) }),
   };
   await Promise.all(Array.from({ length: 5 }, open));
@@ -534,7 +595,7 @@ async function load(people: Context[], importer: Context, ids: string[], mix: Mi
   const from = performance.now();
   const everything: Promise<void>[] = [];
   const failed: string[] = [];
-  const groups = Object.keys(rates) as Group[];
+  const groups = (Object.keys(rates) as Group[]).filter((group) => group in requests);
   await Promise.all(
     groups.map(async (group) => {
       let due = from;
@@ -544,7 +605,7 @@ async function load(people: Context[], importer: Context, ids: string[], mix: Mi
         due += (gap * 1000) / rates[group];
         if (due > from + long * 1000) return;
         await delay(Math.max(0, due - performance.now()));
-        const { called, work } = requests[group]();
+        const { called, work } = requests[group]!();
         const mine = due;
         // From when it was due, so that nothing that waited here is left out.
         const answered = work().then(
@@ -577,6 +638,7 @@ function report(
   for (const [group, title] of Object.entries(titles) as [Group, string][]) {
     const all = took.filter((one) => one.group === group);
     const ms = all.map((one) => one.ms);
+    if (!all.length) continue;
     const [slow, limit] = [at(ms, 0.95), limits[group]];
     const over = slow > limit;
     if (over && counts) met = false;
@@ -695,7 +757,7 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     console.log(
       `It may take time from those two here. Start it with taskset -c 2-${String(cpus().length - 1)} to prevent that.`,
     );
-  const { instance, code } = await start();
+  const { instance, code, restart } = await start();
   sessions = path.resolve(
     ".data/snowblocks/sessions",
     new URL(server.address).host.replaceAll(/[.:]/g, (sign) => (sign === "." ? "%2E" : "%3A")),
@@ -715,16 +777,30 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     kind: "contact",
   });
   const { half, quarter } = await mixes(people[0]!);
-  if (hasBrowser) {
+  if (!hasBrowser && !process.argv.includes("--activity") && !process.argv.includes("--mentions")) {
+    report(
+      "Right after the contact and deal fill, before PostgreSQL looked after its tables",
+      await load(people, importer, ids, undefined, half, seconds / 2),
+    );
+    console.log(`PostgreSQL was done with its tables by itself after ${String(await settle())}s.`);
+  }
+  const subjects = await fillEntries(owner, sql);
+  const { company } = subjects;
+  const { requests: entries, steps } = await entryRequests(people, company, sql);
+  if (process.argv.includes("--mentions")) {
+    met = await mentions(owner, sql);
+  } else if (process.argv.includes("--activity")) {
+    met = await activity(owner, sql, restart, company);
+  } else if (hasBrowser) {
     await settle();
-    const alone = await load(people, importer, ids, half, seconds * 2);
+    const alone = await load(people, importer, ids, entries, half, seconds * 2);
     report("The load without the browser", alone, true);
     await settle();
     const work = await person();
     const from = performance.now();
     const long = 12 * times;
     const [beside, { seen, asked, scrolled, spent }] = await Promise.all([
-      load(people, importer, ids, half, long),
+      load(people, importer, ids, entries, half, long),
       work().then((what) => ({ ...what, spent: (performance.now() - from) / 1000 })),
     ]);
     report("The same load with the browser", beside, true);
@@ -734,26 +810,29 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     );
     if (spent > long) met = false;
   } else {
-    report(
-      "Right after the fill, before PostgreSQL looked after its tables",
-      await load(people, importer, ids, half, seconds / 2),
-    );
-    console.log(
-      `\nPostgreSQL was done with its tables by itself after ${String(await settle())}s.`,
-    );
+    console.log("On their own with fresh statistics, 20 answers each, in milliseconds.");
+    if (!(await activity(owner, sql, restart, company))) met = false;
+    if (!(await (await dealRequests(people)).alone())) met = false;
+    if (!(await following(people[0]!, steps, subjects))) met = false;
+    for (const [group, request] of Object.entries(entries) as [keyof Entries, () => Request][]) {
+      if (!(await measure(titles[group], limits[group], () => request().work()))) met = false;
+    }
+    await settle();
     await alone(people[0]!, await every(people[0]!), often);
     report(
       "THE NUMBERS THAT COUNT: half of the first rows by name",
-      await load(people, importer, ids, half, seconds * 2),
+      await load(people, importer, ids, entries, half, seconds * 2),
       true,
     );
     await settle();
     report(
       "A quarter of the first rows by name",
-      await load(people, importer, ids, quarter, seconds),
+      await load(people, importer, ids, entries, quarter, seconds),
     );
     await settle();
+    if (!(await loseDeals(owner, sql))) met = false;
     if (!(await longHistory(owner, await lostOf(owner), often))) met = false;
+    if (!(await mentions(owner, sql))) met = false;
   }
   console.log(
     `\n${String(imported)} contacts were imported meanwhile. ${sql("SELECT pg_size_pretty(pg_database_size('snowblocks'))")} in all.`,

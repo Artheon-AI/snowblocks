@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH given AS (SELECT * FROM jsonb_to_recordset($3) \n                AS g (entry uuid, kind text, id uuid, place integer)),\n            gone AS (DELETE FROM entry_about a WHERE a.workspace_id = $1\n                AND a.entry_id = ANY($2) AND NOT EXISTS\n                    (SELECT FROM given g WHERE g.entry = a.entry_id AND g.id = a.target))\n        INSERT INTO entry_about AS a (workspace_id, task_id, note_id, file_id,\n            company_id, contact_id, deal_id, place, due, open, task_created_at)\n        SELECT $1, CASE WHEN $4 = 'task' THEN g.entry END, CASE WHEN $4 = 'note' THEN g.entry END,\n            CASE WHEN $4 = 'file' THEN g.entry END, CASE WHEN g.kind = 'company' THEN g.id END,\n            CASE WHEN g.kind = 'contact' THEN g.id END, CASE WHEN g.kind = 'deal' THEN g.id END,\n            g.place, t.due, CASE WHEN t.id IS NOT NULL THEN t.finished_at IS NULL AND t.trashed_at IS NULL END, t.created_at\n        FROM given g LEFT JOIN tasks t ON $4 = 'task' AND t.workspace_id = $1 AND t.id = g.entry\n        ORDER BY g.entry, g.id ON CONFLICT (workspace_id, entry_id, target) DO UPDATE\n            SET place = excluded.place, due = excluded.due, open = excluded.open\n            WHERE (a.place, a.due, a.open)\n                IS DISTINCT FROM (excluded.place, excluded.due, excluded.open)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "be1e8ee64973bde4123c5662d9b40399c899594c87580857628f1bfbce7a325e"
+}

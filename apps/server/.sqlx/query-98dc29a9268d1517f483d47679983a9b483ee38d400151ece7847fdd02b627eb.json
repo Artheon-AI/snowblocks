@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM tasks WHERE workspace_id = $1 AND trashed_at IS NULL\n                        AND similarity(fold(name), fold($2)) > 0.25\n                    ORDER BY similarity(fold(name), fold($2)) DESC, name, id LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tasks",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "98dc29a9268d1517f483d47679983a9b483ee38d400151ece7847fdd02b627eb"
+}

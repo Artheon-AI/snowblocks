@@ -350,7 +350,9 @@ fn drafts<'a>(read: &'a [Read<'a>], found: &Found, problems: &mut Vec<Problem>) 
 /// trash after this save, so nobody is called like them.
 fn names(found: &Found, drafts: &[Draft<'_>], problems: &[Problem]) -> HashMap<Uuid, String> {
     let there = found.linked.iter().filter(|(_, one)| !one.trashed);
-    let mut names: HashMap<_, _> = there.map(|(id, one)| (*id, one.name.clone())).collect();
+    let mut names: HashMap<_, _> = there
+        .map(|((_, id), one)| (*id, one.name.clone()))
+        .collect();
     for one in drafts {
         let asked = one.read.asked;
         // Of one that is refused itself nobody knows what it would be called.
@@ -363,7 +365,7 @@ fn names(found: &Found, drafts: &[Draft<'_>], problems: &[Problem]) -> HashMap<U
     names
 }
 
-/// Whatever a record names for the first time has to be there.
+/// Whatever a record names for the first time has to be there, and able to do what it is for.
 fn missing(found: &Found, drafts: &[Draft<'_>], problems: &mut Vec<Problem>) {
     let new = drafts.iter().filter(|one| one.read.asked.is_new());
     let new: HashSet<_> = new
@@ -379,23 +381,39 @@ fn missing(found: &Found, drafts: &[Draft<'_>], problems: &mut Vec<Problem>) {
                 continue;
             }
             let of = described(draft.read.fields, &field.name).map(|of| &of.is);
-            let there = match (of, id_in(value)) {
-                (Some(Type::Link(link)), Some(id)) => match found.linked.get(&id) {
-                    // An undo puts back also what nobody is shown until the other one comes back.
-                    Some(there) => {
-                        let gone = there.trashed || gone.contains(&id);
-                        asked.yields == Yields::Everything || asked.replaces || !gone
+            let wrong = match (of, id_in(value)) {
+                (Some(Type::Link(link)), Some(id)) => (!link.target(value).is_some_and(|kind| {
+                    let target = (kind, id);
+                    match found.linked.get(&target) {
+                        // An undo puts back also what nobody is shown until the other one comes back.
+                        Some(there) => {
+                            let gone = there.trashed || gone.contains(&id);
+                            asked.yields == Yields::Everything || asked.replaces || !gone
+                        }
+                        None => new.contains(&target),
                     }
-                    None => new.contains(&(link.kind, id)),
+                }))
+                .then_some(Reason::Missing),
+                // A completion names a historical actor, never an assignment.
+                (Some(Type::Person { .. }), Some(_))
+                    if asked
+                        .kind
+                        .completion()
+                        .is_some_and(|(_, by)| field.name == by) =>
+                {
+                    None
+                }
+                (Some(Type::Person { edits }), Some(id)) => match found.members.get(&id) {
+                    None => Some(Reason::Missing),
+                    Some(role) => (*edits && !role.edits()).then_some(Reason::OnlyReads),
                 },
-                (Some(Type::Person), Some(id)) => found.members.contains(&id),
-                _ => true,
+                _ => None,
             };
-            if !there {
+            if let Some(reason) = wrong {
                 problems.push(Problem {
                     field: Some(field.name.to_string()),
                     want: Some(value.clone()),
-                    ..asked.problem(Reason::Missing)
+                    ..asked.problem(reason)
                 });
             }
         }

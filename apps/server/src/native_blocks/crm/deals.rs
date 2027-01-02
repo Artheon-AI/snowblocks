@@ -2,6 +2,7 @@
 //! `docs/adr/0023-stages-stays-and-endings.md` says what a deal remembers.
 mod endings;
 mod people;
+pub(super) mod reminders;
 mod stays;
 mod undo;
 mod worth;
@@ -24,9 +25,12 @@ use super::{ADDED_BY, ADDED_WITH, CREATED, OWNER, SOURCE, order, place, rates, s
 use crate::platform::Failure;
 use crate::records::{
     Around, Arranged, Arranging, Beside, Board, Change, Description, Elsewhere, Field, Fields,
-    Follows, Kind, Link, List, Loaded, Note, Pending, Row, Start, Table, Type, Wish, Worth, said,
+    Follows, KeptText, Kind, Link, List, Loaded, Pending, Row, Start, Table, Type, Watch, Wish,
+    Worth, said,
 };
 
+const STEP: &str = "LEFT JOIN first_steps step ON step.workspace_id = $1
+    AND step.deal_id = r.id AND r.closed IS NULL";
 const NAME: Field = Field::once("name");
 pub(super) const STAGE: Field = Field::once("stage");
 const CLOSED: Field = Field::once("closed");
@@ -41,6 +45,20 @@ const FIELDS: &[Description] = &[
         .needed()
         .starts(Start::First),
     worth::VALUE,
+    Description::new("next_step", "Next step", Type::Link(Link::to("task", &[]).by_day()))
+        .follows()
+        .elsewhere(Elsewhere {
+            joins: &[STEP],
+            order: Some("step.due"),
+            reads: Some("task"),
+            ..Elsewhere::value("step.task_id")
+        })
+        .says(crate::records::Says {
+            joins: &[STEP, "LEFT JOIN tasks step_text ON step_text.workspace_id = $1 AND step_text.id = step.task_id"],
+            sql: "step_text.search LIKE ?",
+            word: None,
+            ids: Some("SELECT s.deal_id FROM first_steps s JOIN tasks t ON t.workspace_id = $1 AND t.id = s.task_id WHERE s.workspace_id = $1 AND t.search LIKE ?"),
+        }),
     Description::new(
         "expected_close",
         "Expected close",
@@ -99,6 +117,12 @@ fn contacts(fields: &Fields) -> Vec<&Value> {
 }
 
 impl Kind for Deals {
+    crate::records::assigned!("deals", "owner");
+
+    fn passages(&self) -> Option<crate::records::Passages> {
+        Some(super::passages::DEALS)
+    }
+
     fn name(&self) -> &'static str {
         "deal"
     }
@@ -201,6 +225,10 @@ impl Kind for Deals {
         }
     }
 
+    fn considers(&self) -> &'static [&'static str] {
+        &["company", "stage"]
+    }
+
     fn leads_on(&self, around: &Around<'_>, wish: &Wish) -> bool {
         endings::wins(around, wish)
     }
@@ -212,6 +240,55 @@ impl Kind for Deals {
         wishes: &'a [Wish],
     ) -> Pending<'a, Vec<Follows>> {
         Box::pin(endings::customers(db, workspace, wishes))
+    }
+
+    fn watches(&self) -> Option<Watch> {
+        // The months are part of the value. A price correction alone
+        // must not even wait for a person editing the task.
+        fn term(value: Option<&Value>) -> Option<u64> {
+            let value = value?;
+            (value["monthly"] != "0")
+                .then(|| value["months"].as_u64())
+                .flatten()
+        }
+        Some(|field, before, after| match field {
+            "value" => term(before) != term(after),
+            "name" | "owner" | "stage" | "try_again_on" | "closed" => true,
+            _ => false,
+        })
+    }
+
+    fn takes_along(&self, field: &str, other: Option<&str>) -> bool {
+        match other {
+            Some("owner") => field == "owner",
+            Some("title") => field == "name",
+            Some("finished_at" | "finished_by") => field == "stage",
+            _ => matches!(field, "stage" | "try_again_on" | "closed" | "value"),
+        }
+    }
+
+    fn companions<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        around: Around<'a>,
+        before: &'a [&'a Loaded],
+    ) -> Pending<'a, Vec<(Uuid, &'static str, Uuid)>> {
+        Box::pin(reminders::companions(db, workspace, around, before))
+    }
+
+    fn following<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        actor: Option<Uuid>,
+        around: Around<'a>,
+        settled: &'a [crate::records::Settled<'a>],
+        held: &'a std::collections::HashMap<Uuid, Loaded>,
+    ) -> Pending<'a, Vec<crate::records::Following>> {
+        Box::pin(reminders::following(
+            db, workspace, actor, around, settled, held,
+        ))
     }
 
     fn lock<'a>(
@@ -441,20 +518,20 @@ impl Kind for Deals {
         Box::pin(people::once_about(db, workspace, people))
     }
 
-    fn notes<'a>(
+    fn texts<'a>(
         &'a self,
         db: &'a mut PgConnection,
         workspace: Uuid,
         these: &'a [Uuid],
-    ) -> Pending<'a, Vec<Note>> {
-        Box::pin(endings::notes(db, workspace, these))
+    ) -> Pending<'a, Vec<KeptText>> {
+        Box::pin(endings::texts(db, workspace, these))
     }
 
     fn rewrite<'a>(
         &'a self,
         db: &'a mut PgConnection,
         workspace: Uuid,
-        texts: &'a [Note],
+        texts: &'a [KeptText],
     ) -> Pending<'a, ()> {
         Box::pin(endings::rewrite(db, workspace, texts))
     }

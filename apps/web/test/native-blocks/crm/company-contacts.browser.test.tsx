@@ -88,7 +88,7 @@ async function open(
         return Promise.resolve({ ...point, records: found });
       },
       save: () => Promise.resolve(undefined),
-      history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
+      history: () => Promise.resolve({ ...point, entries: [], linked: [], people: [] }),
       fields: (kind) => Promise.resolve(fields[kind]),
       similar: () => Promise.resolve(undefined),
       add: () => Promise.resolve(undefined),
@@ -100,6 +100,7 @@ async function open(
       keepRun: () => Promise.resolve(undefined),
       mentions: () => Promise.resolve(undefined),
       stays: () => Promise.resolve(undefined),
+      subjects: () => Promise.resolve(undefined),
       put: () => Promise.resolve(undefined),
     },
     { restored: () => {}, unsaved: () => {} },
@@ -147,7 +148,7 @@ it("shows everybody who works at a company with their job title there", async ()
     ["D", "Dan Falk", "No job title"],
   ]);
   const query = { kind: "contact", where: [{ field: "companies", is: "is", value: "berg" }] };
-  expect(p.asked).toEqual([query]);
+  expect(p.asked.filter(({ kind }) => kind !== "task")).toEqual([query]);
   await page.getByRole("link", { name: /Bo Ek/ }).click();
   expect(p.opened).toEqual([{ place: "record-contact-bo" }]);
 });

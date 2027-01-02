@@ -1,16 +1,25 @@
 import type { components } from "@snowblocks/api-client";
 
+import type { Together } from "./together";
+
 type Schemas = components["schemas"];
 
-/** A record as the server gives it. Which fields it has beside these depends on its kind. */
-export type RecordData = Schemas["Record"];
+/**
+ * A record as the server gives it. Which fields it has beside these depends on its kind. In a list
+ * or beside another record one with a long text is there in part: `excerpt` has the first words,
+ * and the text itself is left out.
+ */
+export type RecordData = Schemas["Record"] & { partial?: boolean; excerpt?: string };
 export type RecordName = Schemas["RecordName"];
 export type ReplacedField = Schemas["ReplacedField"];
 /** The IDs that new ones got from a save, by their text here, see `newText`. */
 export type Known = Map<string, string>;
 export type EditField = Schemas["EditField"];
 export type News = Schemas["RecordNews"];
-export type Change = Schemas["HistoryEntry"];
+export type Entry = Schemas["HistoryEntry"];
+/** A record that stands on the timeline of what it is about, such as a note. It is in `linked`. */
+export type Pointer = Extract<Entry, { entry: "pointer" }>;
+export type Change = Exclude<Entry, Pointer>;
 export type ChangedOption = Schemas["ChangedOption"];
 /** Whoever did something. An agent did it for a person, and the server by itself has nobody. */
 export type By = Pick<Change, "person" | "agent">;
@@ -31,7 +40,10 @@ export type RunChanges = Schemas["RunChanges"];
 /** Of a run only what it changed on one record, or in one field of it. */
 export type PartOfRun = { record: string; field?: string };
 
-/** Texts that keep a part of a name when somebody is erased, and how many there are. */
+/**
+ * What goes with a record that is erased, what stays, and the texts that keep a part of a name.
+ * `goes` stands for exactly that.
+ */
 export type Mentions = Schemas["Mentions"];
 
 /** What the server says about one field of a kind: its name, its type and what it can hold. */
@@ -47,7 +59,11 @@ export type RecordPerson = Schemas["RecordPerson"];
 /** Which record something is about. */
 export type Named = { kind: string; id: string };
 /** Another record that a save added or changed because of what it saved, and what changed there. */
-export type Follows = Named & { fields: string[] };
+export type Follows = Named & {
+  fields: string[];
+  /** For what the server made or changed it by itself, and the day that it says. */
+  effect?: Schemas["RecordEffect"];
+};
 /** What records are worth together, in the currency of the workspace. */
 export type Sums = Schemas["RecordSums"];
 /** What an undo did until now, over all requests with its ID. */
@@ -138,13 +154,15 @@ export type Words = {
   cleared?: string;
   /**
    * Fields that only say more of it when they change with it, by what stands before their value.
-   * One with nothing there is not said: it follows from the rest.
+   * One with nothing there is not said where it follows from the rest, and one with `null` never.
    */
-  along?: Record<string, string>;
+  along?: Record<string, string | null>;
 };
 /** What the engine has to know of a kind of record. Each block describes its own. */
 export type Kind = {
   name: string;
+  /** What one is called in a list or a sentence that nobody gave a title. */
+  unnamed?: string;
   /** Cells that show something else than one field, such as a name in two parts. */
   columns?: Record<string, Column>;
   /** What else a cell says, such as that a day has passed, by what the record says elsewhere. */
@@ -179,16 +197,24 @@ export type Kind = {
       to: { was: Option | undefined; is: Option | undefined; today: string },
     ) => Record<string, unknown>;
   };
+  /** Its records can be done. These fields say since when and by whom, and only a finish sets them. */
+  finishes?: { at: string; by: string };
   /** The kinds of records whose changes are in the history of this one too. */
   joins?: string[];
+  /** One stands on the timeline of what it is about, as an entry of its own. */
+  isEntry?: boolean;
   /** The column under which a table says what all of them come to together. */
   sum?: string;
   /** What the server works out for an answer about the record itself, and leaves out elsewhere. */
   workedOut?: string[];
   /** The kinds from which something is worked out that this one says, such as a sum. */
   follows?: string[];
+  /** A change can name exactly which records of this kind need to be read again. */
+  affected?: (by: string, news: News) => string[] | undefined;
   /** By the field. */
   words?: Record<string, Words>;
+  /** The fields in which people write together, and how two texts become one. */
+  writes?: Record<string, Together>;
 };
 
 /** Why an edit was not saved. The first ones come from the save, see `RecordProblemReason`. */
@@ -217,10 +243,23 @@ type Put =
       sums?: Sums;
     } & Partial<RecordPoint>)
   | { problem: Problem; problems: PutProblem[] };
-type Moved = ({ taken: TakenValue[] } & Partial<RecordPoint>) | { problem: Problem };
+type Moved =
+  | ({
+      taken: TakenValue[];
+      /** Each as it is now, and whether this changed anything about it. */
+      saved?: { id: string; version: number; isChanged?: boolean }[];
+      /** Open deals that have no next step any more, because what was one is done. */
+      leaves?: string[];
+    } & Partial<RecordPoint>)
+  | { problem: Problem };
 type Erased = RecordPoint | { problem: Problem };
-/** A new record, with an ID of its own from the start. */
-export type Adding = { kind: string; id: string; add: Record<string, unknown> };
+/** A new record, with an ID of its own from the start. `upload` is the content of a new file. */
+export type Adding = {
+  kind: string;
+  id: string;
+  add: Record<string, unknown>;
+  upload?: string;
+};
 /** Who is like a draft, and whom a save would link it to. */
 export type SimilarTo = Pick<Schemas["SimilarRecords"], "similar" | "links_to">;
 /** Nothing more is known of somebody new than what people call them, whatever their fields are. */
@@ -267,6 +306,26 @@ export type OptionRefused = { problem: Problem } & Partial<
     Pick<Extract<Schemas["Failure"], { error: "option_changed" }>, "by" | "agent">
 >;
 /** What the engine asks the server for. Nothing comes back when it did not answer. */
+/** Saved as this version. In the lines of the conflicts it says what somebody else saved first. */
+type Wrote = Partial<RecordPoint> & {
+  joined?: string;
+  version: number;
+  conflicts: Schemas["LineConflict"][];
+};
+export type FieldProblem = { field?: string | undefined; problem: Problem };
+export type Writes = {
+  /**
+   * Save long texts, which are put together with what others saved, or add the record that they are
+   * the first words of. `isLast` is for a page that goes away while it is on its way.
+   */
+  write: (
+    operation: string,
+    kind: string,
+    id: string,
+    what: { edit: EditField[]; version?: number } | { add: Record<string, unknown> },
+    isLast?: boolean,
+  ) => Promise<Wrote | { problems: FieldProblem[] } | undefined>;
+};
 export type Requests = {
   list: (query: Query, cursor?: string) => Promise<Schemas["RecordList"] | undefined>;
   ids: (query: Query, cursor?: string) => Promise<Schemas["RecordIds"] | undefined>;
@@ -281,12 +340,25 @@ export type Requests = {
   /** In which of the cells that a table shows the search stands. */
   hits: (query: Query, cursor?: string) => Promise<Schemas["RecordHits"] | undefined>;
   /** Up to 100 at a time. */
-  read: (ids: string[]) => Promise<Records | undefined>;
+  /** `isShort` is for whoever needs only the first words of a long text. */
+  read: (
+    ids: string[],
+    isShort?: boolean,
+    /** Say as well what the line about a long text is, for whoever looks for these words. */
+    lines?: string,
+  ) => Promise<(Records & { lines?: Record<string, string> }) | undefined>;
+  /** Whom records of a kind can be about. Those that have some come first. */
+  subjects: (
+    kind: string,
+    search: string,
+  ) => Promise<(Records & Pick<Schemas["RecordSubjects"], "having">) | undefined>;
   save: (
     operation: string,
     kind: string,
     id: string,
     edit: EditField[],
+    /** The version on which they wrote it. Nobody who was erased after it comes back with a text. */
+    version: number,
   ) => Promise<Saved | undefined>;
   /** Change up to 500 records as one change, all or none. */
   change: (
@@ -300,16 +372,20 @@ export type Requests = {
   put: (operation: string, cards: Putting[], worth?: boolean) => Promise<Put | undefined>;
   /**
    * Put up to 500 records in the trash as one change, or bring them back, all or none. `taken` are
-   * the addresses that they lost there.
+   * the addresses that they lost there. What can be done is finished or opened again the same way.
    */
-  move: (operation: string, records: Named[], to: "trash" | "back") => Promise<Moved | undefined>;
+  move: (
+    operation: string,
+    records: Named[],
+    to: "trash" | "back" | "done" | "open",
+  ) => Promise<Moved | undefined>;
   /** Change the options of a list. `records` counts those that got another one. */
   option: (
     operation: string,
     change: OptionChange,
   ) => Promise<({ records: number } & Partial<RecordPoint>) | OptionRefused | undefined>;
-  /** Erase a record from the trash for good. */
-  erase: (operation: string, id: string) => Promise<Erased | undefined>;
+  /** Erase a record from the trash for good, if what goes with it is still what they `saw`. */
+  erase: (operation: string, id: string, saw?: string) => Promise<Erased | undefined>;
   /** Take back a change or a run. The same operation goes on with it, until nothing is left. */
   undo: (
     operation: string,
@@ -320,8 +396,8 @@ export type Requests = {
   run: (run: string, cursor?: string) => Promise<RunChanges | undefined>;
   /** Be done with a run of this person. */
   keepRun: (run: string) => Promise<"kept" | "refused" | undefined>;
-  /** The newest first, a page at a time. */
-  history: (about: About, cursor?: string) => Promise<History | undefined>;
+  /** The newest first, a page at a time, or only so many of the next ones. */
+  history: (about: About, cursor?: string, limit?: number) => Promise<History | undefined>;
   /** What the records of a kind can say. */
   fields: (kind: string) => Promise<Field[] | undefined>;
   /** The texts that a person looks at before a record is erased. */
@@ -336,9 +412,11 @@ export type Requests = {
 
 /**
  * What a history is about: a record, some of its fields, or a run, which has no kind. Without an
- * ID it is everything.
+ * ID it is everything. `show` is one kind of entry alone, such as `change` or `note`.
  */
-export type About = { kind?: string; id?: string; fields?: string[] };
+export type About = { kind?: string; id?: string; fields?: string[]; show?: string };
+/** A person by themselves, or an agent for them. */
+export type Writer = Schemas["RecordWriter"];
 /** Which list it is: every record of a kind that fits, in an order. By name if it says none. */
 export type Query = {
   kind: string;
@@ -349,6 +427,14 @@ export type Query = {
   /** Of these one is enough, beside all of `where`. */
   any?: Schemas["FilterCondition"][];
   search?: string;
+  /** Only those whose name has words that begin with these. Names that begin so stand first. */
+  named?: string;
+  /** Only what this one added, by themselves or an agent for them. */
+  by?: Writer;
+  /** Say as well how many there are of the kind, and who added them. */
+  overall?: boolean;
+  /** Say what the line about a long text is, where its first words are not. */
+  lines?: boolean;
   /**
    * The fields that a table shows. The search then also finds what people read there, such as the
    * name of an owner.
@@ -356,6 +442,12 @@ export type Query = {
   shown?: string[];
   /** Those in the trash and no others, the last one first. */
   trash?: boolean;
+  /** Say how many are before today, today, later and without a day. A day has to order them first. */
+  by_day?: boolean;
+  /** Only say how many there are. */
+  count_only?: boolean;
+  /** Only so many of the first ones, up to 50, for a place that shows no more. The count is of all. */
+  limit?: number;
   /**
    * In the order of a board: one stage after the other, without what has ended. Without `sort` the
    * cards of a stage stay where people put them.

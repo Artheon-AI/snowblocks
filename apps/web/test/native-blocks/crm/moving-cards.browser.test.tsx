@@ -43,10 +43,13 @@ const middle = (part: Element, from = 0.5) => {
 };
 const frame = () => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go)));
 /** Press on a card and move a little, so that it lifts. */
-async function lift(name: string, more?: Pointer) {
+function press(name: string, more?: Pointer) {
   const [x, y] = middle(at(name), 0.8) as [number, number];
   fire("pointerdown", [x, y], at(name), more);
   fire("pointermove", [x + 6, y], window, more);
+}
+async function lift(name: string, more?: Pointer) {
+  press(name, more);
   await frame();
 }
 async function dragTo(place: number[], more?: Pointer) {
@@ -145,13 +148,14 @@ it("lifts a card under a finger that rests, and scrolls under one that moves", a
   await open({ deals: five });
   await expect.element(card("Ada")).toBeVisible();
   const finger = { pointerType: "touch" };
-  await lift("Ada", finger);
+  // A slow frame could turn the start of a scroll into a long press.
   const from = middle(at("Ada"), 0.8);
+  press("Ada", finger);
   await dragTo([from[0]!, from[1]! + 20], finger);
   await new Promise((go) => setTimeout(go, 320));
   expect(document.querySelector("[data-ghost]")).toBeNull();
   drop(finger);
-  await lift("Ada", finger);
+  press("Ada", finger);
   const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
   at("Ada").dispatchEvent(menu);
   expect(menu.defaultPrevented).toBe(true);

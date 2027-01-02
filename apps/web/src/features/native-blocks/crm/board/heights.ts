@@ -2,58 +2,8 @@
 export const GAP = 8;
 /** What stands over the first card, so that its edge can be seen. */
 export const EDGE = 1;
-/** So many cards say how high one is that nobody saw yet. */
-const ENOUGH = 5;
-const guess = 132;
-
-/**
- * How high the cards of a column are, as far as they were drawn. A card is as high as what it says,
- * so nobody knows it before.
- */
-export function createHeights() {
-  let known = new Map<string, number>();
-  /** Those whose record was there, so they say how high cards are here. */
-  const read = new Map<string, number>();
-  let usual = guess;
-  /** Each answer is a new one, so whoever has it knows that a height is another. */
-  const answer = () => {
-    const [heights, other] = [known, usual];
-    return { of: (id: string) => heights.get(id) ?? other, usual: other };
-  };
-  let now = answer();
-  let changed = () => {};
-  const watch = new ResizeObserver((entries) => {
-    let isOther = false;
-    for (const { target, borderBoxSize } of entries) {
-      const { id = "", read: isRead } = (target as HTMLElement).dataset;
-      const height = borderBoxSize[0]!.blockSize;
-      // A card that just went away has no height any more.
-      if (!height || known.get(id) === height) continue;
-      if (!isOther) known = new Map(known);
-      known.set(id, height);
-      isOther = true;
-      // It stays from then on, or what is far away would move while somebody scrolls.
-      if (isRead === undefined || read.size >= ENOUGH) continue;
-      read.set(id, height);
-      usual = Math.round([...read.values()].reduce((all, one) => all + one) / read.size);
-    }
-    if (!isOther) return;
-    now = answer();
-    changed();
-  });
-  return {
-    get: () => now,
-    watch: (tell: () => void) => {
-      changed = tell;
-      return () => void (changed = () => {});
-    },
-    observe: (card: HTMLElement) => {
-      watch.observe(card);
-      return () => watch.unobserve(card);
-    },
-  };
-}
-export type Heights = ReturnType<typeof createHeights>;
+/** As high as a card is before anybody saw it. */
+export const CARD = 164;
 
 /** Where each card begins, and at the end where one more would. */
 export function placesOf(ids: string[], heightOf: (id: string) => number) {

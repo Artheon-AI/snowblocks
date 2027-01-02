@@ -26,7 +26,7 @@ const fields: Field[] = [
     type: "choice",
     options: [option("p", "Prospect"), option("c", "Customer")],
   },
-  { ...about("owner", "Owner"), type: "person" },
+  { ...about("owner", "Owner"), type: "person", edits: false },
   { ...about("notes", "Notes"), type: "text", longest: 5000, lines: true },
   { ...about("location", "Location"), type: "text", longest: 200, lines: false },
   { ...about("employees", "Employees"), type: "number", whole: true },
@@ -141,7 +141,7 @@ async function open({
         save(settled(edits, known));
         return Promise.resolve({ version: ada.version, known, revision, mark: "one" });
       },
-      history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
+      history: () => Promise.resolve({ ...point(), entries: [], linked: [], people: [] }),
       fields: (kind) => Promise.resolve(kind === "deal" ? [] : fields),
       similar: () => Promise.resolve({ similar: [], links_to: null }),
       add: () => Promise.resolve(undefined),
@@ -153,6 +153,7 @@ async function open({
       keepRun: () => Promise.resolve(undefined),
       mentions: () => Promise.resolve(undefined),
       stays: () => Promise.resolve(undefined),
+      subjects: () => Promise.resolve(undefined),
       put: () => Promise.resolve(undefined),
     },
     { restored: () => {}, unsaved: () => {} },

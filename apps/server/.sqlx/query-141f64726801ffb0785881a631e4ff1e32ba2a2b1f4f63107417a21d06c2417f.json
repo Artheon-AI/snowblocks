@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file_contents SET sent_at = now() - interval '361 hours' WHERE workspace_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "141f64726801ffb0785881a631e4ff1e32ba2a2b1f4f63107417a21d06c2417f"
+}

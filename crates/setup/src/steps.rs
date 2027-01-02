@@ -349,6 +349,7 @@ fn environment(system: &dyn System, plan: &Plan) -> Vec<(&'static str, String)> 
     let path = |path: &Path| path.display().to_string();
     let mut all = vec![
         ("SNOWBLOCKS_DATABASE_SOCKET", path(&layout.socket)),
+        ("SNOWBLOCKS_FILES", path(&layout.files())),
         ("SNOWBLOCKS_WEB_DIR", path(&layout.program("web"))),
         ("SNOWBLOCKS_PORT", plan.port.to_string()),
         ("SNOWBLOCKS_UPDATE", path(&layout.setting(UPDATE))),
@@ -524,6 +525,34 @@ pub(crate) fn as_server(system: &dyn System, plan: &Plan) -> Command {
     let mut command = system.run_as(Who::Server, &system.layout().program(SERVER));
     command.envs(environment(system, plan));
     command
+}
+
+/// Let the installed server inspect and, after confirmation, mark its own folder.
+/// The account and the settings must be exactly the ones used by the service.
+///
+/// # Errors
+/// Returns the server's explanation when it cannot proceed.
+pub fn go_on_without_files(
+    system: &dyn System,
+    plan: &Plan,
+    asks: bool,
+    confirmed: bool,
+) -> Result<String, Problem> {
+    update::check_finished(system.layout())?;
+    let mut command = as_server(system, plan);
+    command.arg("--go-on-without-files");
+    if confirmed {
+        command.args(["--confirm", "go-on"]);
+    } else if asks {
+        command.stdin(Stdio::inherit()).stderr(Stdio::inherit());
+    }
+    finish("Choosing the folder of files", command.output()).map_err(|why| {
+        Problem::new(
+            "files_unavailable",
+            why.message,
+            "Check the folder and your backups before trying again.",
+        )
+    })
 }
 
 /// A new link that makes the first account, which ends every earlier one. None once somebody has

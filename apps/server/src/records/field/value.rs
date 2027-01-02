@@ -27,6 +27,21 @@ pub(super) fn lines(value: &Value, longest: usize) -> Result<Option<&str>, Inval
         Value::Null => return Ok(None),
         value => value.as_str().ok_or(Invalid)?.trim(),
     };
+    checked(text, longest)
+}
+
+/// Check what will actually be stored, including line endings and escapes.
+pub(super) fn document(value: &Value, longest: usize) -> Result<Option<String>, Invalid> {
+    use snowblocks_actions::document::{read, write};
+    if value.is_null() {
+        return Ok(None);
+    }
+    let text = write(&read(value.as_str().ok_or(Invalid)?));
+    checked(&text, longest)?;
+    Ok((!text.is_empty()).then_some(text))
+}
+
+fn checked(text: &str, longest: usize) -> Result<Option<&str>, Invalid> {
     let strange = |letter: char| letter.is_control() && !['\n', '\t'].contains(&letter);
     if text.chars().any(strange) || text.chars().count() > longest {
         return Err(Invalid);

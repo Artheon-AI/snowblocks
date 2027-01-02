@@ -28,6 +28,7 @@ import { Foot } from "./foot";
 import { Headings } from "./head";
 import { actOf, isStep, type Act } from "./keys";
 import type { Shown, Sort, TableLayout } from "./layout";
+import type { OwnCells } from "./own-cell";
 import { coveredIn, revealIn } from "./reveal";
 import { Row } from "./row";
 import { RowMenu, type MenuAt } from "./row-menu";
@@ -51,6 +52,7 @@ export function RecordTable({
   query,
   rows,
   columns: arranged,
+  own,
   widthOf,
   sort,
   arrange,
@@ -74,6 +76,8 @@ export function RecordTable({
   rows: RowsHeld;
   /** The first one is the name. The fields of all are known by now. */
   columns: Shown[];
+  /** Those that the block shows in a way of its own. */
+  own?: OwnCells | undefined;
   /** How wide a column is that somebody adds. */
   widthOf: (name: string) => number;
   /** In the order that they count. */
@@ -153,11 +157,10 @@ export function RecordTable({
   /** The keyboard is in the table. Its cell stays selected while it is elsewhere. */
   const [hasKeyboard, setKeyboard] = useState(false);
   const isTicking = !!ticks && (ticks.ids.size > 0 || ticks.isWaiting);
-  const isWorking =
-    (!!selected && (hasKeyboard || selected.isEdited)) ||
-    [hasMenu, !!menu, isTicking, !!closePeek].includes(true);
+  const hasOpen = [!!selected?.isEdited, hasMenu, !!menu, isTicking].includes(true);
+  const isWorking = hasOpen || (!!selected && hasKeyboard) || !!closePeek;
   // Nothing moves under the hands of a person.
-  useHold(list, isWorking);
+  useHold(list, isWorking, { isFirm: hasOpen, id: selected?.id });
   /** The keys are about rows that nobody knows yet. */
   const isMoving = isReading || selected?.isKnown === false;
   /** What the last key could not do. */
@@ -176,8 +179,10 @@ export function RecordTable({
   const isDayAt = (cell: At) => records.column(cell)!.is.type === "date";
   /** A list that they opened before its record is there. */
   const isOpening = !!at && !!selected?.isEdited && wayOf(records, at, canEdit) === "unread";
+  const special = selected && own?.[selected.column];
   /** Open the cell, unless nobody can ever change it. */
   function edit(typed?: string) {
+    if (special) return special.opens(selected.id) ? cursor.edit(typed) : undefined;
     const way = at && wayOf(records, at, canEdit);
     if (!at || way === "fixed") return;
     if (isChosen(records.column(at)!.is) || isDayAt(at)) {
@@ -233,6 +238,7 @@ export function RecordTable({
         return flushSync(() => edit(""));
       case "clear":
         if (!at) return;
+        if (special) return say(special.keeps(at.id) ?? "");
         if (wayOf(records, at, canEdit) !== "free") return edit();
         if (!records.column(at)!.needed) emptyIn(records, at);
         return;
@@ -269,7 +275,10 @@ export function RecordTable({
     const isValue = at && at.column !== "name";
     const spot = !at
       ? "nowhere"
-      : isValue && ["free", "unread"].includes(wayOf(records, at, canEdit))
+      : isValue &&
+          (special
+            ? special.opens(at.id)
+            : ["free", "unread"].includes(wayOf(records, at, canEdit)))
         ? "value"
         : "command";
     const what = actOf(event.nativeEvent, spot);
@@ -282,7 +291,7 @@ export function RecordTable({
     if (note) note.focus();
     // After the last cell the keyboard leaves the table.
     else if (!what || act(what) === false) return;
-    say("");
+    if (what?.do !== "clear") say("");
     if (what?.do !== "begin") event.preventDefault();
   }
   // The arrows, J and K begin in the table while nothing else has the keyboard.
@@ -301,7 +310,7 @@ export function RecordTable({
     window.addEventListener("keydown", hear);
     return () => window.removeEventListener("keydown", hear);
   }, []);
-  useClipboard(box, isMoving ? undefined : at, edit);
+  useClipboard(box, isMoving ? undefined : at, edit, special);
 
   /** The keyboard goes on in the table after a press on a box. */
   const keepKeyboard = {
@@ -391,7 +400,7 @@ export function RecordTable({
             {drawn.map(({ id, index }) => (
               <Row
                 key={id}
-                {...{ kind, id, index, height, names, hasKeyboard, found, look }}
+                {...{ kind, id, index, height, names, own, hasKeyboard, found, look }}
                 {...{ ticks, isTicking, keepKeyboard }}
                 selected={id === selected?.id ? selected : undefined}
                 isOpened={id === opened}

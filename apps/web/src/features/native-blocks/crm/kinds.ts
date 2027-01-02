@@ -1,27 +1,47 @@
 import {
   Building2,
+  Check,
   ContactRound,
+  FileText,
   Handshake,
+  NotebookPen,
+  SquareCheck,
   UserRound,
   Users,
   type LucideIcon,
 } from "lucide-react";
 
 import type { KindLook } from "@/features/records/record-mark";
-import { recordPages, type RecordKind, type RecordsPlace } from "@/lib/place";
+import { everyKind, kindsWith, type KindName } from "@/lib/kinds";
+import { recordPages, type Place, type RecordKind, type RecordsPlace } from "@/lib/place";
 import type { Kind } from "@/sync/records/types";
 import { companies } from "./companies";
 import { contacts } from "./contacts";
 import { dealViews, isOpen, type View } from "./deal-views";
 import { deals } from "./deals";
+import { files, notes, tasks } from "./entries";
 import { CompanyStays, ContactStays } from "./what-stays";
 
-/** What is the same for every record of a kind, and differs from one kind to the next. */
-export type AboutKind = KindLook & {
+/** What the trash, the history and every message need of a kind, whatever else there is for it. */
+type SaidOfKind = KindLook & {
   /** What its cells say, and which of them belong together. */
   cells: Kind;
   one: string;
-  many: string;
+  /** Its mark where somebody adds one, if that is another one. */
+  adds?: LucideIcon;
+  /** The letter that adds one wherever somebody is in the CRM. */
+  key?: string;
+  /** The page with all of them, where that is no table. */
+  all?: Place;
+  /**
+   * What goes with one that is erased, and what does not. Without it only the one itself goes, and
+   * nobody has to type its name.
+   */
+  goes?: string;
+  stays?: string;
+};
+/** The same with all that differs from one kind to the next on its page and in its table. */
+export type AboutKind = SaidOfKind & {
   /** The mark of one at the top of its page has more room, and maybe another shape. */
   large?: string;
   /** Fields that stand in the details while they are empty too, so somebody sees what is missing. */
@@ -32,9 +52,6 @@ export type AboutKind = KindLook & {
   told?: string[];
   /** What a link says that the record leans on, by its cell. It stands above all fields. */
   leads?: string[];
-  /** What goes with one that is erased, and what does not. */
-  goes: string;
-  stays?: string;
   /** The page with all of them, and how it is found. */
   page: RecordsPlace;
   pageIcon: LucideIcon;
@@ -61,8 +78,8 @@ export type AboutKind = KindLook & {
 };
 
 /**
- * Every kind of record that the CRM has, in the order in which people see them. A new kind begins
- * here and in `RecordKind`. The types then name each place that has something to say about it.
+ * The kinds that have a table and pages. A new kind begins in `lib/kinds.ts`, which says what there
+ * is for it. The types then name each place that has something to say about it.
  */
 export const recordKinds: Record<RecordKind, AboutKind> = {
   company: {
@@ -75,8 +92,9 @@ export const recordKinds: Record<RecordKind, AboutKind> = {
     line: { takes: "Name or website", example: "Fjellpost" },
     shows: ["status", "owner", "domains", "industry", "employees"],
     above: ["description", "open_deals"],
-    goes: "It goes from everywhere, with its history.",
+    goes: "It goes from everywhere, with its history and what was written only about it.",
     stays: "Its contacts and deals stay.",
+    about: "A note, a task or a file is about it since.",
     holds: "Another deal of theirs is won.",
     Stays: CompanyStays,
   },
@@ -92,8 +110,9 @@ export const recordKinds: Record<RecordKind, AboutKind> = {
     shows: ["companies", "emails", "phones", "owner"],
     above: ["first_name", "last_name", "open_deals"],
     leads: ["companies.job_title"],
-    goes: "They go from everywhere, with their history.",
+    goes: "They go from everywhere, with their history and what was written only about them.",
     stays: "In their deals it says Removed contact.",
+    about: "A note, a task or a file is about them since.",
     isPerson: true,
     Stays: ContactStays,
   },
@@ -109,24 +128,54 @@ export const recordKinds: Record<RecordKind, AboutKind> = {
     board: "stage",
     shows: ["stage", "value", "expected_close", "owner", "company", "contacts"],
     above: [
-      ...["days_in_stage", "expected_value"],
+      ...["days_in_stage", "expected_value", "next_step"],
       ...["lost_before", "lost_before_because", "lost_before_note"],
     ],
     told: ["paused_until"],
-    goes: "It goes from everywhere, with its history.",
+    goes: "It goes from everywhere, with its history and what was written only about it.",
     stays: "Its company and contacts stay.",
+    about: "A note, a task or a file is about it since.",
   },
 };
-export const kindNames = Object.keys(recordKinds) as RecordKind[];
+/** Those that are about the others. Each is an icon and a name where somebody sees one of them. */
+const entries: Record<Exclude<KindName, RecordKind>, SaidOfKind> = {
+  task: {
+    cells: tasks,
+    one: "Task",
+    many: "Tasks",
+    icon: Check,
+    isBare: true,
+    adds: SquareCheck,
+    key: "T",
+    all: "crm-tasks",
+  },
+  note: {
+    cells: notes,
+    one: "Note",
+    many: "Notes",
+    icon: NotebookPen,
+    isBare: true,
+    key: "C",
+    all: "crm-notes",
+  },
+  file: {
+    ...{ cells: files, one: "File", many: "Files", icon: FileText, isBare: true },
+    gone: "is removed",
+  },
+};
+/** Every kind of record that the CRM has. */
+export const allKinds: Record<KindName, SaidOfKind> = { ...recordKinds, ...entries };
+/** Those with a table. */
+export const kindNames = kindsWith("table");
 /** Where all records of a kind are. */
 export const allOf = (kind: RecordKind) => ({
   page: recordPages[kind],
   title: `All ${recordKinds[kind].many.toLowerCase()}`,
 });
 /** What the records on this page can say. */
-export const kinds: Kind[] = Object.values(recordKinds).map(({ cells }) => cells);
+export const kinds: Kind[] = everyKind.map((kind) => allKinds[kind].cells);
 
-/** All of them in a sentence, such as "company or contact". */
+/** The kinds that have a table, such as "company or contact". */
 export const anyKind = new Intl.ListFormat("en-GB", { type: "disjunction" }).format(
-  kindNames.map((kind) => recordKinds[kind].one.toLowerCase()),
+  kindNames.map((kind) => allKinds[kind].one.toLowerCase()),
 );

@@ -4,11 +4,12 @@ import { OutsideLink } from "@/components/outside";
 import { PersonName, PersonPicture } from "@/components/person";
 import { readMoney, sayAmount, sayMoney, totalOf } from "@/lib/amounts";
 import { bareAddress, callTo, mailTo } from "@/lib/links";
-import { dayFor, dayLabel, isDay, wholeDay } from "@/lib/days";
+import { dayFor, dayLabel, isDay, wholeDay, type Day } from "@/lib/days";
+import { useToday, useTodayHere } from "@/lib/today";
 import { cn } from "@/lib/utils";
-import type { RecordKind } from "@/lib/place";
 import type { Aside, FieldType, Option } from "@/sync/records/types";
-import { NameOf, RecordLink } from "./record-link";
+import { useOf } from "@/sync/records/use-records";
+import { NameOf, RecordLink, useKind } from "./record-link";
 import { RecordMark } from "./record-mark";
 import { personIn, useSource, wordsOf } from "./source";
 
@@ -63,6 +64,24 @@ export function hintOf(is: FieldType, text: string, { hint }: Aside = {}): strin
   return hint;
 }
 
+/** The mark of a record to which a link leads, whatever kind it is of. */
+export function MarkOf({ kind, id, className }: { kind: string; id: string; className?: string }) {
+  const { records } = useSource();
+  const name = useOf(records, id, () => records.called(id));
+  return <RecordMark kind={useKind(kind, id)} {...{ name }} {...(className && { className })} />;
+}
+
+/** A day of the workspace, wherever whoever looks at it is. */
+const DateWords = ({ day }: { day: Day }) => dayLabel(day, useToday(useSource().zone));
+/** The day on which something was for whoever looks. */
+const MomentWords = ({ at }: { at: string }) => dayLabel(dayFor(new Date(at)), useTodayHere());
+/** How many days it is by now. */
+function DaysWords({ is, since }: { is: FieldType; since: string }) {
+  const source = useSource();
+  useToday(source.zone);
+  return wordsOf(source, is, since);
+}
+
 type ValueProps = {
   is: FieldType;
   text: string;
@@ -94,7 +113,6 @@ export function Value({
   isTold = false,
 }: ValueProps) {
   const source = useSource();
-  const { records } = source;
   const line = whole ? "min-w-0 wrap-anywhere whitespace-pre-line" : "truncate";
   if (!text) return null;
   const { says, is: look } = aside ?? {};
@@ -130,17 +148,10 @@ export function Value({
   }
   if (is.type === "link")
     return opens ? (
-      <RecordLink
-        mark
-        kind={is.kind as RecordKind}
-        id={text}
-        {...(opens === "press" && { tabIndex: -1 })}
-      />
+      <RecordLink mark kind={is.kind} id={text} {...(opens === "press" && { tabIndex: -1 })} />
     ) : (
       <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
-        {!isBare && (
-          <RecordMark kind={is.kind} name={records.called(text)} className="size-4 text-[9px]" />
-        )}
+        {!isBare && <MarkOf kind={is.kind} id={text} className="size-4 text-[9px]" />}
         <NameOf id={text} className={line} />
       </span>
     );
@@ -153,18 +164,17 @@ export function Value({
         </span>
       );
   }
-  if (is.type === "moment" || (is.type === "date" && isDay(text))) {
-    const day = is.type === "date" ? text : dayFor(new Date(text));
+  if (is.type === "moment" || is.type === "days" || (is.type === "date" && isDay(text)))
     return (
       <span title={hint} className={counted}>
-        {says ?? dayLabel(day)}
-      </span>
-    );
-  }
-  if (is.type === "days")
-    return (
-      <span title={hint} className={counted}>
-        {wordsOf(source, is, text)}
+        {says ??
+          (is.type === "moment" ? (
+            <MomentWords at={text} />
+          ) : is.type === "days" ? (
+            <DaysWords is={is} since={text} />
+          ) : (
+            <DateWords day={text} />
+          ))}
       </span>
     );
   const target = links ? targetOf(is, text) : undefined;

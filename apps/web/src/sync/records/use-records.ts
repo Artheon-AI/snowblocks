@@ -2,7 +2,10 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { useDesktop } from "@/lib/desktop";
+import { handsHere } from "@/lib/hands";
 import { useToday } from "@/lib/today";
+import { transfersOf } from "@/sync/transfers/transfers";
 import { workKey, type Work } from "@/sync/work";
 import type { At } from "./edits";
 import type { Found } from "./hits";
@@ -10,6 +13,7 @@ import { createRecords, type RecordsOfPage } from "./records";
 import { requestsOf } from "./requests";
 import type { About, Aside, Kind, Query } from "./types";
 import { undosOf } from "./undos";
+import { writingsOf } from "./writings";
 
 /**
  * Give the work of this membership its records. They go with it, so nothing of them is left when
@@ -25,26 +29,46 @@ export function useRecordsOf(
 ) {
   const cache = useQueryClient();
   const scope = JSON.stringify(context);
+  const connection = useDesktop()?.connection;
   useLayoutEffect(() => {
     if (known) return;
     const own = JSON.parse(scope) as typeof context;
+    // React can run this twice, and two of them would both save what is kept.
+    if (cache.getQueryData<Work>(workKey(own))?.records) return;
     const change = (changes: Partial<Work>) =>
       cache.setQueryData<Work>(workKey(own), (work) => work && { ...work, ...changes });
-    const records = createRecords(
-      kinds,
-      requestsOf(client, own, () => records.wake()),
-      {
-        restored: () => change({ restored: true }),
-        unsaved: (unsaved) => change({ unsaved }),
-        undos: undosOf(own),
-      },
-    );
+    const refused = () => records.wake();
+    const requests = requestsOf(client, own, refused);
+    const records: RecordsOfPage = createRecords(kinds, requests, {
+      restored: () => change({ restored: true }),
+      unsaved: (unsaved, waiting) => change({ unsaved, waiting }),
+      undos: undosOf(own),
+      writings: { ...writingsOf(own), write: requests.write },
+      transfers: transfersOf({ client, workspace: own, refused }, connection),
+      hands: handsHere(),
+    });
     change({ records });
-  }, [cache, client, kinds, known, scope]);
+    records.writing.load();
+  }, [cache, client, connection, kinds, known, scope]);
   // The page that follows changes can be another one than the page that was here first.
   useEffect(() => {
     known?.follow(wake);
   });
+  // A phone can end a page that is out of sight without another word.
+  useEffect(() => {
+    if (!known) return;
+    const flush = () => {
+      known.writing.flush();
+      known.draft.flush();
+    };
+    const hidden = () => document.hidden && flush();
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  }, [known]);
 }
 
 /** When a record was opened last, and whether that was right after the one before. */
@@ -146,11 +170,34 @@ export function useTimeline(records: RecordsOfPage, about: About) {
   useEffect(() => (isOfOne ? showCalmly(timeline.show) : timeline.show()), [timeline, isOfOne]);
   return { timeline, ...useSyncExternalStore(timeline.watch, timeline.get) };
 }
+/**
+ * The same where somebody chooses what shows. The entries of the last choice stay until there is an
+ * answer about the new one.
+ */
+export function useChangingTimeline(records: RecordsOfPage, about: About) {
+  const now = useTimeline(records, about);
+  const key = JSON.stringify([about.kind, about.id, about.fields]);
+  const [last, setLast] = useState({ records, key, timeline: now.timeline });
+  const before = useSyncExternalStore(last.timeline.watch, last.timeline.get);
+  const isOther = last.records !== records || last.key !== key;
+  const isKnown = !!now.entries || now.failed;
+  if (last.timeline !== now.timeline && (isOther || isKnown))
+    setLast({ records, key, timeline: now.timeline });
+  if (isOther || isKnown) return { ...now, isBefore: false };
+  return { timeline: last.timeline, ...before, isBefore: last.timeline !== now.timeline };
+}
 /** Keep these records up to date for as long as this is on screen. */
 export function useShown(records: RecordsOfPage, ids: string[]) {
   // A name can have a space in it, see `newText`.
   const all = ids.join("\n");
   useEffect(() => records.show(all ? all.split("\n") : []), [records, all]);
+}
+/** Whether a cell shows a long text that is not there yet, which is read while this is on screen. */
+export function useLacking(records: RecordsOfPage, at: At) {
+  const { is } = useColumn(records, at)!;
+  const isLong = is.type === "text" && is.lines;
+  useEffect(() => (isLong ? records.showWhole([at.id]) : undefined), [records, at.id, isLong]);
+  return useOf(records, at.id, () => records.lacks(at));
 }
 /** One cell. Whatever uses it is drawn again only when this very cell says something else. */
 export const useCell = (records: RecordsOfPage, at: At) =>

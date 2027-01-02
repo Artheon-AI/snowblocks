@@ -15,7 +15,7 @@ import type { Trail } from "./around";
 import { companyIn } from "./company-contacts";
 import { filtersOf } from "./deal-views";
 import { recordKinds } from "./kinds";
-import { useKeys } from "./use-keys";
+import { useKeys } from "@/features/records/use-keys";
 
 /**
  * Among all of its kind a record is looked for only in so many. Whoever opened it from a list goes

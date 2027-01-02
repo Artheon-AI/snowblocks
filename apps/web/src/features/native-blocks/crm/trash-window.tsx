@@ -3,17 +3,18 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react
 
 import { field, FormWindow } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
-import { EraseQuestion, RestoreButton } from "@/features/records/erase";
+import { EraseQuestion, RestoreButton, useErasing } from "@/features/records/erase";
 import { NameOf } from "@/features/records/record-link";
 import { RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import { usePaused } from "@/features/records/table/search";
 import { daysLeft, isAlmostErased } from "@/lib/dates";
-import type { RecordKind } from "@/lib/place";
+import { everyKind, type KindName } from "@/lib/kinds";
+import { useClock } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import type { Query } from "@/sync/records/types";
 import { useLists, useOf, useShown } from "@/sync/records/use-records";
-import { kindNames, recordKinds } from "./kinds";
+import { allKinds } from "./kinds";
 
 /** So many stand in the window at once. Whoever looks for another one types its name. */
 const MOST = 200;
@@ -22,9 +23,9 @@ const MANY = 8;
 
 /** The deleted ones of every kind. */
 const inTrash = (search = "") =>
-  kindNames.map((kind): Query => ({ kind, trash: true, ...(search && { search }) }));
+  everyKind.map((kind): Query => ({ kind, trash: true, ...(search && { search }) }));
 const sum = (lists: { count?: number }[]) => lists.reduce((all, { count = 0 }) => all + count, 0);
-/** How many records of all kinds are in the trash. Nothing until that is known. */
+/** How much of every kind is in the trash. Nothing until that is known. */
 export function useTrashCount() {
   const { records } = useSource();
   const lists = useLists(records, inTrash());
@@ -94,7 +95,7 @@ export function TrashWindow({
           </p>
         ) : (
           <ul
-            aria-label="Deleted records"
+            aria-label="In the trash"
             className="flex max-h-[60dvh] flex-col divide-y divide-hair overflow-y-auto"
           >
             {items.map(({ kind, id, trashedAt }) => (
@@ -115,14 +116,14 @@ export function TrashWindow({
           </ul>
         )}
       </div>
-      <Button className="self-end max-sm:h-11 max-sm:w-full" onClick={close}>
+      <Button className="self-end max-sm:h-11" onClick={close}>
         Done
       </Button>
     </FormWindow>
   );
 }
 
-type Item = { kind: RecordKind; id: string; trashedAt: string };
+type Item = { kind: KindName; id: string; trashedAt: string };
 /** Those of these that are read, the one that was deleted last first. */
 function useNewest(ids: string[]) {
   const { records } = useSource();
@@ -132,7 +133,7 @@ function useNewest(ids: string[]) {
       const now = ids.flatMap((id): Item[] => {
         const record = records.get(id);
         return record?.trashed_at
-          ? [{ kind: record.kind as RecordKind, id, trashedAt: record.trashed_at }]
+          ? [{ kind: record.kind as KindName, id, trashedAt: record.trashed_at }]
           : [];
       });
       setItems(now.toSorted((a, b) => b.trashedAt.localeCompare(a.trashedAt)).slice(0, MOST));
@@ -148,17 +149,19 @@ function Line({ kind, id, trashedAt, leave }: Item & { leave: () => void }) {
   const { records, canEdit, canErase } = useSource();
   const name = useOf(records, id, () => records.called(id));
   const [isAsking, ask] = useState(false);
+  const isErasing = !!useErasing(id);
   const button = useRef<HTMLButtonElement>(null);
-  const { one, goes, stays } = recordKinds[kind];
+  const { one, goes, stays } = allKinds[kind];
+  const left = useClock(() => daysLeft(trashedAt));
   return (
-    <li className="flex min-h-(--item-h) items-center gap-2.5 py-1.5 max-sm:flex-wrap">
+    <li className="flex min-h-(--item-h) items-center gap-2.5 py-1.5">
       <RecordMark {...{ kind, name }} className="size-7 text-xs" />
       <span className="flex min-w-0 flex-1 flex-col">
         <NameOf id={id} className="truncate font-medium" />
         <span className="truncate text-text-2">
           {one},{" "}
           <span className={cn("tabular-nums", isAlmostErased(trashedAt) && "text-destructive")}>
-            {daysLeft(trashedAt).toLowerCase()}
+            {left.toLowerCase()}
           </span>
         </span>
       </span>
@@ -171,9 +174,10 @@ function Line({ kind, id, trashedAt, leave }: Item & { leave: () => void }) {
               size="sm"
               className="max-sm:h-11"
               aria-label={`Erase ${name ?? "it"} now`}
-              onClick={() => ask(true)}
+              aria-disabled={isErasing}
+              onClick={() => !isErasing && ask(true)}
             >
-              Erase now
+              {isErasing ? "Erasing…" : "Erase now"}
             </Button>
             <EraseQuestion
               {...{ kind, id, goes, stays, leave }}

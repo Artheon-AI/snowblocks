@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO timeline (workspace_id,kind,entry_id,company_id,about,mentioned,happened_at)\n        VALUES ($1,'visit',$2,$3,true,false,clock_timestamp())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3c1f9f7cd5c191fe46ac2783668191be6a2b72214a197dcbce0d415912db94ad"
+}

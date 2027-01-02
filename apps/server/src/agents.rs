@@ -17,6 +17,8 @@ mod http;
 mod mcp;
 mod registrations;
 mod requests;
+mod run;
+pub(crate) use run::current_run;
 mod tools;
 
 pub(crate) use self::http::{credential_routes, open_routes, protocol_routes, routes};

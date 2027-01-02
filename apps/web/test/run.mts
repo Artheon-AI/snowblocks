@@ -127,8 +127,8 @@ export async function browserRun(database: Postgres, browser: Browser) {
   await button("Stop").press("Enter");
   await button("Go on").waitFor();
   assert(await keeps(), "Nobody could go on after a reload");
+  // Settings open at the account, also from inside the CRM.
   await button("Settings").press("Enter");
-  await button("You").press("Enter");
   await button("Log out this device").press("Enter");
   await button("Sign in").waitFor();
   assert(!(await keeps()), "An undo is still on this machine after signing out");

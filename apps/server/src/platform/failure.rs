@@ -32,6 +32,8 @@ pub(crate) enum Failure {
     Unauthorized,
     InvalidCredentials,
     AccessChanged,
+    /// A handover needs a different member who may edit records.
+    RecipientUnavailable,
     /// The Owner cannot leave before someone else is the Owner.
     OwnerMustTransfer,
     /// The instance keeps at least one administrator.
@@ -125,6 +127,13 @@ pub(crate) enum Failure {
     PictureChanged,
     /// No such picture, or none that whoever asks may see.
     PictureUnavailable,
+    FileTooLarge,
+    UploadIdle,
+    FileUnavailable,
+    FileTrashed,
+    FileMissing,
+    NoFileFolder,
+    NoRoom,
     /// Nothing here can update this instance: its image comes from Docker Compose, or somebody
     /// built it.
     NoUpdater,
@@ -143,11 +152,20 @@ pub(crate) enum Failure {
     Unavailable,
 }
 
+/// `Unavailable` hides why, which can hold what somebody wrote. A test that fails says it.
+#[cfg(test)]
+pub(super) fn explain(why: &dyn std::fmt::Debug) {
+    eprintln!("Unavailable: {why:?}");
+}
+
 /// A database error is never a refusal. It says that nobody knows the outcome, and the client
 /// repeats the same operation. What a constraint refuses on purpose is asked for with
 /// `ON CONFLICT`, and our own code decides what that means.
 impl From<sqlx::Error> for Failure {
-    fn from(_: sqlx::Error) -> Self {
+    #[cfg_attr(not(test), expect(unused_variables, reason = "only a test says it"))]
+    fn from(error: sqlx::Error) -> Self {
+        #[cfg(test)]
+        explain(&error);
         Self::Unavailable
     }
 }
@@ -171,10 +189,12 @@ impl IntoResponse for Failure {
             | Self::InvalidPicture
             | Self::PictureTooManyPixels
             | Self::WrongPassword => StatusCode::UNPROCESSABLE_ENTITY,
-            Self::PictureTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::UploadIdle => StatusCode::REQUEST_TIMEOUT,
+            Self::PictureTooLarge | Self::FileTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Forbidden | Self::OptionsForAdmins => StatusCode::FORBIDDEN,
             Self::RateLimited | Self::TooManyToday | Self::Busy => StatusCode::TOO_MANY_REQUESTS,
             Self::AccessChanged
+            | Self::RecipientUnavailable
             | Self::OwnerMustTransfer
             | Self::LastAdministrator
             | Self::OperationReused
@@ -205,6 +225,9 @@ impl IntoResponse for Failure {
             | Self::ReleaseRefused
             | Self::InvitationLimit => StatusCode::CONFLICT,
             Self::BlockUnavailable
+            | Self::FileUnavailable
+            | Self::FileTrashed
+            | Self::FileMissing
             | Self::PictureUnavailable
             | Self::ChangeUnknown
             | Self::OptionUnknown
@@ -221,7 +244,9 @@ impl IntoResponse for Failure {
             | Self::SignInUsed
             | Self::SignInRefused
             | Self::SignInExpired => StatusCode::GONE,
-            Self::Updating | Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::NoRoom | Self::NoFileFolder | Self::Updating | Self::Unavailable => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
         };
         (status, Json(self)).into_response()
     }

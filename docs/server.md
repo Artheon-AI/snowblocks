@@ -9,6 +9,7 @@
 - A machine with Debian 12, Ubuntu 24.04 or newer, on x86-64 or ARM (64 bit). Other systems with systemd and glibc 2.36 can work too, but nobody tries them.
 - Or a Mac with Apple silicon that stays where it is, such as a Mac mini. See [On a Mac](#on-a-mac).
 - 512 MB of memory and about 1.5 GB of free space.
+- **More memory for a large workspace.** With 100,000 contacts, 400,000 tasks and 50,000 notes on 4 GB, a search in notes can take a little over 150 ms and erasing 500 contacts several seconds. Allow more than 4 GB so that PostgreSQL can keep more of the data in memory. Run large erases at a quiet time if you can. Other people can still save. A note that names someone being erased may have to wait. The app keeps the text and tries again. If a command cannot confirm a save, read the note before trying again.
 - The right to use `sudo`, or root.
 - For people who connect over the internet: a public IPv4 address, with the ports 80 and 443 open in the firewall of your provider and of the machine.
 
@@ -77,10 +78,12 @@ They start with the machine. A fourth, `snowblocks-update`, runs only when someb
 | Folder | What is in it |
 | --- | --- |
 | `/opt/snowblocks` | The programs of this version and of the one before. `current` leads to the one that runs |
-| `/var/lib/snowblocks` | The database and the certificates. Copy this, and nothing else is lost |
+| `/var/lib/snowblocks` | The database in `postgres`, files in `files` and certificates in `web`. [How to copy them](restore.md) |
 | `/etc/snowblocks` | Settings that setup writes. `setup.json` is what you answered. There is no secret in them |
 
-Nobody else on the machine can read the database, connect to it or read the certificates. There is no password for the database: PostgreSQL asks the system who connects. A PostgreSQL that you have already is neither used nor disturbed.
+Setup gives `files` to the server account alone (mode `0700`). The first update from a version without files makes it too. If the folder goes missing later, put the original disk back and restart the service. Setup and updates leave it missing so that new files cannot hide behind a mount.
+
+Nobody else on the machine can read the database or the files, connect to it or read the certificates. There is no password for the database: PostgreSQL asks the system who connects. A PostgreSQL that you have already is neither used nor disturbed.
 
 While Snowblocks does not run, any account on this machine can take its port and answer in its place, also to passwords. So give accounts here only to people you trust with that.
 
@@ -118,7 +121,15 @@ It asks for the new password twice and shows nothing of it. With several adminis
 
 It needs only the database. To let somebody in again before the others can connect, stop Snowblocks and start the database alone with `sudo systemctl start snowblocks-database`.
 
+### If files are unavailable
+
+Run `snowblocks server status` and `snowblocks server logs`. In JSON, look for `files` in the status. It is absent when the folder is working. A missing disk, an empty folder left behind by a mount, a wrong or damaged mark, or read-only permissions stop uploads and cleanup. The rest of the server works. Check the disk and owner and restore the whole folder, including its hidden mark. With less than 1 GB available for uploads, free space on the disk. Existing files still open and cleanup continues on a full disk.
+
+If the original is lost, [prepare a replacement](restore.md#if-the-folder-of-files-is-wrong) and run `snowblocks server go-on-without-files`. It counts what is missing and asks before marking the folder. It deletes nothing. Check the folder carefully. Giving it to this server takes it away from any other instance and allows ordinary cleanup to resume.
+
 ## Update it
+
+Before updating, [save the database and then the files](restore.md#make-a-copy-or-move-to-another-machine). The copy that an update makes does not include files. After an erase even a recent database copy can name files that are gone.
 
 Snowblocks looks once a day whether there is a newer version. Each administrator of the instance then hears of it once, in the app. Under **Settings → Snowblocks instance** they see what is new and select **Update**. Nobody else is asked or told, and only an administrator can start it. In a terminal anywhere, `snowblocks version update` does what the button does.
 
@@ -137,7 +148,7 @@ It downloads and checks the new version while everybody goes on working. Only th
 You can stop the command with Ctrl-C. The update goes on, and `snowblocks server update` shows it again. If two people start it at the same time, it runs once and both see it.
 
 - **Space.** It needs room for the new version and for a second database, and looks for it before it changes anything.
-- **A copy of the data stays for 14 days**, as it was before the update. It is only for undoing that update, lies on the same disk and is not kept up to date. Only the last two stay, and the space of the others comes back by itself. Go on saving your data elsewhere.
+- **A copy of the database stays for 14 days**, as it was before the update. It is only for undoing that update, lies on the same disk and is not kept up to date. Only the last two stay, and the space of the others comes back by itself. The files stay in place, even if the old version comes back. For a [backup or move](restore.md), stop Snowblocks and copy `postgres` first, then `files`.
 - **A server that was stopped** runs after an update.
 - **A database that you moved to another disk** with a link is not updated. The command says so and changes nothing.
 - **If neither version starts**, nobody can use Snowblocks, and the data stays as it was. `snowblocks server status` says so, `snowblocks server logs` says why, and `snowblocks server update` tries again.
@@ -173,13 +184,13 @@ The rates that it has are kept and still count. `SNOWBLOCKS_RATES` can also be t
 snowblocks server uninstall
 ```
 
-This removes the services, their accounts, the programs and the settings. The data stays in `/var/lib/snowblocks`, where only root can read it, and `snowblocks setup` uses it again. A copy from before an update stays there too, and nothing deletes it until Snowblocks is set up again.
+This removes the services, their accounts, the programs and the settings. The database and files stay in `/var/lib/snowblocks`, where only root can read them. In a script add `--yes` to keep the data without a question. To use it again, run `snowblocks setup` with the same address and port. A copy from before an update stays there too, and nothing deletes it until Snowblocks is set up again.
 
 ```sh
 snowblocks server uninstall --delete-data
 ```
 
-This also deletes the database, its copies and the certificates, with every account, workspace and block. Nobody can undo it, so it asks for the address of this Snowblocks. A script gives it with `--confirm crm.example.com`.
+This also deletes the database, its copies, the files and the certificates, with every account, workspace and block. Nobody can undo it, so it asks for the address of this Snowblocks. A script gives it with `--confirm crm.example.com`.
 
 Whatever is not from Snowblocks stays, also a file that you put into one of its folders. The command names such files. If it is interrupted, run it again.
 
@@ -213,10 +224,12 @@ The same command sets it up on a Mac, with the same questions and commands. The 
 
 | | |
 | --- | --- |
-| Everything of ours | `/Library/Application Support/Snowblocks`, with `programs`, `data`, `settings` and `logs`. Copy `data`, and nothing else is lost |
+| Everything of ours | `/Library/Application Support/Snowblocks`, with `programs`, `data`, `settings` and `logs`. For a copy, stop the services and save `data/postgres`, then `data/files` and `data/web` |
 | The services | `ai.artheon.snowblocks.server.database`, `.snowblocks`, `.web`, `.update` and `.logs`, in `/Library/LaunchDaemons` |
 | The accounts | `_snowblocks_database`, `_snowblocks` and `_snowblocks_web`. Nobody can log in with them, and they are not in the list of users |
 | The logs | `snowblocks server logs` shows them. Once in an hour, what is larger than 10 MB is moved to a second file, which replaces the last one |
+
+The [server for one person](restore.md) keeps `postgres` and `files` under `~/Library/Application Support/ai.artheon.snowblocks.own/data`. Removing it keeps both unless you also choose to delete the data.
 
 - **After a power cut, FileVault can hold the start.** The disk stays locked until somebody types a password at the Mac, and nothing runs before that, also not Snowblocks. For a Mac that nobody is near, decide whether you need FileVault there.
 - **The Tailscale app starts only after somebody logs in.** Until then Snowblocks runs and nobody reaches it through Tailscale. Let the Mac log in by itself, which FileVault does not allow, or install the [variant of Tailscale that runs without the app](https://tailscale.com/kb/1065/macos-variants).
@@ -238,6 +251,7 @@ Setup then starts no web server and leaves the ports 80 and 443 alone. Your prox
 - It answers with a certificate that browsers trust.
 - It keeps the header `Host`. Snowblocks answers `421` at any other name.
 - It names the visitor in `X-Forwarded-For`, by which Snowblocks knows that a request came from elsewhere.
+- It allows uploads of 25 MB plus room for the request.
 - It waits at least 60 seconds for an answer. Erasing records and deleting a large workspace take the longest.
 
 With [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) that is all of it:
@@ -256,6 +270,7 @@ server {
     server_name crm.example.com;
 
     location / {
+        client_max_body_size 26m;
         proxy_pass http://127.0.0.1:3001;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-For $remote_addr;

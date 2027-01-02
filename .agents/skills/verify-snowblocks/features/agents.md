@@ -6,7 +6,8 @@ A person lets a program such as Claude Code or Codex work as them, and it does a
 
 - **Connecting:** the program registers itself, opens a page in the browser, and gets an access for an hour that it renews.
 - **The page** names the instance, the account and where the access goes. It says that the program gave its name itself and that nobody checked it. **Allow** and **Don’t allow**. After **Allow** it says only that, because the program gets its access a moment later and Settings knows.
-- **Tools** at `/mcp`, made from the actions in `crates/actions`. Those that ask for a password, take a file or belong to one machine are no tools, nor are handing over and deleting a workspace and erasing a record. Each says why there. Each page here has the tool beside the command.
+- **Tools** at `/mcp`, made from the actions in `crates/actions`. Those that ask for a password, set a photo or workspace picture or belong to one machine are no tools, nor are handing over and deleting a workspace and erasing a record. Each says why there. Each page here has the tool beside the command.
+- **Files** through [file_add and file_get](files.md) take text directly and give a terminal command for everything else.
 - **Answers** in few words, with a link into the app. A refusal says what the person is here and what to do next.
 - **What it takes away:** its own access, a sign-in, the domain or a member.
 - **What it should ask first:** leaving a workspace, removing a member, sharing a personal block, inviting, a new link for an invitation, and a role. These are marked. That only helps in a program that respects the mark.
@@ -85,6 +86,35 @@ curl -s $WEB/api/readiness -H "authorization: Bearer $ACCESS"
 ```
 
 The first answer holds the blocks and a link into the app. The second says `session_ended`, because the access counts only at `/mcp`. After that person changes their password, `/mcp` answers 401.
+
+### Call a tool
+
+With the access from [the previous step](#by-hand-without-a-program), give the tool a name and its arguments. Keep the access and any transfer command out of logs.
+
+```sh
+snowblocks_tool() {
+  curl -fsS "$WEB/mcp" -H "authorization: Bearer $ACCESS" -H 'content-type: application/json' \
+    -H 'accept: application/json, text/event-stream' \
+    -d "$(jq -cn --arg name "$1" --argjson args "$2" \
+      '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:$name,arguments:({workspace:"Tidewell"}+$args)}}')" |
+    jq '.result.structuredContent // .result.content // .error'
+}
+snowblocks_tool record_fields '{"kind":"task"}'
+snowblocks_tool record_add '{"kind":"task","records":[{"title":"Early flight","due":"tomorrow"}]}'
+snowblocks_tool record_list '{"kind":"task","search":"Early flight"}'
+snowblocks_tool record_show '{"record":"Early flight"}'
+```
+
+Use a fresh name. The last two answers give the same day. For the other [record tools](contacts.md#commands-and-tools) use the ID from the answer in place of `ID`:
+
+| Tool | Arguments |
+| --- | --- |
+| `record_edit` | `{"records":[{"id":"ID","version":1,"set":{"title":"Afternoon flight"}}]}` |
+| `record_undo` | `{"id":"CHANGE"}` with the `change` of that edit. Check the original title is back |
+| `record_remove`, then `record_restore` | `{"records":["ID"]}` |
+| `record_history` | `{"record":"ID"}` |
+
+Try [finishing and reopening tasks](tasks.md), [appending to notes](notes.md#through-an-agent) and [both ways to transfer files](files.md#agent-transfers). With `record_show`, the link for a task leads to **Tasks**, a note opens in **Notes** and a file leads to the workspace. Open the record it is about and choose **Files**.
 
 ### With a real program
 

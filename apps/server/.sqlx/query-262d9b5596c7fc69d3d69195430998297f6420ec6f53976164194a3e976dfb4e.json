@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT ON (r.record_id) r.record_id, r.version, r.revision\n        FROM changed_records r\n        WHERE r.workspace_id=$1 AND r.record_id=ANY($2) AND EXISTS (\n            SELECT FROM changed_records e WHERE e.workspace_id=$1\n                AND e.revision=r.revision AND e.what='erased')\n        ORDER BY r.record_id, r.revision DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "record_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "record_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "revision",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "revision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "262d9b5596c7fc69d3d69195430998297f6420ec6f53976164194a3e976dfb4e"
+}

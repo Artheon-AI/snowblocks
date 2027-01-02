@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH wanted AS NOT MATERIALIZED (\n                SELECT record_id,revision,place FROM changed_records\n                WHERE workspace_id=$1 AND (joined_into IS NULL OR joined_into > $6)\n                    AND revision <= $3 AND (revision < $3 OR place > $4)\n            )\n            SELECT k.revision AS \"revision!\", k.place AS \"place!\", one.total AS \"total!\"\n            FROM (\n                SELECT target.id, sum(n) OVER ()::bigint AS total\n                FROM unnest($2::uuid[]) target(id) CROSS JOIN LATERAL (\n                    SELECT count(*) AS n, max(revision) AS latest FROM wanted WHERE record_id=target.id\n                ) counts WHERE n>0\n                ORDER BY latest DESC FETCH FIRST $5 ROWS WITH TIES\n            ) one CROSS JOIN LATERAL (\n                SELECT revision,place FROM wanted WHERE record_id=one.id\n                ORDER BY revision DESC,place LIMIT $5\n            ) k ORDER BY k.revision DESC,k.place LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "place!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "place"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8",
+        "Int4",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "8235f031321c2ac2d170a902077f61a28a6205f8bc2fc77ff2d040d353787ed7"
+}

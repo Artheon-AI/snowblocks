@@ -29,7 +29,7 @@ const fields: Field[] = [
   { ...about("value", "Value"), type: "money", currencies: ["EUR", "GBP"] },
   { ...about("expected_close", "Expected close"), type: "date" },
   { ...about("contacts", "Contacts"), type: "link", kind: "contact", most: 50 },
-  { ...about("owner", "Owner"), type: "person" },
+  { ...about("owner", "Owner"), type: "person", edits: false },
   { ...about("days_in_stage", "Days in stage", { made: true }), type: "days" },
   { ...about("lost_because", "Lost because"), type: "choice", options: [option("price", "Price")] },
   { ...about("paused_until", "Paused until"), type: "date" },
@@ -102,6 +102,7 @@ async function open({
         option: nothing,
         mentions: nothing,
         stays: nothing,
+        subjects: nothing,
         put: (_, all) => {
           const point = save(all);
           return Promise.resolve({

@@ -8,6 +8,7 @@ import {
   Euro,
   Hash,
   Link2,
+  ListTodo,
   Check,
   Phone,
   Tag,
@@ -42,8 +43,9 @@ export function FieldIcon({ is, of }: { is: FieldType; of?: string | undefined }
   const look = useLook(is.type === "link" ? is.kind : undefined);
   const linked = (of && look?.several) || look?.icon;
   const isLong = is.type === "text" && is.lines;
+  const isStep = is.type === "link" && is.kind === "task";
   const own = isStatus(is) ? CircleDot : isLong ? AlignLeft : icons[is.type];
-  const Icon = linked ?? own ?? Type;
+  const Icon = (isStep ? ListTodo : linked) ?? own ?? Type;
   return <Icon aria-hidden className="size-3.5 shrink-0 text-icon" />;
 }
 

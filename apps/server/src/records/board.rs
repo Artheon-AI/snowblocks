@@ -14,7 +14,7 @@ use super::field::{Choice, Type, find as described};
 use super::kind::{Board, Kind, Kinds, find};
 use super::list::MOST_IDS;
 use super::query::{
-    Asked, Condition, Cut, Each, OnBoard, Operator, Placed, Query, Share, Sort, each,
+    Asked, Condition, Cut, Each, OnBoard, Operator, Placed, Query, Share, Sort, cards,
 };
 use super::runs::{RunsOfRecords, said};
 use super::shape::Shape;
@@ -38,12 +38,14 @@ impl<'a> Cards<'a> {
     const fn asked(self, board: &Board, cuts: &'a [Cut]) -> Asked<'a> {
         Asked {
             search: self.search,
+            named: None,
             shown: &[],
             time_zone: None,
             sort: self.sort,
             conditions: self.conditions,
             any: self.any,
             trash: false,
+            by: None,
             board: OnBoard {
                 also: self.also,
                 among: self.among,
@@ -84,6 +86,7 @@ pub(crate) struct ReadBoard {
     reading: Reading,
     shape: Shape,
     depends_on: BTreeSet<&'static str>,
+    uses_today: bool,
 }
 
 impl ReadBoard {
@@ -103,6 +106,7 @@ impl ReadBoard {
             shape: Shape::read(reading.write.db(), kinds, reading.workspace).await?,
             reading,
             depends_on: BTreeSet::new(),
+            uses_today: false,
         })
     }
 
@@ -131,6 +135,7 @@ impl ReadBoard {
         if query.takes_all() {
             return Ok(None);
         }
+        self.uses_today |= query.uses_today;
         self.depends_on.extend(query.depends_on());
         Ok(Some(query.every(db, workspace).await?))
     }
@@ -148,6 +153,7 @@ impl ReadBoard {
         let (cuts, of): (Vec<_>, Vec<_>) = by.into_iter().unzip();
         let asked = cards.asked(&self.board, &cuts);
         let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
+        self.uses_today |= query.uses_today;
         self.depends_on.extend(query.depends_on());
         let mut parts = query.parts(db, workspace, of, more_than(limit)).await?;
         let mut heads = HashMap::new();
@@ -162,8 +168,12 @@ impl ReadBoard {
         Ok((parts, heads))
     }
 
-    /// How many cards each column has. One without any is left out.
-    pub(crate) async fn counts(&mut self, cards: Cards<'_>) -> Result<HashMap<Uuid, i64>, Failure> {
+    /// How many cards each of the requested columns has.
+    pub(crate) async fn counts(
+        &mut self,
+        cards: Cards<'_>,
+        ids: Vec<Uuid>,
+    ) -> Result<HashMap<Uuid, i64>, Failure> {
         let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
         let fields = self.shape.of(self.kind);
         let columns = [Cut {
@@ -172,8 +182,9 @@ impl ReadBoard {
         }];
         let asked = cards.asked(&self.board, &columns);
         let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
+        self.uses_today |= query.uses_today;
         self.depends_on.extend(query.depends_on());
-        query.counts(db, workspace).await
+        query.counts(db, workspace, ids).await
     }
 
     /// Up to 10,000 IDs of one column, for which `cards` has the condition.
@@ -186,6 +197,7 @@ impl ReadBoard {
         let fields = self.shape.of(self.kind);
         let asked = cards.asked(&self.board, &[]);
         let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
+        self.uses_today |= query.uses_today;
         self.depends_on.extend(query.depends_on());
         let limit = usize::try_from(MOST_IDS).unwrap_or_default();
         let most = more_than(limit);
@@ -211,7 +223,7 @@ impl ReadBoard {
     /// These cards, in this order, with everything that somebody needs to read them.
     pub(crate) async fn told(&mut self, ids: Vec<Uuid>) -> Result<Told, Failure> {
         let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
-        let mut cards = self.kind.load(db, workspace, &ids).await?;
+        let (mut cards, worth) = cards(db, workspace, self.kind, ids.clone()).await?;
         let place: HashMap<_, _> = ids.iter().zip(0..).collect();
         cards.sort_by_key(|card| place.get(&card.id).copied().unwrap_or(ids.len()));
         let cards: Vec<_> = cards.into_iter().map(|one| (self.kind, one)).collect();
@@ -220,7 +232,6 @@ impl ReadBoard {
         let runs = reading.runs(self.kinds, &ids).await?;
         let mut all = values(&cards);
         all.extend(said(&runs, |_| Some(self.kind)));
-        let worth = each(reading.write.db(), workspace, self.kind, ids).await?;
         Ok(Told {
             people: reading.people(&self.shape, &all).await?,
             linked: reading.linked(self.kinds, &all, &known).await?,
@@ -236,6 +247,10 @@ impl ReadBoard {
     /// The kinds whose records decide what was read so far.
     pub(crate) fn depends_on(&self) -> Vec<&'static str> {
         self.depends_on.iter().copied().collect()
+    }
+
+    pub(crate) fn for_day(&self, order_uses_today: bool) -> Option<String> {
+        (order_uses_today || self.uses_today).then(|| self.shape.today.clone())
     }
 
     /// The revision of all that was read, and its mark.

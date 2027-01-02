@@ -105,7 +105,11 @@ export async function identity(url: string) {
     data.instance_id,
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
   );
-  assert.deepEqual(data, { status: "setup_required", instance_id: data.instance_id });
+  assert.deepEqual(data, {
+    status: "setup_required",
+    files: "missing",
+    instance_id: data.instance_id,
+  });
   return data.instance_id;
 }
 
@@ -134,6 +138,7 @@ export function recover(socket: string, username: string, password: string) {
 /** How an instance is set up. What a check leaves out is off, whatever this checkout has. */
 export type Hosting = Partial<Record<(typeof hostingKeys)[number], string>>;
 const hostingKeys = [
+  "SNOWBLOCKS_FILES",
   "SNOWBLOCKS_PUBLIC_ORIGIN",
   "SNOWBLOCKS_WEB_DIR",
   "SNOWBLOCKS_RUNS_IN",

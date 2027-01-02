@@ -564,7 +564,10 @@ export async function apart(
     await cam.page.locator("#sheet h2").getByText(name).waitFor();
     await desk.page.goto(`${desk.address("North")}?page=record-contact-${gone}`);
     await desk.button("Erase now").press("Enter");
-    await desk.page.getByRole("alertdialog").getByRole("textbox").fill(name.toUpperCase());
+    const eraseWindow = desk.page.getByRole("alertdialog");
+    await eraseWindow.getByRole("textbox").fill(name.toUpperCase());
+    // Nobody can confirm before it is known what goes along.
+    await eraseWindow.locator('button[type="submit"]:not([aria-disabled="true"])').waitFor();
     await desk.page.keyboard.press("Enter");
     // That page is gone for Alex too. A message says it once more, until it is dismissed.
     await desk.page.getByRole("grid", { name: "Contacts" }).waitFor();
@@ -853,7 +856,7 @@ export async function checkApart(here: Postgres, there: Postgres, browser: Brows
     LEFT JOIN earlier_members actor ON actor.account_id = s.account_id
       AND actor.workspace_id::text = intended_workspace AND actor.id::text = intended_membership`;
   const gossip = (db: Postgres) => {
-    const news = "record_news(uuid,bigint,jsonb,text[])";
+    const news = "direct_record_news(uuid,bigint,jsonb,text[])";
     const said = db.sql(`SELECT pg_get_functiondef('${news}'::regprocedure)`);
     const careless = said.replace(
       "FROM changed_records WHERE workspace_id = workspace",

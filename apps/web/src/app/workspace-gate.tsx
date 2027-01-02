@@ -25,6 +25,7 @@ import { ConnectedAgents } from "@/features/agents/agent-settings";
 import { OtherConnections } from "@/features/connections/connections";
 import { MachineSettings } from "@/features/machine/machine-settings";
 import { resume } from "@/features/tabs/storage";
+import { textRules } from "@/features/shell/text-rules";
 import { Ownership } from "@/features/team/ownership";
 import type { Departed, Departing } from "@/features/team/ownership-parts";
 import { TeamSettings } from "@/features/team/team-settings";
@@ -39,6 +40,7 @@ import { readId } from "@/lib/browser-id";
 import { continueHere } from "@/lib/focus";
 import { knownRefusal } from "@/lib/refusal";
 import { useWhileShown } from "@/lib/while-shown";
+import { Left } from "./left";
 
 type StationModule = typeof import("@/features/shell/station");
 let loaded: StationModule | undefined;
@@ -109,6 +111,7 @@ export function WorkspaceGate({
     actor,
     workspaceId,
     signedOut: check,
+    rules: textRules,
   });
   /**
    * Leave or delete the workspace. This page usually hears that its access ended before
@@ -295,7 +298,14 @@ export function WorkspaceGate({
       </main>
     );
   const { current, workspaces, can_create, denied } = access.data;
-  if (denied === "unavailable") return landing(<Unavailable />);
+  const left = <Left {...{ actor, workspaces }} />;
+  if (denied === "unavailable")
+    return landing(
+      <>
+        <Unavailable />
+        {left}
+      </>,
+    );
   const joinOne = (
     <Button
       variant={can_create ? "outline" : "default"}
@@ -322,6 +332,7 @@ export function WorkspaceGate({
         asking={asking}
         ask={() => void confirmDeparture()}
         workspaces={workspaces}
+        unsaved={left}
         open={(workspace) => {
           if (workspace.workspace_id !== workspaceId) return enter(workspace);
           startOver();
@@ -436,6 +447,7 @@ export function WorkspaceGate({
           </p>
         )}
       </div>
+      {left}
       {starts}
     </section>,
   );

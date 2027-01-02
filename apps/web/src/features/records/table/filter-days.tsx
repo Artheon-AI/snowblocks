@@ -4,7 +4,7 @@ import { useId, useState, type KeyboardEvent } from "react";
 import { ListSearch, listSearch } from "@/components/ui/combobox";
 import { PickDay } from "@/features/records/pick-day";
 import { useSource } from "@/features/records/source";
-import { todayIn } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import type { Column } from "@/sync/records/types";
 import { counts, liesAhead, LONGEST, type Filter, type Operator } from "./condition";
@@ -45,7 +45,7 @@ export function Days({
   /** This is what they ask. */
   done: (filter: Filter) => void;
 }) {
-  const now = todayIn(useSource().zone);
+  const now = useToday(useSource().zone);
   const { is, value } = filter;
   const isAhead = liesAhead(operators);
   const isCount = counts(is);

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
 import { kinds } from "@/features/native-blocks/crm/kinds";
@@ -75,6 +75,7 @@ async function open({ canEdit = true, me = "nora", quiet = 60_000, keeps = true 
       option: () => Promise.resolve(undefined),
       mentions: () => Promise.resolve(undefined),
       stays: () => Promise.resolve(undefined),
+      subjects: () => Promise.resolve(undefined),
       keepRun: (id) => {
         asked.push(["keep", id]);
         return Promise.resolve(now.keeps ? "kept" : undefined);
@@ -184,4 +185,15 @@ it("tells others whose agent it was, asks for nothing, and lets a Viewer only lo
   await expect.element(page.getByRole("dialog").getByText("Oslo")).toBeVisible();
   await expect.element(page.getByRole("button", { name: /^Undo/ })).not.toBeInTheDocument();
   expect(asked).toEqual([]);
+});
+
+it("keeps the keyboard on the page once the line is gone with its button", async () => {
+  await open({ keeps: true });
+  const holder = document.createElement("main");
+  holder.innerHTML = '<div data-holds tabindex="-1" aria-label="The page"></div>';
+  document.body.append(holder);
+  await userEvent.click(button("Keep the changes and put this away"));
+  await expect.element(said(pages)).not.toBeInTheDocument();
+  await expect.element(page.getByLabelText("The page")).toHaveFocus();
+  holder.remove();
 });

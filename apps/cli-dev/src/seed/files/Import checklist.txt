@@ -1,0 +1,5 @@
+Warehouse 2
+
+One row per person and one column per day.
+Keep Early, Late, Night and Off as written.
+Ask the planner to check the first week before publishing it.

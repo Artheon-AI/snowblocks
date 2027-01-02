@@ -4,6 +4,8 @@
 //! has to bring. `just check-rust` sees to it. `docs/adr/0018-how-records-are-saved.md` and
 //! `docs/adr/0019-lists-of-any-size.md` say why it works this way.
 mod answer;
+mod assigned;
+pub(crate) use self::assigned::{Assignment, assigned};
 mod board;
 mod cursor;
 mod domains;
@@ -12,6 +14,7 @@ mod gone;
 mod history;
 mod http;
 mod kind;
+mod lines;
 mod list;
 mod mentions;
 mod news;
@@ -22,6 +25,7 @@ mod runs;
 mod save;
 mod shape;
 mod similar;
+mod subjects;
 mod traces;
 
 pub(crate) use self::{
@@ -34,9 +38,11 @@ pub(crate) use self::{
     },
     http::{person_routes, routes},
     kind::{
-        Around, Arranged, Arranging, Beside, Board, Change, Field, Fields, Follows, Kind, Kinds,
-        Loaded, Note, Pending, Person, Row, Table, Undoing, Wish, named, names, said,
+        Action, Around, Arranged, Arranging, Beside, Board, Change, Effect, Field, Fields,
+        Following, Follows, KeptText, Kind, Kinds, Loaded, OnTimeline, Pending, Person, Row,
+        Settled, StandsFor, Table, Undoing, Watch, Wish, named, names, said,
     },
+    mentions::{Passage, Passages},
     news::{Known, News, subject},
     options::List,
     query::{Adds, Condition, Cut, Each, Operator, Share, Sort, Sums, Worth},
@@ -44,8 +50,30 @@ pub(crate) use self::{
 };
 
 pub use self::kind::Place;
-pub(crate) use self::save::tidy;
 pub use self::save::{EditField, SaveRecord, SaveRecords};
 /// For the tests, which write as people do.
 #[cfg(test)]
-pub(crate) use self::save::{Saved, Unsaved, save};
+pub(crate) use self::save::{Saved, save};
+pub(crate) use self::save::{Unsaved, deliver};
+pub(crate) use self::save::{make_for_existing, tidy};
+
+/// Reference for comparing the list from the database with a scan of every text.
+#[cfg(test)]
+pub(crate) fn identifiers_in<'a>(
+    first: &str,
+    last: &str,
+    email: &str,
+    phone: &str,
+    text: &'a str,
+) -> Vec<&'a str> {
+    let mut person = traces::Traces::default();
+    person.named(first, last);
+    person.email(email);
+    person.number(phone);
+    person.settle();
+    person
+        .find(text, false)
+        .into_iter()
+        .map(|r| &text[r])
+        .collect()
+}

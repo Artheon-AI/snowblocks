@@ -5,6 +5,7 @@ import type {
   CardPlace,
   Follows,
   Named,
+  OptionRefused,
   PartOfRun,
   Problem,
   PutProblem,
@@ -27,7 +28,7 @@ export type Kept = {
 export type Act = {
   /** Names the operation, and an undo in the history as well. A repeat has the same. */
   id: string;
-  does: "add" | "edit" | "move" | "delete" | "restore" | "erase" | "undo";
+  does: "add" | "edit" | "move" | "finish" | "delete" | "restore" | "erase" | "undo";
   what: Did;
   /** An undo after which `what` counts again. */
   isAgain?: boolean;
@@ -53,6 +54,8 @@ export type Act = {
   brought?: Named;
   /** Others that changed because of it, such as a company that is a customer now. */
   follows?: Follows[];
+  /** Open deals that it left without a next step. */
+  leaves?: string[];
   /** What the cards that now have an end are worth together. */
   sums?: Sums;
   /** What the page says of a new one, if that is more than that it is added. */
@@ -83,3 +86,35 @@ export const withoutValuesOf = ({ undone, taken, ...act }: Act, id: string): Act
   ...(undone && { undone: leftOf(undone, id) }),
   ...(taken && { taken: taken.map((one) => unheldBy(one, id)) }),
 });
+
+/** Whether nothing of it is under way any more. */
+export const isOver = ({ state }: Act) =>
+  state === "done" || state === "refused" || state === "stopped";
+/** Whether the records are there after it, and not in the trash. */
+export function isThere({ what: { did }, does, isAgain }: Act) {
+  const isUndone = does === "undo" && !isAgain;
+  if (did === "added" || did === "restored") return !isUndone;
+  return (did === "deleted" || did === "trashed") && isUndone;
+}
+
+/** What somebody does to an option, and who hears why not. */
+export type OptionAct = {
+  /** What it is called in a message. */
+  name: string;
+  what: "added" | "edited" | "moved" | "removed";
+  /** What the option is called that its records get. */
+  to?: string | undefined;
+  refused: (why: OptionRefused) => boolean;
+};
+
+/** What somebody was shown before they erased a record, and who hears what came of it. */
+export type Erasing = {
+  /** The name that they typed. */
+  called?: string;
+  /** Stands for what goes with it, see `Mentions`. If that is something else by now, it stays. */
+  saw?: string | undefined;
+  /** It is erased, and the page still has it. */
+  erased?: () => void;
+  /** Says whether somebody reads that where they are. */
+  refused?: (why: Problem) => boolean;
+};

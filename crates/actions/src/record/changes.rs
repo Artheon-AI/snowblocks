@@ -1,12 +1,15 @@
 //! Adds and changes records. What is said here in names goes to the API in IDs, all records in one
 //! save, so that all of them are saved or none.
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+mod before;
+
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
+use self::before::{decided_from, meant};
 use super::names::{Names, all, is_nothing, split};
 use super::save::save;
-use super::{EDITORS, KINDS, find, nowhere, read};
+use super::{EDITORS, nowhere, read};
 use crate::outcome::{Outcome, Problem};
 use crate::text;
 use crate::work::{Place, Work};
@@ -35,6 +38,13 @@ pub(super) fn records<'a>(work: &Work<'a>) -> Result<&'a [Value], Problem> {
 }
 
 pub(super) async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    if work.text("kind") == Some("file") {
+        let mut why = crate::file::needs_upload();
+        if work.is_agent() {
+            "Use file_add with name and about.".clone_into(&mut why.next);
+        }
+        return Err(why.into());
+    }
     let given = records(work)?;
     let kind = work.text("kind").unwrap_or_default();
     let place = work.workspace().await?;
@@ -89,10 +99,14 @@ pub(super) async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
     });
     let added: Vec<_> = added.collect();
     let labels = labels(&names, [&kind.into()].into_iter(), &also);
-    Ok(json!({
+    let mut answer = json!({
         "workspace": place.shown, "kind": kind, "change": saved["mark"], "records": added,
         "also": also, "labels": labels,
-    }))
+    });
+    if !names.days.is_empty() {
+        answer["days"] = names.days.into();
+    }
+    Ok(answer)
 }
 
 /// Who was added with these records, and who changed because of them, with what was replaced there.
@@ -118,6 +132,9 @@ async fn also(work: &mut Work<'_>, place: &Place, names: &mut Names<'_>, saved: 
     let also = also.iter().map(|one| {
         let mut also = names.name_of(&one["id"]);
         also["kind"] = one["kind"].clone();
+        if let Some(effect) = one.get("effect") {
+            also["effect"] = effect.clone();
+        }
         if has_changed(one) {
             also["replaced"] = replaced(names, text(&one["kind"]), &one["replaced"]);
         }
@@ -148,6 +165,12 @@ pub(super) fn without_made(names: &Names<'_>, record: &Value) -> Value {
     let mut said = names.record(record);
     if let Some(said) = said.as_object_mut() {
         let made = |key: &str| {
+            if kind == "deal" && key == "next_step"
+                || kind == "task" && matches!(key, "finished_at" | "finished_by")
+                || kind == "file" && matches!(key, "size" | "media_type")
+            {
+                return false;
+            }
             names
                 .field(kind, key)
                 .is_some_and(|one| one["made"] == true && one["type"] != "money")
@@ -278,9 +301,28 @@ pub(crate) async fn changed(
         let before = before.get(text(&one["id"])).ok_or_else(|| nowhere(work));
         let before = before.map_err(|problem| about(problem.into(), at, given))?;
         names.describe(work, text(&before["kind"])).await?;
+        if before["kind"] == "note"
+            && one["set"].get("text").is_some()
+            && one["version"].as_u64().is_none()
+        {
+            let next = if work.is_agent() {
+                "Read it with record_show and give its version with the edit."
+            } else {
+                "Read it with record show and give --version NUMBER with the edit."
+            };
+            let problem = Problem::new(
+                "no_version",
+                "Replacing the text requires the version you read.",
+                next,
+            );
+            return Err(about(problem.into(), at, given));
+        }
         let edits = edited(work, &mut names, before, one).await;
         let edits = edits.map_err(|outcome| about(outcome, at, given))?;
         let mut change = json!({ "kind": before["kind"], "id": before["id"], "edit": edits });
+        if let Some(version) = one["version"].as_u64() {
+            change["version"] = version.into();
+        }
         if let Some(beside) = beside {
             change["place"] = beside.clone();
         }
@@ -315,6 +357,9 @@ pub(crate) async fn changed(
             "name": name_after(before, &one["replaced"]),
             "replaced": replaced(&names, kind, &one["replaced"]),
         });
+        if one["conflicts"].is_array() {
+            said["conflicts"] = one["conflicts"].clone();
+        }
         if one["stood"].is_object() {
             said["stood"] = one["stood"].clone();
         }
@@ -322,97 +367,14 @@ pub(crate) async fn changed(
     });
     let saved: Vec<_> = saved.collect();
     let labels = labels(&names, saved.iter().map(|one| &one["kind"]), &also);
-    Ok(json!({
+    let mut answer = json!({
         "workspace": place.shown, "change": change, "records": saved, "also": also,
         "labels": labels,
-    }))
-}
-
-/// The same with the ID of each record that somebody gave by its name, its address or its link.
-async fn meant(work: &mut Work<'_>, place: &Place, given: &[Value]) -> Result<Vec<Value>, Outcome> {
-    let mut seen = HashSet::new();
-    let mut meant = Vec::new();
-    let mut names = Names::new(place);
-    for (at, one) in given.iter().enumerate() {
-        let wanted = text(&one["id"]);
-        let mut id = find::found(work, place, KINDS, wanted).await;
-        // A deal without a name is called like its company, and only one of them has a stage.
-        if let Err(Outcome::NotRun(problem)) = &id
-            && problem.error == "ambiguous_name"
-        {
-            let kinds = saying(work, &mut names, one).await?;
-            if !kinds.is_empty() && kinds.len() < KINDS.len() {
-                id = find::found(work, place, &kinds, wanted).await;
-            }
-        }
-        let (id, _) = id.map_err(|outcome| about(outcome, at, given))?;
-        if !seen.insert(id.clone()) {
-            return Err(about(twice().into(), at, given));
-        }
-        let mut one = one.clone();
-        one["id"] = id.into();
-        meant.push(one);
+    });
+    if !names.days.is_empty() {
+        answer["days"] = names.days.into();
     }
-    Ok(meant)
-}
-
-/// The kinds that have all fields of this edit.
-async fn saying(
-    work: &mut Work<'_>,
-    names: &mut Names<'_>,
-    edit: &Value,
-) -> Result<Vec<&'static str>, Outcome> {
-    let parts = ["set", "add", "remove"].into_iter();
-    let parts = parts.filter_map(|part| edit[part].as_object());
-    let fields: Vec<_> = parts.flat_map(Map::keys).collect();
-    let mut kinds = Vec::new();
-    for kind in KINDS {
-        names.describe(work, kind).await?;
-        let has = |key: &&String| {
-            *key == "name" || names.adds(kind, key).is_some() || names.known(kind, key).is_ok()
-        };
-        if fields.iter().all(has) {
-            kinds.push(*kind);
-        }
-    }
-    Ok(kinds)
-}
-
-fn twice() -> Problem {
-    let next = "Name each record once, with at least one field.";
-    Problem::new("usage", "The same record is there twice.", next)
-}
-
-/// Each record as it was when somebody decided to change it.
-async fn decided_from(
-    work: &mut Work<'_>,
-    place: &Place,
-    names: &mut Names<'_>,
-    given: &[Value],
-) -> Result<HashMap<String, Value>, Outcome> {
-    let mut versions: BTreeMap<Option<u64>, Vec<&Value>> = BTreeMap::new();
-    for one in given {
-        let version = one["version"].as_u64();
-        versions.entry(version).or_default().push(&one["id"]);
-    }
-    let mut before = HashMap::new();
-    for (version, ids) in versions {
-        for ids in ids.chunks(PART) {
-            let found = read(work, place, ids, version).await?;
-            names.learn(&found);
-            for one in all(&found["records"]) {
-                // The instance gives the last one before it, and nobody can have read this one.
-                if version.is_some_and(|version| one["version"].as_u64() < Some(version)) {
-                    let message = "This record has no such version, so nothing was saved.";
-                    let next = work.said("Look at it with {record show}, which has its version.");
-                    let problem = Problem::new("no_version", message, next);
-                    return Err(problem.with("id", one["id"].clone()).into());
-                }
-                before.insert(text(&one["id"]).to_owned(), one.clone());
-            }
-        }
-    }
-    Ok(before)
+    Ok(answer)
 }
 
 /// Which field to change, what it said and what it should say.
@@ -429,6 +391,19 @@ async fn edited(
     let kind = text(&before["kind"]);
     let mut edits = Vec::new();
     let fields = |part: &str| given[part].as_object().into_iter().flatten();
+    if kind == "task"
+        && ["set", "add", "remove"].iter().any(|part| {
+            fields(part)
+                .any(|(key, _)| matches!(key.as_str(), "finished" | "finished_at" | "finished_by"))
+        })
+    {
+        return Err(Problem::new(
+            "read_only",
+            "The server records when and by whom a task was finished.",
+            work.said("Use {task finish} or {task reopen}."),
+        )
+        .into());
+    }
     for (key, given) in fields("set") {
         if key == "name" && names.splits(kind) {
             edits.extend(renamed(before, name_in(given)?));
@@ -590,18 +565,12 @@ fn one_of<'a>(
 ) -> Result<&'a Value, Problem> {
     let is = text(&field["type"]);
     let fits: Vec<_> = if is == "link" {
-        let parts = [
-            &wanted["id"],
-            &wanted[text(&field["kind"])],
-            &wanted["name"],
-        ];
-        let wanted = wanted
-            .as_str()
-            .or_else(|| parts.into_iter().find_map(Value::as_str));
-        let wanted = wanted.unwrap_or_default().trim().to_lowercase();
+        let kind = wanted.get("kind").filter(|_| field["kinds"].is_array());
+        let wanted = super::names::wanted(text(&field["kind"]), wanted).to_lowercase();
         let called = |one: &&Value| {
-            let name = names.name_of(&one["id"]);
-            text(&one["id"]) == wanted || text(&name["name"]).to_lowercase() == wanted
+            let name = names.name_of(one);
+            kind.is_none_or(|kind| one["kind"] == *kind)
+                && (text(&one["id"]) == wanted || text(&name["name"]).to_lowercase() == wanted)
         };
         has.iter().filter(called).collect()
     } else {
@@ -637,7 +606,7 @@ fn one_of<'a>(
         fits
     };
     let choice = |one: &&Value| match is {
-        "link" => names.name_of(&one["id"]),
+        "link" => names.name_of(one),
         _ => json!({ "name": one }),
     };
     let next = "Give one of these, or look at the record again.";
@@ -653,6 +622,13 @@ fn name_after(before: &Value, replaced: &Value) -> String {
         let one = replaced.find(|one| one["field"] == field);
         text(one.map_or(&before[field], |one| &one["after"]))
     };
+    if matches!(text(&before["kind"]), "task" | "note") {
+        return match after("title") {
+            "" => "Untitled",
+            title => title,
+        }
+        .to_owned();
+    }
     let whole = [after("first_name"), after("last_name")].join(" ");
     match whole.trim() {
         "" => after("name").to_owned(),

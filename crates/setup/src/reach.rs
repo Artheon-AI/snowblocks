@@ -19,6 +19,7 @@ const LONGEST: u64 = 64 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub(crate) struct Readiness {
     pub(crate) status: String,
+    pub(crate) files: Option<String>,
     /// How it is behind a door that an update keeps closed.
     database: Option<String>,
 }
@@ -165,7 +166,12 @@ mod tests {
         let says = |status: &str| {
             let database = None;
             let status = status.to_owned();
-            Readiness { status, database }.has_account()
+            Readiness {
+                status,
+                database,
+                files: None,
+            }
+            .has_account()
         };
         assert_eq!(says("setup_required"), Some(false));
         assert_eq!(says("claimed"), Some(true));

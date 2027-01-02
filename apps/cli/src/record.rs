@@ -1,7 +1,11 @@
 //! The group `record` in a terminal: how somebody writes a record, and how they read the answers.
 //! What each command does is in `crates/actions`.
 mod asked;
+mod edit;
 mod history;
+pub(crate) mod note;
+mod show;
+pub(crate) mod task;
 mod written;
 
 use clap::Arg;
@@ -9,12 +13,15 @@ use serde_json::Value;
 use snowblocks_actions::amount::{Amount, Money};
 use snowblocks_actions::person::called;
 use snowblocks_actions::record as shared;
+use snowblocks_actions::size;
 use snowblocks_actions::words::time;
 
-pub(crate) use self::asked::asked;
 use self::asked::asked_about;
+pub(crate) use self::asked::{asked, dated};
+use self::edit::edited;
 use self::history::{history, undone};
-pub(crate) use self::written::typed;
+use self::show::shown;
+pub(crate) use self::written::{document, typed};
 use crate::ask::text;
 use crate::native_blocks::pipeline::option::numbers_of;
 use crate::output::Here;
@@ -39,8 +46,7 @@ pub(crate) const GROUP: Group = Group {
              NAME record list contact --trash",
             &["kind"],
             listed,
-        )
-        .with(one_condition_each),
+        ),
         Entry::of(
             &shared::SHOW,
             "Examples:\n  NAME record show \"Nora Lind\"\n  NAME record show lind.example",
@@ -50,8 +56,11 @@ pub(crate) const GROUP: Group = Group {
         Entry::of(
             &shared::ADD,
             "Write a field again for each of its values. With - instead of them it reads a\n\
-             list of records as JSON from standard input.\n\n\
+             list of records as JSON from standard input. For note text, use text=@PATH,\n\
+             text=- for a pipe or @@ for a literal @.\n\n\
              Examples:\n  \
+             NAME record add task \"Send proposal\" due=2027-03-12 about=Lind owner=nora\n  \
+             NAME record add note \"First meeting\" about=Lind text=\"Call in March.\"\n  \
              NAME record add contact name=\"Nora Lind\" emails=nora@lind.example\n  \
              NAME record add contact name=\"Omar Berg\" new_company=Berg\n  \
              NAME record add company name=Lind domains=lind.example status=Customer\n  \
@@ -61,10 +70,12 @@ pub(crate) const GROUP: Group = Group {
              NAME record add contact -",
             &["kind", "records"],
             added,
-        ),
+        )
+        .with(written::add_fields),
         Entry::of(
             &shared::EDIT,
-            "The refusal then has both values. Changes that others made to other fields stay.\n\n\
+            "For note text give --version NUMBER. Use text=@PATH, text=- for a pipe or @@\n\
+             for a literal @. Changes to other fields stay.\n\n\
              = sets a field, and with nothing behind it empties it. Where a field has several\n\
              values, += adds one and -= removes one. With - instead of the ID it reads a list\n\
              as JSON from standard input, each with id, version, set, add and remove.\n\n\
@@ -122,15 +133,6 @@ pub(crate) const GROUP: Group = Group {
 const RECORD: &str = "record";
 const VERSION: &str = "version";
 
-/// The kind can stand behind a condition, so an option takes only one.
-pub(crate) fn one_condition_each(options: Vec<Arg>) -> Vec<Arg> {
-    let options = options.into_iter().map(|option| match option.get_id() {
-        conditions if ["where", "any"].contains(&conditions.as_str()) => option.num_args(1),
-        _ => option,
-    });
-    options.collect()
-}
-
 /// A terminal edits one record, so its ID stands before its fields.
 fn one_or_many(options: Vec<Arg>) -> Vec<Arg> {
     let record = Arg::new(RECORD)
@@ -168,6 +170,16 @@ fn said(value: &Value) -> String {
     said_as(value, &Value::Null)
 }
 
+/// The value of a field of a record, which can say more than its value.
+fn field_said(record: &Value, field: &str, reads: &Value) -> String {
+    let value = &record[field];
+    match field {
+        "created_at" if value.is_string() => time(text(value)),
+        "size" if record["kind"] == "file" => value.as_u64().map_or_default(size::said),
+        _ => said_as(value, reads),
+    }
+}
+
 /// The same for a link to a record, with what it says. `reads` has the words for that, see `reads`.
 fn said_as(value: &Value, reads: &Value) -> String {
     match value {
@@ -187,6 +199,7 @@ fn said_as(value: &Value, reads: &Value) -> String {
             };
             called(value) + left
         }
+        Value::Object(_) if value["partial"] == true => excerpt(value),
         // Only money has a currency.
         Value::Object(one) if one.contains_key("currency") => priced(value),
         Value::Object(_) => {
@@ -296,6 +309,11 @@ fn records(answer: &Value) -> &[Value] {
     answer["records"].as_array().map_or(&[], Vec::as_slice)
 }
 
+fn excerpt(record: &Value) -> String {
+    let line = |text: &str| format!("{}…", text.replace(['\n', '\t'], " "));
+    record["excerpt"].as_str().map_or_else(String::new, line)
+}
+
 fn listed(answer: &Value, here: &Here) -> Text {
     let kind = text(&answer["kind"]);
     let records = records(answer);
@@ -319,7 +337,12 @@ fn listed(answer: &Value, here: &Here) -> Text {
             let since = since.map(|at| format!("since {}", time(at)));
             // Two deals can have one name.
             let value = total(&record["value"]);
+            let words = excerpt(record);
             let about = [
+                &words,
+                text(&record["due"]),
+                text(&record["next_step"]["name"]),
+                text(&record["next_step"]["due"]),
                 text(&record["stage"]),
                 &value,
                 text(&record["company"]["name"]),
@@ -333,7 +356,7 @@ fn listed(answer: &Value, here: &Here) -> Text {
             Row::new(name(record), &about.join(", "))
         })
         .collect();
-    let mut list = title.rows(&rows);
+    let mut list = dated(title, answer).rows(&rows);
     if let Some(worth) = worth(answer) {
         list = list.line(&worth);
     }
@@ -352,46 +375,16 @@ fn listed(answer: &Value, here: &Here) -> Text {
         None if trash => list.next(&here.command("record restore ID")),
         None if rows.is_empty() => {
             // A deal is about somebody.
-            let about = if kind == "deal" {
-                "new_company"
-            } else {
-                "name"
+            let about = match kind {
+                "deal" => "new_company",
+                "note" | "task" => "title",
+                "file" => return list,
+                _ => "name",
             };
             list.next(&here.command(&format!("record add {kind} {about}=NAME")))
         }
         None => list.next(&here.command("record show ID")),
     }
-}
-
-fn shown(answer: &Value, here: &Here) -> Text {
-    let record = &answer["record"];
-    let title = Text::title(name(record), &format!("version {}", record["version"]));
-    let labels = answer["labels"].as_array().into_iter().flatten();
-    let mut rows = Vec::new();
-    for one in labels {
-        let field = text(&one[0]);
-        // The title says it.
-        if field == "name" {
-            continue;
-        }
-        let value = match text(&record[field]) {
-            at if field == "created_at" => time(at),
-            _ => said_as(&record[field], &one[2]),
-        };
-        // It says nothing there, or only somebody in the trash, whom nobody is shown.
-        if value.is_empty() {
-            continue;
-        }
-        rows.push(Row::new(text(&one[1]), &value));
-    }
-    if let Some(since) = record["trashed_at"].as_str() {
-        rows.push(Row::new("In the trash since", &time(since)));
-    }
-    let id = text(&record["id"]);
-    rows.push(Row::new("ID", id));
-    title
-        .rows(&rows)
-        .next(&here.command(&format!("record history {id}")))
 }
 
 /// What two records have in common.
@@ -413,14 +406,14 @@ fn because(all: &Value) -> String {
 /// Who was added by the same save, because one of its records names them.
 fn also(answer: &Value) -> impl Iterator<Item = Row> {
     let also = answer["also"].as_array().into_iter().flatten();
-    let added = also.filter(|one| one["replaced"].is_null());
+    let added = also.filter(|one| one["replaced"].is_null() && one["effect"].is_null());
     added.map(|one| {
         let label = format!("Also added {}", text(&one["name"]));
         Row::new(&label, text(&one["id"]))
     })
 }
 
-fn added(answer: &Value, here: &Here) -> Text {
+pub(crate) fn added(answer: &Value, here: &Here) -> Text {
     let kind = text(&answer["kind"]);
     let workspace = text(&answer["workspace"]["name"]);
     let records = records(answer);
@@ -473,11 +466,16 @@ fn added(answer: &Value, here: &Here) -> Text {
 /// Whoever changed because of this, such as a company that became a customer.
 pub(crate) fn also_changed(done: Text, answer: &Value) -> Text {
     let also = answer["also"].as_array().into_iter().flatten();
-    also.fold(done, |done, one| match changes(answer, &one["replaced"]) {
-        rows if rows.is_empty() => done,
-        rows => done
-            .line(&format!("Also changed {}", name(one)))
-            .rows(&rows),
+    also.fold(dated(done, answer), |done, one| {
+        if let Some(what) = one["effect"]["what"].as_str() {
+            return edit::consequence(done, answer, one, what);
+        }
+        match changes(answer, &one["replaced"]) {
+            rows if rows.is_empty() => done,
+            rows => done
+                .line(&format!("Also changed {}", name(one)))
+                .rows(&rows),
+        }
     })
 }
 
@@ -498,33 +496,6 @@ fn changes(answer: &Value, fields: &Value) -> Vec<Row> {
         Row::new(label(answer, field), &format!("{before} → {after}"))
     })
     .collect()
-}
-
-fn edited(answer: &Value, here: &Here) -> Text {
-    let records = records(answer);
-    let next = match records {
-        [record] => format!("record show {}", text(&record["id"])),
-        _ => "record show ID".to_owned(),
-    };
-    let says = |record: &Value| {
-        if changes(answer, &record["replaced"]).is_empty() {
-            format!("{} said this already", name(record))
-        } else {
-            let version = &record["version"];
-            format!("Changed {}, which is version {version} now", name(record))
-        }
-    };
-    let changes = |record: &Value| changes(answer, &record["replaced"]);
-    let done = if let [record] = records {
-        Text::done(&says(record)).rows(&changes(record))
-    } else {
-        let many = Text::done(&format!("Saved {} records", records.len()));
-        let all = records.iter();
-        all.fold(many, |text, one| text.line(&says(one)).rows(&changes(one)))
-    };
-    let done = done.rows(&also(answer).collect::<Vec<_>>());
-    let done = also_changed(done, answer);
-    done.next(&here.command(&next))
 }
 
 fn removed(answer: &Value, here: &Here) -> Text {
@@ -606,10 +577,10 @@ fn fields(answer: &Value, here: &Here) -> Text {
 
 /// Who changed something meanwhile, if somebody knows that.
 fn by(changed: &Value) -> Option<String> {
-    let person = Some(&changed["person"]).filter(|person| person.is_object());
+    let person = changed.get("person").filter(|p| !p.is_null())?;
     let agent = changed["agent"].as_str();
     let agent = agent.map_or_default(|agent| format!(" with {agent}"));
-    person.map(|person| format!("{}{agent}", called(person)))
+    Some(format!("{}{agent}", called(person)))
 }
 
 /// What is in the way of a change that was refused. `answer` has the labels of the fields.
@@ -740,6 +711,13 @@ mod tests {
         answer["records"][0]["expected_close"] = Value::Null;
         answer["sort"] = Value::Null;
         assert_eq!(row(&answer), "Pilot  d1, New");
+    }
+
+    #[test]
+    fn the_size_of_a_file_reads_as_in_the_app() {
+        let size = |kind| field_said(&json!({"kind":kind,"size":1_572_864}), "size", &Value::Null);
+        assert_eq!(size("file"), "1.5 MB");
+        assert_eq!(size("company"), "1572864");
     }
 
     #[test]

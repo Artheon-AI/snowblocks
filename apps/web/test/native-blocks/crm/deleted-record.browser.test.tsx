@@ -67,12 +67,13 @@ async function open({ canEdit = true } = {}) {
         option: nothing,
         mentions: nothing,
         stays: nothing,
+        subjects: nothing,
         put: nothing,
       },
       read: (ids) =>
         Promise.resolve({ ...point(), records: ids.flatMap((id) => now.get(id) ?? []) }),
       save: () => Promise.resolve({ problem: "trashed" }),
-      history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
+      history: () => Promise.resolve({ ...point(), entries: [], linked: [], people: [] }),
       fields: () => Promise.resolve(fields),
       move: (_, [record], to) => {
         moved.push([record, to]);
@@ -110,7 +111,9 @@ it("deletes from the menu, says how long they stay, and brings them back", async
   await button("More").click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect.element(page.getByText(/^This contact is in the trash/)).toBeVisible();
-  await expect.element(page.getByText("30 days left")).toBeVisible();
+  await expect
+    .element(page.getByText("30 days left, also for what was written only about them"))
+    .toBeVisible();
   // What they are stays, to read.
   await expect.element(page.getByText("Oslo")).toBeVisible();
   expect(button("Change location").query()).toBeNull();
@@ -136,7 +139,7 @@ it("keeps what somebody types in a record that somebody else deletes", async () 
   await button("Change location").click();
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}Bergen");
   p.change("ada", { trashed_at: daysAgo(29.5) });
-  await expect.element(page.getByText("1 day left")).toBeVisible();
+  await expect.element(page.getByText(/^1 day left/)).toBeVisible();
   await expect.element(page.getByText("Bergen")).toBeVisible();
   await button("Discard").click();
   await expect.element(page.getByText("Oslo")).toBeVisible();
@@ -150,7 +153,7 @@ it("offers a Viewer neither", async () => {
   expect(page.getByRole("menuitem", { name: "Delete" }).query()).toBeNull();
   await userEvent.keyboard("{Escape}");
   p.change("ada", { trashed_at: daysAgo(3.5) });
-  await expect.element(page.getByText("27 days left")).toBeVisible();
+  await expect.element(page.getByText(/^27 days left/)).toBeVisible();
   expect(button("Restore").query()).toBeNull();
 });
 

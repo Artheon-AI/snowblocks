@@ -9,11 +9,12 @@ A workspace for solo founders, small teams and go-to-market engineers. It puts t
 ## What works today
 
 - **Blocks.** Each app your team uses is a block that everyone finds in the same place. Add ready-made ones or your own, for the team or only for yourself.
-- **Contacts and companies.** Every workspace has a CRM: fast tables that a team edits at once, a page for each record, and a history that says who changed what and takes it back.
+- **Contacts, companies and deals.** Every workspace has a CRM: fast tables that a team edits at once, a page for each record, and a history that says who changed what and takes it back.
+- **Tasks, notes and files.** Give a task a day and an owner, write a note together or attach a file to a record.
 - **Teams.** Workspaces, invitations and four roles: Owner, Admin, Editor and Viewer.
 - **Live changes.** What one person changes appears for the others, usually within a second.
 - **Command line and agents.** `snowblocks` does in a terminal what people do in the app. Agents such as Claude Code and Codex connect through MCP and act as you.
-- **Your own server.** Everything runs on a machine you choose, with your data in PostgreSQL.
+- **Your own server.** Everything runs on a machine you choose, with your records in PostgreSQL and uploaded files in a folder beside it.
 
 More built-in blocks, automation and AI are planned.
 
@@ -39,7 +40,7 @@ eval "$(mise env -s bash)"    # -s zsh for Zsh
 just snowblocks block list -w Tidewell --as adam
 ```
 
-Your own agent needs the same address with `/mcp` at the end, and your yes in the browser. In Claude Code:
+Your own agent needs the same address with `/mcp` at the end, and your yes in the browser. In Claude Code, use the port beside **Web client** in place of `5173` if yours differs:
 
 ```sh
 claude mcp add --transport http snowblocks http://127.0.0.1:5173/mcp

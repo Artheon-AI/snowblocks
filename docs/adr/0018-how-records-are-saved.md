@@ -1,6 +1,6 @@
 # 18. Every record is saved in one way, and can be taken back
 
-Date: 2026-12-27. Status: accepted.
+Date: 2026-12-27. Status: accepted. Changed on 2026-12-30: a save can add and finish other records, a long text is joined and merged, and the records of somebody who left can go to another person.
 
 ## Context
 
@@ -40,7 +40,7 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 ### Two people change one record
 
-**An edit says for each field what its person saw and what they want.** The server compares only that field. If it still has what they saw, the new value is saved. If it has what they want already, there is nothing to do. Otherwise nothing of the edit is saved, and the answer has both values. So two people who change different fields never hear of each other.
+**An edit says for each field what its person saw and what they want.** The server compares only that field. If it still has what they saw, the new value is saved. If it has what they want already, there is nothing to do. Otherwise nothing of the edit is saved, and the answer has both values. So two people who change different fields never hear of each other. The text of a note is the one field that is compared [line by line](0027-notes-that-several-people-write.md).
 
 **Each address, number and company of a contact is a field of its own, found by its value.** Two people can add one each at the same moment. Which one is the main one is a field too. Whoever removes the main one leaves the choice to the server, which takes the next in the same change.
 
@@ -49,6 +49,10 @@ The first records set the pattern for all blocks, so we tried this against Postg
 **A change is one row, and each record in it another.** The change has the revision, the person, the agent with its name, where it came from, its run, the time, and the change that it takes back. The row of a record says what happened to it, with the value before and after for each field that changed. A new record has no values there, because it has them itself. The random mark of a change is also its ID, with which people and agents name it.
 
 **The history names another record by its ID and never by its name.** Otherwise a name would stay in it after its record was erased.
+
+**A save can add, change or finish another record that follows from it,** as a lost deal gets [a task to try again](0026-tasks-and-the-next-step.md). Both are one change with one undo. What follows never sets off something else.
+
+**The texts of a note stand once for each stretch of writing.** [ADR 27](0027-notes-that-several-people-write.md) says how. Each save still has its own row, revision and mark.
 
 **What an agent does in one go is a run.** A new one starts after the agent changed nothing for ten minutes. The change keeps the name of the agent, also when the person disconnects it later. An agent that works in a terminal is named as well, by what the command line recognises. That name is a claim, like the one with which an agent registers.
 
@@ -74,9 +78,13 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 **Undo compares values and not who wrote them.** Somebody sets a field from A to B, somebody else to C, and a third person to B again. Undoing the first change then sets it to A, although the third person wanted B. We accept that. A stricter rule would undo a change only while it is the last one of its field. Then a run that changed one field twice could not be undone: taking back its second change is itself a newer change, and would block the first.
 
+### Somebody leaves
+
+**Their access ends first, and then their records go to somebody else.** Whoever removes a member chooses who gets their records and open tasks. Handing over takes many saves of up to 500 records, all by the person who removed them. If it breaks off, it goes on from there, and it can be done later too. If it came first, the person could work on and take new records meanwhile. Without a choice everything stays with whoever left, marked as such. An undo gives nothing back to somebody who is not a member any more. It says so, and the records can be handed on again. The accounts know nothing of the kinds of records: each kind says which of its fields goes over. Closed deals go too, and [past results count for the current owner](0023-stages-stays-and-endings.md#consequences).
+
 ### Trash and erasing
 
-**Every Editor can delete a record and bring it back for 30 days.** After that the server erases it, in batches, once an hour. A batch that does not fit into the time for a write is halved, and a workspace where something fails holds up no other.
+**Every Editor can delete a record and bring it back for 30 days.** After that the server erases it, in batches, once an hour, with the notes, tasks and files that are about nothing else. The page of a deleted record says so, because nobody is asked then. A batch that does not fit into the time for a write is halved, and a workspace where something fails holds up no other.
 
 **Only the Owner and Admins erase something earlier, and only from the trash. No agent can**, as with [handing over a workspace](0011-agents.md#what-it-can-never-do).
 
@@ -84,7 +92,13 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 **Erasing a company changes a contact only if they have another one.** That becomes the main one, with a line in their history. Whoever had only this company sees no difference, because nobody was shown a company in the trash.
 
-**Erasing a contact leaves their deals and takes the person out of them.** Results of the past count these deals. A deal is often named after a person, so the whole name, the addresses and the numbers of the contact become "Removed contact" in the name and the note of every deal that they are or were in, also in [earlier endings](0023-stages-stays-and-endings.md#endings). Only whole words are replaced, so that removing Mark leaves "market" alone. The history of these deals loses the old texts of both fields, and an undo that is still open can no longer bring them back. Nobody can correct the note of an earlier ending, so there a first or a last name alone goes too. A first name alone could mean anybody, so "Erase now" lists such texts first, for a person to correct. The deals of an erased company keep their names, because a company is no person, and get a line in their history.
+**Erasing a contact leaves their deals and takes the person out of them.** Results of the past count these deals. A deal is often named after a person, so the whole name, the addresses and the numbers of the contact become "Removed contact" in the name and the note of every deal that they are or were in, also in [earlier endings](0023-stages-stays-and-endings.md#endings). Only whole words are replaced, so that removing Mark leaves "market" alone. Where a text is too full for these two words, "…" stands for the person, so that nobody else's words have to go. The history of these deals loses the old texts of both fields, and an undo that is still open can no longer bring them back. Nobody can correct the note of an earlier ending, so there a first or a last name alone goes too, with or without capitals. The deals of an erased company keep their names, because a company is no person, and get a line in their history.
+
+**A first or last name alone in today's text can mean somebody else.** "Erase now" lists these passages for a person to correct first. In tasks, notes and file names that are or were about the contact, and in notes that mentioned them, older texts lose that name too. This includes both ends of a stretch of writing and what an undo wanted to put back. The word must have the capitals of the name, or start with a capital if the name was saved in small letters. Erasing May Hill takes out "May" and leaves "may". Accents make no difference.
+
+**The latest value of each field in the history still has to agree with the record.** An undo compares it with what is there now, and the next writer can start from it. Changing a title leaves the latest version of the body in place. If somebody corrects a name only after the erase, the version just before that correction still has it.
+
+**A separate list shows what stays in texts that were never about the contact.** It finds full names, email addresses, phone numbers and profile links, including earlier ones, in tasks, notes, file names, deals and their earlier losses, company names and descriptions, and job titles. It looks inside links too. These passages may mean somebody else, so changing one never holds up the erase.
 
 **A deal can lose its last contact or company that way, and goes on.** It then shows its name alone. It can still be edited, moved, won and lost, and nobody has to name a new company first, because the deal was real. Only a person who takes away the last one by hand is refused. A contact or company in the trash is hidden and still counts as there, so a restored one is back in its deals.
 
@@ -96,8 +110,9 @@ The first records set the pattern for all blocks, so we tried this against Postg
 - One edit takes 0.3 ms in PostgreSQL. A batch of 500 new contacts takes 21 ms while others work.
 - Whoever adds a contact to a company waits for an import of 500 contacts into the same company. With 60,000 contacts that is 18 ms in the middle and 84 ms at most, and 1 ms beside an import into other companies. In an instance that was empty a minute ago it was 320 ms, because PostgreSQL did not know the size of its tables yet.
 - The history is never shortened. An edit of one record takes about 550 bytes, and each further record of the same change 220.
-- Whoever is erased by the server after 30 days can still stand in a deal by their first name alone, because nobody sees the list then.
+- Whoever is erased by the server after 30 days can still stand in a current text by their first or last name alone, because nobody sees the list then. What somebody leaves in the separate list of contact details stays there and in earlier versions in the history.
 - A name is found as it was written, with or without accents. Another case of it, as in Czech, a name without the middle one and "ue" for "ü" stay, and so does a number with the prefix of another country.
 - A copy of the database still has whoever was erased after it was made. [The page about copies](../restore.md) says how to erase them again.
 - Erasing a company with 20,000 contacts takes under three seconds, and whoever changes one of these waits for it.
+- Erasing many records can take [longer than two seconds](0019-lists-of-any-size.md#erasing-many-records) where the history is not in memory. Saves of other records go on meanwhile, at most two seconds later. A save of a record that names one of the erased is given up after two seconds and the app sends it again until the erase is over. What somebody typed into a note stays, and they look through it before it is saved. On the command line it ends with "Nobody knows whether this was done", and nothing was saved.
 - A test races writers that share records and addresses, also while others undo, delete, bring back and erase. It fails when the fixed order is gone.

@@ -14,14 +14,27 @@ export function read(store: Store, key: string): string | null {
   }
 }
 
+/** False if the browser did not take it, so it is there only as long as this page. */
 export function write(store: Store, key: string, value: string) {
+  let isKept = true;
   try {
     window[store].setItem(key, value);
     memory.delete(store + key);
   } catch {
     memory.set(store + key, value);
+    isKept = false;
   }
   for (const listener of listeners) listener();
+  return isKept;
+}
+
+/** Whether the browser itself lost what it once had, because somebody removed it. */
+export function isRemoved(store: Store, key: string) {
+  try {
+    return window[store].getItem(key) === null;
+  } catch {
+    return false;
+  }
 }
 
 /** The names of everything that is kept there. */

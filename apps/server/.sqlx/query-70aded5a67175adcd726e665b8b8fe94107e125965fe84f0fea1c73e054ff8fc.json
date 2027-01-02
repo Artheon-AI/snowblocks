@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO unknown_files VALUES ($1,$2,now()-interval '16 days')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70aded5a67175adcd726e665b8b8fe94107e125965fe84f0fea1c73e054ff8fc"
+}

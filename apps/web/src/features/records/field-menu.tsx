@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { agoOf, fullDate } from "@/lib/dates";
+import { useClock } from "@/lib/today";
 import { cellOf, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import type { Change } from "@/sync/records/types";
@@ -228,11 +229,17 @@ function Origin({ at, isEmpty }: { at: At; isEmpty: boolean }) {
       <p className="min-w-0 flex-1 text-pretty wrap-anywhere">
         {how} {whoIs(source.people, by)}
         <time dateTime={when} title={fullDate(when)} className="block text-xs text-text-3">
-          {agoOf(when)}
+          <Ago at={when} />
         </time>
       </p>
     </>
   );
+}
+
+/** How long ago it was, which goes on while the menu is open. */
+function Ago({ at, isInside = false }: { at: string; isInside?: boolean }) {
+  const ago = useClock(() => agoOf(at));
+  return isInside ? ago.toLowerCase() : ago;
 }
 
 /** What it was, once for each value, without what it is now. */
@@ -287,7 +294,7 @@ function Before({
                 {wordsOf(source, one.is, one.text)}
               </span>
               <span className="block truncate text-xs text-text-3">
-                Until {agoOf(one.entry.at).toLowerCase()}, {whoIs(source.people, one.entry)}
+                Until <Ago at={one.entry.at} isInside />, {whoIs(source.people, one.entry)}
               </span>
             </span>
             {restore && (

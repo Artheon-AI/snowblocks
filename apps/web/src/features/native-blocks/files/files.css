@@ -1,0 +1,70 @@
+/* Two lines, also where everything else is compact. */
+.file-line {
+  height: max(var(--item-h), 46px);
+}
+/* One that failed says why, which can take more lines. */
+.file-on-its-way {
+  min-height: max(var(--item-h), 46px);
+}
+/* As it is in the file, and a line without an end stays in sight. */
+.file-text {
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.file-bar {
+  height: 3px;
+  margin-block: 0.5rem;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--wash-press);
+}
+.file-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width 150ms linear;
+}
+.file-faded {
+  opacity: 0.6;
+}
+/* Seen when somebody points at the line or has the keyboard in it. A finger has nothing to point with. */
+.file-remove {
+  opacity: 0;
+}
+.file-row:hover .file-remove,
+.file-remove:focus-visible {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .file-remove {
+    opacity: 0.7;
+  }
+}
+/* Files are over the tab, and go to its record wherever they are dropped in it. */
+.page-scroll[data-dropping] {
+  background-color: var(--wash);
+  outline: 2px dashed var(--ring);
+  outline-offset: -6px;
+  border-radius: var(--radius-lg, 0.5rem);
+}
+.file-look {
+  width: calc(100vw - 1rem);
+  max-width: 48rem;
+  height: min(44rem, calc(100dvh - 2rem));
+}
+.file-look > :last-child {
+  background: color-mix(in oklab, var(--well) 40%, transparent);
+}
+/* On a phone it comes from below. */
+@media (width < 40rem) {
+  .file-look {
+    top: auto;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    border-bottom-right-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+}

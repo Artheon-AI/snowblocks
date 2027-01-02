@@ -193,3 +193,17 @@ test("a name that somebody emptied is there again", async () => {
   expect(p.records.cell(p.at("id-0", "last_name"))).toEqual({ text: "King", saved: "King" });
   expect(p.asked.save).toEqual([]);
 });
+
+test("a text from before somebody in it was erased is asked about, and what is typed after that is saved", async () => {
+  const p = page();
+  await p.open();
+  p.records.type(p.at("id-0", "last_name"), "King, with Jana");
+  p.eraseIn("id-0");
+  p.records.leave(p.at("id-0", "last_name"));
+  await settled();
+  const cell = () => p.records.cell(p.at("id-0", "last_name"));
+  expect(cell()).toMatchObject({ text: "King, with Jana", state: "refused", problem: "erased" });
+  expect(p.saved("id-0")!.last_name).toBe("King");
+  await p.edit("id-0", "last_name", "King, alone");
+  expect(cell()).toEqual({ text: "King, alone", saved: "King, alone" });
+});

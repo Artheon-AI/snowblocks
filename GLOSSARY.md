@@ -124,7 +124,7 @@ The **block** for initiating conversations and following up across email, phone,
 The **block** for managing relationships, **deals** and customer follow-ups. It holds the **contacts** and **companies** that every other **native block** works with. It is in every **workspace**, and nobody removes it or takes it off their rail.
 
 **Contact**:
-Someone outside the team that the team has a relationship with, such as a customer, a partner or somebody who replied. One timeline shows what happened with them in every **native block**. A contact can belong to several **companies**, each with a job title. One of them is the main one.
+Someone outside the team that the team has a relationship with, such as a customer, a partner or somebody who replied. One **timeline** shows what happened with them in every **native block**. A contact can belong to several **companies**, each with a job title. One of them is the main one.
 _Avoid_: Person
 
 **Company**:
@@ -161,7 +161,27 @@ _Avoid_: Weighted, forecast
 What a **contact** does in one **deal**, such as deciding or signing. Not to be confused with a **workspace role**.
 
 **Next step**:
-The earliest open task of a **deal**. A deal without one is marked, and nothing is blocked.
+The open **task** of a **deal** with the earliest day. One without a day comes after those that have one. A deal without a next step is marked, and nothing is blocked.
+
+**Task**:
+Something that one person has to do, with a day and what it is about: any number of **contacts**, **companies** and **deals**, or none. It has no time of day. Snowblocks makes one itself to try a lost deal again, and one to renew a won deal before it ends.
+_Avoid_: To-do, activity, reminder
+
+**Note**:
+What somebody wrote down, such as what was said in a call, with a title and simple formatting. It is about any number of **contacts**, **companies** and **deals**, or none, and also stands with those that it **mentions**. Several people can write in it.
+_Avoid_: Comment, document
+
+**Mention**:
+A person of the team, a **contact**, a **company** or a **deal** named with @ in a **note**. It always shows the name of today.
+_Avoid_: Tag
+
+**File**:
+Something that somebody put on a **contact**, **company** or **deal**, such as an offer. It has a name that can change and a content that never does: a new version is a new file.
+_Avoid_: Attachment, document
+
+**Timeline**:
+What happened with a **contact**, **company** or **deal**, newest first: its **changes**, **notes**, finished **tasks**, **files**, and what other **blocks** did. The page calls it Activity. A company also has what happened with the contacts and deals that are linked to it now.
+_Avoid_: Feed, log
 
 **List**:
 **Contacts**, **companies** or **deals** that a team put together by hand for one purpose, such as the guests of an event. It can have stages and fields of its own, which exist only there. What can be won or lost for money is a **deal**, and everything else that a team follows is a list.
@@ -187,7 +207,7 @@ _Avoid_: Integration, linked account
 ## Records
 
 **Record**:
-One thing that a **native block** keeps many of, such as a **contact**, a **company** or a **deal**. All of them are saved, listed and taken back in the same way. The **blocks** of a **workspace** and its members are no records.
+One thing that a **native block** keeps many of, such as a **contact**, a **company**, a **deal**, a **task**, a **note** or a **file**. All of them are saved, listed and taken back in the same way. The **blocks** of a **workspace** and its members are no records.
 _Avoid_: Object, entity, item
 
 **Field**:
@@ -206,7 +226,7 @@ What one person, **agent**, import or **block** saved at one moment. It can touc
 _Avoid_: Event, activity
 
 **History**:
-All **changes** to a **record**, each with who made it and the values before and after. Undoing a change adds another one.
+All **changes** to a **record**, each with who made it and the values before and after. That of a **note** has one version for each stretch of writing. Undoing a change adds another one.
 _Avoid_: Audit log, versions
 
 **Run**:
@@ -221,7 +241,7 @@ Where a deleted **record** waits for 30 days. It can be brought back from there 
 _Avoid_: Archive, bin
 
 **Erase**:
-To remove a **record** in the **trash** for good, with all that its **history** says about it. A **contact** also goes out of every **deal** that they were in, which then says "Removed contact". Nobody can undo it, and no **agent** can do it. Deleting only moves to the trash.
+To remove a **record** in the **trash** for good, with all that its **history** says about it. A **contact** also goes out of every **deal** that they were in, which then says "Removed contact", and out of every **note**, **task** and name of a **file**. What was only about them is erased with them. Nobody can undo it, and no **agent** can do it. Deleting only moves to the trash.
 _Avoid_: Purge, delete permanently
 
 ## Company operations

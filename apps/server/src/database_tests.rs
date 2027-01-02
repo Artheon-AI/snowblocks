@@ -22,6 +22,7 @@ mod records;
 mod runs;
 mod settings;
 mod startup;
+mod timeline;
 mod trash;
 mod turn;
 mod undo;
@@ -264,4 +265,19 @@ async fn team(db: &Database, business: &Business) -> Vec<(Uuid, String)> {
     .into_iter()
     .map(|member| (member.account_id, member.role))
     .collect()
+}
+
+fn marked(one: &Value) -> Value {
+    let chars: Vec<_> = one["text"].as_str().unwrap().chars().collect();
+    let mut end = 0;
+    let mut quotes = Vec::new();
+    for mark in one["marks"].as_array().unwrap() {
+        let start = usize::try_from(mark["from"].as_u64().unwrap()).unwrap();
+        assert!(start >= end);
+        end = usize::try_from(mark["to"].as_u64().unwrap()).unwrap();
+        assert!(end > start);
+        quotes.push(chars[start..end].iter().collect::<String>());
+    }
+    assert_ne!(quotes, Vec::<String>::new());
+    json!(quotes)
 }

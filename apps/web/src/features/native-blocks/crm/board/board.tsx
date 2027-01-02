@@ -259,8 +259,10 @@ export function Board(props: Props) {
       walkTo(next?.ids[Math.min(row, next.ids.length - 1)]);
     } else if (down) walkTo(shown[column]!.ids[row + down]);
     else if (key.toLowerCase() === "x" && toggle) toggle(id);
-    else if (key === "Enter") props.open(id, false);
-    else if (key === " ") props.beside(id);
+    else if (key === "Enter") {
+      // Whoever finished its step with this key can still hold it.
+      if (!event.repeat) props.open(id, false);
+    } else if (key === " ") props.beside(id);
     else return;
     event.preventDefault();
     event.stopPropagation();

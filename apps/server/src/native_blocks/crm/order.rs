@@ -10,23 +10,15 @@ use crate::platform::Failure;
 use crate::records::{Arranged, Arranging, Board, Description, Elsewhere, Place, Type};
 use crate::records::{LONGEST_TEXT, column};
 
-/// Which day it is in the workspace.
-macro_rules! today {
-    () => {
-        "(statement_timestamp()
-            AT TIME ZONE (SELECT w.time_zone FROM workspaces w WHERE w.id = $1))::date"
-    };
-}
-
 /// A column that nobody put in order: paused deals last, then the new ones of today first, then the
 /// expected close, then the name. Those that somebody gave a place come after those that nobody did,
 /// so a new one is seen. A paused deal keeps its place, and takes it again when the pause is over.
 const ORDER: &[Description] = &[
-    Description::new("paused", "Paused", Type::Count).elsewhere(Elsewhere::value(concat!(
-        "(CASE WHEN r.paused_until > ",
-        today!(),
-        " THEN 1 ELSE 0 END)::bigint"
-    ))),
+    // Work out both boundaries once, in the time zone of the workspace.
+    Description::new("paused", "Paused", Type::Count).elsewhere(Elsewhere::value(
+        "(CASE WHEN r.paused_until > (SELECT (now() AT TIME ZONE w.time_zone)::date
+            FROM workspaces w WHERE w.id = $1) THEN 1 ELSE 0 END)::bigint",
+    )),
     Description::new(BY_HAND, "Place", Type::Count).elsewhere(Elsewhere {
         joins: &[
             "LEFT JOIN (SELECT o.stage, l.deal, l.place FROM deal_orders o
@@ -37,12 +29,9 @@ const ORDER: &[Description] = &[
         ..Elsewhere::value("coalesce(placed.place, 0)")
     }),
     Description::new("older", "Older than today", Type::Count).elsewhere(Elsewhere::value(
-        concat!(
-            "(CASE WHEN r.created_at >= (",
-            today!(),
-            ")::timestamp AT TIME ZONE (SELECT w.time_zone FROM workspaces w WHERE w.id = $1)
-            THEN 0 ELSE 1 END)::bigint"
-        ),
+        "(CASE WHEN r.created_at >= (SELECT (now() AT TIME ZONE w.time_zone)::date::timestamp
+            AT TIME ZONE w.time_zone FROM workspaces w WHERE w.id = $1)
+            THEN 0 ELSE 1 END)::bigint",
     )),
     Description::new(
         "expected_close",

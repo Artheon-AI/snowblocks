@@ -1,6 +1,6 @@
 # 10. One table of what someone can do
 
-Date: 2026-12-25. Status: accepted.
+Date: 2026-12-25. Status: accepted. Changed on 2026-12-30: files have tools too.
 
 ## Context
 
@@ -14,7 +14,9 @@ An agent should be able to do in Snowblocks what its person can do, also without
 
 **Finding a thing by its name belongs to the action.** When a name fits twice, nothing changes and the answer lists both, whoever asks.
 
-**What no agent has is in the table too, with the reason.** `Run::ByAPerson` is for what a person does in the app or types: handing over and deleting a workspace, [which no agent may do](0011-agents.md#what-it-can-never-do). The command line runs it like any other. `Run::InATerminal` is for the rest. That is whatever asks for a password or takes a file, what decides who can sign in as someone, and what makes sense only on the machine of the person, such as the workspace that later commands use. The code for it stays in the command line. So nobody has to look in two places to learn what there is, and a new action is a tool unless its author writes down why not.
+**What no agent has is in the table too, with the reason.** `Run::ByAPerson` is for what a person does in the app or types: handing over and deleting a workspace, [which no agent may do](0011-agents.md#what-it-can-never-do). The command line runs it like any other. `Run::InATerminal` is for the rest. That is whatever asks for a password or takes a photo or a picture, what decides who can sign in as someone, and what makes sense only on the machine of the person, such as the workspace that later commands use. The code for it stays in the command line. So nobody has to look in two places to learn what there is, and a new action is a tool unless its author writes down why not.
+
+**A file on a record is the exception among files.** The command line reads it from the disk and writes it there. A tool takes and gives short text directly, and for everything else says [how to send or fetch one file](0011-agents.md#files). So an agent can do it as well, and the action is still one.
 
 **One text serves both.** Where a text names an argument or another action it has a placeholder, and each client says it in its own way: `--part` in a terminal and `part` for an agent. Only the command line makes text for people out of an answer.
 

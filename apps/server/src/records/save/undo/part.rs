@@ -1,6 +1,6 @@
 //! Takes back what a run changed on one record, or in one field of it. The rest of each change stays in
 //! force, so this is a change like any other, and undoing that brings back what the agent made of it.
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use sqlx::types::Json;
 use uuid::Uuid;
@@ -11,8 +11,8 @@ use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest};
 use crate::records::answer::Reading;
 use crate::records::kind::{Kinds, find};
 use crate::records::runs::{goes_back_with, rules};
-use crate::records::save::decide::fit;
 use crate::records::save::enter::By;
+use crate::records::save::follows;
 use crate::records::save::read::read;
 use crate::records::save::request::{EditField, Replaced};
 use crate::records::save::store::store;
@@ -109,8 +109,13 @@ async fn part(
     if !known {
         return Err(Failure::ChangeUnknown);
     }
+    // A move to the trash may also have changed fields. The run lists the move
+    // alone. Recover those fields from the change when undoing the record itself.
     let rows = sqlx::query!(
-        r#"SELECT v.kind AS "kind!", v.what AS "what!", v.field, v.parts AS "parts: Json<Vec<Replaced>>"
+        r#"SELECT v.kind AS "kind!", v.what AS "what!", v.field,
+            CASE WHEN v.what='deleted' THEN (SELECT fields FROM changed_records
+                WHERE workspace_id=$1 AND revision=v.came[1] AND place=v.came[2])
+                ELSE v.parts END AS "parts: Json<Vec<Replaced>>"
         FROM run_values($1, ARRAY[$2::uuid], ARRAY[$3::uuid], 0, $4) v WHERE v.stands"#,
         actor.workspace,
         run,
@@ -162,6 +167,98 @@ async fn part(
     Ok((back, revisions))
 }
 
+/// A run can change the same field both by hand and through a rule. Take back only
+/// what the rule changed since the last time somebody spoke for themselves.
+#[derive(Default)]
+struct Consequences {
+    moved: bool,
+    before: HashMap<String, Option<serde_json::Value>>,
+}
+
+/// Keep the same scope as the source, also when the run changed several
+/// sources at once. Asking for the other record itself never goes upstream.
+async fn together(
+    write: &mut Write,
+    kinds: Kinds,
+    actor: &Actor,
+    of: &Of<'_>,
+    about: Uuid,
+) -> Result<(Vec<Back>, Vec<i64>), Failure> {
+    let (back, revisions) = part(write, kinds, actor, of, about).await?;
+    let Some(source) = back else {
+        return Ok((Vec::new(), revisions));
+    };
+    let mut others = Vec::new();
+    if source.kind.watches().is_some() {
+        let changes = sqlx::query!(
+            r#"SELECT r.record_id, r.what, r.fields AS "fields: Json<Vec<Replaced>>",
+                r.effect->>'source'=$3 AS "caused?", r.effect->'fields' AS "automatic?: Json<Vec<String>>"
+            FROM changed_records r JOIN record_changes c USING (workspace_id,revision)
+            WHERE r.workspace_id=$1 AND c.run=$4 AND c.undoes IS NULL AND in_force($1,r.revision)
+                AND r.record_id IN (SELECT record_id FROM changed_records WHERE workspace_id=$1
+                    AND revision=ANY($2) AND effect->>'source'=$3)
+            ORDER BY r.revision"#,
+            actor.workspace,
+            &revisions,
+            about.to_string(),
+            of.run
+        )
+        .fetch_all(write.db())
+        .await?;
+        let mut effects = BTreeMap::<_, Consequences>::new();
+        for change in changes {
+            let effect = effects.entry(change.record_id).or_default();
+            let caused = change.caused == Some(true);
+            if change.what != "edited" {
+                effect.moved = caused;
+            }
+            for edit in change.fields.into_iter().flat_map(|fields| fields.0) {
+                if caused
+                    && change
+                        .automatic
+                        .as_ref()
+                        .is_none_or(|fields| fields.contains(&edit.field))
+                {
+                    effect.before.entry(edit.field).or_insert(edit.before);
+                } else {
+                    effect.before.remove(&edit.field);
+                }
+            }
+        }
+        let includes = |field: Option<&str>| {
+            source.moves.is_some()
+                || source
+                    .edits
+                    .iter()
+                    .any(|edit| source.kind.takes_along(&edit.field, field))
+        };
+        for (id, effect) in effects {
+            let other = Of {
+                run: of.run,
+                record: Some(id),
+                field: None,
+            };
+            if let (Some(mut back), _) = part(write, kinds, actor, &other, id).await? {
+                if !effect.moved || !includes(None) {
+                    back.moves = None;
+                }
+                back.edits.retain_mut(|edit| {
+                    let Some(before) = effect.before.get(&edit.field) else {
+                        return false;
+                    };
+                    edit.want.clone_from(before);
+                    includes(Some(&edit.field))
+                });
+                if back.moves.is_some() || !back.edits.is_empty() {
+                    others.push(back);
+                }
+            }
+        }
+    }
+    others.insert(0, source);
+    Ok((others, revisions))
+}
+
 /// One save. Nothing holds the record while its values are read, so what somebody changes in between
 /// no longer says what this saw, and stays. What went out of the history in between must not come back.
 /// Then this gives false.
@@ -172,8 +269,8 @@ async fn take_back(
     (of, about): (&Of<'_>, Uuid),
     (undo, request): (Uuid, Vec<u8>),
 ) -> Result<bool, Failure> {
-    let (back, revisions) = part(&mut write, kinds, actor, of, about).await?;
-    let (Some(back), Some(last)) = (back, revisions.last()) else {
+    let (back, revisions) = together(&mut write, kinds, actor, of, about).await?;
+    let (Some(source), Some(last)) = (back.first(), revisions.last()) else {
         return Ok(true);
     };
     let undoes = Undoes {
@@ -182,19 +279,27 @@ async fn take_back(
     };
     // An option that is about to be removed would leave this record behind with it.
     options::hold(&mut write, actor.workspace, &options::Sets::Any).await?;
-    let asked = [back.asked(0, Yields::Everything, false)];
+    let asked: Vec<_> = back
+        .iter()
+        .enumerate()
+        .map(|(at, one)| one.asked(at, Yields::Everything, false))
+        .collect();
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
     let (mut read, _) = read(&asked, kinds, &shape, actor)?;
     let (alone, held) = (BTreeSet::new(), HashMap::new());
     let workspace = actor.workspace;
-    let found = Found::with(&mut write, workspace, kinds, &shape, &read, &alone, held).await?;
-    if !found.records.contains_key(&back.id) {
+    let mut found = Found::with(&mut write, workspace, kinds, &shape, &read, &alone, held).await?;
+    if !found.records.contains_key(&source.id) {
         return Ok(true);
     }
-    // Only the texts of a record go out of its history while it stays, and never come into it.
-    let (now, _) = part(&mut write, kinds, actor, of, about).await?;
-    let wants = |of: &Back| of.edits.iter().filter(|edit| edit.want.is_some()).count();
-    if now.is_none_or(|now| wants(&now) < wants(&back)) {
+    // Erasure can also replace a value without removing the field.
+    let (now, _) = together(&mut write, kinds, actor, of, about).await?;
+    if now.len() != back.len()
+        || now
+            .iter()
+            .zip(&back)
+            .any(|(now, was)| now.id != was.id || now.edits != was.edits || now.moves != was.moves)
+    {
         return Ok(false);
     }
     let since = revisions.first().copied().unwrap_or(*last);
@@ -202,21 +307,21 @@ async fn take_back(
         &mut write,
         kinds,
         actor,
-        (since, &revisions),
+        (since, &revisions, undoes.run),
         &found,
         &mut read,
     )
     .await?;
-    let done = fit(&mut read, &found, actor, Vec::new()).map_err(|_| Failure::Unavailable)?;
-    for (one, done) in read.iter_mut().zip(&done) {
-        one.told(&done.record.fields);
-    }
+    let mut done = super::compare(&mut write, actor, &mut read, &found).await?;
     let returned = options::Returned::default();
     keep(&mut write, workspace, &undoes, (&read, &returned)).await?;
     if !done.iter().any(Done::changes) {
         write.finish().await?;
         return Ok(true);
     }
+    let from = follows::Cause::Undo;
+    let batch = (&mut found, &mut done);
+    follows::apply(&mut write, actor, kinds, &shape, batch, from).await?;
     store(&mut write, workspace, kinds, &found, &done).await?;
     let beside = Beside {
         part_of: revisions,

@@ -1,10 +1,11 @@
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { kindsWith } from "@/lib/kinds";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { useCrm } from "./around";
 import { draftNamed } from "./draft";
-import { kindNames, recordKinds } from "./kinds";
+import { allKinds, kindNames, recordKinds } from "./kinds";
 
 /** So long nobody types before the instance is asked whether anybody is called like this. */
 const PAUSE = 200;
@@ -37,23 +38,34 @@ export function useNewOnes(
   picked: () => void,
 ) {
   const { add } = useCrm();
-  return (name = "") =>
-    add
-      ? kindNames.map((kind) => {
-          const { one, icon: Icon, line } = recordKinds[kind];
-          const what = `New ${one.toLowerCase()}`;
-          return {
-            ...{ id: `${name ? "named" : "new"}-${kind}`, kind: "Command" },
-            title: name ? `${what} “${name}”` : what,
-            description: name ? "Opens the window with the name filled in" : "Start one in the CRM",
-            ...(!name && { note: "CRM" }),
-            // The name is not that of a deal, but what one is about.
-            icon: name && line ? <Icon aria-hidden /> : <Plus aria-hidden />,
-            run() {
-              picked();
-              add(kind, name ? draftNamed(kind, name) : undefined);
-            },
-          };
-        })
-      : [];
+  return (name = "") => {
+    if (!add) return [];
+    const open = (...what: Parameters<typeof add>) => {
+      picked();
+      add(...what);
+    };
+    if (!name)
+      return kindsWith("window").map((kind) => {
+        const { one, key } = allKinds[kind];
+        return {
+          ...{ id: `new-${kind}`, kind: "Command", note: "CRM", key },
+          title: `New ${one.toLowerCase()}`,
+          description: "Start one in the CRM",
+          icon: <Plus aria-hidden />,
+          run: () => open(kind),
+        };
+      });
+    // Nobody types the name of a task to find a record.
+    return kindNames.map((kind) => {
+      const { one, icon: Icon, line } = recordKinds[kind];
+      return {
+        ...{ id: `named-${kind}`, kind: "Command" },
+        title: `New ${one.toLowerCase()} “${name}”`,
+        description: "Opens the window with the name filled in",
+        // The name is not that of a deal, but what one is about.
+        icon: line ? <Icon aria-hidden /> : <Plus aria-hidden />,
+        run: () => open(kind, draftNamed(kind, name)),
+      };
+    });
+  };
 }

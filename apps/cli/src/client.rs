@@ -279,6 +279,10 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
             Kind::Secret => arg
                 .value_name(INPUT)
                 .help(format!("Read the {name} from standard input")),
+            // A kind or a path can follow these options. Repeat the flag for each value.
+            Kind::Texts if matches!(name, "where" | "any" | "about") => {
+                arg.value_name(value).num_args(1).action(ArgAction::Append)
+            }
             // Several behind one flag, or the flag again for each.
             Kind::Texts | Kind::Records(_) => {
                 let fewest = usize::from(argument.need != Need::Optional);
@@ -294,7 +298,8 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
             Need::Without(other) => arg.required_unless_present(other),
         };
         if places.contains(&name) {
-            arg
+            // A list in Markdown begins like an option. A known option still counts as one.
+            arg.allow_hyphen_values(name == "text")
         } else {
             arg.long(name.replace('_', "-"))
         }
@@ -327,6 +332,19 @@ pub(crate) fn values(action: &Action, options: &[Arg], given: &Values) -> Result
         } else if several && !value.is_array() {
             *value = vec![value.take()].into();
         }
+    }
+    if action.name == snowblocks_actions::record::note::APPEND.name
+        && let Some(value) = values.get_mut("text")
+    {
+        let words = record::document(value.as_str().unwrap_or_default())?;
+        if words.trim().is_empty() {
+            return Err(Problem::new(
+                "no_input",
+                "There is no text to append.",
+                "Give some words.",
+            ));
+        }
+        *value = words.into();
     }
     for argument in action.arguments {
         if let Kind::Records(parts) = argument.kind {

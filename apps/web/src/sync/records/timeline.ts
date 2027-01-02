@@ -1,25 +1,32 @@
+import { keyOf } from "./entries";
 import { createRunner } from "./runner";
 import type { Store } from "./store";
 import { createTold } from "./told";
-import type { About, Change, News, Requests } from "./types";
+import type { About, Entry, News, Requests } from "./types";
 
 export type Told = {
   /** The newest first. Missing until the first answer. */
-  entries?: Change[];
+  entries?: Entry[];
   /** There are older ones. */
   hasMore: boolean;
   /** How many, where the server says it. */
   older?: number | undefined;
+  /** The kinds of entries that there are on all of it, where the server says it. */
+  available?: string[] | undefined;
   /** Older ones are on their way. */
   isReading: boolean;
   /** The last request was not answered. */
   failed: boolean;
 };
-type Found = { entries: Change[]; next: string | undefined; older: number | undefined };
+type Found = Pick<Told, "older" | "available"> & { entries: Entry[]; next: string | undefined };
+/** So many come in one answer. */
+const PAGE = 25;
+/** What this version can show. A newer server can tell of something else. */
+const known = ["change", "save", "options", "pointer"];
 
 /**
  * What happened to a record, in a run or everywhere. It is read again after something changed that
- * it is about, with as many entries as are known, because one that was there can count no more.
+ * it is about, as far back as it is known, because one that was there can count no more.
  */
 export function createTimeline(
   about: About,
@@ -48,28 +55,48 @@ export function createTimeline(
   }
   function apply(found: Found) {
     next = found.next;
-    set({ entries: found.entries, hasMore: !!next, older: found.older });
+    const { entries, older, available } = found;
+    set({ entries, hasMore: !!next, older, available });
   }
   async function page(
     isLate: () => boolean,
     from?: Pick<Found, "entries" | "next">,
+    limit?: number,
   ): Promise<Found | undefined> {
-    const history = await requests.history(about, from?.next);
+    const history = await requests.history(about, from?.next, limit);
     if (!history || isLate()) return undefined;
-    const { linked, people } = history;
-    const entries = [...(from?.entries ?? []), ...history.entries];
-    // The answer is from after its newest entry, so the page has to hear when that is gone.
-    const [newest] = entries;
-    if (newest)
-      store.take({ revision: newest.revision, mark: newest.id, records: [], linked, people });
-    return { entries, next: history.next ?? undefined, older: history.older ?? undefined };
+    const { revision, mark, linked, people, next, older, available } = history;
+    store.take({ revision, mark, records: [], linked, people });
+    const before = from?.entries ?? [];
+    const there = new Set(before.map(keyOf));
+    // One can have moved since the page before, such as a task that somebody finished again.
+    const others = history.entries.filter(
+      (one) => known.includes(one.entry) && !there.has(keyOf(one)),
+    );
+    return {
+      entries: [...before, ...others],
+      next: next ?? undefined,
+      older: older ?? undefined,
+      available: available ?? undefined,
+    };
   }
   const runner = createRunner({
     store: { history: () => store.history() + turn },
     async read(isLate) {
-      const known = now.entries?.length ?? 0;
+      const { entries = [], older } = now;
       let found = await page(isLate);
-      while (found?.next && found.entries.length < known) found = await page(isLate, found);
+      while (found?.next) {
+        const { length } = found.entries;
+        if (older === undefined || found.older === undefined) {
+          if (length >= entries.length) break;
+          found = await page(isLate, found);
+          continue;
+        }
+        // It ends at the same entry as before, unless very much is new.
+        const more = Math.min(found.older - older, entries.length + PAGE - length, PAGE);
+        if (more <= 0) break;
+        found = await page(isLate, found, more);
+      }
       return found;
     },
     done(found: Found | undefined) {
@@ -126,14 +153,19 @@ export function createTimeline(
     },
     /** This record was erased. What was read of it before goes at once. */
     forget(id: string) {
-      const names = (entry: Change) =>
-        entry.entry === "change"
-          ? entry.record_id === id
-          : // An entry of a kind that this version does not know names nobody here.
-            entry.entry === "save" && entry.records.some((one) => one.id === id);
-      if (about.id === id || now.entries?.some(names)) restart();
+      const names = (entry: Entry) => {
+        if (entry.entry === "change") return entry.record_id === id;
+        if (entry.entry === "save") return entry.records.some((one) => one.id === id);
+        return entry.id === id;
+      };
+      if (about.id === id) return restart();
       // The answer that is on its way can name them too.
-      else turn++;
+      turn++;
+      const { entries } = now;
+      if (!entries?.some(names)) return;
+      // The others stay, with what somebody has open there.
+      set({ entries: entries.filter((entry) => !names(entry)) });
+      runner.restart();
     },
     restart,
   };

@@ -86,6 +86,10 @@ pub(super) struct Seen<'a> {
 }
 
 impl<'a> Seen<'a> {
+    pub(super) const fn uses_today(&self) -> bool {
+        self.now.is_some()
+    }
+
     pub(super) async fn read(
         db: &mut PgConnection,
         workspace: Uuid,
@@ -102,7 +106,10 @@ impl<'a> Seen<'a> {
         } else {
             None
         };
-        let people = if cells.iter().any(|cell| matches!(cell.is, Type::Person)) {
+        let people = if cells
+            .iter()
+            .any(|cell| matches!(cell.is, Type::Person { .. }))
+        {
             sqlx::query_scalar!(
                 "SELECT a.id FROM accounts a WHERE fold(a.name) LIKE $1",
                 anywhere(text)
@@ -144,7 +151,7 @@ impl<'a> Seen<'a> {
     /// Whom or what a cell of this type can name so.
     fn named(&self, is: &Type) -> Vec<Uuid> {
         match is {
-            Type::Person => self.people.clone(),
+            Type::Person { .. } => self.people.clone(),
             Type::Choice { options, .. } => {
                 let ids = options.iter().map(|one| one.id);
                 ids.filter(|id| self.options.contains(id)).collect()
@@ -195,12 +202,12 @@ impl Cell<'_> {
         }
         match self.is {
             Type::Phone => digits(&seen.text).map_or(Finding::Nothing, Finding::Search),
-            Type::Choice { .. } | Type::Person if seen.named(self.is).is_empty() => {
+            Type::Choice { .. } | Type::Person { .. } if seen.named(self.is).is_empty() => {
                 Finding::Nothing
             }
             Type::Date { .. } | Type::Moment if seen.now.is_none() => Finding::Nothing,
             Type::Choice { .. }
-            | Type::Person
+            | Type::Person { .. }
             | Type::Count
             | Type::Number
             | Type::Days
@@ -230,14 +237,15 @@ enum Finding {
     Reading,
 }
 
-/// The day that it is for whoever looks, and where.
+/// Which day it is. A moment is on a day of whoever looks, and a date is one of the workspace.
 #[derive(FromRow)]
 struct Now {
     zone: String,
     today: String,
+    at_work: String,
 }
 impl Now {
-    /// The time zone of the workspace counts if PostgreSQL does not know the one of the reader.
+    /// The time zone of the workspace counts for both if PostgreSQL does not know the one of the reader.
     async fn read(
         db: &mut PgConnection,
         workspace: Uuid,
@@ -245,8 +253,9 @@ impl Now {
     ) -> Result<Self, Failure> {
         Ok(sqlx::query_as!(
             Self,
-            r#"SELECT z.name AS "zone!", (statement_timestamp() AT TIME ZONE z.name)::date::text AS "today!"
-            FROM (SELECT coalesce(
+            r#"SELECT z.name AS "zone!", (now() AT TIME ZONE z.name)::date::text AS "today!",
+                (now() AT TIME ZONE z.own)::date::text AS "at_work!"
+            FROM (SELECT w.time_zone AS own, coalesce(
                 CASE WHEN $2 = w.time_zone THEN $2
                     WHEN $2 IS NOT NULL THEN (SELECT p.name FROM pg_timezone_names p WHERE p.name = $2)
                 END, w.time_zone) AS name FROM workspaces w WHERE w.id = $1) z"#,
@@ -289,7 +298,7 @@ impl Statement {
                     self.sql("false");
                 }
             },
-            Type::Choice { .. } | Type::Person => match &seen.named(is)[..] {
+            Type::Choice { .. } | Type::Person { .. } => match &seen.named(is)[..] {
                 [] => {
                     self.sql("false");
                 }
@@ -319,15 +328,21 @@ impl Statement {
                 }
             }
             Type::Date { .. } | Type::Moment => match &seen.now {
-                Some(Now { zone, today }) => {
+                Some(Now {
+                    zone,
+                    today,
+                    at_work,
+                }) => {
                     self.sql("(SELECT lower(CASE WHEN y.day - y.now BETWEEN 2 AND 6 THEN to_char(y.day, 'FMDay') WHEN y.day = y.now THEN 'today' WHEN y.day - y.now = 1 THEN 'tomorrow' WHEN y.now - y.day = 1 THEN 'yesterday' WHEN abs(y.day - y.now) > 270 THEN to_char(y.day, 'FMDD Mon YYYY') ELSE to_char(y.day, 'FMDD Mon') END) FROM (SELECT ((");
                     self.value(field)?;
-                    if matches!(is, Type::Moment) {
+                    let now = if matches!(is, Type::Moment) {
                         self.sql(") AT TIME ZONE ").bind(zone.clone());
+                        today
                     } else {
                         self.sql(")");
-                    }
-                    self.sql(")::date AS day, ").bind(today.clone());
+                        at_work
+                    };
+                    self.sql(")::date AS day, ").bind(now.clone());
                     self.sql("::text::date AS now) y) LIKE ")
                         .bind(anywhere(text));
                 }

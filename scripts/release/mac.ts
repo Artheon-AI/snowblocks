@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 
+import { addsFile, readsFile } from "./files.ts";
 import type { Machine } from "./machine.ts";
 import { hasNext } from "./next.ts";
 import { done, line, type Place, ruled } from "./on-machine.ts";
@@ -13,6 +14,7 @@ import {
   hasATeam,
   hasNoServer,
   refuses as cannot,
+  replacesFolder,
   server,
 } from "./server.ts";
 import { answers, createsTheAccount, instanceStatus, refuses, works } from "./setup.ts";
@@ -243,7 +245,13 @@ async function recovers(place: Place, ines: Account) {
 }
 
 /** The programs go and the data stays, until somebody asks for that too. */
-async function removes(place: Place, account: Account, port: number, before: string) {
+async function removes(
+  place: Place,
+  account: Account,
+  port: number,
+  before: string,
+  team: Awaited<ReturnType<typeof hasATeam>>,
+) {
   const { machine } = place;
   const database = `stat -f %i ${top}/data/postgres/PG_VERSION`;
   const inode = await done(machine, database);
@@ -251,11 +259,15 @@ async function removes(place: Place, account: Account, port: number, before: str
   const gone = await server(place, "uninstall --yes");
   assert.deepEqual([gone.data, gone.left], ["kept", []], gone.said);
   assert.deepEqual((await done(machine, `ls ${top}; ls ${top}/data`)).split("\n"), [
-    ...["data", "postgres", "web"],
+    "data",
+    "files",
+    "postgres",
+    "web",
   ]);
   await works(place, `--connect local --port ${String(port)} --yes`);
   assert.equal(await done(machine, database), inode, "It made another database");
-  await signIn(machine, account);
+  const { cookie } = await signIn(machine, account);
+  await readsFile(machine, cookie, team.workspace, team.file);
 
   await done(machine, `echo mine >${top}/settings/mine.conf`);
   const all = await server(place, `uninstall --delete-data --confirm 127.0.0.1:${String(port)}`);
@@ -294,15 +306,16 @@ export async function runsOnThisMac(place: Place) {
   assert.equal(address, origin);
   comeBy(machine, { origin, through: "", run: machine.run, work: machine.work });
   const ines = await createsTheAccount(machine, await givesAnotherLink(place, link!));
-  await hasATeam(place, ines);
+  const team = await hasATeam(place, ines);
+  await replacesFolder(place, `${top}/data/files`, (script) => done(machine, script), team);
   await well(place);
   const text = await machine.terminal(command("status"));
   assert.match(shown(text.output), new RegExp(`✓ Snowblocks \\S+ runs at ${origin}\\n`));
   // Whoever is elsewhere cannot reach it, and it is of nobody else on the machine.
   const ports = await done(machine, `lsof -nP -iTCP:${String(port)} -sTCP:LISTEN -Fn | grep ^n`);
   assert.equal(ports, `n127.0.0.1:${String(port)}`);
-  const modes = `stat -f %Lp ${top}/data/postgres ${top}/data/web ${top}/run ${top}/logs/*.log`;
-  assert.equal(await done(machine, modes), "700\n700\n750\n600\n600\n600");
+  const modes = `stat -f %Lp ${top}/data/postgres ${top}/data/files ${top}/data/web ${top}/run ${top}/logs/*.log`;
+  assert.equal(await done(machine, modes), "700\n700\n700\n750\n600\n600\n600");
 
   const again = () => works(place, "--yes");
   await repairs(place, again);
@@ -311,7 +324,7 @@ export async function runsOnThisMac(place: Place) {
   await keepsLogs(place);
   await startsByItself(place, again);
   const account = await recovers(place, ines);
-  await removes(place, account, port, before);
+  await removes(place, account, port, before, team);
 }
 
 /** Accounts, services, folders and programs of a server that belongs to the machine. */
@@ -336,7 +349,8 @@ export async function runsForTheWholeMac(place: Place) {
     return said.split("\n").map((name) => name.trim());
   };
   assert.deepEqual(await accounts(), ["_snowblocks", "_snowblocks_database"]);
-  await hasATeam(place, await createsTheAccount(machine, await givesAnotherLink(place, link!)));
+  const account = await createsTheAccount(machine, await givesAnotherLink(place, link!));
+  const { cookies, workspace, file } = await hasATeam(place, account);
   await well(place);
   await server(place, "stop");
   assert.deepEqual(await accounts(), [""], "It says that it stopped, and something runs");
@@ -347,6 +361,8 @@ export async function runsForTheWholeMac(place: Place) {
     const { said } = await server(place, "update", { set });
     assert.match(said, /"updated": true/);
     await well(place);
+    await readsFile(machine, cookies.ines, workspace, file);
+    await addsFile(machine, cookies.ines, workspace);
   }
   assert.equal(await instanceStatus(machine), "claimed");
   const gone = await server(place, `uninstall --delete-data --confirm 127.0.0.1:${String(port)}`);

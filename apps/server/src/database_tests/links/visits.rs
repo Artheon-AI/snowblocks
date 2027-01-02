@@ -11,25 +11,55 @@ use uuid::Uuid;
 
 use crate::platform::Database;
 use crate::records::{
-    All, Around, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Link, Loaded, Part,
-    Pending, Row, Start, Table, Type, said,
+    All, Around, Beside, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Link, Loaded,
+    Part, Pending, Row, Says, Start, Table, Type, said,
 };
 
-/// Without foreign keys, because making one would hold up the tests beside this one.
-const TABLES: [&str; 3] = [
-    "CREATE TABLE IF NOT EXISTS visits (
+const TABLES: &[&str] = &[
+    "CREATE TABLE visits (
         workspace_id uuid, id uuid, version bigint NOT NULL, name text COLLATE neutral NOT NULL,
         company uuid, purpose uuid, added_by uuid, own jsonb NOT NULL, trashed_at timestamptz,
         search text COLLATE \"C\" NOT NULL, PRIMARY KEY (workspace_id, id))",
-    "CREATE TABLE IF NOT EXISTS visit_guests (
+    "CREATE TABLE visit_guests (
         workspace_id uuid, visit_id uuid, contact_id uuid, role uuid, place integer NOT NULL,
         PRIMARY KEY (workspace_id, visit_id, contact_id))",
-    "CREATE OR REPLACE FUNCTION visit_row(v visits) RETURNS SETOF json LANGUAGE sql STABLE AS $$
+    "CREATE TABLE visit_about (
+        workspace_id uuid, visit_id uuid, company_id uuid, contact_id uuid, deal_id uuid,
+        target uuid GENERATED ALWAYS AS (coalesce(company_id, contact_id, deal_id)) STORED,
+        PRIMARY KEY (workspace_id, visit_id, target),
+        CHECK (num_nonnulls(company_id, contact_id, deal_id) = 1),
+        FOREIGN KEY (workspace_id, visit_id) REFERENCES visits ON DELETE CASCADE,
+        FOREIGN KEY (workspace_id, company_id) REFERENCES companies,
+        FOREIGN KEY (workspace_id, contact_id) REFERENCES contacts,
+        FOREIGN KEY (workspace_id, deal_id) REFERENCES deals)",
+    "CREATE INDEX ON visit_about(workspace_id, company_id)",
+    "CREATE INDEX ON visit_about(workspace_id, contact_id)",
+    "CREATE INDEX ON visit_about(workspace_id, deal_id)",
+    "CREATE VIEW visit_links AS
+        SELECT workspace_id, id AS visit_id, company AS target FROM visits WHERE company IS NOT NULL
+        UNION SELECT workspace_id, visit_id, contact_id FROM visit_guests
+        UNION SELECT workspace_id, visit_id, target FROM visit_about",
+    "CREATE VIEW visit_subjects AS
+        SELECT a.workspace_id, a.visit_id, a.target, k.name, 'company' AS kind FROM visit_about a
+            JOIN companies k ON k.workspace_id = a.workspace_id AND k.id = a.company_id
+            WHERE k.trashed_at IS NULL
+        UNION ALL SELECT a.workspace_id, a.visit_id, a.target, coalesce(k.name, k.main_email), 'contact'
+            FROM visit_about a JOIN contacts k ON k.workspace_id = a.workspace_id AND k.id = a.contact_id
+            WHERE k.trashed_at IS NULL
+        UNION ALL SELECT a.workspace_id, a.visit_id, a.target, k.name, 'deal' FROM visit_about a
+            JOIN deals k ON k.workspace_id = a.workspace_id AND k.id = a.deal_id
+            WHERE k.trashed_at IS NULL",
+    "CREATE FUNCTION visit_row(v visits) RETURNS SETOF json LANGUAGE sql STABLE AS $$
         SELECT json_build_object('id', v.id, 'version', v.version,
             'trashed_at', moment(v.trashed_at), 'own', v.own,
             'fields', json_build_object('name', v.name, 'added_by', v.added_by,
                 'company', CASE WHEN v.company IS NOT NULL
                     THEN json_build_object('id', v.company, 'purpose', v.purpose) END,
+                'about', (SELECT json_agg(json_build_array(a.target, json_build_object(
+                        'id', a.target, 'kind', CASE WHEN a.company_id IS NOT NULL THEN 'company'
+                            WHEN a.contact_id IS NOT NULL THEN 'contact' ELSE 'deal' END)))
+                    FROM visit_about a
+                    WHERE a.workspace_id = v.workspace_id AND a.visit_id = v.id),
                 'guests', (SELECT json_agg(json_build_array(g.contact_id, json_build_object(
                         'id', g.contact_id, 'role', g.role, 'place', g.place)))
                     FROM visit_guests g
@@ -37,11 +67,10 @@ const TABLES: [&str; 3] = [
     $$",
 ];
 
-/// Make its tables, unless another test made them in this database.
+/// Make its tables in a database of its own.
 pub(super) async fn make(db: &Database) {
     let mut making = db.pool().unwrap().begin().await.unwrap();
-    let alone = "SELECT pg_advisory_xact_lock(hashtext('visits'))";
-    for one in [alone].into_iter().chain(TABLES) {
+    for &one in TABLES {
         sqlx::query(one).execute(&mut *making).await.unwrap();
     }
     making.commit().await.unwrap();
@@ -133,7 +162,32 @@ const FIELDS: &[Description] = &[
     )
     .several(5)
     .elsewhere(GUEST),
-    Description::new("added_by", "Added by", Type::Person)
+    Description::new(
+        "about",
+        "About",
+        Type::Link(Link::to_any("company", &["contact", "deal"], &[])),
+    )
+    .several(20)
+    .elsewhere(Elsewhere {
+        joins: &["LEFT JOIN LATERAL (SELECT a.target, a.name FROM visit_subjects a
+            WHERE a.workspace_id = r.workspace_id AND a.visit_id = r.id
+            ORDER BY a.target LIMIT 1) subject ON true"],
+        value: "subject.target",
+        order: Some("subject.name"),
+        all: Some(All {
+            one: "a.target",
+            from: "FROM visit_subjects a WHERE a.workspace_id = r.workspace_id AND a.visit_id = r.id",
+        }),
+        reads: None,
+        of_few: None,
+    })
+    .says(Says {
+        joins: &[],
+        sql: "r.id IN (SELECT visit_id FROM visit_subjects WHERE workspace_id = $1 AND fold(name) LIKE ?)",
+        word: None,
+        ids: Some("SELECT visit_id FROM visit_subjects WHERE workspace_id = $1 AND fold(name) LIKE ?"),
+    }),
+    Description::new("added_by", "Added by", Type::Person { edits: false })
         .starts(Start::Adder)
         .made(),
 ];
@@ -141,6 +195,15 @@ const FIELDS: &[Description] = &[
 pub(super) struct Visits;
 
 impl Kind for Visits {
+    fn on_timeline(&self) -> Option<crate::records::OnTimeline> {
+        Some(crate::records::OnTimeline {
+            visible: "EXISTS (SELECT FROM visits v WHERE v.workspace_id = $1 AND v.id = p.entry_id AND v.added_by = $2)",
+            by: "added_by",
+            agent: None,
+            since: None,
+        })
+    }
+
     fn name(&self) -> &'static str {
         "visit"
     }
@@ -149,7 +212,23 @@ impl Kind for Visits {
         Table {
             name: "visits",
             row: "visit_row",
-            beside: &[],
+            beside: &[
+                Beside {
+                    kind: "company",
+                    ids: "SELECT visit_id FROM visit_subjects WHERE workspace_id = $1 AND kind = 'company' AND ",
+                    search: "fold(name)",
+                },
+                Beside {
+                    kind: "contact",
+                    ids: "SELECT visit_id FROM visit_subjects WHERE workspace_id = $1 AND kind = 'contact' AND ",
+                    search: "fold(name)",
+                },
+                Beside {
+                    kind: "deal",
+                    ids: "SELECT visit_id FROM visit_subjects WHERE workspace_id = $1 AND kind = 'deal' AND ",
+                    search: "fold(name)",
+                },
+            ],
             called: None,
             at_name: &[],
         }
@@ -243,6 +322,28 @@ impl Kind for Visits {
             )
             .bind(workspace)
             .bind(guests)
+            .execute(&mut *db)
+            .await?;
+            let about = records.iter().flat_map(|one| {
+                let links = one.fields.iter().filter(|(of, _)| of.name == "about");
+                links.map(
+                    |(_, link)| json!({ "visit": one.id, "kind": link["kind"], "id": link["id"] }),
+                )
+            });
+            sqlx::query(
+                "WITH given AS (SELECT * FROM jsonb_to_recordset($3)
+                        AS g (visit uuid, kind text, id uuid)),
+                    gone AS (DELETE FROM visit_about a WHERE a.workspace_id = $1
+                        AND a.visit_id = ANY($2) AND NOT EXISTS
+                            (SELECT FROM given g WHERE g.visit = a.visit_id AND g.id = a.target))
+                INSERT INTO visit_about (workspace_id, visit_id, company_id, contact_id, deal_id)
+                SELECT $1, visit, CASE WHEN kind = 'company' THEN id END,
+                    CASE WHEN kind = 'contact' THEN id END, CASE WHEN kind = 'deal' THEN id END
+                FROM given ORDER BY visit, id ON CONFLICT DO NOTHING",
+            )
+            .bind(workspace)
+            .bind(&ids)
+            .bind(about.collect::<Value>())
             .execute(db)
             .await?;
             Ok(())
@@ -293,13 +394,29 @@ impl Kind for Visits {
         these: &'a [Uuid],
     ) -> Pending<'a, Vec<(Uuid, Uuid)>> {
         Box::pin(async move {
-            let links = "SELECT v.id, l.id FROM visits v
-                CROSS JOIN LATERAL (SELECT v.company UNION ALL SELECT g.contact_id
-                    FROM visit_guests g WHERE g.workspace_id = v.workspace_id AND g.visit_id = v.id)
-                    AS l (id)
-                WHERE v.workspace_id = $1 AND v.trashed_at IS NULL AND l.id = ANY($2)";
+            let links = "SELECT v.id, l.target FROM visits v JOIN visit_links l
+                ON l.workspace_id = v.workspace_id AND l.visit_id = v.id
+                WHERE v.workspace_id = $1 AND v.trashed_at IS NULL AND l.target = ANY($2)";
             let links = sqlx::query_as(links).bind(workspace).bind(these);
             Ok(links.fetch_all(db).await?)
+        })
+    }
+
+    fn goes_on_without<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        this: Uuid,
+    ) -> Pending<'a, i64> {
+        Box::pin(async move {
+            let count = "SELECT count(*) FROM visits v JOIN visit_links l
+                ON l.workspace_id = v.workspace_id AND l.visit_id = v.id
+                WHERE v.workspace_id = $1 AND v.trashed_at IS NULL AND l.target = $2";
+            Ok(sqlx::query_scalar(count)
+                .bind(workspace)
+                .bind(this)
+                .fetch_one(db)
+                .await?)
         })
     }
 
@@ -310,9 +427,8 @@ impl Kind for Visits {
         gone: &'a [Uuid],
     ) -> Pending<'a, Vec<Uuid>> {
         Box::pin(async move {
-            let left = "SELECT v.id FROM visits v WHERE v.workspace_id = $1
-                AND (v.company = ANY($2) OR EXISTS (SELECT FROM visit_guests g
-                    WHERE g.workspace_id = $1 AND g.visit_id = v.id AND g.contact_id = ANY($2)))";
+            let left = "SELECT DISTINCT visit_id FROM visit_links
+                WHERE workspace_id = $1 AND target = ANY($2)";
             let left = sqlx::query_scalar(left).bind(workspace).bind(gone);
             Ok(left.fetch_all(db).await?)
         })
@@ -332,6 +448,8 @@ impl Kind for Visits {
                     WHERE workspace_id = $1 AND id = ANY($2) AND company = ANY($3)",
                 "DELETE FROM visit_guests
                     WHERE workspace_id = $1 AND visit_id = ANY($2) AND contact_id = ANY($3)",
+                "DELETE FROM visit_about
+                    WHERE workspace_id = $1 AND visit_id = ANY($2) AND target = ANY($3)",
             ] {
                 let one = sqlx::query(one).bind(workspace).bind(these).bind(gone);
                 one.execute(&mut *db).await?;

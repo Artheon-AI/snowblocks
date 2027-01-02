@@ -1,4 +1,4 @@
-import type { Adding, Field, SimilarTo } from "@/sync/records/types";
+import type { Adding, Field, Named, SimilarTo } from "@/sync/records/types";
 import type { Read } from "./naming";
 
 /** What somebody said about a new record, of whatever kind. */
@@ -30,6 +30,10 @@ export type Draft = {
   lost_because: string;
   lost_note: string;
   try_again_on: string;
+  /** The first task about it, as one line: "Send proposal, Friday". */
+  step: string;
+  /** What a task is about. */
+  records: Named[];
   /** What else it starts with, such as what the filters of the table ask for. */
   also: Record<string, unknown>;
 };
@@ -37,10 +41,10 @@ export const empty: Draft = {
   ...{ who: "", email: "", phone: "", company: undefined, title: "", website: "" },
   ...{ status: "", owner: undefined, industry: "", location: "", also: {} },
   ...{ contacts: [], about: "", value: "", stage: "", expected_close: "", closed: "" },
-  ...{ lost_because: "", lost_note: "", try_again_on: "" },
+  ...{ lost_because: "", lost_note: "", try_again_on: "", step: "", records: [] },
 };
 /** What a page fills in by itself, so nobody misses it. */
-const given = ["also", "owner", "stage"];
+const given = ["also", "owner", "stage", "records"];
 /** Whether somebody typed or chose something that a reload would take. */
 export const isTyped = (draft: Draft) =>
   Object.entries(draft).some(([name, one]) => !given.includes(name) && !!one?.length);

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE made_task_values v SET title=CASE WHEN g.matched OR g.title<>t.title\n                    THEN g.title ELSE chr(10) END\n                FROM jsonb_to_recordset($2) AS g(id uuid,revision bigint,title text,matched boolean)\n                JOIN tasks t ON t.workspace_id=$1 AND t.id=g.id\n                WHERE v.workspace_id=$1 AND v.task_id=g.id AND v.revision=g.revision",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6316354952794f34d3edb24c76bcb3a0043d602632d6ffa1d0329b3b1c1f31d2"
+}

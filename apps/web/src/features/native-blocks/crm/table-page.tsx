@@ -11,7 +11,7 @@ import { useTicks } from "@/features/records/table/ticks";
 import { useFinds } from "@/features/records/table/use-finds";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import type { Spot } from "@/features/records/way-back";
-import type { RecordKind } from "@/lib/place";
+import { hasPage } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import { useNeeding } from "@/sync/records/use-records";
@@ -20,6 +20,7 @@ import { recordKinds } from "./kinds";
 import { Failed, Loading, Nothing } from "./list-states";
 import { NotSaved } from "./not-saved";
 import { PageBars } from "./page-bars";
+import { useOwnCells } from "./tasks/step-cell";
 import { widthOf } from "./tables";
 import { useIsEmpty, type Looking, type PageProps } from "./use-view";
 
@@ -36,6 +37,7 @@ export function TablePage({
   const { kind, isNarrow, columns, sort, query, conditions, begins, addOne, addFilter } = looking;
   const { asked, ask, arrange, search, hides, isChanged, wantsSearch } = looking;
   const { many } = recordKinds[kind];
+  const own = useOwnCells(kind);
   const rows = useRowsHeld(records, query);
   const { list, count, ids, failed, isReading } = rows;
   const { finds, found } = useFinds(
@@ -69,7 +71,7 @@ export function TablePage({
   // Also those of the other kind, which somebody opened over this table.
   const needing = useNeeding(records);
   const shared = {
-    ...{ kind, many, query, rows, columns, sort, start },
+    ...{ kind, many, query, rows, columns, own, sort, start },
     leave: (spot: Spot) => leave({ ...spot, ...(ticks.ids.size && { ticked: [...ticks.ids] }) }),
   };
   /** For the line under the last row, which adds one more. */
@@ -124,8 +126,9 @@ export function TablePage({
           // On a phone, and in the other table, a cell is changed at its record. That has no line for the main
           // one of several, and there is none for a record that was erased.
           const isThere = records.column(at)!.main !== at.column && !records.isMissing(at.id);
-          if (isNarrow || at.kind !== kind)
-            return isThere ? () => open(at.kind as RecordKind, at.id) : undefined;
+          const { kind: its, id } = at;
+          if (isNarrow || its !== kind)
+            return isThere && hasPage(its) ? () => open(its, id) : undefined;
           const column = columnFor(at);
           if (ids.includes(at.id) && columns.some(({ name }) => name === column))
             return () => goTo({ ...at, column });

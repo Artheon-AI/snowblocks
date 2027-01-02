@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM file_passes p\n             USING files f WHERE p.digest=$1 AND p.direction='download'\n             AND f.workspace_id=p.workspace_id AND f.id=p.file_id AND f.trashed_at IS NULL RETURNING p.operation_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "operation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "file_passes",
+            "name": "operation_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "17e0944603bd059df832010e67f674cd2b2f4d09d8e015c0bdde62aa4302c744"
+}

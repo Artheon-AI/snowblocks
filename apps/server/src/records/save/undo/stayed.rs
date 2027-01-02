@@ -13,7 +13,7 @@ use super::super::{Kept, Read, Stays, Undoes, What};
 use super::Undone;
 use crate::platform::{Failure, Write};
 use crate::records::answer::{Reading, Record, Said};
-use crate::records::kind::{Kinds, find};
+use crate::records::kind::{Kind, Kinds, Loaded, find};
 use crate::records::options::{ChangedOption, OptionName};
 use crate::records::shape::Shape;
 
@@ -34,6 +34,8 @@ pub(super) struct Stayed {
     /// What is there now.
     now: Option<Value>,
     because: Stays,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    why: Option<String>,
     /// Who has the address now.
     has: Option<Holder>,
     /// Which option it is.
@@ -120,7 +122,11 @@ pub(super) async fn answer(
     run: Uuid,
 ) -> Result<Undone, Failure> {
     let counts = sqlx::query!(
-        r#"SELECT (SELECT count(*) FROM record_changes
+        r#"SELECT (SELECT count(*) FROM record_changes u JOIN changed_records r
+                ON r.workspace_id=$1 AND r.revision=u.undoes JOIN changed_records s
+                ON s.workspace_id=$1 AND s.stretch=r.stretch AND s.stretch>0
+                WHERE u.workspace_id=$1 AND u.run=$2) AS "saves!",
+            (SELECT count(*) FROM record_changes
                 WHERE workspace_id = $1 AND (run = $2 OR operation_id = $2::text)) AS "changes!",
             (SELECT count(*) FROM record_changes c JOIN changed_records r
                 ON r.workspace_id = $1 AND r.revision = c.revision
@@ -145,16 +151,30 @@ pub(super) async fn answer(
     .await?;
     let ids: Vec<_> = rows.iter().map(|row| row.record_id).collect();
     let records = reading.records(kinds, &ids).await?;
+    // Only a conflict over the document itself needs its current text. Linked records
+    // always come from the same short rows as a list.
+    let documents: Vec<_> = rows
+        .iter()
+        .filter(|row| document(kinds, &row.kind, &row.field))
+        .map(|row| row.record_id)
+        .collect();
+    let whole = reading.load(kinds, &documents, true).await?;
     let of_options = rows.iter().filter(|row| row.kind == KEPT);
     let of_options: Vec<_> = of_options.map(|row| row.record_id).collect();
     let options = options::now(&mut reading.write, kinds, reading.workspace, &of_options).await?;
     let mut stayed = Vec::new();
     for row in rows {
-        let now = records.get(&row.record_id).and_then(|(_, record)| {
+        let current = whole
+            .get(&row.record_id)
+            .or_else(|| records.get(&row.record_id));
+        let now = current.and_then(|(_, record)| {
             let mut all = record.fields.iter();
             all.find(|(field, _)| field.name == row.field && field.key == row.key)
         });
         let option = options.get(&row.record_id);
+        let because =
+            serde_json::from_value(row.because.into()).map_err(|_| Failure::Unavailable)?;
+        let why = reason(current, because);
         stayed.push(Stayed {
             now: match option {
                 Some((_, option)) => option.said(&row.field),
@@ -168,11 +188,94 @@ pub(super) async fn answer(
             id: row.record_id,
             field: Some(row.field).filter(|field| !field.is_empty()),
             want: row.want,
-            because: serde_json::from_value(row.because.into())
-                .map_err(|_| Failure::Unavailable)?,
+            because,
+            why,
             has: None,
         });
     }
+    holders(reading, kinds, &mut stayed).await?;
+    let values = stayed.iter().flat_map(|one| {
+        let kind = find(kinds, &one.kind);
+        let both = one.want.iter().chain(&one.now);
+        both.filter_map(move |value| Some((kind?, one.field.as_deref()?, value)))
+    });
+    let values: Vec<Said<'_>> = values.collect();
+    let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
+    let known = records.keys().copied().collect();
+    let mut linked = reading.linked(kinds, &values, &known).await?;
+    linked.extend(records.values().map(|(kind, one)| Record::new(*kind, one)));
+    Ok(Undone {
+        undo: run,
+        stretch: stretch(reading, run, counts.saves, counts.stayed).await?,
+        options: options_changed(reading, run).await?,
+        changes: counts.changes,
+        change: counts.change,
+        records: counts.records,
+        left: i64::try_from(left).unwrap_or(i64::MAX),
+        erased: gone,
+        people: reading.people(&shape, &values).await?,
+        linked,
+        not_returned: not_returned(reading, kinds, &shape, run, counts.stayed).await?,
+        stayed_count: counts.stayed,
+        stayed,
+        revision: reading.revision,
+        mark: reading.mark.clone(),
+    })
+}
+
+fn document(kinds: Kinds, kind: &str, field: &str) -> bool {
+    find(kinds, kind)
+        .and_then(|kind| crate::records::field::find(kind.fields(), field))
+        .is_some_and(|field| field.document)
+}
+
+fn reason(current: Option<&(&dyn Kind, Loaded)>, because: Stays) -> Option<String> {
+    let (kind, record) = current?;
+    let person = kind.person().filter(|_| because == Stays::About)?;
+    Some(format!(
+        "{} stayed. {}",
+        kind.title(&record.fields),
+        person.kept_by_entries
+    ))
+}
+
+/// A stretch that began with the record has no text before it, so the record itself goes.
+async fn stretch(
+    reading: &mut Reading,
+    run: Uuid,
+    saves: i64,
+    stayed: i64,
+) -> Result<Option<String>, Failure> {
+    if saves < 2 {
+        return Ok(None);
+    }
+    let trashed = sqlx::query_scalar!(
+        "SELECT r.kind FROM record_changes c JOIN changed_records r
+            ON r.workspace_id = $1 AND r.revision = c.revision
+            WHERE c.workspace_id = $1 AND (c.run = $2 OR c.operation_id = $2::text)
+                AND r.what = 'deleted' LIMIT 1",
+        reading.workspace,
+        run,
+    )
+    .fetch_optional(reading.write.db())
+    .await?;
+    Ok(Some(if let Some(kind) = trashed {
+        format!(
+            "This took back a stretch of {saves} saves, which began with the {kind} itself. \
+             The {kind} is in the trash. To bring it back, undo this undo or restore it."
+        )
+    } else if stayed > 0 {
+        format!("The undo covered a stretch of {saves} saves. Some changes stayed.")
+    } else {
+        format!("This took back a stretch of {saves} saves.")
+    }))
+}
+
+async fn holders(
+    reading: &mut Reading,
+    kinds: Kinds,
+    stayed: &mut [Stayed],
+) -> Result<(), Failure> {
     let taken = stayed.iter_mut().filter_map(|one| {
         let (field, want) = (one.field.as_ref()?, one.want.as_ref()?);
         let identity = identity_of(find(kinds, &one.kind)?, field, want)?;
@@ -184,16 +287,10 @@ pub(super) async fn answer(
     for (identity, holder) in &mut taken {
         **holder = has.get(identity).cloned();
     }
-    let values = stayed.iter().flat_map(|one| {
-        let kind = find(kinds, &one.kind);
-        let both = one.want.iter().chain(&one.now);
-        both.filter_map(move |value| Some((kind?, one.field.as_deref()?, value)))
-    });
-    let values: Vec<Said<'_>> = values.collect();
-    let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
-    let known = records.keys().copied().collect();
-    let mut linked = reading.linked(kinds, &values, &known).await?;
-    linked.extend(records.values().map(|(kind, one)| Record::new(*kind, one)));
+    Ok(())
+}
+
+async fn options_changed(reading: &mut Reading, run: Uuid) -> Result<Vec<ChangedOption>, Failure> {
     let did = sqlx::query_scalar!(
         r#"SELECT options AS "options!: Json<Vec<ChangedOption>>" FROM record_changes
         WHERE workspace_id = $1 AND run = $2 AND options IS NOT NULL ORDER BY revision"#,
@@ -202,19 +299,95 @@ pub(super) async fn answer(
     )
     .fetch_all(reading.write.db())
     .await?;
-    Ok(Undone {
-        undo: run,
-        options: did.into_iter().flat_map(|Json(all)| all).collect(),
-        changes: counts.changes,
-        change: counts.change,
-        records: counts.records,
-        left: i64::try_from(left).unwrap_or(i64::MAX),
-        erased: gone,
-        people: reading.people(&shape, &values).await?,
-        linked,
-        stayed_count: counts.stayed,
-        stayed,
-        revision: reading.revision,
-        mark: reading.mark.clone(),
-    })
+    Ok(did.into_iter().flat_map(|Json(all)| all).collect())
+}
+
+/// A later decision to put the record in the trash still stands, even though
+/// the record looks just as it did after the deletion we are taking back.
+pub(super) async fn later_deletions(
+    write: &mut Write,
+    workspace: Uuid,
+    since: i64,
+    own: &[i64],
+    read: &mut [Read<'_>],
+) -> Result<(), Failure> {
+    let returning: Vec<_> = read
+        .iter()
+        .filter(|one| matches!(one.what, What::Change(_, Some(super::Move::Back))))
+        .filter_map(|one| one.asked.id)
+        .collect();
+    if returning.is_empty() {
+        return Ok(());
+    }
+    let later = sqlx::query_scalar!(
+        "SELECT DISTINCT r.record_id FROM changed_records r
+        JOIN record_changes c ON c.workspace_id=$1 AND c.revision=r.revision
+        WHERE r.workspace_id=$1 AND r.record_id=ANY($2) AND r.revision > $3
+            AND r.revision <> ALL($4) AND r.what='deleted' AND r.effect IS NULL
+            AND c.undoes IS NULL AND c.part_of IS NULL AND in_force($1,r.revision)",
+        workspace,
+        &returning,
+        since,
+        own
+    )
+    .fetch_all(write.db())
+    .await?;
+    for one in read {
+        if one.asked.id.is_some_and(|id| later.contains(&id)) {
+            one.stays(Stays::Changed);
+        }
+    }
+    Ok(())
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub(super) struct NotReturned {
+    #[serde(flatten)]
+    person: crate::records::Somebody,
+    count: i64,
+}
+
+/// Count the whole undo, including earlier requests of a run. Only fields for
+/// people can name an account. A missing link must never reveal one.
+async fn not_returned(
+    reading: &mut Reading,
+    kinds: Kinds,
+    shape: &Shape,
+    run: Uuid,
+    stayed: i64,
+) -> Result<Vec<NotReturned>, Failure> {
+    if stayed == 0 {
+        return Ok(Vec::new());
+    }
+    let rows = sqlx::query!(
+        r#"SELECT kind, field, want AS "want!", count(*) AS "count!"
+        FROM record_undo_kept WHERE workspace_id=$1 AND run=$2 AND because='missing'
+            AND want IS NOT NULL GROUP BY kind,field,want"#,
+        reading.workspace,
+        run
+    )
+    .fetch_all(reading.write.db())
+    .await?;
+    let mut counts = std::collections::HashMap::new();
+    let mut values = Vec::new();
+    for row in &rows {
+        let Some(kind) = find(kinds, &row.kind) else {
+            continue;
+        };
+        let field = crate::records::field::find(shape.of(kind), &row.field);
+        if field.is_some_and(|field| matches!(field.is, crate::records::Type::Person { .. }))
+            && let Some(id) = crate::records::field::id_in(&row.want)
+        {
+            values.push((kind, row.field.as_str(), &row.want));
+            *counts.entry(id).or_insert(0) += row.count;
+        }
+    }
+    let people = reading.people(shape, &values).await?;
+    Ok(people
+        .into_iter()
+        .map(|person| NotReturned {
+            count: counts[&person.account_id],
+            person,
+        })
+        .collect())
 }

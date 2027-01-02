@@ -227,6 +227,16 @@ pub(super) async fn similar(
         by_name(&mut reading, *kind, &mut asked).await?;
     }
 
+    if let Some((kind, name)) = &only_name
+        && let [one] = asked.as_mut_slice()
+    {
+        let limit = i64::try_from(FEW).unwrap_or_default();
+        let same = kind.titled(reading.write.db(), reading.workspace, name.trim(), limit);
+        for id in same.await? {
+            one.is_like(kind.name(), id, Because::Name);
+        }
+    }
+
     let similar = with_names(&mut reading, kinds, asked).await?;
     let mut found = similar.iter().flat_map(|one| &one.records);
     if let Some((kind, name)) = only_name
@@ -292,7 +302,7 @@ async fn closest_to(
     let ids = kind
         .close(reading.write.db(), workspace, name, CLOSEST)
         .await?;
-    let mut loaded = kind.load(reading.write.db(), workspace, &ids).await?;
+    let mut loaded = kind.summary(reading.write.db(), workspace, &ids).await?;
     loaded.sort_by_key(|one| ids.iter().position(|id| *id == one.id));
     let holders = loaded.into_iter().map(|one| Holder {
         kind: kind.name().to_owned(),

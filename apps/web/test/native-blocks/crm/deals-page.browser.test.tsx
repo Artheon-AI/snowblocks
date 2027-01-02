@@ -22,16 +22,16 @@ const says = (...lines: string[]) =>
 it("shows the deals of each tab with its own columns, order and sum", async () => {
   const p = await open({ place: "crm-deals-open" });
   await says(
-    "Deal | Stage | Value | Expected close | Owner | Days in stage | Type",
-    "Holm, pilot | New | £6,600 | 15 Jan 2020 | 9 | New business",
-    "Lind, second year | New | €900 | 1 Mar 2090 | 2 | Extension",
+    "Deal | Stage | Value | Next step | Expected close | Owner | Days in stage | Type",
+    "Holm, pilot | New | £6,600 | No next step | 15 Jan 2020 | 9 | New business",
+    "Lind, second year | New | €900 | No next step | 1 Mar 2090 | 2 | Extension",
   );
   // A sum is said short, and in full to whoever points at it.
   await expect.element(grid.getByTitle("€2,000.40")).toHaveTextContent("€2,000");
   await tab("Renewals").click();
   await says(
-    "Deal | Stage | Value | Expected close | Owner | Days in stage | Type",
-    "Lind, second year | New | €900 | 1 Mar 2090 | 2 | Extension",
+    "Deal | Stage | Value | Next step | Expected close | Owner | Days in stage | Type",
+    "Lind, second year | New | €900 | No next step | 1 Mar 2090 | 2 | Extension",
   );
   await tab("Won").click();
   // A team calls the stage as it likes, and it is still the one that means won.

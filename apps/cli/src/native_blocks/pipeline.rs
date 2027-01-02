@@ -6,7 +6,7 @@ use snowblocks_actions::native_blocks::pipeline as shared;
 
 use crate::ask::text;
 use crate::output::Here;
-use crate::record::{also_changed, amount, asked, name, one_condition_each, total, worth_of};
+use crate::record::{also_changed, amount, asked, name, total, worth_of};
 use crate::terminal::{Entry, Group};
 use crate::text::{Row, Text};
 
@@ -25,8 +25,7 @@ pub(crate) const GROUP: Group = Group {
              NAME pipeline show --any \"value more than 18k\" --any \"days_in_stage more than 30\"",
             &[],
             shown,
-        )
-        .with(one_condition_each),
+        ),
         Entry::of(
             &shared::MOVE,
             "Won and Lost begin with what closed last, so nobody chooses a place there.\n\n\
@@ -92,13 +91,18 @@ fn shown(answer: &Value, here: &Here) -> Text {
         }
         rows.extend(all(&stage["first"]).map(|deal| {
             let value = total(&deal["value"]);
-            let about = [text(&deal["company"]["name"]), &value];
+            let about = [
+                text(&deal["company"]["name"]),
+                &value,
+                text(&deal["next_step"]["name"]),
+                text(&deal["next_step"]["due"]),
+            ];
             let about = about.into_iter().filter(|one| !one.is_empty());
             Row::new(name(deal), &about.collect::<Vec<_>>().join(", ")).inside(true)
         }));
     }
     let list = format!("record list deal{}", asked(answer));
-    Text::title(&title, "")
+    crate::record::dated(Text::title(&title, ""), answer)
         .rows(&rows)
         .next(&here.command(&list))
 }

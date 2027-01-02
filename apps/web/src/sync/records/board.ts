@@ -1,6 +1,9 @@
 import type { components } from "@snowblocks/api-client";
 
+import type { Day } from "@/lib/days";
+import type { Hands } from "@/lib/hands";
 import type { Listed, Sums } from "./list";
+import { earlier, type DayOfList } from "./new-day";
 import { createRunner } from "./runner";
 import type { Store } from "./store";
 import { createTold } from "./told";
@@ -25,10 +28,20 @@ export type Stage = {
 export type Boarded = {
   /** Missing until the first answer. */
   stages?: Stage[];
+  /** The day for which it stands so, such as for what was won this month. */
+  day?: Day | undefined;
   /** The last request for it was not answered. */
   failed: boolean;
 };
 type Column = Stage & { next: string | undefined };
+/** All of it as it was read. */
+type Read = {
+  columns: Column[];
+  /** The how manieth time it was read. */
+  began: number;
+  /** The day for which the server worked it out, if a day decided anything. */
+  day: Day | undefined;
+};
 
 export type Card = { id: string; place: CardPlace | undefined };
 /** What this person moved, shown on every board until one is read that knows of it. */
@@ -119,7 +132,11 @@ const columnOf = ({ next, ended, ...stage }: components["schemas"]["PipelineStag
  */
 export function createBoard(
   query: Query,
-  { requests, store }: { requests: Pick<Requests, "board" | "column">; store: Store },
+  {
+    requests,
+    store,
+    day,
+  }: { requests: Pick<Requests, "board" | "column">; store: Store; day: DayOfList },
 ) {
   const { tell, watch } = createTold();
   const nobody: Listed = {
@@ -127,6 +144,10 @@ export function createBoard(
   };
   /** As they were read. */
   let columns: Column[] | undefined;
+  /** The day of these columns, and the one that the last answer was for. */
+  let [shownFor, saidFor] = [undefined, undefined] as (Day | undefined)[];
+  /** The cards of another day, while a pointer is about to press one of these. */
+  let later: Read | undefined;
   let moves: Shown[] = [];
   /** Where the cards of the last moves stood, by the act. */
   const stood = new Map<string, Stood[]>();
@@ -144,7 +165,7 @@ export function createBoard(
   function set(next: Column[] | undefined, failed: boolean) {
     columns = next;
     const shown = next && moves.reduce<Stage[]>(withMoved, next);
-    now = { ...(shown && { stages: shown }), failed };
+    now = { ...(shown && { stages: shown }), day: shownFor, failed };
     const open = shown?.filter(({ ended }) => !ended);
     inOrder = open
       ? {
@@ -155,48 +176,71 @@ export function createBoard(
       : { ...nobody, failed, isReading: !failed };
     tell("board");
   }
-  const runner = createRunner<Column[]>({
+  const runner = createRunner<Read>({
     store,
     read,
     done(found) {
       isStale = !found;
-      set(found ?? columns, !found);
-      if (!found) return;
-      const those = waiting.filter(({ after }) => after < reads);
-      waiting = waiting.filter((one) => !those.includes(one));
-      those.forEach(({ go }) => go());
+      if (!found) return set(columns, true);
+      saidFor = found.day;
+      const isOther = !!shownFor && !!found.day && found.day !== shownFor;
+      if (isOther && day.isPointing()) {
+        later = found;
+        set(columns, false);
+        day.waits();
+      } else take(found);
+      day.answered(saidFor);
     },
   });
+  function take(found: Read) {
+    later = undefined;
+    shownFor = found.day;
+    forget(found.began);
+    set(found.columns, false);
+    const those = waiting.filter(({ after }) => after < reads);
+    waiting = waiting.filter((one) => !those.includes(one));
+    those.forEach(({ go }) => go());
+  }
   /** It was read since then, so it says by itself what became of these. */
   const forget = (began: number) =>
     void (moves = moves.filter(({ after }) => after === undefined || after >= began));
   /** The first cards of each column, and then as many as are known now. */
-  async function read(isLate: () => boolean) {
+  async function read(isLate: () => boolean): Promise<Read | undefined> {
     const began = ++reads;
     const first = await requests.board(query);
     if (!first || isLate()) return undefined;
     store.take(first);
     needs = first.depends_on;
     const found = first.stages.map(columnOf);
+    let its = first.for_day ?? undefined;
     // Somebody waits for the first cards, and the rest only says how it goes on.
     if (!columns) {
+      shownFor = its;
       set(found, false);
       // They typed on, and want another board. This one goes on when they come back.
-      if (!runner.isShown()) return found;
+      if (!runner.isShown()) return { columns: found, began, day: its };
     }
     const known = new Map(columns?.map(({ stage, ids }) => [stage, ids.length]));
-    const all = await Promise.all(found.map((one) => rest(one, known.get(one.stage) ?? 0, isLate)));
-    if (!all.every((one) => !!one)) return undefined;
-    forget(began);
-    return all;
+    // A day can begin between two answers, and then the first one is of the day before.
+    const hears = (other: Day | undefined) => void (its = earlier(its, other));
+    const all = await Promise.all(
+      found.map((one) => rest(one, known.get(one.stage) ?? 0, isLate, hears)),
+    );
+    return all.every((one) => !!one) ? { columns: all, began, day: its } : undefined;
   }
   /** The next cards of a column, until so many are known. */
-  async function rest(from: Column, most: number, isLate: () => boolean) {
+  async function rest(
+    from: Column,
+    most: number,
+    isLate: () => boolean,
+    hears: (day: Day | undefined) => void,
+  ) {
     let column = from;
     while (column.next) {
       const more = await requests.column(query, column.stage, column.next);
       if (!more || isLate()) return undefined;
       store.rely(more);
+      hears(more.for_day ?? undefined);
       // A card that moved meanwhile can be in both.
       const ids = [...new Set([...column.ids, ...more.ids])];
       const next = more.next ?? undefined;
@@ -215,8 +259,12 @@ export function createBoard(
     const column = columnOfStage(stage);
     if (!column?.next) return !!column;
     let isRead = false;
+    const hears = (other: Day | undefined) => {
+      saidFor = earlier(saidFor, other);
+      day.answered(saidFor);
+    };
     await runner.more(
-      (isLate) => rest(column, most, isLate),
+      (isLate) => rest(column, most, isLate, hears),
       (found) => {
         isRead = !!found;
         set(found ? columns!.map((one) => (one === column ? found : one)) : columns, !found);
@@ -226,6 +274,7 @@ export function createBoard(
   }
 
   return {
+    kind: query.kind,
     query,
     get: () => now,
     watch: (changed: () => void) => watch("board", changed),
@@ -263,14 +312,16 @@ export function createBoard(
         ...move,
         cards: move.cards.filter(({ id }) => !those.has(id)),
       }));
-      if (!columns?.some(({ ids }) => ids.some((id) => those.has(id)))) return;
-      const left = columns.map((column) => {
-        const ids = column.ids.filter((id) => !those.has(id));
-        return ids.length === column.ids.length
-          ? column
-          : { ...column, ids, count: column.count + ids.length - column.ids.length };
-      });
-      set(left, now.failed);
+      const left = (all: Column[]) =>
+        all.map((column) => {
+          const ids = column.ids.filter((id) => !those.has(id));
+          return ids.length === column.ids.length
+            ? column
+            : { ...column, ids, count: column.count + ids.length - column.ids.length };
+        });
+      if (later) later = { ...later, columns: left(later.columns) };
+      if (columns?.some(({ ids }) => ids.some((id) => those.has(id))))
+        set(left(columns), now.failed);
     },
     /** This person moved cards, which is seen at once. */
     showMoved(move: Moved) {
@@ -338,6 +389,15 @@ export function createBoard(
     },
     /** This person changed what is on it, so they wait for no pause. */
     refresh: () => runner.restart(),
+    forDay: () => saidFor,
+    askAgain: () => runner.hear(),
+    /** Show the cards of another day, once no pointer is about to press one. */
+    turn(hands: Hands) {
+      if (!later) return true;
+      if (!hands.rest()) return false;
+      take(later);
+      return true;
+    },
     /** Records of these kinds changed. */
     hear(kinds: string[]) {
       if (!needs || kinds.some((kind) => needs!.includes(kind))) runner.hear();
@@ -352,7 +412,8 @@ export function createBoard(
     },
     /** The database went back to a copy, so nothing of it counts. */
     restart() {
-      needs = undefined;
+      needs = later = undefined;
+      shownFor = saidFor = undefined;
       moves = [];
       stood.clear();
       set(undefined, false);

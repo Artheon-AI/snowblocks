@@ -3,7 +3,8 @@ import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { buttonVariants } from "@/components/ui/button";
-import type { RecordKind } from "@/lib/place";
+import { useWayBack } from "@/lib/focus";
+import { hasPage } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
 import type { Act } from "@/sync/records/act";
 import type { RecordsOfPage } from "@/sync/records/records";
@@ -12,9 +13,17 @@ import { useActs, useShown } from "@/sync/records/use-records";
 import { Words } from "./message-words";
 import { NameOf } from "./record-link";
 import { useSource } from "./source";
+import { NotReturned } from "./stayed";
 
 /** What a message is about: something that this person did, or that there was nothing to undo. */
-type About = { act?: string; said?: string; why?: string | undefined; step?: string | undefined };
+type About = {
+  act?: string;
+  said?: string;
+  why?: string | undefined;
+  step?: string | undefined;
+  /** What they can do about it. */
+  does?: { name: string; act: () => void } | undefined;
+};
 /** So long a message stays. Pointing at it, or having the keyboard in it, holds it. */
 const LONG_ENOUGH = 10_000;
 /** One that says more than a line. */
@@ -41,10 +50,13 @@ function isNews(records: RecordsOfPage, { id, does, state, what }: Act) {
   return true;
 }
 const isSilent = ({ does, state, what }: Pick<Act, "does" | "state" | "what">) =>
-  does === "edit" && state === "done" && what.did === "option" && what.what !== "removed";
+  state === "done" &&
+  ((does === "edit" && what.did === "option" && what.what !== "removed") ||
+    // What is open again stands where they opened it.
+    (does === "finish" && what.did === "reopened"));
 /** Whether somebody has to read it, and not only may. */
 const needsReading = ({ state, undone, kept }: Act) =>
-  state !== "done" || !!undone?.stayed_count || !!kept;
+  state !== "done" || !!undone?.stayed_count || !!undone?.not_returned?.length || !!kept;
 
 const isMove = ({ did }: Act["what"]) => did === "moved" || did === "placed";
 /** It is about which option a record has, or what goes with that. */
@@ -87,6 +99,33 @@ export function useTell() {
     said: string,
     { step, why }: { step?: string | undefined; why?: string | undefined } = {},
   ) => void add({ id: SAID, data: { said, step, why }, timeout: LONG_ENOUGH });
+}
+/** Says what became of something that took its time, and what they can do then. */
+export function useNotice() {
+  const { add, close } = Toast.useToastManager<About>();
+  return useMemo(
+    () => ({
+      close: (id: string) => close(id),
+      /** Another one with the same ID takes its place. It stays until they close it, or it `passes`. */
+      tell: (
+        id: string,
+        {
+          passes,
+          dismissed,
+          ...data
+        }: Pick<About, "why" | "does"> & {
+          said: string;
+          passes?: boolean;
+          dismissed?: () => void;
+        },
+      ) =>
+        void add({
+          ...{ id, data, timeout: passes ? LONG_ENOUGH : 0 },
+          ...(dismissed && { onClose: dismissed }),
+        }),
+    }),
+    [add, close],
+  );
 }
 /** Says that something was done where nobody sees it by itself. A change has an Undo beside it. */
 export function useSay() {
@@ -141,11 +180,16 @@ export function Messages() {
     },
     [records],
   );
+  const wayBack = useWayBack();
   return (
     <Toast.Portal>
-      <Toast.Viewport className="fixed inset-x-2 bottom-12 z-60 flex flex-col items-center gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 sm:max-xl:in-[body:has([data-ticked-bar])]:bottom-22">
+      <Toast.Viewport
+        onFocus={wayBack}
+        className="fixed inset-x-2 bottom-12 z-60 flex flex-col items-center gap-2 outline-none sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 max-sm:in-[body:has([data-ticked-bar])]:bottom-28 sm:in-[body:has([data-ticked-bar])]:bottom-22"
+      >
         {toasts.map((toast) => {
           const act = acts.find(({ id }) => id === toast.data?.act);
+          const { step, does } = toast.data ?? {};
           return (
             <Toast.Root
               key={toast.id}
@@ -159,15 +203,26 @@ export function Messages() {
               ) : toast.data?.said ? (
                 <Bar
                   actions={
-                    toast.data.step && (
+                    does ? (
                       <Action
                         act={() => {
-                          close(SAID);
-                          if (records.lastStep() === toast.data?.step) records.undoLast();
+                          close(toast.id);
+                          does.act();
                         }}
                       >
-                        Undo
+                        {does.name}
                       </Action>
+                    ) : (
+                      step && (
+                        <Action
+                          act={() => {
+                            close(SAID);
+                            if (records.lastStep() === step) records.undoLast();
+                          }}
+                        >
+                          Undo
+                        </Action>
+                      )
                     )
                   }
                 >
@@ -236,6 +291,10 @@ function Message({ act }: { act: Act }) {
   const id = what.did === "edited" ? what.at.id : more.length ? undefined : one;
   const others = [...(undone?.stayed ?? []), ...(taken ?? []).flatMap(({ has }) => has ?? [])];
   const { brought } = act;
+  const also = state === "done" && block.also?.(act);
+  /** Where somebody finds what is not saved, if its kind has a page. */
+  const page =
+    unsaved && hasPage(unsaved.kind) ? { kind: unsaved.kind, id: unsaved.id } : undefined;
   const ids = [id, brought?.id, ...others.map((one) => one.id)].filter(Boolean).join(" ");
   useShown(
     records,
@@ -269,13 +328,13 @@ function Message({ act }: { act: Act }) {
           {isLarge && target && (undone?.stayed_count ?? 0) > 1 && (
             <Action act={go(() => open("changes", target))}>Show</Action>
           )}
-          {unsaved && (
-            <Action act={go(() => open(unsaved.kind as RecordKind, unsaved.id))}>Show</Action>
-          )}
+          {page && <Action act={go(() => open(page.kind, page.id))}>Show</Action>}
         </>
       }
     >
       <Words act={act} />
+      {undone && <NotReturned undone={undone} />}
+      {also && <p className="text-text-2">{also}</p>}
       {brought && (
         <p className="text-text-2">
           With the {brought.kind} <NameOf id={brought.id} missing={`an erased ${brought.kind}`} />

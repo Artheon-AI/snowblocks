@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH entries AS (\n            SELECT id, 'note' AS kind, created_at AS at FROM notes\n                WHERE workspace_id = $1 AND trashed_at IS NULL\n            UNION ALL SELECT id, 'file', created_at FROM files\n                WHERE workspace_id = $1 AND trashed_at IS NULL\n            UNION ALL SELECT id, 'task', finished_at FROM tasks\n                WHERE workspace_id = $1 AND trashed_at IS NULL AND finished_at IS NOT NULL\n        ), links AS (\n            SELECT entry_id AS id, target, true AS direct FROM entry_about WHERE workspace_id = $1\n            UNION ALL SELECT note_id, target, false FROM note_mentions\n                WHERE workspace_id = $1 AND gone_at IS NULL AND member_id IS NULL\n        ), expected AS (\n            SELECT kind, id, target, bool_or(direct), bool_or(NOT direct), at\n            FROM entries JOIN links USING (id) GROUP BY kind, id, target, at\n        ), saved AS (\n            SELECT kind, entry_id, target, about, mentioned, happened_at FROM timeline WHERE workspace_id = $1\n        )\n        SELECT row_to_json(d)::text AS \"difference!\" FROM (\n            (TABLE expected EXCEPT TABLE saved) UNION ALL (TABLE saved EXCEPT TABLE expected)\n        ) d",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "difference!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ddac8053cbcf641b788b3a6d2694d7791f00c876154106249f04e82c5f07a2bc"
+}

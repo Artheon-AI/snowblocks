@@ -1245,9 +1245,9 @@ export async function converging(database: Postgres, browser: Browser) {
     }
     async function compareContacts(c: Client) {
       const place = await accounts[people[c.who].username].enter(workspace_id);
-      // A list pauses after a slow answer, and a lost one before that adds to it. That took up to
-      // 17 seconds.
-      await until(`${c.who} has other contacts`, 20000, async () => {
+      // A list pauses ten times as long as its last answer took, and a lost one before that adds to
+      // it. On a busy machine that took up to 34 seconds. One that missed a change stays wrong.
+      await until(`${c.who} has other contacts`, 40000, async () => {
         const open = await c.page.evaluate(tidyContacts);
         if (open) return `it still has ${open}`;
         // The beginning is enough of an import. Those whom people changed come first.

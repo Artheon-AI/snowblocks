@@ -83,6 +83,7 @@ async function open(own: object) {
         option: nothing,
         mentions: nothing,
         stays: nothing,
+        subjects: nothing,
         put: nothing,
       },
       list: ({ kind }) => {
@@ -98,7 +99,7 @@ async function open(own: object) {
         sent.push(edits);
         return nothing();
       },
-      history: () => Promise.resolve({ entries, linked: others, people: [] }),
+      history: () => Promise.resolve({ ...point, entries, linked: others, people: [] }),
       fields: (kind) => Promise.resolve(kind === "deal" ? fields : []),
     },
     { restored: () => {}, unsaved: () => {} },

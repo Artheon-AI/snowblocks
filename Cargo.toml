@@ -23,6 +23,7 @@ snowblocks-server = { path = "apps/server", version = "0.1.0" }
 anyhow = "1.0.105"
 argon2 = "0.6.0"
 base64 = "0.23.1"
+imara-diff = { version = "0.2.0", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "matched-path", "tokio"] }
 clap = { version = "4.6.0", default-features = false, features = ["error-context", "help", "std", "string", "suggestions", "usage", "wrap_help"] }
@@ -30,6 +31,9 @@ email_address = { version = "0.3.0", default-features = false }
 flate2 = "1.1.11"
 getrandom = "0.4.4"
 http = "1.4.0"
+tempfile = "3.27.0"
+tokio-util = { version = "0.7.20", features = ["io"] }
+hmac = "0.13.0"
 sha2 = "0.11.3"
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 dbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust"] }

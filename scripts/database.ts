@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 
+import { lockCheckout } from "./check-lock";
 import { Postgres } from "./postgres";
 import { takeTurn } from "./queue";
 
@@ -11,6 +12,10 @@ import { takeTurn } from "./queue";
 //             restores a copy of the schema
 //   test      runs the database tests of the server
 
+const agents = [
+  ...["CLAUDECODE", "CODEX_SANDBOX", "CODEX_THREAD_ID", "CURSOR_AGENT", "GEMINI_CLI", "OPENCODE"],
+  ...["AI_AGENT", "AGENT"],
+];
 const saved = path.resolve("apps/server/.sqlx");
 const migrations = "apps/server/migrations";
 const [task] = process.argv.slice(2);
@@ -25,6 +30,8 @@ if (!suite || !run) {
   console.error(`Choose one of ${Object.keys(tasks).join(", ")}.`);
   process.exit(1);
 }
+// The runner already holds the checkout when it hands us its place in the queue.
+if (!process.env.SNOWBLOCKS_PLACE) await lockCheckout();
 await takeTurn(suite);
 const database = Postgres.disposable();
 let output: string | undefined;
@@ -125,6 +132,9 @@ async function test() {
   database.start();
   // The server has to ask for the level it needs, whatever an operator chose here.
   database.sql("ALTER DATABASE snowblocks SET default_transaction_isolation = 'repeatable read'");
+  // The command line names the agent that started it, and the history then shows it. The tests have
+  // to say the same for a person, an agent and GitHub. The names are in apps/cli/src/automated.rs.
+  for (const name of agents) delete process.env[name];
   // By a filter, because naming the package would compile the server again with other features.
   const only = ["--lib", "--run-ignored", "only", "-E", "package(=snowblocks-server)"];
   await cargo(

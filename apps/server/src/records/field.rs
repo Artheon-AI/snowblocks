@@ -43,6 +43,8 @@ pub(crate) struct Description {
     pub(crate) made: Option<Made>,
     /// Whether a search looks in it. It always does in what somebody is found by.
     pub(crate) searched: bool,
+    /// Read and merge as Markdown and give only the first words in activity.
+    pub(crate) document: bool,
     pub(crate) stored: Stored,
     /// How a list finds a text in what its cell shows, if that is not its value or takes long.
     pub(crate) says: Option<Says>,
@@ -211,7 +213,11 @@ pub(crate) enum Type {
         options: Vec<Choice>,
     },
     /// The ID of an account.
-    Person,
+    Person {
+        /// Whether nobody can be given it who only reads, because there is something to do for them.
+        /// Whoever has it already keeps it.
+        edits: bool,
+    },
     Email,
     Phone,
     /// A page at `LinkedIn` whose address begins with one of these, such as `in` for a person.
@@ -254,6 +260,7 @@ impl Description {
             starts: Start::Empty,
             made: None,
             searched: false,
+            document: false,
             stored: Stored::Column,
             says: None,
         }
@@ -287,6 +294,11 @@ impl Description {
 
     pub(crate) const fn follows(mut self) -> Self {
         self.made = Some(Made::Read);
+        self
+    }
+
+    pub(crate) const fn document(mut self) -> Self {
+        self.document = true;
         self
     }
 
@@ -354,6 +366,12 @@ impl Description {
         all: &[Self],
         value: &Value,
     ) -> Result<(Field, Option<Value>), Invalid> {
+        if self.document
+            && let Type::Text { longest, .. } = self.is
+        {
+            let text = value::document(value, longest)?;
+            return Ok((self.field(String::new()), text.map(Into::into)));
+        }
         match self.is.read(all, value)? {
             Some(Read { key, value }) => Ok((self.field(key), Some(value))),
             // Without a value nobody can tell which one it is.
@@ -469,7 +487,7 @@ impl Type {
                 }
                 Ok(once(chosen.map(|id| id.to_string())))
             }
-            Self::Person => Ok(once(id_or_nothing(value)?.map(|id| id.to_string()))),
+            Self::Person { .. } => Ok(once(id_or_nothing(value)?.map(|id| id.to_string()))),
             Self::Email => typed(LONGEST_TEXT, email_key),
             Self::Phone => typed(LONGEST_NAME, phone_key),
             Self::Profile { paths } => {
@@ -510,6 +528,9 @@ impl Type {
     /// How a main one names this value.
     pub(super) fn called(&self, value: &Value) -> Value {
         match self {
+            Self::Link(link) if link.only().is_none() => {
+                serde_json::json!({ "kind": value["kind"], "id": value["id"] })
+            }
             Self::Link(_) => value["id"].clone(),
             _ => value.clone(),
         }

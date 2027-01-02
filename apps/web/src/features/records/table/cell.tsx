@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useRef, type ReactNode, type Ref } from "react";
 
 import { BesideButton } from "@/features/records/beside-button";
 
@@ -14,7 +14,7 @@ import { Others, othersOf } from "@/features/records/several";
 import { personIn, useShown, useSource, wordsOf } from "@/features/records/source";
 import { Value } from "@/features/records/value";
 import { goneFrom, useLinked, wayOf } from "@/features/records/way";
-import type { RecordKind } from "@/lib/place";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
@@ -28,6 +28,7 @@ import {
 } from "@/sync/records/use-records";
 import { isCounted } from "./layout";
 import { saysSo } from "./look";
+import type { OwnCell } from "./own-cell";
 
 /** What can be pressed in a question or a note below a cell. The keyboard gets there with Tab. */
 export const inNote = "[data-note] :is(a, button)";
@@ -50,6 +51,7 @@ export const TableCell = memo(function TableCell({
   look,
   isFound,
   isOpened,
+  special,
   press,
   select,
   edit,
@@ -73,6 +75,8 @@ export const TableCell = memo(function TableCell({
   isFound: boolean;
   /** It is the name of the record that is open beside the table. */
   isOpened: boolean;
+  /** What the block shows here in place of the value. */
+  special: OwnCell | undefined;
   /** Opens the record, in a tab of its own with ⌘ or Ctrl, or beside the table. */
   press: (id: string, how: How) => void;
   select: (id: string, column: string) => void;
@@ -96,10 +100,13 @@ export const TableCell = memo(function TableCell({
     is,
     !isBorrowed && linked === "" && through && !own.state ? "" : cell.text,
   );
-  const way = useOf(records, id, () => wayOf(records, at, canEdit));
+  const way = useOf(records, id, () =>
+    special ? (special.opens(id) ? "free" : "fixed") : wayOf(records, at, canEdit),
+  );
   const isRead = useOf(records, id, () => !!records.get(id) || records.isMissing(id));
   const isGone = useOf(records, id, () => !!goneFrom(records, id));
   const aside = useAside(records, at, source.zone);
+  const today = useToday(source.zone);
   const isTogether = !!records.column(at)!.all;
   const several = !!of && !through && !isBorrowed;
   const others = useOf(records, id, () => (several ? othersOf(records, at).length : 0));
@@ -117,7 +124,8 @@ export const TableCell = memo(function TableCell({
   }, [records, isEdited, way, kind, id, column]);
   const control = useRef<HTMLElement>(null);
   const below = useRef<HTMLDivElement>(null);
-  const isOpen = isEdited && way === "free";
+  // What somebody types in a special one stays, whatever becomes of the row meanwhile.
+  const isOpen = isEdited && (special ? canEdit : way === "free");
   const asks = !isBorrowed && needsYou(own);
   const isTold = asks && isActive;
   const isElsewhere = isEdited && way === "elsewhere";
@@ -134,9 +142,11 @@ export const TableCell = memo(function TableCell({
       : wordsOf(source, is, shown);
   // Nobody finds the words that stand for no name at all.
   const isNamed = column !== "name" || !!shown || !!records.get(id)?.main_email;
-  const isHit = !!look && isNamed && saysSo(is, read, name(), look);
+  const isHit = !!look && isNamed && saysSo(is, read, name(), look, today);
   /** Whether it was selected before they pressed it, so that this opens it. */
   const isAgain = useRef(false);
+  /** The last press was on a control. The second one of a quick two means that as well. */
+  const isOnControl = useRef(false);
   return (
     <div
       role={isFirst ? "rowheader" : "gridcell"}
@@ -149,13 +159,16 @@ export const TableCell = memo(function TableCell({
         // A finger can also be about to scroll.
         if (pointerType !== "touch") select(id, column);
       }}
-      onClick={({ target, defaultPrevented }) => {
+      onClick={({ target, defaultPrevented, detail }) => {
         const isOwn = (target as Element).closest("a, button, input, textarea, [data-note]");
-        if (defaultPrevented || isOwn) return;
+        if (detail < 2) isOnControl.current = !!isOwn;
+        if (defaultPrevented || isOwn || (special && isOnControl.current)) return;
         if (!isAgain.current) select(id, column);
         else if (!isOpen) edit();
       }}
-      onDoubleClick={isOpen ? undefined : edit}
+      onDoubleClick={() => {
+        if (!isOpen && !(special && isOnControl.current)) edit();
+      }}
       onBlur={(event) => {
         if (isOpen && isLeft(event)) leave("away");
       }}
@@ -185,7 +198,9 @@ export const TableCell = memo(function TableCell({
             : "rounded-(--r-sm) group-focus/grid:outline-2 group-focus/grid:-outline-offset-2 group-focus/grid:outline-ring group-focus/grid:outline-solid"),
       )}
     >
-      {isOpen ? (
+      {isOpen && special ? (
+        <special.Edits {...{ id, label, typed, leave }} />
+      ) : isOpen ? (
         <Editor
           {...{ label, typed, leave }}
           at={records.changedIn(at)}
@@ -205,6 +220,8 @@ export const TableCell = memo(function TableCell({
         >
           {column === "name" ? (
             <Name {...{ kind, id, records, press, isOpened }} name={shown} />
+          ) : special ? (
+            <special.Shows {...{ id, isActive, edit, leave }} />
           ) : (
             <Value {...{ is, aside }} text={shown} opens="press" />
           )}
@@ -216,49 +233,64 @@ export const TableCell = memo(function TableCell({
       )}
       {!isBorrowed && !isOpen && (isFirst ? <RowMark {...{ kind, id }} /> : <CellMark at={at} />)}
       {isBelow && (
-        <div
+        <BelowCell
           ref={below}
-          data-note=""
-          className={cn(
-            "absolute top-full left-0 z-20 scroll-my-(--th-h) pt-1 pb-3",
-            // The list of a choice opens in the same place, and is narrower.
-            !isTold && !isElsewhere && "[[aria-expanded=true]~&]:invisible",
-          )}
+          // The list of a choice opens in the same place, and is narrower.
+          className={cn(!isTold && !isElsewhere && "[[aria-expanded=true]~&]:invisible")}
         >
-          <div className="flex max-h-72 w-80 max-w-[calc(100vw-2rem)] cursor-default flex-col overflow-y-auto rounded-xl border border-hair-2 bg-popover font-normal whitespace-normal shadow-(--sh-toast)">
-            {isTold && (
-              <div className="p-3">
-                <Notice
-                  at={records.changedIn(at)}
-                  cell={own}
-                  column={records.column(records.changedIn(at))!}
-                  done={(typing) => (typing && isOpen ? control.current?.focus() : leave("here"))}
-                />
-              </div>
-            )}
-            {isElsewhere && (
-              <p role="status" className="p-3 text-pretty wrap-anywhere">
-                {isBorrowed ? (
-                  <>
-                    This is the {label.toLowerCase()} of{" "}
-                    <RecordLink kind={borrows.kind as RecordKind} id={linked} />.
-                  </>
-                ) : (
-                  `A ${label.toLowerCase()} needs a ${needs}.`
-                )}
-              </p>
-            )}
-            {hasOthers && (
-              <div className={cn("p-1", isTold && "border-t border-hair")}>
-                <Others at={at} />
-              </div>
-            )}
-          </div>
-        </div>
+          {isTold && (
+            <div className="p-3">
+              <Notice
+                at={records.changedIn(at)}
+                cell={own}
+                column={records.column(records.changedIn(at))!}
+                done={(typing) => (typing && isOpen ? control.current?.focus() : leave("here"))}
+              />
+            </div>
+          )}
+          {isElsewhere && (
+            <p role="status" className="p-3 text-pretty wrap-anywhere">
+              {isBorrowed ? (
+                <>
+                  This is the {label.toLowerCase()} of{" "}
+                  <RecordLink kind={borrows.kind} id={linked} />.
+                </>
+              ) : (
+                `A ${label.toLowerCase()} needs a ${needs}.`
+              )}
+            </p>
+          )}
+          {hasOthers && (
+            <div className={cn("p-1", isTold && "border-t border-hair")}>
+              <Others at={at} />
+            </div>
+          )}
+        </BelowCell>
       )}
     </div>
   );
 });
+
+/** A question or a note below a cell, over the rows there. */
+export const BelowCell = ({
+  ref,
+  className,
+  children,
+}: {
+  ref?: Ref<HTMLDivElement>;
+  className?: string;
+  children: ReactNode;
+}) => (
+  <div
+    ref={ref}
+    data-note=""
+    className={cn("absolute top-full left-0 z-20 scroll-my-(--th-h) pt-1 pb-3", className)}
+  >
+    <div className="flex max-h-72 w-80 max-w-[calc(100vw-2rem)] cursor-default flex-col overflow-y-auto rounded-xl border border-hair-2 bg-popover font-normal whitespace-normal shadow-(--sh-toast)">
+      {children}
+    </div>
+  </div>
+);
 
 /** On a value that an agent changed, for as long as somebody has a line about it. */
 function CellMark({ at }: { at: At }) {

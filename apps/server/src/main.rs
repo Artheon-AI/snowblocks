@@ -11,7 +11,7 @@ async fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
     let task = args.next();
     // The log is on standard output too, where a program that looks after the server reads these.
-    let answers = ["--setup-link", "--administrators"].map(OsStr::new);
+    let answers = ["--setup-link", "--administrators", "--go-on-without-files"].map(OsStr::new);
     if !task.as_deref().is_some_and(|task| answers.contains(&task)) {
         init_tracing("info,snowblocks_server=debug,tower_http=info")?;
     }
@@ -34,6 +34,21 @@ async fn main() -> Result<()> {
             let all = serde_json::to_string(&all)?;
             return writeln!(std::io::stdout(), "{all}").context("Nobody reads the answer");
         }
+        Some(flag) if flag == "--go-on-without-files" => {
+            let confirmed = match args.next() {
+                None => false,
+                Some(option)
+                    if option == "--confirm"
+                        && args.next().as_deref() == Some(OsStr::new("go-on"))
+                        && args.next().is_none() =>
+                {
+                    true
+                }
+                _ => anyhow::bail!("To confirm, use --confirm go-on."),
+            };
+            let answer = snowblocks_server::go_on_without_files(&config, confirmed).await?;
+            return writeln!(std::io::stdout(), "{answer}").context("Nobody reads the answer");
+        }
         Some(flag) if flag == "--recover-admin" => {
             use std::io::{BufRead, IsTerminal};
             let name = args
@@ -54,7 +69,7 @@ async fn main() -> Result<()> {
         Some(flag) if flag == "--ephemeral" => config.with_ephemeral_port(),
         Some(_) => {
             anyhow::bail!(
-                "usage: snowblocks-server [--ephemeral | --issue-setup-code FILE | --setup-link | --ready | --administrators | --recover-admin NAME]"
+                "usage: snowblocks-server [--ephemeral | --issue-setup-code FILE | --setup-link | --ready | --administrators | --recover-admin NAME | --go-on-without-files [--confirm go-on]]"
             )
         }
         None => config,

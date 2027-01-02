@@ -16,8 +16,16 @@ use crate::work::Work;
 
 /// So many of those that go are named before somebody confirms it.
 const MOST_NAMED: usize = 5;
-/// So many texts are named that somebody may want to correct before.
-const MOST_MENTIONED: usize = 10;
+
+fn reason(said: &mut Value, one: &Value) {
+    said["because"] = one["because"].clone();
+    if let Some(why) = one["why"].as_str() {
+        said["why"] = why.into();
+    }
+    if one["because"] == "holds" {
+        said["why"] = STILL_WON.into();
+    }
+}
 
 pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
@@ -91,10 +99,7 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
         for part in ["want", "now"] {
             said[part] = names.said(kind, field, &one[part]);
         }
-        said["because"] = one["because"].clone();
-        if one["because"] == "holds" {
-            said["why"] = STILL_WON.into();
-        }
+        reason(&mut said, one);
         said["has"] = one["has"].clone();
         said
     });
@@ -112,6 +117,12 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "records": undone["records"], "options": options, "left": undone["left"], "stayed": stayed,
         "stayed_count": undone["stayed_count"], "next": next, "labels": labels,
     });
+    if undone["not_returned"].is_array() {
+        said["not_returned"] = undone["not_returned"].clone();
+    }
+    if undone["stretch"].is_string() {
+        said["stretch"] = undone["stretch"].clone();
+    }
     // How many more changes there were of which nothing is left.
     if undone["erased"].as_i64() > Some(0) {
         said["erased"] = undone["erased"].clone();
@@ -164,7 +175,7 @@ pub(super) async fn erase(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let mut names = Names::new(&place);
     let these = names.read(work, &ids).await?;
-    let input = json!({ "workspace": place.context, "ids": ids });
+    let mut input = json!({ "workspace": place.context, "ids": ids });
     // One is confirmed by its name, and many by how many they are.
     let name = match &these[..] {
         [one] => match text(&one["name"]) {
@@ -189,50 +200,103 @@ pub(super) async fn erase(work: &mut Work<'_>) -> Result<Value, Outcome> {
         };
         let mentions = work.call("findMentions", input.clone()).await?;
         let ids: Vec<_> = ids.iter().map(|id| text(id)).collect();
+        let mut happens = vec![format!(
+            "This erases {name} for good{whom}. Everything that the history says about it goes \
+             as well. Only when it was here and who changed it stays."
+        )];
+        happens.extend(mentioned(&mentions));
         work.ask(&Risk {
-            happens: format!(
-                "This erases {name} for good{whom}. Everything that the history says about it goes \
-                 as well. Only when it was here and who changed it stays.{}",
-                mentioned(&mentions)
-            ),
+            happens,
             name: &name,
             command: "record erase",
             what: &ids,
         })?;
+        // They confirmed this list and no other one.
+        input["saw"] = mentions["goes"].clone();
     }
     save_with(work, &place, &mut names, "eraseRecords", input).await?;
     Ok(json!({ "workspace": place.shown, "records": these }))
 }
 
-/// The texts that keep a first or a last name, because only a person can tell whose it is.
-fn mentioned(found: &Value) -> String {
-    let listed = all(&found["mentions"]).iter().take(MOST_MENTIONED);
-    let mut says: Vec<_> = listed
-        .map(|one| {
-            let words: Vec<_> = all(&one["words"]).iter().map(text).collect();
-            let name = match text(&one["name"]) {
-                "" => text(&one["id"]),
-                name => name,
-            };
+/// What goes with the record and what a person should look at themselves.
+fn mentioned(found: &Value) -> Vec<String> {
+    let mut says = Vec::new();
+    if let Some(along) = found["along"].as_object() {
+        for (kind, number) in along {
+            let count = number.as_u64().unwrap_or_default();
+            if count != 0 {
+                let (plural, verb) = if count == 1 {
+                    ("", "goes")
+                } else {
+                    ("s", "go")
+                };
+                says.push(format!("{count} {kind}{plural} {verb} with it."));
+            }
+        }
+    }
+    let shared = all(&found["shared"]);
+    if !shared.is_empty() {
+        let names = shared
+            .iter()
+            .map(|one| text(&one["name"]))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let count = shared.len();
+        let what = if count == 1 {
+            "file is also about others and stays. Look into it."
+        } else {
+            "files are also about others and stay. Look into them."
+        };
+        says.push(format!("{count} {what} {names}"));
+    }
+    for (group, heading, whole) in [
+        (
+            found,
+            "A first or a last name alone stays, so look at these before:",
+            false,
+        ),
+        (
+            &found["elsewhere"],
+            "Full names, email addresses, phone numbers and profile links in records that were never about them stay as they are:",
+            true,
+        ),
+    ] {
+        let listed = all(&group["mentions"]);
+        if listed.is_empty() {
+            continue;
+        }
+        says.push(heading.to_owned());
+        for one in listed {
             let (kind, field) = (text(&one["kind"]), text(&one["field"]));
-            format!(
-                "the {field} of the {kind} \"{name}\" ({})",
-                words.join(", ")
-            )
-        })
-        .collect();
-    if says.is_empty() {
-        return String::new();
+            let (name, id) = (text(&one["name"]), text(&one["id"]));
+            let passage = text(&one["text"]);
+            // The passage may also name another person being erased from this very text.
+            let which = if whole {
+                let chars: Vec<_> = passage.chars().collect();
+                let names = all(&one["marks"])
+                    .iter()
+                    .filter_map(|mark| {
+                        let from = usize::try_from(mark["from"].as_u64()?).ok()?;
+                        let to = usize::try_from(mark["to"].as_u64()?).ok()?;
+                        let name: String = chars.get(from..to)?.iter().collect();
+                        Some(format!("“{name}”"))
+                    })
+                    .collect::<Vec<_>>();
+                format!("{} in ", names.join(", "))
+            } else {
+                String::new()
+            };
+            says.push(format!(
+                "{which}the {field} of the {kind} \"{name}\" ({id}) — {passage}"
+            ));
+        }
+        let count = group["count"].as_u64().unwrap_or_default();
+        let more = count.saturating_sub(listed.len() as u64);
+        if more > 0 {
+            says.push(format!("{more} more"));
+        }
     }
-    let count = found["count"].as_u64().unwrap_or_default();
-    let more = count.saturating_sub(says.len() as u64);
-    if more > 0 {
-        says.push(format!("{more} more"));
-    }
-    format!(
-        " A first or a last name alone stays, so look at these before: {}.",
-        says.join(", ")
-    )
+    says
 }
 
 /// The IDs that were given, each once. Whatever moves here is meant by nothing else, because a name
@@ -272,5 +336,31 @@ impl Names<'_> {
             );
         }
         Ok(named)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_question_separates_contact_details_elsewhere_from_parts_that_stay() {
+        let says = mentioned(&json!({
+            "count":1,"mentions":[{"kind":"task","name":"Call Petra","id":"a","field":"title","text":"Call Petra"}],
+            "elsewhere":{"count":3,"mentions":[{"kind":"note","name":"Visit","id":"b","field":"text","text":"🕘 Petra Holm called","marks":[{"from":2,"to":12}]}]}
+        })).join("\n");
+        assert!(
+            says.contains(
+                "Call Petra\nFull names, email addresses, phone numbers and profile links"
+            ),
+            "{says}"
+        );
+        assert!(says.contains("stay as they are"), "{says}");
+        assert!(
+            says.ends_with(
+                "“Petra Holm” in the text of the note \"Visit\" (b) — 🕘 Petra Holm called\n2 more"
+            ),
+            "{says}"
+        );
     }
 }

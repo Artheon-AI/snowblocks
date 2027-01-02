@@ -4,6 +4,7 @@
 //! Nothing marks what was taken back. A change is in force until one that is in force undoes it,
 //! see `in_force` in the migration. So an undo is undone like everything else.
 mod part;
+mod spare;
 mod stayed;
 
 use std::collections::{BTreeSet, HashMap};
@@ -15,6 +16,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use self::part::Of;
+use self::spare::{spare, still_so};
 use self::stayed::{Stayed, answer, keep};
 use super::ahead::Ahead;
 use super::decide::fit;
@@ -24,15 +26,15 @@ use super::read::read;
 use super::request::{EditField, Replaced};
 use super::store::store;
 use super::{
-    Actor, Asked, Beside, Found, Given, MOST, Move, Read, Stays, Undoes, What, Yields, record,
+    Actor, Asked, Beside, Done, Found, Given, MOST, Move, Read, Stays, Undoes, What, Yields, record,
 };
 use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest, id};
 use crate::records::answer::{Reading, Record, Somebody};
-use crate::records::field::{Description, find as described, id_in};
 use crate::records::gone::gone;
 use crate::records::history::is_none;
-use crate::records::kind::{Kind, Kinds, Undoing, find};
+use crate::records::kind::{Kind, Kinds, find};
 use crate::records::options::ChangedOption;
+use crate::records::save::follows;
 use crate::records::shape::Shape;
 
 /// Each change is a save of its own, and a request may not take longer than twelve seconds.
@@ -63,6 +65,9 @@ pub(crate) struct Undone {
     /// The ID of this undo.
     #[schema(value_type = String)]
     undo: Uuid,
+    /// If one mark took back a whole stretch, how many saves belonged to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stretch: Option<String>,
     /// How many changes it took back.
     changes: i64,
     /// How many times it changed a record for that.
@@ -79,6 +84,9 @@ pub(crate) struct Undone {
     /// What it did to options of the team.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     options: Vec<ChangedOption>,
+    /// Assignments that could not go back, counted even beyond the sample.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    not_returned: Vec<stayed::NotReturned>,
     /// What stayed as it is, up to 20.
     stayed: Vec<Stayed>,
     /// How many there are in all.
@@ -200,6 +208,7 @@ async fn known(
     wanted: Uuid,
     run: Uuid,
 ) -> Result<(), Failure> {
+    let wanted = latest(reading, wanted).await?;
     let found = sqlx::query!(
         r#"SELECT EXISTS (SELECT FROM record_changes c
                 WHERE c.workspace_id = $1 AND (c.mark = $2 OR c.run = $2)
@@ -245,6 +254,7 @@ struct Left {
 /// The changes that this undo did not take back yet, from the newest. One that somebody put in force again since is over for this undo, or a request that
 /// comes late would do it twice. What an agent does in the same run after the undo began does not belong to it.
 async fn left(reading: &mut Reading, wanted: Uuid, run: Uuid) -> Result<Rest, Failure> {
+    let wanted = latest(reading, wanted).await?;
     let rows = sqlx::query!(
         r#"SELECT c.revision, c.options IS NOT NULL AS "has_options!",
             EXISTS (SELECT FROM record_changes u WHERE u.workspace_id = $1 AND u.run = $3) AS "began!", (SELECT count(*) FROM changed_records r
@@ -293,6 +303,22 @@ async fn take_back(
     Ok(())
 }
 
+/// Another save may have joined even while we waited to take a record back.
+async fn current(write: &mut Write, line: &str, undoes: &Undoes) -> Result<Undoes, Failure> {
+    let workspace = crate::platform::id(line).ok_or(Failure::InvalidRequest)?;
+    let revision = sqlx::query_scalar!(
+        r#"SELECT last_save($1,$2) AS "revision!""#,
+        workspace,
+        undoes.revision
+    )
+    .fetch_one(write.db())
+    .await?;
+    Ok(Undoes {
+        revision,
+        run: undoes.run,
+    })
+}
+
 /// Gives false if the history was another one by the time that it held the records.
 async fn try_back(
     db: &Database,
@@ -302,6 +328,7 @@ async fn try_back(
     undoes: &Undoes,
 ) -> Result<bool, Failure> {
     let mut write = Write::in_line(db, &format!("records/{line}")).await?;
+    let undoes = &current(&mut write, line, undoes).await?;
     let operation = format!("{}-{}", undoes.run, undoes.revision);
     let actor = by.enter(&mut write, &operation).await?;
     one_at_a_time(&mut write, actor.workspace, undoes.revision).await?;
@@ -319,6 +346,9 @@ async fn try_back(
         options::hold(&mut write, actor.workspace, &options::Sets::Any).await?;
     }
     let said = said_by(&mut write, actor.workspace, undoes.revision).await?;
+    if said.is_empty() && current(&mut write, line, undoes).await?.revision != undoes.revision {
+        return Ok(false);
+    }
     let mut back = replaced_by(kinds, &said)?;
     let mut returned = options::Returned::default();
     if has_options {
@@ -344,7 +374,7 @@ async fn try_back(
         held = ahead.hold(&mut write, actor.workspace, &those).await?;
     }
     let workspace = actor.workspace;
-    let found = Found::with(&mut write, workspace, kinds, &shape, &read, &alone, held).await?;
+    let mut found = Found::with(&mut write, workspace, kinds, &shape, &read, &alone, held).await?;
     if said_by(&mut write, workspace, undoes.revision).await? != said {
         return Ok(false);
     }
@@ -360,33 +390,21 @@ async fn try_back(
     if !in_force {
         return Ok(true);
     }
-    let there = |one: &Read<'_>| {
-        let id = one.asked.id;
-        id.is_some_and(|id| found.records.contains_key(&id))
-    };
-    let (mut read, mut erased): (Vec<_>, Vec<_>) = read.into_iter().partition(there);
-    for one in &mut erased {
-        // Whoever wanted it away has that.
-        let away = matches!(one.what, What::Change(_, Some(Move::ToTrash)));
-        one.stays(Stays::Erased);
-        if away {
-            one.kept.clear();
-        }
-    }
+    let (mut read, erased) = remaining(read, &found);
     spare(
         &mut write,
         kinds,
         &actor,
-        (undoes.revision, &[]),
+        (undoes.revision, &[], undoes.run),
         &found,
         &mut read,
     )
     .await?;
     still_so(&mut write, kinds, &actor, undoes, &mut read).await?;
-    let done = fit(&mut read, &found, &actor, Vec::new()).map_err(|_| Failure::Unavailable)?;
-    for (one, done) in read.iter_mut().zip(&done) {
-        one.told(&done.record.fields);
-    }
+    let mut done = compare(&mut write, &actor, &mut read, &found).await?;
+    let from = follows::Cause::Undo;
+    let batch = (&mut found, &mut done);
+    follows::apply(&mut write, &actor, kinds, &shape, batch, from).await?;
     store(&mut write, actor.workspace, kinds, &found, &done).await?;
     read.extend(erased);
     keep(&mut write, actor.workspace, undoes, (&read, &returned)).await?;
@@ -398,6 +416,40 @@ async fn try_back(
     };
     record(write, &actor, &(&operation, request), &done, beside).await?;
     Ok(true)
+}
+
+fn remaining<'a>(read: Vec<Read<'a>>, found: &Found) -> (Vec<Read<'a>>, Vec<Read<'a>>) {
+    let there = |one: &Read<'_>| {
+        let id = one.asked.id;
+        id.is_some_and(|id| found.records.contains_key(&id))
+    };
+    let (read, mut erased): (Vec<_>, Vec<_>) = read.into_iter().partition(there);
+    for one in &mut erased {
+        // Whoever wanted it away has that.
+        let away = matches!(one.what, What::Change(_, Some(Move::ToTrash)));
+        one.stays(Stays::Erased);
+        if away {
+            one.kept.clear();
+        }
+    }
+    (read, erased)
+}
+
+/// Undoing a whole save and undoing part of a run compare the same locked lines.
+async fn compare(
+    write: &mut Write,
+    actor: &Actor,
+    read: &mut [Read<'_>],
+    found: &Found,
+) -> Result<Vec<Done>, Failure> {
+    let mut problems = Vec::new();
+    super::documents::merge(read, found, &mut problems);
+    super::documents::check(write, actor.workspace, read, &mut problems).await?;
+    let done = fit(read, found, actor, problems).map_err(|_| Failure::Unavailable)?;
+    for (one, done) in read.iter_mut().zip(&done) {
+        one.told(&done.record.fields);
+    }
+    Ok(done)
 }
 
 /// A record that has an option which stays after all keeps it.
@@ -513,8 +565,8 @@ async fn said_by(
 ) -> Result<Vec<SaidOf>, Failure> {
     Ok(sqlx::query_as!(
         SaidOf,
-        "SELECT kind, record_id, what, fields FROM changed_records
-        WHERE workspace_id = $1 AND revision = $2 ORDER BY place",
+        r#"SELECT kind AS "kind!", record_id AS "record_id!", what AS "what!", fields FROM record_versions
+        WHERE workspace_id = $1 AND revision = $2 ORDER BY place"#,
         workspace,
         revision,
     )
@@ -548,128 +600,16 @@ fn replaced_by(kinds: Kinds, said: &[SaidOf]) -> Result<Vec<Back>, Failure> {
     Ok(all)
 }
 
-/// What came into being goes to the trash, but not what somebody has touched since, and not what
-/// others were linked to since. What else the same undo takes back, `own`, does not count.
-async fn spare(
-    write: &mut Write,
-    kinds: Kinds,
-    actor: &Actor,
-    (since, own): (i64, &[i64]),
-    found: &Found,
-    read: &mut [Read<'_>],
-) -> Result<(), Failure> {
-    let goes = |one: &Read<'_>| {
-        let id = one.asked.id?;
-        let there = found.records.get(&id)?.trashed_at.is_none();
-        let goes = matches!(one.what, What::Change(_, Some(Move::ToTrash)));
-        (there && goes).then_some(id)
-    };
-    let going: Vec<_> = read.iter().filter_map(goes).collect();
-    if going.is_empty() {
-        return Ok(());
-    }
-    // An undo is no reason: it is how a run gets here.
-    let changed = sqlx::query_scalar!(
-        "SELECT DISTINCT r.record_id FROM changed_records r
-        JOIN record_changes c ON c.workspace_id = $1 AND c.revision = r.revision
-        WHERE r.workspace_id = $1 AND r.record_id = ANY($2) AND r.revision > $3
-            AND r.revision <> ALL($4) AND c.undoes IS NULL AND c.part_of IS NULL
-            AND in_force($1, r.revision)",
-        actor.workspace,
-        &going,
-        since,
-        own,
+/// A run keeps its ID. A mark of a single save follows its stretch to the end.
+async fn latest(reading: &mut Reading, wanted: Uuid) -> Result<Uuid, Failure> {
+    let mark = sqlx::query_scalar!(
+        "SELECT last.mark FROM record_changes first JOIN record_changes last
+    ON last.workspace_id=$1 AND last.revision=last_save($1,first.revision)
+    WHERE first.workspace_id=$1 AND first.mark=$2",
+        reading.workspace,
+        wanted
     )
-    .fetch_all(write.db())
+    .fetch_optional(reading.write.db())
     .await?;
-    let going: Vec<_> = going
-        .into_iter()
-        .filter(|id| !changed.contains(id))
-        .collect();
-    let mut links = Vec::new();
-    for kind in kinds {
-        links.extend(kind.linked_to(write.db(), actor.workspace, &going).await?);
-    }
-    // Whoever got the link in the same change gives it back now, unless something changed there.
-    let gives_back = |from: Uuid, to: Uuid| {
-        let one = read.iter().find(|one| one.asked.id == Some(from));
-        let Some((one, now)) = one.zip(found.records.get(&from)) else {
-            return false;
-        };
-        let What::Change(edits, _) = &one.what else {
-            return false;
-        };
-        edits.iter().any(|edit| {
-            let of = described(one.fields, &edit.field.name).and_then(Description::link);
-            let leads = |value: &Option<Value>| value.as_ref().and_then(id_in) == Some(to);
-            let goes = of.is_some() && leads(&edit.saw) && !leads(&edit.want);
-            goes && now.fields.get(&edit.field) == edit.saw.as_ref()
-        })
-    };
-    links.retain(|(from, to)| !going.contains(from) && !gives_back(*from, *to));
-    let (from, to): (Vec<_>, Vec<_>) = links.into_iter().unzip();
-    let linked = sqlx::query_scalar!(
-        r#"SELECT DISTINCT l.record AS "record!" FROM unnest($2::uuid[], $3::uuid[]) AS l (by, record)
-        JOIN changed_records r ON r.workspace_id = $1 AND r.record_id = l.by AND r.revision >= $4
-        WHERE r.what = 'added' OR r.fields @> jsonb_build_array(
-            jsonb_build_object('after', jsonb_build_object('id', l.record)))"#,
-        actor.workspace,
-        &from,
-        &to,
-        since,
-    )
-    .fetch_all(write.db())
-    .await?;
-    for one in read {
-        let Some(id) = one.asked.id else { continue };
-        if changed.contains(&id) {
-            one.stays(Stays::Changed);
-        } else if linked.contains(&id) {
-            one.stays(Stays::Linked);
-        }
-    }
-    Ok(())
-}
-
-/// Leave what something else brings about as well, and that still holds.
-async fn still_so(
-    write: &mut Write,
-    kinds: Kinds,
-    actor: &Actor,
-    undoes: &Undoes,
-    read: &mut [Read<'_>],
-) -> Result<(), Failure> {
-    let records: Vec<_> = read.iter().filter_map(|one| one.asked.id).collect();
-    let stays = |one: &&Read<'_>| one.kept.iter().any(|kept| kept.field.is_none());
-    let stay = read.iter().filter(stays).filter_map(|one| one.asked.id);
-    let stay: Vec<_> = stay.collect();
-    let mut holds = Vec::new();
-    for kind in kinds {
-        let own = read
-            .iter()
-            .filter(|one| one.asked.kind.name() == kind.name());
-        let said = own.filter_map(|one| {
-            let What::Change(edits, _) = &one.what else {
-                return None;
-            };
-            let id = one.asked.id?;
-            let said = edits.iter();
-            Some(said.filter_map(move |edit| Some((id, &edit.field, edit.saw.as_ref()?))))
-        });
-        let undoing = Undoing {
-            revision: undoes.revision,
-            said: said.flatten().collect(),
-            records: records.clone(),
-            stay: stay.clone(),
-        };
-        if !undoing.said.is_empty() {
-            holds.extend(kind.still_so(write.db(), actor.workspace, &undoing).await?);
-        }
-    }
-    for (id, field) in holds {
-        if let Some(one) = read.iter_mut().find(|one| one.asked.id == Some(id)) {
-            one.keeps(&field, Stays::Holds);
-        }
-    }
-    Ok(())
+    Ok(mark.unwrap_or(wanted))
 }

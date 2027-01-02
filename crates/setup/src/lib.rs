@@ -47,7 +47,7 @@ pub use progress::{Reason, Stage, Update};
 pub use reach::{ADDRESS_SERVICE, ask_for_address, is_public, own_address};
 pub use remnant::started_by_launchd;
 pub use snowblocks_release::Version;
-pub use steps::{Done, LINK_WORKS_FOR, Step, install, link};
+pub use steps::{Done, LINK_WORKS_FOR, Step, go_on_without_files, install, link};
 pub use system::{Kind, Layout, Service, State, System, Updater, Who};
 pub use tailscale::{HTTPS, address as tailscale_address};
 pub use update::{SWITCH, UPDATER, WORK, last_update, switch, update, work};

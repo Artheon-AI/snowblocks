@@ -18,7 +18,7 @@ const widths: Record<RecordKind, Record<string, number>> = {
     ...{ name: 260, stage: 130, value: 112, expected_close: 124, owner: 112, company: 190 },
     ...{ contacts: 200, type: 128, days_in_stage: 112, expected_value: 124, paused_until: 120 },
     ...{ lost_because: 150, lost_note: 220, lost_in: 128, try_again_on: 120, closed: 112 },
-    runs_until: 112,
+    ...{ runs_until: 112, next_step: 240 },
   },
 };
 const common: Record<string, number> = {

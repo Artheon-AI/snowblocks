@@ -70,21 +70,24 @@ pub(crate) fn confirm(
         let problem = Problem::new("not_confirmed", message, next);
         Err(problem.with("next_command", command.into()))
     };
+    let gap = if happens.len() > 1 { '\n' } else { ' ' };
+    let next = format!(
+        "{}{gap}To go ahead, confirm it by name.",
+        happens.join("\n")
+    );
     let wrong = format!("that is not the name {name}");
     if let Some(given) = given {
         if same(given, name) {
             return Ok(());
         }
-        return stop(
-            &wrong,
-            &format!("{happens} To go ahead, confirm it by name."),
-        );
+        return stop(&wrong, &next);
     }
     if !asks {
-        let next = format!("{happens} To go ahead, confirm it by name.");
         return stop("nobody confirmed it", &next);
     }
-    let mut question = Text::default().line(happens);
+    let mut question = happens
+        .iter()
+        .fold(Text::default(), |text, line| text.and(line));
     // The same name can be at another instance too.
     if let Some(place) = place {
         question = question.line(&place);
@@ -382,7 +385,7 @@ mod tests {
     #[test]
     fn the_suggested_command_names_each_of_several() {
         let risk = Risk {
-            happens: "This erases 2 records for good.".into(),
+            happens: vec!["This erases 2 records for good.".into()],
             name: "2 records",
             command: "record erase",
             what: &["one-id", "a name"],

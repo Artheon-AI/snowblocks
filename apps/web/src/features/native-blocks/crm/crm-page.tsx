@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { ChangesPage } from "@/features/records/changes-page";
@@ -13,6 +20,8 @@ import type { Navigation } from "@/features/tabs/use-navigation";
 import {
   changesIn,
   listedOn,
+  noteIn,
+  pageOf,
   recordIn,
   recordPages,
   viewIn,
@@ -26,7 +35,11 @@ import { allOf, recordKinds } from "./kinds";
 import { RecordPage } from "./record-page";
 import { RecordsPage } from "./records-page";
 import { Stepper } from "./stepper";
-import { useLeaveKey, useUndoKey } from "./use-keys";
+import { TasksPage } from "./tasks/tasks-page";
+import { lastLine } from "./tasks/use-line-focus";
+import { besideOf } from "./tasks/walk";
+import { useKeys, useLeaveKey, useUndoKey } from "@/features/records/use-keys";
+import type { TaskData } from "./tasks/tasks-of";
 import { ViewTabs } from "./view-tabs";
 
 type Props = {
@@ -39,6 +52,13 @@ type Props = {
   covered: boolean;
   /** Opens the window with what was deleted. */
   trash: () => void;
+  /** The page with all notes, which another block brings. */
+  Notes?: ComponentType<{
+    nav: Navigation;
+    isBeside: boolean;
+    part: string | undefined;
+    setPart: (part: string | undefined) => void;
+  }>;
 };
 
 /** Every page of the CRM, with the record that is open beside it. */
@@ -52,9 +72,9 @@ export function CrmPage({
   return records ? <Pages {...props} /> : null;
 }
 
-function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
-  const { canEdit } = useSource();
-  const { trail, isAdding } = useCrm();
+function Pages({ nav, views, headEnd, side, covered, trash, Notes }: Props) {
+  const { canEdit, records } = useSource();
+  const { trail, isAdding, openedAt, add, tasks, toTaskLine } = useCrm();
   const undoLast = useUndoLast();
   useUndoKey(canEdit ? undoLast : undefined);
   const { active: tab } = nav;
@@ -71,8 +91,14 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
     const before = way.kept.scenes[step];
     if (before) setPartOfPage(before.part);
   }
+  const [lastOpened, setLastOpened] = useState<typeof openedAt>();
+  if (lastOpened !== openedAt && openedAt?.place === place) {
+    setLastOpened(openedAt);
+    setPartOfPage(openedAt.part);
+  }
   const page = useRef<HTMLDivElement>(null);
-  useScene(page, way, { step, place, part: partOfPage });
+  // Whichever note is open, the page around it is the same.
+  useScene(page, way, { step, place: noteIn(place) ? "crm-notes" : place, part: partOfPage });
   /** What an agent changed, in a window over all of it. */
   const [run, setRun] = useState<RunShown>();
   const opener = useRef<Element>(null);
@@ -96,6 +122,43 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   const toAll = record && (() => void nav.go(allOf(record.kind).page));
   const leave = record && (() => nav.leave(allOf(record.kind).page));
   useLeaveKey(peek || isAway ? undefined : leave);
+  /** The record whose page or side view is in front, also beside the task that somebody is at. */
+  function recordInFront() {
+    const { walk } = tasks;
+    const isWalking = place === "crm-tasks" && canEdit && walk?.records === records;
+    const task = isWalking ? walk.ids[walk.at] : undefined;
+    if (!open && task !== undefined) return besideOf(walk!, task);
+    return open ?? record;
+  }
+  /** That one, or the one that the card or the line with the keyboard is about. */
+  function inFront() {
+    const there = recordInFront();
+    if (there) return there;
+    const { activeElement } = document;
+    const card = activeElement?.closest('[id^="card-"]')?.id.slice("card-".length);
+    if (card) return { kind: "deal", id: card };
+    const line = activeElement?.closest<HTMLElement>("[data-task]")?.dataset["task"];
+    return line === undefined ? undefined : (records.get(line) as TaskData | undefined)?.about?.[0];
+  }
+  /** Nothing new is about what is in the trash. */
+  const isThere = (one: { id: string } | undefined) =>
+    !!one && !records.get(one.id)?.trashed_at && !records.isMissing(one.id);
+  function addTask() {
+    if (toTaskLine()) return;
+    const about = inFront();
+    add?.(
+      "task",
+      about && isThere(about) ? { records: [{ kind: about.kind, id: about.id }] } : undefined,
+    );
+  }
+  /** The record in front begins it itself, once it is read. */
+  function addNote() {
+    const there = recordInFront();
+    const isReading = there && !records.get(there.id) && !records.isMissing(there.id);
+    if (!isReading) add?.("note");
+  }
+  const isHere = !!add && !isAway;
+  useKeys({ t: isHere ? addTask : undefined, c: isHere ? addNote : undefined }, !!peek);
   return (
     <>
       <div
@@ -133,6 +196,17 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
               {...{ view, nav, views, trash, showView }}
             />
           </>
+        ) : place === "crm-tasks" ? (
+          <TasksPage
+            key={tab}
+            isBeside={!!peek}
+            showRun={showRun}
+            toAll={(kind) => void nav.go(allOf(kind).page)}
+          />
+        ) : pageOf(place) === "crm-notes" ? (
+          Notes && (
+            <Notes {...{ nav }} isBeside={!!peek} part={partOfPage} setPart={setPartOfPage} />
+          )
         ) : (
           <ChangesPage key={place} id={changes} />
         )}
@@ -157,7 +231,9 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
             under={() =>
               page.current?.querySelector<HTMLElement>(
                 `[role=grid], [id="line-${open.id}"], [id="card-${open.id}"]`,
-              ) ?? page.current
+              ) ??
+              lastLine(page.current) ??
+              page.current
             }
           >
             <RecordPage

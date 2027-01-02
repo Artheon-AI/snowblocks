@@ -35,11 +35,18 @@ export const wayTo = (machine: Machine): Way =>
 export async function visit(
   machine: Machine,
   path: string,
-  { body, cookie = "", options = "" }: { body?: object; cookie?: string; options?: string } = {},
+  {
+    body,
+    cookie = "",
+    options = "",
+    upload,
+  }: { body?: object; cookie?: string; options?: string; upload?: object } = {},
 ) {
   const way = wayTo(machine);
   const file = `${way.work}/body`;
-  const headers = ["content-type: application/json", `origin: ${way.origin}`, `cookie: ${cookie}`];
+  const type = upload ? "application/octet-stream" : "application/json";
+  const headers = [`content-type: ${type}`, `origin: ${way.origin}`, `cookie: ${cookie}`];
+  if (upload) headers.push(`snowblocks-workspace: ${JSON.stringify(upload)}`);
   // As a page that came from this version.
   headers.push(...Object.entries(LEVEL).map(([name, value]) => `${name}: ${value}`));
   const all = headers.map((one) => `--header '${one}'`).join(" ");

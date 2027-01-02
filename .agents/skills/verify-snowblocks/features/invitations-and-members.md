@@ -77,6 +77,21 @@ Lena has an account, is signed in and is a Viewer. She stays until the next `jus
 
 In a browser as `adam`, **Invite a teammate** has **Role for the invitation** and **Create link**. Open the address in **Link for an Editor** in a session where nobody is signed in. **Join Tidewell** names Adam and the role. Fill **Username**, **Email address** and **Password** and choose **Create account and join**. The new member lands in Tidewell, and Adam's open settings show them under **Team** and **Accepted by** under **Invitations** without a reload. They are named by their username until they choose a name, as [sign-in and sessions](sign-in-and-sessions.md) shows. Change **Role of** that member to Admin, and **Edit** appears on the page of every block. After **Remove**, their page says **Your access to this workspace ended**.
 
+### Hand over records
+
+```sh
+just snowblocks member list --records-of felix -w Tidewell --as nora
+just snowblocks member remove felix --records-to nora -w Tidewell --as nora
+just snowblocks member remove felix --records-to nora --confirm felix -w Tidewell --as nora
+just snowblocks member remove felix --records-to nora -w Tidewell --as adam
+```
+
+Choose an Editor, Admin or Owner from the team, or `me`. The first answer counts contacts, companies, deals (also won and lost) and open tasks. The second asks before removing anyone. Access ends before the first save of up to 500. On a larger workspace, interrupt after that save. Run the last command and confirm with `--confirm felix` if asked to finish what is left. If everything went over, it says there is no such member. The tools take `records_of` on `member_list` and `records_to` on `member_remove`.
+
+In the app, **Remove** asks who gets their records and open tasks, with the person who removes them chosen. It does not ask where there is nothing to hand over, and says so if it could not count. Once their access ended, the window counts up. Close it in the middle: the part under way is the last one. Below the members, **Left** then names them with how much is still theirs, and **Hand over** goes on, also for another Admin and after a reload. Only the Owner and Admins see it. To see it with more than one part, give Félix more than 500 contacts with `record add contact -`.
+
+Without a choice, records and open tasks stay with the person who left. `member list` names them under `left_with_records`. The answer says how many and how to hand them over later. Finished tasks and the trash stay with them either way. Check the history as the new owner. An undo names the former owner and counts what could not go back in `not_returned`. Invite the person again and a different part can go back.
+
 ## Gotchas
 
 - The link is only in the answer that made it. `invite renew` gives another one, and the record hides both.

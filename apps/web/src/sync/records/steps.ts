@@ -17,10 +17,14 @@ type Cards = {
 export type Did =
   | ({ did: "added" | "deleted" | "restored" | "erased" | "changed" } & Named)
   | { did: "edited"; at: At }
+  /** Something that can be done, such as a task. */
+  | ({ did: "finished" | "reopened" } & Named)
+  /** Several of them as one change, even if only one of them was not done before. */
+  | { did: "completed"; kind: string; ids: string[] }
   /** Several records that went to the trash as one change, such as "contacts". */
   | { did: "trashed"; ids: string[]; called: string }
   /** The same value in one cell of several records, such as another owner. */
-  | { did: "set"; kind: string; column: string; want: string; ids: string[] }
+  | { did: "set"; kind: string; column: string; want: string; ids: string[]; isNamed?: boolean }
   /** Cards of a board in another column. All of them had ended before, if they are `open` again. */
   | ({ did: "moved"; open?: boolean } & Cards)
   /** Something else that goes with the option that they have, and keep. */
@@ -52,6 +56,8 @@ export type Step = {
   what: Did;
   /** What the history calls it. Missing until it is saved. */
   change?: string;
+  /** First mark, even when another page wrote the intervening saves. */
+  joined?: string;
   /** It is an undo of `what`. */
   isUndo?: boolean;
   /** Takes back what is in no history. Nothing comes back when there was no answer. */
@@ -79,11 +85,28 @@ export const add = (steps: Steps, step: Step): Steps => ({
   ...steps,
   all: [...without(steps.all, step.id), step].slice(-MOST),
 });
+/**
+ * What somebody wrote is saved by itself. Where they already deleted the record, they wrote it
+ * before that, and take it back after that.
+ */
+export function wrote(steps: Steps, step: Step): Steps {
+  const at = steps.all.findIndex(
+    ({ what, change }) => !change && what.did === "deleted" && isAbout(step.what, what.id),
+  );
+  return at < 0 ? add(steps, step) : { ...steps, all: steps.all.toSpliced(at, 0, step) };
+}
 /** The server saved it, and this is what the history calls it. */
-export const saved = (steps: Steps, id: string, change: string): Steps => ({
-  ...steps,
-  all: steps.all.map((step) => (step.id === id ? { ...step, change } : step)),
-});
+export function saved(steps: Steps, id: string, change: string, joined?: string): Steps {
+  const prior = joined && steps.all.find((step) => (step.joined ?? step.change) === joined);
+  const all = prior ? without(steps.all, prior.id) : steps.all;
+  return {
+    ...steps,
+    all: all.map((step) => {
+      if (step.id !== id) return step;
+      return { ...step, change, ...(joined && { joined }), what: prior ? prior.what : step.what };
+    }),
+  };
+}
 /** It turned out to be about less than this person asked for. */
 export const about = (steps: Steps, id: string, what: Did): Steps => ({
   ...steps,
@@ -97,7 +120,8 @@ export const dropped = (steps: Steps, id: string): Steps => ({
 /** The record was erased, so nothing about it can be taken back. */
 export const forgotten = (steps: Steps, id: string): Steps => ({
   ...steps,
-  all: steps.all.filter((step) => !isAbout(step.what, id)),
+  // That it was erased stays, and nothing before that is taken back in its place.
+  all: steps.all.filter((step) => step.what.did === "erased" || !isAbout(step.what, id)),
 });
 
 /**

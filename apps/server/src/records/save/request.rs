@@ -7,6 +7,8 @@ use serde_json::{Map, Value};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::whose::lost;
+use super::{Asked, Done, Given, Happens};
 use crate::accounts::Named;
 use crate::platform::{Failure, WorkspaceContext};
 use crate::records::kind::Place;
@@ -28,12 +30,15 @@ pub struct SaveRecords {
     pub worth: bool,
 }
 
-/// One record, with one of `add`, `edit`, `trash` and `place`. Beside an `edit` there can be a `place`.
+/// One record, with one of `add`, `edit`, `trash`, `finish` and `place`. Beside an `edit` there can be a `place`.
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SaveRecord {
     /// Such as `contact`.
     pub kind: String,
+    /// Version on which this edit began. An intervening erase requires a fresh read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i64>,
     /// Which one to edit. For a new record it can be left out, or a client chooses a random UUID.
     /// It is never used again.
     pub id: Option<String>,
@@ -41,11 +46,20 @@ pub struct SaveRecord {
     /// field `adds` takes the name of a record that nobody has yet as `new` in the place of its
     /// `id`. It is added in the same save, unless one has that name by then.
     pub add: Option<Map<String, Value>>,
+    /// ID returned by uploadFile, supplied once alongside add for a new file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upload: Option<String>,
     #[schema(min_items = 1)]
     pub edit: Option<Vec<EditField>>,
     /// `true` puts it in the trash. It keeps everything that it says, and others can have its
     /// addresses. `false` brings it back, without those that somebody else has by then.
     pub trash: Option<bool>,
+    /// Add Markdown after the current document, without replacing any lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub append: Option<String>,
+    /// Finish an open record, or reopen a finished one. The server supplies the time and person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish: Option<bool>,
     /// Where its card goes in its column of the board, once everything else of the save is done. The
     /// first one writes the order of the whole column as it stands. It is no part of the record: that
     /// gets no other version for it, and no history. A column of what has ended has no order by hand,
@@ -57,7 +71,7 @@ pub struct SaveRecord {
 
 /// Another value for one field. Of a field that a record has several of, such as `emails`, it is
 /// about one: without `saw` it is added, and without `want` it is removed.
-#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EditField {
     pub field: String,
@@ -75,27 +89,57 @@ pub(crate) struct Saved {
     pub(crate) revision: Option<i64>,
     /// Names this revision in this history.
     pub(crate) mark: Option<String>,
+    /// The first mark of the stretch that this save continued.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) joined: Option<String>,
     /// In the order in which they were sent.
     pub(crate) records: Vec<SavedRecord>,
     /// New records that those brought along, such as the company of a new contact, and others that
     /// changed because of them, such as a company that is a customer now. One that somebody named as
     /// `new` is missing here if it was there by then.
     pub(crate) also: Vec<SavedRecord>,
+    /// Open records that lost their last step in this save. Each ID appears once.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(value_type = Vec<String>, required = false)]
+    pub(crate) without_next_step: Vec<Uuid>,
     /// What the records are worth together now, if somebody asked for it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) sums: Option<Sums>,
 }
 
+impl Saved {
+    pub(super) fn unchanged(records: Vec<SavedRecord>) -> Self {
+        Self {
+            revision: None,
+            mark: None,
+            joined: None,
+            sums: None,
+            records,
+            also: vec![],
+            without_next_step: vec![],
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 pub(crate) struct SavedRecord {
+    /// What another record caused in this save.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) effect: Option<crate::records::Effect>,
     pub(crate) kind: String,
     #[schema(value_type = String)]
     pub(crate) id: Uuid,
     /// The version that this save left.
     pub(crate) version: i64,
-    /// What was there before, for each field that changed. Empty for a new record. For one that came
+    /// What was there before, for each field that changed. Empty for an addition or append. For one that came
     /// back it is what it came back without.
     pub(crate) replaced: Vec<Replaced>,
+    /// Both writers changed these lines of a document. The save succeeded. Keep the
+    /// local choices until resolved. Everything else was merged. Use replaced.after
+    /// as the new base (null is empty), or read this version if text did not change.
+    /// Repeating the operation returns these same choices, even after later saves.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) conflicts: Vec<LineConflict>,
     /// The fields that a new record says something in because of another one in the save, such as the
     /// status of a company whose deal is won. An answer that is given again leaves it out.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -108,6 +152,27 @@ pub(crate) struct SavedRecord {
     /// in order meanwhile stays.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) stood: Option<Place>,
+}
+
+/// One unresolved line in the written Markdown. Send the chosen text in another
+/// edit with the merged text as saw and a fresh operation ID.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+pub(crate) struct LineConflict {
+    pub(crate) field: String,
+    /// Zero-based index among nonempty lines in the merged text. For a deletion
+    /// this is the gap before that line (the line count means the end).
+    pub(crate) line: usize,
+    /// Zero-based index among nonempty lines in the text that this writer sent.
+    /// For a deletion this is the gap where the line was.
+    pub(crate) want_line: usize,
+    /// Original line from the base text.
+    pub(crate) saw: String,
+    /// First writer's line, retained in the document. Null if they deleted it.
+    #[schema(required = true)]
+    pub(crate) saved: Option<String>,
+    /// This writer's proposed line. Null if they deleted it.
+    #[schema(required = true)]
+    pub(crate) want: Option<String>,
 }
 
 /// An address that somebody else has now.
@@ -159,6 +224,9 @@ pub(crate) struct Problem {
     /// None for a new record without an ID of its own.
     pub(crate) id: Option<String>,
     pub(crate) reason: Reason,
+    /// A limit on this particular value, such as the room left for more text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) message: Option<String>,
     /// None if it is about the whole record.
     pub(crate) field: Option<String>,
     pub(crate) saw: Option<Value>,
@@ -200,6 +268,8 @@ pub(crate) enum Reason {
     /// This workspace has no such record. With a `field` it is the record or the member that the
     /// field names.
     Missing,
+    /// The member that the field names can only read, and the field needs somebody who can edit.
+    OnlyReads,
     /// This ID was used before.
     Used,
     /// It is in the trash, where nothing changes it.
@@ -234,4 +304,43 @@ impl IntoResponse for Unsaved {
             Self::Failed(failure) => failure.into_response(),
         }
     }
+}
+
+impl Done {
+    pub(super) fn answer(&self) -> SavedRecord {
+        SavedRecord {
+            kind: self.kind.name().to_owned(),
+            id: self.record.id,
+            version: self.record.version,
+            taken: if self.happens == Happens::Restored {
+                lost(self.kind, &self.replaced)
+            } else {
+                Vec::new()
+            },
+            replaced: self.replaced.clone(),
+            conflicts: Vec::new(),
+            effect: self.effect.clone(),
+            follows: self.follows.clone(),
+            stood: None,
+        }
+    }
+}
+
+pub(super) fn answers(done: &[Done], asked: &[Asked]) -> (Vec<SavedRecord>, Vec<SavedRecord>) {
+    let (records, also) = done.split_at(asked.len());
+    let records = records
+        .iter()
+        .zip(asked)
+        .map(|(one, request)| {
+            let mut answer = one.answer();
+            // An append has no base to reconcile. Repeating it needs just the version.
+            if matches!(request.given, Given::Append(_)) {
+                answer.replaced.clear();
+            }
+            answer
+        })
+        .collect();
+    // One that was only looked at has nothing to say.
+    let also = also.iter().filter(|one| one.changes());
+    (records, also.map(Done::answer).collect())
 }

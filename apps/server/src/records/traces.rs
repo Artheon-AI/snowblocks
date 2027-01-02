@@ -1,12 +1,19 @@
 //! What a text can say of one person: their whole name, their addresses and their numbers, in any
 //! spelling that somebody types. `save/erase.rs` takes them out of the texts about whoever is erased.
 //!
-//! Capital letters and accents make no difference. A name counts in both orders and only as whole
+//! Only a name part in an earlier text needs its capitals. Accents make no difference.
+//! A name counts in both orders and only as whole
 //! words, so "Ann Lee" is not in "Ann Leeds", but it is in "Ann-Lee" and in "ann.lee@home.example". A
 //! number is the same with and without its country, the `0` before it and whatever stands between its
-//! digits. What could as well be something else is left to a person, see `alone`: a first or a last
+//! digits. What could as well be something else is left to a person, see `uncertain`: a first or a last
 //! name by itself, and a number of less than six digits.
+mod details;
 mod known;
+mod parts;
+mod whole;
+
+use self::parts::Part;
+pub(super) use self::whole::Identifiers;
 
 use std::ops::Range;
 
@@ -22,12 +29,29 @@ const COUNTRY: usize = 3;
 /// So many characters can stand between two words of a name, or two digits of a number.
 const BETWEEN: usize = 3;
 
+const SITE: &[char] = &[
+    'l', 'i', 'n', 'k', 'e', 'd', 'i', 'n', '.', 'c', 'o', 'm', '/',
+];
+
+/// The endings that stand before another one, as in `.tar.gz`. Whatever else stands there may be the
+/// rest of a longer address, which is somebody else's.
+const INNER: [&str; 20] = [
+    "tar", "pdf", "csv", "tsv", "txt", "json", "xml", "html", "sql", "log", "eml", "ics", "vcf",
+    "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt",
+];
+
+/// Byte ranges in the original name. Both the list and the erase read it this way.
+pub(super) struct InName {
+    pub(super) sure: Vec<Range<usize>>,
+    pub(super) uncertain: Vec<Range<usize>>,
+}
+
 /// Everything by which a text can name one person.
 #[derive(Debug, Default)]
 pub(super) struct Traces {
     names: Vec<Name>,
     /// First and last names by themselves.
-    parts: Vec<Name>,
+    parts: Vec<Part>,
     emails: Vec<Vec<char>>,
     /// Such as `in/nora-lind`.
     profiles: Vec<Vec<char>>,
@@ -51,6 +75,32 @@ struct Letter {
     at: Range<usize>,
 }
 
+/// A name can be part of an address, or name several people. Replace it only once.
+pub(super) fn combine(places: &mut Vec<Range<usize>>) {
+    places.sort_by_key(|r| r.start);
+    places.dedup_by(|next, last| {
+        if next.start >= last.end {
+            return false;
+        }
+        last.end = last.end.max(next.end);
+        true
+    });
+}
+
+pub(super) fn replace(text: &str, found: &[Range<usize>], instead: &str) -> Option<String> {
+    if found.is_empty() {
+        return None;
+    }
+    let (mut says, mut from) = (String::new(), 0);
+    for place in found {
+        says.push_str(&text[from..place.start]);
+        says.push_str(instead);
+        from = place.end;
+    }
+    says.push_str(&text[from..]);
+    Some(says)
+}
+
 impl Traces {
     /// What they were called at one time. Whoever had only one of both names is called by that.
     pub(super) fn named(&mut self, first: &str, last: &str) {
@@ -59,13 +109,13 @@ impl Traces {
             add(&mut self.names, words(&order.join(" ")));
         }
         for part in [first, last] {
-            add(&mut self.parts, words(part));
+            Part::add(&mut self.parts, part);
             let small = |word: &&str| !word.starts_with(char::is_uppercase);
             // Such as the "van" of a last name, unless somebody types all of it like that.
             let all_small = part.split_whitespace().all(|word| small(&word));
             for word in part.split_whitespace() {
                 if (all_small || !small(&word)) && word.chars().count() > 1 {
-                    add(&mut self.parts, words(word));
+                    Part::add(&mut self.parts, word);
                 }
             }
         }
@@ -81,7 +131,7 @@ impl Traces {
             self.names.retain(|name| !single(name));
         }
         let names = &self.names;
-        self.parts.retain(|part| !names.contains(part));
+        self.parts.retain(|part| !names.contains(&part.name));
     }
 
     pub(super) fn email(&mut self, written: &str) {
@@ -110,34 +160,72 @@ impl Traces {
     /// The text with `instead` in every place that names them, or none if there is no such place.
     /// With `alone` also in those that only seem to.
     pub(super) fn without(&self, text: &str, instead: &str, alone: bool) -> Option<String> {
-        let found = self.find(text, alone);
-        if found.is_empty() {
-            return None;
-        }
-        let (mut says, mut from) = (String::new(), 0);
-        for place in found {
-            says.push_str(&text[from..place.start]);
-            says.push_str(instead);
-            from = place.end;
-        }
-        says.push_str(&text[from..]);
-        Some(says)
+        replace(text, &self.find(text, alone), instead)
     }
 
-    /// What in this text may name them, and only a person can tell: each once, as it is typed there.
-    pub(super) fn alone(&self, text: &str) -> Vec<String> {
-        let sure = self.find(text, false);
-        let mut all: Vec<String> = Vec::new();
-        for place in self.find(text, true) {
-            let word = &text[place.clone()];
-            if !sure.contains(&place) && !all.iter().any(|one| one == word) {
-                all.push(word.to_owned());
+    /// The last ending can be anything. Once an inner one is unknown, an address
+    /// before it might be part of a longer address. Leave that choice to a person.
+    pub(super) fn in_name(name: &str, people: &[&Self]) -> InName {
+        let mut sure: Vec<_> = people
+            .iter()
+            .flat_map(|one| one.find(name, false))
+            .collect();
+        let mut uncertain: Vec<_> = people.iter().flat_map(|one| one.find(name, true)).collect();
+        let mut known = true;
+        let mut stem = name;
+        while let Some((before, ending)) = stem.rsplit_once('.') {
+            known &=
+                stem.len() == name.len() || INNER.contains(&ending.to_ascii_lowercase().as_str());
+            stem = before;
+            if known {
+                sure.extend(people.iter().flat_map(|one| one.find(stem, false)));
+            } else if stem.contains('@') || stem.contains("%40") {
+                let letters = folded(stem);
+                for (at, first) in letters.iter().enumerate() {
+                    if people
+                        .iter()
+                        .any(|one| one.email_at(&letters, at) == Some(letters.len()))
+                    {
+                        uncertain.push(first.at.start..stem.len());
+                    }
+                }
+            } else {
+                break;
             }
         }
-        all
+        combine(&mut sure);
+        uncertain.retain(|place| {
+            !sure
+                .iter()
+                .any(|r| r.start < place.end && r.end > place.start)
+        });
+        combine(&mut uncertain);
+        InName { sure, uncertain }
     }
 
-    fn find(&self, text: &str, alone: bool) -> Vec<Range<usize>> {
+    /// One person's first name may be part of another person's whole name.
+    pub(super) fn uncertain(text: &str, people: &[&Self]) -> Vec<Range<usize>> {
+        let mut places: Vec<_> = people.iter().flat_map(|one| one.find(text, true)).collect();
+        places.sort_by_key(|r| r.start);
+        places.dedup();
+        for person in people {
+            person.omit_sure(text, &mut places);
+        }
+        places
+    }
+
+    fn omit_sure(&self, text: &str, places: &mut Vec<Range<usize>>) {
+        if places.is_empty() {
+            return;
+        }
+        let sure = self.find(text, false);
+        places.retain(|place| {
+            let at = sure.partition_point(|r| r.end <= place.start);
+            sure.get(at).is_none_or(|r| r.start >= place.end)
+        });
+    }
+
+    pub(super) fn find(&self, text: &str, alone: bool) -> Vec<Range<usize>> {
         let text = folded(text);
         let (mut all, mut at) = (Vec::new(), 0);
         while at < text.len() {
@@ -146,7 +234,7 @@ impl Traces {
                 self.profile_at(&text, at),
                 self.number_at(&text, at, alone),
                 names_at(&self.names, &text, at),
-                names_at(&self.parts, &text, at).filter(|_| alone),
+                alone.then(|| self.part_at(&text, at, None)).flatten(),
             ];
             if let Some(end) = ends.into_iter().flatten().max() {
                 all.push(text[at].at.start..text[end - 1].at.end);
@@ -156,6 +244,24 @@ impl Traces {
             }
         }
         all
+    }
+
+    fn part_at(&self, text: &[Letter], at: usize, original: Option<&str>) -> Option<usize> {
+        self.parts
+            .iter()
+            .filter_map(|part| part.at(text, at, original))
+            .max()
+    }
+
+    pub(in crate::records) fn earlier(&self, original: &str) -> Vec<Range<usize>> {
+        let text = folded(original);
+        text.iter()
+            .enumerate()
+            .filter_map(|(at, letter)| {
+                let end = self.part_at(&text, at, Some(original))?;
+                Some(letter.at.start..text[end - 1].at.end)
+            })
+            .collect()
     }
 
     fn email_at(&self, text: &[Letter], at: usize) -> Option<usize> {
@@ -169,7 +275,12 @@ impl Traces {
             return None;
         }
         let ends = self.emails.iter().filter_map(|email| {
-            let end = after(text, at, email)?;
+            let end = after(text, at, email).or_else(|| {
+                let split = email.iter().rposition(|c| *c == '@')?;
+                let here = after(text, at, &email[..split])?;
+                let domain = after(text, here, &['%', '4', '0'])?;
+                after(text, domain, &email[split + 1..])
+            })?;
             let goes_on =
                 text.get(end).is_some_and(|next| ".-".contains(next.is)) && !is_edge(text, end + 1);
             (is_edge(text, end) && !goes_on).then_some(end)
@@ -179,9 +290,6 @@ impl Traces {
 
     /// With all of its link before it and behind it.
     fn profile_at(&self, text: &[Letter], at: usize) -> Option<usize> {
-        const SITE: &[char] = &[
-            'l', 'i', 'n', 'k', 'e', 'd', 'i', 'n', '.', 'c', 'o', 'm', '/',
-        ];
         if self.profiles.is_empty() || !is_start(text, at) {
             return None;
         }
@@ -300,6 +408,16 @@ impl Filled for Number {
 
 /// Each letter as it is compared: small, and without what stands above or below it.
 fn folded(text: &str) -> Vec<Letter> {
+    if text.is_ascii() {
+        return text
+            .bytes()
+            .enumerate()
+            .map(|(i, b)| Letter {
+                is: char::from(b.to_ascii_lowercase()),
+                at: i..i + 1,
+            })
+            .collect();
+    }
     let mut all: Vec<Letter> = Vec::new();
     for (at, letter) in text.char_indices() {
         let at = at..at + letter.len_utf8();
@@ -366,23 +484,27 @@ fn names_at(names: &[Name], text: &[Letter], at: usize) -> Option<usize> {
     if !is_start(text, at) {
         return None;
     }
-    let ends = names.iter().filter_map(|name| {
-        let mut end = at;
-        for (place, (word, joined)) in name.iter().enumerate() {
-            if place > 0 {
-                let is_between =
-                    |one: &&Letter| one.is.is_whitespace() || "-‐‑–'’`´.,_".contains(one.is);
-                let between = text[end..].iter().take_while(is_between).count();
-                if between > BETWEEN || between == 0 && !joined {
-                    return None;
-                }
-                end += between;
+    names
+        .iter()
+        .filter_map(|name| name_at(name, text, at))
+        .max()
+}
+
+fn name_at(name: &Name, text: &[Letter], at: usize) -> Option<usize> {
+    let mut end = at;
+    for (place, (word, joined)) in name.iter().enumerate() {
+        if place > 0 {
+            let is_between =
+                |one: &&Letter| one.is.is_whitespace() || "-‐‑–'’`´.,_".contains(one.is);
+            let between = text[end..].iter().take_while(is_between).count();
+            if between > BETWEEN || between == 0 && !joined {
+                return None;
             }
-            end = after(text, end, word)?;
+            end += between;
         }
-        is_edge(text, end).then_some(end)
-    });
-    ends.max()
+        end = after(text, end, word)?;
+    }
+    is_edge(text, end).then_some(end)
 }
 
 /// Where these letters end if they stand here.
@@ -437,6 +559,13 @@ mod tests {
         }
         traces.settle();
         traces
+    }
+
+    fn uncertain<'a>(person: &Traces, text: &'a str) -> Vec<&'a str> {
+        Traces::uncertain(text, &[person])
+            .into_iter()
+            .map(|r| &text[r])
+            .collect()
     }
 
     fn says(traces: &Traces, text: &str) -> String {
@@ -495,7 +624,7 @@ mod tests {
         assert_eq!(says(&called(&[("Ann", "")]), "Ann, Anna"), "X, Anna");
         let later = called(&[("Ann", ""), ("Ann", "Lee")]);
         assert_eq!(says(&later, "Ann, Ann Lee"), "Ann, X");
-        assert_eq!(later.alone("Ann, Ann Lee"), ["Ann"]);
+        assert_eq!(uncertain(&later, "Ann, Ann Lee"), ["Ann"]);
         assert!(says(&called(&[("", "")]), " ").eq(" "));
     }
 
@@ -503,10 +632,10 @@ mod tests {
     fn one_name_alone_is_for_a_person_to_judge() {
         let ann = called(&[("Ann-Marie", "van Lee")]);
         let text = "ANN-MARIE likes the van. Ann-Marie van Lee, Mr. Lee and Leeds";
-        assert_eq!(ann.alone(text), ["ANN-MARIE", "Lee"]);
+        assert_eq!(uncertain(&ann, text), ["ANN-MARIE", "Lee"]);
         let all = ann.without(text, "X", true).unwrap();
         assert_eq!(all, "X likes the van. X, Mr. X and Leeds");
-        assert_eq!(called(&[("Ann", "Lee")]).alone("Ann Lee"), [""; 0]);
+        assert_eq!(uncertain(&called(&[("Ann", "Lee")]), "Ann Lee"), [""; 0]);
     }
 
     #[test]
@@ -565,6 +694,6 @@ mod tests {
         ] {
             assert_eq!(says(&of(saved), text), left, "{saved}");
         }
-        assert_eq!(of("1234").alone("1234 seats, 12345"), ["1234"]);
+        assert_eq!(uncertain(&of("1234"), "1234 seats, 12345"), ["1234"]);
     }
 }

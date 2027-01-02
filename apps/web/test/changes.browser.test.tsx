@@ -64,6 +64,7 @@ async function open(
         option: nothing,
         mentions: nothing,
         stays: nothing,
+        subjects: nothing,
         put: nothing,
       },
       save: nothing,
@@ -77,7 +78,7 @@ async function open(
         const at = Number(from ?? 0);
         const some = now.entries.slice(at, at + 25) as Change[];
         const next = at + 25 < now.entries.length ? String(at + 25) : null;
-        return Promise.resolve({ entries: some, linked: people, people: [], next });
+        return Promise.resolve({ ...point(), entries: some, linked: people, people: [], next });
       },
       undo: (undo) => {
         asked.push(undo);

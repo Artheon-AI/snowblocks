@@ -21,11 +21,18 @@ use crate::versions::Versions;
 /// One server and a business in it.
 pub(super) struct Office {
     pub(super) db: Database,
-    router: Router,
+    pub(super) router: Router,
     pub(super) business: Business,
 }
 
 impl Office {
+    /// What the Owner does in the team. It waits for a save that gives this person something.
+    pub(super) async fn becomes(&self, who: &Person, from: &str, to: &str) {
+        let asked = json!({ "membership_id": who.membership, "from": from, "to": to });
+        let (status, answer) = self.post(&self.business.owner, "members/role", asked).await;
+        assert_eq!(status, 204, "{answer}");
+    }
+
     pub(super) async fn open() -> Self {
         Self::at(connect().await).await
     }
@@ -37,7 +44,10 @@ impl Office {
     }
 
     pub(super) async fn at(db: Database) -> Self {
-        let config = ServerConfig::from_vars(|_| None).unwrap();
+        Self::configured(db, ServerConfig::from_vars(|_| None).unwrap()).await
+    }
+
+    pub(super) async fn configured(db: Database, config: ServerConfig) -> Self {
         let origins = Origins::new(None, None);
         Self {
             router: router(&config, origins, Versions::new(&config), db.clone()),
@@ -46,20 +56,47 @@ impl Office {
         }
     }
 
-    /// The same with other kinds of records, and only the routes for those.
+    /// The same with other kinds of records, including in the news.
     pub(super) async fn with(kinds: Kinds) -> Self {
-        let office = Self::open().await;
-        let routes = routes().merge(person_routes()).layer(Extension(kinds));
+        // Creating foreign keys to the other kinds must not block concurrent writers.
+        let office = Self::alone().await;
+        let custom = routes()
+            .merge(person_routes())
+            .merge(crate::blocks::routes())
+            .layer(Extension(kinds));
+        let router: Router = custom.with_state(office.db.clone()).into();
         Self {
-            router: routes.with_state(office.db.clone()).into(),
+            router: router.fallback_service(office.router),
             ..office
         }
+    }
+
+    /// Run an action through this office's routes, also for a kind that only the tests have.
+    pub(super) fn acting(&self, who: &Person) -> crate::actions::Inside {
+        let mut headers = http::HeaderMap::new();
+        headers.insert(header::HOST, "127.0.0.1:4010".parse().unwrap());
+        headers.insert(
+            header::AUTHORIZATION,
+            format!("Bearer {}", who.token).parse().unwrap(),
+        );
+        let document = serde_json::to_value(crate::router::openapi_document()).unwrap();
+        let operations = snowblocks_actions::operations(&document);
+        crate::actions::Inside::new(self.router.clone(), operations.into(), &headers)
     }
 
     /// `more` is what a request says beside who asks for which workspace.
     pub(super) async fn post(&self, who: &Person, path: &str, more: Value) -> (StatusCode, Value) {
         few_enough(&more["records"]);
-        let body: Value = who.asks(more);
+        self.send(who, path, &who.asks(more)).await
+    }
+
+    /// Who asks for which workspace is all that this request says.
+    pub(super) async fn plain(&self, who: &Person, path: &str) -> (StatusCode, Value) {
+        let asks: Value = who.asks(json!({}));
+        self.send(who, path, &asks["workspace"]).await
+    }
+
+    async fn send(&self, who: &Person, path: &str, body: &Value) -> (StatusCode, Value) {
         let path = format!("/api/workspaces/{}/{path}", who.context.workspace_id);
         let request = Request::post(path)
             .header(header::HOST, "127.0.0.1:4010")
@@ -107,6 +144,23 @@ impl Office {
     pub(super) async fn history(&self, who: &Person, id: &str) -> Vec<Value> {
         let told = self.ok(who, "records/history", json!({ "id": id })).await;
         told["entries"].as_array().unwrap().clone()
+    }
+
+    /// Supply the made fields of a task transition for a real undo.
+    pub(super) async fn task_transition(&self, saved: &Value, before: Value, after: Value) {
+        let changes = json!([
+            {"field":"finished_at","before":before[0],"after":after[0]},
+            {"field":"finished_by","before":before[1],"after":after[1]}
+        ]);
+        sqlx::query!(
+            "UPDATE changed_records SET fields=fields || $3 WHERE workspace_id=$1 AND revision=$2",
+            self.business.workspace,
+            saved["revision"].as_i64().unwrap(),
+            changes
+        )
+        .execute(self.db.pool().unwrap())
+        .await
+        .unwrap();
     }
 
     /// Everything that happened until now is so many minutes older.

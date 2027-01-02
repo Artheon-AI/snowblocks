@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT happened_at = $3::text::timestamptz AS \"precise!\" FROM timeline\n            WHERE workspace_id=$1 AND entry_id=$2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "precise!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "760cf132edf311d9bb2eda540a9a1378cca430a3e39c84e36b93665caed4f275"
+}

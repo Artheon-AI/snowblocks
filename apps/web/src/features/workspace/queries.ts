@@ -8,6 +8,7 @@ import { privateRequest } from "@/lib/api";
 import { latestIn } from "@/lib/query-cache";
 import { forget, lookUp } from "@/sync/kept";
 import { askAhead, readFirst, resume as resumeList, type Reopened } from "@/sync/reopen";
+import { stripLeft, type Rules } from "@/sync/records/writings";
 import { forgetWork } from "@/sync/work";
 
 type Workspace = components["schemas"]["Workspace"];
@@ -31,12 +32,15 @@ export function useAccess({
   actor,
   workspaceId,
   signedOut,
+  rules,
 }: {
   client: SnowblocksApiClient;
   actor: components["schemas"]["AccountContext"];
   workspaceId: string | undefined;
   /** The session ended. */
   signedOut: () => void;
+  /** How the long texts of this person are put together. */
+  rules: Rules;
 }) {
   const opened = useRef<string>(undefined);
   const cache = useQueryClient();
@@ -152,7 +156,7 @@ export function useAccess({
     },
   });
   const memberships = access.data?.workspaces;
-  // What someone typed goes with their access, in this workspace and any other.
+  // What someone did goes with their access, in this workspace and any other. What they wrote stays.
   useEffect(() => {
     if (memberships)
       forgetWork(
@@ -175,7 +179,12 @@ export function useAccess({
             (!membership_id || w.membership_id === membership_id),
         ),
     );
-  }, [instance_id, account_id, memberships]);
+    stripLeft(
+      { instance_id, account_id },
+      memberships.map((one) => one.membership_id),
+      rules,
+    );
+  }, [instance_id, account_id, memberships, rules]);
   /** The instance refused this membership. That is final, whatever the next check can reach. */
   function lose() {
     forgetWorkspace();

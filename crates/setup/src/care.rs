@@ -62,6 +62,8 @@ pub struct Status {
     pub parts: Vec<Part>,
     /// Whether somebody has the first account. None if nobody can tell.
     pub has_account: Option<bool>,
+    /// A file problem does not prevent the rest of the instance from working.
+    pub files: Option<String>,
     /// Whether the address of the plan answers when this machine opens it.
     pub reachable: bool,
     /// The first thing that is wrong.
@@ -79,7 +81,7 @@ pub fn set_up(system: &dyn System) -> Result<Option<Plan>, Problem> {
 /// Whether data of a server is here, also when the server is gone.
 pub fn has_data(system: &dyn System) -> bool {
     let layout = system.layout();
-    layout.database().exists() || layout.web().exists()
+    layout.database().exists() || layout.files().exists() || layout.web().exists()
 }
 
 fn services(plan: &Plan) -> Vec<Who> {
@@ -98,6 +100,7 @@ pub async fn status(system: &dyn System, plan: &Plan) -> Status {
     let parts: Vec<_> = services(plan).into_iter().map(part).collect();
     let answer = readiness(&plan.own_address()).await;
     let has_account = answer.as_ref().and_then(Readiness::has_account);
+    let files = answer.as_ref().and_then(|a| a.files.clone());
     let answer = answer.map(|answer| answer.status);
     let mut trouble = updating(system).or_else(|| trouble(system, &parts, answer.as_deref()));
     let mut reachable = trouble.is_none();
@@ -133,6 +136,7 @@ pub async fn status(system: &dyn System, plan: &Plan) -> Status {
         version: system.layout().version(),
         parts,
         has_account,
+        files,
         reachable,
         trouble,
     }
@@ -441,7 +445,7 @@ pub fn recover(
 /// What is left after the server was removed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Left {
-    /// The database and the certificates are still here.
+    /// The database, files and certificates are still here.
     pub data: bool,
     /// Files that others put beside ours, which nobody touched.
     pub others: Vec<PathBuf>,

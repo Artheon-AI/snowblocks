@@ -4,11 +4,17 @@
 //!
 //! `found_with` below puts it together. What it consists of is in `query/`: the conditions, what
 //! somebody looks for, and the order, which all write into the one `Statement`.
+mod asked;
 mod condition;
+mod linked;
+mod named;
 mod order;
 mod search;
+mod sparse;
 mod statement;
 mod sums;
+pub(super) mod timeline;
+mod writers;
 
 use std::collections::BTreeSet;
 
@@ -17,7 +23,11 @@ use sqlx::types::Json;
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
+pub(crate) use self::asked::Cut;
+use self::asked::fold;
+pub(super) use self::asked::{Asked, OnBoard};
 use self::condition::{Fits, Test};
+use self::named::{BEGINS, Named};
 use self::order::{By, Listed};
 use self::search::{Cell, Seen, Word};
 use self::statement::Statement;
@@ -28,9 +38,12 @@ use crate::platform::Failure;
 
 pub(super) use self::condition::operators;
 pub(crate) use self::condition::{Condition, Operator};
-pub(crate) use self::order::Sort;
+pub(super) use self::linked::linked;
+pub(crate) use self::order::{Days, Sort};
 pub(crate) use self::sums::{Adds, Each, Share, Sums, Worth};
-pub(super) use self::sums::{Placed, Valued, each, together};
+pub(super) use self::sums::{Placed, Valued, cards, each, together};
+pub(super) use self::writers::overall;
+pub(crate) use self::writers::{Overall, Writer};
 
 const MOST_CONDITIONS: usize = 20;
 /// The most fields that one list is sorted by.
@@ -107,6 +120,7 @@ fn fits<'a>(all: &'a [Description], one: &Condition) -> Result<Fits<'a>, Failure
 
 /// A list, read and ready to be asked for.
 pub(super) struct Query<'a> {
+    pub(super) uses_today: bool,
     kind: &'static dyn Kind,
     /// The first one counts most. There is always one.
     order: Vec<By<'a>>,
@@ -114,6 +128,7 @@ pub(super) struct Query<'a> {
     /// One of these is enough. Without any they say nothing.
     any: Vec<Fits<'a>>,
     words: Vec<Word>,
+    named: Option<Named>,
     /// Only these, which somebody else looked for.
     among: Option<Vec<Uuid>>,
     seen: Option<Seen<'a>>,
@@ -161,41 +176,6 @@ struct Keyed {
     keys: Vec<Option<String>>,
 }
 
-/// What a request says about a list, beside whose it is.
-pub(super) struct Asked<'a> {
-    pub(super) search: Option<&'a str>,
-    /// The search looks at what these fields say as well.
-    pub(super) shown: &'a [String],
-    pub(super) time_zone: Option<&'a str>,
-    pub(super) sort: &'a [Sort],
-    /// All of these have to fit, and one of `any`.
-    pub(super) conditions: &'a [Condition],
-    pub(super) any: &'a [Condition],
-    pub(super) trash: bool,
-    /// What else a board asks for.
-    pub(super) board: OnBoard<'a>,
-}
-
-/// One way to split a list into parts, by what a field says.
-pub(crate) struct Cut {
-    pub(crate) field: &'static str,
-    /// Which records are in the parts at all. It is for a condition of our own code, and looks for
-    /// no text.
-    pub(crate) when: Option<Condition>,
-}
-
-/// What a board adds to what its person asks for.
-#[derive(Clone, Copy, Default)]
-pub(super) struct OnBoard<'a> {
-    /// More conditions, which do not count among those of the person.
-    pub(super) also: &'a [Condition],
-    /// Those that a search found before, if there is one.
-    pub(super) among: Option<&'a [Uuid]>,
-    /// What it is sorted by if nobody says anything, in place of the name.
-    pub(super) order: &'static [Description],
-    pub(super) cuts: &'a [Cut],
-}
-
 /// What `found` has of each row beside its ID and its part.
 #[derive(Clone, Copy)]
 enum With<'a> {
@@ -229,7 +209,7 @@ impl<'a> Query<'a> {
             is: kept(all, field),
             descending,
         };
-        let order = match asked.sort {
+        let mut order = match asked.sort {
             [] if asked.trash => vec![by(&TRASHED, true)],
             [] if !asked.board.order.is_empty() => {
                 let rule = asked.board.order.iter();
@@ -253,6 +233,9 @@ impl<'a> Query<'a> {
         let fits = |one: &Condition| fits(all, one);
         let conditions = asked.conditions.iter().chain(asked.board.also).map(fits);
         let mut conditions = conditions.collect::<Result<Vec<_>, Failure>>()?;
+        if let Some(by) = asked.by {
+            conditions.extend(by.fits(kind, all)?);
+        }
         let any = asked.any.iter().map(fits);
         let mut any = any.collect::<Result<Vec<_>, Failure>>()?;
         let cuts = asked.board.cuts.iter().map(|cut| {
@@ -260,47 +243,41 @@ impl<'a> Query<'a> {
             Ok((field(cut.field)?, when))
         });
         let cuts = cuts.collect::<Result<Vec<_>, Failure>>()?;
-        let search = asked.search.unwrap_or_default();
-        if search.chars().count() > LONGEST_NAME {
-            return Err(Failure::InvalidRequest);
-        }
-        let search = search.replace(char::is_control, " ");
         let every = conditions.iter_mut().chain(&mut any);
         let texts = every.filter_map(|one| match &mut one.test {
             Test::Contains(text) => Some(text),
             _ => None,
         });
-        let texts: Vec<_> = texts.collect();
-        let mut folded = Vec::new();
-        if !texts.is_empty() || !search.trim().is_empty() {
-            let mut plain: Vec<_> = texts.iter().map(|text| (**text).clone()).collect();
-            plain.push(search);
-            folded = sqlx::query_scalar!(
-                r#"SELECT fold(g.text) AS "text!" FROM unnest($1::text[]) WITH ORDINALITY g (text, at)
-                ORDER BY g.at"#,
-                &plain,
-            )
-            .fetch_all(&mut *db)
-            .await?;
-        }
-        let search = folded.pop().unwrap_or_default();
-        for (text, folded) in texts.into_iter().zip(folded) {
-            *text = folded;
+        let [named, search] = fold(db, [asked.named, asked.search], texts.collect()).await?;
+        let named = Named::read(kind, &named);
+        if named.is_some() {
+            order.insert(0, by(&BEGINS, false));
         }
         let words: BTreeSet<_> = search.split_whitespace().collect();
         let is_elsewhere = |by: &By<'_>| matches!(by.field.stored, Stored::Elsewhere(_));
         let plain = words.is_empty()
+            && named.is_none()
             && asked.conditions.is_empty()
             && asked.any.is_empty()
             && asked.board.among.is_none()
+            && asked.by.is_none()
             && (asked.sort.is_empty() || !order.iter().any(is_elsewhere));
+        let uses_today = shown.iter().any(|cell| matches!(cell.is, Type::Days))
+            || order.iter().any(|by| matches!(by.is, Type::Days))
+            || conditions
+                .iter()
+                .chain(&any)
+                .chain(cuts.iter().filter_map(|(_, when)| when.as_ref()))
+                .any(Fits::uses_today);
         let seen = Seen::read(db, workspace, shown, search.trim(), asked.time_zone).await?;
         Ok(Self {
             kind,
+            uses_today: uses_today || seen.as_ref().is_some_and(Seen::uses_today),
             order,
             conditions,
             any,
             words: words.into_iter().map(Word::new).collect(),
+            named,
             among: asked.board.among.map(<[_]>::to_vec),
             seen,
             trash: asked.trash,
@@ -319,6 +296,7 @@ impl<'a> Query<'a> {
         self.conditions.is_empty()
             && self.any.is_empty()
             && self.words.is_empty()
+            && self.named.is_none()
             && self.among.is_none()
     }
 
@@ -333,14 +311,22 @@ impl<'a> Query<'a> {
             .asked()
             .chain(self.cells().map(|cell| cell.field))
             .chain(self.order.iter().map(|by| by.field));
-        let mut kinds: Vec<_> = fields
-            .filter_map(|field| match field.stored {
-                Stored::Elsewhere(at) => at.reads,
-                _ => None,
-            })
-            .chain([self.kind.name()])
-            .collect();
-        if !self.words.is_empty() {
+        let mut kinds = vec![self.kind.name()];
+        for field in fields {
+            if let Stored::Elsewhere(at) = field.stored {
+                kinds.extend(at.reads);
+            }
+            // A link and its parts lose the value from view when the other end goes to the trash.
+            let name = field
+                .key
+                .split_once('.')
+                .map_or(&*field.key, |(name, _)| name);
+            if let Some(link) = described(self.kind.fields(), name).and_then(Description::link) {
+                kinds.extend(link.kinds());
+            }
+        }
+        // The first words of a document can also show the names of linked records.
+        if !self.words.is_empty() || self.kind.fields().iter().any(|field| field.document) {
             kinds.extend(self.kind.table().beside.iter().map(|one| one.kind));
         }
         kinds.sort_unstable();
@@ -360,9 +346,13 @@ impl<'a> Query<'a> {
         // often an index alone. With one it is worked out once for both. Whoever only counts reads
         // it once anyway.
         let is_whole = self.takes_all() || matches!(with, With::Parts);
-        all.sql(", found AS ")
-            .sql(if is_whole { "NOT " } else { "" });
-        all.sql("MATERIALIZED (");
+        // With a single use (IDs or groups by day), let PostgreSQL read in index
+        // order and stop at the limit. Two uses still share the work by default.
+        all.sql(", found AS ");
+        if is_whole {
+            all.sql("NOT MATERIALIZED ");
+        }
+        all.sql("(");
         self.rows_with(&mut all, with)?;
         all.sql(") ");
         Ok(all)
@@ -380,11 +370,7 @@ impl<'a> Query<'a> {
             all.sql("SELECT * FROM (");
         }
         all.sql("SELECT r.id");
-        for (at, by) in order.iter().enumerate() {
-            all.sql(", ");
-            by.key(all, at)?;
-            all.sql(" AS k").at(at);
-        }
+        self.sort_keys(all, order)?;
         for (at, (field, when)) in self.cuts.iter().enumerate() {
             all.sql(", CASE WHEN ");
             match when {
@@ -422,6 +408,9 @@ impl<'a> Query<'a> {
         };
         all.sql(" FROM ").sql(table.name).sql(" r");
         self.join(all, order, added)?;
+        if let With::Worth(worth) | With::Board(worth) = with {
+            all.sql(worth.joins);
+        }
         all.sql(" WHERE r.workspace_id = $1");
         // Which rows count.
         all.sql(if self.trash {
@@ -443,6 +432,9 @@ impl<'a> Query<'a> {
             all.sql(" AND r.id IN (SELECT unnest(")
                 .bind(among.clone())
                 .sql("))");
+        }
+        if let Some(named) = &self.named {
+            named.write(all);
         }
         self.narrow(all)?;
         let Some(seen) = &self.seen else {
@@ -479,8 +471,14 @@ impl<'a> Query<'a> {
         let cuts = self.cuts.iter();
         let cuts =
             cuts.flat_map(|(field, when)| [Some(*field), when.as_ref().map(|one| one.field)]);
-        let fields = self.asked().chain(cuts.flatten());
-        let fields = fields.chain(order.iter().map(|by| by.field)).chain(added);
+        // A condition on several values already has its own EXISTS. Only
+        // an order or a shown cell needs the join for the first value.
+        let conditions = self
+            .asked()
+            .filter(|field| !matches!(field.stored, Stored::Elsewhere(at) if at.all.is_some()));
+        let fields = conditions.chain(cuts.flatten());
+        let ordered = order.iter().filter(|by| self.local_key(by).is_none());
+        let fields = fields.chain(ordered.map(|by| by.field)).chain(added);
         let joins = fields.flat_map(|field| match field.stored {
             Stored::Elsewhere(at) => at.joins,
             _ => &[],
@@ -492,7 +490,7 @@ impl<'a> Query<'a> {
             }
         }
         for (at, by) in order.iter().enumerate() {
-            if !matches!(by.is, Type::Person) {
+            if !matches!(by.is, Type::Person { .. }) {
                 continue;
             }
             // Whoever left is still called something. A field of the team has the ID as a text, so
@@ -513,15 +511,34 @@ impl<'a> Query<'a> {
         workspace: Uuid,
         from: Option<&Cursor>,
         limit: i64,
+        days: Option<&Days>,
     ) -> Result<Statement, Failure> {
         let table = self.kind.table();
-        let mut all = self.found(workspace)?;
-        // Every save keeps how many there are, and only a part of them has to be counted.
-        if self.takes_all() && !self.trash {
-            all.sql("SELECT coalesce((SELECT c.count FROM record_counts c WHERE c.workspace_id = $1 AND c.kind = ");
-            all.bind(self.kind.name()).sql("), 0)");
+        let count_only = limit == 0 && from.is_none();
+        let mut all = if !count_only
+            && from.is_none()
+            && let Some(sparse) = self.sparse(workspace, limit + 1)?
+        {
+            sparse
         } else {
-            all.sql("SELECT (SELECT count(*) FROM found)");
+            let mut all = if count_only {
+                self.found_with(workspace, With::Parts)?
+            } else {
+                self.found(workspace)?
+            };
+            if let Some(days) = days {
+                all.sql("SELECT ").bind(days.total());
+            } else if self.takes_all() && !self.trash {
+                all.sql("SELECT ");
+                self.total(&mut all);
+            } else {
+                all.sql("SELECT (SELECT count(*) FROM found)");
+            }
+            all
+        };
+        if count_only {
+            all.sql(", ARRAY[]::json[]");
+            return Ok(all);
         }
         all.sql(", ARRAY(SELECT json_build_object('keys', ");
         self.keys(&mut all, "p");
@@ -545,8 +562,9 @@ impl<'a> Query<'a> {
         workspace: Uuid,
         from: Option<&Cursor>,
         limit: i64,
+        days: Option<&Days>,
     ) -> Result<(Listed<Row>, i64), Failure> {
-        let mut all = self.first(workspace, from, limit)?;
+        let mut all = self.first(workspace, from, limit, days)?;
         let (count, rows): (i64, Vec<Json<Keyed>>) =
             all.build_query_as().persistent(false).fetch_one(db).await?;
         let rows = rows.into_iter().map(|Json(row)| row).collect();

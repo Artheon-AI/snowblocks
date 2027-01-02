@@ -581,3 +581,70 @@ async fn addresses_are_the_same_inside_as_over_http() {
         .await;
     assert_eq!(none["was"], Value::Null);
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_handover_command_and_tool_remove_first_and_can_resume_after_a_leave() {
+    let sides = Sides::start().await;
+    let admin = sides.admin();
+    // A terminal can name the program that runs it. Only a terminal session may do so.
+    sqlx::query!(
+        "UPDATE sessions SET kind = 'terminal' WHERE account_id = $1",
+        sides.here.admin.account
+    )
+    .execute(sides.db.pool().unwrap())
+    .await
+    .unwrap();
+    for later in [false, true] {
+        let (editor, name) = sides.joins("editor").await;
+        for token in [&editor.typist, &editor.agent] {
+            let added = sides
+                .server
+                .inside(
+                    token,
+                    "record add",
+                    &json!({"kind":"contact","records":[{"first_name":"Ira"}]}),
+                )
+                .await;
+            assert!(added["error"].is_null(), "{added}");
+        }
+        let count = sides
+            .step(
+                &admin,
+                &["member", "list", "--records-of", "<name>"],
+                json!({"records_of":"<name>"}),
+                &name,
+                "",
+            )
+            .await;
+        assert_eq!(count["counts"]["contact"], 1);
+        let given = json!({"member":"<name>","records_to":"me"});
+        if later {
+            let left = sides
+                .server
+                .inside(&admin.agent, "member remove", &json!({"member":name[1]}))
+                .await;
+            assert_eq!(left["left"]["contact"], 1);
+            let left = sides
+                .server
+                .typed(
+                    &admin.typist,
+                    &["member", "remove", &name[0], "--confirm", &name[0]],
+                )
+                .await;
+            assert_eq!(left["left"]["contact"], 1);
+        }
+        let mut line = vec!["member", "remove", "<name>", "--records-to", "me"];
+        if !later {
+            line.extend(["--confirm", "<name>"]);
+        }
+        let answer = sides.step(&admin, &line, given, &name, "").await;
+        assert_eq!(answer["already_left"], later);
+        assert_eq!(answer["moved"]["contact"], 1);
+        assert_eq!(answer["left"]["contact"], 0);
+        let team = sides
+            .step(&admin, &["member", "list"], json!({}), &NOBODY, "")
+            .await;
+        assert_eq!(team["members"].as_array().unwrap().len(), 2);
+    }
+}

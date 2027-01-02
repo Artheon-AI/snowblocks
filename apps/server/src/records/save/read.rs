@@ -19,27 +19,53 @@ pub(super) fn asked(kinds: Kinds, records: &[SaveRecord], most: usize) -> Option
     }
     let mut ids = HashSet::new();
     let all = records.iter().enumerate().map(|(at, record)| {
-        let (id, given) = match (&record.add, &record.edit, record.trash) {
-            (Some(add), None, None) => {
-                let id = match &record.id {
-                    Some(id) => known_id(id)?,
-                    None => new_id()?,
-                };
-                (Some(id), Given::Add(add))
-            }
-            (None, Some(edits), None) if !edits.is_empty() => {
-                (known_id(record.id.as_ref()?), Given::Change(edits, None))
-            }
-            (None, None, Some(trash)) => {
-                let to = if trash { Move::ToTrash } else { Move::Back };
-                (known_id(record.id.as_ref()?), Given::Change(&[], Some(to)))
-            }
-            (None, None, None) if record.place.is_some() => {
-                (known_id(record.id.as_ref()?), Given::Change(&[], None))
-            }
-            _ => return None,
-        };
         let kind = find(kinds, &record.kind)?;
+        let (id, given) = if let Some(text) = &record.append {
+            if record.finish.is_some()
+                || record.add.is_some()
+                || record.edit.is_some()
+                || record.trash.is_some()
+                || record.place.is_some()
+                || !kind.fields().iter().any(|f| f.document)
+            {
+                return None;
+            }
+            (known_id(record.id.as_ref()?), Given::Append(text))
+        } else if let Some(finish) = record.finish {
+            if record.add.is_some()
+                || record.edit.is_some()
+                || record.trash.is_some()
+                || record.place.is_some()
+            {
+                return None;
+            }
+            let (at, by) = kind.completion()?;
+            (
+                known_id(record.id.as_ref()?),
+                Given::Finish { finish, at, by },
+            )
+        } else {
+            match (&record.add, &record.edit, record.trash) {
+                (Some(add), None, None) => {
+                    let id = match &record.id {
+                        Some(id) => known_id(id)?,
+                        None => new_id()?,
+                    };
+                    (Some(id), Given::Add(add))
+                }
+                (None, Some(edits), None) if !edits.is_empty() => {
+                    (known_id(record.id.as_ref()?), Given::Change(edits, None))
+                }
+                (None, None, Some(trash)) => {
+                    let to = if trash { Move::ToTrash } else { Move::Back };
+                    (known_id(record.id.as_ref()?), Given::Change(&[], Some(to)))
+                }
+                (None, None, None) if record.place.is_some() => {
+                    (known_id(record.id.as_ref()?), Given::Change(&[], None))
+                }
+                _ => return None,
+            }
+        };
         let fits = kind.board().is_some() && record.add.is_none() && record.trash.is_none();
         if record.place.is_some() && !fits {
             return None;
@@ -95,6 +121,7 @@ pub(super) fn read<'a>(
                 }
                 What::Add(added)
             }
+            Given::Append(_) | Given::Finish { .. } => What::Change(Vec::new(), None),
             Given::Change(edits, moves) => {
                 // What only the save says is in the history too, and an undo puts it back.
                 let made = one.yields == Yields::Everything;
@@ -160,6 +187,18 @@ pub(in crate::records) fn added(
                 Some(Ok((field, mut value))) => {
                     if let Some((link, value)) = of.and_then(Description::link).zip(value.as_mut())
                     {
+                        // One ID cannot be two kinds, even if the first value would fit.
+                        if link.only().is_none()
+                            && let Some(previous) = fields.get(&field)
+                            && link.target(previous) != link.target(value)
+                        {
+                            wrong.push(Problem {
+                                field: Some(name.clone()),
+                                want: Some(value.clone()),
+                                ..Problem::default()
+                            });
+                            continue;
+                        }
                         link.put(&field, value, &fields);
                     }
                     // The same address twice is one, as it was typed first.
@@ -236,6 +275,10 @@ fn edited(
         let read = |value: &Option<Value>| {
             let value = value.as_ref();
             let of = of.ok_or(Invalid)?;
+            // Only undo supplies made fields. Restore its saved moment verbatim.
+            if made && matches!(of.is, Type::Moment) {
+                return Ok(value.map(|at| (place(of), Some(at.clone()))));
+            }
             value.map(|value| of.read(all, value)).transpose()
         };
         let read = read(&edit.saw).and_then(|saw| Ok((saw, read(&edit.want)?)));

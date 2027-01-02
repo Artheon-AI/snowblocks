@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 
 import { readPasted } from "../../apps/web/src/lib/invitation.ts";
 import { savesContacts } from "./contacts.ts";
+import { addsFile, readsFile } from "./files.ts";
 import { address } from "./internet.ts";
 import type { Answer, Machine, User } from "./machine.ts";
 import { installed, type Place, ruled } from "./on-machine.ts";
@@ -62,7 +63,13 @@ export async function refuses(
 
 const all = [
   ...["status", "start", "stop", "restart", "logs", "autostart", "autostart off", "setup-code"],
-  ...["update", "recover ines -", "uninstall --yes", "uninstall --delete-data"],
+  ...[
+    "update",
+    "go-on-without-files",
+    "recover ines -",
+    "uninstall --yes",
+    "uninstall --delete-data",
+  ],
 ];
 /** For anybody, because nobody can do anything about it by becoming an administrator. */
 export async function hasNoServer(place: Place) {
@@ -309,7 +316,8 @@ export async function hasATeam({ machine }: Place, ines: Account) {
   await send("/api/accounts/administrators", { actor, password, account_id: noor["account_id"] });
   const workspace = { actor, workspace_id, membership_id };
   await savesContacts(machine, session.cookie, workspace);
-  return { cookies: { ines: session.cookie, ...cookies }, workspace };
+  const file = await addsFile(machine, session.cookie, workspace);
+  return { cookies: { ines: session.cookie, ...cookies }, workspace, file };
 }
 const signedIn = async (machine: Machine, cookie: string) =>
   (await visit(machine, "/api/readiness", { cookie })).json()["status"] !== "session_ended";
@@ -318,10 +326,77 @@ const accounts = (name: string) => `runuser -u snowblocks-database -- \\
   /opt/snowblocks/current/postgres/bin/pg_dump -h /run/snowblocks -U postgres --data-only --inserts \\
   -t accounts snowblocks | grep INSERT | grep -v "'${name}'" | sort`;
 
+/** Set aside the contents, as when a disk goes missing, without restarting the server. */
+export async function replacesFolder(
+  place: Place,
+  root: string,
+  change: (script: string) => Promise<string>,
+  team: Awaited<ReturnType<typeof hasATeam>>,
+) {
+  const { machine } = place;
+  const { workspace, cookies, file } = team;
+  const command = "go-on-without-files";
+  assert.match((await server(place, command)).message, /already belongs/);
+  const at = String(workspace.workspace_id);
+  await change(`set -e; cd ${root}; mv .snowblocks ../mark; mv ${at} ../away`);
+  assert.match((await server(place, "status")).said, /folder of files is empty/);
+  const refused = await server(place, command, { code: 2 });
+  assert.match(refused.message, /Missing here: 1/);
+  await change(`cd ${root} && test ! -e .snowblocks`);
+  const answer = await server(place, command + " --confirm go-on");
+  assert.match(answer.message, /Missing here: 1/);
+  await addsFile(machine, cookies.ines, workspace);
+  await change(
+    `set -e; cd ${root}; cmp .snowblocks ../mark; rm ../mark; mv ../away/* ${at}/; rmdir ../away`,
+  );
+  await readsFile(machine, cookies.ines, workspace, file);
+}
+
+/** A small disk exercises available space without filling the machine. */
+async function hasNoRoom(place: Place, team: Awaited<ReturnType<typeof hasATeam>>) {
+  const { machine } = place;
+  const { cookies, workspace, file } = team;
+  const data = "/var/lib/snowblocks";
+  await server(place, "stop");
+  await ruled(
+    machine,
+    `set -e; cd ${data}
+    cp -a files copy
+    mount -t tmpfs -o size=32m,mode=0700 tmpfs files
+    cp -a copy/. files/
+    chown snowblocks:snowblocks files`,
+  );
+  await server(place, "start");
+  assert.match((await server(place, "status")).said, /This server has no room for more files/);
+  const sent = await visit(
+    machine,
+    `/api/workspaces/${String(workspace.workspace_id)}/files/upload`,
+    {
+      cookie: cookies.ines,
+      body: { offer: randomUUID() },
+      upload: workspace,
+    },
+  );
+  assert.equal(sent.status, 503, sent.text);
+  assert.equal(sent.json()["error"], "no_room");
+  await readsFile(machine, cookies.ines, workspace, file);
+  await server(place, "stop");
+  await ruled(machine, `cd ${data} && diff -r copy files && umount files && rm -r copy`);
+  await server(place, "start");
+}
+
 /** One of several administrators gets in again, and nobody else notices. */
 async function recovers(place: Place, ines: Account, how: "typed" | "read") {
   const { machine } = place;
-  const { cookies } = await hasATeam(place, ines);
+  const team = await hasATeam(place, ines);
+  const { cookies, workspace, file } = team;
+  await replacesFolder(
+    place,
+    "/var/lib/snowblocks/files",
+    (script) => ruled(machine, script),
+    team,
+  );
+  if (machine.name === "debian-13") await hasNoRoom(place, team);
   const others = await ruled(machine, accounts("ines"));
   for (const name of ["noor", "tom"]) assert(others.includes(`'${name}'`), others);
 
@@ -368,7 +443,12 @@ async function recovers(place: Place, ines: Account, how: "typed" | "read") {
     await signIn(machine, { ...ines, username: name, password: `${password} ${name}` });
   }
   assert.equal(await ruled(machine, accounts("ines")), others);
-  return { secrets: [next, ...Object.values(cookies)], account: { ...ines, password: next } };
+  return {
+    secrets: [next, ...Object.values(cookies)],
+    account: { ...ines, password: next },
+    workspace,
+    file,
+  };
 }
 
 /** Whatever went through the services, also while one of them could not do its work. */
@@ -412,7 +492,7 @@ const own = [
 async function removes(
   place: Place,
   before: string,
-  account: Account,
+  { account, workspace, file }: Awaited<ReturnType<typeof recovers>>,
   setup: () => Promise<unknown>,
   how: "typed" | "read",
 ) {
@@ -424,7 +504,7 @@ async function removes(
     machine.terminal(command(words), answers, "owner");
 
   const unsure = await refuses(place, "uninstall", "not_confirmed", "server uninstall --yes");
-  assert.match(unsure.next, /data stays in \/var\/lib\/snowblocks/);
+  assert.match(unsure.next, /database and files stay in \/var\/lib\/snowblocks/);
   await isWell(place);
   if (how === "read") {
     // The program becomes an administrator on the way, and still knows where this person has them.
@@ -453,14 +533,15 @@ async function removes(
   const kept = "stat -c '%n %U %a' /var/lib/snowblocks/*";
   assert.equal(
     await ruled(machine, kept),
-    "/var/lib/snowblocks/postgres root 700\n/var/lib/snowblocks/web root 700",
+    "/var/lib/snowblocks/files root 700\n/var/lib/snowblocks/postgres root 700\n/var/lib/snowblocks/web root 700",
   );
   const gone = await refuses(place, "status", "not_set_up", "--delete-data", { user: "person" });
   assert.match(gone.next, /still in \/var\/lib\/snowblocks/);
 
   await setup();
   assert.equal(await ruled(machine, inode), database, "It made another database");
-  await signIn(machine, account);
+  const { cookie } = await signIn(machine, account);
+  await readsFile(machine, cookie, workspace, file);
 
   // Now with files of somebody else among ours.
   await ruled(
@@ -476,7 +557,7 @@ async function removes(
     "not_confirmed",
     `server uninstall --delete-data --confirm ${address}`,
   );
-  assert.match(risk.next, /every account, workspace and block/);
+  assert.match(risk.next, /every account, workspace, block and file/);
   await refuses(place, "uninstall --delete-data --confirm snowblocks", "not_confirmed", address);
   await refuses(place, "uninstall --delete-data --yes", "usage", "--help");
   await isWell(place);
@@ -542,7 +623,7 @@ export async function looksAfter(
   const used = readPasted(link)!.link!.secret;
   await keepsSecrets(place, recovered.account, [...recovered.secrets, used]);
   await startsWithTheMachine(place, setup);
-  await removes(place, before, recovered.account, setup, how);
+  await removes(place, before, recovered, setup, how);
 }
 
 /** Before there is an account. The link of setup ends with the new one. */

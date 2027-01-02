@@ -24,6 +24,7 @@ import { daysOf, hasEnded, inDays, type Standing } from "./deals/days";
 import { useDealsOf } from "./deals/deals-of";
 import { DealLine, sumOf } from "./deals/deals-of-record";
 import { FewLines, More, PartOfRecord } from "./part-of-record";
+import { ToDo } from "./tasks/tasks-of-record";
 
 /** So many of what belongs to a record stand in its overview. */
 const FEW = 3;
@@ -158,17 +159,31 @@ function DealFigures({ id }: { id: string }) {
 }
 
 /** What the open deals of a company or a contact are worth, and the first of them. */
-function Deals({ kind, id, go }: { kind: RecordKind; id: string; go: Go }) {
+function Deals({
+  kind,
+  id,
+  go,
+  children,
+}: {
+  kind: RecordKind;
+  id: string;
+  go: Go;
+  /** What stands between the two. */
+  children: ReactNode;
+}) {
   const { open, closed, won, isKnown, count = 0, failed, retry } = useDealsOf(kind, id);
   const all = () => go("Deals");
   if (failed)
     return (
-      <div role="alert" className="flex items-center justify-between gap-2">
-        <p>Could not load the deals</p>
-        <Button variant="outline" size="sm" className="max-sm:h-11" onClick={retry}>
-          Retry
-        </Button>
-      </div>
+      <>
+        <div role="alert" className="flex items-center justify-between gap-2">
+          <p>Could not load the deals</p>
+          <Button variant="outline" size="sm" className="max-sm:h-11" onClick={retry}>
+            Retry
+          </Button>
+        </div>
+        {children}
+      </>
     );
   const hasOpen = !!open?.count;
   const some = hasOpen ? open : closed;
@@ -192,6 +207,7 @@ function Deals({ kind, id, go }: { kind: RecordKind; id: string; go: Go }) {
           },
         ]}
       />
+      {children}
       {isKnown && some && count > 0 && (
         <PartOfRecord
           title="Deals"
@@ -260,17 +276,31 @@ function ContactsInDeal({ id, go }: { id: string; go: Go }) {
 
 /** What each kind has in its overview before what happened last. */
 const begins: Record<RecordKind, FC<About>> = {
-  company: ({ id, isTrashed, go }) =>
-    !isTrashed && (
+  company: ({ id, isTrashed, go }) => {
+    const toDo = <ToDo kind="company" {...{ id, go }} />;
+    if (isTrashed) return toDo;
+    return (
       <>
-        <Deals kind="company" {...{ id, go }} />
+        <Deals kind="company" {...{ id, go }}>
+          {toDo}
+        </Deals>
         <ContactsOfCompany {...{ id, go }} />
       </>
-    ),
-  contact: ({ id, isTrashed, go }) => !isTrashed && <Deals kind="contact" {...{ id, go }} />,
+    );
+  },
+  contact: ({ id, isTrashed, go }) => {
+    const toDo = <ToDo kind="contact" {...{ id, go }} />;
+    if (isTrashed) return toDo;
+    return (
+      <Deals kind="contact" {...{ id, go }}>
+        {toDo}
+      </Deals>
+    );
+  },
   deal: ({ id, isBeside, go }) => (
     <>
       {!isBeside && <DealFigures id={id} />}
+      <ToDo kind="deal" {...{ id, go }} />
       <ContactsInDeal {...{ id, go }} />
     </>
   ),

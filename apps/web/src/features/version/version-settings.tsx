@@ -97,6 +97,14 @@ export function VersionSettings(props: VersionProps) {
             )}
           </div>
         </li>
+        {version.files && (
+          <li className="flex min-h-(--item-h) flex-col justify-center py-(--space-2-5)">
+            <p className="font-medium">Files can’t be added</p>
+            <p role="alert" className="text-xs text-pretty wrap-anywhere text-text-2">
+              {version.files.advice}
+            </p>
+          </li>
+        )}
         {updated_by !== "nobody" && (
           <li className="flex min-h-(--item-h) items-center justify-between gap-3 py-(--space-2-5)">
             <span id={`${id}-daily`} className="min-w-0 font-medium">

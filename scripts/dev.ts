@@ -13,6 +13,7 @@ import {
 import {
   deleteDatabase,
   forget,
+  localFiles,
   markIfReal,
   onlyForDevelopment,
   onlyWhileStopped,
@@ -148,6 +149,7 @@ async function dev() {
     ".",
     {
       ...process.env,
+      SNOWBLOCKS_FILES: process.env.SNOWBLOCKS_FILES ?? (database ? localFiles() : undefined),
       SNOWBLOCKS_DATABASE_SOCKET: database?.socket ?? process.env.SNOWBLOCKS_DATABASE_SOCKET,
     },
   );

@@ -1,17 +1,20 @@
 import { Menu } from "@base-ui/react/menu";
 import { ChevronDown, MoreHorizontal, Plus, Settings2, Trash2 } from "lucide-react";
 
-import { MenuItem, MenuLabel, MenuRule, menuSurface } from "@/components/menu";
+import { MenuItem, MenuKey, MenuLabel, MenuRule, menuSurface } from "@/components/menu";
 import { buttonVariants } from "@/components/ui/button";
+import { kindsWith } from "@/lib/kinds";
 import { listedOn, type Place, type RecordKind } from "@/lib/place";
 import { askedOf } from "@/features/records/table/chip";
 import { conditionsOf } from "@/features/records/table/condition";
+import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
-import { useFields, useLists } from "@/sync/records/use-records";
+import { useChangingList, useFields, useList, useLists } from "@/sync/records/use-records";
 import { useCrm } from "./around";
 import { filtersOf } from "./deal-views";
-import { kindNames, recordKinds } from "./kinds";
+import { allKinds, recordKinds } from "./kinds";
+import { countOf, openTasks } from "./tasks/tasks-of";
 import { useTrashCount } from "./trash-window";
 
 const positioner = { sideOffset: 4, collisionPadding: 8, className: "z-50" };
@@ -67,8 +70,8 @@ export function NewInCrm({ picked }: { picked: () => void }) {
           <Menu.Popup className={cn(menuSurface, "w-44 outline-none")}>
             <Menu.Group>
               <MenuLabel>New in CRM</MenuLabel>
-              {kindNames.map((kind) => {
-                const { icon: Icon, one } = recordKinds[kind];
+              {kindsWith("window").map((kind) => {
+                const { icon, adds: Icon = icon, one, key } = allKinds[kind];
                 return (
                   <MenuItem
                     key={kind}
@@ -78,6 +81,7 @@ export function NewInCrm({ picked }: { picked: () => void }) {
                     }}
                   >
                     <Icon aria-hidden className="text-icon" /> {one}
+                    {key && <MenuKey>{key}</MenuKey>}
                   </MenuItem>
                 );
               })}
@@ -139,6 +143,8 @@ export function More({
 /** How many records a page has. Nothing on one without any, and while nobody knows. */
 export function CountOf({ records, place }: { records: RecordsOfPage; place: Place }) {
   const kind = listedOn(place);
+  if (place === "crm-tasks") return <OwnTasks records={records} />;
+  if (place === "crm-notes") return <AllNotes records={records} />;
   return kind ? <Count {...{ records, kind }} /> : null;
 }
 function Count({ records, kind }: { records: RecordsOfPage; kind: RecordKind }) {
@@ -150,9 +156,24 @@ function Count({ records, kind }: { records: RecordsOfPage; kind: RecordKind }) 
   const [list] = useLists(records, where ? [{ kind, where }] : []);
   const count = list?.count;
   if (count === undefined || (counts && !count)) return null;
-  return (
-    <span className="ml-auto shrink-0 pr-0.5 text-xs font-normal text-text-3 tabular-nums">
-      {count.toLocaleString("en")}
-    </span>
-  );
+  return <Figure of={count} />;
 }
+/** The open tasks of whoever looks. The page with these has them already, and counts for both. */
+function OwnTasks({ records }: { records: RecordsOfPage }) {
+  const { me } = useSource();
+  const { isOpen, whose } = useCrm().tasks;
+  const own = openTasks(me);
+  const isThere = isOpen && whose === "mine";
+  const { count = 0 } = useChangingList(records, isThere ? own : countOf(own));
+  return count ? <Figure of={count} /> : null;
+}
+/** The notes of everyone. */
+function AllNotes({ records }: { records: RecordsOfPage }) {
+  const { count } = useList(records, countOf({ kind: "note" }));
+  return count ? <Figure of={count} /> : null;
+}
+const Figure = ({ of }: { of: number }) => (
+  <span className="ml-auto shrink-0 pr-0.5 text-xs font-normal text-text-3 tabular-nums">
+    {of.toLocaleString("en")}
+  </span>
+);

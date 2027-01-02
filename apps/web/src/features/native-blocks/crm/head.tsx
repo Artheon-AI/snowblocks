@@ -3,19 +3,20 @@ import { Bot, Copy, MoreHorizontal, Trash2 } from "lucide-react";
 import type { FC } from "react";
 
 import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useCopied } from "@/features/records/messages";
 import { OpenItems } from "@/features/records/open-items";
 import { Place } from "@/features/records/place";
 import { RecordLink } from "@/features/records/record-link";
 import { RecordMark } from "@/features/records/record-mark";
 import { useShown, useSource } from "@/features/records/source";
-import { todayIn } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import { useInstanceOrigin } from "@/lib/desktop";
 import { recordPlace, type RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { cellOf } from "@/sync/records/columns";
 import { useCell, useOf, useSeen } from "@/sync/records/use-records";
+import type { Begins } from "./around";
 import { RestItem } from "./board/move-menu";
 import { isPaused, type Standing } from "./deals/days";
 import { useEnding, useRest } from "./deals/use-ending";
@@ -33,17 +34,35 @@ type About = {
 /** Who or what the record is about, and what can be done with all of it. */
 export function Head({
   wide,
+  begins,
   ...about
 }: About & {
-  /** Across the whole page, with the buttons at its end. */
+  /** Across the whole page, with the buttons at its end. Elsewhere they have a line of their own. */
   wide: boolean;
+  /** What somebody can begin here, such as a note. Nothing for whoever only looks. */
+  begins: (Pick<Begins, "name" | "key" | "icon"> & { begin: () => void })[];
 }) {
   const { kind, id } = about;
   const { Under, Text } = heads[kind];
   const { records, canEdit } = useSource();
   const name = useOf(records, id, () => records.called(id));
+  // The menu alone needs no line of its own.
+  const isInLine = wide || !begins.length;
   const buttons = (
     <div className="flex shrink-0 items-center gap-1.5">
+      {begins.map(({ name, key, icon: Icon, begin }) => (
+        <Button
+          key={name}
+          variant="outline"
+          size="sm"
+          className="max-sm:h-11"
+          title={`${name}  ${key.toUpperCase()}`}
+          aria-keyshortcuts={key.toUpperCase()}
+          onClick={begin}
+        >
+          <Icon aria-hidden /> {name}
+        </Button>
+      ))}
       <More {...about} />
     </div>
   );
@@ -65,10 +84,10 @@ export function Head({
           </h2>
           <Under id={id} />
         </div>
-        {/* In a narrow place the buttons that write to somebody need a line below the name. */}
-        {buttons}
+        {isInLine && buttons}
       </div>
       {Text && <Text {...{ id, canEdit }} />}
+      {!isInLine && buttons}
     </div>
   );
 }
@@ -130,10 +149,11 @@ function RestOfDeal({ id }: { id: string }) {
   const ending = useEnding();
   const rest = useRest();
   const seen = useSeen(records, id) as Standing | undefined;
+  const today = useToday(zone);
   if (!ending || records.barred({ kind: "deal", id, column: "paused_until" })) return null;
   return (
     <RestItem
-      isPaused={isPaused(seen, todayIn(zone))}
+      isPaused={isPaused(seen, today)}
       pause={() => ending.pause(id)}
       resume={() => void rest(id, "")}
     />

@@ -254,7 +254,15 @@ impl Order {
     ) -> Result<Saved, Unsaved> {
         let body = json!({ "operation_id": self.id, "records": self.records });
         let request: SaveRecords = who.asks(body);
-        save(db, KINDS, request, &who.token, &who.context.workspace_id).await
+        save(
+            &crate::uploads::Store::default(),
+            db,
+            KINDS,
+            request,
+            &who.token,
+            &who.context.workspace_id,
+        )
+        .await
     }
 }
 

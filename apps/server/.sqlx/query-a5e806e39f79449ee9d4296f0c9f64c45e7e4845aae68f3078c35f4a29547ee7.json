@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry_id AS \"entry!\", contact_id AS \"person!\" FROM entry_about\n        WHERE workspace_id=$1 AND contact_id=ANY($2)\n          AND CASE $3 WHEN 'note' THEN note_id WHEN 'task' THEN task_id ELSE file_id END IS NOT NULL\n        UNION SELECT note_id,contact_id FROM note_mentions\n          WHERE $3='note' AND workspace_id=$1 AND contact_id=ANY($2)\n        UNION SELECT r.record_id,(f->'before'->>'id')::uuid FROM changed_records r,\n            jsonb_array_elements(r.fields) f\n          WHERE r.workspace_id=$1 AND r.kind=$3 AND r.fields @> '[{\"field\":\"about\"}]'\n            AND f->>'field'='about' AND f->'before'->>'id'=ANY($4)\n        UNION SELECT v.task_id, d.person FROM made_task_values v JOIN (\n            SELECT deal_id,contact_id AS person FROM deal_contacts\n            WHERE workspace_id=$1 AND contact_id=ANY($2)\n            UNION SELECT r.record_id,(f->'before'->>'id')::uuid FROM changed_records r,\n                jsonb_array_elements(r.fields) f\n            WHERE r.workspace_id=$1 AND r.kind='deal' AND r.fields @> '[{\"field\":\"contacts\"}]'\n                AND f->>'field'='contacts' AND f->'before'->>'id'=ANY($4)\n        ) d ON d.deal_id=v.deal_id WHERE $3='task' AND v.workspace_id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "person!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "a5e806e39f79449ee9d4296f0c9f64c45e7e4845aae68f3078c35f4a29547ee7"
+}

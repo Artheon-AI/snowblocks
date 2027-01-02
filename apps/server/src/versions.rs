@@ -47,6 +47,7 @@ const PATIENCE: Duration = Duration::from_secs(10);
 pub(crate) struct Versions(Arc<Inner>);
 
 struct Inner {
+    files: crate::uploads::Store,
     running: Version,
     updater: Updater,
     releases: String,
@@ -58,6 +59,10 @@ struct Inner {
 pub(crate) struct VersionState {
     /// The version that runs, such as `0.1.0`.
     running: String,
+    /// What an administrator should tell the operator if uploads are unavailable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    files: Option<FileWarning>,
     updated_by: UpdatedBy,
     /// Whether the server looks for a newer version once a day.
     daily: bool,
@@ -70,6 +75,12 @@ pub(crate) struct VersionState {
     /// What to tell this administrator, once: `available` and the version, or `failed` and when that
     /// update began. Missing once they dismissed it.
     notice: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct FileWarning {
+    reason: crate::FileProblem,
+    advice: String,
 }
 
 /// A version that somebody could update to. All of it is from a list that we signed.
@@ -115,6 +126,7 @@ impl Versions {
         Self(Arc::new(Inner {
             running,
             updater: Updater::new(config),
+            files: crate::uploads::Store::new(config.files.clone()),
             releases: config.releases.clone().unwrap_or_else(|| ADDRESS.into()),
             looking: Mutex::default(),
         }))
@@ -259,7 +271,17 @@ async fn read(db: &Database, versions: &Versions, account: Uuid) -> Result<Versi
             })
             .map(|version| format!("{AVAILABLE} {version}"))
     };
+    let files = versions
+        .0
+        .files
+        .problem(db.id().ok_or(Failure::Unavailable)?)
+        .await
+        .map(|reason| FileWarning {
+            reason,
+            advice: reason.instructions(updater.kind() == UpdatedBy::Compose),
+        });
     Ok(VersionState {
+        files,
         running: running.to_string(),
         updated_by: updater.kind(),
         daily: known.looks_daily,

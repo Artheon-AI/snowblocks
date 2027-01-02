@@ -5,6 +5,8 @@ mod connections;
 mod credentials;
 mod host;
 mod machine;
+#[cfg(target_os = "macos")]
+mod quit;
 mod sign_in;
 mod update;
 
@@ -100,6 +102,10 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
             commands::trust_instance,
             commands::forget_connection,
             commands::request,
+            commands::send_file,
+            commands::fetch_file,
+            commands::show_file,
+            commands::stop_file,
             commands::open_instance,
             commands::open_page,
             commands::begin_sign_in,
@@ -127,6 +133,10 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
             updates.watch();
             app.manage(updates);
 
+            #[cfg(target_os = "macos")]
+            if let Err(error) = quit::install(app) {
+                tracing::warn!("Could not replace the Mac Quit item: {error}");
+            }
             open_window(app, &windows, &identifier)?;
             Ok(())
         })
@@ -166,6 +176,8 @@ fn open_window(app: &tauri::App, config: &DesktopConfig, identifier: &str) -> an
             NewWindowResponse::Deny
         })
         .on_download(|_, _| false)
+        // A file that somebody drops belongs to the page, which has a place for it.
+        .disable_drag_drop_handler()
         .on_page_load(|window, page| {
             if page.event() == PageLoadEvent::Finished {
                 sync_fullscreen(&window);

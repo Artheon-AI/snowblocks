@@ -13,7 +13,7 @@ import { cellOf } from "@/sync/records/columns";
 import type { Query } from "@/sync/records/types";
 import { useCell, useFields, useList, useOf } from "@/sync/records/use-records";
 import { useCrm } from "./around";
-import { useKeys } from "./use-keys";
+import { useKeys } from "@/features/records/use-keys";
 import { contactsOf } from "./what-stays";
 
 /** The company whose contacts a list has, all of them and nobody else. */

@@ -1,6 +1,8 @@
 //! Between the API, which speaks of options, people and other records by their IDs, and whoever runs
 //! an action, who speaks of them by name. What a field is comes from the instance, so a field that
 //! a team added is one like every other.
+mod people;
+
 use std::collections::HashMap;
 use std::iter;
 
@@ -11,6 +13,7 @@ use crate::lookup::{choices, is_id, one};
 use crate::outcome::{Outcome, Problem};
 use crate::text;
 use crate::work::{Place, Work};
+pub(super) use people::WHO_CAN_EDIT;
 
 /// What is known by now of the names in one workspace.
 pub(crate) struct Names<'p> {
@@ -19,6 +22,8 @@ pub(crate) struct Names<'p> {
     fields: HashMap<String, Vec<Value>>,
     /// Everybody in the workspace, once somebody was looked for by name.
     members: Option<Vec<Value>>,
+    pub(super) today: String,
+    pub(crate) days: Vec<Value>,
     /// By the ID of their account, also those who left.
     people: HashMap<String, Value>,
     /// Records by their ID.
@@ -32,7 +37,7 @@ pub(crate) struct Names<'p> {
 }
 
 /// Which records have a name.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Called {
     /// By this very name, or by an address of theirs.
     exactly: Vec<Value>,
@@ -67,6 +72,8 @@ impl<'p> Names<'p> {
             place,
             fields: HashMap::new(),
             members: None,
+            today: String::new(),
+            days: Vec::new(),
             people: HashMap::new(),
             records: HashMap::new(),
             worth: None,
@@ -84,6 +91,9 @@ impl<'p> Names<'p> {
         if !self.fields.contains_key(kind) {
             let input = json!({ "workspace": self.place.context, "kind": kind });
             let mut said = work.look("describeFields", input).await?;
+            if self.today.is_empty() {
+                text(&said["today"]).clone_into(&mut self.today);
+            }
             let fields = said["fields"].as_array_mut().map(std::mem::take);
             self.fields
                 .insert(kind.to_owned(), fields.unwrap_or_default());
@@ -193,22 +203,51 @@ impl<'p> Names<'p> {
     }
 
     /// One value as the API takes it.
+    pub(crate) fn dated(self, list: &Value, answer: &mut Value) {
+        if let Some(day) = list.get("for_day") {
+            answer["for_day"] = day.clone();
+        }
+        if !self.days.is_empty() {
+            answer["days"] = self.days.into();
+            answer["for_day"] = self.today.into();
+        }
+    }
+
+    pub(super) fn day(&mut self, field: &Value, given: &Value) -> Result<Value, Problem> {
+        let written = text(given);
+        let day = super::days::read(written, &self.today)?;
+        if day != written {
+            let item = json!({"field":field["field"],"written":written,"day":day});
+            if !self.days.contains(&item) {
+                self.days.push(item);
+            }
+        }
+        Ok(day.into())
+    }
+
     pub(crate) async fn value(
         &mut self,
         work: &mut Work<'_>,
         field: &Value,
         given: &Value,
     ) -> Result<Value, Outcome> {
-        if is_nothing(given) {
+        // The document reader decides what counts as an empty line.
+        if field["field"] != "text" && is_nothing(given) {
             return Ok(Value::Null);
         }
         match text(&field["type"]) {
+            "date" if !self.only_asks => Ok(self.day(field, given)?),
             "choice" => Ok(chosen(field, given, self.only_asks)?),
-            "person" => self.person(work, given).await,
+            "person" => self.person(work, field, given).await,
             "link" => self.link(work, field, given).await,
             "main" if self.is_link(&field["of"]) => {
                 let link = self.link_behind(&field["of"]).clone();
-                self.other(work, &link, given).await
+                let mut other = self.other(work, &link, given).await?;
+                Ok(if link["kinds"].is_array() {
+                    other
+                } else {
+                    other["id"].take()
+                })
             }
             "money" => Ok(money(field, given)?),
             // A terminal has only texts.
@@ -234,23 +273,6 @@ impl<'p> Names<'p> {
         !self.link_behind(field).is_null()
     }
 
-    async fn person(&mut self, work: &mut Work<'_>, given: &Value) -> Result<Value, Outcome> {
-        if self.members.is_none() {
-            let mut team = work.find("listMembers", self.place).await?;
-            let team = team.as_array_mut().map_or_default(std::mem::take);
-            for member in &team {
-                let id = text(&member["account_id"]).to_owned();
-                self.people.entry(id).or_insert_with(|| member.clone());
-            }
-            self.members = Some(team);
-        }
-        // An answer has both names, and somebody can give back what they read.
-        let wanted = given.as_str().or(given["username"].as_str());
-        let team = self.members.as_deref().unwrap_or_default();
-        let wanted = wanted.unwrap_or_default().trim();
-        Ok(one("member", wanted, team, "account_id", "username")?["account_id"].take())
-    }
-
     /// A link: a name or an ID, or one of them with what the link says beside it.
     async fn link(
         &mut self,
@@ -259,8 +281,9 @@ impl<'p> Names<'p> {
         given: &Value,
     ) -> Result<Value, Outcome> {
         carries(field, given)?;
-        let id = self.other(work, field, given).await?;
-        Ok(says(field, given, json!({ "id": id }))?)
+        let link = self.other(work, field, given).await?;
+        let link = says(field, given, link)?;
+        Ok(link)
     }
 
     /// The same to somebody whom nobody has yet. Whoever has this very name by now is meant.
@@ -290,32 +313,67 @@ impl<'p> Names<'p> {
         Ok(says(field, given, link)?)
     }
 
-    /// The ID of another record that was given by its name or its ID.
+    /// Match each kind by its own rules before choosing between them. A condition needs
+    /// only the ID, a write needs its kind too.
     async fn other(
         &mut self,
         work: &mut Work<'_>,
-        link: &Value,
+        field: &Value,
         given: &Value,
     ) -> Result<Value, Outcome> {
-        let kind = text(&link["kind"]);
+        let kind = text(&field["kind"]);
         let wanted = wanted(kind, given);
+        let several = field["kinds"].is_array();
+        let kinds = field["kinds"]
+            .as_array()
+            .map_or_else(|| std::slice::from_ref(&field["kind"]), Vec::as_slice);
+        let accepts =
+            |kind: &Value| !several || given.get("kind").is_none_or(|named| named == kind);
         if is_id(wanted) {
-            return Ok(wanted.into());
-        }
-        let called = self.called(work, kind, wanted).await?;
-        // Without its legal form a name can still be the only one.
-        let fits = if called.exactly.is_empty() {
-            called.like
-        } else {
-            called.exactly
-        };
-        match &fits[..] {
-            [only] => Ok(only["id"].clone()),
-            [] => {
-                let adds = link["adds"].as_str().filter(|_| !self.only_asks);
-                Err(nobody(work, kind, wanted, &called.closest, adds).into())
+            let id = Value::from(wanted);
+            if !several || self.only_asks {
+                return Ok(json!({ "id": id }));
             }
-            several => Err(ambiguous(kind, wanted, several).into()),
+            if self.record_of(&id).is_none() {
+                let found = super::read(work, self.place, &[&id], None).await?;
+                self.learn(&found);
+            }
+            let record = self.record_of(&id).filter(|one| {
+                accepts(&one["kind"]) && kinds.contains(&one["kind"]) && one["trashed_at"].is_null()
+            });
+            let one = record.ok_or_else(|| super::nowhere(work))?;
+            return Ok(json!({ "kind": one["kind"], "id": id }));
+        }
+        let mut fits = Vec::new();
+        let mut closest = Vec::new();
+        for kind in kinds.iter().filter(|kind| accepts(kind)) {
+            let called = self.called(work, text(kind), wanted).await?;
+            // Without its legal form a name can still be the only one.
+            fits.extend(if called.exactly.is_empty() {
+                called.like
+            } else {
+                called.exactly
+            });
+            closest.extend(called.closest);
+        }
+        match &fits[..] {
+            [one] if several => Ok(json!({ "kind": one["kind"], "id": one["id"] })),
+            [one] => Ok(json!({ "id": one["id"] })),
+            [] => {
+                let adds = field["adds"].as_str().filter(|_| !self.only_asks);
+                Err(nobody(work, kind, wanted, &closest, adds).into())
+            }
+            many if several => {
+                let choices = many.iter().map(|one| {
+                    json!({
+                        "id": one["id"], "name": one["name"], "about": one["kind"]
+                    })
+                });
+                Err(ambiguous(kind, wanted, many)
+                    .with("choices", choices.collect())
+                    .into())
+            }
+            many => Err(ambiguous(kind, wanted, many).into()),
         }
     }
 
@@ -368,6 +426,11 @@ impl<'p> Names<'p> {
             ),
             "link" => {
                 let mut link = self.name_of(value);
+                if key == "next_step"
+                    && let Some(due) = self.record_of(&value["id"]).and_then(|r| r.get("due"))
+                {
+                    link["due"] = due.clone();
+                }
                 for part in all(&field["parts"]) {
                     let key = text(&part["called"]);
                     if let Some(said) = value.get(key) {
@@ -388,7 +451,7 @@ impl<'p> Names<'p> {
 
     /// Whether another record links to this one without anybody seeing it.
     pub(super) fn is_trashed(&self, id: &Value) -> bool {
-        self.record_of(id)
+        self.record_of(id.get("id").unwrap_or(id))
             .is_some_and(|one| one["trashed_at"].is_string())
     }
 
@@ -397,8 +460,13 @@ impl<'p> Names<'p> {
         if let Some(new) = id["new"].as_str() {
             return json!({ "name": new });
         }
+        let kind = id.get("kind");
         let id = id.get("id").unwrap_or(id);
-        json!({ "id": id, "name": self.record_of(id).map(called) })
+        let mut one = json!({ "id": id, "name": self.record_of(id).map(called) });
+        if let Some(kind) = kind {
+            one["kind"] = kind.clone();
+        }
+        one
     }
 
     /// For how many days a record was in each stage before the present one, in their order.
@@ -426,6 +494,8 @@ impl<'p> Names<'p> {
                 self.is_link(&field["of"]).then_some(value)
             };
             let value = match value {
+                // The text still names them, and says itself which are in the trash.
+                Value::Array(_) if key == "mentions" => value.clone(),
                 Value::Array(all) => {
                     let seen = all.iter().filter(|one| !self.is_trashed(&one["id"]));
                     seen.map(|one| self.said(kind, key, one)).collect()
@@ -475,7 +545,7 @@ pub fn called(record: &Value) -> &str {
 }
 
 /// The name or the ID in what somebody gave for a link.
-fn wanted<'a>(kind: &str, given: &'a Value) -> &'a str {
+pub(super) fn wanted<'a>(kind: &str, given: &'a Value) -> &'a str {
     let parts = [&given["id"], &given[kind], &given["name"]];
     let wanted = given.as_str();
     let wanted = wanted.or_else(|| parts.into_iter().find_map(Value::as_str));
@@ -567,6 +637,7 @@ fn carries(field: &Value, given: &Value) -> Result<(), Problem> {
     let known = |key: &str| {
         // An answer gives them like this, and it can be sent back.
         ["id", "name", "place", kind].contains(&key)
+            || key == "kind" && field["kinds"].is_array()
             || parts.iter().any(|part| part["called"] == key)
     };
     let mut keys = given.as_object().into_iter().flat_map(Map::keys);
@@ -648,6 +719,9 @@ mod tests {
         assert_eq!(visit("p1")["host"], nora);
         // Nobody is shown one in the trash.
         assert_eq!(visit("p2")["host"], Value::Null);
+        let mentions = json!([{ "id": "p2", "name": "Omar", "trashed_at": "2030-01-31" }]);
+        let note = names.record(&json!({ "kind": "visit", "mentions": mentions }));
+        assert_eq!(note["mentions"], mentions, "A text names them all the same");
         let guests = &names.fields("visit")[0];
         assert!(
             carries(guests, &speaker).is_ok(),

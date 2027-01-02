@@ -445,7 +445,12 @@ export async function browserRestore(database: Postgres, browser: Browser) {
 }
 
 /** Alex owns it. Dev, Bea and Cam are Admins, so that each case has a person to itself. */
-export async function workspaces(database: Postgres, browser: Browser, code: string) {
+export async function workspaces(
+  database: Postgres,
+  browser: Browser,
+  code: string,
+  first?: () => void,
+) {
   const { running, instance_id } = await seedTeam(database, code);
   const origin = await webOrigin("127.0.0.1", running.url);
   const owner = await signIn(running.url, instance_id, "alex");
@@ -470,7 +475,7 @@ export async function workspaces(database: Postgres, browser: Browser, code: str
   ) {
     // One at a time, because the instance limits how many it checks at once.
     const address = `${link}?page=block-${here[at]!.block_id}`;
-    const arrival = arriving.then(() => visit(browser, address, name, username, wide));
+    const arrival = arriving.then(() => visit(browser, address, name, username, wide, first));
     arriving = arrival.catch(() => {});
     const visitor = await arrival;
     const { page, button, tile } = visitor;
@@ -616,7 +621,8 @@ export async function browserReconnect(database: Postgres, browser: Browser) {
   async function offline(page: Page) {
     await page.route("**/api/**", (route) => route.abort());
     await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-    await page.getByText(stale).waitFor();
+    // What was asked before still gets its answer, after up to eight seconds.
+    await page.getByText(stale).waitFor({ timeout: 20_000 });
     return () => page.unroute("**/api/**");
   }
   const cases: Record<string, () => Promise<Device>> = {

@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use uuid::Uuid;
 
 use super::{Found, Identity, Read, called};
-use crate::platform::{Failure, Write};
+use crate::platform::{Failure, Role, Write};
 use crate::records::field::{Description, Type, find as described, id_in};
 use crate::records::kind::{Fields, Kind, Kinds, Loaded, find};
 use crate::records::shape::Shape;
@@ -49,20 +49,67 @@ impl Found {
         beside: &BTreeSet<(&'static str, Uuid)>,
         mut records: HashMap<Uuid, Loaded>,
     ) -> Result<Self, Failure> {
+        let subjects: HashSet<_> = read.iter().flat_map(subjects).collect();
         let mut brought = HashSet::new();
+        let mut more: Vec<(Uuid, &str, Uuid)> = Vec::new();
         for kind in kinds {
             let edited = read.iter().map(|one| one.asked).filter(|one| !one.is_new());
             let edited = edited.filter(|one| one.kind.name() == kind.name());
             let mut ids: Vec<_> = edited.filter_map(|one| one.id).collect();
-            let others = beside.iter().filter(|(of, _)| *of == kind.name());
+            let others = beside
+                .iter()
+                .copied()
+                .chain(more.iter().map(|&(_, kind, id)| (kind, id)))
+                .filter(|(of, _)| *of == kind.name());
             ids.extend(others.map(|(_, id)| id));
             ids.retain(|id| !records.contains_key(id));
+            // Hold a new subject before the entry, in the same order as
+            // erase and undo. Otherwise they can miss a link about to commit.
+            let own = ids.len();
+            ids.extend(
+                subjects
+                    .iter()
+                    .filter(|(of, id)| of == kind.name() && !records.contains_key(id))
+                    .map(|(_, id)| id),
+            );
             if !ids.is_empty() {
                 kind.lock(write.db(), workspace, &ids).await?;
+            }
+            ids.truncate(own);
+            if !ids.is_empty() {
                 // The statement that waited still sees what was there before the wait. From here
                 // on only this save changes these records and what identifies them.
                 let loaded = kind.load(write.db(), workspace, &ids).await?;
                 records.extend(loaded.into_iter().map(|record| (record.id, record)));
+            }
+            if let Some(watches) = kind.watches() {
+                let current: Vec<_> = read
+                    .iter()
+                    .filter_map(|one| {
+                        let super::What::Change(edits, None) = &one.what else {
+                            return None;
+                        };
+                        if one.asked.kind.name() != kind.name() || one.asked.replaces {
+                            return None;
+                        }
+                        let record = records.get(&one.asked.id?)?;
+                        edits
+                            .iter()
+                            .any(|edit| {
+                                let before = record.fields.get(&edit.field);
+                                let after = edit.want.as_ref();
+                                before != after && watches(&edit.field.name, before, after)
+                            })
+                            .then_some(record)
+                    })
+                    .collect();
+                if !current.is_empty() {
+                    let around = crate::records::Around::alone(shape.of(*kind));
+                    more.extend(
+                        kind.companions(write.db(), workspace, around, &current)
+                            .await?,
+                    );
+                }
             }
             let mut brings = read.iter().filter_map(|one| one.brings.as_ref());
             if brings.any(|one| one.kind.name() == kind.name())
@@ -79,9 +126,12 @@ impl Found {
         let used = if chosen.is_empty() {
             Vec::new()
         } else {
+            // The history finds a change and a run by their own IDs, so none of them is free either.
             sqlx::query_scalar!(
-                "SELECT record_id FROM changed_records
-                WHERE workspace_id = $1 AND record_id = ANY($2) AND what = 'added'",
+                r#"SELECT record_id AS "id!" FROM changed_records
+                WHERE workspace_id = $1 AND record_id = ANY($2) AND what = 'added'
+                UNION ALL SELECT mark FROM record_changes WHERE workspace_id = $1 AND mark = ANY($2)
+                UNION ALL SELECT run FROM record_changes WHERE workspace_id = $1 AND run = ANY($2)"#,
                 workspace,
                 &chosen,
             )
@@ -89,6 +139,7 @@ impl Found {
             .await?
         };
         Ok(Self {
+            companions: more,
             holders,
             used: used.into_iter().collect(),
             linked: linked(write, workspace, kinds, read, &records).await?,
@@ -109,15 +160,17 @@ async fn linked(
     kinds: Kinds,
     read: &[Read<'_>],
     records: &HashMap<Uuid, Loaded>,
-) -> Result<HashMap<Uuid, There>, Failure> {
+) -> Result<HashMap<(&'static str, Uuid), There>, Failure> {
     let mut wanted: HashMap<&'static str, HashSet<Uuid>> = HashMap::new();
     for one in read {
         let own = one.asked.id.filter(|_| one.borrows());
         let own = own.and_then(|id| records.get(&id)).into_iter();
         for (field, value) in one.values().chain(own.flat_map(|one| &one.fields)) {
             let link = described(one.fields, &field.name).and_then(Description::link);
-            if let (Some(link), Some(id)) = (link, id_in(value)) {
-                wanted.entry(link.kind).or_default().insert(id);
+            if let (Some(target), Some(id)) =
+                (link.and_then(|link| link.target(value)), id_in(value))
+            {
+                wanted.entry(target).or_default().insert(id);
             }
         }
     }
@@ -128,37 +181,44 @@ async fn linked(
         let loaded = kind.load(write.db(), workspace, &ids).await?.into_iter();
         there.extend(loaded.map(|record| {
             let trashed = record.trashed_at.is_some();
-            (record.id, There::new(kind, &record.fields, trashed))
+            (
+                (kind.name(), record.id),
+                There::new(kind, &record.fields, trashed),
+            )
         }));
     }
     Ok(there)
 }
 
-/// Which of the people that the save names are members.
-async fn members(
+/// Which of the people that the save names are members, and what they may do. A change of their
+/// role holds the membership `FOR UPDATE`, so it waits for this save, or this save waits and reads
+/// the new role.
+pub(super) async fn members(
     write: &mut Write,
     workspace: Uuid,
     read: &[Read<'_>],
-) -> Result<HashSet<Uuid>, Failure> {
+) -> Result<HashMap<Uuid, Role>, Failure> {
     let mut wanted = HashSet::new();
     for one in read {
         let people = one.values().filter(|(field, _)| {
             let of = described(one.fields, &field.name);
-            of.is_some_and(|of| matches!(of.is, Type::Person))
+            of.is_some_and(|of| matches!(of.is, Type::Person { .. }))
         });
         wanted.extend(people.filter_map(|(_, value)| id_in(value)));
     }
     if wanted.is_empty() {
-        return Ok(wanted);
+        return Ok(HashMap::new());
     }
-    let there = sqlx::query_scalar!(
-        "SELECT account_id FROM memberships WHERE workspace_id = $1 AND account_id = ANY($2)",
+    let there = sqlx::query!(
+        r#"SELECT account_id, role AS "role: Role" FROM memberships
+        WHERE workspace_id = $1 AND account_id = ANY($2) ORDER BY account_id FOR KEY SHARE"#,
         workspace,
         &wanted.into_iter().collect::<Vec<_>>(),
     )
     .fetch_all(write.db())
     .await?;
-    Ok(there.into_iter().collect())
+    let there = there.into_iter().map(|one| (one.account_id, one.role));
+    Ok(there.collect())
 }
 
 /// Hold everything that identifies somebody in this save, and say who has it.
@@ -260,4 +320,37 @@ pub(super) async fn holding(
     Ok(rows
         .map(|row| ((row.r#type, row.key), row.kind, row.record_id))
         .collect())
+}
+
+/// Records this save can newly link to, including the first mention of
+/// somebody in the trash. The locks are scoped to this workspace.
+pub(super) fn subjects(one: &Read<'_>) -> Vec<(String, Uuid)> {
+    use snowblocks_actions::document;
+    let Some(about) = one.asked.kind.about() else {
+        return Vec::new();
+    };
+    let mut ids = Vec::new();
+    let mut mentions = |text: &str| {
+        if text.contains("@[") {
+            ids.extend(
+                document::mentions(&document::read(text))
+                    .filter(|m| m.mention != "member")
+                    .filter_map(|m| Some((m.mention.clone(), Uuid::parse_str(&m.id).ok()?))),
+            );
+        }
+    };
+    if let super::Given::Append(text) = one.asked.given {
+        mentions(text);
+    }
+    for of in one.fields.iter().filter(|of| of.document) {
+        if let Some(text) = one.wants(&of.key).and_then(serde_json::Value::as_str) {
+            mentions(text);
+        }
+    }
+    ids.extend(
+        one.values()
+            .filter(|(of, _)| of.name == about)
+            .filter_map(|(_, link)| Some((link["kind"].as_str()?.to_owned(), id_in(link)?))),
+    );
+    ids
 }

@@ -250,9 +250,9 @@ async fn whoever_deletes_somebody_hears_what_stays() {
     assert_eq!(stays(&berg).await, json!({}));
     trash(office, "company", &berg, true).await;
     trash(office, "contact", nora, true).await;
-    let left = json!({ "company": 0, "contact": 1, "deal": 1 });
+    let left = json!({ "company": 0, "contact": 1, "deal": 1, "task": 0, "note": 0, "file": 0 });
     assert_eq!(stays(&berg).await[&berg], left);
-    let left = json!({ "company": 0, "contact": 0, "deal": 2 });
+    let left = json!({ "company": 0, "contact": 0, "deal": 2, "task": 0, "note": 0, "file": 0 });
     assert_eq!(stays(nora).await[nora], left);
 }
 
@@ -291,7 +291,13 @@ async fn a_first_name_alone_is_left_to_a_person() {
         let all = found["mentions"].as_array().unwrap().iter();
         let all = all.map(|one| {
             assert_eq!(one["kind"], "deal");
-            [&one["id"], &one["field"], &one["words"], &one["trashed"]].map(Clone::clone)
+            [
+                &one["id"],
+                &one["field"],
+                &crate::database_tests::marked(one),
+                &one["trashed"],
+            ]
+            .map(Clone::clone)
         });
         let all: Vec<_> = all.collect();
         assert_eq!(found["count"], all.len());
@@ -311,7 +317,7 @@ async fn a_first_name_alone_is_left_to_a_person() {
         all,
         [
             of(&pilot, "name", json!(["ZOE"]), false),
-            of(&pilot, "lost_note", json!([last, "Zoë"]), false),
+            of(&pilot, "lost_note", json!(["Zoë", last]), false),
             in_trash(),
         ]
     );
@@ -584,4 +590,238 @@ async fn nobody_comes_back_while_others_go_on_with_their_deals() {
         let worked: usize = did.iter().filter_map(|one| one.get(what)).sum();
         assert!(worked > ERASED, "{what}: {did:?}");
     }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_shared_reminder_keeps_the_deal_words_but_forgets_the_person() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let zoe = Zoe::new(office).await;
+    let berg = company(office, "Berg").await;
+    let deal = add(
+        office,
+        json!({"name":format!("Berg with {}",zoe.name),"contacts":[{"id":zoe.id}]}),
+    )
+    .await;
+    let lost=sales.sets("deal",&deal,json!({
+        "stage":sales.stages.id("Lost"),"lost_because":sales.reasons.id("Price"),"try_again_on":"2030-03-03"
+    })).await;
+    let task = lost["also"][0]["id"].as_str().unwrap();
+    office
+        .save(
+            owner,
+            edit(
+                "task",
+                task,
+                json!([{"field":"about","want":{"id":berg,"kind":"company"}}]),
+            ),
+        )
+        .await;
+    assert_eq!(sales.read(task).await["about"].as_array().unwrap().len(), 2);
+    assert!(
+        zoe.places(office)
+            .await
+            .iter()
+            .any(|name| name == "made_task_values")
+    );
+    trash(office, "deal", &deal, true).await;
+    trash(office, "contact", &zoe.id, true).await;
+    erase(office, &zoe.id).await;
+    assert_eq!(zoe.places(office).await, Vec::<String>::new());
+    assert_eq!(
+        sales.read(task).await["title"],
+        "Try Berg with Removed contact again"
+    );
+    erase(office, &deal).await;
+    let kept = sales.read(task).await;
+    assert_eq!(kept["title"], "Try Berg with Removed contact again");
+    assert_eq!(kept["about"][0]["id"], berg);
+    office.check_task_links(1).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn earlier_losses_companies_and_job_titles_also_keep_a_name_elsewhere() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let ida = office
+        .add(owner, json!({"first_name":"Ida","last_name":"Falk"}))
+        .await;
+    let firm = company(office, "Ida Falk & Co").await;
+    sales
+        .sets("company", &firm, json!({"description":"Run by Fálk, Ida"}))
+        .await;
+    let other = company(office, "Ida").await;
+    sales
+        .sets("company", &other, json!({"description":"Falk"}))
+        .await;
+    let jobs = json!([
+        {"id":firm,"job_title":"Assistant of Ida Falk"},
+        {"id":other,"job_title":"Assistant of Ida"}
+    ]);
+    let namesake = office
+        .add(
+            owner,
+            json!({"first_name":"Ida","last_name":"Falk","companies":jobs}),
+        )
+        .await;
+    let free = add(
+        office,
+        json!({"name":"Ask Ida Falk","company":{"id":other}}),
+    )
+    .await;
+    let linked = add(
+        office,
+        json!({"name":"Ask Ida Falk too","company":{"id":other},"contacts":[{"id":ida}]}),
+    )
+    .await;
+    let part = add(office, json!({"name":"Ask Ida","company":{"id":other}})).await;
+    lose_three_times(&sales, &free, "Ida Falk").await;
+    lose_three_times(&sales, &linked, "Ida Falk").await;
+    lose_three_times(&sales, &part, "Ida").await;
+    let unlink = json!([{"field":"contacts","saw":{"id":ida}}]);
+    office.save(owner, edit("deal", &linked, unlink)).await;
+    trash(office, "deal", &free, true).await;
+    trash(office, "company", &firm, true).await;
+    trash(office, "contact", &ida, true).await;
+    other_office_with_the_same_name(office).await;
+    let find = async |ids: Value| {
+        let answer = office
+            .ok(owner, "records/mentions", json!({"ids":ids}))
+            .await;
+        answer["elsewhere"].clone()
+    };
+    let found = find(json!([ida])).await;
+    assert_eq!(found["count"], 7, "{found}");
+    let mut notes = Vec::new();
+    for one in found["mentions"].as_array().unwrap() {
+        let key = one["field"].as_str().unwrap();
+        let id = match key {
+            "companies.job_title" => &namesake,
+            "name" if one["kind"] == "company" => &firm,
+            "description" => &firm,
+            _ => &free,
+        };
+        assert_eq!(&one["id"], id);
+        assert_eq!(one["trashed"], id != &namesake);
+        let text = one["text"].as_str().unwrap();
+        let want = crate::records::identifiers_in("Ida", "Falk", "", "", text);
+        assert_eq!(crate::database_tests::marked(one), json!(want));
+        notes.push((key, text));
+    }
+    notes.sort_unstable();
+    assert_eq!(
+        notes,
+        [
+            ("companies.job_title", "Assistant of Ida Falk"),
+            ("description", "Run by Fálk, Ida"),
+            ("lost_before_note", "First Ida Falk"),
+            ("lost_before_note", "Second Ida Falk"),
+            ("lost_note", "Current Ida Falk"),
+            ("name", "Ask Ida Falk"),
+            ("name", "Ida Falk & Co")
+        ]
+    );
+    assert_eq!(find(json!([ida, firm, free])).await["count"], 0);
+    erase(office, &ida).await;
+    assert_eq!(sales.read(&free).await["lost_note"], "Current Ida Falk");
+    assert_eq!(
+        sales.read(&free).await["lost_before_note"],
+        "Second Ida Falk"
+    );
+    assert_eq!(sales.read(&firm).await["description"], "Run by Fálk, Ida");
+    assert_eq!(
+        sales.read(&linked).await["lost_note"],
+        "Current Removed contact"
+    );
+}
+
+async fn other_office_with_the_same_name(office: &Office) {
+    let sales = Sales::at(Office::at(office.db.clone()).await).await;
+    let other = &sales.office;
+    let firm = company(other, "Ida Falk").await;
+    other
+        .add(
+            &other.business.owner,
+            json!({"first_name":"Helper","companies":[{"id":firm,"job_title":"Ask Ida Falk"}]}),
+        )
+        .await;
+    let deal = add(other, json!({"name":"Ask Ida Falk","company":{"id":firm}})).await;
+    sales.loses(&deal, "Price").await;
+    sales
+        .sets("deal", &deal, json!({"lost_note":"Ida Falk"}))
+        .await;
+    sales.moves(&deal, "Meeting").await;
+}
+
+async fn lose_three_times(sales: &Sales, deal: &str, name: &str) {
+    for when in ["First", "Second", "Current"] {
+        if when != "First" {
+            sales.moves(deal, "Meeting").await;
+        }
+        sales.loses(deal, "Price").await;
+        sales
+            .sets("deal", deal, json!({"lost_note":format!("{when} {name}")}))
+            .await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_automatic_title_still_follows_its_deal_after_erasing_a_first_name() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let id = office
+        .add(owner, json!({"first_name":"May","last_name":"Hill"}))
+        .await;
+    let firm = company(office, "Pine").await;
+    let deal = add(
+        office,
+        json!({"name":"Visit May","company":{"id":firm},"contacts":[{"id":id}]}),
+    )
+    .await;
+    let lost = sales.sets("deal",&deal,json!({
+        "stage":sales.stages.id("Lost"),"lost_because":sales.reasons.id("Price"),"try_again_on":"2030-03-03"
+    })).await;
+    let task = lost["also"][0]["id"].as_str().unwrap();
+    trash(office, "contact", &id, true).await;
+    erase(office, &id).await;
+    assert_eq!(sales.read(task).await["title"], "Try Visit May again");
+    sales
+        .sets("deal", &deal, json!({"name":"Visit Pine"}))
+        .await;
+    assert_eq!(sales.read(task).await["title"], "Try Visit Pine again");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn erasing_a_first_name_never_makes_a_manual_title_follow_the_deal() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let id = office
+        .add(owner, json!({"first_name":"May","last_name":"Hill"}))
+        .await;
+    let firm = company(office, "Pine").await;
+    let deal = add(
+        office,
+        json!({"name":"Visit Removed contact","company":{"id":firm},"contacts":[{"id":id}]}),
+    )
+    .await;
+    let lost = sales.sets("deal",&deal,json!({
+        "stage":sales.stages.id("Lost"),"lost_because":sales.reasons.id("Price"),"try_again_on":"2030-03-03"
+    })).await;
+    let task = lost["also"][0]["id"].as_str().unwrap();
+    // After erasing, the latest automatic title would read just like an older
+    // one. The writer deliberately returned to the older wording by hand.
+    sales.sets("deal", &deal, json!({"name":"Visit May"})).await;
+    assert_eq!(sales.read(task).await["title"], "Try Visit May again");
+    let manual = "Try Visit Removed contact again";
+    sales.sets("task", task, json!({"title":manual})).await;
+    trash(office, "contact", &id, true).await;
+    erase(office, &id).await;
+    sales
+        .sets("deal", &deal, json!({"name":"Visit Pine"}))
+        .await;
+    assert_eq!(sales.read(task).await["title"], manual);
 }

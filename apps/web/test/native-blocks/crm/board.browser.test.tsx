@@ -118,7 +118,7 @@ it("keeps what is ticked from the board to the table and back", async () => {
   await menuOf("New").click();
   await page.getByRole("menuitem", { name: "Select all 2" }).click();
   await expect.element(card("Lind")).toHaveAttribute("data-ticked");
-  await card("Holm").click({ modifiers: ["Control"] });
+  await card("Holm").click({ modifiers: ["ControlOrMeta"] });
   await expect.element(card("Holm")).not.toHaveAttribute("data-ticked");
   await page.getByRole("button", { name: "As a table" }).click();
   await expect.element(page.getByText("1 selected")).toBeVisible();
@@ -249,9 +249,9 @@ it("shows on its cards what somebody chooses, in this tab and in no other", asyn
     await page.getByRole("option", { name, exact: true }).click();
   await expect.element(pilot.getByText("New business")).toBeVisible();
   expect(pilot.getByText(/€900|^Closes/).query()).toBeNull();
-  const chosen = ["owner", "contacts", "type", "days_in_stage"];
-  expect(p.now.tables).toEqual({ "deal/pipeline": { card: chosen } });
-  for (const name of ["Owner", "Contacts", "Type", "Days in stage"])
+  const chosen = ["next_step", "owner", "contacts", "type", "days_in_stage"];
+  expect(p.now.tables).toEqual({ "deal/pipeline": { card: chosen, cardOf: 1 } });
+  for (const name of ["Next step", "Owner", "Contacts", "Type", "Days in stage"])
     await page.getByRole("option", { name, exact: true }).click();
   // What is wrong stays, whatever somebody chose.
   await expect.element(pilot.getByText("Paused until 1 Mar 2090")).toBeVisible();
@@ -363,6 +363,10 @@ it("asks for the board again once the day is over", async () => {
   const p = await open();
   await expect.poll(cards).toEqual({ New: ["Holm", "Lind"], Talks: [] });
   const asked = p.boards.length;
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 24 * 3600_000 });
+  // Just after midnight, the workspace spreads requests over the first minute.
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(12, 0, 0, 0);
+  vi.useFakeTimers({ toFake: ["Date"], now: tomorrow });
   await expect.poll(() => p.boards.length, { timeout: 20_000 }).toBeGreaterThan(asked);
 }, 30_000);

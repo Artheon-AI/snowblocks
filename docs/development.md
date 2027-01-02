@@ -15,7 +15,7 @@ PostgreSQL has to include `initdb` and `pg_ctl`, which the client library alone 
 
 `eval "$(mise env -s bash)"` works for one terminal, so repeat it in each new one. If you manage the tools yourself, run `SNOWBLOCKS_SKIP_MISE=1 just setup`, which says what does not fit.
 
-Journeys in a browser need `bun run --cwd apps/web playwright install chromium webkit`. On Linux, add `--with-deps` if system libraries are missing.
+Journeys in a browser need `bun run --cwd apps/web playwright install chromium firefox webkit`. On Linux, add `--with-deps` if system libraries are missing.
 
 The desktop app needs nothing more on macOS. On Debian or Ubuntu:
 
@@ -28,7 +28,7 @@ sudo apt-get install wget file libxdo-dev libssl-dev libayatana-appindicator3-de
 
 | Command | What it does |
 | --- | --- |
-| `just fresh` | Deletes the database of this checkout and starts with two example companies |
+| `just fresh` | Deletes the database and files of this checkout and starts with two example companies |
 | `just dev` | Starts with the data that is there |
 | `just stop` | Ends whatever still runs in this checkout, from any terminal |
 | `just snowblocks` | The command line for this checkout. `--as NAME` acts as an example person, and `dev` seeds and checks the instance |
@@ -46,11 +46,13 @@ Each checkout has its own database, and its ports are in its `.env`. In a Git wo
 
 ### PostgreSQL
 
-It starts and stops with Snowblocks, keeps its data in `.data/postgres` and listens only on a private socket. There is no service or password to set up.
+For a [move](restore.md#make-a-copy-or-move-to-another-machine), include the hidden `.snowblocks` mark. If `just snowblocks dev doctor` warns about files, [check the disk and backup](restore.md#if-the-folder-of-files-is-wrong). In a disposable checkout `just fresh` starts both the database and files over.
+
+It starts and stops with Snowblocks, keeps its data in `.data/postgres` and listens only on a private socket. Uploaded files live in `.data/files`. For a [backup or move](restore.md), run `just stop`, copy `.data/postgres` first and then `.data/files`. Each copy needs its own folder. Both go with `just fresh` or `just reset-db`. There is no service or password to set up.
 
 - **Several versions are installed.** `SNOWBLOCKS_PG_BIN=/usr/lib/postgresql/16/bin just dev` chooses one. A database keeps the major version that made it.
 - **It says that the database is running after the computer crashed.** Then `.data/postgres/postmaster.pid` can name a process that is another program by now. Look with `ps -p` and the number in its first line. If that is not `postgres`, delete the file.
-- **You have a PostgreSQL of your own.** Put the folder of its socket into `SNOWBLOCKS_DATABASE_SOCKET`. Port 5432 and a role and database called `snowblocks` are expected.
+- **You have a PostgreSQL of your own.** Put the folder of its socket into `SNOWBLOCKS_DATABASE_SOCKET`. Port 5432 and a role and database called `snowblocks` are expected. Set `SNOWBLOCKS_FILES` to an existing private folder for that instance. Without it, records work but uploads do not.
 
 ### Open a checkout from another device
 

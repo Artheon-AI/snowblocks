@@ -16,7 +16,10 @@ use super::runs::{self, KeepRun, ReadRun, Run};
 use super::save::{self, EraseRecords, Erased, SaveRecords, Saved, UndoRecords, Undone, Unsaved};
 use super::shape::{self, DescribeFields, Described};
 use super::similar::{self, FindSimilar, Found as Similar};
+use super::subjects::{self, FindSubjects, Subjects};
 use crate::platform::{Database, Failure, readable, request, session_token};
+
+mod handover;
 
 /// Whoever adds these gives them the kinds in an `Extension`.
 pub(crate) fn routes() -> OpenApiRouter<Database> {
@@ -25,6 +28,9 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
             // Room for 500 records with everything that people type into them.
             routes!(save_records).layer(DefaultBodyLimit::max(1024 * 1024)),
         )
+        .routes(routes!(handover::count_assigned))
+        .routes(routes!(handover::list_left))
+        .routes(routes!(handover::hand_over))
         .routes(routes!(undo_records))
         .routes(routes!(change_option))
         // A place in a list has what the list is sorted by, such as a long description.
@@ -35,6 +41,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(record_history))
         .routes(routes!(read_run))
         .routes(routes!(describe_fields))
+        .routes(routes!(find_subjects))
         // A draft can have a long description.
         .routes(routes!(find_similar).layer(DefaultBodyLimit::max(64 * 1024)))
 }
@@ -66,6 +73,7 @@ pub(crate) fn person_routes() -> OpenApiRouter<Database> {
     )
 )]
 async fn save_records(
+    store: Option<Extension<crate::uploads::Store>>,
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
     State(database): State<Database>,
     Extension(kinds): Extension<Kinds>,
@@ -75,9 +83,16 @@ async fn save_records(
     let result = async {
         let (instance, input) = request::<SaveRecords>(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        save::save(&database, kinds, input, token, &workspace_id)
-            .await
-            .map(Json)
+        save::save(
+            &store.map_or_default(|s| s.0),
+            &database,
+            kinds,
+            input,
+            token,
+            &workspace_id,
+        )
+        .await
+        .map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -161,8 +176,8 @@ async fn change_option(
 
 /// Finds the texts that a person looks at before these are erased, for the Owner and Admins.
 ///
-/// Whoever is erased goes out of every text that has their whole name, an address or a number. A
-/// first or a last name alone stays there.
+/// A first or last name alone stays in texts about them. Full names, email addresses, phone numbers
+/// and profile links in unrelated texts stay too. Each group lists up to 50 passages.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/records/mentions",
@@ -215,6 +230,7 @@ async fn find_mentions(
     )
 )]
 async fn erase_records(
+    store: Option<Extension<crate::uploads::Store>>,
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
     State(database): State<Database>,
     Extension(kinds): Extension<Kinds>,
@@ -224,9 +240,16 @@ async fn erase_records(
     let result = async {
         let (instance, input) = request::<EraseRecords>(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        save::erase(&database, kinds, input, token, &workspace_id)
-            .await
-            .map(Json)
+        save::erase(
+            &store.map_or_default(|s| s.0),
+            &database,
+            kinds,
+            input,
+            token,
+            &workspace_id,
+        )
+        .await
+        .map(Json)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -479,6 +502,42 @@ async fn find_similar(
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         input.workspace = input.workspace.at(&workspace_id)?;
         let found = similar::similar(&database, kinds, input, token).await?;
+        readable(&headers)?;
+        Ok::<_, Failure>(Json(found))
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Finds whom the records of a kind can be about, first the ones that have some.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/records/subjects",
+    params(("workspace_id" = String, Path)),
+    operation_id = "findSubjects",
+    tag = "records",
+    request_body = FindSubjects,
+    responses(
+        (status = 200, description = "The first 60, and how many of these have something.", body = Subjects),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The page is from an earlier version of the server. Load it again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn find_subjects(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, mut input) = request::<FindSubjects>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        input.workspace = input.workspace.at(&workspace_id)?;
+        let found = subjects::subjects(&database, kinds, &input, token).await?;
         readable(&headers)?;
         Ok::<_, Failure>(Json(found))
     }

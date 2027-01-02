@@ -20,6 +20,7 @@ import type { RecordsOfPage } from "@/sync/records/records";
 import type { ChangedOption, FieldType, Query } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
 import { KindLooks, type KindLook } from "./record-mark";
+import type { KindsOnTimeline } from "./on-timeline";
 import type { Way } from "./way-back";
 
 /** How a record is opened. */
@@ -32,6 +33,8 @@ type Opened = {
 export type Opening = Opened & {
   /** In a tab of its own. */
   separate?: boolean | undefined;
+  /** The part of its page that it opens at, such as its files. */
+  part?: string | undefined;
 };
 export type OpeningBeside = Opened & {
   /** Once more on the same record closes it. */
@@ -46,6 +49,8 @@ export type OfBlock = {
   choose?: (ids: string[], at: Pick<At, "kind" | "column">, next: string) => boolean;
   /** What it says of something that somebody did, if the common words say too little. */
   words?: (act: Act) => ReactNode;
+  /** A second line of a message, for what else came of that. */
+  also?: (act: Act) => ReactNode;
   /** What the history says of the options of the team, and whether this person can change them. */
   options?: {
     say: (change: ChangedOption, records: number) => ReactNode;
@@ -79,14 +84,20 @@ export type Source = {
   rates: Record<string, string>;
   askRates: () => void;
   block: OfBlock;
-  /** Open the page of a record, of a change or of a run. The page with all changes has no ID. */
-  open: (kind: RecordKind | "changes", id: string, how?: Opening) => void;
+  /** What stands on the timeline of a record beside its changes. */
+  onTimeline: KindsOnTimeline;
+  /**
+   * Open the page of a record, of a change or of a run. The page with all changes has no ID. A note
+   * opens among all notes, and a task on the page of what it is about.
+   */
+  open: (kind: RecordKind | "changes" | "note" | "task", id: string, how?: Opening) => void;
   /** Show a record beside the page, or on a phone in a sheet over it. */
   beside: (kind: RecordKind, id: string, how?: OpeningBeside) => void;
 };
 const nobody: People = new Map();
 const noRates: Record<string, string> = {};
 const noBlock: OfBlock = {};
+const nothingElse: KindsOnTimeline = {};
 const never = () => {};
 const notYet = () => () => {};
 const RecordsSource = createContext<Source | null>(null);
@@ -103,9 +114,10 @@ export function RecordsProvider({
   rates = noRates,
   askRates = never,
   block = noBlock,
+  onTimeline = nothingElse,
   children,
 }: Pick<Source, "canEdit" | "open" | "beside"> &
-  Partial<Pick<Source, "canErase" | "rates" | "askRates" | "block">> & {
+  Partial<Pick<Source, "canErase" | "rates" | "askRates" | "block" | "onTimeline">> & {
     /** Missing until this membership has its records. Then nothing in here may show any. */
     records: RecordsOfPage | undefined;
     /** How each kind looks. A mark is drawn also before there are records. */
@@ -133,10 +145,24 @@ export function RecordsProvider({
       records
         ? {
             ...{ records, canEdit, canErase, me, zone, members, people },
-            ...{ rates, askRates, block, open, beside },
+            ...{ rates, askRates, block, onTimeline, open, beside },
           }
         : null,
-    [records, canEdit, canErase, me, zone, members, people, rates, askRates, block, open, beside],
+    [
+      records,
+      canEdit,
+      canErase,
+      me,
+      zone,
+      members,
+      people,
+      rates,
+      askRates,
+      block,
+      onTimeline,
+      open,
+      beside,
+    ],
   );
   return (
     <KindLooks value={kinds}>
@@ -176,8 +202,11 @@ export function useShown(is: FieldType, text: string) {
   return useOf(records, text, () => isTrashed(records, is, text)) ? "" : text;
 }
 
-/** The lines of a cell with all values, without those that lead to a record in the trash. */
-export function useShownLines(is: FieldType, text: string): string[] {
+/**
+ * The lines of a cell with all values, without those that lead to a record in the trash or, with
+ * `hasTrashed`, only without the erased ones.
+ */
+export function useShownLines(is: FieldType, text: string, hasTrashed = false): string[] {
   const { records } = useSource();
   const watch = useCallback(
     (changed: () => void) => {
@@ -186,7 +215,9 @@ export function useShownLines(is: FieldType, text: string): string[] {
     },
     [records, text],
   );
-  const read = () => linesOf(text).filter((one) => !isTrashed(records, is, one));
+  const isOut = (one: string) =>
+    hasTrashed ? records.isMissing(one) : isTrashed(records, is, one);
+  const read = () => linesOf(text).filter((one) => !isOut(one));
   return linesOf(useSyncExternalStore(watch, () => read().join("\n")));
 }
 

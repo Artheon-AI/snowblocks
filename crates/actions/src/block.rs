@@ -386,10 +386,10 @@ async fn share(work: &mut Work<'_>) -> Result<Value, Outcome> {
         work.only(&managers, &place, SHARERS)?;
         let (name, workspace) = (name, work.written(workspace, "this workspace"));
         work.ask(&Risk {
-            happens: format!(
+            happens: vec![format!(
                 "Everyone in {workspace} gets {name} at the end of their rail, and it belongs to \
                  the workspace from then on. You cannot make it personal again."
-            ),
+            )],
             name,
             command: "block share",
             what: &[wanted],

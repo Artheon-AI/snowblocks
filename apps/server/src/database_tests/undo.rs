@@ -527,6 +527,18 @@ async fn a_run_stands_once_and_says_what_each_change_did() {
         (&within[28]["entry"], &within[28]["count"]),
         (&json!("save"), &json!(2))
     );
+    // What is true of all of them is said once, also of those that are not named. Only then.
+    assert_eq!(within[28]["what"], "edited");
+    let added = all.iter().find(|one| one["count"] == 30).unwrap();
+    assert!(added["records"].as_array().unwrap().len() < 30);
+    assert_eq!(added["what"], "added");
+    let both = json!([person(0), rename(ids[1], "A", "C")]);
+    office.save(admin, both).await;
+    let mixed = told(&office, admin, &Value::Null).await;
+    assert_eq!(
+        (&mixed[0]["count"], &mixed[0]["what"]),
+        (&json!(2), &Value::Null)
+    );
 
     // Whoever reads on finds a run that went on meanwhile, and only once.
     office
@@ -694,4 +706,119 @@ async fn whoever_waits_hears_of_an_undo_that_put_nothing_back() {
     let news = &told["records"];
     assert_eq!(news["revision"], undone["revision"], "{news}");
     assert_eq!((&news["changed"], &news["many"]), (&json!([]), &json!([])));
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn undo_respects_what_others_wrote_even_in_the_trash() {
+    let office = Office::open().await;
+    let (owner, admin) = (&office.business.owner, &office.business.admin);
+    at_a_terminal(&office, owner).await;
+    for how in ["other", "trashed", "same run", "same save", "changed"] {
+        let id = Uuid::new_v4().to_string();
+        let person =
+            json!({"kind":"contact","id":id,"add":{"first_name":"Jana","last_name":"Nováková"}});
+        let note =
+            json!({"kind":"note","add":{"text":"First","about":[{"kind":"contact","id":id}]}});
+        let saved = if how == "same save" {
+            agent(&office, owner, json!([person, note])).await["records"][1].clone()
+        } else {
+            agent(&office, owner, json!([person])).await;
+            if matches!(how, "other" | "trashed") {
+                office.save(admin, json!([note])).await["records"][0].clone()
+            } else {
+                agent(&office, owner, json!([note])).await["records"][0].clone()
+            }
+        };
+        let entry = &saved["id"];
+        if how == "trashed" {
+            office
+                .save(admin, json!([{"kind":"note","id":entry,"trash":true}]))
+                .await;
+        } else if how == "changed" {
+            office
+                .save(admin, json!([{"kind":"note","id":entry,"append":"Second"}]))
+                .await;
+        }
+        let run = office
+            .history(owner, &id)
+            .await
+            .into_iter()
+            .find(|row| row["what"] == "added")
+            .unwrap()["run"]
+            .clone();
+        let result = undo(&office, owner, &run).await;
+        let goes = matches!(how, "same run" | "same save");
+        assert_eq!(
+            office.read(owner, &id).await["trashed_at"].is_string(),
+            goes,
+            "{how}: {result}"
+        );
+        assert_eq!(
+            office.read(owner, entry.as_str().unwrap()).await["trashed_at"].is_string(),
+            goes || how == "trashed"
+        );
+        if !goes {
+            let stayed = result["stayed"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|one| one["id"] == id)
+                .unwrap();
+            assert_eq!(stayed["because"], "about", "{how}: {result}");
+            assert_eq!(
+                stayed["why"],
+                "Jana Nováková stayed. A note, a task or a file is about them since."
+            );
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn undo_names_every_departed_owner_even_beyond_the_sample() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let editor = joins(&office.db, &office.business, "editor").await;
+    let added = office
+        .save(
+            &editor,
+            json!(vec![contact(json!({"first_name":"Ira"})); 21]),
+        )
+        .await;
+    let edits: Vec<_> = added["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| {
+            edit(
+                &one["id"],
+                json!([
+                    {"field":"owner","saw":editor.account,"want":owner.account},
+                    {"field":"first_name","saw":"Ira","want":"Lee"}
+                ]),
+            )
+        })
+        .collect();
+    let changed = office.save(owner, json!(edits)).await;
+    let (_, answer) = office
+        .post(
+            owner,
+            "members/remove",
+            json!({"membership_id":editor.membership}),
+        )
+        .await;
+    assert!(answer.is_null());
+    let back = undo(&office, owner, &changed["mark"]).await;
+    let id = added["records"][0]["id"].as_str().unwrap();
+    let now = office.read(owner, id).await;
+    assert_eq!(now["owner"], json!(owner.account));
+    assert_eq!(now["first_name"], "Ira");
+    assert_eq!(back["stayed_count"], 21);
+    assert_eq!(back["not_returned"][0]["count"], 21);
+    assert_eq!(back["not_returned"][0]["account_id"], json!(editor.account));
+    assert!(back["not_returned"][0]["username"].is_string());
+    let again = undo(&office, owner, &back["undo"]).await;
+    assert_eq!(again["records"], 21);
+    assert_eq!(office.read(owner, id).await["first_name"], "Lee");
 }

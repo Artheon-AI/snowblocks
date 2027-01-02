@@ -4,6 +4,7 @@ import {
   Plus,
   Server,
   Settings2,
+  Trash2,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
@@ -19,7 +20,7 @@ import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { inText, useDesktop, useInstanceHost } from "@/lib/desktop";
 import { blockPlace, recordIn, type Place, type RecordKind } from "@/lib/place";
-import { addTitle, managesTeam } from "@/lib/roles";
+import { addTitle, editsRecords, managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { CrmIcon, placeLook } from "./place-look";
@@ -34,6 +35,8 @@ type Result = {
   /** What kind of thing it is. */
   kind: string;
   description: ReactNode;
+  /** The letter that does the same without the search. */
+  key?: string | undefined;
   icon: ReactNode;
   run: (newTab: boolean) => void;
   place?: Place;
@@ -45,6 +48,7 @@ export type Sources = {
   list: WorkspaceBlocks;
   switcher: Switcher;
   settings: (page: SettingsPage) => void;
+  trash: () => void;
   pick: Navigation["go"];
   /** Opens the table of a kind with this search. */
   searchRecords: (kind: RecordKind, text: string, newTab: boolean) => void;
@@ -58,7 +62,19 @@ export type Sources = {
 /** What can be found with this text: the places and commands of the workspace, the last visited first. */
 export function useResults(
   query: string,
-  { recent, names, list, switcher, settings, pick, searchRecords, records, hide, add }: Sources,
+  {
+    recent,
+    names,
+    list,
+    switcher,
+    settings,
+    trash,
+    pick,
+    searchRecords,
+    records,
+    hide,
+    add,
+  }: Sources,
 ) {
   const desktop = useDesktop();
   const elsewhere = useElsewhere();
@@ -86,7 +102,6 @@ export function useResults(
   });
   const newOnes = useNewOnes(hide);
   const items: Result[] = [
-    // Without a word there are enough of them.
     ...(term ? newOnes() : []),
     ...(list.blocks ?? []).map((block) => ({
       ...go(blockPlace(block.block_id)),
@@ -170,6 +185,9 @@ export function useResults(
           ),
         ]
       : []),
+    ...(records && editsRecords(current.role)
+      ? [command("Open the trash", "What was deleted in the last 30 days", Trash2, trash)]
+      : []),
     command(
       "Team settings",
       managesTeam(current.role)
@@ -228,9 +246,11 @@ export function useResults(
   // Somebody whom nobody has yet can be added at once.
   const unknown = isNothing && term.length > 1 ? query.trim() : "";
   const named: Result[] = useNobody(records, unknown) ? newOnes(unknown) : [];
-  const results = [...visited, ...others, ...further, ...named];
+  const commands: Result[] = term ? [] : newOnes();
+  const results = [...visited, ...commands, ...others, ...further, ...named];
   const groups = [
     { label: "Recent", items: visited },
+    { label: "Commands", items: commands },
     { label: visited.length ? "Everything else" : undefined, items: others },
     { label: undefined, items: [...further, ...named] },
   ];

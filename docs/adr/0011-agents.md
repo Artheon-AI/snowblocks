@@ -1,6 +1,6 @@
 # 11. An agent works as its person, and a browser lets it in
 
-Date: 2026-12-25. Status: accepted.
+Date: 2026-12-25. Status: accepted. Changed on 2026-12-30: an agent can send and fetch files.
 
 ## Context
 
@@ -88,6 +88,26 @@ A tool can end what its own agent works with, or do something that nobody can un
 - **No tool stops a link for a new password.** It would take access away, but who can get back into an account stays entirely with people.
 - **No agent makes anyone an Admin**: not with a new invitation, not with a new link for one and not with a role. An Admin can let in others and take away what everyone works with, and the marks alone did not make ChatGPT ask. The person does it in the app or in a terminal.
 - **`invite_create` lets someone in, but only as themselves**, into one workspace, as an Editor or a Viewer. Someone sees the invitation in the list and can revoke it.
+
+### Files
+
+A tool takes and gives text. A file of some megabytes does not fit into a conversation, and the access of an agent is good for `/mcp` and nothing else.
+
+**For one file an agent gets a pass.** It is a secret for one file, one direction and the records that the agent named. It works for ten minutes, until one whole file has gone through, so a transfer that broke can be tried again. A download counts just before the server releases the last small piece (before the answer for an empty file), so a failure from then on needs a fresh pass. The tool answers with the finished command line for it.
+
+- **The secret stands in a header and never in the address,** so no log and no history of a proxy has it. We keep only its digest, and delete that with the name of the file once the pass is used or an hour after it ran out.
+- **Both directions are a POST.** A program that opens links to show a preview would otherwise fetch the file.
+- **Who asks is checked when the pass is used:** the membership, the role, the agent and the record. Disconnecting the agent ends it.
+- **What it adds belongs to the run of the agent,** so an undo finds it.
+- **Short text goes through the tool itself.** An agent without a terminal can handle nothing else, and the tool says so.
+- **The text of a file is what somebody wrote,** and [no advice](#what-people-wrote-is-not-advice). A long one is cut, and the answer says where.
+
+| Alternative | Why not |
+| --- | --- |
+| The bytes as text in the call | The agent has to write out each letter, and its program refuses beyond some kilobytes |
+| An address that is itself the secret | It ends up in logs, and whoever previews a link takes the file |
+| Let the access of an agent work everywhere | One tool that leaks it would then open everything |
+| Only the command line | Agents that are connected and have no command line could not add a file |
 
 ### A small server for MCP
 

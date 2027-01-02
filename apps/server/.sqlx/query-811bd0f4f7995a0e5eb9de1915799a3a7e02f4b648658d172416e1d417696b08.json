@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.kind FROM record_changes c JOIN changed_records r\n            ON r.workspace_id = $1 AND r.revision = c.revision\n            WHERE c.workspace_id = $1 AND (c.run = $2 OR c.operation_id = $2::text)\n                AND r.what = 'deleted' LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "kind"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "811bd0f4f7995a0e5eb9de1915799a3a7e02f4b648658d172416e1d417696b08"
+}

@@ -2,7 +2,8 @@ import { createClientWith } from "@snowblocks/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
-import { CrmAround } from "@/features/native-blocks/crm/around";
+import { CrmAround, type PartOfRecord } from "@/features/native-blocks/crm/around";
+import { onTimeline, windows } from "@/features/shell/joined";
 import { createViews, type Views } from "@/features/records/table/views";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
@@ -10,6 +11,9 @@ import type { Place } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
 
 export type Opened = { place: Place; isBeside?: boolean; separate?: boolean };
+
+/** What the page of all tasks gets where nothing beside it is looked at. */
+export const alone = { isBeside: false, showRun: () => {}, toAll: () => {} };
 
 /** What the CRM has around its pages, for Nora, in one tab. It notes what is opened. */
 export function InCrm({
@@ -21,6 +25,8 @@ export function InCrm({
   members = [],
   nav: given,
   views,
+  more = [],
+  zone,
   children,
 }: {
   records: RecordsOfPage;
@@ -34,6 +40,10 @@ export function InCrm({
   /** For a page that is shown where it was opened. */
   nav?: Navigation;
   views?: Views;
+  /** The time zone of the workspace. It is that of the machine if it does not matter. */
+  zone?: string;
+  /** What other blocks bring. */
+  more?: PartOfRecord[];
   children: ReactNode;
 }) {
   const [cache] = useState(() => new QueryClient());
@@ -55,12 +65,12 @@ export function InCrm({
       Promise.resolve(Response.json(members)),
     ),
     actor: { instance_id: "one", account_id: "nora" },
-    workspace: { workspace_id: "north", role },
+    workspace: { workspace_id: "north", role, time_zone: zone },
     ...{ signedOut: () => {}, recheck: () => {} },
   } as unknown as TeamProps;
   return (
     <QueryClientProvider client={cache}>
-      <CrmAround {...{ records, people, nav }} views={views ?? own}>
+      <CrmAround {...{ records, people, nav, more, windows, onTimeline }} views={views ?? own}>
         {children}
       </CrmAround>
     </QueryClientProvider>

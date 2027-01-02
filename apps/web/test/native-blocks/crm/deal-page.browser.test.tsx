@@ -34,7 +34,7 @@ const fields: Field[] = [
   stage("New"),
   { ...about("value", "Value"), type: "money", currencies: ["EUR", "GBP"] },
   { ...about("expected_close", "Expected close"), type: "date" },
-  { ...about("owner", "Owner"), type: "person" },
+  { ...about("owner", "Owner"), type: "person", edits: false },
   { ...about("company", "Company"), type: "link", kind: "company" },
   { ...about("contacts", "Contacts"), type: "link", kind: "contact", most: 50, parts: [role] },
   { ...about("source", "Source"), type: "choice", options: [option("web", "Website")] },
@@ -48,7 +48,7 @@ const fields: Field[] = [
   { ...about("lost_before", "Lost before", made), type: "date" },
   { ...about("lost_before_because", "Because", made), type: "choice", options: reasons },
   { ...about("lost_before_note", "Note", made), type: "text", longest: 5000, lines: true },
-  { ...about("added_by", "Added by", made), type: "person" },
+  { ...about("added_by", "Added by", made), type: "person", edits: false },
 ];
 const ago = (days: number) => new Date(Date.now() - days * 24 * 3600_000).toISOString();
 const linked: RecordData[] = [
@@ -112,6 +112,7 @@ async function open(
         option: nothing,
         mentions: nothing,
         stays: nothing,
+        subjects: nothing,
         move: nothing,
         undo: nothing,
       },
@@ -126,7 +127,7 @@ async function open(
           ...{ ...point(), ...nobody },
           records: [deal, ...linked].filter(({ id }) => ids.includes(id)),
         }),
-      history: () => Promise.resolve({ entries: [], ...nobody }),
+      history: () => Promise.resolve({ ...point(), entries: [], ...nobody }),
       fields: (kind) =>
         Promise.resolve({ deal: now, contact: contactFields }[kind as "deal" | "contact"] ?? []),
       save: (_, __, ___, edit) => Promise.resolve({ ...save(edit), version: deal.version }),
@@ -273,7 +274,7 @@ it("folds a field that was just emptied, and the keyboard goes on from there", a
 it("brings a name back that somebody emptied, and tells two people with one name apart", async () => {
   const p = await open({}, { members: [member("nora", "Nora Berg"), member("nb", "Nora Berg")] });
   await change("name").click();
-  await userEvent.keyboard("{Control>}a{/Control}{Delete}{Enter}");
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Delete}{Enter}");
   await expect.element(page.getByRole("heading", { name: /Holm, pilot$/ })).toBeVisible();
   expect(p.sent).toEqual([]);
   await expect.poll(() => document.querySelector("dl")!.textContent).toContain("Nora Berg (nora)");

@@ -19,13 +19,15 @@ import { ValueFields } from "@/features/records/edit-value";
 import { PickMany } from "@/features/records/picker";
 import { NewMark, RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
-import { todayIn } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import { partsIn, readParts, textIn } from "@/lib/value-parts";
 import { newName } from "@/sync/records/newcomers";
 import type { Field } from "@/sync/records/types";
-import { useLists } from "@/sync/records/use-records";
+import { useFields, useLists } from "@/sync/records/use-records";
 import { useOpenForm, useTypedForm } from "@/sync/unsaved";
 import { isWithSomebody, stageOf } from "./deal-draft";
+import { stepOf, Understood } from "@/features/native-blocks/crm/tasks/next-step";
+import { useDoer } from "@/features/native-blocks/crm/tasks/owner-for";
 import { LostFields } from "./lost-fields";
 import { Twins } from "./twins";
 import { useDealDraft } from "./use-deal-draft";
@@ -37,14 +39,21 @@ const lineOf: Record<string, keyof Wrong> = { name: "about" };
 /** A new deal from anywhere. It is with a company or a contact, and either can be made with it. */
 export function NewDeal({ known, show, close, finalFocus }: Adds) {
   const { records, me, zone } = useSource();
+  const doer = useDoer();
+  const today = useToday(zone);
   const { draft, change, fields, typeOf, called, withContacts } = useDealDraft(known);
   const sending = useSending();
   const { state } = sending;
   const [wrong, setWrong] = useState<Wrong>({});
   const box = useRef<HTMLFormElement>(null);
+  /** How many of the records that were sent are its next step. */
+  const steps = useRef(0);
+  useFields(records, "task");
   useOpenForm(true);
   useTypedForm(isTyped(draft));
   const isFixed = state !== undefined;
+  /** The day on which they typed the next step, so that its words keep their meaning. */
+  const [stepOn, setStepOn] = useState(today);
   const stage = stageOf(draft, fields);
 
   const say = (patch: Partial<Draft>) => {
@@ -71,12 +80,19 @@ export function NewDeal({ known, show, close, finalFocus }: Adds) {
       if (bad) return bad.focus();
       if (stage?.means === "lost" && !draft.lost_because)
         return refuse("lost_because", "Choose a reason.");
-      const all = saving("deal", draft, undefined, crypto.randomUUID(), "", records);
+      const id = crypto.randomUUID();
+      const deal = saving("deal", draft, undefined, id, "", records);
+      // The step is first, because the last one is what somebody is after.
+      const step = stepOf(draft.step, stepOn, { kind: "deal", id }, doer(draft.owner ?? me));
+      const all = [...step, ...deal];
+      steps.current = step.length;
       result = await sending.send({ all, says: `${called || "Somebody"} has a new deal` });
     }
     if (!result) return;
     if ("id" in result) return show("deal", result.id);
     const { name = "", why } = whyNot(result.problems, fields);
+    if ((result.problems[0]?.at ?? steps.current) < steps.current)
+      return refuse("step", whyNot(result.problems, records.fields("task")).why);
     const at = lineOf[name] ?? (name as keyof Wrong);
     if (name && (at in draft || at === "contacts")) refuse(at, why);
     else setWrong({ all: why });
@@ -133,10 +149,10 @@ export function NewDeal({ known, show, close, finalFocus }: Adds) {
           {stage?.means ? (
             <DayField
               {...line("closed")}
-              value={draft.closed || todayIn(zone)}
+              value={draft.closed || today}
               label="Closed"
               isPast
-              days={{ last: todayIn(zone) }}
+              days={{ last: today }}
             />
           ) : (
             <DayField
@@ -162,6 +178,16 @@ export function NewDeal({ known, show, close, finalFocus }: Adds) {
             readOnly={isFixed}
           />
         )}
+        <Line
+          {...line("step")}
+          change={(step) => {
+            if (!draft.step.trim()) setStepOn(today);
+            say({ step });
+          }}
+          label="Next step"
+          placeholder="Send proposal, Friday"
+          hint={draft.step.trim() && <Understood line={draft.step} on={stepOn} />}
+        />
         {wrong.all && <Alert>{wrong.all}</Alert>}
         {state === "unknown" && (
           <Alert>Could not confirm that this was saved. Try again. Nothing is added twice.</Alert>

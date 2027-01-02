@@ -1,11 +1,12 @@
 //! In which order a list has its records, and where it goes on.
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::PgConnection;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::Query;
-use super::statement::Statement;
+use super::statement::{Day, Has, Statement};
 use crate::platform::Failure;
 use crate::records::cursor::Cursor;
 use crate::records::field::{Choice, Description, Stored, Type};
@@ -36,6 +37,23 @@ pub(super) struct By<'a> {
     pub(super) descending: bool,
 }
 
+/// How many records of a list are before today, today, later and without a day. In a list that this
+/// day orders they stand in this order, so the numbers also say where each part begins.
+#[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]
+#[schema(as = RecordDays)]
+pub(crate) struct Days {
+    before: i64,
+    today: i64,
+    after: i64,
+    without: i64,
+}
+
+impl Days {
+    pub(super) const fn total(&self) -> i64 {
+        self.before + self.today + self.after + self.without
+    }
+}
+
 /// A part of a list, with where it goes on.
 pub(in crate::records) struct Listed<T> {
     pub(in crate::records) rows: Vec<T>,
@@ -45,10 +63,11 @@ pub(in crate::records) struct Listed<T> {
 /// What a list sorts by has one of these types. It says how the key comes back from a cursor.
 fn cast(field: &Description, is: &Type) -> &'static str {
     match is {
+        Type::Link(link) if link.by_day => "::date",
         Type::Text { .. }
         | Type::Profile { .. }
         | Type::Website
-        | Type::Person
+        | Type::Person { .. }
         | Type::Link(_)
         | Type::MainOf(_) => "::text COLLATE neutral",
         Type::Date { .. } if field.date().is_some() => "::date",
@@ -84,7 +103,7 @@ impl By<'_> {
                 }
                 all.sql(" END");
             }
-            (Type::Person, _) => {
+            (Type::Person { .. }, _) => {
                 all.sql("p").at(at).sql(".name");
             }
             (_, Stored::Elsewhere(at)) => {
@@ -103,6 +122,31 @@ impl By<'_> {
 }
 
 impl Query<'_> {
+    /// A board orders a subset of the list. Some keys can be read directly
+    /// for the matching rows instead of joining a whole workspace.
+    pub(super) fn local_key(&self, by: &By<'_>) -> Option<&'static str> {
+        match by.field.stored {
+            Stored::Elsewhere(at) if !self.cuts.is_empty() && at.order.is_none() => at.of_few,
+            _ => None,
+        }
+    }
+
+    /// The sort keys a row needs for an order and its cursor.
+    pub(super) fn sort_keys(&self, all: &mut Statement, order: &[By<'_>]) -> Result<(), Failure> {
+        for (at, by) in order.iter().enumerate() {
+            all.sql(", ");
+            match (&self.named, self.local_key(by)) {
+                (Some(named), _) if at == 0 => named.key(all)?,
+                (_, Some(key)) => {
+                    all.sql(key);
+                }
+                _ => by.key(all, at)?,
+            }
+            all.sql(" AS k").at(at);
+        }
+        Ok(())
+    }
+
     /// Which list a cursor belongs to, as far as its keys are of that order.
     fn name(&self) -> String {
         let all = self.order.iter().map(|by| {
@@ -162,6 +206,29 @@ impl Query<'_> {
             }
         }
         Ok(())
+    }
+
+    /// How the day that orders it splits the whole list, by the day of the workspace.
+    pub(in crate::records) async fn days(
+        &self,
+        db: &mut PgConnection,
+        workspace: Uuid,
+    ) -> Result<Days, Failure> {
+        let by = &self.order[0];
+        if by.descending || by.field.date().is_none() {
+            return Err(Failure::InvalidRequest);
+        }
+        let today = Day::Ago(0);
+        let mut all = self.found(workspace)?;
+        all.sql(", day AS MATERIALIZED (SELECT ")
+            .day(Has::Date, &today)
+            .sql(
+                " AS today) SELECT count(*) FILTER (WHERE f.k0 < d.today) AS before,
+            count(*) FILTER (WHERE f.k0 = d.today) AS today,
+            count(*) FILTER (WHERE f.k0 > d.today) AS after,
+            count(*) FILTER (WHERE f.k0 IS NULL) AS without FROM found f, day d",
+            );
+        Ok(all.build_query_as().persistent(false).fetch_one(db).await?)
     }
 
     /// The order of the list, for the rows with this name.

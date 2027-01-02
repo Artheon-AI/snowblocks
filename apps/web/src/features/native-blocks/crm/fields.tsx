@@ -5,10 +5,12 @@ import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { field as fieldLook } from "@/components/form-window";
 import { PickDay } from "@/features/records/pick-day";
 import { Choice } from "@/features/records/picker";
-import { NewMark, RecordMark } from "@/features/records/record-mark";
+import { NewMark } from "@/features/records/record-mark";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSource } from "@/features/records/source";
-import { dayLabel, todayIn } from "@/lib/days";
+import { MarkOf } from "@/features/records/value";
+import { dayLabel } from "@/lib/days";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { newName } from "@/sync/records/newcomers";
 import type { FieldType } from "@/sync/records/types";
@@ -19,7 +21,7 @@ const look =
   "h-(--ctl) rounded-lg border border-hair-2 bg-card pr-2 pl-2.5 shadow-(--sh-card) hover:bg-(--card-hover) max-sm:h-11";
 
 /** What a field of the window for a new record is about. */
-export type Name = Exclude<keyof Draft, "also" | "contacts">;
+export type Name = Exclude<keyof Draft, "also" | "contacts" | "records">;
 export type LineProps = {
   name: Name;
   label: string;
@@ -32,18 +34,30 @@ export function Labelled({
   id,
   label,
   wrong,
+  hint,
   children,
-}: Pick<LineProps, "label" | "wrong"> & { id: string; children: ReactNode }) {
+}: Pick<LineProps, "label" | "wrong"> & {
+  id: string;
+  /** What stands below the field as long as nothing is wrong. */
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-(--space-1-5)">
       <label htmlFor={id} className="font-medium">
         {label}
       </label>
       {children}
-      {wrong && (
+      {wrong ? (
         <p id={`${id}-note`} role="alert" className="text-pretty text-destructive">
           {wrong}
         </p>
+      ) : (
+        hint && (
+          <div id={`${id}-note`} role="status">
+            {hint}
+          </div>
+        )
       )}
     </div>
   );
@@ -52,22 +66,24 @@ export function Line({
   label,
   change,
   wrong,
+  hint,
   ...input
 }: LineProps & {
+  hint?: ReactNode;
   inputMode?: "email" | "tel" | "url";
   autoFocus?: boolean;
   placeholder?: string;
 }) {
   const id = useId();
   return (
-    <Labelled {...{ id, label, wrong }}>
+    <Labelled {...{ id, label, wrong, hint }}>
       <Input
         id={id}
         autoComplete="off"
         autoCapitalize={input.inputMode ? "none" : undefined}
         spellCheck={false}
         aria-invalid={!!wrong}
-        aria-describedby={wrong ? `${id}-note` : undefined}
+        aria-describedby={wrong || hint ? `${id}-note` : undefined}
         className={cn(fieldLook, "w-full")}
         onChange={(event) => change(event.target.value)}
         {...input}
@@ -123,7 +139,7 @@ export function Chosen({
             </span>
           ) : value && is.type === "link" ? (
             <span className="flex min-w-0 items-center gap-1.5">
-              <RecordMark kind={is.kind} name={called} />
+              <MarkOf kind={is.kind} id={value} />
               <span className="truncate">{called}</span>
             </span>
           ) : value ? undefined : (
@@ -224,7 +240,7 @@ export function DayField({
 } & Pick<ComponentProps<typeof PickDay>, "isPast" | "days">) {
   const id = useId();
   const [isOpen, setOpen] = useState(false);
-  const today = todayIn(useSource().zone);
+  const today = useToday(useSource().zone);
   return (
     <Labelled {...{ id, label, wrong }}>
       <Popover open={isOpen} onOpenChange={(open) => setOpen(open && !readOnly)}>

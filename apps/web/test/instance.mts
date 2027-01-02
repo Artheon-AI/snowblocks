@@ -7,7 +7,11 @@ import { checkAccountCommands } from "./account-commands.mts";
 import { browserAdministrators } from "./administrators-browser.mts";
 import { browserBlockEdits, browserBlockRecovery, checkBlockEdits } from "./block-edits.mts";
 import { browserBlocks, checkBlocks } from "./blocks.mts";
+import { browserDrops } from "./files-dropped.mts";
+import { browserFiles } from "./files-on-records.mts";
+import { browserSafeFiles } from "./files-safe.mts";
 import { browserFind } from "./find.mts";
+import { browserFollowUps } from "./follow-ups.mts";
 import {
   browserInvitations,
   browserJoining,
@@ -40,6 +44,11 @@ import { browserLogos } from "./logos.mts";
 import { checkAddressCommands } from "./address-commands.mts";
 import { checkLogin } from "./login.mts";
 import { browserLive, checkLive } from "./live.mts";
+import { browserAllNotes } from "./all-notes.mts";
+import { browserNotesTogether } from "./notes-together.mts";
+import { browserNotes } from "./notes.mts";
+import { browserWaitingNotes, browserWaitingNotesInWebKit } from "./waiting-notes.mts";
+import { browserPdf } from "./pdf.mts";
 import { browserPending } from "./pending.mts";
 import { browserReconnect, browserRestarts, browserRestore, checkHistories } from "./recovery.mts";
 import {
@@ -57,7 +66,10 @@ import { checkRename } from "./rename.mts";
 import { browserRun } from "./run.mts";
 import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mts";
 import { browserNames } from "./names.mts";
+import { browserNewDay } from "./new-day.mts";
+import { browserNextStep } from "./next-step.mts";
 import { checkPictures } from "./picture-commands.mts";
+import { checkFileCommands } from "./file-commands.mts";
 import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import { browserYourAgents } from "./your-agents.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
@@ -107,6 +119,9 @@ const inBrowser: Record<string, Journey | WithTwo> = {
   "contacts-browser": async (a, open) => browserContacts(a, await open()),
   "run-browser": async (a, open) => browserRun(a, await open()),
   "names-browser": async (a, open) => browserNames(a, await open()),
+  "new-day-browser": async (a, open) => browserNewDay(a, await open()),
+  "next-step-browser": async (a, open) => browserNextStep(a, await open()),
+  "follow-ups-browser": async (a, open) => browserFollowUps(a, await open()),
   "departure-browser": async (a, open) => browserDeparture(a, await open()),
   "sign-in-browser": async (a, open) => {
     const browser = await open();
@@ -138,6 +153,18 @@ const inBrowser: Record<string, Journey | WithTwo> = {
   "joining-browser": async (a, open) => browserJoining(a, await open()),
   "personal-browser": async (a, open) => browserPersonal(a, await open()),
   "agents-browser": async (a, open) => browserAgents(a, await open()),
+  // In all three browsers, because each draws letters in its own way.
+  "pdf-browser": async (a, open) => browserPdf(a, await open()),
+  // In WebKit too, also as on a phone, because each has its own way to change a text.
+  "notes-browser": async (a, open) => browserNotes(a, await open()),
+  "notes-together-browser": async (a, open) => browserNotesTogether(a, await open()),
+  "all-notes-browser": async (a, open) => browserAllNotes(a, await open()),
+  // Each starts browsers of its own, because a profile has to be closed and opened again.
+  "waiting-notes-browser": (a) => browserWaitingNotes(a),
+  "files-browser": async (a, open) => browserFiles(a, await open()),
+  "files-dropped-browser": async (a, open) => browserDrops(a, await open()),
+  // In all three browsers, because each has its own ways to run something.
+  "files-safe-browser": async (a, open) => browserSafeFiles(a, await open()),
   "logos-browser": async (a, open) => browserLogos(a, await open()),
   cookies: async (a, open) => checkBrowserCookies(a, await open()),
   "helper-browser": async (a, open) => browserHelper(a, await open()),
@@ -150,6 +177,7 @@ const inWebKit: Record<string, Journey | WithTwo> = {
   "restore-webkit": async (a, open) => browserRestore(a, await open()),
   "reopen-webkit": async (a, open) => browserReopen(a, await open()),
   "reconnect-webkit": async (a, open) => browserReconnect(a, await open()),
+  "waiting-notes-webkit": (a) => browserWaitingNotesInWebKit(a),
   "cookies-webkit": async (a, open) => checkBrowserCookies(a, await open()),
 };
 /** With the command line, or with the API alone. */
@@ -201,6 +229,7 @@ const withoutBrowser: Record<string, Journey | WithTwo> = {
   terminals: (a) => checkTerminals(a),
   "invitations-interrupted": (a) => checkInterruptedInvitations(a),
   "picture-commands": (a) => checkPictures(a),
+  "file-commands": (a) => checkFileCommands(a),
   "passwords-interrupted": (a) => checkInterruptedPasswords(a),
   snowblocks: (a) => checkSnowblocks(a),
   "agent-tools": (a) => checkAgentTools(a),

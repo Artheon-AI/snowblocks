@@ -50,9 +50,9 @@ pub(super) async fn newcomers(
     // One kind after the other, because a new contact joins the company that is new with them.
     let mut wanted: HashMap<&'static str, BTreeMap<String, Wish>> = HashMap::new();
     each(&mut all, kinds, shape, |at, field, link, value| {
-        if let Some((key, text)) = new_in(value) {
+        if let (Some((key, text)), Some(target)) = (new_in(value), link.target(value)) {
             let field = field.to_owned();
-            let wishes = wanted.entry(link.kind).or_default();
+            let wishes = wanted.entry(target).or_default();
             wishes.entry(key).or_insert(Wish { at, field, text });
         }
     });
@@ -84,6 +84,10 @@ pub(super) async fn newcomers(
             if known.is_none() {
                 all.push(SaveRecord {
                     place: None,
+                    upload: None,
+                    finish: None,
+                    append: None,
+                    version: None,
                     kind: kind.name().to_owned(),
                     id: Some(id.to_string()),
                     add: Some(add),
@@ -95,7 +99,7 @@ pub(super) async fn newcomers(
             named.insert(id, wish);
         }
         each(&mut all, kinds, shape, |_, _, link, value| {
-            let id = new_in(value).filter(|_| link.kind == kind.name());
+            let id = new_in(value).filter(|_| link.target(value) == Some(kind.name()));
             let id = id.and_then(|(key, _)| ids.get(&key));
             if let (Some(id), Some(said)) = (id, value.as_object_mut()) {
                 said.remove(NEW);
@@ -170,15 +174,19 @@ fn new_in(value: &Value) -> Option<(String, String)> {
 /// Let each name of a draft stand for a record that nobody is linked to.
 pub(in crate::records) fn nowhere_yet(all: &[Description], add: &mut Map<String, Value>) {
     for (field, value) in add {
-        if link_of(all, field).is_none() {
+        let Some(link) = link_of(all, field) else {
             continue;
-        }
+        };
         let several = match value {
             Value::Array(several) => &mut several[..],
             one => std::slice::from_mut(one),
         };
         for one in several.iter_mut().filter(|one| new_in(one).is_some()) {
+            let target = link.target(one);
             *one = json!({ "id": Uuid::nil() });
+            if link.only().is_none() {
+                one["kind"] = target.into();
+            }
         }
     }
 }
@@ -276,11 +284,18 @@ fn join(own: &[Description], add: &mut Map<String, Value>, all: &[Description], 
         let Some(link) = of.link().filter(|_| !add.contains_key(&*of.key)) else {
             continue;
         };
-        let same = by.iter().filter(|(field, _)| {
-            let other = described(all, &field.name).and_then(Description::link);
-            other.is_some_and(|other| other.kind == link.kind)
+        let same = by.iter().filter_map(|(field, value)| {
+            let target = described(all, &field.name)?.link()?.target(value)?;
+            if !link.kinds().any(|kind| kind == target) {
+                return None;
+            }
+            let mut reference = json!({ "id": value["id"] });
+            if link.only().is_none() {
+                reference["kind"] = target.into();
+            }
+            Some(reference)
         });
-        let mut same: Vec<_> = same.map(|(_, link)| json!({ "id": link["id"] })).collect();
+        let mut same: Vec<_> = same.collect();
         if same.is_empty() {
             continue;
         }

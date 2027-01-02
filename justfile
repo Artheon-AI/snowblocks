@@ -68,7 +68,7 @@ check-queries:
 dev:
     exec bun run scripts/dev.ts
 
-# Start over: delete this checkout's development database, start Snowblocks and fill it with example companies. Asks nothing.
+# Start over: delete this checkout's development database and files, start Snowblocks and fill it with example companies. Asks nothing.
 fresh:
     exec bun run scripts/dev.ts --fresh
 
@@ -80,8 +80,8 @@ stop:
 server:
     exec bun run scripts/dev.ts --server-only
 
-# Delete the development database of this checkout, so that just dev starts from scratch.
-[confirm("Delete every account and workspace in the development database of this checkout? [y/N]")]
+# Delete the development database and files of this checkout, so that just dev starts from scratch.
+[confirm("Delete every account, workspace and file in this development checkout? [y/N]")]
 reset-db:
     bun scripts/local.ts reset
 
@@ -192,7 +192,7 @@ test-database *names:
 @snowblocks *args:
     cargo run --locked --quiet --package snowblocks-cli-dev -- "$@"
 
-# Measure the lists of a workspace with 100,000 contacts against the limits of ADR 19, in Docker. Takes about ten minutes. With --browser it measures what a person sees in the table.
+# Measure lists and activity in a workspace of 100,000 contacts in Docker. With --activity only the big company, with --mentions the list before erasing, with --browser what a person sees in the table.
 speed *args:
     exec bun run scripts/speed.ts {{args}}
 

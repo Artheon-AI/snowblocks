@@ -19,7 +19,10 @@ export type View = {
 export const isOpen: View["where"][number] = {
   ...{ field: "stage", is: "is_not", means: ["won", "lost"] },
 };
-const columns = ["name", "stage", "value", "expected_close", "owner", "days_in_stage", "type"];
+const columns = [
+  ...["name", "stage", "value", "next_step", "expected_close", "owner", "days_in_stage"],
+  "type",
+];
 const open = {
   columns,
   sort: { field: "expected_close", descending: false },

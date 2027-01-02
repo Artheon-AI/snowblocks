@@ -3,6 +3,7 @@ import { useId, useRef, useState } from "react";
 import { Alert } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { numbered } from "@/features/records/changes";
 import { useUndoLast } from "@/features/records/messages";
 import type { TeamProps } from "@/features/team/types";
 import type { Problem } from "@/lib/api";
@@ -11,7 +12,7 @@ import { Currencies } from "./settings/currencies";
 import { Locked } from "./settings/pipeline";
 import { useChangeSettings, useCrmSettings } from "./settings-query";
 import { useTrashCount } from "./trash-window";
-import { useUndoKeyIn } from "./use-keys";
+import { useUndoKeyIn } from "@/features/records/use-keys";
 
 /** How the CRM works for everyone in the workspace. The Owner and Admins change it. */
 export function CrmSettings({ people, trash }: { people: TeamProps; trash: () => void }) {
@@ -72,10 +73,10 @@ function Trash({ open }: { open: () => void }) {
         <span className="flex min-w-0 flex-col">
           <span className="font-medium">
             {count === undefined
-              ? "Deleted records"
+              ? "What was deleted"
               : count === 0
                 ? "Empty"
-                : `${count.toLocaleString("en")} ${count === 1 ? "record" : "records"}`}
+                : numbered(count, "thing")}
           </span>
           <span className="text-text-2">Kept for 30 days</span>
         </span>

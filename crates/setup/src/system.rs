@@ -143,6 +143,10 @@ impl Layout {
         self.data.join("postgres")
     }
 
+    pub fn files(&self) -> PathBuf {
+        self.data.join("files")
+    }
+
     /// Where the server and an administrator ask for an update. The first one belongs to the
     /// server, so whatever is in there says no more than that somebody asked.
     pub fn requests(&self) -> [PathBuf; 2] {

@@ -10,13 +10,18 @@ use crate::native_blocks::{crm, pipeline};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::work::Work;
-use crate::{account, address, admin, agent, block, invite, member, record, version, workspace};
+use crate::{
+    account, address, admin, agent, block, file, invite, member, record, version, workspace,
+};
 
 /// In the order in which they are listed.
 pub const GROUPS: &[&Group] = &[
     &workspace::GROUP,
     &block::GROUP,
     &record::GROUP,
+    &record::task::GROUP,
+    &record::note::GROUP,
+    &file::GROUP,
     &pipeline::GROUP,
     &pipeline::option::GROUP,
     &crm::GROUP,
@@ -68,6 +73,8 @@ pub enum Run {
     /// A person in a terminal and an agent both have it, and both run this. It gives JSON, and
     /// whoever shows that to a person makes a text of it.
     Everywhere(Do),
+    /// The command line opens local paths. A tool has its own arguments and only handles text.
+    Transfer(Do, &'static [Argument]),
     /// Only the command line has it, and has the code for it too, so no server can run it for an
     /// agent. Says why.
     InATerminal(&'static str),
@@ -223,7 +230,7 @@ impl Action {
     /// Why no agent has this as a tool. None if it has.
     pub const fn without_tool(&self) -> Option<&'static str> {
         match self.run {
-            Run::Everywhere(_) => None,
+            Run::Everywhere(_) | Run::Transfer(..) => None,
             Run::InATerminal(why) | Run::ByAPerson(_, _, why) => Some(why),
         }
     }
@@ -234,11 +241,20 @@ impl Action {
     /// Gives whatever became of it, if it was not done.
     pub async fn with(&self, work: &mut Work<'_>) -> Result<Value, Outcome> {
         match self.run {
-            Run::Everywhere(run) | Run::ByAPerson(run, ..) => run(work).await,
+            Run::Everywhere(run) | Run::Transfer(run, _) | Run::ByAPerson(run, ..) => {
+                run(work).await
+            }
             Run::InATerminal(why) => {
                 let message = "Only a person in a terminal can do this, so nothing was done.";
                 Err(Problem::new("only_in_a_terminal", message, why).into())
             }
+        }
+    }
+
+    pub const fn tool_arguments(&self) -> &'static [Argument] {
+        match self.run {
+            Run::Transfer(_, arguments) => arguments,
+            _ => self.arguments,
         }
     }
 
@@ -247,9 +263,14 @@ impl Action {
     /// # Errors
     /// Says which one is wrong and what the action takes.
     pub fn check(&self, given: &Values, voice: &dyn Voice) -> Result<(), Problem> {
+        let arguments = if voice.is_agent() {
+            self.tool_arguments()
+        } else {
+            self.arguments
+        };
         let call = |name: &str| voice.argument(name);
         let wrong = |message: String| {
-            let takes = self.arguments.iter().map(|argument| argument.name);
+            let takes = arguments.iter().map(|argument| argument.name);
             let takes = takes.chain(self.in_workspace.then_some(WORKSPACE));
             let takes: Vec<_> = takes.map(call).collect();
             let next = match &takes[..] {
@@ -259,7 +280,7 @@ impl Action {
             Err(Problem::new("usage", message, next))
         };
         for (name, value) in given {
-            let known = self.arguments.iter().find(|known| known.name == name);
+            let known = arguments.iter().find(|known| known.name == name);
             let kind = match known {
                 Some(argument) => argument.kind,
                 None if self.in_workspace && name == WORKSPACE => Kind::Text,
@@ -269,7 +290,7 @@ impl Action {
                 return wrong(format!("{} has to be {expected}.", call(name)));
             }
         }
-        for argument in self.arguments {
+        for argument in arguments {
             let has = |name: &str| given.get(name).is_some_and(is_given);
             let name = call(argument.name);
             if !has(argument.name) {

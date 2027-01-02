@@ -5,6 +5,7 @@ import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { TableCell } from "./cell";
 import type { Selected } from "./cursor";
+import type { OwnCells } from "./own-cell";
 import { Tick } from "./tick";
 import type { Ticks } from "./ticks";
 import type { Goal } from "./use-finds";
@@ -18,6 +19,7 @@ export function Row({
   index,
   height,
   names,
+  own,
   selected,
   hasKeyboard,
   found,
@@ -34,6 +36,8 @@ export function Row({
   height: number;
   /** Its cells, in their order. */
   names: string[];
+  /** Those that the block shows in a way of its own. */
+  own: OwnCells | undefined;
   /** Only while the cell is in this row. */
   selected: Selected | undefined;
   hasKeyboard: boolean;
@@ -43,7 +47,10 @@ export function Row({
   isTicking: boolean;
   /** It is open beside the table. */
   isOpened: boolean;
-  keepKeyboard: { onMouseDown: (event: MouseEvent) => void; onClick: () => void };
+  keepKeyboard: {
+    onMouseDown: (event: MouseEvent) => void;
+    onClick: () => void;
+  };
   acts: Pick<Cell, "select" | "edit" | "press" | "leave">;
 }) {
   const { records } = useSource();
@@ -80,6 +87,7 @@ export function Row({
             label={records.column({ kind, column: name })!.label}
             place={at + (ticks ? 2 : 1)}
             isFirst={at === 0}
+            special={own?.[name]}
             isOpened={at === 0 && isOpened}
             isActive={isSelected && hasKeyboard}
             isFound={!!look && found?.id === id && found.column === name && isSelected}

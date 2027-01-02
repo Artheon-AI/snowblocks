@@ -1,10 +1,24 @@
 //! What somebody asked a list for: to go on with it, and to show it in each row.
 use serde_json::Value;
-use snowblocks_actions::words::time;
 
-use super::said_as;
+use super::field_said;
 use crate::app::quoted;
 use crate::ask::text;
+use crate::text::Text;
+
+pub(crate) fn dated(mut title: Text, answer: &Value) -> Text {
+    if let Some(day) = answer["for_day"].as_str() {
+        title = title.line(&format!("For {day}"));
+    }
+    for day in answer["days"].as_array().into_iter().flatten() {
+        title = title.line(&format!(
+            "{} is {}",
+            text(&day["written"]),
+            text(&day["day"])
+        ));
+    }
+    title
+}
 
 /// What somebody asked a list for, as they have to write it again to go on.
 pub(crate) fn asked(answer: &Value) -> String {
@@ -32,10 +46,7 @@ pub(super) struct AskedAbout<'a> {
 impl AskedAbout<'_> {
     /// Such as `expected close 2030-05-31`. Empty where the record says nothing.
     pub(super) fn said(&self, record: &Value) -> String {
-        let value = match text(&record[self.field]) {
-            at if self.field == "created_at" => time(at),
-            _ => said_as(&record[self.field], self.reads),
-        };
+        let value = field_said(record, self.field, self.reads);
         if value.is_empty() {
             return value;
         }

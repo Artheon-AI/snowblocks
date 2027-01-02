@@ -920,7 +920,7 @@ checksum = "b35b4f772a1a8b88e5545a67c2d3a62a93d4edccc5a68f2145fe52e39c96d275"
 dependencies = [
  "bit-set",
  "cssparser",
- "foldhash",
+ "foldhash 0.2.0",
  "html5ever",
  "precomputed-hash",
  "selectors",
@@ -1128,6 +1128,12 @@ name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
+
+[[package]]
+name = "foldhash"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
 
 [[package]]
 name = "foldhash"
@@ -1567,13 +1573,22 @@ checksum = "8a9ee70c43aaf417c914396645a0fa852624801b24ebb7ae78fe8272889ac888"
 
 [[package]]
 name = "hashbrown"
+version = "0.15.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
+dependencies = [
+ "foldhash 0.1.5",
+]
+
+[[package]]
+name = "hashbrown"
 version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
 dependencies = [
  "allocator-api2",
  "equivalent",
- "foldhash",
+ "foldhash 0.2.0",
 ]
 
 [[package]]
@@ -1915,6 +1930,16 @@ checksum = "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f"
 dependencies = [
  "byteorder-lite",
  "quick-error",
+]
+
+[[package]]
+name = "imara-diff"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2f01d462f766df78ab820dd06f5eb700233c51f0f4c2e846520eaf4ba6aa5c5c"
+dependencies = [
+ "hashbrown 0.15.5",
+ "memchr",
 ]
 
 [[package]]
@@ -3681,6 +3706,9 @@ name = "snowblocks-actions"
 version = "0.1.0"
 dependencies = [
  "getrandom 0.4.4",
+ "imara-diff",
+ "jiff",
+ "serde",
  "serde_json",
  "snowblocks-local",
  "strsim",
@@ -3709,6 +3737,7 @@ dependencies = [
  "snowblocks-local",
  "snowblocks-release",
  "snowblocks-setup",
+ "tempfile",
  "tokio",
  "unicode-width",
 ]
@@ -3740,7 +3769,9 @@ dependencies = [
  "anyhow",
  "apple-native-keyring-store",
  "axum",
+ "base64 0.23.1",
  "dbus-secret-service-keyring-store",
+ "futures-util",
  "getrandom 0.4.4",
  "http",
  "keyring-core",
@@ -3750,12 +3781,14 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "snowblocks-actions",
  "snowblocks-local",
  "snowblocks-release",
  "snowblocks-setup",
  "tauri",
  "tauri-build",
  "tauri-plugin-window-state",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -3800,12 +3833,15 @@ dependencies = [
  "base64 0.23.1",
  "clap",
  "email_address",
+ "futures-util",
  "getrandom 0.4.4",
+ "hmac 0.13.0",
  "http",
  "image",
  "quick-xml",
  "reqwest",
  "rmcp",
+ "rustix",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -3814,8 +3850,10 @@ dependencies = [
  "snowblocks-local",
  "snowblocks-release",
  "sqlx",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tower",
  "tower-http 0.7.1",
  "tracing",

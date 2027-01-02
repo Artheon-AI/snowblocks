@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH gone AS (DELETE FROM unknown_files u\n             WHERE first_seen <= statement_timestamp() - interval '360 hours'\n             AND NOT EXISTS (SELECT FROM file_contents WHERE workspace_id=u.workspace_id AND id=u.content_id)\n             RETURNING workspace_id, content_id)\n             INSERT INTO removed_files SELECT * FROM gone ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "d75885f8de1d8f0766c8bbb6799e136bc559d982a2bf75813016829729bf1036"
+}

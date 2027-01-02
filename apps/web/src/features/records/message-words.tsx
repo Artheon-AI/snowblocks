@@ -1,5 +1,5 @@
 import type { Act } from "@/sync/records/act";
-import { isThere } from "@/sync/records/acts";
+import { isThere } from "@/sync/records/act";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { numbered, small } from "./changes";
 import { NameOf } from "./record-link";
@@ -12,7 +12,7 @@ import { KeptWhere, MovedTo, NamesOf, SetTo, whyNoneOf } from "./where";
 function Outcome({ act }: { act: Act }) {
   const { records, block } = useSource();
   const { what, does, state, isAgain, undone } = act;
-  const { Stays } = useLook("kind" in what ? what.kind : undefined) ?? {};
+  const { Stays, gone } = useLook("kind" in what ? what.kind : undefined) ?? {};
   const own = block.words?.(act);
   if (own) return own;
   switch (what.did) {
@@ -24,11 +24,22 @@ function Outcome({ act }: { act: Act }) {
       if (isThere(act)) return <>{name} is back</>;
       return (
         <>
-          {name} is in the trash
+          {name} {gone ?? "is in the trash"}
           {Stays && state === "done" && <Stays id={what.id} />}
         </>
       );
     }
+    case "finished":
+    case "reopened": {
+      const name = <NameOf id={what.id} missing={`An erased ${what.kind}`} />;
+      if (does === "undo" && !isAgain)
+        return `Undone: ${what.did === "finished" ? `finished a ${what.kind}` : `opened a ${what.kind} again`}`;
+      if (what.did === "reopened") return <>{name} is open again</>;
+      // Where it stands within a sentence it is one itself.
+      return state === "done" ? <>Done: {name}</> : <>{name} is done</>;
+    }
+    case "completed":
+      return `${what.ids.length.toLocaleString("en")} are done`;
     case "trashed": {
       const all = `${what.ids.length.toLocaleString("en")} ${what.called}`;
       return isThere(act) ? `${all} are back` : `${all} are in the trash`;
@@ -152,6 +163,8 @@ export function Words({ act }: { act: Act }) {
       return `Nothing was changed. ${whyNoneOf(problem, records.column(act.what)?.label ?? "Value")}`;
     if (problem === "options_for_admins")
       return "Nothing was taken back. Only the Owner and Admins change stages and reasons.";
+    if (does === "erase" && problem === "changed")
+      return `${act.called ?? "The record"} is not erased. Something else would go by now than you were shown.`;
     if (problem === "not_trashed") return "This is not in the trash any more, so it stays.";
     if (problem === "missing" && act.what.did === "trashed")
       return "Nothing was deleted. One of them is not there any more.";
@@ -159,7 +172,8 @@ export function Words({ act }: { act: Act }) {
     if (problem === "missing") return "This is not there any more.";
     return `This was not accepted. Check your access and try again.${some}`;
   }
-  if ((does === "edit" || does === "move") && !act.change) return "They all say that already";
+  if ((does === "edit" || does === "move") && !act.change)
+    return block.words?.(act) ?? "They all say that already";
   if (act.kept)
     return (
       <>
@@ -169,9 +183,13 @@ export function Words({ act }: { act: Act }) {
   if (act.what.did === "set" && does === "undo" && undone?.records)
     return (
       <>
-        {!isAgain && "Undone: "}
-        <SetTo what={act.what} isInside={!isAgain} />
-        {isAgain && " again"}
+        {block.words?.(act) ?? (
+          <>
+            {!isAgain && "Undone: "}
+            <SetTo what={act.what} isInside={!isAgain} />
+            {isAgain && " again"}
+          </>
+        )}
         {undone.stayed_count > 0 && `, but ${howMany(undone)}.`}
       </>
     );

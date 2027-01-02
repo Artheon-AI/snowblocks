@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.id AS \"id!\" FROM unnest($2::uuid[]) d(id)\n        CROSS JOIN LATERAL (SELECT number FROM deal_stays s WHERE s.workspace_id=$1\n            AND s.deal_id=d.id AND s.counts ORDER BY number DESC LIMIT 1) stay\n        WHERE NOT EXISTS (SELECT FROM made_tasks m WHERE m.workspace_id=$1\n            AND m.deal_id=d.id AND m.stay=stay.number)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "950340d000cc612dc2f19bb64505c3b02cc710f47bc54aa7f69c1c8437d4673b"
+}

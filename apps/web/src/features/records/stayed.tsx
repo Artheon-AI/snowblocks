@@ -1,9 +1,10 @@
 import { Fragment } from "react";
 
-import { saidIn, textOf } from "@/sync/records/columns";
+import { calledAmong } from "@/components/person";
+import { saidIn, textOf, wordsIn } from "@/sync/records/columns";
 import type { FieldPart, Stayed, Undone } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
-import { betweenOf, oneOf, small } from "./changes";
+import { betweenOf, numbered, oneOf, small } from "./changes";
 import { useLook } from "./record-mark";
 import { Named, Said } from "./sentence";
 import { useSource } from "./source";
@@ -24,7 +25,7 @@ export function StayedValue({ one }: { one: Stayed }) {
   const is = main || found;
   const several = oneOf(is);
   const what = main ? `main ${several}` : is.most ? several : small(is.name);
-  const said = (value: unknown) => <Said part={{ is }} text={textOf(value)} />;
+  const said = (value: unknown) => <Said part={{ is }} text={wordsIn(value)} />;
   // One of several that is not there has no other value in its place.
   const isGone = is.most && !main && now == null;
   // They are still there, as something else than the undo wanted.
@@ -62,6 +63,7 @@ export function StayedValue({ one }: { one: Stayed }) {
       {because === "invalid" && "The field does not take this any more."}
       {because === "holds" && (holds ?? "Something else still depends on it.")}
       {because === "missing" && "It is not there any more."}
+      {because === "only_reads" && "A Viewer cannot be given this."}
       {because === "trashed" && "That is in the trash."}
       {because === "erased" && "That was erased."}
     </>
@@ -69,12 +71,19 @@ export function StayedValue({ one }: { one: Stayed }) {
 }
 
 function WholeRecord({ one: { kind, id, because } }: { one: Stayed }) {
+  const { about } = useLook(kind) ?? {};
   const it = <Named {...{ kind, id }} />;
   switch (because) {
     case "changed":
       return <>{it} stayed. Somebody changed it since.</>;
     case "linked":
       return <>{it} stayed. Others are linked to it since.</>;
+    case "about":
+      return (
+        <>
+          {it} stayed. {about ?? "Something is about it since."}
+        </>
+      );
     case "trashed":
       return <>{it} is in the trash, so nothing in it changed.</>;
     case "erased":
@@ -82,6 +91,16 @@ function WholeRecord({ one: { kind, id, because } }: { one: Stayed }) {
     default:
       return <>{it} stayed as it was.</>;
   }
+}
+
+/** Whom an undo could not give something back to, because they left meanwhile. */
+export function NotReturned({ undone: { not_returned = [] } }: { undone: Undone }) {
+  const { people } = useSource();
+  return not_returned.map((one) => (
+    <p key={one.username} className="text-pretty text-text-2">
+      {numbered(one.count, "record")} did not go back to {calledAmong(people, one)}, who left.
+    </p>
+  ));
 }
 
 /** "3 values stayed as they were". What came or went as a whole is a record and not a value. */

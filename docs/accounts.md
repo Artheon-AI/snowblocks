@@ -120,7 +120,9 @@ codex mcp add snowblocks --url https://snowblocks.example.com/mcp
 
 It opens a page in your browser. That page shows what the agent calls itself, the instance, the account it will use and where the access goes. Nobody has checked the name, so select **Allow** only if you just started this. If you select **Don’t allow** or close the page, nothing is connected. The page works for 10 minutes and one answer.
 
-The agent can then do what you can, in every workspace of yours. It can never change your password, sign in anyone else, make someone an Admin, hand over or delete a workspace, or erase a contact or company for good. If you ask for one of the last four, it tells you where you do it yourself: in **Settings → Workspace**, under **CRM → Trash**, or with `snowblocks` in a terminal. It also has no tools for what asks for your password, takes a file or sets the domain. What you may not do, it may not do either. Its access ends when you disconnect it or change your password, or when it was not used for 90 days. Logging out the browser that allowed it does not end it.
+The agent can then do what you can, in every workspace of yours. It can never change your password, sign in anyone else, make someone an Admin, hand over or delete a workspace, or erase a record for good. If you ask for one of the last four, it tells you where you do it yourself: in **Settings → Workspace**, under **CRM → Trash**, or with `snowblocks` in a terminal. It also has no tools for what asks for your password, changes a photo or workspace picture, or sets the domain. What you may not do, it may not do either. Its access ends when you disconnect it or change your password, or when it was not used for 90 days. Logging out the browser that allowed it does not end it.
+
+An agent can add and read text files directly, up to 20,000 characters. For a longer text it gets the first 20,000 and a command for the whole file. For other files it needs a terminal. The command carries a secret for one transfer that expires after ten minutes. Keep it out of shared logs and shell history. Anyone who can see the command while it runs may be able to use it.
 
 An agent also reads what others wrote in Snowblocks. A text can mislead it into something that you did not want. So let it ask you before it changes who belongs to a workspace, deletes something or shares it with everyone. Snowblocks marks what your agent should ask you first: inviting someone or making a new link for them, changing a role, removing a member, leaving a workspace and sharing a personal block. Claude Code then asks you each time, whatever you allowed before. **The marks only help in a program that respects them.** Snowblocks cannot tell whether you were asked. ChatGPT made an invitation in our trial as soon as we told it to, and asked nothing. Its settings for a plugin have **Allow read-only tools**, with which it asks before each change, as it says there. Choose that for Snowblocks.
 
@@ -144,6 +146,23 @@ If two have the same name, name one by the start of its ID, which `agent list` s
 A program that you connect a second time can be there twice. The dates say which one is the old one.
 
 [ADR 11](adr/0011-agents.md) says why it works like this.
+
+## Someone leaves a workspace
+
+The Owner can remove any other member. An Admin can remove Editors and Viewers. Check how much belongs to someone and choose who gets it with these commands.
+
+```sh
+snowblocks member list --records-of nora -w Tidewell
+snowblocks member remove nora --records-to felix -w Tidewell
+```
+
+Use usernames. The second command asks you to confirm the person who leaves. In a script add `--confirm nora` after checking the counts and the new owner.
+
+Access ends first, on every device and for every agent. The account stays. Contacts, companies, deals and open tasks then go to the member you chose, up to 500 at a time. Won and lost deals go over too, and the history keeps who owned them before. Finished tasks and records in the trash stay with their owner. What someone wrote and who did the work stay in the history.
+
+Choose a member who can edit, or use `me` to take the records yourself. Without `--records-to`, or if someone leaves on their own, all their records stay with them. Run the same command with `--records-to` later to finish an interrupted handover or pick up records brought back from the trash. Another Admin can finish it too. If the person has joined again, removing them ends their new membership.
+
+Each save appears in Recent changes. An undo leaves an assignment alone if the old owner is gone and says how many records could not go back to them.
 
 ## Someone forgot their password
 
@@ -173,7 +192,7 @@ Send a link only to the person it is for, in a way you already use with them. Ca
 | Someone becomes an instance administrator | Nothing |
 | Someone stops being one, or is removed | No session. Every open link for a new password that they made |
 
-A page that is open hears of it at once, and says that the session ended. A change that was not saved there yet is lost.
+A page that is open hears of it at once, and says that the session ended. Unsaved changes can be lost. [Notes wait in the browser](using.md#when-the-connection-drops) until you sign in again. Copy them before logging out.
 
 ## What an administrator can and cannot do
 
@@ -200,7 +219,7 @@ ORDER BY e.at DESC LIMIT 100;
 **The whole instance, or a copy of its database.** Someone who has the database can try to guess passwords from it, for as long as they like. It has no password, link, code or session in a form that works by itself.
 
 1. Close the way they got in.
-2. Stop Snowblocks and run the statements of step 3 in [Go back to a copy](restore.md). They sign out everyone and end every open link.
+2. Stop Snowblocks and run the statements of step 3 in [Go back to a copy](restore.md). They sign out everyone, disconnect agents and end open links and file transfers.
 3. Replace the password of every instance administrator with `snowblocks server recover`, or `just recover-admin` in a checkout. Do it before you start Snowblocks, because a password that was guessed works again from then on. It needs only the database.
 4. Start Snowblocks and ask everyone to change their password.
 5. Invite again whoever has not joined yet. The invitations that were open have ended.

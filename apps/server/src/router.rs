@@ -22,7 +22,7 @@ use crate::native_blocks::crm;
 use crate::origin::{self, Origins};
 use crate::platform::{Database, Failure};
 use crate::versions::{self, Versions};
-use crate::{address, agents, blocks, health, pictures, records, web, workspaces};
+use crate::{address, agents, blocks, health, pictures, records, uploads, web, workspaces};
 
 async fn trace_request(request: Request, next: Next) -> Response {
     static NEXT_ID: AtomicU64 = AtomicU64::new(1);
@@ -32,15 +32,17 @@ async fn trace_request(request: Request, next: Next) -> Response {
         .get::<MatchedPath>()
         .map(MatchedPath::as_str);
     let span = tracing::info_span!("request", id, method = %request.method(), route);
-    let mut response = tokio::time::timeout(
-        std::time::Duration::from_secs(patience(route)),
-        next.run(request).instrument(span.clone()),
-    )
-    .await
-    .unwrap_or_else(|_| {
-        tracing::error!(parent: &span, "Request timed out");
-        ([(header::CACHE_CONTROL, "no-store")], Failure::Unavailable).into_response()
-    });
+    let limit = patience(route);
+    let work = next.run(request).instrument(span.clone());
+    let mut response = match limit {
+        None => work.await,
+        Some(seconds) => tokio::time::timeout(std::time::Duration::from_secs(seconds), work)
+            .await
+            .unwrap_or_else(|_| {
+                tracing::error!(parent: &span, "Request timed out");
+                ([(header::CACHE_CONTROL, "no-store")], Failure::Unavailable).into_response()
+            }),
+    };
     response.headers_mut().insert("x-request-id", id.into());
     let status = response.status();
     if status.is_server_error() {
@@ -53,7 +55,10 @@ async fn trace_request(request: Request, next: Next) -> Response {
 
 /// How many seconds a request may take. One that ends early changes nothing, so whoever repeats it
 /// starts again. What removes or brings back much at once has 30 seconds of its own in the database.
-fn patience(route: Option<&str>) -> u64 {
+fn patience(route: Option<&str>) -> Option<u64> {
+    if route.is_some_and(uploads::transfers) {
+        return None;
+    }
     let removes = |route: &str| {
         let much = [
             "/records/erase",
@@ -65,9 +70,9 @@ fn patience(route: Option<&str>) -> u64 {
             .any(|end| route.strip_prefix("/api/workspaces/{workspace_id}") == Some(end))
     };
     if route.is_some_and(|route| pictures::brings_a_file(route) || removes(route)) {
-        60
+        Some(60)
     } else {
-        12
+        Some(12)
     }
 }
 
@@ -108,6 +113,7 @@ fn api() -> OpenApiRouter<Database> {
         .merge(workspaces::routes())
         .merge(blocks::routes())
         .merge(pictures::routes())
+        .merge(uploads::routes())
         .merge(records::routes())
         .merge(crm::routes())
         // For the routes of records, and for whoever waits for changes to them.
@@ -142,12 +148,19 @@ pub(crate) fn inside(
         .layer(cors)
         .layer(Extension(door.clone()))
         .layer(Extension(versions))
+        .layer(Extension(uploads::Store::new(config.files.clone())))
         .layer(Extension(Bank::new(config)))
         .layer(middleware::from_fn_with_state(door, door::keep_out));
 
     let (router, document) = api().split_for_parts();
     let programs = agents::protocol_routes().route_layer(middleware::from_fn(not_another_page));
-    let router = router.merge(agents::open_routes()).merge(programs);
+    let transfers = uploads::pass_routes()
+        .layer(Extension(crm::KINDS))
+        .route_layer(middleware::from_fn(not_another_page));
+    let router = router
+        .merge(agents::open_routes())
+        .merge(programs)
+        .merge(transfers);
     let router = match &config.web_dir {
         Some(dir) => router.merge(web::client(dir)),
         None => router,
@@ -220,7 +233,7 @@ mod tests {
         let paths = openapi_document().paths.paths;
         let mut long: Vec<_> = paths
             .keys()
-            .filter(|path| patience(Some(path)) == 60)
+            .filter(|path| patience(Some(path)) == Some(60))
             .collect();
         long.sort();
         assert_eq!(
@@ -234,6 +247,8 @@ mod tests {
                 "/api/workspaces/{workspace_id}/records/undo",
             ]
         );
-        assert_eq!(patience(None), 12);
+        assert_eq!(patience(None), Some(12));
+        let transfers = paths.keys().filter(|path| patience(Some(path)).is_none());
+        assert_eq!(transfers.count(), 2);
     }
 }

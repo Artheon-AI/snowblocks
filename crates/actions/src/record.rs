@@ -5,10 +5,13 @@
 //! first, and `version` lets it be decided from what was read before.
 pub(crate) mod changes;
 mod condition;
+mod days;
 pub(crate) mod find;
 pub(crate) mod names;
+pub mod note;
 mod page;
 mod save;
+pub mod task;
 mod trash;
 
 pub use self::names::called;
@@ -23,6 +26,7 @@ use self::names::{Names, all, offered};
 use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
 use crate::native_blocks::pipeline::option::sentence;
 use crate::outcome::{Outcome, Problem};
+use crate::person;
 use crate::text;
 use crate::work::{MEMBERS, Place, Work};
 
@@ -30,11 +34,11 @@ const EDITORS: &str = "Only the Owner, Admins and Editors of a workspace can cha
 const ERASERS: &str = "Only the Owner and Admins of a workspace can erase records for good.";
 
 /// Every kind of record that the API has.
-const KINDS: &[&str] = &["contact", "company", "deal"];
+const KINDS: &[&str] = &["contact", "company", "deal", "task", "note", "file"];
 
 pub const GROUP: Group = Group {
     name: "record",
-    about: "Lists, adds, changes, deletes and brings back the records of a workspace: contacts, companies and deals.",
+    about: "Work with contacts, companies, deals, tasks, notes and files.",
     actions: &[
         LIST, SHOW, ADD, EDIT, REMOVE, RESTORE, UNDO, ERASE, HISTORY, FIELDS,
     ],
@@ -74,22 +78,21 @@ const CURSOR: Argument = Argument::text("cursor", "CURSOR", "From the last answe
 
 pub const LIST: Action = Action {
     name: "list",
-    about: "Lists the records of one kind by name, 50 at a time, then a cursor.",
-    more: "{record fields} has the operators for where.",
+    about: "Lists 50 records per page.",
+    more: "Operators in {record fields}, full notes in {record show}.",
     arguments: &[
         KIND,
         Argument::text(
             "search",
             "WORDS",
-            "In names, addresses, phones, websites, company and contacts",
+            "Names, addresses, phones, websites, links and note text",
         ),
         Argument::new(
             "where",
             "CONDITION",
             Kind::Texts,
-            "All must fit. FIELD OPERATOR VALUE, such as owner is not nora (or has none), stage is \
-             Won or Lost, phones is empty, value more than 18k, expected_close before today, \
-             created_at in the last 30 days",
+            "All must fit. E.g. owner is not nora (or has none), stage is Won or Lost, \
+             phones is empty, value more than 18k, due before today, created_at in the last 30 days",
         ),
         ANY,
         Argument::text("sort", "FIELD", "Such as status, created_at desc"),
@@ -108,12 +111,15 @@ pub const SHOW: Action = Action {
     name: "show",
     about: "Shows one record with its version.",
     more: "",
-    arguments: &[Argument::text(
-        "record",
-        "ID",
-        "Its ID, link, name, email address, domain or number",
-    )
-    .needed(Need::Required)],
+    arguments: &[
+        Argument::text(
+            "record",
+            "ID",
+            "Its ID, link, name, email address, domain or number",
+        )
+        .needed(Need::Required),
+        Argument::new("version", "NUMBER", Kind::Number, "From history"),
+    ],
     in_workspace: true,
     operations: &["readRecords"],
     effect: Effect::Reads,
@@ -125,12 +131,10 @@ pub const SHOW: Action = Action {
 pub const ADD: Action = Action {
     name: "add",
     about: "Adds up to 500 records of one kind.",
-    more: "{record fields} says what they can have. Options, people and companies go by name \
-           and have to be there. new_company and new_contact add one that nobody has yet, in the \
-           same change. The company of an email address is added by itself. also has them. A deal \
-           is about a company or a contact, and without a name it is called like them. Its value \
-           is such as 18k or 1,500 + 600/month for 24 months. similar \
-           names records that may be the same.",
+    more: "See {record fields}. Use names or new_company and new_contact. Email can add a company. \
+           also lists additions, similar possible duplicates. Deals need a company or contact and \
+           can take its name. E.g. 1,500 + 600/month for 24 months. Tasks take title, due, owner \
+           (no Viewers), about. Notes take title, text, about. In text @[contact:ID] mentions one. Days take YYYY-MM-DD, today, tomorrow or a weekday.",
     arguments: &[
         KIND,
         Argument::new(
@@ -151,30 +155,19 @@ pub const ADD: Action = Action {
 
 pub const EDIT: Action = Action {
     name: "edit",
-    about: "Changes records and says what it replaced.",
-    more: "Always give the version that you read. If someone changed the same field since, \
-           nothing is saved. new_company and new_contact go under set. The stage of a deal wins, \
-           loses or opens it again. Lost needs lost_because. A win can make its company a customer, \
-           which also has.",
+    about: "Edits records, returning old values.",
+    more: "Give version read (required for note text). Disputed lines stay saved (conflicts). \
+           Other conflicts refuse all. Put new_company and new_contact under set. Stage wins, loses \
+           (needs lost_because) or reopens. Wins can make customers.",
     arguments: &[Argument::new(
         "records",
         "FIELD=VALUE",
         Kind::Records(&[
             Argument::text("id", "ID", "Its ID, name or address").needed(Need::Required),
             Argument::new("version", "NUMBER", Kind::Number, "The one you read"),
-            Argument::new(
-                "set",
-                "",
-                Kind::Fields,
-                "Fields with one value. Null empties one",
-            ),
-            Argument::new(
-                "add",
-                "",
-                Kind::Fields,
-                "Lists for fields with several values",
-            ),
-            Argument::new("remove", "", Kind::Fields, "The same, to take away"),
+            Argument::new("set", "", Kind::Fields, "Single values. Null clears"),
+            Argument::new("add", "", Kind::Fields, "Lists of values to add"),
+            Argument::new("remove", "", Kind::Fields, "Lists to remove"),
         ]),
         "Up to 500",
     )
@@ -236,7 +229,10 @@ pub const ERASE: Action = Action {
     name: "erase",
     about: "Erases up to 500 records in the trash for good.",
     more: "Everything that the history says about them goes as well. The server does this by itself \
-           after 30 days.",
+           after 30 days. Before confirming, check the separate list of full names, email addresses, \
+           phone numbers and profile links in tasks, notes, \
+           file names, deals and their losses, company names and descriptions, and job titles. \
+           What you leave there stays.",
     arguments: &[Argument::new("records", "ID", Kind::Texts, "Their IDs").needed(Need::Required)],
     in_workspace: true,
     operations: &["findMentions", "eraseRecords"],
@@ -253,15 +249,15 @@ pub const ERASE: Action = Action {
 
 pub const HISTORY: Action = Action {
     name: "history",
-    about: "Lists who changed what, when and what was there before.",
-    more: "Newest first, 25 at a time, then a cursor. A run is what an agent did without a break of \
-           10 minutes. Everything lists only its newest change. A company has those of \
-           its contacts too.",
+    about: "Activity and past values, newest first.",
+    more: "25 per page. A company includes its contacts and deals. Runs group agent changes less than 10 minutes apart.",
     arguments: &[
-        Argument::text(
-            "record",
-            "ID",
-            "Of a record, change or run, or its name. Else everything",
+        Argument::text("record", "ID", "Record, change or run. Else all"),
+        Argument::new(
+            "show",
+            "KIND",
+            Kind::Choice(&["change", "note", "task", "file"]),
+            "One kind on a record",
         ),
         CURSOR,
     ],
@@ -275,7 +271,7 @@ pub const HISTORY: Action = Action {
 
 pub const FIELDS: Action = Action {
     name: "fields",
-    about: "Lists the fields of one kind, with those of your team.",
+    about: "Lists fields, including your team's.",
     more: "",
     arguments: &[KIND],
     in_workspace: true,
@@ -314,6 +310,7 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "cursor": list["next"].take(),
         "labels": names.labels(kind),
     });
+    names.dated(&list, &mut answer);
     // Not every kind is worth something.
     if list["sums"].is_object() {
         answer["sums"] = list["sums"].take();
@@ -384,6 +381,12 @@ async fn compared(
     field: &Value,
     value: &Value,
 ) -> Result<Value, Outcome> {
+    if matches!(text(&field["type"]), "date" | "moment")
+        && let Some(day) = value.as_str()
+        && (!condition::is_period(day) || matches!(day, "today" | "tomorrow"))
+    {
+        return Ok(names.day(field, value)?);
+    }
     // It was read with its operator.
     if field["type"] == "money" {
         return Ok(value.clone());
@@ -401,16 +404,31 @@ async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let given = work.text("record").unwrap_or_default();
     let (id, kind) = find::found(work, &place, KINDS, given).await?;
-    let found = read(work, &place, &[&id.into()], None).await?;
+    let version = work.given("version").as_u64();
+    let found = read(work, &place, &[&id.into()], version).await?;
     let record = all(&found["records"]).first();
+    if let Some(version) = version
+        && record.and_then(|r| r["version"].as_u64()) != Some(version)
+    {
+        return Err(Problem::new(
+            "no_version",
+            "This version is unavailable.",
+            work.said("Choose a version from {record history}."),
+        )
+        .into());
+    }
     let record = record.filter(|one| kind.is_none_or(|kind| one["kind"] == *kind));
     let record = record.ok_or_else(|| nowhere(work))?;
     let mut names = Names::new(&place);
     names.learn(&found);
     names.describe(work, text(&record["kind"])).await?;
+    let mut shown = names.record(record);
+    if record["kind"] == "task" && record["added_by"].is_null() {
+        shown["added_by"] = person::snowblocks();
+    }
     Ok(json!({
         "workspace": place.shown,
-        "record": names.record(record),
+        "record": shown,
         "labels": names.labels(text(&record["kind"])),
     }))
 }
@@ -440,10 +458,14 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
         None => Value::Null,
     };
     let input = json!({
-        "workspace": place.context, "id": id, "cursor": work.text("cursor"),
+        "workspace": place.context, "id": id, "cursor": work.text("cursor"), "show":work.text("show"),
     });
     let mut told = work.call("recordHistory", input).await?;
-    if all(&told["entries"]).is_empty() && !id.is_null() && work.text("cursor").is_none() {
+    if all(&told["entries"]).is_empty()
+        && told["kind"].is_null()
+        && !id.is_null()
+        && work.text("cursor").is_none()
+    {
         return Err(nowhere(work).into());
     }
     let mut names = Names::new(&place);
@@ -457,8 +479,15 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
     for kind in &kinds {
         names.describe(work, kind).await?;
     }
-    let mut own_kind = Value::Null;
+    let mut own_kind = told["kind"].take();
     for entry in entries.as_array_mut().into_iter().flatten() {
+        if entry["source"] == "server" && entry["person"].is_null() {
+            entry["person"] = person::snowblocks();
+        }
+        if entry["entry"] == "pointer" {
+            entry["name"] = names.name_of(&entry["id"])["name"].take();
+            continue;
+        }
         if entry["entry"] == "change" {
             entry["fields"] = replaced(&names, text(&entry["kind"]), &entry["fields"]);
             // Most entries are about the record that was asked for.
@@ -492,6 +521,7 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "record": { "id": id, "kind": own_kind },
         "entries": entries,
         "cursor": told["next"].take(),
+        "older":told["older"].take(), "available":told["available"].take(), "show":work.text("show"),
         "labels": kinds.iter().flat_map(|kind| all(&names.labels(kind)).to_vec()).collect::<Vec<_>>(),
     }))
 }
@@ -538,6 +568,10 @@ fn part(part: &Value) -> Value {
 fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
     let mut said = field.clone();
     let mut link = "A name or an ID".to_owned();
+    if let Some(kinds) = field["kinds"].as_array() {
+        let kinds: Vec<_> = kinds.iter().map(text).collect();
+        link = format!("Name or ID of a {}", kinds.join(", "));
+    }
     let keys = all(&field["parts"])
         .iter()
         .map(|part| text(&part["called"]));
@@ -600,6 +634,8 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
              months and currency. Without months it is for 12, and without a currency in that of the \
              amount it replaces, or else of the workspace"
         }
+        "text" if (kind, text(&field["field"])) == ("note", "text") => note::MENTIONS,
+        "person" if field["edits"] == true => names::WHO_CAN_EDIT,
         "person" => "A username. {member list} has them",
         "link" => &link,
         "domain" => "Such as berg.example, but none that many share",

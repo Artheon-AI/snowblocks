@@ -8,7 +8,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU16;
 
 use thiserror::Error;
-use tracing_subscriber::EnvFilter;
+use tracing_subscriber::{EnvFilter, filter::filter_fn, prelude::*};
 
 pub use address::{AddressError, InstanceAddress};
 pub use public::{is_host_name, public_origin};
@@ -102,11 +102,14 @@ pub fn init_tracing(default: &str) -> Result<(), ConfigError> {
         }
         _ => return Err(ConfigError::InvalidLogFilter),
     };
-    let mut log = tracing_subscriber::fmt().with_env_filter(filter);
-    // A service writes to the log of the system, which shows colours as rubbish.
-    if !std::io::stdout().is_terminal() {
-        log = log.with_ansi(false);
-    }
-    log.init();
+    // The protocol library traces entire requests and answers, including
+    // credentials for transfers. Even a targeted RUST_LOG must not print them.
+    let safe = filter_fn(|event| !event.target().starts_with("rmcp"));
+    let log = tracing_subscriber::fmt::layer().with_ansi(std::io::stdout().is_terminal());
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(safe)
+        .with(log)
+        .init();
     Ok(())
 }

@@ -1084,6 +1084,72 @@
           "emails": ["iker@marivela.example"]
         }
       ]
+    },
+    {
+      "name": "Veldhorst Parts",
+      "website": "https://veldhorst.example",
+      "description": "Spare parts, picked and sent the same day.",
+      "location": "Eindhoven, Netherlands",
+      "employees": 95,
+      "industry": "Manufacturing",
+      "status": "Prospect",
+      "source": "Advertising",
+      "owner": "felix",
+      "days": 18,
+      "people": [
+        {
+          "first_name": "Daan",
+          "last_name": "Kuiperveld",
+          "job_title": "Head of Logistics",
+          "emails": ["daan@veldhorst.example"]
+        }
+      ]
+    },
+    {
+      "name": "Corvindle Foods",
+      "website": "https://corvindle.example",
+      "description": "Chilled food for schools and hospitals.",
+      "location": "Manchester, United Kingdom",
+      "employees": 230,
+      "industry": "Food and hospitality",
+      "status": "Prospect",
+      "source": "Advertising",
+      "owner": "nora",
+      "days": 4,
+      "people": []
+    },
+    {
+      "name": "Fernsward Payroll",
+      "website": "https://fernsward.example",
+      "description": "Payroll for companies with shift workers.",
+      "location": "Ghent, Belgium",
+      "employees": 48,
+      "industry": "Finance",
+      "status": "Partner",
+      "source": "Event",
+      "owner": "adam",
+      "days": 160,
+      "people": []
+    },
+    {
+      "name": "Saltmere Capital",
+      "website": "https://saltmere.example",
+      "description": "Invests early in software for small companies.",
+      "location": "London, United Kingdom",
+      "employees": 12,
+      "industry": "Finance",
+      "status": "Partner",
+      "source": "Referral",
+      "owner": "nora",
+      "days": 420,
+      "people": [
+        {
+          "first_name": "Elin",
+          "last_name": "Sandfjell",
+          "job_title": "Partner",
+          "emails": ["elin@saltmere.example"]
+        }
+      ]
     }
   ],
   "deals": [
@@ -1655,6 +1721,302 @@
         { "to": "New", "days": 160, "at": "10:20", "expected_close": -118 },
         { "to": "Lost", "days": 118, "at": "15:11", "lost_because": "Timing" }
       ]
+    }
+  ],
+  "tasks": [
+    {
+      "title": "Send pilot terms to Ines",
+      "by": "nora",
+      "due": 2,
+      "about": ["Halden Robotics, pilot"]
+    },
+    {
+      "title": "Show shift swaps to Tomás",
+      "by": "nora",
+      "due": 1,
+      "about": ["Kestrel Payments, team plan"]
+    },
+    {
+      "title": "Answer Callum on quarterly billing",
+      "by": "nora",
+      "due": 0,
+      "about": ["Lumen & Rye, annual plan"]
+    },
+    {
+      "title": "Book the expansion call with Dalia",
+      "by": "felix",
+      "due": 1,
+      "about": ["Northgate Freight, 20 more seats"]
+    },
+    {
+      "title": "Check the seat count before the renewal",
+      "by": "adam",
+      "due": 30,
+      "about": ["Brightfenn Health, renewal"]
+    },
+    {
+      "title": "Ask Owen who signs",
+      "by": "felix",
+      "due": -3,
+      "about": ["Ashgrove Wholesale, 25 seats"]
+    },
+    {
+      "title": "Agree which shifts the pilot covers",
+      "by": "felix",
+      "due": 6,
+      "about": ["Vintergatan Logistik, pilot"]
+    },
+    {
+      "title": "Send the price for 14 night teams",
+      "by": "nora",
+      "due": 5,
+      "about": ["Merivane Cleaning, night teams"]
+    },
+    {
+      "title": "Find out how they plan the second site",
+      "by": "nora",
+      "due": -1,
+      "about": ["Nordhavn Cold Chain, second site"]
+    },
+    {
+      "title": "Prepare the visit in Oxford",
+      "by": "adam",
+      "due": 21,
+      "about": ["Brindlemoor Nurseries, rota for 11 sites"]
+    },
+    {
+      "title": "Send two references from care homes",
+      "by": "adam",
+      "due": -5,
+      "about": ["Stonewold Homes, shared staff pool"]
+    },
+    {
+      "title": "Call the head nurse about the rota",
+      "by": "adam",
+      "due": 7,
+      "about": ["Halcyre Dental, eight practices"]
+    },
+    {
+      "title": "Pick it up again after the season",
+      "by": "felix",
+      "due": 26,
+      "about": ["Solvang Fisk, export team"]
+    },
+    {
+      "title": "Write up what Ruben asked about billing",
+      "by": "nora",
+      "due": 0,
+      "about": ["Halden Robotics", "Ruben de Wit"]
+    },
+    {
+      "title": "Ask Adam for a rota import example",
+      "by": "nora",
+      "due": 5,
+      "about": ["Halden Robotics"]
+    },
+    {
+      "title": "Try calling Daan again",
+      "by": "felix",
+      "due": 2,
+      "about": ["Daan Kuiperveld"]
+    },
+    {
+      "title": "Confirm that Corvindle runs its own warehouses",
+      "by": "nora",
+      "due": -2,
+      "about": ["Corvindle Foods"]
+    },
+    {
+      "title": "Thank Fernsward for the introduction",
+      "by": "nora",
+      "due": null,
+      "about": ["Fernsward Payroll"]
+    },
+    {
+      "title": "Collect three customers for the spring event",
+      "by": "adam",
+      "due": null,
+      "about": []
+    },
+    {
+      "title": "Prepare the March review with Dalia",
+      "by": "felix",
+      "due": 72,
+      "about": ["Northgate Freight"]
+    },
+    {
+      "title": "Send Elin the December numbers",
+      "by": "nora",
+      "due": 15,
+      "about": ["Elin Sandfjell"]
+    },
+    {
+      "title": "Send the proposal to Halden",
+      "by": "nora",
+      "due": -6,
+      "about": ["Halden Robotics, pilot"],
+      "done": 6
+    },
+    {
+      "title": "Log notes from the Northgate call",
+      "by": "felix",
+      "due": -2,
+      "about": ["Northgate Freight"],
+      "done": 2
+    },
+    {
+      "title": "Reply to Kestrel about security",
+      "by": "nora",
+      "due": -1,
+      "about": ["Kestrel Payments"],
+      "done": 1
+    },
+    {
+      "title": "Send Hanne the renewal papers",
+      "by": "felix",
+      "due": -15,
+      "about": ["Frostholmen Cold Storage"],
+      "done": 16
+    }
+  ],
+  "notes": [
+    {
+      "title": "Before the renewal in March",
+      "by": "felix",
+      "days": 3,
+      "at": "15:02",
+      "text": "Dalia pays for 40 seats and uses 37. Leeds adds 20.\n\nSunita decides about money, Dalia about everything else. Offer two years at today's price.\n\n- [x] Count the seats in use\n- [ ] Ask Leeds for a start date\n- [ ] Send the offer to @[Sunita Rao]",
+      "about": ["Northgate Freight", "Northgate Freight, 20 more seats"]
+    },
+    {
+      "title": "Kestrel before the demo",
+      "by": "agent",
+      "days": 0,
+      "at": "08:20",
+      "text": "14 people on support in two shifts, 25 by April. Beatriz writes the roster in a shared calendar.\n\nThey asked about where data is kept. They have no planner yet, so there is nothing to move over.",
+      "about": ["Kestrel Payments", "Kestrel Payments, team plan"]
+    },
+    {
+      "title": "They want quarterly billing",
+      "by": "felix",
+      "days": 0,
+      "at": "08:15",
+      "text": "The board pays everything per quarter. Can we do that without changing the price? If yes, Callum signs before the holidays.",
+      "about": ["Lumen & Rye, annual plan", "Lumen & Rye"]
+    },
+    {
+      "title": "Seats at Brightfenn",
+      "by": "adam",
+      "days": 8,
+      "at": "16:40",
+      "text": "22 of 24 seats are in use and a seventh clinic opens in May. Bring it up in the renewal, not before.",
+      "about": ["Brightfenn Health", "Brightfenn Health, renewal"]
+    },
+    {
+      "title": "Owen is away until 6 January",
+      "by": "felix",
+      "days": 2,
+      "at": "10:05",
+      "text": "He answered from his holiday. The buying decision lies with his sister, who runs the money.",
+      "about": ["Ashgrove Wholesale", "Ashgrove Wholesale, 25 seats"]
+    },
+    {
+      "title": "Why we lost Lindaskog",
+      "by": "felix",
+      "days": 9,
+      "at": "13:20",
+      "text": "Their transport system changes in spring and nobody wants a second project before that. Rasmus asked us to call again in March.",
+      "about": ["Lindaskog Freight, drivers", "Lindaskog Freight"]
+    },
+    {
+      "title": "First call with Sofie",
+      "by": "felix",
+      "days": 8,
+      "at": "10:50",
+      "text": "Two warehouses, 90 people on shifts, many of them students. She needs to see who can work before she plans.",
+      "about": ["Vintergatan Logistik"]
+    },
+    {
+      "title": "Importing the warehouse roster",
+      "by": "nora",
+      "days": 14,
+      "at": "10:30",
+      "text": "## Warehouse two\n\nStart with the [weekly roster](https://halden-robotics.example/roster) from @[Halden Robotics].\n\n- **25 seats** in the pilot\n- Keep the *night shift* together\n\n### First import\n\n1. Ask @[Fenna Bos] for a copy.\n2. Check the names with @[adam].\n\n- [x] Pick a warehouse\n- [ ] Attach the roster to @[Halden Robotics, pilot]",
+      "about": ["Halden Robotics", "Halden Robotics, pilot"],
+      "earlier": {
+        "by": "adam",
+        "days": 15,
+        "at": "14:05",
+        "text": "## Warehouse two\n\nAsk @[Ines Castell] for the roster."
+      }
+    },
+    {
+      "title": null,
+      "by": "nora",
+      "days": 16,
+      "at": "15:40",
+      "text": "Use a different colour for each shift. Keep Sundays free for swaps.",
+      "about": ["Fenna Bos"]
+    },
+    {
+      "title": "Questions for the spring event",
+      "by": "nora",
+      "days": 12,
+      "at": "14:00",
+      "text": "Who speaks first, and how many chairs do we need?",
+      "about": [],
+      "deleted": 2
+    }
+  ],
+  "files": [
+    {
+      "name": "Roster warehouse 2, November.xlsx",
+      "by": "adam",
+      "days": 13,
+      "at": "11:05",
+      "about": ["Halden Robotics"]
+    },
+    {
+      "name": "Pilot terms, draft.docx",
+      "by": "agent",
+      "days": 1,
+      "at": "18:12",
+      "about": ["Halden Robotics, pilot"]
+    },
+    {
+      "name": "Northgate contract 2026.pdf",
+      "by": "felix",
+      "days": 280,
+      "at": "09:00",
+      "about": ["Northgate Freight"]
+    },
+    {
+      "name": "Offer for Leeds.pdf",
+      "by": "felix",
+      "days": 17,
+      "at": "14:22",
+      "about": ["Northgate Freight, 20 more seats"]
+    },
+    {
+      "name": "Warehouse 2.png",
+      "by": "adam",
+      "days": 14,
+      "at": "09:35",
+      "about": ["Halden Robotics"]
+    },
+    {
+      "name": "November shifts.csv",
+      "by": "adam",
+      "days": 13,
+      "at": "11:06",
+      "about": ["Halden Robotics"]
+    },
+    {
+      "name": "Import checklist.txt",
+      "by": "nora",
+      "days": 14,
+      "at": "11:35",
+      "about": ["Halden Robotics"]
     }
   ]
 }

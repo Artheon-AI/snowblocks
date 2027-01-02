@@ -1,6 +1,7 @@
 //! What somebody typed to add or change records, as the shared actions take it.
 use std::io::{self, IsTerminal};
 
+use clap::Arg;
 use serde_json::{Map, Value, json};
 
 use super::{RECORD, VERSION};
@@ -11,6 +12,9 @@ use crate::outcome::Problem;
 /// The records that somebody wrote, as the shared actions take them. `edits` is whether they are
 /// there already. Takes what only a terminal has out of the values.
 pub(crate) fn typed(values: &mut Values, name: &str, edits: bool) -> Result<Value, Problem> {
+    if !edits && values.get("kind").is_some_and(|kind| kind == "file") {
+        return Err(snowblocks_actions::file::needs_upload());
+    }
     let words = values.remove(name).unwrap_or_default();
     let words: Vec<_> = words.as_array().into_iter().flatten().map(text).collect();
     let record = values.remove(RECORD);
@@ -26,7 +30,25 @@ pub(crate) fn typed(values: &mut Values, name: &str, edits: bool) -> Result<Valu
         return from_input();
     }
     if !edits {
-        return Ok(json!([written(&words, &["="])?.remove("=")]));
+        let titled = values
+            .get("kind")
+            .is_some_and(|kind| kind == "task" || kind == "note");
+        let title = words.first().filter(|word| titled && !word.contains('='));
+        let rest = &words[usize::from(title.is_some())..];
+        let mut fields = written(rest, &["="])?
+            .remove("=")
+            .unwrap_or_else(|| json!({}));
+        if let Some(title) = title {
+            if fields.get("title").is_some() {
+                return Err(Problem::new(
+                    "usage",
+                    "There are two titles.",
+                    "Give the title once.",
+                ));
+            }
+            fields["title"] = (*title).into();
+        }
+        return Ok(json!([fields]));
     }
     let mut parts = written(&words, &["+=", "-=", "="])?;
     let mut one = Map::new();
@@ -80,8 +102,15 @@ fn written(words: &[&str], signs: &[&'static str]) -> Result<Map<String, Value>,
             return Err(Problem::new("usage", message, "Write FIELD=VALUE."));
         };
         // A company with a job title, for example.
-        let object = serde_json::from_str(value).ok().filter(Value::is_object);
-        let value = object.unwrap_or_else(|| value.into());
+        let object = (field != "text" && field != "title")
+            .then(|| serde_json::from_str(value).ok())
+            .flatten()
+            .filter(Value::is_object);
+        let value = if field == "text" {
+            document(value)?.into()
+        } else {
+            object.unwrap_or_else(|| value.into())
+        };
         let fields = all.entry(sign).or_insert_with(|| json!({}));
         fields[field] = match fields[field].take() {
             Value::Null => value,
@@ -95,9 +124,86 @@ fn written(words: &[&str], signs: &[&'static str]) -> Result<Map<String, Value>,
     Ok(all)
 }
 
+// This syntax belongs only to a terminal. JSON and tool arguments are already values.
+pub(crate) fn document(value: &str) -> Result<String, Problem> {
+    use std::io::Read;
+    let next = "Use @PATH for a file, - for a pipe or @@ for a literal @.";
+    let wrong = |message: &str| Problem::new("no_input", message, next);
+    let read = |input: &mut dyn Read| {
+        let mut bytes = Vec::new();
+        // Four bytes per character, an optional UTF-8 mark and one byte to detect overflow.
+        input
+            .take(200_004)
+            .read_to_end(&mut bytes)
+            .map_err(|why| wrong(&why.to_string()))?;
+        if bytes.len() > 200_003 {
+            return Err(wrong("Give at most 50,000 characters."));
+        }
+        let raw = String::from_utf8(bytes).map_err(|_| wrong("The text must be UTF-8."))?;
+        let words = raw
+            .strip_prefix('\u{feff}')
+            .unwrap_or(&raw)
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
+        if words.trim().is_empty() {
+            return Err(wrong("There is no text in the input."));
+        }
+        Ok(words)
+    };
+    let words = match value.strip_prefix('@') {
+        Some(path) if path.starts_with('@') => path.to_owned(),
+        Some(path) => {
+            let mut file = std::fs::File::open(path)
+                .map_err(|why| wrong(&format!("Could not read {path} as text. {why}")))?;
+            read(&mut file)?
+        }
+        None if value == INPUT => {
+            if io::stdin().is_terminal() {
+                return Err(wrong("There is nothing on standard input."));
+            }
+            read(&mut io::stdin().lock())?
+        }
+        None => value.to_owned(),
+    };
+    if words.chars().count() > 50_000 {
+        return Err(wrong("Give at most 50,000 characters."));
+    }
+    Ok(words)
+}
+
+/// Leave room for the directions to file add, even without fields.
+pub(super) fn add_fields(options: Vec<Arg>) -> Vec<Arg> {
+    options
+        .into_iter()
+        .map(|arg| {
+            if arg.get_id() == "records" {
+                arg.required(false).required_if_eq_any(
+                    ["contact", "company", "deal", "task", "note"].map(|kind| ("kind", kind)),
+                )
+            } else {
+                arg
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_terminal_takes_an_at_sign_for_a_path() {
+        let read = |word: &str| written(&[word], &["="]);
+        assert_eq!(read("text=@@someone").unwrap()["="]["text"], "@someone");
+        let refused = read("text=@no-such-notes.md").unwrap_err();
+        assert_eq!(refused.error, "no_input");
+        assert!(refused.next.contains("@@"));
+        let file = read("text=@Cargo.toml").unwrap();
+        assert_eq!(
+            file["="]["text"],
+            std::fs::read_to_string("Cargo.toml").unwrap()
+        );
+    }
 
     #[test]
     fn standard_input_stands_alone() {
@@ -151,6 +257,18 @@ mod tests {
         );
         for wrong in ["Nora", "=Nora"] {
             assert_eq!(read(&[wrong], false).unwrap_err().error, "usage");
+        }
+    }
+    #[test]
+    fn files_keep_their_words_and_reject_bad_input() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("words.txt");
+        let file = || document(&format!("@{}", path.display()));
+        std::fs::write(&path, "\u{feff}Chapter\r\n\r\nHello").unwrap();
+        assert_eq!(file().unwrap(), "Chapter\n\nHello");
+        for invalid in [vec![255], vec![], vec![b'a'; 50_001]] {
+            std::fs::write(&path, invalid).unwrap();
+            assert!(file().is_err());
         }
     }
 }

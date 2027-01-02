@@ -129,10 +129,11 @@ export function readDay(text: string, now = today(), isPast = false): Day | unde
   }
   if (!said) return undefined;
   if (said === "today") return now;
-  if (said === "tomorrow") return at(1);
+  if (said === "tomorrow" || said === "tmr") return at(1);
   if (said === "yesterday") return at(-1);
-  if (said === "this week" || /^end of (the |this )?week$/.test(said)) return nextWeekday(5, false);
-  if (/^end of (the |this )?month$/.test(said))
+  if (said === "this week" || /^(the )?end of (the |this )?week$/.test(said))
+    return nextWeekday(5, false);
+  if (/^(the )?end of (the |this )?month$/.test(said))
     return addDays(made(thisYear, thisMonth + 1, 1), -1);
   if (said === "next week") return nextWeekday(1, false);
   if (said === "next month") return made(thisYear, thisMonth + 1, 1);
@@ -153,6 +154,13 @@ export function readDay(text: string, now = today(), isPast = false): Day | unde
     if (place >= 0 && isPast && !inWeek[1])
       return at(-((placeInWeek(now) - ((place + 6) % 7) + 7) % 7 || 7));
     if (place >= 0) return nextWeekday(place, !!inWeek[1]);
+  }
+  const inThis = /^this ([a-z]{3,6}day)$/.exec(said);
+  if (inThis) {
+    const place = weekdays.findIndex((name) => name.toLowerCase() === inThis[1]);
+    const ahead = ((place + 6) % 7) - placeInWeek(now);
+    // Nobody plans for one that is over, or looks back at one that is still to come.
+    return place < 0 || (isPast ? ahead > 0 : ahead < 0) ? undefined : at(ahead);
   }
   if (isDay(said)) return said;
   const dotted = /^(\d{1,2})[./]\s?(\d{1,2})(?:[./]\s?(\d{4})?)?$/.exec(said);

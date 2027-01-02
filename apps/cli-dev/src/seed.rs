@@ -11,7 +11,7 @@ use clap::Command;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use snowblocks_cli::{App, Outcome, Problem};
+use snowblocks_cli::{App, Caller, Outcome, Problem};
 use snowblocks_server::api::{AccountContext, Readiness, Workspace, WorkspaceContext};
 use snowblocks_server::{ServerConfig, issue_setup_code};
 
@@ -22,6 +22,7 @@ mod agents;
 mod blocks;
 mod choices;
 mod deals;
+mod files;
 pub(crate) mod large;
 mod past;
 pub(crate) mod people;
@@ -31,7 +32,7 @@ pub(crate) const NAME: &str = "seed";
 
 pub(crate) fn command() -> Command {
     Command::new(NAME)
-        .about("Fills the empty instance of this checkout with people, workspaces, blocks, contacts, companies and deals.")
+        .about("Fills the empty instance of this checkout with people, workspaces, blocks and CRM records.")
         .after_help(
             "just fresh does this for you. An instance that is seeded already stays as it is, \
              and one with other data is refused.",
@@ -41,7 +42,7 @@ pub(crate) fn command() -> Command {
 pub(crate) async fn run(app: &App<'_>, ours: &Ours) -> Result<Outcome, Problem> {
     let instance_id = match doctor::look(app, &ours.checkout).await {
         Found::Empty(instance) => instance,
-        Found::Ready => {
+        Found::Ready(_) => {
             return Ok(Outcome::Done(json!({
                 "changed": false,
                 "message": "This instance is seeded already. Nothing was changed.",
@@ -99,7 +100,7 @@ impl<'a> Seed<'a> {
         blocks::fill(self).await?;
         let agent = agents::fill(self).await?;
         // What happened before today comes first, in the order in which it did.
-        deals::fill(self).await?;
+        deals::fill(self, &agent).await?;
         records::fill(self, &agent).await
     }
 
@@ -108,6 +109,20 @@ impl<'a> Seed<'a> {
         &self,
         id: &str,
         person: Option<&str>,
+        request: &impl Serialize,
+    ) -> Result<Answer, Outcome> {
+        let caller = match person {
+            Some(person) => Some(self.ours.seat(self.app, person).await),
+            None => None,
+        };
+        let caller = caller.transpose().map_err(Outcome::NotRun)?;
+        self.call_as(id, caller.as_ref(), request).await
+    }
+
+    async fn call_as<Answer: DeserializeOwned>(
+        &self,
+        id: &str,
+        caller: Option<&Caller>,
         request: &impl Serialize,
     ) -> Result<Answer, Outcome> {
         let broken = |message: String| {
@@ -125,12 +140,7 @@ impl<'a> Seed<'a> {
             values.insert("workspace_id".to_owned(), workspace);
         }
         let operation = self.app.operation(id).map_err(Outcome::NotRun)?;
-        let caller = match person {
-            Some(person) => Some(self.ours.seat(self.app, person).await),
-            None => None,
-        };
-        let caller = caller.transpose().map_err(Outcome::NotRun)?;
-        let outcome = self.app.call(operation, caller.as_ref(), &mut values).await;
+        let outcome = self.app.call(operation, caller, &mut values).await;
         match outcome.map_err(Outcome::NotRun)? {
             Outcome::Done(answer) => serde_json::from_value(answer)
                 .map_err(|error| broken(format!("{id} answered something else: {error}."))),

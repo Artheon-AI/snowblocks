@@ -15,13 +15,15 @@ use super::{Query, With};
 use crate::platform::Failure;
 use crate::records::answer::Record;
 use crate::records::field::{Description, Made, Stored, Type};
-use crate::records::kind::Kind;
+use crate::records::kind::{Kind, Loaded, Row};
 
 /// How a kind says what its records are worth, in the currency of the workspace. In each piece `r`
 /// is the record and `$1` the workspace.
 pub(crate) struct Worth {
     /// Rounded to cents. Null if nobody can say it.
     pub(crate) one: &'static str,
+    /// Joins needed only for a sum of expected values.
+    pub(crate) joins: &'static str,
     /// How likely that comes, in percent.
     pub(crate) chance: &'static str,
     /// Whether it has a value, also one of which nobody knows the rate.
@@ -48,7 +50,8 @@ impl Adds {
 }
 
 /// The rest of `Sums`, by what each record in `found` as `s` is worth or by what it adds.
-const BY_WORTH: &str = "amount(coalesce(sum(round(s.one * s.chance / 100, 2)), 0)) AS expected,
+const BY_WORTH: &str = "amount(coalesce(sum(CASE s.chance
+        WHEN 100 THEN s.one WHEN 0 THEN 0 ELSE round(s.one * s.chance * 0.01, 2) END), 0)) AS expected,
     count(*) FILTER (WHERE s.valued AND s.one IS NULL) AS without_rate";
 const BY_AMOUNT: &str =
     "NULL AS expected, coalesce(sum(s.without_rate), 0)::bigint AS without_rate";
@@ -170,14 +173,14 @@ impl Query<'_> {
             all.at(at).sql(" AS cut, g.id, count(s.part").at(at);
             all.sql(") AS count, ");
             if at == 0 {
-                // Finding the first ones of a part takes less than sorting all of it.
+                // Limit before building JSON. The sort can see thousands of rows per card.
                 all.sql("ARRAY(SELECT json_build_array(f.id, ");
                 self.keys(&mut all, "f");
-                all.sql(") FROM ")
+                all.sql(") FROM (SELECT * FROM ")
                     .sql(ordered)
                     .sql(" f WHERE f.part0 = g.id");
                 self.in_order(&mut all, "f");
-                all.sql(" LIMIT ").bind(first).sql(")");
+                all.sql(" LIMIT ").bind(first).sql(") f)");
             } else {
                 all.sql("ARRAY[]::json[]");
             }
@@ -216,14 +219,17 @@ impl Query<'_> {
         Ok(ids)
     }
 
-    /// How many records each part of a list has that is split once. A part without any is left out.
+    /// Count one column at a time so even a broad filter can use the covering index.
     pub(in crate::records) async fn counts(
         &self,
         db: &mut PgConnection,
         workspace: Uuid,
+        columns: Vec<Uuid>,
     ) -> Result<HashMap<Uuid, i64>, Failure> {
         let mut all = self.found_with(workspace, With::Parts)?;
-        all.sql("SELECT part0, count(*) FROM found WHERE part0 IS NOT NULL GROUP BY part0");
+        all.sql("SELECT g.id, (SELECT count(*) FROM found WHERE part0 = g.id) FROM unnest(")
+            .bind(columns)
+            .sql(") g(id)");
         let rows: Vec<_> = all.build_query_as().persistent(false).fetch_all(db).await?;
         Ok(rows.into_iter().collect())
     }
@@ -255,7 +261,10 @@ pub(in crate::records) async fn together(
     all.sql(", found AS (SELECT ").sql(worth.one);
     all.sql(" AS one, ").sql(worth.chance);
     all.sql(" AS chance, ").sql(worth.valued);
-    all.sql(" AS valued FROM ").sql(kind.table().name).sql(" r");
+    all.sql(" AS valued FROM ")
+        .sql(kind.table().name)
+        .sql(" r")
+        .sql(worth.joins);
     all.sql(" WHERE r.workspace_id = $1 AND r.id = ANY(")
         .bind(ids)
         .sql(")) SELECT ");
@@ -265,7 +274,13 @@ pub(in crate::records) async fn together(
 
 /// The ID of a record, what it is worth, the currency of the workspace, and what is worked out in
 /// the order of the fields.
-type Row = (Uuid, Option<String>, String, Vec<Option<String>>);
+type Amounts = (
+    Uuid,
+    Option<String>,
+    String,
+    Vec<Option<String>>,
+    Option<Json<Row>>,
+);
 
 /// What each of these is worth, and the amounts that are worked out for it.
 pub(in crate::records) async fn each(
@@ -274,6 +289,27 @@ pub(in crate::records) async fn each(
     kind: &dyn Kind,
     ids: Vec<Uuid>,
 ) -> Result<Valued, Failure> {
+    Ok(read(db, workspace, kind, ids, false).await?.1)
+}
+
+/// Read the cards and their amounts together. A list has already read its
+/// records, but a board has only their IDs at this point.
+pub(in crate::records) async fn cards(
+    db: &mut PgConnection,
+    workspace: Uuid,
+    kind: &dyn Kind,
+    ids: Vec<Uuid>,
+) -> Result<(Vec<Loaded>, Valued), Failure> {
+    read(db, workspace, kind, ids, true).await
+}
+
+async fn read(
+    db: &mut PgConnection,
+    workspace: Uuid,
+    kind: &dyn Kind,
+    ids: Vec<Uuid>,
+    cards: bool,
+) -> Result<(Vec<Loaded>, Valued), Failure> {
     let worth = kind.worth();
     let worked_out = kind.fields().iter().filter_map(|field| match field {
         Description {
@@ -286,8 +322,8 @@ pub(in crate::records) async fn each(
         _ => None,
     });
     let worked_out: Vec<_> = worked_out.collect();
-    if ids.is_empty() || worth.is_none() && worked_out.is_empty() {
-        return Ok(Valued::default());
+    if ids.is_empty() || !cards && worth.is_none() && worked_out.is_empty() {
+        return Ok((Vec::new(), Valued::default()));
     }
     let mut all = Statement::new(workspace);
     all.sql("SELECT r.id, amount(")
@@ -297,13 +333,25 @@ pub(in crate::records) async fn each(
         all.sql(if at == 0 { "amount(" } else { ", amount(" });
         all.sql(value).sql(")");
     }
-    all.sql("]::text[] FROM ").sql(kind.table().name).sql(" r");
+    let table = kind.table();
+    all.sql("]::text[], ")
+        .sql(if cards { "row" } else { "NULL::json" });
+    all.sql(" FROM ").sql(table.name).sql(" r");
+    if cards {
+        all.sql(" CROSS JOIN LATERAL ")
+            .sql(table.row)
+            .sql("(r) row");
+    }
     all.sql(" WHERE r.workspace_id = $1 AND r.id = ANY(")
         .bind(ids)
         .sql(")");
-    let rows: Vec<Row> = all.build_query_as().fetch_all(db).await?;
+    let rows: Vec<Amounts> = all.build_query_as().fetch_all(db).await?;
+    let mut records = Vec::new();
     let mut valued = Valued::default();
-    for (id, one, currency, amounts) in rows {
+    for (id, one, currency, amounts, row) in rows {
+        if let Some(Json(row)) = row {
+            records.push(row.loaded(kind.fields()));
+        }
         valued.each.extend(one.map(|one| (id.to_string(), one)));
         let amounts = worked_out.iter().zip(amounts);
         let amounts = amounts.filter_map(|(&(field, _), all)| {
@@ -312,5 +360,5 @@ pub(in crate::records) async fn each(
         });
         valued.worked_out.insert(id, amounts.collect());
     }
-    Ok(valued)
+    Ok((records, valued))
 }

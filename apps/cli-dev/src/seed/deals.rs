@@ -3,6 +3,8 @@
 //!
 //! `agency.json` and `bakery.json` say what there is. Days count back from today, and days that
 //! lie ahead count from today as well, so a deal always looks the same.
+mod entries;
+
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
@@ -12,6 +14,7 @@ use snowblocks_cli::{Outcome, Problem};
 use snowblocks_server::api::SaveRecord;
 
 use super::Seed;
+use super::agents::Agent;
 use super::choices::Choices;
 use super::past::{Own, Past};
 use super::people::{ADAM, OATFIELD, TIDEWELL, find};
@@ -33,6 +36,9 @@ const RATES: [(i32, &str, &str, &str); 3] = [
 struct Book {
     companies: Vec<Company>,
     deals: Vec<Deal>,
+    tasks: Vec<entries::Task>,
+    notes: Vec<entries::Note>,
+    files: Vec<entries::File>,
 }
 
 #[derive(Deserialize)]
@@ -128,10 +134,12 @@ struct Event {
 
 enum Does {
     Save(Vec<SaveRecord>),
+    Research(Value),
+    Upload(String, Vec<Value>, bool),
     Rate(&'static str, &'static str, &'static str),
 }
 
-pub(super) async fn fill(seed: &Seed<'_>) -> Result<(), Outcome> {
+pub(super) async fn fill(seed: &Seed<'_>, agent: &Agent) -> Result<(), Outcome> {
     let instance = seed.actor(ADAM).await?.instance_id;
     let Some(mut own) = Own::open(&seed.ours.checkout, &instance).await? else {
         let message = "This instance does not use the disposable database of this checkout.";
@@ -145,15 +153,31 @@ pub(super) async fn fill(seed: &Seed<'_>) -> Result<(), Outcome> {
         does: Does::Rate(currency, from, to),
     });
     let agency = include_str!("agency.json");
-    happen(seed, &mut own, (ADAM, TIDEWELL), agency, rates.into()).await?;
-    // It knows the agency, and one who supplies it.
+    happen(
+        seed,
+        agent,
+        &mut own,
+        (ADAM, TIDEWELL),
+        agency,
+        rates.into(),
+    )
+    .await?;
     let bakery = include_str!("bakery.json");
-    happen(seed, &mut own, ("oscar", OATFIELD), bakery, Vec::new()).await
+    happen(
+        seed,
+        agent,
+        &mut own,
+        ("oscar", OATFIELD),
+        bakery,
+        Vec::new(),
+    )
+    .await
 }
 
 /// Do what a book says, and what else happened, one after the other.
 async fn happen(
     seed: &Seed<'_>,
+    agent: &Agent,
     own: &mut Own,
     (person, workspace): (&'static str, &'static str),
     book: &str,
@@ -173,8 +197,8 @@ async fn happen(
         owners,
         ids: BTreeMap::new(),
     };
-    for name in book.companies.iter().map(|company| &company.name) {
-        writer.ids.insert(name.clone(), id()?);
+    for company in &book.companies {
+        writer.remember(&company.name, "company", company.days)?;
     }
     for company in &book.companies {
         events.push(writer.company(company)?);
@@ -182,6 +206,7 @@ async fn happen(
     for deal in &book.deals {
         events.extend(writer.deal(deal, &past)?);
     }
+    writer.entries(&book, &past, &mut events)?;
     events
         .sort_by(|one, other| (Reverse(one.days), &one.at).cmp(&(Reverse(other.days), &other.at)));
     for Event {
@@ -191,10 +216,14 @@ async fn happen(
         does,
     } in events
     {
-        match does {
-            Does::Save(records) => {
-                let mark = save(seed, person, workspace, records).await?;
-                past.was(mark, days, &at)?;
+        let mark = match does {
+            Does::Save(records) => save(seed, person, workspace, records).await?,
+            Does::Research(mut note) => {
+                note["workspace"] = workspace.into();
+                agent.call("record_add", note).await?
+            }
+            Does::Upload(name, about, assisted) => {
+                super::files::upload(seed, person, workspace, &name, about, assisted).await?
             }
             Does::Rate(currency, from, to) => {
                 let change = json!({
@@ -203,8 +232,10 @@ async fn happen(
                 });
                 let changed = seed.call::<()>("changeCrmSettings", Some(person), &change);
                 changed.await?;
+                continue;
             }
-        }
+        };
+        past.was(mark, days, &at)?;
     }
     past.settle(Some(own)).await
 }
@@ -214,8 +245,14 @@ struct Writer {
     choices: Choices,
     /// The accounts of those who work there.
     owners: BTreeMap<&'static str, String>,
-    /// The companies and contacts, by their names.
-    ids: BTreeMap<String, String>,
+    /// The records that another record can name in this workspace.
+    ids: BTreeMap<String, Target>,
+}
+
+struct Target {
+    kind: &'static str,
+    id: String,
+    days: i32,
 }
 
 impl Writer {
@@ -223,7 +260,7 @@ impl Writer {
     fn company(&mut self, company: &Company) -> Result<Event, Outcome> {
         let its_id = self.known(&company.name)?.clone();
         let source = self.choice("company", "source", company.source.as_deref())?;
-        let owner = self.owners.get(&*company.owner);
+        let owner = self.owners.get(&*company.owner).cloned();
         let mut records = vec![record(
             "company",
             Some(&its_id),
@@ -246,10 +283,9 @@ impl Writer {
                 "emails": person.emails, "companies": jobs, "location": company.location,
                 "source": source, "owner": owner,
             }));
-            let new = id()?;
-            records.push(record("contact", Some(&new), &fields));
             let name = format!("{} {}", person.first_name, person.last_name);
-            self.ids.insert(name, new);
+            let new = self.remember(&name, "contact", company.days)?;
+            records.push(record("contact", Some(&new), &fields));
         }
         Ok(Event {
             days: company.days,
@@ -260,8 +296,13 @@ impl Writer {
     }
 
     /// Everything that happened to a deal, each time that it entered a stage.
-    fn deal(&self, deal: &Deal, past: &Past) -> Result<Vec<Event>, Outcome> {
-        let (its_id, person) = (id()?, who(&deal.owner)?);
+    fn deal(&mut self, deal: &Deal, past: &Past) -> Result<Vec<Event>, Outcome> {
+        let first = deal
+            .moves
+            .first()
+            .ok_or_else(|| wrong("A deal needs a stage."))?;
+        let its_id = self.remember(&deal.name, "deal", first.days)?;
+        let person = who(&deal.owner)?;
         let mut events = Vec::new();
         let mut before = None;
         for step in &deal.moves {
@@ -332,7 +373,24 @@ impl Writer {
         })))
     }
 
+    fn remember(&mut self, name: &str, kind: &'static str, days: i32) -> Result<String, Outcome> {
+        let id = id()?;
+        self.ids.insert(
+            name.to_owned(),
+            Target {
+                kind,
+                id: id.clone(),
+                days,
+            },
+        );
+        Ok(id)
+    }
+
     fn known(&self, name: &str) -> Result<&String, Outcome> {
+        Ok(&self.target(name)?.id)
+    }
+
+    fn target(&self, name: &str) -> Result<&Target, Outcome> {
         let id = self.ids.get(name);
         id.ok_or_else(|| wrong(&format!("Nobody there is called {name}.")))
     }
@@ -366,7 +424,7 @@ fn said(all: Value) -> Value {
     filled(all).into()
 }
 
-fn wrong(message: &str) -> Outcome {
+pub(super) fn wrong(message: &str) -> Outcome {
     let problem = Problem::new("seed_unfinished", message.to_owned(), "Correct the seed.");
     Outcome::Unknown(problem)
 }

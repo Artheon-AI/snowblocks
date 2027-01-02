@@ -5,7 +5,11 @@ use std::{fs, io};
 use snowblocks_cli::Problem;
 
 /// Settings of an instance that people work with. Reset has the same list, in `scripts/local.ts`.
-const REAL: [&str; 2] = ["SNOWBLOCKS_DATABASE_SOCKET", "SNOWBLOCKS_PUBLIC_ORIGIN"];
+const REAL: [&str; 3] = [
+    "SNOWBLOCKS_DATABASE_SOCKET",
+    "SNOWBLOCKS_PUBLIC_ORIGIN",
+    "SNOWBLOCKS_FILES",
+];
 
 /// Settings that say where the instance is.
 const ADDRESS: [&str; 3] = ["SNOWBLOCKS_API_URL", "SNOWBLOCKS_HOST", "SNOWBLOCKS_PORT"];

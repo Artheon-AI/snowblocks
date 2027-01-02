@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useSource } from "@/features/records/source";
@@ -9,7 +9,7 @@ import { useTicks } from "@/features/records/table/ticks";
 import type { Spot } from "@/features/records/way-back";
 import { goOnHere } from "@/lib/focus";
 import { monthName } from "@/lib/days";
-import type { RecordKind } from "@/lib/place";
+import { hasPage } from "@/lib/kinds";
 import { useToday } from "@/lib/today";
 import { useBoard } from "@/sync/records/use-board";
 import { useFields, useNeeding } from "@/sync/records/use-records";
@@ -19,7 +19,7 @@ import { QuickDeal } from "@/features/native-blocks/crm/deals/quick-deal";
 import { Failed, Loading, Nothing } from "@/features/native-blocks/crm/list-states";
 import { NotSaved } from "@/features/native-blocks/crm/not-saved";
 import { PageBars } from "@/features/native-blocks/crm/page-bars";
-import { useKeys } from "@/features/native-blocks/crm/use-keys";
+import { useKeys } from "@/features/records/use-keys";
 import { useIsEmpty, type Looking, type PageProps } from "@/features/native-blocks/crm/use-view";
 import { usual } from "./card-shows";
 import { useInSight } from "./in-sight";
@@ -39,7 +39,7 @@ export function BoardPage({
   const { kind, view, query, sort, isNarrow, asked, ask, arrange, turned, card, search } = looking;
   const { many, board: by } = recordKinds[kind];
   const { fields } = useFields(records, kind);
-  const { board, stages, failed: hasFailed, isReading } = useBoard(records, query);
+  const { board, stages, day, failed: hasFailed, isReading } = useBoard(records, query);
   const nowLanes = useMemo(() => {
     const field = fields?.find((one) => one.field === by);
     const options = field?.type === "choice" ? field.options : [];
@@ -54,7 +54,10 @@ export function BoardPage({
   }, [stages, fields, by, turned]);
   // Whatever others do meanwhile, nothing moves under a card that somebody drags.
   const [isHeld, setHeld] = useState(false);
-  const lanes = useStill(nowLanes, isHeld);
+  const { typed, keepTyped, steps } = useCrm();
+  /** Somebody says a next step on a card, which stays where it is until they are done. */
+  const isSaying = useSyncExternalStore(steps.watch, () => !!steps.line());
+  const lanes = useStill(nowLanes, isHeld || isSaying);
   const failed = useStill(hasFailed, isHeld);
   const release = useRef<() => void>(undefined);
   const holds = (isHeld: boolean) => {
@@ -80,11 +83,11 @@ export function BoardPage({
   const isAll = open.every((one) => one.isWhole && one.ids.every((id) => ticked.has(id)));
   const needing = useNeeding(records);
   const isEmpty = useIsEmpty(looking, ever);
-  const { typed, keepTyped } = useCrm();
   /** The column in which they add one, and the one that they added last. */
   const [adding, setAdding] = useState<string>();
   const [added, setAdded] = useState<string>();
   const addsIn = canEdit ? lanes?.find((lane) => lane.stage === adding && lane.isOpen) : undefined;
+  // What was won is counted for a day, and a month can be over before there is a newer number.
   const today = useToday(zone);
   const hands = useRef<Hands>(null);
   const toBoard = () => hands.current?.toFirst();
@@ -141,11 +144,11 @@ export function BoardPage({
       </PageBars>
       <NotSaved
         needing={needing}
-        openerOf={(at) =>
-          records.column(at)!.main !== at.column && !records.isMissing(at.id)
-            ? () => openPage(at.kind as RecordKind, at.id)
-            : undefined
-        }
+        openerOf={(at) => {
+          const { kind, id, column } = at;
+          const isThere = records.column(at)!.main !== column && !records.isMissing(id);
+          return isThere && hasPage(kind) ? () => openPage(kind, id) : undefined;
+        }}
       />
       {!lanes ? (
         failed ? (
@@ -205,7 +208,7 @@ export function BoardPage({
             }
             shows={card ?? usual}
             label={view?.name ?? many}
-            month={monthName(today).split(" ")[0]!}
+            month={monthName(day ?? today).split(" ")[0]!}
             leave={leaveIt}
             hasSide={!isNarrow}
             ticked={ticked}

@@ -78,6 +78,7 @@ async function open({
         option: nothing,
         mentions: nothing,
         stays: nothing,
+        subjects: nothing,
         put: nothing,
       },
       // Every one of them has an "a" in its address, and Ada has one in her name as well.
@@ -149,6 +150,7 @@ async function open({
               known={undefined}
               finalFocus={() => false}
               show={() => {}}
+              toAll={() => {}}
               close={() => {}}
             />
           </Dialog.Portal>

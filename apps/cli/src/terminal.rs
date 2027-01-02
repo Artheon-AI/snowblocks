@@ -19,13 +19,18 @@ use crate::output::Here;
 use crate::program::Words;
 use crate::text::Text;
 use crate::work::Work;
-use crate::{account, address, admin, agent, block, invite, member, record, version, workspace};
+use crate::{
+    account, address, admin, agent, block, file, invite, member, record, version, workspace,
+};
 
 /// In the order of help, which is the one of the table.
 const GROUPS: &[&Group] = &[
     &workspace::GROUP,
     &block::GROUP,
     &record::GROUP,
+    &record::task::GROUP,
+    &record::note::GROUP,
+    &file::GROUP,
     &pipeline::GROUP,
     &pipeline::option::GROUP,
     &crm::GROUP,
@@ -172,6 +177,7 @@ pub(crate) async fn run(
 ) -> Result<Outcome, Problem> {
     let options = entry.options();
     call.given = given(&options, typed);
+    let given = values(entry.action, &options, &call.given)?;
     if let Err(outcome) = app.needs(entry.action.operations).await {
         return Ok(outcome);
     }
@@ -182,7 +188,6 @@ pub(crate) async fn run(
     // One that goes on prints each thing as it comes.
     call.lines = entry.action.operations == WATCH.operations;
     let person = Person::running(app, &caller, entry, typed, call.json);
-    let given = values(entry.action, &options, &call.given)?;
     let mut work = Work::new(entry.action, &person, &caller, typed, &given, call);
     let answer = match entry.own {
         Some(own) => own(&mut work).await,

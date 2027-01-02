@@ -147,7 +147,8 @@ pub(in crate::records) fn operators(
         Type::Count | Type::Number | Type::Days | Type::Money { .. } => {
             &[MoreThan, LessThan, Empty, Filled]
         }
-        Type::Choice { .. } | Type::Person | Type::Link(_) => &[Is, IsNot, Empty, Filled],
+        Type::Link(link) if link.by_day => &[Empty, Filled],
+        Type::Choice { .. } | Type::Person { .. } | Type::Link(_) => &[Is, IsNot, Empty, Filled],
         Type::Date { ahead: true } => &[
             Before,
             After,
@@ -180,6 +181,8 @@ pub(super) enum Test {
     Contains(String),
     Is(Vec<Uuid>),
     IsNot(Vec<Uuid>),
+    /// Exactly this text. No filter of a person asks it.
+    Says(String),
     MoreThan(String),
     LessThan(String),
     /// The first day that does not fit.
@@ -191,6 +194,7 @@ pub(super) enum Test {
     MoreThanAgo(i32),
     MoreThanAway(i32),
     During(Period),
+    On(String),
     Empty,
     Filled,
 }
@@ -228,6 +232,9 @@ impl Test {
             Operator::InNext => Self::InNext(days()?),
             Operator::MoreThanAgo => Self::MoreThanAgo(days()?),
             Operator::MoreThanAway => Self::MoreThanAway(days()?),
+            Operator::During if value.as_str().is_some_and(is_day) => {
+                Self::On(value.as_str()?.to_owned())
+            }
             Operator::During => Self::During(Period::read(value.as_str()?)?),
             Operator::Empty if value.is_null() => Self::Empty,
             Operator::Filled if value.is_null() => Self::Filled,
@@ -258,6 +265,20 @@ impl Test {
 }
 
 impl Fits<'_> {
+    pub(super) fn uses_today(&self) -> bool {
+        matches!(self.is, Type::Days)
+            || matches!(
+                self.test,
+                Test::Before(Day::Ago(_) | Day::Begins(..))
+                    | Test::After(Day::Ago(_) | Day::Begins(..))
+                    | Test::During(_)
+                    | Test::InLast(_)
+                    | Test::InNext(_)
+                    | Test::MoreThanAgo(_)
+                    | Test::MoreThanAway(_)
+            )
+    }
+
     pub(super) fn write(&self, all: &mut Statement) -> Result<(), Failure> {
         if self.or_empty {
             let fits = |test| Fits {
@@ -354,6 +375,7 @@ impl Fits<'_> {
                 value(all)?;
                 all.one_of(field, ids).sql(") IS NOT TRUE");
             }
+            Test::Says(text) => value(all).map(|()| all.equals(text))?,
             Test::MoreThan(number) | Test::LessThan(number) => {
                 // What money is worth can be something else than what the record says.
                 match field.stored {
@@ -400,6 +422,12 @@ impl Fits<'_> {
                 let (first, after) = (Day::Ago(0), Day::Ago(-days - 1));
                 all.days(has, value, &first, &after)?;
             }
+            Test::On(day) => all.days(
+                has,
+                value,
+                &Day::Given(day.clone()),
+                &Day::After(day.clone()),
+            )?,
             Test::During(period) => {
                 let (first, after) = period.days();
                 all.days(has, value, &first, &after)?;

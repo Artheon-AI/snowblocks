@@ -1,7 +1,7 @@
 import { addDays, periodDays, wholeDay, type Day } from "@/lib/days";
 import { invalid } from "@/features/records/refused";
 import { readAmount, readMoney } from "@/lib/amounts";
-import { valueFrom } from "@/sync/records/columns";
+import { kindsOf, valueFrom } from "@/sync/records/columns";
 import type { Column, Field, FieldType, Query } from "@/sync/records/types";
 
 export type Condition = NonNullable<Query["where"]>[number];
@@ -69,10 +69,11 @@ export const asksAbout = (operators: Operator[]) =>
 /** Whether the days of the field can lie ahead. */
 export const liesAhead = (operators: Operator[]) => operators.includes("in_next");
 
+/** Nothing stands behind how it asks. */
+export const saysAll = ({ is }: Pick<Filter, "is">) => is === "empty" || is === "filled";
 /** It asks nothing, because it has no value yet. */
 export const isBlank = ({ is, value }: Filter) =>
-  is !== "empty" &&
-  is !== "filled" &&
+  !saysAll({ is }) &&
   (typeof value === "number"
     ? value < 1
     : !(typeof value === "string" ? value.trim() : value).length);
@@ -158,7 +159,9 @@ export function about(
   const isSame =
     from.is.type === to.is.type &&
     to.is.type !== "choice" &&
-    (from.is.type !== "link" || to.is.type !== "link" || from.is.kind === to.is.kind) &&
+    (from.is.type !== "link" ||
+      to.is.type !== "link" ||
+      kindsOf(from.is).join() === kindsOf(to.is).join()) &&
     before.join() === after.join();
   return isSame ? { ...filter, field: to.asks } : { ...newFilter(to, after), id: filter.id };
 }

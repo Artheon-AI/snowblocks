@@ -74,6 +74,9 @@ pub(crate) struct ListPipelineStage {
 pub(crate) struct Pipeline {
     /// All of it is as it was at this revision.
     revision: i64,
+    /// The workspace day, only when it decided what was shown or in which order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    for_day: Option<String>,
     /// Names this revision in this history.
     mark: String,
     /// In their order.
@@ -145,6 +148,9 @@ struct Reason {
 #[derive(Serialize, ToSchema)]
 pub(crate) struct PipelineIds {
     revision: i64,
+    /// The workspace day, only when it decided what was shown or in which order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    for_day: Option<String>,
     mark: String,
     /// Up to 10,000, in the order of the board.
     #[schema(value_type = Vec<String>)]
@@ -262,7 +268,7 @@ pub(super) async fn read(
         also: &[is(BOARD.field, &over)],
         ..of.cards(None, found)
     };
-    let ever = board.counts(ever).await?;
+    let ever = board.counts(ever, over).await?;
     let [closed, mut months, why] = by.try_into().map_err(|_| Failure::Unavailable)?;
     parts.extend(closed);
     let lost = parts.get(&lost).map_or(0, |part| part.count);
@@ -295,6 +301,7 @@ pub(super) async fn read(
     let (revision, mark) = board.moment();
     Ok(Pipeline {
         revision,
+        for_day: board.for_day(sort.is_empty()),
         mark,
         stages: shown,
         lost_because: said(&reasons, &why, lost),
@@ -356,6 +363,7 @@ pub(super) async fn stage(
     let (revision, mark) = board.moment();
     Ok(PipelineIds {
         revision,
+        for_day: board.for_day(sort.is_empty()),
         mark,
         ids: rest.ids,
         next: rest.next,

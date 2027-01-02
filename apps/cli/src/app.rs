@@ -386,6 +386,25 @@ impl<'a> App<'a> {
         }
     }
 
+    /// Recheck the installation before each file, even in a long batch.
+    pub(crate) async fn transfer(
+        &self,
+        session: &Session,
+        context: &Value,
+        id: Option<&Value>,
+        file: Option<tokio::fs::File>,
+    ) -> Result<reqwest::Response, Outcome> {
+        let operation = if file.is_some() {
+            "uploadFile"
+        } else {
+            "downloadFile"
+        };
+        self.needs(&[operation]).await?;
+        self.instance
+            .transfer(self.operation(operation)?, session, context, id, file)
+            .await
+    }
+
     /// Send exactly these values. Answers with the session too, if one began.
     ///
     /// Everything that this program sends goes through here, but for `ask_at`. So nothing about a

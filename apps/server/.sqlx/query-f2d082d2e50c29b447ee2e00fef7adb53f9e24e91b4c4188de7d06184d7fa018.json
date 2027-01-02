@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT row AS \"row!: Json<Row>\" FROM files e CROSS JOIN LATERAL file_row(e) row\n                WHERE e.workspace_id = $1 AND e.id = ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row!: Json<Row>",
+        "type_info": "Json",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f2d082d2e50c29b447ee2e00fef7adb53f9e24e91b4c4188de7d06184d7fa018"
+}

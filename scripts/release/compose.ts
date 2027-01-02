@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { readPasted } from "../../apps/web/src/lib/invitation.ts";
+import { contacts } from "./contacts.ts";
+import { addsFile, readsFile } from "./files.ts";
 import { type List, output } from "./finish.ts";
 import { imageFile, images } from "./image.ts";
-import { contacts } from "./contacts.ts";
 import { address, connect } from "./internet.ts";
 import { type Machine, say } from "./machine.ts";
 import { hasNext } from "./next.ts";
@@ -159,7 +160,7 @@ async function keepsTheDatabasePrivate(machine: Machine) {
   assert.match(superuser.output, /authentication failed/);
   const elsewhere = await beside(given, "psql -h /s -U snowblocks -Atc 'SELECT 1' postgres");
   assert.match(elsewhere.output, /no pg_hba.conf entry/);
-  for (const volume of ["socket", "database"]) {
+  for (const volume of ["socket", "database", "files"]) {
     const folder = await machine.run(`ls /var/lib/docker/volumes/snowblocks_${volume}/_data 2>&1`);
     assert.match(folder.output, /denied/);
   }
@@ -171,17 +172,59 @@ async function keepsItsData({ machine, from }: Place, ines: Account) {
   assert.equal(await instanceStatus(machine), "starting");
   await compose(machine, "up --detach --wait");
   await signIn(machine, ines);
-  const { cookies, workspace } = await hasATeam({ machine, from }, ines);
+  const { cookies, workspace, file } = await hasATeam({ machine, from }, ines);
   const listed = await contacts(machine, cookies.ines, workspace);
+  const recover = "exec -T snowblocks snowblocks-server --go-on-without-files";
+  assert.match(await compose(machine, recover), /already belongs/);
+  const volume = (script: string) =>
+    ruled(
+      machine,
+      `docker run --rm --network none -v snowblocks_files:/files postgres:17-bookworm sh -ec 'cd /files; ${script}'`,
+    );
+  const at = String(workspace.workspace_id);
+  await volume(`mv .snowblocks .saved; mv ${at} .away`);
+  assert.equal((await visit(machine, "/api/readiness")).json()["files"], "empty");
+  const no = await machine.root(`cd /srv/snowblocks && docker compose ${recover} 2>&1`);
+  assert.notEqual(no.status, 0);
+  assert.match(no.output, /Missing here: 1/);
+  await volume("test ! -e .snowblocks");
+  assert.match(await compose(machine, recover + " --confirm go-on"), /Missing here: 1/);
+  await addsFile(machine, cookies.ines, workspace);
+  await volume(`cmp .snowblocks .saved; rm .saved; mv .away/* ${at}/; rmdir .away`);
+  await readsFile(machine, cookies.ines, workspace, file);
 
   const ids = () => compose(machine, "ps --quiet --no-trunc");
   const before = await ids();
   await compose(machine, "down");
+
+  // The image arrived before the operator changed the old Compose file.
+  await ruled(
+    machine,
+    `cd /srv/snowblocks && mv compose.yaml new.yaml &&
+    sed '/SNOWBLOCKS_FILES:/d; /- files:/d; /^  files:$/d' new.yaml >compose.yaml`,
+  );
+  await compose(machine, "up --detach --wait");
+  assert.deepEqual(await contacts(machine, cookies.ines, workspace), listed);
+  const refused = await visit(
+    machine,
+    `/api/workspaces/${String(workspace.workspace_id)}/files/upload`,
+    {
+      cookie: cookies.ines,
+      body: { offer: "another" },
+      upload: workspace,
+    },
+  );
+  assert.equal(refused.json()["error"], "no_file_folder", refused.text);
+  const logs = await compose(machine, "logs snowblocks");
+  assert.equal(logs.match(/SNOWBLOCKS_FILES: \/files/g)?.length, 1, logs);
+  assert.match(logs, /files:\/files/);
+  await ruled(machine, "cd /srv/snowblocks && mv new.yaml compose.yaml");
   await compose(machine, "up --detach --wait");
   const replaced = (await ids()).split("\n");
   assert(!replaced.some((id) => before.includes(id)), "It kept a container");
   await signIn(machine, ines);
   assert.deepEqual(await contacts(machine, cookies.ines, workspace), listed);
+  await readsFile(machine, cookies.ines, workspace, file);
 
   await machine.restart();
   const answers = `[ "$(${asks("/api/readiness")} 2>/dev/null | grep -c claimed)" = 1 ]`;

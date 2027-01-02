@@ -1,5 +1,8 @@
 //! What one kind of record brings along: its fields, the rules between them and the SQL of its own
 //! tables. `src/native_blocks/crm/contacts.rs` is the example to copy.
+mod following;
+
+pub(crate) use self::following::{Action, Caused, Change, Effect, Following, Settled, StandsFor};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::mem;
@@ -32,6 +35,9 @@ pub(crate) fn named(kind: &dyn Kind, these: &[Loaded], links: &str) -> Value {
 pub(crate) type Kinds = &'static [&'static dyn Kind];
 
 pub(crate) type Pending<'a, T> = Pin<Box<dyn Future<Output = Result<T, Failure>> + Send + 'a>>;
+
+/// Whether a change of this field can affect another record.
+pub(crate) type Watch = fn(&str, Option<&Value>, Option<&Value>) -> bool;
 
 /// One thing that a record says.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -346,15 +352,6 @@ pub(crate) struct Arranged {
     pub(crate) stood: Option<Place>,
 }
 
-/// A change that the history has, as a kind follows it.
-pub(crate) struct Change<'a> {
-    pub(crate) revision: i64,
-    /// Whether it takes back another change or a part of one. `undone_by` in the migration has which.
-    pub(crate) takes_back: bool,
-    /// Those of the kind that it changed, with what it replaced.
-    pub(super) records: Vec<(&'a Loaded, &'a [Replaced])>,
-}
-
 fn says<'a>(
     records: &[(&'a Loaded, &'a [Replaced])],
     field: &'a Field,
@@ -363,34 +360,6 @@ fn says<'a>(
         record.version == 1 || replaced.iter().any(|one| one.field == field.name)
     });
     all.filter_map(|(record, _)| Some((record.id, record.fields.get(field)?)))
-}
-
-impl<'a> Change<'a> {
-    /// The new records and those of which this field says something else since, with what it says.
-    pub(crate) fn says(&self, field: &'a Field) -> impl Iterator<Item = (Uuid, &'a Value)> {
-        says(&self.records, field)
-    }
-
-    /// Those that say anything in this field, whether that is new or not.
-    pub(crate) fn with(&self, field: &'a Field) -> impl Iterator<Item = Uuid> {
-        let all = self.records.iter();
-        all.filter(|(record, _)| record.fields.contains_key(field))
-            .map(|(record, _)| record.id)
-    }
-
-    /// Those that were there before, with what this field said and says.
-    pub(crate) fn turned(
-        &self,
-        field: &'a Field,
-    ) -> impl Iterator<Item = (Uuid, Option<&'a Value>, Option<&'a Value>)> {
-        let all = self.records.iter().filter(|(record, _)| record.version > 1);
-        all.map(|(record, replaced)| {
-            let now = record.fields.get(field);
-            let one = replaced.iter().find(|one| one.field == field.name);
-            let was = one.map_or(now, |one| one.before.as_ref());
-            (record.id, was, now)
-        })
-    }
 }
 
 /// What a save wants to change about one record, as far as other records can follow from it.
@@ -412,15 +381,19 @@ pub(crate) struct Follows {
 pub(crate) struct Person {
     pub(crate) first: Field,
     pub(crate) last: Field,
+    /// Why an undo did not take this person away.
+    pub(crate) kept_by_entries: &'static str,
     /// What a text says in the place of somebody who was erased.
     pub(crate) instead: &'static str,
 }
 
 /// A text that a kind keeps beside the fields of a record, and that nobody can change there.
-pub(crate) struct Note {
+pub(crate) struct KeptText {
     pub(crate) record: Uuid,
     /// Which one of that record.
-    pub(crate) number: i32,
+    pub(crate) number: i64,
+    /// If kept to compare with a field, which one and whether it matched before erasing.
+    pub(crate) field: Option<(&'static Description, bool)>,
     pub(crate) text: String,
 }
 
@@ -436,12 +409,61 @@ pub(crate) struct Undoing<'a> {
     pub(crate) stay: Vec<Uuid>,
 }
 
+/// How an entry of this kind appears in a timeline.
+pub(crate) struct OnTimeline {
+    /// An SQL predicate on pointer p. $1 is the workspace, $2 the reader's account.
+    pub(crate) visible: &'static str,
+    /// The fields of the summary that name who did it and, if present, with which agent.
+    pub(crate) by: &'static str,
+    pub(crate) agent: Option<&'static str>,
+    /// Without a field for the agent, the change that gave this one its value names it.
+    pub(crate) since: Option<&'static str>,
+}
+
 pub(crate) trait Kind: Sync {
+    /// Only kinds that opt in can be read through a pointer.
+    fn on_timeline(&self) -> Option<OnTimeline> {
+        None
+    }
+
+    /// Whether to gather pointers as well as changes from the records named by joined.
+    fn gathers_entries(&self) -> bool {
+        false
+    }
+
     /// Such as `contact`.
     fn name(&self) -> &'static str;
 
+    /// Whether adding a record consumes one upload.
+    fn needs_upload(&self) -> bool {
+        false
+    }
+
     /// Where a list finds its records.
     fn table(&self) -> Table;
+
+    /// What people call a record, as the index `…_named` in the migration has it.
+    fn goes_by(&self) -> &'static str {
+        "r.name"
+    }
+
+    /// Which of the proposed references may stay in this document. Keep their
+    /// targets until the transaction has saved the document and its links.
+    fn mention_targets<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _record: Option<Uuid>,
+        _proposed: Value,
+        _restoring: bool,
+    ) -> Pending<'a, Vec<(String, Uuid)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// The fields that belong together in one stretch of writing.
+    fn writing(&self) -> Option<&'static [&'static str]> {
+        None
+    }
 
     /// Its fields, in the order in which people read them.
     fn fields(&self) -> &'static [Description];
@@ -485,9 +507,34 @@ pub(crate) trait Kind: Sync {
         None
     }
 
+    /// Which field a manager can hand over after somebody leaves.
+    fn assignment(&self) -> Option<super::Assignment> {
+        None
+    }
+
+    /// The moment and person set together by finish, if supported.
+    fn completion(&self) -> Option<(&'static str, &'static str)> {
+        None
+    }
+
+    /// Called after taking the revision so simultaneous saves see each other in order.
+    fn without_next_step<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _finished: &'a [Uuid],
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
     /// The fields that go with this one. An undo that has to leave this one as it is leaves them too,
     /// and names only this one.
     fn goes_with(&self, _field: &str) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// The fields that can cause a change in a kind locked before this one.
+    fn considers(&self) -> &'static [&'static str] {
         &[]
     }
 
@@ -504,6 +551,41 @@ pub(crate) trait Kind: Sync {
         _workspace: Uuid,
         _wishes: &'a [Wish],
     ) -> Pending<'a, Vec<Follows>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Fields that can affect a record later in the lock order.
+    fn watches(&self) -> Option<Watch> {
+        None
+    }
+
+    /// Which part of a later record goes back with one field of this one.
+    /// None means the addition, deletion or restoration itself.
+    fn takes_along(&self, _field: &str, _other: Option<&str>) -> bool {
+        false
+    }
+
+    /// The records to include when their kind's turn comes. The sources are held already.
+    fn companions<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _around: Around<'a>,
+        _before: &'a [&'a Loaded],
+    ) -> Pending<'a, Vec<(Uuid, &'static str, Uuid)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Called once, only for the original requests. Nothing that follows can start another rule.
+    fn following<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _actor: Option<Uuid>,
+        _around: Around<'a>,
+        _settled: &'a [Settled<'a>],
+        _held: &'a HashMap<Uuid, Loaded>,
+    ) -> Pending<'a, Vec<Following>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 
@@ -534,6 +616,16 @@ pub(crate) trait Kind: Sync {
         workspace: Uuid,
         ids: &'a [Uuid],
     ) -> Pending<'a, Vec<Loaded>>;
+
+    /// A linked answer or activity only needs the beginning of a long text.
+    fn summary<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        ids: &'a [Uuid],
+    ) -> Pending<'a, Vec<Loaded>> {
+        self.load(db, workspace, ids)
+    }
 
     /// Write these records and where they link to, sorted by ID. The one with version 1 is new.
     /// The engine writes `identities` itself.
@@ -597,6 +689,18 @@ pub(crate) trait Kind: Sync {
         Box::pin(async { Ok(Vec::new()) })
     }
 
+    /// Exact title matches for a kind where a shared title never suggests a duplicate.
+    /// Only a lookup by name asks for these.
+    fn titled<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _name: &'a str,
+        _limit: i64,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
     /// Those that may be the same as one of `these` because of their name. Of each it gives up to
     /// `limit` others, with the place of that one. Those in the trash come last, and before the others
     /// those whose name is the very same.
@@ -637,7 +741,13 @@ pub(crate) trait Kind: Sync {
         limit: i64,
     ) -> Pending<'a, Vec<(Uuid, Uuid, String)>>;
 
-    /// Those of this kind outside the trash that link to one of `these`, each with that one. Empty
+    /// The links that decide whether a record goes along when all of its subjects go.
+    fn about(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Those of this kind that keep a link on undo. Includes entries in the trash
+    /// about a person. Each links to one of `these`, each with that one. Empty
     /// for a kind without links.
     fn linked_to<'a>(
         &'a self,
@@ -688,6 +798,22 @@ pub(crate) trait Kind: Sync {
         None
     }
 
+    /// The records that have one of this kind outside of the trash, which are those that a filter by
+    /// them would find something for. Only for a kind that is about others.
+    fn subjects<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async { Err(Failure::InvalidRequest) })
+    }
+
+    /// The current texts that might name somebody, also in the trash. Opt in only
+    /// when a person should look through them even without a link.
+    fn passages(&self) -> Option<super::Passages> {
+        None
+    }
+
     /// Those of this kind that are or ever were about one of these people, each with that one, also
     /// in the trash. Somebody typed texts there that can name them.
     fn once_about<'a>(
@@ -700,12 +826,12 @@ pub(crate) trait Kind: Sync {
     }
 
     /// What `these` keep of texts beside their fields.
-    fn notes<'a>(
+    fn texts<'a>(
         &'a self,
         _db: &'a mut PgConnection,
         _workspace: Uuid,
         _these: &'a [Uuid],
-    ) -> Pending<'a, Vec<Note>> {
+    ) -> Pending<'a, Vec<KeptText>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 
@@ -714,7 +840,7 @@ pub(crate) trait Kind: Sync {
         &'a self,
         _db: &'a mut PgConnection,
         _workspace: Uuid,
-        _texts: &'a [Note],
+        _texts: &'a [KeptText],
     ) -> Pending<'a, ()> {
         Box::pin(async { Ok(()) })
     }

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT document_name($1, one::jsonb) AS \"name!\"\n            FROM unnest($2::text[]) WITH ORDINALITY o (one, at) ORDER BY at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fa624af4a112c18351958720b7019be80c5d1312099109236e37e5ac99c7a801"
+}

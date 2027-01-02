@@ -71,11 +71,13 @@ export type Work = {
   records?: RecordsOfPage;
   /** How many cells of records have something that is not known to be saved. */
   unsaved: number;
+  /** And how many texts. Those stay on this device until they are saved. */
+  waiting: number;
 };
 export const noWork: Work = {
   ...{ confirmed: {}, missing: [], edits: [], rail: { acts: [], made: [] } },
   ...{ seen: [], replied: [], asked: {}, lists: 0, history: 0, restored: false, undone: [] },
-  unsaved: 0,
+  ...{ unsaved: 0, waiting: 0 },
 };
 
 type Context = components["schemas"]["WorkspaceContext"];
@@ -85,8 +87,13 @@ const works = ["work"] as const;
  * an answer finds its edit after the person went to another workspace and back.
  */
 export const workKey = (context: Context) => [...works, context] as const;
-/** Drop the work of every membership that this person no longer has. */
+/** Drop the work of every membership that this person no longer has. Their texts stay where they are kept. */
 export function forgetWork(cache: QueryClient, ended: (context: Context) => boolean) {
+  for (const [context, work] of worksIn(cache)) {
+    if (!work?.records || !ended(context)) continue;
+    work.records.uploads.end();
+    work.records.writing.end();
+  }
   cache.removeQueries({
     queryKey: works,
     predicate: ({ queryKey }) => ended((queryKey as ReturnType<typeof workKey>)[1]),

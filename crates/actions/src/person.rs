@@ -11,9 +11,17 @@ pub fn name(person: &Value) -> Option<&str> {
     (!same).then_some(name)
 }
 
+/// Who did what nobody did, such as a task that a won deal gets by itself. Nobody has this username.
+pub fn snowblocks() -> Value {
+    json!({ "username": null, "name": "Snowblocks" })
+}
+
 /// In a sentence.
 pub fn called(person: &Value) -> String {
     let username = text(&person["username"]);
+    if username.is_empty() {
+        return text(&person["name"]).to_owned();
+    }
     name(person).map_or_else(
         || username.to_owned(),
         |name| format!("{name} ({username})"),
@@ -44,6 +52,7 @@ mod tests {
         assert_eq!(about(&person("Nora Berg"), ""), "Nora Berg");
         // Someone who calls themself like another person is still known by their own username.
         assert_eq!(called(&person("mia")), "mia (nora)");
+        assert_eq!(called(&snowblocks()), "Snowblocks");
         // Nobody reads the same twice.
         for same in ["nora", "Nora"] {
             assert_eq!(called(&person(same)), "nora");

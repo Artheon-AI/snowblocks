@@ -1,0 +1,47 @@
+import { addDays, type Days } from "@/lib/days";
+import { cellsOf } from "./columns";
+import type { At } from "./edits";
+import type { About, Field, Kind, Words } from "./types";
+
+const noWords: Record<string, Words> = {};
+
+/** What the blocks say about their kinds, whatever stands in a record. */
+export function createKinds(kinds: Kind[], fields: ReadonlyMap<string, Field[]>) {
+  const of = (kind: string) => kinds.find(({ name }) => name === kind);
+  const answers = {
+    /** The cell that says more about one of this kind where people choose one by its name. */
+    besideName: (kind: string) => of(kind)?.beside,
+    /** The cells that a table of this kind can have a column of. */
+    cellsOf: (kind: string) => cellsOf(of(kind)!, fields.get(kind) ?? []),
+    /** Of which record a cell shows something, if it is not its own. */
+    borrows: ({ kind, column }: Pick<At, "kind" | "column">) => of(kind)?.borrows?.[column],
+    /** How a sentence says what a change did to the fields of a kind, see `Words`. */
+    words: (kind: string) => of(kind)?.words ?? noWords,
+    /** The column whose amounts a table of this kind adds up. */
+    sumOf: (kind: string) => of(kind)?.sum,
+    /** Whether a cell depends on how its record is. */
+    depends: ({ kind, column }: Pick<At, "kind" | "column">) => !!of(kind)?.only?.[column],
+    /** The first and the last day that a cell can say, from the day that it is. */
+    daysOf({ kind, column }: Pick<At, "kind" | "column">, today: string): Days {
+      const { field = "", operators = [] } =
+        fields.get(kind)?.find((one) => one.field === column) ?? {};
+      if (of(kind)?.ahead?.includes(field)) return { first: addDays(today, 1) };
+      // A list can be asked for the days that come, unless none of them ever does.
+      return operators.length && !operators.includes("in_next") ? { last: today } : {};
+    },
+    /** What to say to whoever emptied this cell, if another one says nothing either. */
+    together: ({ kind, column }: Pick<At, "kind" | "column">) => {
+      const { fields: those, says } = of(kind)?.together ?? {};
+      return those?.includes(column.replace(/\W.*$/s, "")) ? says : undefined;
+    },
+  };
+  /** Whether records of another kind say something of one of these, as a deal does of its tasks. */
+  const isSaidElsewhere = (those: { kind: string }[]) =>
+    kinds.some(({ follows = [] }) => those.some(({ kind }) => follows.includes(kind)));
+  /** The kinds beside its own whose changes and records can be on the timeline of a record. */
+  const onTimelineOf = ({ kind, fields }: About) => [
+    ...((!fields && of(kind ?? "")?.joins) || []),
+    ...kinds.filter(({ isEntry }) => isEntry && !fields).map(({ name }) => name),
+  ];
+  return { of, isSaidElsewhere, onTimelineOf, answers };
+}

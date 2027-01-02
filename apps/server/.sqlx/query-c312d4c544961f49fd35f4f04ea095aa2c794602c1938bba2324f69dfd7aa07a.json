@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM entry_about a JOIN files e ON e.workspace_id = a.workspace_id AND e.id = a.file_id WHERE a.workspace_id = $1 AND a.target = $2 AND e.trashed_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c312d4c544961f49fd35f4f04ea095aa2c794602c1938bba2324f69dfd7aa07a"
+}

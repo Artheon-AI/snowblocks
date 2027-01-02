@@ -55,3 +55,21 @@ test("only the last 50 are kept", () => {
   for (let i = 0; i < 60; i++) now = steps.add(now, { id: String(i), what: ada });
   expect([now.all.length, now.all[0]!.id]).toEqual([50, "10"]);
 });
+
+test("one undo takes the writing back even across other steps and another window", () => {
+  let now = steps.wrote(steps.none, { id: "first", what: bea });
+  now = steps.saved(now, "first", "start");
+  now = steps.add(now, { id: "other", change: "separate", what: ada });
+  const what = { ...bea, did: "changed" } as const;
+  now = steps.wrote(now, { id: "last", what });
+  now = steps.saved(now, "last", "end", "start");
+  expect(names(now)).toEqual(["other", "last"]);
+  expect(steps.last(now)?.what).toEqual(bea);
+  const back = steps.undone(now, { change: "end", what }, "undo");
+  expect(names(back.steps)).toEqual(["other"]);
+  const again = steps.undone(back.steps, { change: "undo", what }, "redo");
+  expect(names(again.steps)).toEqual(["other", "last"]);
+  now = steps.wrote(again.steps, { id: "more", what });
+  now = steps.saved(now, "more", "new", "another-window");
+  expect(names(now)).toEqual(["other", "last", "more"]);
+});

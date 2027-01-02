@@ -1,35 +1,28 @@
-import { StrictMode, useState } from "react";
+import { StrictMode, type ComponentProps } from "react";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { CrmPage } from "@/features/native-blocks/crm/crm-page";
-import { kinds } from "@/features/native-blocks/crm/kinds";
-import type { TableLayout } from "@/features/records/table/layout";
-import { createViews } from "@/features/records/table/views";
-import {
-  activeTab,
-  lastOf,
-  move,
-  newTab,
-  updateTab,
-  visit,
-  type Tabs,
-} from "@/features/tabs/model";
-import type { Navigation } from "@/features/tabs/use-navigation";
+import { kinds } from "@/features/shell/joined";
+import { today } from "@/lib/days";
 import type { Place } from "@/lib/place";
 import { createRecords } from "@/sync/records/records";
+import { writingsOf } from "@/sync/records/writings";
 import type {
   Added,
   Adding,
   Field,
+  Follows,
   Putting,
   PutProblem,
   Query,
   RecordData,
+  Writes,
 } from "@/sync/records/types";
 import "@/styles/globals.css";
+import { taskFields } from "../../records/tasks";
+import { noteFields } from "../notes/note-fields";
 import { contactFields, role } from "./contact-fields";
-import { InCrm } from "./in-crm";
+import { OneTab, type Seen } from "./one-tab";
 
 const about = (field: string, name: string, more: Partial<Field> = {}) => ({
   ...{ field, name, needed: false, made: false, operators: [] },
@@ -39,7 +32,7 @@ const option = (id: string, name: string, more: object = {}) => ({
   ...{ id, name, colour: "blue" as const },
   ...more,
 });
-const fields: Field[] = [
+export const fields: Field[] = [
   {
     ...{ ...about("name", "Name"), type: "text", longest: 200, lines: false, needed: true },
     operators: ["contains"],
@@ -54,8 +47,12 @@ const fields: Field[] = [
     ],
   },
   { ...about("value", "Value"), type: "money", currencies: ["EUR", "GBP"] },
+  {
+    ...{ ...about("next_step", "Next step", { made: true }), type: "link", kind: "task" },
+    operators: ["empty", "filled"],
+  },
   { ...about("expected_close", "Expected close"), type: "date" },
-  { ...about("owner", "Owner"), type: "person" },
+  { ...about("owner", "Owner"), type: "person", edits: false },
   { ...about("company", "Company"), type: "link", kind: "company", adds: "name" },
   {
     ...{ ...about("contacts", "Contacts"), type: "link", kind: "contact", most: 50, adds: "name" },
@@ -80,7 +77,11 @@ const fields: Field[] = [
     options: [option("price", "Price")],
   },
 ];
-const companyFields: Field[] = [
+export const companyFields: Field[] = [
+  fields[0]!,
+  { ...about("description", "Description"), type: "text", longest: 2000, lines: true },
+  { ...about("domains", "Domains"), type: "domain", most: 20 },
+  { ...about("main_domain", "Main domain"), type: "main", of: "domains" },
   { ...about("location", "Location"), type: "text", longest: 200, lines: false },
 ];
 /** A deal as the server tells it. */
@@ -122,6 +123,10 @@ const sumsOf = (deals: Told[], chance = 0) => {
   const expected = String((total * chance) / 100);
   return { currency: "EUR", total: String(total), expected, without_rate: 0 };
 };
+const context = {
+  ...{ actor: { instance_id: "one", account_id: "nora" }, workspace_id: "north" },
+  membership_id: "first",
+} as unknown as Parameters<typeof writingsOf>[0];
 /** The page of the deals in one tab, which goes its way as in the app. */
 export async function open({
   place = "crm-deals" as Place,
@@ -131,6 +136,13 @@ export async function open({
   members = [] as object[],
   /** What the server says to a save that adds something, if it does not add it. */
   refuses = (() => undefined) as (all: Adding[]) => Added | "silent" | undefined,
+  /** What the server does by itself because of a save of cards. */
+  brings = (() => []) as (all: Putting[]) => Follows[],
+  /** What the server says to somebody who writes. The browser keeps it meanwhile. */
+  writes = undefined as Writes["write"] | undefined,
+  /** The notes that it has by now. */
+  notes = (() => []) as () => RecordData[],
+  more = undefined as ComponentProps<typeof OneTab>["more"],
 } = {}) {
   const nobody = { linked, people: [] };
   const nothing = () => Promise.resolve(undefined);
@@ -190,7 +202,8 @@ export async function open({
     revision++;
     back.set(now().mark, before);
     const sums = sumsOf(deals.filter(({ id }) => all.some((one) => one.id === id)));
-    return { ...now(), records, ...(worth && { sums }) };
+    const follows = brings(all);
+    return { ...now(), records, ...(follows.length && { follows }), ...(worth && { sums }) };
   }
   /** The last list with an order of its own, which is that of the table. */
   let query: Query | undefined;
@@ -207,6 +220,7 @@ export async function open({
         option: nothing,
         mentions: nothing,
         stays: nothing,
+        subjects: nothing,
       },
       move: nothing,
       save(_, __, id, edit) {
@@ -227,7 +241,8 @@ export async function open({
           const { id } = (add["company"] ?? {}) as { id?: string };
           return id ? [{ kind: "company", id, fields: ["status"] }] : [];
         });
-        deals = [...made.map((one) => ({ stage: "new", ...one }) as Told), ...deals];
+        const told = made.filter(({ kind }) => kind !== "task");
+        deals = [...told.map((one) => ({ stage: "new", ...one }) as Told), ...deals];
         revision++;
         return Promise.resolve({ also: [], follows, ...now() });
       },
@@ -261,6 +276,8 @@ export async function open({
         return Promise.resolve({
           ...{ ...now(), ...nobody, worth: {}, depends_on: ["deal"] },
           ...{ stages, records: found, lost_because: [] },
+          // What was won this month goes by the day.
+          for_day: today(),
         });
       },
       column(asked, stage, cursor) {
@@ -276,10 +293,11 @@ export async function open({
         if (asked.sort) query = asked;
         const search = (asked.search ?? "").toLowerCase();
         const others = linked.filter(
-          ({ kind, name }) =>
-            kind === asked.kind &&
-            asked.search !== undefined &&
-            name.toLowerCase().includes(search),
+          (one) =>
+            one.kind === asked.kind &&
+            (asked.search !== undefined || !!asked.any) &&
+            one.name.toLowerCase().includes(search) &&
+            (!asked.any || asked.any.some((any) => fits(one, any))),
         );
         const found = [...others, ...deals].filter(
           (deal) =>
@@ -302,59 +320,34 @@ export async function open({
       read: (ids) =>
         Promise.resolve({
           ...{ ...now(), ...nobody, worth: { [id(0)]: "7590" } },
-          records: deals.filter((deal) => ids.includes(deal.id)),
+          records: [...deals, ...notes()].filter((one) => ids.includes(one.id)),
         }),
-      history: () => Promise.resolve({ entries: [], ...nobody }),
+      history: () => Promise.resolve({ ...now(), entries: [], ...nobody }),
       fields: (kind) =>
         Promise.resolve(
-          { deal: fields, contact: contactFields, company: companyFields }[kind as "deal"] ?? [],
+          {
+            ...{
+              deal: fields,
+              contact: contactFields,
+              company: companyFields,
+              task: taskFields,
+              note: noteFields,
+            },
+          }[kind as "deal"] ?? [],
         ),
     },
-    { restored: () => {}, unsaved: () => {} },
+    {
+      ...{ restored: () => {}, unsaved: () => {} },
+      ...(writes && { writings: { ...writingsOf(context), write: writes } }),
+    },
   );
-  await Promise.all(["deal", "company", "contact"].map(records.learn));
-  const views = createViews();
-  const start = newTab(place);
-  const seen: { place?: Place; tables?: Record<string, TableLayout> } = {};
-  function Page() {
-    const [layout, show] = useState<Tabs>({ tabs: [start], active: start.id });
-    const [tables, setTables] = useState<Record<string, TableLayout>>({});
-    const [headEnd, setHeadEnd] = useState<HTMLElement | null>(null);
-    const [side, setSide] = useState<HTMLElement | null>(null);
-    const tab = activeTab(layout);
-    Object.assign(seen, { place: tab.place, tables });
-    const to = (next: Tabs) => {
-      show(next);
-      return activeTab(next);
-    };
-    const nav = {
-      ...{ ...layout, tab, tables },
-      arrange: (key: string, change: TableLayout) =>
-        setTables((all) => ({ ...all, [key]: { ...all[key], ...change } })),
-      go: (page: Place) => to(visit(layout, { place: lastOf(tab, page), isOpened: true })),
-      beside: (peek: Place, over = tab.place) => to(visit(layout, { place: over, peek })),
-      closePeek: () => void to(visit(layout, { place: tab.place })),
-      leave: () => void to(updateTab(layout, move(tab, "back", 1))),
-    } as unknown as Navigation;
-    const shown = { nav, records, views, headEnd, side, covered: false, trash: () => {} };
-    return (
-      <InCrm {...{ records, nav, views, canEdit, members }}>
-        <header ref={setHeadEnd} />
-        <button onClick={() => nav.go("crm-deals")}>Deals</button>
-        <div className="flex h-150 w-300">
-          <div className="flex min-w-0 flex-1 flex-col">
-            <CrmPage {...shown} />
-          </div>
-          <div ref={setSide} className="contents" />
-        </div>
-      </InCrm>
-    );
-  }
+  await Promise.all(["deal", "company", "contact", "note"].map(records.learn));
+  const seen: Seen = {};
   await page.viewport(1300, 700);
   // As in the app, where React does everything twice while it is developed.
   await render(
     <StrictMode>
-      <Page />
+      <OneTab {...{ records, place, canEdit, members, seen }} {...(more && { more })} />
     </StrictMode>,
   );
   return {

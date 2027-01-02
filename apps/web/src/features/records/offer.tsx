@@ -13,6 +13,15 @@ import { isTrashed, useSource, wordsOf, type Source } from "./source";
 import { MOST_STARS, Stars } from "./stars";
 import { Dot, hasDots } from "./value";
 
+/** A yes or no where somebody chooses it from a list. */
+export const yesOrNo: FieldType = {
+  type: "choice",
+  options: [
+    { id: "true", name: "Yes", colour: "", means: null },
+    { id: "false", name: "No", colour: "", means: null },
+  ] as unknown as Extract<FieldType, { type: "choice" }>["options"],
+};
+
 /** So long nobody types before records are looked for. */
 export const PAUSE = 150;
 

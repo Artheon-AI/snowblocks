@@ -1,4 +1,4 @@
-import { isOver, isThere, withoutValuesOf, type Act, type Erasing } from "./act";
+import { isOver, isThere, withoutValuesOf, type Act, type Erasing, type Setting } from "./act";
 import type { At } from "./edits";
 import { createFinishing, isDone, type Rows } from "./finishing";
 import { createMoves, type Move } from "./moves";
@@ -8,7 +8,7 @@ import * as steps from "./steps";
 import type { Back, Did, Step } from "./steps";
 import type { Store } from "./store";
 import type { Undos } from "./undos";
-import type { Column, Follows, Named, PartOfRun, RecordData, Requests } from "./types";
+import type { Column, Follows, Named, OptionChange, PartOfRun, RecordData, Requests } from "./types";
 
 /** The server takes so many records as one change. */
 export const MOST_AT_ONCE = 500;
@@ -26,6 +26,8 @@ export function createActs({
   edits,
   boards,
   columnOf,
+  changeIn,
+  isGone,
   isOfBoard,
   options,
   undos,
@@ -57,7 +59,9 @@ export function createActs({
       /** Whether the cell shows a text that is not there yet. */
       lacks: (at: At) => boolean;
     };
-  columnOf: (at: Pick<At, "kind" | "column">) => Column;
+  columnOf: (at: Pick<At, "kind" | "column">) => Column | undefined;
+  changeIn: Parameters<typeof createSetting>[0]["changeIn"];
+  isGone: Parameters<typeof createSetting>[0]["isGone"];
   /** Whether records of this kind stand on a board by this column. */
   isOfBoard: (at: Pick<At, "kind" | "column">) => boolean;
   /** What this person changes about the options of the team, for every place that shows them. */
@@ -260,7 +264,7 @@ export function createActs({
     steps: told,
   });
   const editAll = createSetting({
-    ...{ requests, store, edits, columnOf, begin, set, ask, made, wake },
+    ...{ requests, store, edits, changeIn, isGone, begin, set, drop, ask, made, wake },
     steps: told,
   });
   const changeOption = createOptionActs({
@@ -395,14 +399,14 @@ export function createActs({
       return id;
     },
     /**
-     * Say this in one cell of up to `MOST_AT_ONCE` records, as one change. `isNamed` is for a single
-     * one that its message names. Gives the ID of that, unless it moves cards of a board.
+     * Say this in one cell of up to `MOST_AT_ONCE` records, as one change. Those that cannot say it
+     * stay as they are. Gives the ID of that, unless it moves cards of a board.
      */
     editAll: (
       records: string[],
       { kind, column }: Pick<At, "kind" | "column">,
       want: string,
-      isNamed = false,
+      { isNamed = false, ...how }: Setting = {},
     ) => {
       if (!records.length) return undefined;
       if (isOfBoard({ kind, column })) {
@@ -410,8 +414,9 @@ export function createActs({
         return undefined;
       }
       const id = crypto.randomUUID();
-      const what = { did: "set" as const, kind, column, want, ids: records };
-      void editAll(id, { ...what, ...(isNamed && { isNamed }) });
+      const { label = "Value" } = columnOf({ kind, column }) ?? {};
+      const what = { did: "set" as const, kind, column, label, want, ids: records };
+      void editAll(id, { ...what, ...(isNamed && { isNamed }) }, how);
       return id;
     },
     /** Move up to `MOST_AT_ONCE` cards of a board, as one change. */

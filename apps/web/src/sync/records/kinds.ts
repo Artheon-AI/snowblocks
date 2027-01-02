@@ -41,8 +41,10 @@ export function createKinds(kinds: Kind[], fields: ReadonlyMap<string, Field[]>)
     words: (kind: string) => of(kind)?.words ?? noWords,
     /** The column whose amounts a table of this kind adds up. */
     sumOf: (kind: string) => of(kind)?.sum,
-    /** Whether a cell depends on how its record is. */
-    depends: ({ kind, column }: Pick<At, "kind" | "column">) => !!of(kind)?.only?.[column],
+    /** What a cell says to whoever changes it where its record is not so. */
+    onlyWhere: ({ kind, column }: Pick<At, "kind" | "column">) => of(kind)?.only?.[column]?.why,
+    /** What one of this kind is always about, such as "a company or a contact". */
+    needsOneOf: (kind: string) => of(kind)?.together?.needs,
     /** The first and the last day that a cell can say, from the day that it is. */
     daysOf({ kind, column }: Pick<At, "kind" | "column">, today: string): Days {
       const { field = "", operators = [] } =

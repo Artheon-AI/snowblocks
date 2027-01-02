@@ -24,7 +24,16 @@ export type Did =
   /** Several records that went to the trash as one change, such as "contacts". */
   | { did: "trashed"; ids: string[]; called: string }
   /** The same value in one cell of several records, such as another owner. */
-  | { did: "set"; kind: string; column: string; want: string; ids: string[]; isNamed?: boolean }
+  | {
+      did: "set";
+      kind: string;
+      column: string;
+      /** What the cell is called, for as long as a message says it. The field can be gone by then. */
+      label: string;
+      want: string;
+      ids: string[];
+      isNamed?: boolean;
+    }
   /** Cards of a board in another column. All of them had ended before, if they are `open` again. */
   | ({ did: "moved"; open?: boolean } & Cards)
   /** Something else that goes with the option that they have, and keep. */

@@ -232,30 +232,28 @@ export function BoardPage({
             selectAll={canEdit ? (stage) => void selectAll([stage]) : undefined}
             asTable={(lane) => showView(lane.option.means!)}
           />
-          {canEdit && (
-            <Ticked
-              {...{ kind }}
-              isOver={false}
-              label="Selected cards"
-              ticks={{
-                ...{ ids: ticked, isAll, isWaiting: false },
-                all: () => void selectAll(open.map(({ stage }) => stage)),
-              }}
-              count={going ?? 0}
-              remove={(some) => {
-                records.deleteAll(
-                  some.map((id) => ({ kind, id })),
-                  many.toLowerCase(),
-                );
-                ticks.clear();
-                toBoard();
-              }}
-              clear={() => {
-                ticks.clear();
-                toBoard();
-              }}
-            />
-          )}
+          <Ticked
+            {...{ kind }}
+            isOver={false}
+            label="Selected cards"
+            ticks={{
+              ...{ ids: ticked, isAll, isWaiting: false },
+              all: () => void selectAll(open.map(({ stage }) => stage)),
+            }}
+            count={going ?? 0}
+            remove={(some) => {
+              records.deleteAll(
+                some.map((id) => ({ kind, id })),
+                many.toLowerCase(),
+              );
+              ticks.clear();
+              toBoard();
+            }}
+            clear={() => {
+              ticks.clear();
+              toBoard();
+            }}
+          />
         </>
       )}
     </div>

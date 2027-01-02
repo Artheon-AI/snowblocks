@@ -4,7 +4,7 @@ import { idsOf } from "@/sync/records/steps";
 import { small } from "./changes";
 import { removed } from "./notice";
 import { NameOf } from "./record-link";
-import { useCount } from "./record-mark";
+import { useCount, useCounts } from "./record-mark";
 import { onlyReads } from "./refused";
 import { personIn, useSource } from "./source";
 import { whoIs } from "./who";
@@ -21,8 +21,9 @@ export function SetTo({
   const source = useSource();
   const { records, people } = source;
   const all = useCount(what.kind)(what.ids.length);
-  const { is, label } = records.column(what)!;
-  if (is.type !== "person") return `${isInside ? small(label) : label} changed for ${all}`;
+  const { label = what.label } = records.column(what) ?? {};
+  // Of a field that the team added it says which one.
+  if (what.column !== "owner") return `${isInside ? small(label) : label} changed for ${all}`;
   const [id, ...others] = what.ids;
   const owner = personIn(source, what.want);
   if (id && !others.length && !isInside && (owner || !what.want)) {
@@ -35,6 +36,34 @@ export function SetTo({
     );
   }
   return what.want ? `${all} assigned` : `${all} without an owner`;
+}
+/** Which of several records kept what they say, and why. Each of them is a line of its own. */
+export function useLeft() {
+  const { records } = useSource();
+  const counted = useCounts();
+  return ({ what, left = [], change }: Act): string[] => {
+    if (what.did !== "set") return [];
+    const { kind, column } = what;
+    const label = small(records.column(what)?.label ?? what.label);
+    const others = left.filter(({ why }) => why !== "same");
+    const lines = others.map(({ why, count }) => {
+      const [some, isOne] = [counted(kind, count), count === 1];
+      const has = isOne ? "has" : "have";
+      switch (why) {
+        case "borrowed":
+          return `${some} ${has} the ${label} of the ${records.borrows(what)?.kind ?? "company"}`;
+        case "nowhere":
+          return `${some} ${has} no ${records.column(what)?.needs ?? "company"}`;
+        case "alone":
+          return `${some} ${isOne ? "needs" : "need"} ${records.needsOneOf(kind) ?? "another one"}`;
+        default:
+          return `${some} ${isOne ? "stays" : "stay"} the same. ${records.onlyWhere({ kind, column }) ?? ""}`;
+      }
+    });
+    return change || !others.length || others.length === left.length
+      ? lines
+      : [...lines, "The others say that already"];
+  };
 }
 /** What one record is called, or how many they are. */
 export function NamesOf({ what: { ids, kind } }: { what: { ids: string[]; kind: string } }) {
@@ -126,6 +155,12 @@ export function whyNoneOf(problem: Act["problem"], label: string) {
       return onlyReads;
     case "removed":
       return removed(label);
+    case "field_gone":
+      return "Somebody deleted this field.";
+    case "taken":
+      return "Only one record can have this.";
+    case "invalid":
+      return "This does not fit.";
     default:
       return "Check your access and try again.";
   }

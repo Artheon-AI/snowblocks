@@ -10,6 +10,7 @@ import { calledBy, textsOf } from "./columns";
 import { createDraft } from "./draft";
 import { createEdits, type At } from "./edits";
 import { createFind } from "./find";
+import { createForMany } from "./for-many";
 import { createHits, type Hits } from "./hits";
 import { keep, type LookedAt } from "./looked-at";
 import { createKinds } from "./kinds";
@@ -231,7 +232,12 @@ export function createRecords(
       },
     },
     isOfBoard: ({ kind, column }) => kindOf(kind)?.board?.column === column,
-    columnOf: (at) => column(at)!,
+    columnOf: column,
+    changeIn: createForMany({ columnOf: column, kindOf, fields, optionOf, store }),
+    async isGone(at, anew) {
+      if (anew) await learning.learnAnew(at.kind);
+      return !column(at);
+    },
     made: () => told.tell("made"),
     moved(ids, isThere) {
       uploads.arrived(ids);

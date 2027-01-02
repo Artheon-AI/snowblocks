@@ -188,7 +188,7 @@ export function TablePage({
           after={line && <AddLine {...line} end={toTable} />}
         />
       )}
-      {canEdit && !!count && (
+      {!!count && (
         <Ticked
           {...{ kind, ticks, count, remove }}
           clear={() => {

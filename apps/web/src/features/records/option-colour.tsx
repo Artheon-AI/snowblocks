@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dot } from "@/features/records/value";
 
-/** Those that somebody chooses from. A terminal and an agent can give two more. */
+/** Those that somebody chooses from. Some options that come with a workspace have two more. */
 export const colours = ["slate", "blue", "violet", "amber", "teal", "green", "red"];
 /** What people read for each. */
 export const colourNames: Record<string, string> = {

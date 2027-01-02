@@ -124,7 +124,7 @@ async fn resolve(
         let plain = Plain::own(&name);
         let list: &dyn List = match list_of(kinds, &name) {
             Some(list) if actor.manages => list,
-            Some(_) => return Err(Failure::Forbidden),
+            Some(_) => return Err(Failure::OptionsForAdmins),
             None if name.contains(".own.") => &plain,
             None => return Err(Failure::InvalidRequest),
         };

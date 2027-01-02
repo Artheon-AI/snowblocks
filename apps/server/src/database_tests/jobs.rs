@@ -569,6 +569,8 @@ async fn inline_options_begin_with_the_first_successful_part_and_go_with_undo() 
     assert_eq!(why, json!({"error":"option_many","records":501}));
     assert_eq!(list().await, Some(source.clone()));
     let editor = super::actions::joins(&office.db, &office.business, "editor").await;
+    let refused = office.post(&editor, "records/change", change(&ids)).await.1;
+    assert_eq!(refused["error"], "options_for_admins");
     let undoing = json!({"operation_id":Uuid::new_v4(),"id":started["run"]});
     assert_eq!(
         office.post(&editor, "records/undo", undoing).await.1["error"],

@@ -467,15 +467,22 @@ pub fn sentence(change: &Value, records: Option<i64>) -> String {
         Some(n) => format!("{n} {record}s"),
     };
     let to = change["to"]["name"].as_str().filter(|_| records != Some(0));
+    let emptied = change["empty"] == true && records != Some(0);
     match (text(&change["what"]), to) {
         ("added", _) => format!("added the {kind} {name}"),
         ("removed", Some(to)) if kind == STAGE => {
             format!("removed the stage {name} and moved its {deals} to {to}")
         }
         ("removed", Some(to)) => format!("removed the {kind} {name} and gave its {deals} {to}"),
+        ("removed", None) if emptied => {
+            format!("removed the {kind} {name} and left its {deals} without one")
+        }
         ("removed", None) => format!("removed the {kind} {name}"),
         ("restored", Some(to)) => {
             format!("brought the {kind} {name} back, with {deals} from {to}")
+        }
+        ("restored", None) if emptied => {
+            format!("brought the {kind} {name} back, with {deals}")
         }
         ("restored", None) => format!("brought the {kind} {name} back"),
         _ => match all(&change["fields"]) {
@@ -596,5 +603,22 @@ mod tests {
         }
         let lost = json!({ "list": "lost_because", "name": "Price", "what": "added" });
         assert_eq!(sentence(&lost, None), "added the reason Price");
+        let gone =
+            |what: &str| json!({ "list": "source", "name": "Fair", "what": what, "empty": true });
+        for (what, records, says) in [
+            (
+                "removed",
+                3,
+                "removed the source Fair and left its 3 records without one",
+            ),
+            ("removed", 0, "removed the source Fair"),
+            (
+                "restored",
+                3,
+                "brought the source Fair back, with 3 records",
+            ),
+        ] {
+            assert_eq!(sentence(&gone(what), Some(records)), says);
+        }
     }
 }

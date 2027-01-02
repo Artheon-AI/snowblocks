@@ -69,8 +69,8 @@ pub const GROUP: Group = Group {
         },
         Refusal {
             reason: "options_for_admins",
-            message: "Only the Owner and Admins can undo changes to options of built-in fields.",
-            next: "Ask one of them. Nothing was taken back.",
+            message: "Only the Owner and Admins can change the options of built-in fields.",
+            next: "Ask one of them. Nothing was changed.",
         },
     ],
 };

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { whenOf } from "@/lib/dates";
 import { useClock } from "@/lib/today";
 import { isOver } from "@/sync/records/act";
-import { fieldsOf, isChange } from "@/sync/records/entries";
+import { fieldsOf, isChange, isOurs } from "@/sync/records/entries";
 import type { Change } from "@/sync/records/types";
 import { useActs, useTimeline } from "@/sync/records/use-records";
 import { Activity } from "./activity";
@@ -51,7 +51,7 @@ function One({ id }: { id: string }) {
   );
 }
 
-const hasOptions = ({ options = [] }: Change) => options.length > 0;
+const hasOptions = ({ options = [] }: Change) => options.some(isOurs);
 const said = (count: number) => count.toLocaleString("en");
 /** Who did it, how much of it counts, and the way back. */
 function Head({ id }: { id: string }) {

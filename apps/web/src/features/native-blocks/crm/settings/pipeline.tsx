@@ -5,16 +5,20 @@ import { useUndoLast } from "@/features/records/messages";
 import { useSource } from "@/features/records/source";
 import { offered } from "@/sync/records/columns";
 import { useFields } from "@/sync/records/use-records";
+import { choiceIn } from "@/sync/records/uses";
 import { useUndoKeyIn } from "@/features/records/use-keys";
-import { Options, type NumberOf } from "./options";
-import { reasonWords, stageWords, type ListWords } from "./why";
+import { KeptOptions, type NumberOf } from "@/features/records/options/kept-options";
+import { lists } from "./why";
+
+/** So many open stages there can be. */
+const MOST_OPEN = 20;
 
 const numbers: NumberOf[] = [
   {
     ...{ name: "chance", head: "Chance", unit: "%", digits: 3 },
     label: (stage) => `Chance in ${stage}`,
     read: (typed) => Math.min(100, Number(typed)),
-    className: "max-sm:ml-[calc(--spacing(16)+12px)]",
+    className: "max-sm:ml-[calc(--spacing(16)+8px)]",
     inputClass: "pr-8",
   },
   {
@@ -22,7 +26,7 @@ const numbers: NumberOf[] = [
     label: (stage) => `Days in ${stage} at most`,
     // None at all and no limit are the same to whoever empties it.
     read: (typed) => Number(typed) || null,
-    className: "max-sm:mr-[calc(--spacing(11)+6px)]",
+    className: "max-sm:mr-[calc(--spacing(11)+4px)]",
     inputClass: "pr-11",
   },
 ];
@@ -33,6 +37,32 @@ export const Locked = () => (
     Only the Owner and Admins can change these. Ask one of them if something should be different.
   </p>
 );
+
+/** Stands there until the fields of a kind are known. */
+export function NotYet({
+  kind,
+  failed,
+  what,
+}: {
+  kind: string;
+  failed: boolean;
+  /** What could not be loaded, such as "the fields". */
+  what: string;
+}) {
+  const { records } = useSource();
+  return failed ? (
+    <div role="alert" className="flex flex-col items-start gap-2">
+      <p className="text-text-2">Could not load {what}.</p>
+      <Button variant="outline" className="max-sm:h-11" onClick={() => void records.learn(kind)}>
+        Retry
+      </Button>
+    </div>
+  ) : (
+    <p role="status" className="text-text-3">
+      Loading…
+    </p>
+  );
+}
 
 /** The stages that a deal goes through and the reasons for losing one. */
 export function PipelineSettings({
@@ -51,28 +81,9 @@ export function PipelineSettings({
   const box = useRef<HTMLDivElement>(null);
   const undo = useUndoLast();
   useUndoKeyIn(box, locked ? undefined : undo);
-  if (!fields)
-    return failed ? (
-      <div role="alert" className="flex flex-col items-start gap-2">
-        <p className="text-text-2">Could not load the pipeline.</p>
-        <Button
-          variant="outline"
-          className="max-sm:h-11"
-          onClick={() => void records.learn("deal")}
-        >
-          Retry
-        </Button>
-      </div>
-    ) : (
-      <p role="status" className="text-text-3">
-        Loading…
-      </p>
-    );
-  const optionsOf = ({ field }: ListWords) => {
-    const is = fields.find((one) => one.field === field);
-    return is?.type === "choice" ? offered(is.options) : [];
-  };
-  const stages = optionsOf(stageWords);
+  if (!fields) return <NotYet kind="deal" failed={failed} what="the pipeline" />;
+  const optionsOf = (field: string) => offered(choiceIn(fields, { field })?.options ?? []);
+  const stages = optionsOf("stage");
   return (
     <div ref={box} className="flex flex-col gap-(--space-6)">
       {locked && (
@@ -81,48 +92,44 @@ export function PipelineSettings({
         </div>
       )}
       <Block title="Stages" bare={bare}>
-        <div
-          aria-hidden
-          className="flex items-center gap-1.5 pt-(--space-3) pb-1 text-xs text-text-2 max-sm:hidden"
-        >
-          <span className="flex-1" />
-          {numbers.map(({ head }) => (
-            <span key={head} className="w-19 shrink-0 pl-1">
-              {head}
-            </span>
-          ))}
-          <span className="w-(--ctl-sm) shrink-0" />
-        </div>
-        <Options
+        <KeptOptions
           {...{ locked, numbers, start }}
-          words={stageWords}
+          words={lists.stage}
           label="Stages"
-          nameOf="Name of the stage"
-          newName="New stage"
+          one="Stage"
           addLabel="Add a stage"
           hasColours
           least={1}
+          most={MOST_OPEN}
           options={stages.filter(({ means }) => !means)}
           ends={stages.filter(({ means }) => means)}
         />
       </Block>
       <Block title="Reasons for losing" bare={bare}>
-        <Options
+        <KeptOptions
           {...{ locked }}
-          words={reasonWords}
+          words={lists.lost_because}
           label="Reasons"
-          nameOf="Reason"
-          newName="New reason"
+          one="Reason"
           addLabel="Add a reason"
           least={1}
-          options={optionsOf(reasonWords)}
+          options={optionsOf("lost_because")}
         />
       </Block>
     </div>
   );
 }
 
-function Block({ title, bare, children }: { title: string; bare: boolean; children: ReactNode }) {
+/** One list with its heading. */
+export function Block({
+  title,
+  bare = false,
+  children,
+}: {
+  title: string;
+  bare?: boolean;
+  children: ReactNode;
+}) {
   const id = useId();
   if (bare)
     return (
@@ -130,7 +137,7 @@ function Block({ title, bare, children }: { title: string; bare: boolean; childr
         <h3 id={id} className="font-semibold">
           {title}
         </h3>
-        {children}
+        <div className="pt-(--space-3)">{children}</div>
       </section>
     );
   return (
@@ -138,7 +145,7 @@ function Block({ title, bare, children }: { title: string; bare: boolean; childr
       <h2 id={id} className="type-title w-fit text-lg">
         {title}
       </h2>
-      <div className="surface-card rounded-xl px-(--space-4) pb-(--space-3)">{children}</div>
+      <div className="surface-card rounded-xl px-(--space-4) py-(--space-3)">{children}</div>
     </section>
   );
 }

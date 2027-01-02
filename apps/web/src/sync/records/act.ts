@@ -118,6 +118,8 @@ export type OptionAct = {
   what: "added" | "edited" | "moved" | "removed";
   /** What the option is called that its records get. */
   to?: string | undefined;
+  /** They say nothing there then. */
+  isEmpty?: boolean;
   refused: (why: OptionRefused) => boolean;
 };
 

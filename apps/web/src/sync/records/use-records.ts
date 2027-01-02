@@ -13,6 +13,7 @@ import { createRecords, type RecordsOfPage } from "./records";
 import { requestsOf } from "./requests";
 import type { About, Aside, Field, Kind, Query } from "./types";
 import { ownJobsOf, undosOf, watchOwnJobs } from "./undos";
+import type { Place, Uses } from "./uses";
 import { writingsOf } from "./writings";
 
 /**
@@ -304,6 +305,35 @@ export function useFilled(records: RecordsOfPage, kind: string) {
   const filled = records.filled(kind);
   useEffect(() => filled.show(), [filled]);
   return useSyncExternalStore(filled.watch, filled.get);
+}
+/** How many records have each option of a choice, in all of these places together. */
+export function useUses(records: RecordsOfPage, places: Place[]) {
+  const wanted = JSON.stringify(places);
+  const all = useMemo(() => {
+    const counts = (JSON.parse(wanted) as Place[]).map((place) => records.uses(place));
+    let [last, given]: [unknown[], Uses | undefined] = [counts.map(() => undefined), undefined];
+    return {
+      get() {
+        const now = counts.map((one) => one.get().counted);
+        if (now.every((one, at) => one === last[at])) return given;
+        last = now;
+        given = now.every((one) => !!one) ? {} : undefined;
+        for (const one of given ? now : [])
+          for (const [id, count] of Object.entries(one!)) given![id] = (given![id] ?? 0) + count;
+        return given;
+      },
+      watch(changed: () => void) {
+        const stops = counts.map((one) => one.watch(changed));
+        return () => stops.forEach((stop) => stop());
+      },
+      show() {
+        const hides = counts.map((one) => one.show());
+        return () => hides.forEach((hide) => hide());
+      },
+    };
+  }, [records, wanted]);
+  useEffect(() => all.show(), [all]);
+  return useSyncExternalStore(all.watch, all.get);
 }
 /** The fields of these kinds that are in the trash, and whether the server did not say them. */
 export function useTrashedFields(records: RecordsOfPage, kinds: string) {

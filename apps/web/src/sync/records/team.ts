@@ -5,7 +5,8 @@ import { createGoneFields } from "./gone-fields";
 import { createColumns } from "./known-columns";
 import type { Store } from "./store";
 import type { createTold } from "./told";
-import type { Kind, Requests } from "./types";
+import type { Counted, Kind, Requests } from "./types";
+import { choiceIn, countUses, usesOf, type Place, type Uses } from "./uses";
 
 /**
  * What the records of each kind can say: now, before somebody deleted a field of the team, and the
@@ -20,7 +21,7 @@ export function createTeam({
   went,
 }: {
   kinds: Kind[];
-  requests: Pick<Requests, "fields" | "trashedFields" | "countedFields" | "history">;
+  requests: Pick<Requests, "fields" | "trashedFields" | "countedFields" | "history" | "list">;
   store: Pick<Store, "get" | "history" | "outdate">;
   told: ReturnType<typeof createTold>;
   /** The fields of a kind are others. */
@@ -50,7 +51,10 @@ export function createTeam({
     ...{ kinds, fields, kindOf, history: requests.history },
     told: () => told.tell("fields"),
   });
-  const counts = new Map<string, ReturnType<typeof createFilled>>();
+  const counts = new Map<string, ReturnType<typeof createFilled<Counted>>>();
+  /** The same for the options of a choice, by the place that has them. */
+  const uses = new Map<string, ReturnType<typeof createFilled<Uses>> & Place>();
+  const everyCount = () => [...counts.values(), ...uses.values()];
   /** Those in the trash, where somebody asked for them once. */
   const trashedAnew = (kind: string) =>
     trashed.fields.has(kind) ? trashed.learnAnew(kind) : Promise.resolve();
@@ -67,7 +71,7 @@ export function createTeam({
     reached() {
       learning.reached();
       trashed.reached();
-      counts.forEach((one) => one.reached());
+      everyCount().forEach((one) => one.reached());
     },
     column: createColumns({ kinds, fields, kindOf }),
     gone,
@@ -89,19 +93,37 @@ export function createTeam({
       watchTrashed: (changed: () => void) => told.watch("trashed", changed),
       /** On how many records of a kind each field says something. */
       filled(kind: string) {
-        const one = counts.get(kind) ?? createFilled(kind, { ask: requests.countedFields, store });
+        const ask = () => requests.countedFields(kind);
+        const one = counts.get(kind) ?? createFilled({ ask, store });
         counts.set(kind, one);
         return one;
       },
+      /** How many records have each option of a choice. */
+      uses(place: Place) {
+        const name = `${place.kind} ${place.field}`;
+        const choice = () => choiceIn(fields.get(place.kind), place);
+        const ask = () => {
+          const is = choice();
+          return is ? countUses(requests.list, place, is) : Promise.resolve(undefined);
+        };
+        const one = uses.get(name) ?? { ...createFilled({ ask, store }), ...place };
+        uses.set(name, one);
+        return one;
+      },
+      /** How many have this one, with those in the trash. Nothing if nobody answers. */
+      usesOf: (place: Place, id: string) => usesOf(requests.list, place, id),
     },
     /** Records of these kinds changed. */
-    hear: (heard: string[]) => counts.forEach((one, kind) => heard.includes(kind) && one.hear()),
+    hear(heard: string[]) {
+      counts.forEach((one, kind) => heard.includes(kind) && one.hear());
+      uses.forEach((one) => heard.includes(one.kind) && one.hear());
+    },
     /** The database went back to a copy. */
     restored() {
       gone.clear();
       for (const kind of fields.keys()) void learning.learn(kind);
       for (const kind of trashed.fields.keys()) void trashed.learn(kind);
-      counts.forEach((one) => one.restart());
+      everyCount().forEach((one) => one.restart());
     },
   };
 }

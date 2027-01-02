@@ -48,7 +48,7 @@ export type Did =
   | ({ did: "noted" } & Cards)
   /** Cards at another place of their column. The history knows nothing of it. */
   | ({ did: "placed" } & Cards)
-  /** An option of the team. `gave` is what its records got. */
+  /** An option of the team. `gave` is what its records got, if they are not empty there now. */
   | {
       did: "option";
       list: string;
@@ -56,6 +56,7 @@ export type Did =
       what: "added" | "edited" | "moved" | "removed";
       records?: number;
       gave?: string | undefined;
+      isEmpty?: boolean | undefined;
     }
   /** A field that the team added to a kind of record. */
   | {

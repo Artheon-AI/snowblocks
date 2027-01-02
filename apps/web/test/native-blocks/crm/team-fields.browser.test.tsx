@@ -9,7 +9,14 @@ import { FieldsSettings } from "@/features/native-blocks/crm/settings/fields";
 import { AddColumn, ColumnsButton } from "@/features/records/table/columns";
 import type { Shown } from "@/features/records/table/layout";
 import { createRecords } from "@/sync/records/records";
-import type { Field, FieldChange, Problem, Requests } from "@/sync/records/types";
+import type {
+  Field,
+  FieldChange,
+  Option,
+  OptionRow,
+  Problem,
+  Requests,
+} from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import "@/styles/globals.css";
 import { own } from "../../own-fields";
@@ -38,7 +45,12 @@ async function open({ canEdit = true, fields = [] as Field[] } = {}) {
   };
   const asked: { operation: string; change: FieldChange }[] = [];
   const counted: string[] = [];
-  const now = { isOffline: false, refuses: undefined as Problem | undefined };
+  const now = {
+    isOffline: false,
+    refuses: undefined as Problem | undefined,
+    /** How many companies have each option, and how many of them are in the trash. */
+    uses: {} as Record<string, [there: number, trashed: number]>,
+  };
   const done = new Map<string, string>();
   const point = () => ({ revision, mark: `at ${String(revision)}` });
   const around = () => ({ ...point(), linked: [], people: [] });
@@ -52,6 +64,17 @@ async function open({ canEdit = true, fields = [] as Field[] } = {}) {
         return Promise.resolve({ records: 3, filled });
       },
       fields: (kind) => Promise.resolve([...(all[kind] ?? [])]),
+      list({ where = [], trash, group }) {
+        const [there, trashed] = now.uses[where[0]?.value as string] ?? [0, 0];
+        const groups = Object.entries(now.uses).map(([value, [count]]) => ({
+          ...{ value, count, name: value, sums: {} },
+        }));
+        return Promise.resolve({
+          ...{ ...around(), records: [], depends_on: ["company"] },
+          count: trash ? trashed : there,
+          ...(group && { groups }),
+        });
+      },
       read: () => Promise.resolve({ ...around(), records: [acme] }),
       field(operation, change) {
         asked.push({ operation, change });
@@ -65,7 +88,11 @@ async function open({ canEdit = true, fields = [] as Field[] } = {}) {
             done.set(operation, made.field);
           } else if ("edit" in change) {
             const at = list.findIndex(({ id }) => id === change.id);
-            list[at] = { ...list[at]!, ...(change.edit as object) };
+            const { options, ...says } = change.edit;
+            list[at] = {
+              ...{ ...list[at]!, ...says },
+              ...(options && { options: options.filter((one) => !("remove" in one)) }),
+            } as Field;
             done.set(operation, list[at].field);
           }
         }
@@ -110,7 +137,13 @@ async function open({ canEdit = true, fields = [] as Field[] } = {}) {
         {what === "record" && <Record />}
       </InCrm>,
     );
-  return { asked, counted, now, records, show };
+  /** Somebody else gives a choice other options, and the page hears of it. */
+  async function others(options: Option[]) {
+    const at = all.company!.findIndex((one) => one.type === "choice");
+    all.company![at] = { ...all.company![at]!, options } as Field;
+    await records.learnAnew("company");
+  }
+  return { asked, counted, now, records, show, others };
 }
 const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
 const name = page.getByRole("textbox", { name: "Name", exact: true });
@@ -166,6 +199,107 @@ it("asks once how much is filled in, and renames a field under its line", async 
   expect(p.asked[0]!.change).toEqual({
     ...{ kind: "company", id: "id-rating", edit: { name: "Match" }, saw: { name: "Fit" } },
   });
+});
+
+/** Opens the form of the only field, which is a choice of North, South and West. */
+async function editing(canEdit = true) {
+  const p = await open({ canEdit, fields: [own("choice", "Region")] });
+  p.now.uses = { north: [3, 1], west: [0, 0] };
+  await p.show("settings");
+  await button("More for Region").click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await expect.element(option(1)).toHaveValue("North");
+  const sent = () => {
+    const { change } = p.asked.at(-1)!;
+    return "edit" in change ? change : undefined;
+  };
+  return { ...p, sent };
+}
+const option = (at: number) =>
+  page.getByRole("textbox", { name: `Option ${String(at)}`, exact: true });
+const row = (id: string, name: string, colour: string) => ({ id, name, colour });
+const saw = [
+  row("north", "North", "blue"),
+  row("south", "South", "green"),
+  row("west", "West", "amber"),
+];
+
+it("saves the name and every option of a field as one change", async () => {
+  const p = await editing();
+  await expect
+    .element(page.getByRole("list", { name: "Options", exact: true }))
+    .toHaveTextContent("3");
+  await name.fill("Area");
+  await userEvent.fill(option(2), "  Far  south ");
+  await userEvent.keyboard("{Enter}East");
+  await button("Remove West").click();
+  await expect.element(button("Remove West")).not.toBeInTheDocument();
+  await button("Remove North").click();
+  const asks = page.getByRole("alertdialog", { name: "Remove North?" });
+  await expect
+    .element(asks.getByText("4 companies have it now, 1 of them in the trash."))
+    .toBeVisible();
+  await asks.getByRole("combobox").click();
+  await page.getByRole("option", { name: "East" }).click();
+  await asks.getByRole("button", { name: "Remove" }).click();
+  expect(p.asked).toEqual([]);
+
+  await button("Save").click();
+  await expect.element(page.getByText("Area", { exact: true })).toBeVisible();
+  const { edit, saw: seen } = p.sent()!;
+  const east = edit.options?.[1] as OptionRow;
+  expect(edit).toEqual({
+    name: "Area",
+    options: [
+      row("south", "Far south", "green"),
+      { id: east.id, name: "East", colour: "amber", new: true },
+      { ...saw[2], remove: {} },
+      { ...saw[0], remove: { to: east.id } },
+    ],
+  });
+  expect(seen).toEqual({ name: "Region", options: saw });
+});
+
+it("takes in what others do to the options, and keeps what is typed", async () => {
+  const p = await editing();
+  await userEvent.fill(option(1), "Mine");
+  await p.others([...saw.slice(1).toReversed(), { ...saw[0]!, name: "Theirs" }] as Option[]);
+  await expect.element(option(3)).toHaveValue("Mine");
+  await expect.element(option(1)).toHaveValue("West");
+  await expect.element(page.getByText("Somebody changed this to Theirs meanwhile.")).toBeVisible();
+  await p.others([saw[1]] as Option[]);
+  await expect.element(option(2)).toHaveValue("Mine");
+  await expect.element(page.getByText(/^Somebody removed it meanwhile/)).toBeVisible();
+  await button("Save").click();
+  await expect.poll(() => p.sent()?.saw.options).toEqual([saw[1]]);
+  expect(p.sent()!.edit.options).toMatchObject([saw[1], { name: "Mine", new: true }]);
+});
+
+it("says under a line that its name is taken before anything is sent", async () => {
+  const p = await editing();
+  await userEvent.fill(option(3), "nórth");
+  await expect.element(page.getByText(/^There is an option called/)).not.toBeInTheDocument();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText("There is an option called nórth already.")).toBeVisible();
+  await button("Save").click();
+  await expect.element(page.getByText("Two options have the same name.")).toBeVisible();
+  expect(p.asked).toEqual([]);
+});
+
+it("asks what the records get when only the server knows that there are some", async () => {
+  const p = await editing();
+  await button("Remove West").click();
+  await expect.element(button("Remove West")).not.toBeInTheDocument();
+  p.now.uses = { west: [0, 2] };
+  p.now.refuses = "option_used";
+  await button("Save").click();
+  const asks = page.getByRole("alertdialog", { name: "Remove West?" });
+  await expect.element(asks.getByText("2 companies in the trash have it.")).toBeVisible();
+  await asks.getByRole("button", { name: "Remove" }).click();
+  p.now.refuses = undefined;
+  await button("Save").click();
+  await expect.element(button("More for Region")).toHaveFocus();
+  expect(p.sent()!.edit.options!.at(-1)).toEqual({ ...saw[2], remove: { to: "north" } });
 });
 
 it("keeps what was written until it is known to be saved, and adds it once", async () => {

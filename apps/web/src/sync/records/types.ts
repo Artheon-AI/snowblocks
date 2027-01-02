@@ -318,17 +318,29 @@ export type OptionChange = { list: string; id: string } & (
   | { add: OptionSays & { name: string } }
   /** `saw` is what they saw of what they change. */
   | { edit: OptionSays; saw: OptionSays }
-  /** `to` is the one that its records get. */
+  /** `to` is the one that its records get, or "none" if they say nothing there then. */
   | { remove: { to?: string } }
 );
 export type OwnType = Schemas["OwnType"];
 /** What people choose for a field of the team. */
 export type FieldSays = { name: string; ask: boolean };
+/** One line of the form of a field. All options are sent in their order, also those that go. */
+export type OptionRow = { id: string; name: string; colour: string } & (
+  | { new?: true }
+  /** The same as for a change of one option. */
+  | { remove: { to?: string } }
+);
+/** What somebody saw of an option when they began to change a field. */
+export type SeenOption = Pick<Option, "id" | "name" | "colour">;
 /** One change of the fields that the team added to a kind of record. */
 export type FieldChange = { kind: string } & (
   | { add: FieldSays & { type: OwnType; options: { name: string; colour: string }[] } }
   /** `saw` is what they saw of what they change. */
-  | { id: string; edit: Partial<FieldSays>; saw: Partial<FieldSays> }
+  | {
+      id: string;
+      edit: Partial<FieldSays> & { options?: OptionRow[] };
+      saw: Partial<FieldSays> & { options?: SeenOption[] };
+    }
   /** Without a count the server refuses, and says on how many records it has a value. */
   | { id: string; remove: { count?: number }; saw: Partial<FieldSays> }
   /** Out of the trash, with its values and options, or for good. */
@@ -339,11 +351,12 @@ export type FieldChange = { kind: string } & (
  * Why a field stays as it is. `records` are those on which it has a value, and `views` what the
  * shared views are called that it disappears from.
  */
-export type FieldRefused = { problem: Problem; records?: number; views?: string[] };
+export type FieldRefused = Omit<OptionRefused, "records"> & { records?: number; views?: string[] };
 /** How many records of a kind there are, and on how many each field of the team says something. */
 export type Counted = { records: number; filled: Record<string, number> };
 /** Why a list stays as it is, with what the server says about it. */
 export type OptionRefused = { problem: Problem } & Partial<
+  /** So many records have it, whether that is too many or only has to be asked. */
   Pick<Extract<Schemas["Failure"], { error: "option_used" }>, "records" | "trashed" | "to"> &
     Pick<Extract<Schemas["Failure"], { error: "option_limit" }>, "most"> &
     Pick<Extract<Schemas["Failure"], { error: "option_changed" }>, "by" | "agent">
@@ -508,6 +521,8 @@ export type Query = {
   by_day?: boolean;
   /** Only say how many there are. */
   count_only?: boolean;
+  /** Say how many have each value of this field, without any of them. */
+  group?: string;
   /** Only so many of the first ones, up to 50, for a place that shows no more. The count is of all. */
   limit?: number;
   /**

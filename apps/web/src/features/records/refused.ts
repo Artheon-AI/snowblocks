@@ -13,6 +13,10 @@ export function refusedMoney(currencies: string[], read: Money | Refused) {
 }
 /** Somebody became a Viewer while they were being chosen for something to do. */
 export const onlyReads = "A Viewer cannot be given this. Choose somebody who can edit.";
+/** Why a change stays away that adds or takes back an option of a list that comes with the workspace. */
+export const onlyAdmins = "Only the Owner and Admins can change which options there are here.";
+export const forAdmins =
+  "Nothing was taken back. Only the Owner and Admins can change the options that this is about.";
 /** The team took the option away that somebody chose. */
 export const removed = (label: string) =>
   `This ${label === "Lost because" ? "reason" : small(label)} was removed. Choose another one.`;

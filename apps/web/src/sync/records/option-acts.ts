@@ -48,10 +48,10 @@ export function createOptionActs({
    */
   return function changeOption(
     change: OptionChange,
-    { name, what, to, refused }: OptionAct,
+    { name, what, to, isEmpty, refused }: OptionAct,
   ): { id: string; done: Promise<void> } {
     const id = crypto.randomUUID();
-    const said: Did = { did: "option", list: change.list, name, what, gave: to };
+    const said: Did = { did: "option", list: change.list, name, what, gave: to, isEmpty };
     const state = isInLine() ? "waiting" : "doing";
     const act = begin({ id, does: "edit", what: said, state });
     steps.add(id, said);

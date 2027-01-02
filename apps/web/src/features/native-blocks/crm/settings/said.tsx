@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 
+import { colourNames } from "@/features/records/options/colour";
+import { countOf } from "@/features/records/options/words";
+import type { RecordsOfPage } from "@/sync/records/records";
 import type { ChangedOption } from "@/sync/records/types";
-import { colourNames } from "@/features/records/option-colour";
-import { deals, wordsOf } from "./why";
+import { counted, wordsOf } from "./why";
 
 const called: Record<string, string> = {
   ...{ name: "name", colour: "colour", chance: "chance", most_days: "days", place: "place" },
@@ -18,45 +20,58 @@ function valueOf(field: string, value: unknown) {
 }
 
 /**
- * What a change did to a stage or a reason, such as "renamed the stage Meeting to Demo". The
- * command line says it in the same words, but calls a colour what it takes for one. `records` are
- * the deals that went with it.
+ * What a change did to an option, such as "renamed the stage Meeting to Demo", or "removed the
+ * option Top of Level and gave its 250 contacts High". The command line says it in the same words,
+ * but calls a colour what it takes for one. `count` are the records that went with it.
  */
-export function sayOption({ list, name, what, fields, to }: ChangedOption, records: number) {
-  const { one } = wordsOf(list);
+export function sayOption(
+  records: RecordsOfPage | undefined,
+  { list, name, what, fields, to, empty }: ChangedOption,
+  count: number,
+) {
+  const words = wordsOf(records, list);
+  const { one, field } = words;
+  const ofField = field && ` of ${field}`;
   const it = (
     <>
       the {one} <Said>{name}</Said>
+      {ofField}
     </>
   );
-  const other = records > 0 && to && <Said>{to.name}</Said>;
+  const all = countOf(words, count, counted);
+  const other = count > 0 && to && <Said>{to.name}</Said>;
   if (what === "added") return <>added {it}</>;
   if (what === "removed")
     return (
       <>
         removed {it}
-        {other &&
-          (one === "stage" ? (
+        {other ? (
+          list === "stage" ? (
             <>
               {" "}
-              and moved its {deals(records)} to {other}
+              and moved its {all} to {other}
             </>
           ) : (
             <>
               {" "}
-              and gave its {deals(records)} {other}
+              and gave its {all} {other}
             </>
-          ))}
+          )
+        ) : (
+          empty && count > 0 && ` and left its ${all} without one`
+        )}
       </>
     );
   if (what === "restored")
     return (
       <>
         brought {it} back
-        {other && (
+        {other ? (
           <>
-            , with {deals(records)} from {other}
+            , with {all} from {other}
           </>
+        ) : (
+          empty && count > 0 && `, with its ${all}`
         )}
       </>
     );
@@ -64,8 +79,8 @@ export function sayOption({ list, name, what, fields, to }: ChangedOption, recor
   if (only && !more.length && only.field === "name")
     return (
       <>
-        renamed the {one} <Said>{valueOf("name", only.before)}</Said> to{" "}
-        <Said>{valueOf("name", only.after)}</Said>
+        renamed the {one} <Said>{valueOf("name", only.before)}</Said>
+        {ofField} to <Said>{valueOf("name", only.after)}</Said>
       </>
     );
   if (only && !more.length && only.field === "place") return <>moved {it}</>;

@@ -14,8 +14,8 @@ import type { Problem } from "@/lib/api";
 import { shortDay } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import { useChangeSettings, useCrmSettings } from "@/features/native-blocks/crm/settings-query";
-import { Kept, type Refused } from "./kept";
-import { useNext } from "./next";
+import { Kept, type Refused } from "@/features/records/options/kept";
+import { useNext } from "@/features/records/options/next";
 import { deals } from "./why";
 
 type Other = components["schemas"]["OtherCurrency"];

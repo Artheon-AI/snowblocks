@@ -6,13 +6,29 @@ import { Alert } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
 import { PopoverContent } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
+import { FormOptions } from "@/features/records/options/form-options";
+import type { Going } from "@/features/records/options/leaving";
+import {
+  backAgain,
+  doubles,
+  draftOf,
+  firstRows,
+  isChanged,
+  merged,
+  sentRows,
+} from "@/features/records/options/rows";
+import {
+  whyNot as whyNotOption,
+  wordsOfOwn,
+  type ListWords,
+} from "@/features/records/options/words";
 import { useSource } from "@/features/records/source";
 import { FieldIcon } from "@/features/records/table/field-list";
-import type { Field, FieldChange, OwnType, Problem } from "@/sync/records/types";
+import { offered } from "@/sync/records/columns";
+import type { Field, FieldChange, FieldRefused, OwnType } from "@/sync/records/types";
 import { useTypedForm } from "@/sync/unsaved";
-import { useGoneField } from "@/sync/records/use-records";
+import { useFields, useGoneField } from "@/sync/records/use-records";
 import { DeletedField } from "./deleted";
-import { firstOptions, NewOptions } from "./new-options";
 import { lookOf, ownTypes } from "./type-name";
 
 const taken = "A field has this name already.";
@@ -21,7 +37,8 @@ const examples: Partial<Record<OwnType, string>> = { choice: "Tier", rating: "Fi
 const isChoice = (type: OwnType | null | undefined) => type === "choice" || type === "several";
 
 type Wrong = { name?: string; options?: string; all?: string };
-function whyNot(problem: Problem): Wrong {
+function whyNot(answer: FieldRefused, words: ListWords): Wrong {
+  const { problem, records, ...more } = answer;
   switch (problem) {
     case "field_name_taken":
       return { name: taken };
@@ -31,6 +48,14 @@ function whyNot(problem: Problem): Wrong {
       return { options: "Two options have the same name." };
     case "option_limit":
       return { options: "This is more than the 250 options that a field can have." };
+    case "option_unknown":
+      return { options: "Somebody removed one of these options meanwhile. Look again." };
+    case "option_many":
+      return {
+        options: whyNotOption({ problem, ...more, ...(records && { records }) }, words),
+      };
+    case "option_used":
+      return { options: "Records have an option that is to go. Say what they get instead." };
     case "field_limit":
       return { all: "There are 100 fields already, which is the most." };
     case "field_changed":
@@ -66,7 +91,11 @@ export function FieldForm({ kind, field, name: typed = "", done, cancel }: Field
   const [saw, setSaw] = useState({ name: field?.name ?? "", ask: !!field?.ask });
   const [name, setName] = useState(field ? field.name : typed);
   const [type, setType] = useState<OwnType>(field?.own_type ?? "text");
-  const [options, setOptions] = useState(firstOptions);
+  const { fields } = useFields(records, kind);
+  const there = fields?.find(({ id }) => id !== undefined && id === field?.id) ?? field;
+  const now = there?.type === "choice" ? offered(there.options) : [];
+  const [draft, setDraft] = useState(() => (field ? draftOf(now) : firstRows()));
+  const [asking, setAsking] = useState<Going>();
   const [ask, setAsk] = useState(saw.ask);
   const [wrong, setWrong] = useState<Wrong>({});
   const [state, setState] = useState<"saving" | "unknown">();
@@ -77,11 +106,12 @@ export function FieldForm({ kind, field, name: typed = "", done, cancel }: Field
   /** Somebody deleted the field meanwhile, so nothing can be saved. What they wrote stays. */
   const gone = useGoneField(records, { kind, column: field?.field ?? "" });
   const isFixed = state !== undefined || !!gone;
-  const hasOptions = !field && isChoice(type);
-  const isTyped =
-    name.trim() !== saw.name ||
-    ask !== saw.ask ||
-    (hasOptions && options.some((one) => !!one.name.trim()));
+  const hasOptions = isChoice(type);
+  const words = wordsOfOwn(records, `${kind}.${field?.field ?? ""}`);
+  // What somebody else changed comes in at once, and never while it is on its way.
+  const met = field && hasOptions && !isFixed ? merged(draft, now) : draft;
+  if (met !== draft && met.saw !== draft.saw) setDraft(met);
+  const isTyped = name.trim() !== saw.name || ask !== saw.ask || (hasOptions && isChanged(draft));
   useTypedForm(isTyped);
 
   function refuse(why: Wrong) {
@@ -102,7 +132,16 @@ export function FieldForm({ kind, field, name: typed = "", done, cancel }: Field
       const now = records.fields(kind)?.find(({ id }) => id === field?.id);
       if (now) setSaw({ name: now.name, ask: !!now.ask });
     }
-    refuse(whyNot(answer.problem));
+    if (answer.problem === "option_used") await askFor();
+    if (answer.problem === "option_many") setDraft(backAgain);
+    refuse(whyNot(answer, words));
+  }
+  /** Somebody has an option of which that was not known, such as a record in the trash. */
+  async function askFor() {
+    for (const { to, ...option } of draft.going) {
+      const found = to ? undefined : await records.usesOf(words.places[0]!, option.id);
+      if (found?.records) return setAsking({ option, at: 0, problem: "option_used", ...found });
+    }
   }
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -113,21 +152,30 @@ export function FieldForm({ kind, field, name: typed = "", done, cancel }: Field
     const called = name.trim();
     if (!called) return refuse({ name: "Give it a name." });
     if (isTaken(called)) return refuse({ name: taken });
+    if (hasOptions) {
+      if (doubles(draft).length) return refuse({ options: "Two options have the same name." });
+      if (draft.rows.some((one) => !one.isNew && !one.name.trim()))
+        return refuse({ options: "An option has no name. Give it one, or remove it." });
+    }
+    const options = sentRows(draft);
     if (!field) {
-      const named = options.flatMap(({ name, colour }) =>
-        name.trim() ? [{ name: name.trim(), colour }] : [],
-      );
+      const named = options.map(({ name, colour }) => ({ name, colour }));
       const says = { name: called, type, ask, options: hasOptions ? named : [] };
       return void send({ kind, add: says });
     }
     const edit = {
       ...(called !== saw.name && { name: called }),
       ...(ask !== saw.ask && { ask }),
+      ...(hasOptions && isChanged(draft) && { options }),
     };
     if (!Object.keys(edit).length) return cancel();
     void send({
       ...{ kind, id: field.id!, edit },
-      saw: { ...("name" in edit && { name: saw.name }), ...("ask" in edit && { ask: saw.ask }) },
+      saw: {
+        ...("name" in edit && { name: saw.name }),
+        ...("ask" in edit && { ask: saw.ask }),
+        ...("options" in edit && { options: draft.saw }),
+      },
     });
   }
   /** Another field has it, whoever made that, however it is written. */
@@ -187,15 +235,17 @@ export function FieldForm({ kind, field, name: typed = "", done, cancel }: Field
       )}
       {hasOptions && (
         <div className="-mx-1 max-h-64 overflow-y-auto p-1">
-          <NewOptions
-            {...{ options, error: wrong.options, disabled: isFixed }}
+          <FormOptions
+            {...{ draft, words, disabled: isFixed }}
             change={(next) => {
-              setOptions(next);
+              setDraft(next);
               setWrong({});
             }}
+            ask={asking && { going: asking, close: () => setAsking(undefined) }}
           />
         </div>
       )}
+      {wrong.options && <Alert>{wrong.options}</Alert>}
       <div className="flex min-h-(--ctl-sm) items-center justify-between gap-3 font-medium">
         <label htmlFor={askId}>Ask for it in a new {kind}</label>
         <Switch id={askId} checked={ask} onCheckedChange={setAsk} disabled={isFixed} />

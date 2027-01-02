@@ -4,7 +4,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 
 import { MenuItem, menuSurface } from "@/components/menu";
 import { Segmented } from "@/components/segmented";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { DeleteField } from "@/features/records/fields/delete-field";
 import { FieldForm, FieldPopover, mayClose } from "@/features/records/fields/field-form";
@@ -19,7 +19,8 @@ import { ownType } from "@/sync/records/reading";
 import type { Field } from "@/sync/records/types";
 import { useFields, useFilled } from "@/sync/records/use-records";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
-import { Locked } from "./pipeline";
+import { BuiltIn } from "./built-in";
+import { Locked, NotYet } from "./pipeline";
 
 const order: RecordKind[] = ["company", "contact", "deal"];
 
@@ -57,22 +58,7 @@ export function FieldsSettings({ locked }: { locked: boolean }) {
         }}
       />
       {!fields ? (
-        failed ? (
-          <div role="alert" className="flex flex-col items-start gap-2">
-            <p className="text-text-2">Could not load the fields.</p>
-            <Button
-              variant="outline"
-              className="max-sm:h-11"
-              onClick={() => void records.learn(kind)}
-            >
-              Retry
-            </Button>
-          </div>
-        ) : (
-          <p role="status" className="text-text-3">
-            Loading…
-          </p>
-        )
+        <NotYet {...{ kind, failed }} what="the fields" />
       ) : (
         <>
           <Section title="Your own fields" action={!locked && <NewField key={kind} kind={kind} />}>
@@ -96,14 +82,8 @@ export function FieldsSettings({ locked }: { locked: boolean }) {
           )}
           <Section title="Built-in fields">
             <ul aria-label={`Fields of ${several}`} className="divide-y divide-hair">
-              {cells.map(({ name, label, ...column }) => (
-                <li key={name} className="flex min-h-(--line-h) items-center gap-(--space-2-5)">
-                  <FieldIcon is={column.is} of={column.of} />
-                  <span className="min-w-0 flex-1 truncate">
-                    {name === "name" ? "Name" : label}
-                  </span>
-                  <span className="shrink-0 text-text-2">{typeNameOf(column)}</span>
-                </li>
+              {cells.map(({ name, ...column }) => (
+                <BuiltIn key={`${kind} ${name}`} {...{ kind, name, column, locked }} />
               ))}
             </ul>
           </Section>

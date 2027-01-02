@@ -32,6 +32,7 @@ pub mod document;
 pub mod field;
 pub mod file;
 pub mod invite;
+pub mod job;
 pub mod link;
 pub mod lookup;
 pub mod meaning;

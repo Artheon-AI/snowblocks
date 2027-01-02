@@ -250,6 +250,7 @@ CREATE TABLE jobs (
     source text NOT NULL,
     agent text,
     work jsonb,
+    needs uuid[] NOT NULL,
     kind text NOT NULL,
     run uuid,
     mark uuid,
@@ -282,3 +283,21 @@ CREATE TABLE job_parts (
     FOREIGN KEY (workspace_id, job_id) REFERENCES jobs ON DELETE CASCADE,
     CHECK (cardinality(ids) = cardinality(versions))
 );
+
+-- Both the removal and its undo can retire a field or an option. A job
+-- which needed it ends even if it is restored before the next part.
+CREATE FUNCTION retire_job_input() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE jobs SET ended_at=coalesce(ended_at, clock_timestamp()),
+        reason=CASE WHEN ended_at IS NULL THEN TG_ARGV[0] ELSE reason END,
+        work=NULL, request=NULL
+    WHERE workspace_id=NEW.workspace_id AND NEW.id=ANY(needs)
+        AND (ended_at IS NULL OR request IS NOT NULL);
+    RETURN NULL;
+END $$;
+CREATE TRIGGER field_in_jobs AFTER UPDATE OF removed_at ON record_fields
+    FOR EACH ROW WHEN (OLD.removed_at IS NULL AND NEW.removed_at IS NOT NULL)
+    EXECUTE FUNCTION retire_job_input('field_removed');
+CREATE TRIGGER option_in_jobs AFTER UPDATE OF removed_at ON record_options
+    FOR EACH ROW WHEN (OLD.removed_at IS NULL AND NEW.removed_at IS NOT NULL)
+    EXECUTE FUNCTION retire_job_input('option_removed');

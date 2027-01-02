@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,kind,account_id,membership_id,agent,source,work,run FROM jobs\n        WHERE workspace_id=$1 AND ended_at IS NULL ORDER BY started_at,id LIMIT 1 FOR NO KEY UPDATE",
+  "query": "SELECT id,kind,agent,source,work,run FROM jobs\n        WHERE workspace_id=$1 AND id=$2 AND ended_at IS NULL FOR NO KEY UPDATE SKIP LOCKED",
   "describe": {
     "columns": [
       {
@@ -27,28 +27,6 @@
       },
       {
         "ordinal": 2,
-        "name": "account_id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "jobs",
-            "name": "account_id"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
-        "name": "membership_id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "jobs",
-            "name": "membership_id"
-          }
-        }
-      },
-      {
-        "ordinal": 4,
         "name": "agent",
         "type_info": "Text",
         "origin": {
@@ -59,7 +37,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 3,
         "name": "source",
         "type_info": "Text",
         "origin": {
@@ -70,7 +48,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 4,
         "name": "work",
         "type_info": "Jsonb",
         "origin": {
@@ -81,7 +59,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 5,
         "name": "run",
         "type_info": "Uuid",
         "origin": {
@@ -94,12 +72,11 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
     "nullable": [
-      false,
-      false,
       false,
       false,
       true,
@@ -108,5 +85,5 @@
       true
     ]
   },
-  "hash": "6219b3d323241efb7e1ecc94765ddf4e1e33605e52f7e57887e2bdf9ce2f7ee0"
+  "hash": "eaa932d50b8e95aa9f70bd5c5e0bc3f00715867456942e2c7fe452abb14e0e82"
 }

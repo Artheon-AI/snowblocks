@@ -86,6 +86,10 @@ pub(crate) enum Failure {
     OptionsForAdmins,
     /// No change and no run of this workspace has this ID.
     ChangeUnknown,
+    /// The selection is not the size the caller confirmed.
+    CountChanged {
+        records: i64,
+    },
     /// The page was loaded before the server was updated, and has to be loaded again.
     ClientTooOld,
     Restored,
@@ -234,6 +238,7 @@ impl IntoResponse for Failure {
             | Self::NoUpdater
             | Self::NoReleases
             | Self::ReleaseRefused
+            | Self::CountChanged { .. }
             | Self::InvitationLimit => StatusCode::CONFLICT,
             Self::BlockUnavailable
             | Self::FileUnavailable

@@ -405,6 +405,18 @@ impl<'a> Query<'a> {
         Ok(all)
     }
 
+    fn cuts(&self, all: &mut Statement) -> Result<(), Failure> {
+        for (at, (field, when)) in self.cuts.iter().enumerate() {
+            all.sql(", CASE WHEN ");
+            match when {
+                Some(when) => when.write(all)?,
+                None => drop(all.sql("true")),
+            }
+            all.sql(" THEN ").value(field)?.sql(" END AS part").at(at);
+        }
+        Ok(())
+    }
+
     /// Each row of the list with what `found` has of it.
     fn rows_with(&self, all: &mut Statement, with: With<'_>) -> Result<(), Failure> {
         let hits = matches!(with, With::Hits);
@@ -423,14 +435,7 @@ impl<'a> Query<'a> {
             all.sql(", r.version");
         }
         self.sort_keys(all, order)?;
-        for (at, (field, when)) in self.cuts.iter().enumerate() {
-            all.sql(", CASE WHEN ");
-            match when {
-                Some(when) => when.write(all)?,
-                None => drop(all.sql("true")),
-            }
-            all.sql(" THEN ").value(field)?.sql(" END AS part").at(at);
-        }
+        self.cuts(all)?;
         if let With::Worth(worth) | With::Board(worth) = with {
             all.sql(", ").sql(worth.one).sql(" AS one, ");
             all.sql(worth.chance).sql(" AS chance, ");

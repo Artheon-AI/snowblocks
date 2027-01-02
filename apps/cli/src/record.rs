@@ -21,7 +21,7 @@ pub(crate) use self::asked::{asked, dated};
 use self::edit::edited;
 use self::history::{history, undone};
 use self::show::shown;
-pub(crate) use self::written::{document, typed};
+pub(crate) use self::written::{document, typed, written};
 use crate::ask::text;
 use crate::native_blocks::pipeline::option::numbers_of;
 use crate::output::Here;
@@ -91,6 +91,7 @@ pub(crate) const GROUP: Group = Group {
             edited,
         )
         .with(one_or_many),
+        crate::job::CHANGE,
         Entry::of(
             &shared::REMOVE,
             "NAME record erase erases them before that.\n\n\

@@ -77,6 +77,11 @@ fn steps(
             json!({ "records": [{ "id": contact, "version": 1, "set": { "name": "Nina" } }] }),
             EDITORS,
         ),
+        (
+            "record_change",
+            json!({"kind":"contact","ids":[contact],"set":{"location":"Rome"},"count":1}),
+            EDITORS,
+        ),
         ("file_add", json!({"name":"Offer","about":contact}), EDITORS),
         ("file_get", json!({"file":"Terms.pdf"}), EVERYONE),
         ("record_remove", json!({ "records": [contact] }), EDITORS),
@@ -194,6 +199,18 @@ async fn each_role_gets_its_refusals_with_a_next_step() {
         let (_, failed) = call(&door, &owner, "file_add", terms).await;
         assert!(!failed);
         let invitations = invited(&door, &owner).await;
+        for count in [Value::Null, json!(2)] {
+            let mut request = json!({"kind":"contact","where":["name contains Nora","owner is me"],"set":{"location":"Paris"}});
+            if !count.is_null() {
+                request["count"] = count;
+            }
+            let (answer, failed) = call(&door, &owner, "record_change", request).await;
+            assert!(failed, "{answer}");
+        }
+        let (one,failed)=call(&door,&owner,"record_change",json!({"kind":"contact","where":["name contains Nora","owner is me"],"set":{"first_name":"Nora"},"count":1})).await;
+        assert!(!failed, "{one}");
+        let (job, failed) = call(&door, &access, "job_show", json!({"id":one["id"]})).await;
+        assert!(!failed, "{job}");
 
         for (tool, given, expected) in steps(
             &member,

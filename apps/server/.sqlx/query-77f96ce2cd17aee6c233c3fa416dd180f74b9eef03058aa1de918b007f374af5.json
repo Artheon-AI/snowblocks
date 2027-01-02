@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,run,kind,reason,total,done,changed,skipped,ended_at IS NOT NULL AS \"ended!\" FROM jobs\n      WHERE workspace_id=$1 AND ($2::uuid IS NULL OR id=$2)\n      ORDER BY (ended_at IS NULL) DESC,started_at DESC LIMIT 1",
+  "query": "SELECT id, account_id, run, mark, kind, reason, total, done, changed, skipped,\n          ended_at IS NOT NULL AS \"ended!\" FROM jobs\n      WHERE workspace_id=$1 AND (id=$2 OR ($2::uuid IS NULL AND run IS NOT NULL))\n      ORDER BY CASE WHEN ended_at IS NULL THEN started_at END ASC NULLS LAST, started_at DESC LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "run",
         "type_info": "Uuid",
         "origin": {
@@ -26,7 +37,18 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
+        "name": "mark",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "mark"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "kind",
         "type_info": "Text",
         "origin": {
@@ -37,7 +59,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 5,
         "name": "reason",
         "type_info": "Text",
         "origin": {
@@ -48,7 +70,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 6,
         "name": "total",
         "type_info": "Int8",
         "origin": {
@@ -59,7 +81,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "done",
         "type_info": "Int8",
         "origin": {
@@ -70,7 +92,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "changed",
         "type_info": "Int8",
         "origin": {
@@ -81,7 +103,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 9,
         "name": "skipped",
         "type_info": "Int8",
         "origin": {
@@ -92,7 +114,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 10,
         "name": "ended!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -106,6 +128,8 @@
     },
     "nullable": [
       false,
+      false,
+      true,
       true,
       false,
       true,
@@ -116,5 +140,5 @@
       null
     ]
   },
-  "hash": "883d4e3b7cd9cf47974f18a7b60b97a77566afa2b573640e352b626e91acf979"
+  "hash": "77f96ce2cd17aee6c233c3fa416dd180f74b9eef03058aa1de918b007f374af5"
 }

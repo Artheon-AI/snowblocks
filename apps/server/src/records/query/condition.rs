@@ -20,7 +20,7 @@ const MOST_DAYS: u64 = 36_500;
 const MOST_VALUES: usize = 100;
 
 /// What a record has to say to be in the list.
-#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[schema(as = FilterCondition)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Condition {

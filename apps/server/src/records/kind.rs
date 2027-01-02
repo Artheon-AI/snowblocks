@@ -412,6 +412,11 @@ pub(crate) trait Kind: Sync {
         None
     }
 
+    /// The main link that supplies this value while its record is live.
+    fn inherited(&self, _field: &str) -> Option<(&'static str, Field)> {
+        None
+    }
+
     /// Which field a manager can hand over after somebody leaves.
     fn assignment(&self) -> Option<super::Assignment> {
         None

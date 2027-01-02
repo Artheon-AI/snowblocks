@@ -21,6 +21,7 @@ use crate::records::{
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),
+        (status = 409, body = Failure),
         (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
     )
 )]
@@ -51,6 +52,7 @@ pub(super) async fn change_records(
     tag = "records",
     request_body = ShowJob,
     responses(
+        (status = 404, body = Failure),
         (status = 200, description = "Reports how far a job has got.", body = Job),
         (status = 400, body = Failure),
         (status = 401, body = Failure),

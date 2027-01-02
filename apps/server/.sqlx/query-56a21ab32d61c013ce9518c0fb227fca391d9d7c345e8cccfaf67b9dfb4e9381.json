@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET work=NULL,ended_at=clock_timestamp(),reason='erased'\n        WHERE workspace_id=$1 AND id=ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "56a21ab32d61c013ce9518c0fb227fca391d9d7c345e8cccfaf67b9dfb4e9381"
+}

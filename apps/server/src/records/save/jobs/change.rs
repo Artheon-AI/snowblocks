@@ -1,33 +1,123 @@
-//! One ordinary save. Who asked and the run come from the job.
+//! One ordinary save. A refusal rolls back every claim made by the
+//! attempted save before retrying with the remaining records.
 use super::super::{
-    Actor, Asked, Beside, EditField, Given, Kinds, Shape, Yields, arrange, fit, follows, read,
-    store, write_change,
+    Asked, Beside, Done, Edit, EditField, Found, Given, Move, Read, Reason, Shape, What, Yields,
+    arrange, documents, fit, follows, read, store, write_change,
 };
+use super::{Part, ResultOfPart, Skipped};
 use crate::platform::{Failure, Write, secret};
-use crate::records::kind::find;
+use crate::records::field::{Description, Stored, Type, find as described, id_in, unoffered};
+use crate::records::kind::{Fields, find};
 use serde_json::{Map, Value};
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
+
+type Values = Map<String, Value>;
+
+pub(super) fn check(
+    all: &[Description],
+    set: &Values,
+    needs: &mut Vec<Uuid>,
+) -> Result<(), Failure> {
+    for key in set.keys() {
+        let field = described(all, key)
+            .filter(|of| of.made.is_none())
+            .ok_or(Failure::FieldUnknown)?;
+        if let Stored::Own(own) = field.stored {
+            needs.push(own.id);
+        }
+    }
+    let mut wrong = Vec::new();
+    let values = read::added(all, set, &mut wrong);
+    if !wrong.is_empty() {
+        return Err(Failure::InvalidRequest);
+    }
+    if !unoffered(all, &Fields::new(), &values).is_empty() {
+        return Err(Failure::OptionUnknown);
+    }
+    for (field, value) in &values {
+        let Some(of) = described(all, &field.name) else {
+            continue;
+        };
+        if matches!(of.is, Type::Choice { .. }) {
+            needs.extend(id_in(value));
+        }
+        if let Some(link) = of.link() {
+            for part in link
+                .parts
+                .iter()
+                .filter(|p| matches!(p.is.is, Type::Choice { .. }))
+            {
+                needs.extend(id_in(&value[part.key()]));
+            }
+        }
+    }
+    Ok(())
+}
 
 pub(super) async fn save(
     write: &mut Write,
-    kinds: Kinds,
-    actor: &Actor,
-    run: Option<Uuid>,
-    name: &str,
+    part: &Part<'_>,
+    set: &Values,
+    trash: bool,
+) -> Result<ResultOfPart, Failure> {
+    if trash != set.is_empty() {
+        return Err(Failure::Unavailable);
+    }
+    let shape = Shape::read(write.db(), part.kinds, part.actor.workspace).await?;
+    let mut ids = part.ids.to_vec();
+    let mut result = ResultOfPart::default();
+    while !ids.is_empty() {
+        sqlx::query!("SAVEPOINT changing")
+            .execute(write.db())
+            .await?;
+        let before = result.skipped.len();
+        attempt(write, part, &shape, &ids, set, &mut result).await?;
+        if result.mark.is_some() {
+            break;
+        }
+        sqlx::query!("ROLLBACK TO SAVEPOINT changing")
+            .execute(write.db())
+            .await?;
+        if result.skipped.len() == before {
+            break;
+        }
+        let skipped: HashSet<_> = result.skipped[before..].iter().map(|one| one.id).collect();
+        ids.retain(|id| !skipped.contains(id));
+    }
+    Ok(result)
+}
+
+fn fields(set: &Values) -> Vec<EditField> {
+    let mut edits = Vec::new();
+    for (key, value) in set {
+        let values = value
+            .as_array()
+            .map_or_else(|| std::slice::from_ref(value), Vec::as_slice);
+        for one in values {
+            edits.push(EditField {
+                field: key.clone(),
+                saw: None,
+                want: (!one.is_null()).then(|| one.clone()),
+            });
+        }
+    }
+    edits
+}
+
+async fn attempt(
+    write: &mut Write,
+    part: &Part<'_>,
+    shape: &Shape,
     ids: &[Uuid],
-    set: &Map<String, Value>,
-) -> Result<Vec<Uuid>, Failure> {
+    set: &Values,
+    result: &mut ResultOfPart,
+) -> Result<(), Failure> {
+    let (actor, kinds) = (part.actor, part.kinds);
     let workspace = actor.workspace;
-    let shape = Shape::read(write.db(), kinds, workspace).await?;
-    let kind = find(kinds, name).ok_or(Failure::InvalidRequest)?;
-    let fields = set
-        .iter()
-        .map(|(key, value)| EditField {
-            field: key.clone(),
-            saw: None,
-            want: Some(value.clone()),
-        })
-        .collect::<Vec<_>>();
+    let kind = find(kinds, part.name).ok_or(Failure::InvalidRequest)?;
+    let fields = fields(set);
+    let trash = set.is_empty().then_some(Move::ToTrash);
     let asked = ids
         .iter()
         .enumerate()
@@ -36,50 +126,170 @@ pub(super) async fn save(
             kind,
             id: Some(id),
             named: Some(id.to_string()),
-            given: Given::Change(&fields, None),
+            given: Given::Change(&fields, trash),
             place: None,
             replaces: false,
             yields: Yields::Nothing,
         })
         .collect::<Vec<_>>();
-    let (mut changes, problems) = read(&asked, kinds, &shape, actor)?;
-    let (mut found, also) = follows::hold(write, workspace, kinds, &shape, &changes).await?;
-    for one in &mut changes {
-        if let super::super::What::Change(edits, _) = &mut one.what
-            && let Some(record) = one.asked.id.and_then(|id| found.records.get(&id))
-        {
-            for edit in edits {
-                edit.saw = record.fields.get(&edit.field).cloned();
-            }
-        }
+    let (mut changes, mut problems) = read(&asked, kinds, shape, actor)?;
+    let (mut found, also) = follows::hold(write, workspace, kinds, shape, &changes).await?;
+    let before = result.skipped.len();
+    compare(write, part, &mut changes, &found, set, &mut result.skipped).await?;
+    if result.skipped.len() != before {
+        return Ok(());
     }
+    documents::check(write, workspace, &mut changes, &mut problems).await?;
     let beside = follows::beside(kinds, &found, &asked, &also);
-    changes.extend(read(&beside, kinds, &shape, actor)?.0);
+    changes.extend(read(&beside, kinds, shape, actor)?.0);
     found.follows = also;
-    let mut done =
-        fit(&mut changes, &found, actor, problems).map_err(|_| Failure::InvalidRequest)?;
+    let mut done = match fit(&mut changes, &found, actor, problems) {
+        Ok(done) => done,
+        Err(problems) => {
+            let mut seen = HashSet::new();
+            for problem in problems {
+                let id = *ids.get(problem.at).ok_or(Failure::Unavailable)?;
+                if seen.insert(id) {
+                    result.skipped.push(Skipped {
+                        id,
+                        reason: problem.reason,
+                    });
+                }
+            }
+            return Ok(());
+        }
+    };
     let cause = follows::Cause::Named(&changes[..asked.len()]);
-    follows::apply(write, actor, kinds, &shape, (&mut found, &mut done), cause).await?;
+    follows::apply(write, actor, kinds, shape, (&mut found, &mut done), cause).await?;
+    if !done.iter().any(Done::changes) {
+        return Ok(());
+    }
     store(write, workspace, kinds, &found, &done).await?;
     arrange(write, workspace, &asked, &done).await?;
-    let changed = done
+    result.changed = done
         .iter()
         .filter(|one| one.at < asked.len() && one.changes())
         .map(|one| one.record.id)
         .collect();
-    if done.iter().any(super::super::Done::changes) {
-        let operation = secret().map_err(|_| Failure::Unavailable)?;
-        write_change(
-            write,
-            actor,
-            &(&operation, Vec::new()),
-            &done,
-            Beside {
-                job: run,
-                ..Default::default()
-            },
-        )
-        .await?;
+    let operation = secret().map_err(|_| Failure::Unavailable)?;
+    let (_, mark) = write_change(
+        write,
+        actor,
+        &(&operation, Vec::new()),
+        &done,
+        Beside {
+            job: part.run,
+            ..Default::default()
+        },
+    )
+    .await?;
+    result.mark = Some(mark);
+    Ok(())
+}
+
+/// Compare under the ordinary record locks. Even a field changed and
+/// changed back since selection must be left alone.
+async fn compare(
+    write: &mut Write,
+    part: &Part<'_>,
+    changes: &mut [Read<'_>],
+    found: &Found,
+    set: &Values,
+    skipped: &mut Vec<Skipped>,
+) -> Result<(), Failure> {
+    let workspace = part.actor.workspace;
+    let versions: HashMap<_, _> = part
+        .ids
+        .iter()
+        .copied()
+        .zip(part.versions.iter().copied())
+        .collect();
+    let mut newer = Vec::new();
+    for one in changes {
+        let id = one.asked.id.ok_or(Failure::Unavailable)?;
+        let Some(record) = found.records.get(&id) else {
+            skipped.push(Skipped {
+                id,
+                reason: Reason::Erased,
+            });
+            continue;
+        };
+        if record.trashed_at.is_some() {
+            skipped.push(Skipped {
+                id,
+                reason: Reason::Trashed,
+            });
+            continue;
+        }
+        let What::Change(edits, _) = &mut one.what else {
+            return Err(Failure::Unavailable);
+        };
+        if edits.iter().any(|edit| {
+            let Some((kind, main)) = one.asked.kind.inherited(&edit.field.name) else {
+                return false;
+            };
+            record
+                .fields
+                .get(&main)
+                .and_then(id_in)
+                .and_then(|id| found.linked.get(&(kind, id)))
+                .is_some_and(|link| !link.trashed)
+        }) {
+            skipped.push(Skipped {
+                id,
+                reason: Reason::Inherited,
+            });
+            continue;
+        }
+        // A set replaces the whole field, including choices that must go.
+        for edit in &mut *edits {
+            edit.saw = record.fields.get(&edit.field).cloned();
+            // The same number alone can mean a different currency on each record.
+            if let Some(currency) = edit.saw.as_ref().and_then(|value| value.get("currency"))
+                && set
+                    .get(edit.field.name.as_ref())
+                    .is_some_and(|value| value["currency"].is_null())
+                && let Some(want) = &mut edit.want
+                && want.get("currency").is_some()
+            {
+                want["currency"] = currency.clone();
+            }
+        }
+        for (field, value) in &record.fields {
+            if field.repeats()
+                && set.contains_key(field.name.as_ref())
+                && !edits.iter().any(|e| e.field == *field)
+            {
+                edits.push(Edit {
+                    field: field.clone(),
+                    saw: Some(value.clone()),
+                    want: None,
+                });
+            }
+        }
+        if versions.get(&id) != Some(&record.version) && edits.iter().any(|e| e.want != e.saw) {
+            newer.push(id);
+        }
     }
-    Ok(changed)
+    if !newer.is_empty() {
+        let fields = set.keys().cloned().collect::<Vec<_>>();
+        let conflicts = sqlx::query_scalar!(
+            "SELECT DISTINCT r.record_id FROM changed_records r
+            JOIN unnest($2::uuid[],$3::bigint[]) AS was(id,v) ON was.id=r.record_id
+            WHERE r.workspace_id=$1 AND r.record_id=ANY($4) AND r.version>was.v
+            AND EXISTS (SELECT FROM jsonb_array_elements(r.fields) f WHERE f->>'field'=ANY($5))",
+            workspace,
+            part.ids,
+            part.versions,
+            &newer,
+            &fields
+        )
+        .fetch_all(write.db())
+        .await?;
+        skipped.extend(conflicts.into_iter().map(|id| Skipped {
+            id,
+            reason: Reason::Changed,
+        }));
+    }
+    Ok(())
 }

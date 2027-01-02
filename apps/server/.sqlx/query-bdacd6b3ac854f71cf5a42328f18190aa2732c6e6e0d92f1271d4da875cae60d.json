@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET total=$3::bigint,run=CASE WHEN $3::bigint>500 THEN gen_random_uuid() END,\n        ended_at=CASE WHEN $3=0 THEN clock_timestamp() END,work=CASE WHEN $3>0 THEN work END\n        WHERE workspace_id=$1 AND id=$2 RETURNING run",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "run"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "bdacd6b3ac854f71cf5a42328f18190aa2732c6e6e0d92f1271d4da875cae60d"
+}

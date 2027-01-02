@@ -49,7 +49,7 @@ export function AskedFields({
   const asked = useAsked(fields);
   if (!asked.length) return null;
   return (
-    <div className="grid grid-cols-2 gap-(--space-3)">
+    <div className="grid grid-cols-2 gap-x-(--space-3) gap-y-(--space-4)">
       {asked.map(({ is, isGone }) => (
         <AskedField
           key={is.field}

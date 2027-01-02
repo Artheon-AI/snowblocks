@@ -1,13 +1,21 @@
 import type { Field, FieldPart, Option, OptionChange } from "./types";
 
-type Pending = { id: string; change: OptionChange; saved?: number };
+type Pending = {
+  id: string;
+  change: OptionChange;
+  saved?: number;
+  /** The server first gives its many records another one. */
+  isGoing?: boolean;
+};
 type Choosing = Field | FieldPart;
 
 /** The options of a list after somebody changed one of them. */
-export function changed(all: Option[], change: OptionChange): Option[] {
+export function changed(all: Option[], change: OptionChange, isGoing = false): Option[] {
   const { id } = change;
   if ("remove" in change)
-    return all.map((one) => (one.id === id ? { ...one, removed: true } : one));
+    return all.map((one) =>
+      one.id === id ? { ...one, [isGoing ? "removing" : "removed"]: true } : one,
+    );
   const { place, numbers, ...says } = "add" in change ? change.add : change.edit;
   const was = all.find((one) => one.id === id);
   // Whoever knows neither it nor its neighbour has another list.
@@ -40,7 +48,10 @@ export function createOptions(again: () => void) {
     is.type === "choice"
       ? {
           ...is,
-          options: pending.reduce((options, { change }) => changed(options, change), is.options),
+          options: pending.reduce(
+            (options, { change, isGoing }) => changed(options, change, isGoing),
+            is.options,
+          ),
         }
       : is;
   return {
@@ -49,9 +60,9 @@ export function createOptions(again: () => void) {
       again();
     },
     /** The server has it, so the next answer does as well. */
-    saved(id: string) {
+    saved(id: string, isGoing = false) {
       times++;
-      all = all.map((one) => (one.id === id ? { ...one, saved: times } : one));
+      all = all.map((one) => (one.id === id ? { ...one, saved: times, isGoing } : one));
       again();
     },
     drop(id: string) {

@@ -1,5 +1,5 @@
 import type { RecordKind } from "@/lib/place";
-import { leadsTo } from "@/sync/records/newcomers";
+import { chosen, leadsTo } from "@/sync/records/newcomers";
 import type { Adding, RecordData } from "@/sync/records/types";
 import { companies } from "./companies";
 import { contacts } from "./contacts";
@@ -29,12 +29,11 @@ const making: Record<Added, Making> = {
     // Some are called like their website, and say it in both.
     read: ({ who, website }) =>
       who.trim() && website.trim() ? { name: who.trim() } : readCompany(who || website),
-    fields: ({ website, status, industry, location }, read) =>
-      filled({
-        name: read?.name,
-        website: website.trim() || read?.website,
-        ...{ status, industry, location },
-      }),
+    fields: ({ website, status, industry, location }, read) => ({
+      ...filled({ name: read?.name, website: website.trim() || read?.website, location }),
+      ...(status && { status: chosen(status) }),
+      ...(industry && { industry: chosen(industry) }),
+    }),
   },
   contact: {
     start(values) {

@@ -1,19 +1,22 @@
 import { createRunner } from "./runner";
 import type { Store } from "./store";
 import { createTold } from "./told";
-import type { Counted, Requests } from "./types";
 
-export type Filled = { counted: Counted | undefined; failed: boolean };
-/** On how many records of a kind each field of the team says something, while somebody looks at it. */
-export function createFilled(
-  kind: string,
-  { ask, store }: { ask: Requests["countedFields"]; store: Pick<Store, "history"> },
-) {
-  let now: Filled = { counted: undefined, failed: false };
+export type Filled<Found> = { counted: Found | undefined; failed: boolean };
+/** What is counted of the records of a kind, while somebody looks at it. */
+export function createFilled<Found>({
+  ask,
+  store,
+}: {
+  /** Null if the server refused, and nothing when nobody answered. */
+  ask: () => Promise<Found | null | undefined>;
+  store: Pick<Store, "history">;
+}) {
+  let now: Filled<Found> = { counted: undefined, failed: false };
   const told = createTold();
-  const runner = createRunner<Counted>({
+  const runner = createRunner<Found>({
     store,
-    read: () => ask(kind),
+    read: ask,
     done(found) {
       now = { counted: found ?? now.counted, failed: !found };
       told.tell("now");

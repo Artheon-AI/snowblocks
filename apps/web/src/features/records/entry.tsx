@@ -15,7 +15,7 @@ import { useClock, useTodayHere } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { isOver } from "@/sync/records/act";
 import { cellOf, linesOf } from "@/sync/records/columns";
-import { fieldsOf, keyOf } from "@/sync/records/entries";
+import { fieldsOf, isOfTeam, isOurs, keyOf, optionsOf } from "@/sync/records/entries";
 import type { About, Change, Entry as AnyEntry, JobProgress } from "@/sync/records/types";
 import { useActs, useFields, useOf, useSeen } from "@/sync/records/use-records";
 import { inWords, nameless, numbered, partsOf, whatOf, type Part } from "./changes";
@@ -53,8 +53,6 @@ const wholeOf = (entry: Change) =>
     : entry.entry === "save"
       ? entry.records[0]?.what
       : undefined;
-/** What it did to options of the team. Only some can take that back. */
-export const optionsOf = ({ options = [] }: Change) => options;
 
 /** Who took it back, as far as that is known here. */
 export const undoneBy = ({ id, in_force }: Change, all: Change[]) =>
@@ -186,7 +184,7 @@ export function Entry({
   // The page of a record has the trash and the way out of it above.
   const isStill = useIsStill(entry, !!about.kind);
   const canUndo =
-    (options.length ? !!block.options?.canChange : canEdit) &&
+    (options.some(isOurs) ? !!block.options?.canChange : canEdit) &&
     isLeft(entry) &&
     !run &&
     !isOwn &&
@@ -287,8 +285,6 @@ const isErasing = (entry: Change) =>
   entry.entry === "change"
     ? entry.what !== "edited" || entry.fields.length > 0
     : entry.entry === "save" && entry.records.some(({ what }) => what === "erased");
-/** Whether it changed what the whole team has, and not only records. */
-const isOfTeam = (entry: Change) => optionsOf(entry).length > 0 || fieldsOf(entry).length > 0;
 /** Whether an undo of it finds something. A stage comes back also without the deals that had it. */
 export const isLeft = (entry: Change) => isOfTeam(entry) || entry.count > (entry.erased ?? 0);
 const erasedSince = (erased: number, all: number) =>

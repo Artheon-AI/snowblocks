@@ -162,6 +162,45 @@ it("names a company that nobody has yet, and has its ID once it is saved", () =>
   });
 });
 
+it("names an option that the team does not have, and has its ID once it is saved", () => {
+  const choice = { type: "choice", options: [] } as const;
+  const own = [
+    { ...about("own.tier"), ...choice, own_type: "choice" },
+    { ...about("own.markets"), ...choice, own_type: "several", most: 20 },
+    {
+      ...{ ...about("contacts"), type: "link", kind: "contact", most: 20 },
+      parts: [{ ...about("contacts.role"), ...choice, called: "role", add: "", reads: "" }],
+    },
+  ] as unknown as Field[];
+  const deal = {
+    ...{ kind: "deal", id: "pilot", version: 1, name: "Pilot" },
+    ...{ "own.markets": ["north"], contacts: [{ id: "ada", place: 1 }] },
+  } as unknown as RecordData;
+  const edit = (name: string, want: string) =>
+    columnOf({ name: "deal" } as Kind, own, name)!.edit(deal, want);
+  const silver = newText("Silver");
+  const tier = edit("own.tier", silver);
+  expect(tier.map(asSent)).toEqual([{ field: "own.tier", saw: null, want: { new: "Silver" } }]);
+  const replaced = (field: string, after: unknown, before: unknown = null) => [
+    { field, before, after },
+  ];
+  expect(settled(silver, knownFrom(tier, replaced("own.tier", "s")))).toBe("s");
+
+  // It stands in the middle of what somebody goes on with.
+  const markets = edit("own.markets", `north\n${silver}`);
+  expect(markets).toMatchObject([{ saw: null, want: { new: "Silver" } }]);
+  for (const now of [
+    replaced("own.markets", "s"),
+    replaced("own.markets", ["north", "s"], ["north"]),
+  ])
+    expect(settled(`north\n${silver}\nwest`, knownFrom(markets, now))).toBe("north\ns\nwest");
+
+  const role = edit(cellOf.part("contacts.role", "ada"), silver);
+  expect(role).toMatchObject([{ want: { id: "ada", role: { new: "Silver" } } }]);
+  const said = replaced("contacts", { id: "ada", place: 1, role: "s" }, { id: "ada", place: 1 });
+  expect(settled(silver, knownFrom(role, said))).toBe("s");
+});
+
 it("clashes only over the value that somebody changed", () => {
   const [remove] = cell(cellOf.value("phones", "+420 111")).edit(ada, "");
   const [title] = cell(cellOf.part("companies.job_title")).edit(ada, "Founder");

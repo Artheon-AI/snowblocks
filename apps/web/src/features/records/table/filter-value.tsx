@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 
 import { PickMany } from "@/features/records/picker";
 import { starsOf } from "@/features/records/stars";
-import { offered } from "@/sync/records/columns";
+import { offered, present } from "@/sync/records/columns";
 import { ownType } from "@/sync/records/reading";
 import type { Column, FieldType } from "@/sync/records/types";
 import {
@@ -85,7 +85,15 @@ export function FilterValue(asked: Asked) {
       // A condition that was chosen stays, also once the team removed what it asks for.
       is={
         column.is.type === "choice"
-          ? { ...column.is, options: offered(column.is.options, ...chosen) }
+          ? {
+              ...column.is,
+              options: offered(
+                column.is.options,
+                // Records can still have one that is on its way out.
+                ...present(column.is.options).map(({ id }) => id),
+                ...chosen,
+              ),
+            }
           : column.is
       }
       value={chosen}

@@ -1,5 +1,13 @@
 import { Input } from "@base-ui/react/input";
-import { useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+  type ClipboardEventHandler,
+  type ReactNode,
+} from "react";
 
 import { field } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
@@ -24,10 +32,18 @@ export function Kept({
   value,
   keep,
   undo,
+  check,
   typed = (text) => text,
   unit,
   mode = "text",
   show = (saved) => saved,
+  isNew = false,
+  isGone = false,
+  note,
+  typing,
+  next,
+  back,
+  discarded,
   className,
   inputClass,
   ...input
@@ -38,6 +54,8 @@ export function Kept({
   keep: (text: string, saw: string) => Promise<Refused>;
   /** Takes back what they did last, while nothing is typed here. */
   undo: () => void;
+  /** Why this cannot be saved, if that is known before. */
+  check?: (text: string) => string | undefined;
   /** What can be typed at all. */
   typed?: (text: string) => string;
   /** Stands at the end of the field. */
@@ -46,41 +64,81 @@ export function Kept({
   mode?: "text" | "numeric" | "decimal";
   /** How it stands there, if that is not what is saved. */
   show?: (saved: string) => string;
+  /** Nothing of it is saved yet, so `value` is only what somebody wrote. */
+  isNew?: boolean;
+  /** Somebody else removed what it is about. Then it is saved only once this person wants that. */
+  isGone?: boolean;
+  /** Why it is not saved, where that is known from elsewhere. */
+  note?: Refused;
+  /** They began to type, or what they typed is saved or gone. */
+  typing?: (isTyping: boolean) => void;
+  /** Enter goes on from here, after something that can be saved. */
+  next?: () => void;
+  /** Backspace in an empty field. */
+  back?: () => void;
+  /** They do not want what they typed. */
+  discarded?: () => void;
   className?: string | undefined;
   inputClass?: string | undefined;
   "aria-label": string;
   disabled?: boolean;
   placeholder?: string;
   maxLength?: number;
+  onPaste?: ClipboardEventHandler<HTMLInputElement>;
   "data-line"?: string | undefined;
 }) {
   const [draft, setDraft] = useState<{ text: string; saw: string }>();
-  const [wrong, setWrong] = useState<Refused>();
+  const [refused, setWrong] = useState<Refused>();
   const box = useRef<HTMLInputElement>(null);
   const id = useId();
+  const isTyping = !!draft;
+  const onTyping = useEffectEvent((now: boolean) => typing?.(now));
+  useEffect(() => onTyping(isTyping), [isTyping]);
+  const wrong: Refused =
+    refused ??
+    (isGone
+      ? { why: () => "Somebody removed it meanwhile.", isConflict: false }
+      : isTyping
+        ? undefined
+        : note);
   const forget = () => {
     setDraft(undefined);
     setWrong(undefined);
   };
 
-  async function save(saw: string) {
-    if (!draft) return;
-    const text = draft.text.trim();
+  /** Gives whether that is what is to be saved. */
+  function save(saw: string): boolean {
+    if (!draft && !isNew) return true;
+    const text = (draft?.text ?? value).trim();
     // An emptied name comes back.
-    if (text === show(value) || (!text && mode !== "numeric")) return forget();
+    if ((!isNew && text === show(value)) || (!text && mode !== "numeric")) {
+      forget();
+      return !!text;
+    }
+    const why = check?.(text);
+    if (why) {
+      setWrong({ why: () => why, isConflict: false });
+      return false;
+    }
     setWrong(undefined);
     const saving = keep(text, saw);
     setDraft(undefined);
-    const refused = await saving;
-    if (!refused) return;
-    // They can have typed something else since.
-    setDraft((now) => now ?? { text, saw });
-    setWrong(refused);
+    void saving.then((answer) => {
+      if (!answer) return;
+      // They can have typed something else since.
+      setDraft((now) => now ?? { text, saw });
+      setWrong(answer);
+    });
+    return true;
   }
   const chooses = wrong?.isConflict;
-  const back = (what: () => void) => () => {
+  const again = (what: () => void) => () => {
     what();
     box.current?.focus();
+  };
+  const leave = () => {
+    forget();
+    discarded?.();
   };
   return (
     <>
@@ -98,12 +156,17 @@ export function Kept({
             setDraft((now) => ({ text: typed(text), saw: now?.saw ?? value }));
           }}
           onFocus={(event) => mode !== "text" && event.currentTarget.select()}
-          onBlur={() => !wrong && void save(draft?.saw ?? value)}
+          onBlur={() => !wrong && save(draft?.saw ?? value)}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
+            const text = draft?.text ?? show(value);
             if (event.key === "Enter") {
               event.preventDefault();
-              void save(draft?.saw ?? value);
+              if (isGone) return;
+              if (save(draft?.saw ?? value) && text.trim()) next?.();
+            } else if (event.key === "Backspace" && !text && back && !event.repeat) {
+              event.preventDefault();
+              back();
             } else if (event.key === "Escape" && draft) {
               event.preventDefault();
               event.stopPropagation();
@@ -135,17 +198,17 @@ export function Kept({
           >
             {wrong.why(value)}
           </p>
-          <Button variant="outline" size="sm" className="max-sm:h-11" onClick={back(forget)}>
+          <Button variant="outline" size="sm" className="max-sm:h-11" onClick={again(leave)}>
             {chooses ? "Use saved" : "Discard"}
           </Button>
-          {chooses && (
+          {(chooses || isGone) && (
             <Button
               variant="outline"
               size="sm"
               className="max-sm:h-11"
-              onClick={back(() => void save(value))}
+              onClick={again(() => save(value))}
             >
-              Keep mine
+              {isGone ? "Add it again" : "Keep mine"}
             </Button>
           )}
         </div>

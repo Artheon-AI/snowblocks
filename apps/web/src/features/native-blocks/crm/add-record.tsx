@@ -87,8 +87,10 @@ export function AddRecord({
   const what = one.toLowerCase();
   const read = readDraft(kind, draft);
   const isBlank = !read;
-  // Nobody is found by what the team asks for.
-  const about = JSON.stringify(asked(kind, { ...draft, own: {} }, records));
+  // Nobody is found by what the team asks for, or by an option.
+  const about = JSON.stringify(
+    asked(kind, { ...draft, own: {}, status: "", industry: "" }, records),
+  );
   const latest = useRef(about);
   useEffect(() => void (latest.current = about), [about]);
   /** Ask who is there already. Only the answer to what stands there now counts. */
@@ -137,7 +139,7 @@ export function AddRecord({
     // Somebody deleted it a moment ago. Its line says so, and everything else can be added.
     const [{ field } = {}] = result.problems;
     if (await isGone(records, kind, field)) return refuse(field!, "");
-    const { name = "", why, want } = whyNot(result.problems, records.fields(kind));
+    const { name = "", why, want } = whyNot(result, records.fields(kind));
     // Somebody was quicker. The window says who has it now.
     if (why === changedMeanwhile) await ask(latest.current);
     if (isOwn(name)) return refuse(name, why);

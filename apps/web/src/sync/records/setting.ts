@@ -1,4 +1,5 @@
 import type { Act, Setting } from "./act";
+import { addsOne } from "./newcomers";
 import type { At } from "./edits";
 import type { ChangeIn, Left } from "./for-many";
 import type { Did } from "./steps";
@@ -103,6 +104,8 @@ export function createSetting({
       const isOver = answer.problem === "invalid" && (await isGone(what, true));
       return refuse(isOver ? "field_gone" : answer.problem);
     }
+    // The cells name a new option by what the field has.
+    if (addsOne(want.split("\n"))) await isGone(what, true);
     const { revision, mark } = answer;
     if (revision && mark) store.rely({ revision, mark });
     about.ids.forEach(store.reread);

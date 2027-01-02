@@ -6,7 +6,8 @@ import type { Column } from "@/sync/records/types";
 import { useGoneField } from "@/sync/records/use-records";
 import { small } from "./changes";
 import { DeletedField } from "./fields/deleted";
-import { invalid, onlyReads, removed } from "./refused";
+import { invalid, onlyReads, removed, whyNoOption } from "./refused";
+import { useRemoved } from "./removed";
 import { useSource, wordsOf } from "./source";
 import { whoIs } from "./who";
 
@@ -54,6 +55,7 @@ export function reasonFor(
     case "erased":
       return "Somebody in this was just erased. Take their name out of your text and save it again.";
     default:
+      if (whyNoOption(problem)) return whyNoOption(problem)!;
       return "This was not accepted. Check your access and try again.";
   }
 }
@@ -94,6 +96,8 @@ function Why({ at, cell, column, words, done }: NoticeProps & { words: (text: st
   const { records, people } = useSource();
   const chooses =
     cell.state === "conflict" || (cell.state === "refused" && cell.problem === "restored");
+  const isRemoved = cell.state === "refused" && cell.problem === "removed";
+  const gone = useRemoved(isRemoved ? column.is : undefined, cell.text, column.label);
   const act =
     (what: () => void, typing = false) =>
     () => {
@@ -103,7 +107,7 @@ function Why({ at, cell, column, words, done }: NoticeProps & { words: (text: st
   return (
     <div className="flex cursor-default flex-col gap-2 text-sm font-normal whitespace-normal">
       <p role="status" className="text-pretty wrap-anywhere">
-        {reasonFor(cell, column, words, people, records.together(at))}
+        {isRemoved ? gone : reasonFor(cell, column, words, people, records.together(at))}
       </p>
       <div className="flex flex-wrap justify-end gap-2">
         {cell.state === "unknown" ? (

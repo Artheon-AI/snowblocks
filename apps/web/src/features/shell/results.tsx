@@ -186,6 +186,9 @@ export function useResults(
           command("Change the fields", "What a company, contact or deal holds", Settings2, () =>
             settings("Fields"),
           ),
+          command("Change the statuses", "What a company can be to your team", Settings2, () =>
+            settings("Statuses"),
+          ),
         ]
       : []),
     ...(records && editsRecords(current.role)

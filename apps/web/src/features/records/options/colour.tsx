@@ -14,16 +14,19 @@ export const colourNames: Record<string, string> = {
 export function PickColour({
   value,
   label,
+  disabled = false,
   pick,
 }: {
   value: string;
   label: string;
+  disabled?: boolean;
   pick: (colour: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
+        disabled={disabled}
         aria-label={`Colour of ${label}: ${colourNames[value] ?? value}`}
         title="Colour"
         className="grid size-(--ctl-xs) shrink-0 cursor-pointer place-items-center rounded-md hover:bg-(--wash-on) aria-expanded:bg-(--wash-on) max-sm:h-11 max-sm:w-8"

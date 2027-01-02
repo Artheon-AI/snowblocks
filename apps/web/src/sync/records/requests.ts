@@ -263,8 +263,8 @@ export function requestsOf(
           body: { workspace, operation_id, ...change },
         });
         if (answer.data) {
-          const { records, revision, mark } = answer.data;
-          return { records, ...(revision && mark && { revision, mark }) };
+          const { records, revision, mark, job } = answer.data;
+          return { records, ...(revision && mark && { revision, mark }), ...(job && { job }) };
         }
         const problem = knownRefusal(answer);
         if (!problem) return undefined;
@@ -286,9 +286,13 @@ export function requestsOf(
           body: { workspace, operation_id, ...change },
         });
         if (answer.data) {
-          const { field, revision, mark } = answer.data;
+          const { field, revision, mark, job } = answer.data;
           const { key, name } = field;
-          return { field: key, name, ...(revision && mark && { revision, mark }) };
+          return {
+            ...{ field: key, name },
+            ...(revision && mark && { revision, mark }),
+            ...(job && { job }),
+          };
         }
         const problem = knownRefusal(answer);
         if (problem === "forbidden" || problem === "unauthorized") refused();

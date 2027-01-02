@@ -1,3 +1,4 @@
+import { offered } from "@/sync/records/columns";
 import { Chips, DayField } from "@/features/native-blocks/crm/fields";
 import { useSource } from "@/features/records/source";
 import { useToday } from "@/lib/today";
@@ -23,7 +24,7 @@ export function LostFields({
   readOnly: boolean;
 }) {
   const today = useToday(useSource().zone);
-  const reasons = is?.type === "choice" ? is.options.filter(({ removed }) => !removed) : [];
+  const reasons = is?.type === "choice" ? offered(is.options) : [];
   return (
     <>
       <Chips

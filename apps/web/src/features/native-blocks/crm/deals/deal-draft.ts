@@ -1,6 +1,6 @@
 import { readMoney, typeMoney } from "@/lib/amounts";
-import { valueFrom } from "@/sync/records/columns";
-import { leadsTo, newName } from "@/sync/records/newcomers";
+import { isOffered, valueFrom } from "@/sync/records/columns";
+import { chosen, leadsTo, newName } from "@/sync/records/newcomers";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { RecordKind } from "@/lib/place";
 import type { Field, Option } from "@/sync/records/types";
@@ -14,7 +14,7 @@ const optionsIn = (fields: Field[] | undefined, name: string): Option[] => {
 /** The stage of a draft. Whoever named none begins in the first one. */
 export function stageOf({ stage }: Pick<Draft, "stage">, fields: Field[] | undefined) {
   const all = optionsIn(fields, "stage");
-  return all.find(({ id }) => id === stage) ?? all.find((one) => !one.removed && !one.means);
+  return all.find(({ id }) => id === stage) ?? all.find((one) => isOffered(one) && !one.means);
 }
 
 /** Whom a deal is named after: its company, or else its first contact. */
@@ -79,7 +79,9 @@ export const dealMaking: Making = {
     const value = amount(draft.value, all);
     return {
       ...Object.fromEntries(
-        Object.entries(said).flatMap(([field, one]) => (one.trim() ? [[field, one.trim()]] : [])),
+        Object.entries(said).flatMap(([field, one]) =>
+          one.trim() ? [[field, chosen(one.trim())]] : [],
+        ),
       ),
       ...(draft.company && { company: leadsTo(draft.company) }),
       ...(draft.contacts.length && { contacts: draft.contacts.map(leadsTo) }),

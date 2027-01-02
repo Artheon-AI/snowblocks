@@ -8,7 +8,7 @@ import { Choice } from "@/features/records/picker";
 import { NewMark } from "@/features/records/record-mark";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSource } from "@/features/records/source";
-import { MarkOf } from "@/features/records/value";
+import { MarkOf, Value } from "@/features/records/value";
 import { dayLabel } from "@/lib/days";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
@@ -128,6 +128,8 @@ export function Chosen({
         <Choice
           {...{ id, name, is, label, nothing, search, autoFocus }}
           now={value}
+          // A new record never had one that the team removed.
+          kept=""
           choose={change}
           disabled={readOnly}
           aria-invalid={!!wrong}
@@ -143,6 +145,11 @@ export function Chosen({
             <span className="flex min-w-0 items-center gap-1.5">
               <MarkOf kind={is.kind} id={value} />
               <span className="truncate">{called}</span>
+            </span>
+          ) : value && is.type === "choice" && newName(value) !== undefined ? (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Value is={is} text={value} />
+              <span className="shrink-0 text-text-3">New</span>
             </span>
           ) : value ? undefined : (
             children || <span className="truncate text-text-3">{placeholder}</span>

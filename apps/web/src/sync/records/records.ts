@@ -21,7 +21,7 @@ import { createLinking } from "./linking";
 import { createList, plainQuery, type List } from "./list";
 import { missingIn, type Missing } from "./missing";
 import { createNewDay } from "./new-day";
-import { newName } from "./newcomers";
+import { kindsWithNew, newName } from "./newcomers";
 import { createRuns } from "./runs";
 import { createRunsOfPerson } from "./runs-of-person";
 import { createStore } from "./store";
@@ -32,7 +32,7 @@ import { createTold } from "./told";
 import type { OwnJobs, Undos } from "./undos";
 import { createUploads } from "./uploads";
 import { noHands, noTransfers, noWritings } from "./without";
-import { whoChanged } from "./who";
+import { whoDid } from "./who";
 import { createWriting } from "./writing";
 import type { KeptWritings } from "./written";
 import type {
@@ -171,6 +171,7 @@ export function createRecords(
     columnOf: (at) => gone.column(at)!,
     isGone: (at) => !!gone.of(at),
     isGoneNow: team.isGoneNow,
+    learnAnew: team.learnAnew,
   });
   store.show(edits.needed, true);
   const writing = createWriting({
@@ -274,6 +275,9 @@ export function createRecords(
   ) {
     const began = store.history();
     const answer = await requests.add(operation, records);
+    // The page of a record names a new option by what the field has.
+    if (answer && "also" in answer)
+      await Promise.all(kindsWithNew(records, fields).map(team.learnAnew));
     // It was added before the database went back to a copy, and may not be in that.
     if (began !== store.history()) return undefined;
     if (answer && "also" in answer) {
@@ -378,7 +382,7 @@ export function createRecords(
       if (unnamed && !(record as { title?: string | null }).title?.trim()) return unnamed;
       return calledBy(record) || "No name";
     },
-    whoChanged: whoChanged(requests),
+    ...whoDid(requests),
     person: store.person,
     /** What a record is worth in the currency of the workspace. */
     worth: store.worth,

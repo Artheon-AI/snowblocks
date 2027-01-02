@@ -1,5 +1,6 @@
 import { invalid } from "@/features/records/refused";
 import { linesOf, textOf } from "@/sync/records/columns";
+import { chosen } from "@/sync/records/newcomers";
 import { isSeveral, ownType, readValue } from "@/sync/records/reading";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Field } from "@/sync/records/types";
@@ -14,7 +15,7 @@ export const ownText = ({ own, also }: Draft, field: string) => own[field] ?? te
 /** What is saved for it. Null if it is empty, and nothing if it cannot be read. */
 function valueOf(is: Field, text: string) {
   if (!isSeveral(is)) return readValue(is, text);
-  const all = linesOf(text);
+  const all = linesOf(text).map(chosen);
   return all.length ? all : null;
 }
 

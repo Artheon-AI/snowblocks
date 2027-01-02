@@ -4,6 +4,7 @@ import type { RecordsOfPage } from "@/sync/records/records";
 import { numbered, small } from "./changes";
 import { NameOf } from "./record-link";
 import { useLook } from "./record-mark";
+import { forAdmins, onlyAdmins } from "./refused";
 import { useSource } from "./source";
 import { howMany, StayedValue } from "./stayed";
 import { KeptWhere, MovedTo, NamesOf, SetTo, useLeft, whyNoneOf } from "./where";
@@ -178,7 +179,7 @@ export function Words({ act }: { act: Act }) {
     if (act.what.did === "set" && does === "edit")
       return `Nothing was changed. ${whyNoneOf(problem, records.column(act.what)?.label ?? act.what.label)}`;
     if (problem === "options_for_admins")
-      return "Nothing was taken back. Only the Owner and Admins change stages and reasons.";
+      return does === "undo" ? forAdmins : `Nothing was saved. ${onlyAdmins}`;
     if (does === "erase" && problem === "changed")
       return `${act.called ?? "The record"} is not erased. Something else would go by now than you were shown.`;
     if (problem === "not_trashed") return "This is not in the trash any more, so it stays.";

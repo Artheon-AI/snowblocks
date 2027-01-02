@@ -9,6 +9,7 @@ mod condition;
 mod linked;
 mod named;
 mod order;
+mod path;
 mod rows;
 mod search;
 mod sparse;
@@ -31,11 +32,13 @@ pub(super) use self::asked::{Asked, OnBoard};
 use self::condition::{Fits, Test};
 use self::named::{BEGINS, Named};
 use self::order::{By, Listed};
+use self::path::Fields;
 use self::search::{Cell, Seen, Word};
 use self::statement::Statement;
 use super::cursor::Cursor;
 use super::field::{Description, LONGEST_NAME, Stored, Type, find as described};
 use super::kind::{Kind, Row};
+use super::shape::Shape;
 use crate::platform::Failure;
 
 pub(super) use self::condition::operators;
@@ -97,14 +100,14 @@ fn cells<'a>(
     shown.iter().map(cell).collect()
 }
 
-fn fits<'a>(all: &'a [Description], one: &Condition) -> Result<Fits<'a>, Failure> {
+fn fits<'a>(fields: &Fields<'a>, one: &Condition) -> Result<Fits<'a>, Failure> {
     let Condition {
         field,
         is,
         value,
         or_empty,
     } = one;
-    let field = listed(all, field).ok_or(Failure::InvalidRequest)?;
+    let (path, all, field) = fields.find(field)?;
     let kept = kept(all, field);
     let test = Some(()).filter(|()| operators(all, field).contains(is));
     let test = test.and_then(|()| Test::read(kept, *is, value));
@@ -113,6 +116,7 @@ fn fits<'a>(all: &'a [Description], one: &Condition) -> Result<Fits<'a>, Failure
         return Err(Failure::InvalidRequest);
     }
     Ok(Fits {
+        path,
         field,
         is: kept,
         test,
@@ -196,11 +200,23 @@ impl<'a> Query<'a> {
     pub(super) async fn read(
         db: &mut PgConnection,
         workspace: Uuid,
-        (kind, all): (&'static dyn Kind, &'a [Description]),
+        (kind, shape): (&'static dyn Kind, &'a Shape),
         asked: Asked<'_>,
     ) -> Result<Self, Failure> {
+        Self::read_from(db, workspace, (kind, shape.of(kind)), Some(shape), asked).await
+    }
+
+    pub(super) async fn read_from(
+        db: &mut PgConnection,
+        workspace: Uuid,
+        (kind, all): (&'static dyn Kind, &'a [Description]),
+        shape: Option<&'a Shape>,
+        asked: Asked<'_>,
+    ) -> Result<Self, Failure> {
+        let fields = Fields { kind, all, shape };
         let field = |key: &str| listed(all, key).ok_or(Failure::InvalidRequest);
         let by = |field, descending| By {
+            path: None,
             field,
             is: kept(all, field),
             descending,
@@ -213,9 +229,15 @@ impl<'a> Query<'a> {
             }
             [] => vec![by(field("name")?, false)],
             several => {
-                let several = several
-                    .iter()
-                    .map(|one| Ok(by(field(&one.field)?, one.descending)));
+                let several = several.iter().map(|one| {
+                    let (path, all, field) = fields.find(&one.field)?;
+                    Ok(By {
+                        path,
+                        field,
+                        is: kept(all, field),
+                        descending: one.descending,
+                    })
+                });
                 several.collect::<Result<_, Failure>>()?
             }
         };
@@ -226,7 +248,7 @@ impl<'a> Query<'a> {
             return Err(Failure::InvalidRequest);
         }
         let shown = cells(kind, all, asked.shown)?;
-        let fits = |one: &Condition| fits(all, one);
+        let fits = |one: &Condition| fits(&fields, one);
         let conditions = asked.conditions.iter().chain(asked.board.also).map(fits);
         let mut conditions = conditions.collect::<Result<Vec<_>, Failure>>()?;
         if let Some(by) = asked.by {
@@ -250,7 +272,8 @@ impl<'a> Query<'a> {
             order.insert(0, by(&BEGINS, false));
         }
         let words: BTreeSet<_> = search.split_whitespace().collect();
-        let is_elsewhere = |by: &By<'_>| matches!(by.field.stored, Stored::Elsewhere(_));
+        let is_elsewhere =
+            |by: &By<'_>| by.path.is_some() || matches!(by.field.stored, Stored::Elsewhere(_));
         let plain = words.is_empty()
             && named.is_none()
             && asked.conditions.is_empty()
@@ -284,7 +307,11 @@ impl<'a> Query<'a> {
 
     /// The fields that a record is asked for, whether all of it has to fit or a part.
     fn asked(&self) -> impl Iterator<Item = &'a Description> {
-        self.conditions.iter().chain(&self.any).map(|one| one.field)
+        self.conditions
+            .iter()
+            .chain(&self.any)
+            .filter(|one| one.path.is_none())
+            .map(|one| one.field)
     }
 
     /// Whether it has every record of the kind that is not in the trash, or all that are.
@@ -303,11 +330,25 @@ impl<'a> Query<'a> {
 
     /// The kinds whose records decide what is in the list and in which order.
     pub(super) fn depends_on(&self) -> Vec<&'static str> {
+        let linked = self
+            .conditions
+            .iter()
+            .chain(&self.any)
+            .map(|one| (one.path, one.field))
+            .chain(self.order.iter().map(|by| (by.path, by.field)));
         let fields = self
             .asked()
             .chain(self.cells().map(|cell| cell.field))
             .chain(self.order.iter().map(|by| by.field));
         let mut kinds = vec![self.kind.name()];
+        for (path, field) in linked {
+            if let Some(path) = path {
+                kinds.push(path.kind.name());
+                if let Stored::Elsewhere(at) = field.stored {
+                    kinds.extend(at.reads);
+                }
+            }
+        }
         for field in fields {
             if let Stored::Elsewhere(at) = field.stored {
                 kinds.extend(at.reads);
@@ -468,19 +509,29 @@ impl<'a> Query<'a> {
             .asked()
             .filter(|field| !matches!(field.stored, Stored::Elsewhere(at) if at.all.is_some()));
         let fields = conditions.chain(cuts.flatten());
-        let ordered = order.iter().filter(|by| self.local_key(by).is_none());
+        let ordered = order
+            .iter()
+            .filter(|by| by.path.is_none() && self.local_key(by).is_none());
         let fields = fields.chain(ordered.map(|by| by.field)).chain(added);
         let joins = fields.flat_map(|field| match field.stored {
             Stored::Elsewhere(at) => at.joins,
             _ => &[],
         });
-        for join in self.cells().flat_map(Cell::joins).chain(joins) {
+        let links = order
+            .iter()
+            .filter_map(|by| by.path)
+            .flat_map(|path| path.joins);
+        for join in self.cells().flat_map(Cell::joins).chain(joins).chain(links) {
             if !joined.contains(join) {
                 joined.push(join);
                 all.sql(" ").sql(join);
             }
         }
         for (at, by) in order.iter().enumerate() {
+            if let Some(path) = by.path {
+                path.join(all, by, at)?;
+                continue;
+            }
             if !matches!(by.is, Type::Person { .. }) {
                 continue;
             }

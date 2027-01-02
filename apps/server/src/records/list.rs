@@ -259,7 +259,7 @@ pub(super) async fn list(
         from,
     } = &mut wanted;
     let (kind, workspace, fields) = (*kind, reading.workspace, shape.of(*kind));
-    let query = Query::read(reading.write.db(), workspace, (kind, fields), input.asked()).await?;
+    let query = Query::read(reading.write.db(), workspace, (kind, shape), input.asked()).await?;
     let days = if input.by_day {
         Some(query.days(reading.write.db(), workspace).await?)
     } else {
@@ -352,14 +352,8 @@ pub(super) async fn ids(
         shape,
         from,
     } = &mut wanted;
-    let (workspace, fields) = (reading.workspace, shape.of(*kind));
-    let query = Query::read(
-        reading.write.db(),
-        workspace,
-        (*kind, fields),
-        input.asked(),
-    )
-    .await?;
+    let workspace = reading.workspace;
+    let query = Query::read(reading.write.db(), workspace, (*kind, shape), input.asked()).await?;
     let listed = query
         .ids(reading.write.db(), workspace, from.as_ref(), MOST_IDS)
         .await?;
@@ -397,14 +391,8 @@ pub(super) async fn hits(
     {
         return Err(Failure::InvalidRequest);
     }
-    let (workspace, fields) = (reading.workspace, shape.of(*kind));
-    let query = Query::read(
-        reading.write.db(),
-        workspace,
-        (*kind, fields),
-        input.asked(),
-    )
-    .await?;
+    let workspace = reading.workspace;
+    let query = Query::read(reading.write.db(), workspace, (*kind, shape), input.asked()).await?;
     let limit = if from.is_some() { MOST_IDS } else { FIRST_HITS };
     let (listed, count) = query
         .hits(reading.write.db(), workspace, from.as_ref(), limit)

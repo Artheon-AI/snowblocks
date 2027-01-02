@@ -46,6 +46,7 @@ impl Writer {
         let fits = |key, test| {
             let field = listed(all, key).ok_or(Failure::InvalidRequest)?;
             Ok::<_, Failure>(Fits {
+                path: None,
                 field,
                 is: kept(all, field),
                 test,

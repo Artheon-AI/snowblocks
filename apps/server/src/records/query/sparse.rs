@@ -18,7 +18,8 @@ impl Query<'_> {
         let [by] = &self.order[..] else {
             return Ok(None);
         };
-        if !matches!(by.is, Type::Link(link) if link.by_day)
+        if by.path.is_some()
+            || !matches!(by.is, Type::Link(link) if link.by_day)
             || self.trash
             || !self.any.is_empty()
             || !self.words.is_empty()

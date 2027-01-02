@@ -127,6 +127,27 @@ impl Kind for Deals {
         "deal"
     }
 
+    fn paths(&self) -> &'static [crate::records::Path] {
+        &[
+            crate::records::Path {
+                name: "company",
+                kind: &super::companies::Companies,
+                first: "r.company",
+                joins: &[],
+                many: None,
+            },
+            crate::records::Path {
+                name: "contacts",
+                kind: &super::contacts::Contacts,
+                first: WITH.value,
+                joins: WITH.joins,
+                many: Some(
+                    "SELECT l.deal_id FROM deal_contacts l WHERE l.workspace_id = $1 AND l.contact_id IN ",
+                ),
+            },
+        ]
+    }
+
     fn table(&self) -> Table {
         Table {
             name: "deals",

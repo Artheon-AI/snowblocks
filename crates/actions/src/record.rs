@@ -11,6 +11,7 @@ pub(crate) mod find;
 pub(crate) mod names;
 pub mod note;
 mod page;
+mod paths;
 mod save;
 pub mod task;
 mod trash;
@@ -80,7 +81,9 @@ const CURSOR: Argument = Argument::text("cursor", "CURSOR", "From the last answe
 pub const LIST: Action = Action {
     name: "list",
     about: "Lists 50 records per page.",
-    more: "Operators in {record fields}, full notes in {record show}.",
+    more: "Operators in {record fields}. Use company.status or company.Tier on contacts and deals, \
+           contacts.location on deals. One matching contact is enough, is not and is empty require none. \
+           Sort uses the first contact. Full notes in {record show}.",
     arguments: &[
         KIND,
         Argument::text(
@@ -338,7 +341,7 @@ pub(crate) async fn asked(
     if search.is_some_and(|search| search.chars().count() > condition::LONGEST) {
         return Err(too_many("letters to search for", condition::LONGEST).into());
     }
-    let fields = names.listed(kind);
+    let fields = names.query_fields(work, kind).await?;
     let mut read = Vec::new();
     for given in conditions.iter().chain(&any).copied() {
         let Condition {

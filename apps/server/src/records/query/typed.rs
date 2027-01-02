@@ -12,7 +12,12 @@ pub(super) enum Source {
 
 impl Query<'_> {
     pub(super) fn source(&self, with: With<'_>, order: &[By<'_>]) -> Source {
-        let mut records = self.seen.is_some()
+        let mut records = self
+            .conditions
+            .iter()
+            .chain(&self.any)
+            .any(|one| one.path.is_some())
+            || self.seen.is_some()
             || self.named.is_some()
             || !self.words.is_empty()
             || matches!(with, With::Worth(_) | With::Board(_));
@@ -38,7 +43,9 @@ impl Query<'_> {
             }
         }
         for by in order {
-            if by.field.slot().is_some() {
+            if by.path.is_some() {
+                records = true;
+            } else if by.field.slot().is_some() {
                 typed = true;
             } else if !matches!(by.field.stored, Stored::Column)
                 || !matches!(&*by.field.key, "name" | "trashed_at")
@@ -179,7 +186,7 @@ pub(crate) async fn grouped(
     let shape = Shape::read(&mut db, kinds, workspace).await.unwrap();
     let kind = find(kinds, of).unwrap();
     let fields = shape.of(kind);
-    let mut list = Query::read(&mut db, workspace, (kind, fields), Asked::default())
+    let mut list = Query::read(&mut db, workspace, (kind, &shape), Asked::default())
         .await
         .unwrap();
     list.cuts.push((listed(fields, group).unwrap(), None));

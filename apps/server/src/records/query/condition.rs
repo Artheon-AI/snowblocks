@@ -170,6 +170,7 @@ pub(in crate::records) fn operators(
 
 /// A condition whose value was read.
 pub(super) struct Fits<'a> {
+    pub(super) path: Option<&'static crate::records::Path>,
     pub(super) field: &'a Description,
     pub(super) is: &'a Type,
     pub(super) test: Test,
@@ -296,6 +297,9 @@ impl Fits<'_> {
             all.sql(")");
             return Ok(());
         }
+        if let Some(path) = self.path {
+            return path.filter(all, self);
+        }
         let several = match self.field.stored {
             Stored::Elsewhere(at) => at.all,
             _ => None,
@@ -323,6 +327,7 @@ impl Fits<'_> {
             all.sql(")");
         } else {
             let one = Fits {
+                path: None,
                 field: self.field,
                 is: self.is,
                 test: test.clone(),

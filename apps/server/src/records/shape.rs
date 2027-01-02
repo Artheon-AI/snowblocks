@@ -189,6 +189,10 @@ pub(crate) struct DescribeFields {
 #[derive(Serialize, ToSchema)]
 #[schema(as = FieldDescriptions)]
 pub(crate) struct Described {
+    /// Prefixes that a filter or order can follow and the kind at the other end.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[schema(required = false)]
+    paths: BTreeMap<&'static str, &'static str>,
     /// Today in the workspace, for reading days such as Friday.
     today: String,
     /// In the order in which people read them.
@@ -396,6 +400,11 @@ pub(super) async fn describe(
         .filter(|one| !input.trash || matches!(one.stored, Stored::Own(_)))
         .map(|one| DescribedField::new(all, one, &shape));
     Ok(Described {
+        paths: kind
+            .paths()
+            .iter()
+            .map(|p| (p.name, p.kind.name()))
+            .collect(),
         fields: fields.collect(),
         today: shape.today,
     })

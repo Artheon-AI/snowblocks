@@ -300,7 +300,21 @@ pub(crate) struct OnTimeline {
     pub(crate) since: Option<&'static str>,
 }
 
+/// One step that a filter or order can take. The first visible link orders the row.
+/// For several links, `many` selects the source IDs that point at any matching ID.
+pub(crate) struct Path {
+    pub(crate) name: &'static str,
+    pub(crate) kind: &'static dyn Kind,
+    pub(crate) first: &'static str,
+    pub(crate) joins: &'static [&'static str],
+    pub(crate) many: Option<&'static str>,
+}
+
 pub(crate) trait Kind: Sync {
+    fn paths(&self) -> &'static [Path] {
+        &[]
+    }
+
     /// Only kinds that opt in can be read through a pointer.
     fn on_timeline(&self) -> Option<OnTimeline> {
         None

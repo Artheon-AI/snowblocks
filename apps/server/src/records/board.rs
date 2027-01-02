@@ -130,8 +130,7 @@ impl ReadBoard {
             ..Cards::default()
         };
         let asked = asked.asked(&self.board, &[]);
-        let fields = self.shape.of(self.kind);
-        let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
+        let query = Query::read(db, workspace, (self.kind, &self.shape), asked).await?;
         if query.takes_all() {
             return Ok(None);
         }
@@ -149,10 +148,9 @@ impl ReadBoard {
         limit: usize,
     ) -> Result<(Vec<HashMap<Uuid, Share>>, HashMap<Uuid, Head>), Failure> {
         let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
-        let fields = self.shape.of(self.kind);
         let (cuts, of): (Vec<_>, Vec<_>) = by.into_iter().unzip();
         let asked = cards.asked(&self.board, &cuts);
-        let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
+        let query = Query::read(db, workspace, (self.kind, &self.shape), asked).await?;
         self.uses_today |= query.uses_today;
         self.depends_on.extend(query.depends_on());
         let mut parts = query.parts(db, workspace, of, more_than(limit)).await?;
@@ -175,13 +173,12 @@ impl ReadBoard {
         ids: Vec<Uuid>,
     ) -> Result<HashMap<Uuid, i64>, Failure> {
         let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
-        let fields = self.shape.of(self.kind);
         let columns = [Cut {
             field: self.board.field,
             when: None,
         }];
         let asked = cards.asked(&self.board, &columns);
-        let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
+        let query = Query::read(db, workspace, (self.kind, &self.shape), asked).await?;
         self.uses_today |= query.uses_today;
         self.depends_on.extend(query.depends_on());
         query.counts(db, workspace, ids).await
@@ -194,9 +191,8 @@ impl ReadBoard {
         from: Option<&str>,
     ) -> Result<Rest, Failure> {
         let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
-        let fields = self.shape.of(self.kind);
         let asked = cards.asked(&self.board, &[]);
-        let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
+        let query = Query::read(db, workspace, (self.kind, &self.shape), asked).await?;
         self.uses_today |= query.uses_today;
         self.depends_on.extend(query.depends_on());
         let limit = usize::try_from(MOST_IDS).unwrap_or_default();
@@ -280,7 +276,7 @@ pub(crate) async fn column(
         ..Cards::default()
     };
     let asked = cards.asked(&board, &[]);
-    let query = Query::read(db, workspace, (kind, &fields), asked).await?;
+    let query = Query::read_from(db, workspace, (kind, &fields), None, asked).await?;
     let cards = query.keyed(db, workspace, None, i64::MAX).await?;
     Ok(cards.into_iter().map(|(id, _)| id).collect())
 }

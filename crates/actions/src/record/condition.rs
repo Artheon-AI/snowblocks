@@ -97,9 +97,13 @@ pub(super) fn named<'t>(
             .or_else(|| field["id"].as_str().and_then(|id| behind(given, id)))
             .map(|rest| (field, true, rest));
         let label = text(&field["name"]);
+        let alternate = all(&field["aliases"])
+            .iter()
+            .find_map(|name| behind(given, text(name)));
         let label = behind(given, label)
             .or_else(|| behind(given, &format!("\"{label}\"")))
             .or_else(|| behind(given, &format!("'{label}'")))
+            .or(alternate)
             .map(|rest| (field, false, rest));
         found.extend(key.or(label));
     }

@@ -32,6 +32,7 @@ impl Sort {
 
 /// One field that a list sorts by.
 pub(super) struct By<'a> {
+    pub(super) path: Option<&'static crate::records::Path>,
     pub(super) field: &'a Description,
     pub(super) is: &'a Type,
     pub(super) descending: bool,
@@ -129,7 +130,11 @@ impl Query<'_> {
     /// for the matching rows instead of joining a whole workspace.
     pub(super) fn local_key(&self, by: &By<'_>) -> Option<&'static str> {
         match by.field.stored {
-            Stored::Elsewhere(at) if !self.cuts.is_empty() && at.order.is_none() => at.of_few,
+            Stored::Elsewhere(at)
+                if by.path.is_none() && !self.cuts.is_empty() && at.order.is_none() =>
+            {
+                at.of_few
+            }
             _ => None,
         }
     }
@@ -143,6 +148,9 @@ impl Query<'_> {
                 (_, Some(key)) => {
                     all.sql(key);
                 }
+                _ if by.path.is_some() => {
+                    all.sql("related").at(at).sql(".key");
+                }
                 _ => by.key(all, at)?,
             }
             all.sql(" AS k").at(at);
@@ -154,7 +162,8 @@ impl Query<'_> {
     fn name(&self) -> String {
         let all = self.order.iter().map(|by| {
             let direction = if by.descending { "-" } else { "" };
-            format!("{direction}{}", by.field.key)
+            let path = by.path.map_or(String::new(), |p| format!("{}.", p.name));
+            format!("{direction}{path}{}", by.field.key)
         });
         all.collect::<Vec<_>>().join(",")
     }
@@ -285,7 +294,9 @@ impl Query<'_> {
 
     /// Which of the keys is this field.
     pub(in crate::records) fn key_of(&self, field: &str) -> Option<usize> {
-        self.order.iter().position(|by| by.field.key == field)
+        self.order
+            .iter()
+            .position(|by| by.path.is_none() && by.field.key == field)
     }
 }
 

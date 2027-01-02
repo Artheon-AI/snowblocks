@@ -1,15 +1,15 @@
 import { Toast } from "@base-ui/react/toast";
-import { X } from "lucide-react";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
-import { buttonVariants } from "@/components/ui/button";
 import { useWayBack } from "@/lib/focus";
 import { hasPage } from "@/lib/kinds";
-import { cn } from "@/lib/utils";
 import type { Act } from "@/sync/records/act";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { idsOf } from "@/sync/records/steps";
 import { useActs, useShown } from "@/sync/records/use-records";
+import { LargeMessage } from "./large/message";
+import { isLarge } from "./large/words";
+import { Action, Bar } from "./message-bar";
 import { Words } from "./message-words";
 import { NameOf } from "./record-link";
 import { useSource } from "./source";
@@ -35,7 +35,8 @@ const SAID = "said";
 
 /** What was said of each act already, so that nobody hears it again on the next page. */
 const saidOf = new WeakMap<RecordsOfPage, Map<string, Act["state"]>>();
-function isNews(records: RecordsOfPage, { id, does, state, what }: Act) {
+function isNews(records: RecordsOfPage, act: Act) {
+  const { id, does, state, what } = act;
   // Its card says that it is not saved, and another order of a column is seen by itself.
   if (does === "move" && (state === "unknown" || (state === "done" && what.did === "placed")))
     return false;
@@ -44,6 +45,8 @@ function isNews(records: RecordsOfPage, { id, does, state, what }: Act) {
   const said = saidOf.get(records) ?? new Map<string, Act["state"]>();
   saidOf.set(records, said);
   if (said.get(id) === state) return false;
+  // It goes on for long, so it says from the beginning how far it is.
+  if (isLarge(act)) return !!said.set(id, state);
   // Under way it has nothing to say, unless its message is there already.
   if (state === "stopped" || (state === "waiting" && does !== "undo")) return false;
   if (state === "doing" && !said.has(id)) return false;
@@ -56,7 +59,8 @@ const isSilent = ({ does, state, what }: Pick<Act, "does" | "state" | "what">) =
     // What is open again stands where they opened it.
     (does === "finish" && what.did === "reopened"));
 /** Whether somebody has to read it, and not only may. */
-const needsReading = ({ state, undone, kept }: Act) =>
+const needsReading = (act: Act) => isLarge(act) || needsAnswer(act);
+const needsAnswer = ({ state, undone, kept }: Act) =>
   state !== "done" || !!undone?.stayed_count || !!undone?.not_returned?.length || !!kept;
 
 const isMove = ({ did }: Act["what"]) => did === "moved" || did === "placed";
@@ -71,6 +75,16 @@ const fieldOf = ({ what }: Pick<Act, "what">) => (what.did === "field" ? what.ke
 function isOutdated(act: Act, acts: Act[]) {
   const ids = idsOf(act.what);
   const field = fieldOf(act);
+  if (isLarge(act))
+    return acts
+      .slice(acts.indexOf(act) + 1)
+      .some(
+        ({ does, state, target }) =>
+          does === "undo" &&
+          state !== "refused" &&
+          !!target &&
+          [act.change, act.target].includes(target),
+      );
   return acts.slice(acts.indexOf(act) + 1).some(
     ({ state, does, target, what }) =>
       state === "done" &&
@@ -156,15 +170,23 @@ export function Messages() {
   const { toasts, add, close } = Toast.useToastManager<About>();
   useEffect(() => {
     for (const act of acts)
-      if (isOutdated(act, acts) || isSilent(act)) close(act.id);
-      else if (isNews(records, act))
+      if (isOutdated(act, acts) || isSilent(act)) {
+        close(act.id);
+        records.large.closed(act.id);
+      } else if (isNews(records, act))
         add({
           ...{ id: act.id, data: { act: act.id } },
+          ...(isLarge(act) && { onClose: () => records.large.closed(act.id) }),
           timeout: needsReading(act) ? 0 : block.card?.(act) ? LONGER : LONG_ENOUGH,
         });
   }, [records, acts, add, close, block]);
   const shown = useRef(toasts);
   useEffect(() => void (shown.current = toasts), [toasts]);
+  // They closed it in another window, or nobody can say any more what became of it.
+  useEffect(() => {
+    for (const { id, data } of shown.current)
+      if (data?.act && !acts.some((act) => act.id === data.act)) close(id);
+  }, [acts, close]);
   // Its Undo is about what they did last, so it goes with the next thing that they do.
   useEffect(
     () =>
@@ -204,7 +226,8 @@ export function Messages() {
               className="w-full data-limited:hidden"
             >
               {act ? (
-                (block.card?.(act) ?? <Message act={act} />)
+                (block.card?.(act) ??
+                (isLarge(act) ? <LargeMessage act={act} /> : <Message act={act} />))
               ) : toast.data?.said ? (
                 <Bar
                   actions={
@@ -257,34 +280,6 @@ export function Messages() {
         })}
       </Toast.Viewport>
     </Toast.Portal>
-  );
-}
-
-function Bar({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
-  return (
-    <Toast.Content className="flex items-center gap-1 rounded-xl border border-hair-2 bg-popover py-1.5 pr-1.5 pl-3 shadow-(--sh-toast)">
-      <Toast.Title render={<div />} className="min-w-0 flex-1 text-pretty wrap-anywhere">
-        {children}
-      </Toast.Title>
-      {actions}
-      <Toast.Close
-        aria-label="Dismiss"
-        className="grid size-(--ctl-sm) shrink-0 place-items-center rounded-lg text-icon hover:bg-(--wash-on) hover:text-foreground max-sm:size-11"
-      >
-        <X aria-hidden className="size-4" />
-      </Toast.Close>
-    </Toast.Content>
-  );
-}
-function Action({ children, act }: { children: string; act: () => void }) {
-  return (
-    <button
-      type="button"
-      className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 max-sm:h-11")}
-      onClick={act}
-    >
-      {children}
-    </button>
   );
 }
 

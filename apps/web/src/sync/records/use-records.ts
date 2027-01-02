@@ -12,7 +12,7 @@ import type { Found } from "./hits";
 import { createRecords, type RecordsOfPage } from "./records";
 import { requestsOf } from "./requests";
 import type { About, Aside, Field, Kind, Query } from "./types";
-import { undosOf } from "./undos";
+import { ownJobsOf, undosOf, watchOwnJobs } from "./undos";
 import { writingsOf } from "./writings";
 
 /**
@@ -43,6 +43,8 @@ export function useRecordsOf(
       restored: () => change({ restored: true }),
       unsaved: (unsaved, waiting) => change({ unsaved, waiting }),
       undos: undosOf(own),
+      own: ownJobsOf(own),
+      me: own.actor.account_id,
       writings: { ...writingsOf(own), write: requests.write },
       transfers: transfersOf({ client, workspace: own, refused }, connection),
       hands: handsHere(),
@@ -54,6 +56,7 @@ export function useRecordsOf(
   useEffect(() => {
     known?.follow(wake);
   });
+  useEffect(() => known && watchOwnJobs(() => known.large.closedElsewhere()), [known]);
   // A phone can end a page that is out of sight without another word.
   useEffect(() => {
     if (!known) return;
@@ -282,6 +285,14 @@ export const useOwnRun = (records: RecordsOfPage) =>
 /** What this person did to whole records or took back on this page. */
 export const useActs = (records: RecordsOfPage) =>
   useSyncExternalStore(records.watchActs, records.acts);
+/** What the server changes in records of this kind right now, by itself and for whomever. */
+export const useRunningJob = (records: RecordsOfPage, kind: string) =>
+  useSyncExternalStore(records.watchJobs, () => records.jobs.running(kind));
+/** Everything about one of those, read for as long as this is on screen. */
+export function useJob(records: RecordsOfPage, id: string | undefined) {
+  useEffect(() => (id ? records.jobs.follow(id) : undefined), [records, id]);
+  return useSyncExternalStore(records.watchJobs, () => (id ? records.jobs.get(id) : undefined));
+}
 /** What is known of a field that somebody deleted while this page had it. Nothing once it is back. */
 export const useGoneField = (records: RecordsOfPage, at: Pick<At, "kind" | "column">) =>
   useSyncExternalStore(

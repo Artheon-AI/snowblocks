@@ -195,6 +195,9 @@ export function tasksOn(
     ...{ option: nothing, field: nothing, put: nothing, run: nothing },
     ...{
       keepRun: nothing,
+      large: nothing,
+      job: nothing,
+      stopJob: nothing,
       trashedFields: nothing,
       countedFields: nothing,
       mentions: nothing,

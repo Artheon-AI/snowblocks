@@ -13,6 +13,8 @@ import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { partsIn, readParts, textIn } from "@/lib/value-parts";
 import { isSeveral, ownType, readValue } from "@/sync/records/reading";
+import type { Filter } from "@/sync/records/act";
+import { isLarge } from "@/sync/records/acts";
 import type { Column, FieldType, Problem } from "@/sync/records/types";
 import { useColumn, useGoneField } from "@/sync/records/use-records";
 import { FieldList } from "./field-list";
@@ -27,7 +29,14 @@ export function useCanSay(kind: string) {
   };
 }
 
-type About = { kind: string; column: string; ids: string[]; close: () => void };
+type About = {
+  kind: string;
+  column: string;
+  ids: string[];
+  /** What the list is asked for, if these are all of it. */
+  filter?: Filter | undefined;
+  close: () => void;
+};
 /** What an editor below is given. */
 type Editor = {
   is: FieldType;
@@ -42,7 +51,7 @@ type Editor = {
 };
 
 /** One value for all of these, with the editor that its type has. */
-export function NewValue({ kind, column, ids, close }: About) {
+export function NewValue({ kind, column, ids, filter, close }: About) {
   const source = useSource();
   const { records, block, canEdit } = source;
   const at = { kind, column };
@@ -66,16 +75,17 @@ export function NewValue({ kind, column, ids, close }: About) {
 
   const save = (want: string) => {
     if (isSending.current || !canEdit || !now) return;
-    if (block.choose?.(ids, at, want)) return close();
+    if (block.choose?.(ids, at, want, filter)) return close();
     // Nothing was typed there that somebody could lose, so the messages say the rest.
     if (editorOf(of) === "list") {
       close();
-      records.editAll(ids, at, want);
+      records.editAll(ids, at, want, { filter });
       return;
     }
     isSending.current = true;
     setRefused(undefined);
     records.editAll(ids, at, want, {
+      filter,
       saved: () => isHere.current && close(),
       refused(why) {
         isSending.current = false;
@@ -84,6 +94,8 @@ export function NewValue({ kind, column, ids, close }: About) {
       },
     });
   };
+  if (now && isLarge(ids) && !records.takesMany(at))
+    return <p className="p-2 text-pretty text-text-2">{whyNoneOf("too_many", now.label)}</p>;
   const nothing = of.needed ? undefined : of.is.type === "person" ? "Nobody" : "Leave empty";
   return (
     <>
@@ -288,7 +300,7 @@ function Typed({ is, label, save, typed, isWrong }: Editor) {
 }
 
 /** A field first, and then what it says in all of them. */
-export function EditField({ kind, ids, close }: Omit<About, "column">) {
+export function EditField({ kind, ids, filter, close }: Omit<About, "column">) {
   const { records } = useSource();
   const canSay = useCanSay(kind);
   const count = useCount(kind);
@@ -308,7 +320,7 @@ export function EditField({ kind, ids, close }: Omit<About, "column">) {
       <p className="mb-2.5 px-2 py-1.5 text-text-2">
         {now?.label ?? field.label} of {count(ids.length)}
       </p>
-      <NewValue {...{ kind, ids, close }} column={field.column} />
+      <NewValue {...{ kind, ids, filter, close }} column={field.column} />
     </>
   );
 }

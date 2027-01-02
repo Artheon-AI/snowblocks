@@ -63,6 +63,9 @@ async function open(first: Partial<Letter> = {}) {
       ...{ add: nothing, move: nothing, undo: nothing, erase: nothing, run: nothing },
       ...{
         keepRun: nothing,
+        large: nothing,
+        job: nothing,
+        stopJob: nothing,
         trashedFields: nothing,
         countedFields: nothing,
         option: nothing,

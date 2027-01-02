@@ -22,6 +22,7 @@ export function rowsOfDone(
     return has === undefined ? undefined : to === "trash" || has !== (to === "done");
   }
   return {
+    settle: (kind) => lists.forEach((list) => list.kind === kind && list.settle()),
     leave: (ids, to) =>
       lists.forEach((list) => holdsBefore(list, to) && !list.query.trash && list.leave(ids)),
     left: (ids, to, isTaken) =>

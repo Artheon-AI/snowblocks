@@ -1,4 +1,11 @@
-import { useCallback, useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
+import {
+  useCallback,
+  useRef,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type SubmitEvent,
+} from "react";
 
 import { Alert, FormWindow } from "@/components/form-window";
 import { invalid } from "@/features/records/refused";
@@ -6,6 +13,7 @@ import { useCount } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import { todayIn } from "@/lib/days";
 import type { RecordsOfPage } from "@/sync/records/records";
+import { MOST_AT_ONCE } from "@/sync/records/acts";
 import { useColumn, useOf, useShown } from "@/sync/records/use-records";
 import { useOpenForm, useTypedForm } from "@/sync/unsaved";
 import { dealOf, stagesOf, type Asking } from "./ending";
@@ -55,7 +63,10 @@ export function LostWindow({
   finalFocus: () => HTMLElement | boolean;
 }) {
   const { records, zone } = useSource();
-  useShown(records, ids);
+  useShown(
+    records,
+    useMemo(() => ids.slice(0, MOST_AT_ONCE), [ids]),
+  );
   const [id = "", ...others] = ids;
   const name = useOf(records, id, () => records.called(id)) || "No name";
   const count = useCount("deal")(ids.length);

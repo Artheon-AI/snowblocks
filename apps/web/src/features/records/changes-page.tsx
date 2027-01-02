@@ -1,17 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { whenOf } from "@/lib/dates";
 import { useClock } from "@/lib/today";
 import { isOver } from "@/sync/records/act";
 import { fieldsOf, isChange } from "@/sync/records/entries";
-import type { Change, Undone } from "@/sync/records/types";
+import type { Change } from "@/sync/records/types";
 import { useActs, useTimeline } from "@/sync/records/use-records";
 import { Activity } from "./activity";
 import { whatOf } from "./changes";
 import { isLeft } from "./entry";
+import { LargePage } from "./large/page";
+import { Progress } from "./progress";
 import { useSource } from "./source";
-import { NotReturned, StayedValue } from "./stayed";
+import { NotReturned, WhatStayed } from "./stayed";
 import { Face, Who } from "./who";
 
 /** Everything that changed, or one run or one change with the way back for all of it. */
@@ -19,15 +21,33 @@ export function ChangesPage({ id }: { id: string | undefined }) {
   return (
     <div className="page-scroll min-h-0 flex-1 overflow-y-auto">
       <div className="flex max-w-3xl flex-col gap-(--space-4) px-(--space-4) pb-(--space-10) sm:px-(--space-6) [&>:first-child]:pt-(--space-4)">
-        {id && <Head id={id} />}
-        <div>
-          <Activity
-            about={id ? { id } : {}}
-            empty={id ? "There is nothing here." : "Nothing changed yet."}
-          />
-        </div>
+        {id ? (
+          <One id={id} />
+        ) : (
+          <div>
+            <Activity about={{}} empty="Nothing changed yet." />
+          </div>
+        )}
       </div>
     </div>
+  );
+}
+
+/** One change or one run. A large change is in the history in parts, which are nothing to look at. */
+function One({ id }: { id: string }) {
+  const { records } = useSource();
+  const { entries } = useTimeline(records, { id });
+  const first = entries?.find(isChange);
+  const job = first?.run === id ? first.of_run?.job : undefined;
+  // One that changed nothing is in no history, so it goes by its own name.
+  if (job || (entries && !first)) return <LargePage key={id} id={job?.id ?? id} entry={first} />;
+  return (
+    <>
+      <Head id={id} />
+      <div>
+        <Activity about={{ id }} empty="There is nothing here." />
+      </div>
+    </>
   );
 }
 
@@ -155,7 +175,9 @@ function Head({ id }: { id: string }) {
             </Button>
           )}
         </div>
-        {(isUnderWay || isStopped) && back > 0 && <Bar {...{ all, back }} />}
+        {(isUnderWay || isStopped) && back > 0 && (
+          <Progress label="Taken back" {...{ all }} done={back} />
+        )}
         <p role="status" className="tabular-nums empty:hidden">
           {status}
         </p>
@@ -175,37 +197,3 @@ function Head({ id }: { id: string }) {
   );
 }
 const When = ({ at }: { at: string }) => useClock(() => whenOf(at));
-const Bar = ({ all, back }: { all: number; back: number }) => (
-  <div
-    role="progressbar"
-    aria-label="Taken back"
-    aria-valuemin={0}
-    aria-valuemax={all}
-    aria-valuenow={back}
-    className="h-1 overflow-hidden rounded-full bg-(--wash-press)"
-  >
-    <div
-      className="h-full origin-left bg-foreground transition-transform motion-reduce:transition-none"
-      style={{ transform: `scaleX(${String(back / all)})` }}
-    />
-  </div>
-);
-function WhatStayed({ undone: { stayed, stayed_count } }: { undone: Undone }): ReactNode {
-  const others = stayed_count - stayed.length;
-  return (
-    <section
-      aria-label="What stayed"
-      className="rounded-lg border border-hair-2 bg-(--wash) p-(--space-3)"
-    >
-      <h3 className="pb-1 font-medium">What stayed</h3>
-      <ul className="flex flex-col gap-1">
-        {stayed.map((one, at) => (
-          <li key={at} className="text-pretty wrap-anywhere">
-            <StayedValue one={one} />
-          </li>
-        ))}
-        {others > 0 && <li className="text-text-2">and {said(others)} more</li>}
-      </ul>
-    </section>
-  );
-}

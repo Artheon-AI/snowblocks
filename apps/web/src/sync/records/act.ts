@@ -5,11 +5,13 @@ import type {
   By,
   CardPlace,
   Follows,
+  Job,
   Named,
   OptionRefused,
   PartOfRun,
   Problem,
   PutProblem,
+  Query,
   Sums,
   TakenValue,
   Undone,
@@ -47,6 +49,12 @@ export type Act = {
   /** Of the run only this. */
   part?: PartOfRun;
   undone?: Undone;
+  /** The server does it by itself, and this is how far it is. */
+  job?: Job;
+  /** This person wants it to end. */
+  isStopping?: boolean;
+  /** So many records fit by now, which are others than this person was told. */
+  fits?: number;
   /** What the history calls it, if it changed anything. */
   change?: string;
   /** The addresses that a record came back without. */
@@ -100,6 +108,9 @@ export function isThere({ what: { did }, does, isAgain }: Act) {
   return (did === "deleted" || did === "trashed") && isUndone;
 }
 
+/** Whether it can be lost when this page goes away. What the server does by itself cannot. */
+export const isUnsaved = (act: Act) => !isOver(act) && !act.job;
+
 /** What somebody does to an option, and who hears why not. */
 export type OptionAct = {
   /** What it is called in a message. */
@@ -118,7 +129,29 @@ export type Setting = {
   saved?: () => void;
   /** Hears why none of them was changed, and says whether somebody reads that where they are. */
   refused?: (why: Problem) => boolean;
+  /** What the list is asked for, if they ticked all of it. */
+  filter?: Filter | undefined;
 };
+/** Which records a list has, for a change of all of them. */
+export type Filter = Pick<Query, "where" | "any" | "search" | "shown">;
+/** The filter of a list. Nothing where it is asked for in a way that a change cannot be. */
+export const filterOf = ({
+  where,
+  any,
+  search,
+  shown,
+  named,
+  by,
+  trash,
+  board,
+}: Query): Filter | undefined =>
+  named || by || trash || board
+    ? undefined
+    : {
+        ...(where && { where }),
+        ...(any && { any }),
+        ...(search && { search, shown: shown ?? [] }),
+      };
 
 /** What somebody was shown before they erased a record, and who hears what came of it. */
 export type Erasing = {

@@ -463,6 +463,12 @@ export function createList(
     if (waiting) apply(waiting);
   }
 
+  const renew = () =>
+    new Promise<void>((done) => {
+      asking.push(done);
+      runner.restart();
+    });
+
   return {
     kind: query.kind,
     query,
@@ -527,11 +533,14 @@ export function createList(
       return true;
     },
     /** They ask for the order of now, also while they hold this one. Done once it is here. */
-    renew() {
-      return new Promise<void>((done) => {
-        asking.push(done);
-        runner.restart();
-      });
+    renew,
+    /**
+     * This person moved many of them to the trash or back, so the order of now is theirs. Only
+     * what they have open keeps the one that is here.
+     */
+    settle() {
+      if ([...holds].some(({ isFirm }) => isFirm)) return runner.restart();
+      void renew();
     },
     reach,
     describe,

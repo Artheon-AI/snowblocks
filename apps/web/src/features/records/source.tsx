@@ -13,7 +13,7 @@ import type { Member, TeamProps } from "@/features/team/types";
 import { readMoney, sayMoney, totalOf } from "@/lib/amounts";
 import { daysSince } from "@/lib/days";
 import type { RecordKind } from "@/lib/place";
-import type { Act } from "@/sync/records/act";
+import type { Act, Filter } from "@/sync/records/act";
 import { linesOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import { ownType } from "@/sync/records/reading";
@@ -47,7 +47,12 @@ export type OfBlock = {
    * Say this in a cell of these, if that takes more than the value, such as why a deal was lost.
    * Gives false for every other cell.
    */
-  choose?: (ids: string[], at: Pick<At, "kind" | "column">, next: string) => boolean;
+  choose?: (
+    ids: string[],
+    at: Pick<At, "kind" | "column">,
+    next: string,
+    filter?: Filter,
+  ) => boolean;
   /** What it says of something that somebody did, if the common words say too little. */
   words?: (act: Act) => ReactNode;
   /** A second line of a message, for what else came of that. */

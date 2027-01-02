@@ -91,7 +91,7 @@ export function ofDeals(
       also: tryAgain,
       options: { say: sayOption, canChange: manages },
       ...(ending && {
-        choose: (ids, at, next) => ending.choose(ids, at, next),
+        choose: (...given) => ending.choose(...given),
         again: (act) => ending.again(act),
         card: (act) => (isWin(records, act) ? <WonCard act={act} /> : undefined),
       }),

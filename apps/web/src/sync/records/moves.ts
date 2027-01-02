@@ -1,4 +1,4 @@
-import type { Act, Kept } from "./act";
+import type { Act, Filter, Kept } from "./act";
 import type { Card, Moved } from "./board";
 import type { Also, Did, Stood } from "./steps";
 import type { Store } from "./store";
@@ -33,6 +33,8 @@ export type Move = {
   also?: Also | undefined;
   /** The day that it is for the workspace, for what the page shows until the server answered. */
   today?: string;
+  /** What the list is asked for, if they ticked all of it. */
+  filter?: Filter | undefined;
 };
 /** One that is on its way, or waits for those before it. */
 type Carried = {

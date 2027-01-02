@@ -1,13 +1,24 @@
-import { isOver, isThere, withoutValuesOf, type Act, type Erasing, type Setting } from "./act";
+import {
+  isOver,
+  isUnsaved,
+  withoutValuesOf,
+  type Act,
+  type Erasing,
+  type Filter,
+  type Setting,
+} from "./act";
 import type { At } from "./edits";
-import { createFinishing, isDone, type Rows } from "./finishing";
+import { createFinishing, type Rows } from "./finishing";
+import type { Jobs } from "./jobs";
+import { createLarge } from "./large";
 import { createMoves, type Move } from "./moves";
 import { createOptionActs } from "./option-acts";
 import { createSetting } from "./setting";
 import * as steps from "./steps";
 import type { Back, Did, Step } from "./steps";
 import type { Store } from "./store";
-import type { Undos } from "./undos";
+import { createUndoing } from "./undoing";
+import type { OwnJobs, Undos } from "./undos";
 import type {
   Column,
   Follows,
@@ -20,10 +31,10 @@ import type {
 
 /** The server takes so many records as one change. */
 export const MOST_AT_ONCE = 500;
+/** So many records are changed by the server by itself, in parts. */
+export const isLarge = (all: { length: number }) => all.length > MOST_AT_ONCE;
 /** So many that are over are remembered. */
 const MOST = 50;
-/** After taking these back the records are where they were. */
-const stays: Did["did"][] = ["moved", "noted", "changed", "set", "part", "option", "field"];
 /**
  * Deleting, bringing back, erasing and undoing: each until the server answered, however often it takes. It
  * knows as well what this person did last, for taking that back.
@@ -39,6 +50,9 @@ export function createActs({
   isOfBoard,
   options,
   undos,
+  jobs,
+  own,
+  me,
   changed,
   wake,
   made,
@@ -46,7 +60,10 @@ export function createActs({
   rows,
 }: {
   store: Pick<Store, "isCurrent" | "take" | "rely" | "reread">;
-  requests: Pick<Requests, "read" | "change" | "move" | "put" | "undo" | "erase" | "option">;
+  requests: Pick<
+    Requests,
+    "read" | "change" | "move" | "put" | "undo" | "erase" | "option" | "large" | "job"
+  >;
   /** The columns of the boards. */
   boards: Parameters<typeof createMoves>[0]["boards"] & {
     /** This person changed something that decides what is where. */
@@ -80,6 +97,11 @@ export function createActs({
   };
   /** Those of runs that are not finished, also after a reload. */
   undos: Undos;
+  jobs: Jobs;
+  /** The large changes of which a message stands, also after a reload. */
+  own: OwnJobs;
+  /** The account of this person. */
+  me: string;
   /** One of them says something else. */
   changed: () => void;
   /** Records changed, so ask at once what. */
@@ -104,8 +126,6 @@ export function createActs({
   let times = 0;
   /** Undos of a step that is still being saved, by the step. */
   const waiting = new Map<string, (change: string | undefined) => void>();
-  const stopping = new Set<string>();
-  const checking = new Map<string, () => void>();
 
   const isHere = ({ id }: Act) => all.some((act) => act.id === id);
   const now = (id: string) => all.find((act) => act.id === id);
@@ -211,72 +231,15 @@ export function createActs({
     changed();
   }
 
-  /** Go on with an undo until nothing is left, or until somebody stops it. */
-  async function undoing(act: Act) {
-    const { target, part } = now(act.id) ?? {};
-    if (!target) return;
-    const { what } = act;
-    const over = moves.takeBack(act, done.undos[act.id]?.step.id);
-    for (;;) {
-      const stop = stopping.has(act.id) ? now(act.id)?.undone?.job?.id : undefined;
-      const answer = await ask(act, () => requests.undo(act.id, target, part, stop));
-      if (!answer) return;
-      if ("problem" in answer) {
-        done = steps.dropped(done, act.id);
-        undos.delete(target);
-        over?.();
-        return set(act.id, { state: "refused", problem: answer.problem });
-      }
-      const { revision, mark, linked, people, left, records } = answer;
-      store.take({ revision, mark, records: [], linked, people });
-      const by = part ? answer.change : answer.undo;
-      const change = records && by ? { change: by } : {};
-      // Whatever it did not change is nothing that can be taken back.
-      if (!left) undos.delete(target);
-      const isOfTeam = !!answer.options?.length || !!answer.shapes?.length;
-      if (!left && !records && !isOfTeam) done = steps.dropped(done, act.id);
-      // The history knows a part by the change that took it back.
-      else if (part && by) done = steps.saved(done, act.id, by);
-      const stopped = answer.job
-        ? answer.job.state === "stopped" || answer.job.state === "failed"
-        : stopping.has(act.id);
-      const state = !left ? "done" : stopped ? "stopped" : "doing";
-      // Whoever has the records says what they are called, for as long as they are there.
-      set(act.id, { state, undone: { ...answer, linked: [], people: [] }, ...change });
-      if (answer.job && state === "doing") {
-        // Progress does not refresh lists. Stop wakes the request immediately.
-        if (stopping.has(act.id)) continue;
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 2000);
-          checking.set(act.id, () => {
-            clearTimeout(timer);
-            resolve();
-          });
-        });
-        checking.delete(act.id);
-        continue;
-      }
-      const ids = steps.idsOf(what);
-      ids.forEach(store.reread);
-      const isBack = (id: string) => !answer.stayed.some((one) => one.id === id && !one.field);
-      over?.(answer.stayed);
-      if (what.did === "moved" || what.did === "option" || records) boards.refresh();
-      const to = isDone(act);
-      if (to !== undefined) rows.left(ids.filter(isBack), to ? "done" : "open", true);
-      else if (records && !stays.includes(what.did)) moved(ids.filter(isBack), isThere(act));
-      wake();
-      // The history does not know the order of a column, so what else was dropped there goes back too.
-      if (state === "done" && what.did === "moved" && what.stood?.length)
-        await moves.putBack(act, what, crypto.randomUUID());
-      if (state !== "doing") return;
-    }
-  }
   function queue(go: () => Promise<void>) {
     inLine++;
     line = line.then(go).finally(() => inLine--);
   }
   /** What the parts below say of the steps of this person. */
   const told = {
+    of: (undo: string) => done.undos[undo]?.step.id,
+    saved: (id: string, change: string) => void (done = steps.saved(done, id, change)),
+    dropped: (id: string) => void (done = steps.dropped(done, id)),
     add: (id: string, what: Did) => void (done = steps.add(done, { id, what })),
     about: (id: string, what: Did) => void (done = steps.about(done, id, what)),
     ended,
@@ -284,6 +247,21 @@ export function createActs({
   const moves = createMoves({
     ...{ requests, store, edits, boards, begin, set, ask, queue, made, wake },
     steps: told,
+  });
+  const { undoing, stopping } = createUndoing({
+    ...{ requests, store, boards, rows, moves, undos, jobs, now, set, ask, moved, wake },
+    steps: told,
+    follow: (act, job) => void large.follow(act, job),
+  });
+  const large = createLarge({
+    ...{ requests, jobs, own, me, edits, rows, isGone, begin, set, drop, ask, made },
+    all: () => all,
+    finishUndo: (act) => void undoing(act),
+    steps: told,
+    over() {
+      boards.refresh();
+      wake();
+    },
   });
   const complete = createFinishing({
     ...{ requests, store, edits, rows, begin, set, ask, made, wake },
@@ -322,7 +300,7 @@ export function createActs({
     const act = now(id);
     if (act?.state !== "stopped") return;
     stopping.delete(id);
-    if (!act.undone?.job || !act.target) return queue(() => undoing(act));
+    if (!act.job || !act.target) return queue(() => undoing(act));
     // Stopping ended that job. A new undo settles only what is left.
     undos.delete(act.target);
     undo(act.target, act.what);
@@ -397,7 +375,7 @@ export function createActs({
   return {
     all: () => all,
     /** How many of them are not known to be saved. */
-    unfinished: () => all.filter((act) => !isOver(act)).length,
+    unfinished: () => all.filter(isUnsaved).length,
     /** Finish something that can be done, or open it again. Gives the ID of that. */
     complete: (record: Named, isDone: boolean) => {
       const id = crypto.randomUUID();
@@ -417,9 +395,18 @@ export function createActs({
      * Delete up to `MOST_AT_ONCE` records as one change. `called` is what people call several of
      * them, and `isCounted` says the same of a single one instead of its name. Gives the ID of that.
      */
-    deleteAll: (records: Named[], called: string, isCounted = false) => {
+    deleteAll: (
+      records: Named[],
+      called: string,
+      { isCounted = false, filter }: { isCounted?: boolean; filter?: Filter | undefined } = {},
+    ) => {
       const [first] = records;
       if (!first) return undefined;
+      if (isLarge(records)) {
+        const all = records.map(({ id }) => id);
+        large.trash(all, first.kind, filter);
+        return undefined;
+      }
       const id = crypto.randomUUID();
       const ids = records.map(({ id }) => id);
       const isOne = records.length === 1 && !isCounted;
@@ -428,8 +415,8 @@ export function createActs({
       return id;
     },
     /**
-     * Say this in one cell of up to `MOST_AT_ONCE` records, as one change. Those that cannot say it
-     * stay as they are. Gives the ID of that, unless it moves cards of a board.
+     * Say this in one cell of several records, as one change. Those that cannot say it stay as they
+     * are. Gives the ID of that, unless it moves cards of a board or is a large change.
      */
     editAll: (
       records: string[],
@@ -438,6 +425,10 @@ export function createActs({
       { isNamed = false, ...how }: Setting = {},
     ) => {
       if (!records.length) return undefined;
+      if (isLarge(records)) {
+        large.set(records, { kind, column, of: columnOf({ kind, column }) }, want, how);
+        return undefined;
+      }
       if (isOfBoard({ kind, column })) {
         moves.move({ kind, column, ids: records, to: want });
         return undefined;
@@ -448,8 +439,12 @@ export function createActs({
       void editAll(id, { ...what, ...(isNamed && { isNamed }) }, how);
       return id;
     },
-    /** Move up to `MOST_AT_ONCE` cards of a board, as one change. */
-    move: (move: Move) => moves.move(move),
+    /** Move cards of a board, as one change. More than `MOST_AT_ONCE` are a large one. */
+    move: (move: Move) => {
+      if (isLarge(move.ids)) large.move(move);
+      else moves.move(move);
+    },
+    large,
     /** Move those all the same that somebody else moved first. */
     moveAgain: (id: string) => {
       const { what, kept = [], place } = now(id) ?? {};
@@ -538,8 +533,10 @@ export function createActs({
     },
     /** Finish with the changes that the server is at. */
     stop: (id: string) => {
-      stopping.add(id);
-      checking.get(id)?.();
+      const job = now(id)?.job;
+      if (job) jobs.stop(job.id);
+      else stopping.add(id);
+      if (job) set(id, { isStopping: true });
     },
     goOn,
 
@@ -597,6 +594,7 @@ export function createActs({
       waiting.clear();
       moves.restored();
       undos.clear();
+      large.restored();
       askAgain();
       changed();
     },

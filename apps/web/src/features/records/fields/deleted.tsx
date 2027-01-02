@@ -10,8 +10,6 @@ import { useCopied, useSay } from "@/features/records/messages";
 import { useSource } from "@/features/records/source";
 import { whoIs } from "@/features/records/who";
 
-/** What a field is called that nobody can name any more. */
-export const nameless = "a field that is gone";
 /** Why a field stays in the trash. */
 function whyNotBack(problem: Problem, name: string) {
   switch (problem) {

@@ -20,7 +20,7 @@ import { Ticked } from "@/features/records/table/ticked";
 import { useTicks } from "@/features/records/table/ticks";
 import { cellOf } from "@/sync/records/columns";
 import { createRecords } from "@/sync/records/records";
-import type { EditField, Field, Query, RecordData } from "@/sync/records/types";
+import type { EditField, Field, Large, Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { jobTitle } from "./records/job-title";
 
@@ -154,6 +154,7 @@ async function open({
   };
   /** The IDs of each change, the last one last. */
   const moves: string[][] = [];
+  const larges: Large[] = [];
   function trash(ids: string[], trashed_at: string | null) {
     revision++;
     moves.push(ids);
@@ -225,6 +226,12 @@ async function open({
       trashedFields: () => Promise.resolve(undefined),
       countedFields: () => Promise.resolve(undefined),
       mentions: () => Promise.resolve(undefined),
+      large: (_, what) => {
+        larges.push(what);
+        return Promise.resolve(undefined);
+      },
+      job: () => Promise.resolve(undefined),
+      stopJob: () => Promise.resolve(undefined),
       stays: () => Promise.resolve(undefined),
       subjects: () => Promise.resolve(undefined),
       put: () => Promise.resolve(undefined),
@@ -270,7 +277,7 @@ async function open({
   // On the first cell, whether the keyboard brought them there or something else.
   await userEvent.keyboard("{ArrowDown}{ArrowUp}");
   return {
-    ...{ grid, saved, records, opened, moves, searches, now },
+    ...{ grid, saved, records, opened, moves, larges, searches, now },
     may: (canEdit: boolean) => rerender(drawn(canEdit)),
     /** They sort or filter. */
     ask: (query: Query) => rerender(drawn(true, query)),
@@ -677,21 +684,22 @@ it("does not count a selected row any more once somebody else deleted it", async
   await expect.poll(() => p.moves.at(-1)).toEqual(["id-199"]);
 });
 
-it("deletes no part of what is more than one change can hold", async () => {
-  const p = await open({ rows: 501 });
+it("sends more than one change can hold as a large one, and their IDs where some are not ticked", async () => {
+  const p = await open({ rows: 502 });
+  const remove = page.getByRole("button", { name: "Delete" });
   await userEvent.keyboard(held("a"));
-  await expect.element(page.getByText("501 selected")).toBeVisible();
-  await expect.element(page.getByText("Up to 500 can be changed at once")).toBeVisible();
-  await page.getByRole("button", { name: "Delete" }).click({ force: true });
-  expect(p.moves).toEqual([]);
+  await expect.element(page.getByText("502 selected")).toBeVisible();
   await userEvent.keyboard("{ArrowDown}");
   p.grid
     .element()
     .querySelector<HTMLElement>("[data-row] [role=checkbox], [data-row] input")!
     .click();
-  await expect.element(page.getByText("500 selected")).toBeVisible();
-  await page.getByRole("button", { name: "Delete" }).click();
-  await expect.poll(() => p.moves.at(-1)?.length).toBe(500);
+  await expect.element(page.getByText("501 selected")).toBeVisible();
+  await remove.click();
+  await expect.poll(() => p.larges).toHaveLength(1);
+  expect(p.larges[0]).toMatchObject({ kind: "contact", trash: true, count: 501 });
+  expect(p.larges[0]!.ids).toHaveLength(501);
+  expect(p.moves).toEqual([]);
 });
 
 it("says the new name of an option in an open table, although no record changed", async () => {

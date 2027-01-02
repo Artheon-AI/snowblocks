@@ -1,5 +1,12 @@
 import { ChevronRight, Undo2 } from "lucide-react";
-import { createContext, Fragment, use, useState, type ReactNode } from "react";
+import {
+  createContext,
+  Fragment,
+  use,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import { buttonVariants } from "@/components/ui/button";
 import { clock, fullDate } from "@/lib/dates";
@@ -9,11 +16,11 @@ import { cn } from "@/lib/utils";
 import { isOver } from "@/sync/records/act";
 import { cellOf, linesOf } from "@/sync/records/columns";
 import { fieldsOf, keyOf } from "@/sync/records/entries";
-import type { About, Change, Entry as AnyEntry } from "@/sync/records/types";
+import type { About, Change, Entry as AnyEntry, JobProgress } from "@/sync/records/types";
 import { useActs, useFields, useOf, useSeen } from "@/sync/records/use-records";
-import { inWords, numbered, partsOf, whatOf, type Part } from "./changes";
-import { nameless } from "./fields/deleted";
+import { inWords, nameless, numbered, partsOf, whatOf, type Part } from "./changes";
 import { SaidOfField } from "./fields/said";
+import { useLargeLine } from "./large/words";
 import { useRecordLink } from "./record-link";
 import { Did, isLong, Listed, Named, Said, Saved, Whole } from "./sentence";
 import { useSource } from "./source";
@@ -24,9 +31,9 @@ export const SaysDay = createContext(false);
 
 export type Edited = Extract<Change, { entry: "change" }>;
 
-/** Everywhere, the changes of an agent in one run are one line. */
+/** Everywhere, the changes of an agent in one run are one line, and so are the parts of a large change. */
 const runIn = ({ of_run }: Change, about: About) =>
-  !about.kind && !about.id && (of_run?.changes ?? 0) > 1 ? of_run : undefined;
+  !about.kind && !about.id && (of_run?.job || (of_run?.changes ?? 0) > 1) ? of_run : undefined;
 /** The kind that all of one line is about. None where it is about several, or nobody can tell. */
 export function kindAmong(entries: Change[], about: About) {
   const kinds = entries.flatMap((entry) => {
@@ -187,11 +194,20 @@ export function Entry({
     !isErased &&
     !fields.some(({ what }) => what === "erased") &&
     isStill;
-  const left = run ? leftOfRun(run) : leftOf(entry, by && whoIs(people, by));
+  const job = entry.of_run?.job;
+  const left = run
+    ? job
+      ? leftOfLarge(run)
+      : leftOfRun(run)
+    : leftOf(entry, by && whoIs(people, by));
   const undo = canUndo && <Undo entry={entry} />;
   return (
     <div className={cn("flex min-w-0 flex-1 flex-col gap-1", left.gone && "[&_p_*]:text-text-2")}>
-      {run ? (
+      {run && job ? (
+        <Line {...{ entry, undo, ...left }}>
+          <Large {...{ entry, job }} />
+        </Line>
+      ) : run ? (
         <Line {...{ entry, undo, ...left }}>
           {entry.undoes ? "took back" : "made"} {numbered(run.changes, "change")}
         </Line>
@@ -219,9 +235,13 @@ export function Entry({
         <Changed {...{ entry, about, undo, ...left }} />
       )}
       <div className="flex flex-wrap gap-x-2 empty:hidden">
-        {run && <ShowAll id={entry.run!} what={numbered(run.changes, "change")} />}
+        {run && !job && <ShowAll id={entry.run!} what={numbered(run.changes, "change")} />}
+        {run && job && <ShowAll id={entry.run!} />}
         {!run && !isOwn && isShort && !isErased && !isBrief && (
-          <ShowAll id={entry.id} what={numbered(entry.count, "record")} />
+          <ShowAll
+            id={job ? entry.run! : entry.id}
+            what={numbered(job ? job.changed : entry.count, "record")}
+          />
         )}
       </div>
     </div>
@@ -301,22 +321,45 @@ const leftOfRun = ({
     (stayed ? `, but in ${stayed.toLocaleString("en")} of them something stayed as it was` : ""),
 });
 
+/** Its parts are nothing that anybody did, so nobody counts them. */
+const leftOfLarge = ({ changes, in_force, stayed }: NonNullable<Change["of_run"]>): Left => ({
+  gone: !in_force && !stayed,
+  end:
+    (!in_force ? " Undone" : in_force < changes ? ", undone in part" : "") +
+    (stayed ? ", but some of it stayed as it was" : ""),
+});
+/** What a large change did, and how far it is while it goes on. */
+function Large({ entry, job }: { entry: Change; job: JobProgress }) {
+  const { records } = useSource();
+  const say = useLargeLine();
+  const now = useSyncExternalStore(records.watchJobs, () => records.jobs.latest(job));
+  return say(now, {
+    isRunning: !now.ended,
+    isUndo: !!entry.undoes,
+    isBack: wholeOf(entry) === "restored",
+  });
+}
+
 const below = "-ml-2 self-start text-text-2 max-sm:h-11";
-function ShowAll({ id, what }: { id: string; what: string }) {
+function ShowAll({ id, what }: { id: string; what?: string }) {
   return (
     <a
       {...useRecordLink("changes", id)}
       className={cn(buttonVariants({ variant: "ghost", size: "sm" }), below)}
     >
-      Show all {what}
+      {what ? `Show all ${what}` : "Look"}
     </a>
   );
 }
 function Undo({ entry }: { entry: Change }) {
   const { records } = useSource();
   const kind = entry.entry === "change" ? entry.kind : undefined;
-  const isUnderWay = useActs(records).some((act) => act.target === entry.id && !isOver(act));
-  const { count, erased = 0 } = entry;
+  // A part of a large change goes back with all of it.
+  const job = entry.of_run?.job;
+  const target = (job && entry.run) ?? entry.id;
+  const isUnderWay = useActs(records).some((act) => act.target === target && !isOver(act));
+  const { erased = 0 } = entry;
+  const count = job ? job.changed : entry.count;
   const all =
     count > 1 ? ` ${erased ? "the other" : "all"} ${(count - erased).toLocaleString("en")}` : "";
   return (
@@ -326,10 +369,12 @@ function Undo({ entry }: { entry: Change }) {
       onClick={() => {
         if (!isUnderWay)
           records.undo(
-            entry.id,
-            kind
-              ? whatOf(entry, records.fields(kind), records.words(kind))
-              : whatOf(entry, undefined),
+            target,
+            job
+              ? { did: "large", kind: job.kind, fields: job.fields, records: job.changed }
+              : kind
+                ? whatOf(entry, records.fields(kind), records.words(kind))
+                : whatOf(entry, undefined),
           );
       }}
       className={cn(

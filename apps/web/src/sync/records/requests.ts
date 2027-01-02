@@ -332,18 +332,42 @@ export function requestsOf(
         return undefined;
       }
     },
-    async undo(operation_id, id, part, stop) {
+    async large(operation_id, what) {
       try {
-        if (stop) {
-          const stopped = await client.POST("/api/workspaces/{workspace_id}/jobs/stop", {
-            ...options(10_000),
-            body: { workspace, id: stop },
-          });
-          if (!stopped.data) {
-            const problem = knownRefusal(stopped);
-            return problem && { problem };
-          }
-        }
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/change", {
+          // It finds all of them and holds them before it answers.
+          ...options(65_000),
+          body: { workspace, operation_id, ...what, ...seenHere(what) },
+        });
+        if (answer.data) return answer.data;
+        const problem = knownRefusal(answer);
+        if (!problem) return undefined;
+        const { error } = answer;
+        if (error && "error" in error && error.error === "count_changed")
+          return { problem, records: error.records };
+        refused();
+        return { problem };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
+    job: (id) =>
+      asking(
+        client.POST("/api/workspaces/{workspace_id}/jobs/show", {
+          ...options(10_000),
+          body: { workspace, id },
+        }),
+      ),
+    stopJob: (id) =>
+      asking(
+        client.POST("/api/workspaces/{workspace_id}/jobs/stop", {
+          ...options(10_000),
+          body: { workspace, id },
+        }),
+      ),
+    async undo(operation_id, id, part) {
+      try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/undo", {
           // As for `erase`: it can bring a stage back with all of its deals.
           ...options(65_000),

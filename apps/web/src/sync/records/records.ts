@@ -12,8 +12,10 @@ import { createEdits, type At } from "./edits";
 import { createFind } from "./find";
 import { createForMany } from "./for-many";
 import { createHits, type Hits } from "./hits";
+import { createJobs } from "./jobs";
 import { keep, type LookedAt } from "./looked-at";
 import { createKinds } from "./kinds";
+import { valuesOf } from "./large";
 import { createLines } from "./lines";
 import { createLinking } from "./linking";
 import { createList, plainQuery, type List } from "./list";
@@ -21,12 +23,13 @@ import { missingIn, type Missing } from "./missing";
 import { createNewDay } from "./new-day";
 import { newName } from "./newcomers";
 import { createRuns } from "./runs";
+import { createRunsOfPerson } from "./runs-of-person";
 import { createStore } from "./store";
 import { createTeam } from "./team";
 import { createFieldChanges } from "./team-fields";
 import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
-import type { Undos } from "./undos";
+import type { OwnJobs, Undos } from "./undos";
 import { createUploads } from "./uploads";
 import { noHands, noTransfers, noWritings } from "./without";
 import { whoChanged } from "./who";
@@ -37,7 +40,6 @@ import type {
   Adding,
   Kind,
   News,
-  OwnRun,
   Query,
   RecordData,
   Relied,
@@ -56,6 +58,8 @@ export function createRecords(
     restored,
     unsaved,
     undos = new Map<string, string>(),
+    own = new Map<string, string>(),
+    me = "",
     writings = noWritings,
     transfers = noTransfers,
     hands = noHands,
@@ -66,6 +70,10 @@ export function createRecords(
     unsaved: (count: number, texts: number) => void;
     /** Where the undos of runs are kept that are not finished. */
     undos?: Undos;
+    /** The same for the large changes of which a message stands. */
+    own?: OwnJobs;
+    /** The account of this person. */
+    me?: string;
     /** How long texts are saved, and where those are kept that the server does not have yet. */
     writings?: KeptWritings & Writes;
     /** How the content of files goes to the server and comes back. */
@@ -123,14 +131,6 @@ export function createRecords(
     told.tell("needing");
   }
   const linksOf = new Map(kinds.map(({ name, links = [] }) => [name, links]));
-  /** Runs that this person is done with, as long as the server did not say that it knows. */
-  const keeping = new Set<string>();
-  async function keepRun(run: string) {
-    keeping.add(run);
-    const answer = await requests.keepRun(run);
-    if (answer) keeping.delete(run);
-    if (answer === "refused") runs.keep(run, false);
-  }
   const runs = createRuns(told.tell, () => told.tell("runs"));
   const store = createStore({
     runs,
@@ -202,8 +202,14 @@ export function createRecords(
       })
     );
   }
+  const jobs = createJobs({
+    requests,
+    learn: (kind) => (fields.has(kind) ? undefined : learn(kind)),
+    told: () => told.tell("jobs"),
+    changed: (job) => acts.large.progressed(job),
+  });
   const acts = createActs({
-    ...{ store, requests, undos, options, wake: () => ask() },
+    ...{ store, requests, undos, options, jobs, own, me, wake: () => ask() },
     edits: {
       ...edits,
       // Their last words are saved before it goes to the trash, and are there again when it is back.
@@ -253,6 +259,8 @@ export function createRecords(
       count();
     },
   });
+
+  const ofRuns = createRunsOfPerson({ requests, store, runs, undo: acts.undo });
 
   /**
    * Add new records, of which the last one is what somebody is after. Whoever got no answer asks
@@ -474,6 +482,14 @@ export function createRecords(
     ...{ lastStep: acts.lastStep, undoLast: acts.undoLast, stop: acts.stop, goOn: acts.goOn },
     nameOf: edits.nameOf,
 
+    /** What the server changes by itself, for everybody: how far it is, and what it skipped. */
+    jobs,
+    watchJobs: (changed: () => void) => told.watch("jobs", changed),
+    /** What this person began of that. */
+    large: acts.large,
+    /** Whether more records than one save takes can be given another value here. */
+    takesMany: (at: Pick<At, "kind" | "column">) => !!valuesOf(column(at)!, ""),
+
     /** What an agent changed on a record, as long as somebody has a line about it. */
     run: runs.line,
     /** What an agent made of one of the fields that a cell shows, as long as that stands. */
@@ -485,30 +501,9 @@ export function createRecords(
     /** What the newest agent of this person changed, until they are done with it. */
     ownRun: () => runs.own(),
     watchRun: (changed: () => void) => told.watch("runs", changed),
-    /** What is left of a run, with each value before and after. */
-    async readRun(run: string, cursor?: string) {
-      const began = store.history();
-      const answer = await requests.run(run, cursor);
-      if (!answer || began !== store.history()) return undefined;
-      const { revision, mark, linked, people } = answer;
-      store.take({ revision, mark, records: [], linked, people });
-      return answer;
-    },
-    /** Be done with what an agent changed. The lines about it go at once, and elsewhere soon. */
-    keepRun(run: string) {
-      runs.keep(run);
-      void keepRun(run);
-    },
     /** Whether nobody has a line about it any more, wherever something of it is left. */
     isRunOver: runs.isOver,
-    /** Take back everything that an agent did in one go. */
-    undoRun({ run, agent, did }: Pick<OwnRun, "run" | "agent" | "did">) {
-      const changes = did.reduce(
-        (all, { values, added, deleted, restored }) => all + values + added + deleted + restored,
-        0,
-      );
-      return acts.undo(run, { did: "run", changes, agent });
-    },
+    ...ofRuns,
     /** Of that only what is on one record, or in one field of it. */
     undoPart: acts.undoPart,
 
@@ -532,6 +527,7 @@ export function createRecords(
     hear(asked: Relied | undefined, news: News | undefined) {
       const ordinary = !news?.quiet && news?.revision !== asked?.revision;
       if (asked && news && store.hear(asked, news)) {
+        if (news.known) jobs.hear(news.progress ?? []);
         if (!news.known) runs.restored();
         if (news.runs) runs.hear(news.runs, news.revision);
         const heard = [...news.changed.map((r) => r.kind), ...news.many];
@@ -562,6 +558,7 @@ export function createRecords(
           options.clear();
           edits.restored();
           writing.restored();
+          jobs.restored();
           acts.restored();
           team.restored();
           each((one) => one.restart());
@@ -574,7 +571,9 @@ export function createRecords(
       each((one) => one.reached());
       timelines.forEach((timeline) => timeline.reached());
       team.reached();
-      keeping.forEach((run) => void keepRun(run));
+      ofRuns.reached();
+      jobs.reached(!!asked);
+      acts.large.find();
       store.load();
       edits.askAgain();
       acts.askAgain();

@@ -1,4 +1,5 @@
 import { readMoney, sayAmount, type Money, type Refused } from "@/lib/amounts";
+import { small } from "./changes";
 import { ownType } from "@/sync/records/reading";
 import type { FieldType } from "@/sync/records/types";
 
@@ -14,7 +15,7 @@ export function refusedMoney(currencies: string[], read: Money | Refused) {
 export const onlyReads = "A Viewer cannot be given this. Choose somebody who can edit.";
 /** The team took the option away that somebody chose. */
 export const removed = (label: string) =>
-  `This ${label === "Lost because" ? "reason" : label.toLowerCase()} was removed. Choose another one.`;
+  `This ${label === "Lost because" ? "reason" : small(label)} was removed. Choose another one.`;
 /** What is wrong with a value that the server refused. */
 export function invalid(is: FieldType, text = "") {
   switch (is.type) {

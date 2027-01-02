@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { calledAmong } from "@/components/person";
 import { saidIn, textOf, wordsIn } from "@/sync/records/columns";
@@ -123,4 +123,25 @@ export function howMany({ stayed, stayed_count: count }: Undone) {
   if (count === 1) return `one ${what} stayed as it was`;
   const several = what === "both" ? "values and records" : `${what}s`;
   return `${count.toLocaleString("en")} ${several} stayed as they were`;
+}
+
+/** The list of everything that an undo left as it was. */
+export function WhatStayed({ undone: { stayed, stayed_count } }: { undone: Undone }): ReactNode {
+  const others = stayed_count - stayed.length;
+  return (
+    <section
+      aria-label="What stayed"
+      className="rounded-lg border border-hair-2 bg-(--wash) p-(--space-3)"
+    >
+      <h3 className="pb-1 font-medium">What stayed</h3>
+      <ul className="flex flex-col gap-1">
+        {stayed.map((one, at) => (
+          <li key={at} className="text-pretty wrap-anywhere">
+            <StayedValue one={one} />
+          </li>
+        ))}
+        {others > 0 && <li className="text-text-2">and {others.toLocaleString("en")} more</li>}
+      </ul>
+    </section>
+  );
 }

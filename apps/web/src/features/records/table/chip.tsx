@@ -136,7 +136,7 @@ export function Chip({
   const [draft, setDraft] = useState<Filter>();
   const filter = draft ?? saved;
   const [open, setOpen] = useState<Part | undefined>(
-    isBlank(saved) ? "value" : isAdded && saysAll(saved) ? "way" : undefined,
+    isBlank(saved) && !saved.isOfView ? "value" : isAdded && saysAll(saved) ? "way" : undefined,
   );
   const settled = useEffectEvent(settle);
   useEffect(() => {

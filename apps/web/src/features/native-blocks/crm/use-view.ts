@@ -19,7 +19,7 @@ import type { Spot } from "@/features/records/way-back";
 import { useNarrow } from "@/lib/narrow";
 import type { RecordKind } from "@/lib/place";
 import type { Query } from "@/sync/records/types";
-import { useLists } from "@/sync/records/use-records";
+import { useFields, useLists } from "@/sync/records/use-records";
 import { useCrm } from "./around";
 import { chosenOf } from "./board/card-shows";
 import { filtersOf } from "./deal-views";
@@ -69,6 +69,8 @@ export function useView({ kind, view: name, layout = {}, arrange, asked, ask }: 
   const isNarrow = useNarrow();
   const { views, board } = recordKinds[kind];
   const view = views?.[name ?? ""];
+  // Somebody can add, change or delete one while this is open.
+  const { fields = [] } = useFields(records, kind);
   const isBoard = !!board && (layout.board ?? !!view?.isBoard);
   const columnOf = (column: string) => records.column({ kind, column });
   // A field can be gone since, and the name always leads.
@@ -80,7 +82,6 @@ export function useView({ kind, view: name, layout = {}, arrange, asked, ask }: 
   const usual = view ? (view.sort ? [view.sort] : []) : [byName];
   const sort = (layout.sort ?? usual).filter(({ field }) => fieldsOf.includes(field));
   const { isAny = false, only } = asked;
-  const fields = records.fields(kind) ?? [];
   /** What the view asks for until somebody changes it. */
   const ofView = filtersOf(view?.where ?? [], fields);
   const filters = asked.filters ?? ofView;
@@ -111,12 +112,12 @@ export function useView({ kind, view: name, layout = {}, arrange, asked, ask }: 
 
   // Where one of several is enough, a new one needs none of them.
   const told = isAny && ownOf(filters).length > 1 ? {} : valuesOf(filters);
+  const canStart = (field: string) =>
+    !!askedOf(records, kind, field) && !fields.find((is) => is.field === field)?.made;
   /** What a new one starts with here. */
   const begins = draftFor(
     kind,
-    Object.fromEntries(
-      Object.entries(told).filter(([field]) => !fields.find((is) => is.field === field)?.made),
-    ),
+    Object.fromEntries(Object.entries(told).filter(([field]) => canStart(field))),
     records,
   );
   const addOne = add ? () => add(kind, begins) : undefined;

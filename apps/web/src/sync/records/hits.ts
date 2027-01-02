@@ -1,4 +1,5 @@
 import type { Day } from "@/lib/days";
+import { createGate, type Missing } from "./missing";
 import { earlier, type DayOfList } from "./new-day";
 import { createRunner } from "./runner";
 import type { Store } from "./store";
@@ -30,7 +31,13 @@ export function createHits(
     requests,
     store,
     day,
-  }: { requests: Pick<Requests, "hits">; store: Store; day: Pick<DayOfList, "answered"> },
+    missing,
+  }: {
+    requests: Pick<Requests, "hits">;
+    store: Store;
+    day: Pick<DayOfList, "answered">;
+    missing: () => Missing[];
+  },
 ) {
   const { tell, watch } = createTold();
   let now: Found = { hits: [], failed: false };
@@ -45,8 +52,16 @@ export function createHits(
     now = { ...now, ...change };
     tell("hits");
   };
+  const gate = createGate<Found>(
+    missing,
+    () => ({ hits: [], failed: false }),
+    (isOpen) => {
+      if (isOpen) runner.restart();
+      tell("hits");
+    },
+  );
   const runner = createRunner<Known>({
-    store,
+    ...{ store, isAllowed: gate.isOpen },
     async read(isLate) {
       const first = await read(isLate);
       return first && wantsAll ? rest(isLate, first) : first;
@@ -95,7 +110,8 @@ export function createHits(
   return {
     kind: query.kind,
     query,
-    get: () => now,
+    get: () => gate.shown() ?? now,
+    fieldsChanged: gate.look,
     watch: (changed: () => void) => watch("hits", changed),
     show() {
       const leave = runner.show();

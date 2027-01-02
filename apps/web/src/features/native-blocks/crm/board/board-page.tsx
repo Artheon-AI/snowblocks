@@ -16,7 +16,7 @@ import { useFields, useNeeding } from "@/sync/records/use-records";
 import { useCrm } from "@/features/native-blocks/crm/around";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import { QuickDeal } from "@/features/native-blocks/crm/deals/quick-deal";
-import { Failed, Loading, Nothing } from "@/features/native-blocks/crm/list-states";
+import { Failed, Loading, Nothing, NotThere } from "@/features/native-blocks/crm/list-states";
 import { NotSaved } from "@/features/native-blocks/crm/not-saved";
 import { PageBars } from "@/features/native-blocks/crm/page-bars";
 import { useKeys } from "@/features/records/use-keys";
@@ -39,7 +39,8 @@ export function BoardPage({
   const { kind, view, query, sort, isNarrow, asked, ask, arrange, turned, card, search } = looking;
   const { many, board: by } = recordKinds[kind];
   const { fields } = useFields(records, kind);
-  const { board, stages, day, failed: hasFailed, isReading } = useBoard(records, query);
+  const now = useBoard(records, query);
+  const { board, stages, day, failed: hasFailed, isReading, missing: notThere } = now;
   const nowLanes = useMemo(() => {
     const field = fields?.find((one) => one.field === by);
     const options = field?.type === "choice" ? field.options : [];
@@ -59,6 +60,7 @@ export function BoardPage({
   const isSaying = useSyncExternalStore(steps.watch, () => !!steps.line());
   const lanes = useStill(nowLanes, isHeld || isSaying);
   const failed = useStill(hasFailed, isHeld);
+  const missing = useStill(notThere, isHeld || isSaying);
   const release = useRef<() => void>(undefined);
   const holds = (isHeld: boolean) => {
     release.current?.();
@@ -73,7 +75,7 @@ export function BoardPage({
   const ever = stages?.reduce((sum, { count, ended }) => sum + (ended?.all ?? count), 0);
   const ticks = useTicks(
     records,
-    { ids, count: all, isReading: isReading || looking.isTyping },
+    { ids, count: all, isReading: isReading || looking.isTyping || !!notThere },
     // A filter or a search only hides what is ticked.
     "",
     start?.ticked,
@@ -150,7 +152,9 @@ export function BoardPage({
           return isThere && hasPage(kind) ? () => openPage(kind, id) : undefined;
         }}
       />
-      {!lanes ? (
+      {missing ? (
+        <NotThere {...{ missing }} />
+      ) : !lanes ? (
         failed ? (
           <Failed many={many} retry={board.retry} />
         ) : (

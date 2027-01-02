@@ -17,6 +17,7 @@ import { createLines } from "./lines";
 import { createFields } from "./fields";
 import { createLinking } from "./linking";
 import { createList, plainQuery, type List } from "./list";
+import { missingIn } from "./missing";
 import { createNewDay } from "./new-day";
 import { newName } from "./newcomers";
 import { createRuns } from "./runs";
@@ -153,6 +154,7 @@ export function createRecords(
     isWatched: () => told.isWatched("fields"),
     told() {
       linking.go();
+      each((one) => one.fieldsChanged());
       told.tell("fields");
     },
   });
@@ -314,13 +316,18 @@ export function createRecords(
     if (!seen.has(id)) seen.set(id, edits.seen(id));
     return seen.get(id);
   }
+  /** What each question needs, and here alone it says what of it is not there. */
+  const askingFor = (query: Query) => ({
+    ...{ requests, store, day },
+    missing: () => missingIn(query, fields.get(query.kind)),
+  });
   function listOf(query: Query): List {
     const plain = plainQuery(query);
-    return keep(lists, JSON.stringify(plain), () => createList(plain, { requests, store, day }));
+    return keep(lists, JSON.stringify(plain), () => createList(plain, askingFor(plain)));
   }
   function boardOf(query: Query): Board {
     const plain = plainBoard(query);
-    return keep(boards, JSON.stringify(plain), () => createBoard(plain, { requests, store, day }));
+    return keep(boards, JSON.stringify(plain), () => createBoard(plain, askingFor(plain)));
   }
   return {
     /** Ask at once what changed. */
@@ -338,7 +345,7 @@ export function createRecords(
     /** The cells of a table in which its search stands. */
     hits(query: Query): Hits {
       const plain = plainQuery(query);
-      return keep(hits, JSON.stringify(plain), () => createHits(plain, { requests, store, day }));
+      return keep(hits, JSON.stringify(plain), () => createHits(plain, askingFor(plain)));
     },
     /** What happened, by what it is about. */
     timeline(about: About): Timeline {

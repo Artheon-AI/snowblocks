@@ -49,7 +49,12 @@ function boardOf(columns: Record<string, string[]>) {
     ...{ today: () => undefined, answered: () => {}, waits: () => hands.waits++ },
     isPointing: () => hands.isPointing,
   };
-  const board = createBoard({ kind: "deal", board: true }, { requests, store, day: known });
+  const board = createBoard(
+    { kind: "deal", board: true },
+    {
+      ...{ requests, store, day: known, missing: () => [] },
+    },
+  );
   return {
     ...{ board, asked, hands },
     ids: () => board.get().stages?.map(({ ids }) => ids),

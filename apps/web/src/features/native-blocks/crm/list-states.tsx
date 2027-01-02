@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
 import type { RecordKind } from "@/lib/place";
+import type { Missing } from "@/sync/records/missing";
 import { recordKinds } from "./kinds";
 
 /** A page with nothing on it yet: what belongs here, and the way to start. */
@@ -42,6 +43,24 @@ export function Failed({ many, retry }: { many: string; retry: () => void }) {
         Retry
       </Button>
     </Centred>
+  );
+}
+
+const notThere: Record<Missing["what"], string> = {
+  field: "a field that is not there",
+  option: "an option that is not there",
+  amount: "an amount that cannot be compared",
+};
+/** In place of all records, because the filter asks for something that no record can answer. */
+export function NotThere({ missing }: { missing: Missing[] }) {
+  const { what } = missing.find((one) => one.what === "field") ?? missing[0]!;
+  return (
+    <div
+      role="status"
+      className="flex flex-1 flex-col items-center justify-center p-6 text-center text-pretty text-text-2"
+    >
+      <p>This filter asks for {notThere[what]}.</p>
+    </div>
   );
 }
 

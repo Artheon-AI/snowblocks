@@ -11,12 +11,15 @@ export function createRunner<Found>({
   store,
   read,
   done,
+  isAllowed = () => true,
 }: {
   store: Pick<Store, "history">;
   /** Ask for it. Nothing if nobody answered, and null if the server refused. */
   read: (isLate: () => boolean) => Promise<Found | null | undefined>;
   /** Here it is, or nothing after a failure. */
   done: (found: Found | undefined) => void;
+  /** Whether it can be asked for at all. Whoever changes that calls `restart`. */
+  isAllowed?: () => boolean;
 }) {
   let viewers = 0;
   let isRunning = false;
@@ -42,7 +45,7 @@ export function createRunner<Found>({
   /** Run when it is time, if anybody looks at it. */
   function plan() {
     clearTimeout(timer);
-    if (!viewers || !isOld || isRunning) return;
+    if (!viewers || !isOld || isRunning || !isAllowed()) return;
     timer = setTimeout(() => void run(), Math.max(0, earliest - performance.now()));
   }
   /** Ask for something. Nothing comes back from another history. */
@@ -63,7 +66,7 @@ export function createRunner<Found>({
   }
   async function run() {
     // More of it is on its way, and this runs right after.
-    if (isRunning) return;
+    if (isRunning || !isAllowed()) return;
     const started = performance.now();
     [isOld, isUrgent] = [false, false];
     const found = await ask(read);
@@ -109,7 +112,7 @@ export function createRunner<Found>({
       what: (isLate: () => boolean) => Promise<T | null | undefined>,
       take: (answer: T | undefined) => void,
     ) {
-      if (isRunning) return;
+      if (isRunning || !isAllowed()) return;
       const found = await ask(what);
       if (found?.answer) failures.more = 0;
       else if (found) failed(found.answer === null, "more");

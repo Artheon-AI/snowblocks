@@ -17,7 +17,7 @@ import type { At } from "@/sync/records/edits";
 import { useNeeding } from "@/sync/records/use-records";
 import { AddLine } from "./add-line";
 import { recordKinds } from "./kinds";
-import { Failed, Loading, Nothing } from "./list-states";
+import { Failed, Loading, Nothing, NotThere } from "./list-states";
 import { NotSaved } from "./not-saved";
 import { PageBars } from "./page-bars";
 import { useOwnCells } from "./tasks/step-cell";
@@ -39,7 +39,7 @@ export function TablePage({
   const { many } = recordKinds[kind];
   const own = useOwnCells(kind);
   const rows = useRowsHeld(records, query);
-  const { list, count, ids, failed, isReading } = rows;
+  const { list, count, ids, failed, isReading, missing } = rows;
   const { finds, found } = useFinds(
     records,
     query,
@@ -47,7 +47,8 @@ export function TablePage({
     isNarrow ? "" : search.trim(),
     start?.found?.search === search ? start.found : undefined,
   );
-  const isLate = isReading || looking.isTyping;
+  // Without rows nothing can be ticked either, and what was ticked waits for them.
+  const isLate = isReading || looking.isTyping || !!missing;
   const ticks = useTicks(
     records,
     { ids, count, isReading: isLate },
@@ -135,7 +136,9 @@ export function TablePage({
           return undefined;
         }}
       />
-      {count === undefined ? (
+      {missing ? (
+        <NotThere {...{ missing }} />
+      ) : count === undefined ? (
         failed ? (
           <Failed many={many} retry={list.retry} />
         ) : (

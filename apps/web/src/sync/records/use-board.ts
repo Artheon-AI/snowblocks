@@ -21,7 +21,7 @@ export function useBoard(records: RecordsOfPage, query: Query) {
   const now = useSyncExternalStore(board.watch, board.get);
   const [last, setLast] = useState({ records, board });
   const before = useSyncExternalStore(last.board.watch, last.board.get);
-  const isReading = !now.stages && !now.failed;
+  const isReading = !now.stages && !now.failed && !now.missing;
   const isOther = last.records !== records;
   if (last.board !== board && (isOther || !isReading)) setLast({ records, board });
   if (isOther || !isReading) return { board, ...now, isReading: false };

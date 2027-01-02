@@ -6,7 +6,7 @@ import { NameOf } from "./record-link";
 import { useLook } from "./record-mark";
 import { useSource } from "./source";
 import { howMany, StayedValue } from "./stayed";
-import { KeptWhere, MovedTo, NamesOf, SetTo, whyNoneOf } from "./where";
+import { KeptWhere, MovedTo, NamesOf, SetTo, useLeft, whyNoneOf } from "./where";
 
 /** What an act comes down to once it is done. */
 function Outcome({ act }: { act: Act }) {
@@ -133,6 +133,7 @@ const fieldIn = (records: RecordsOfPage, at: { kind: string; column: string }) =
 /** What a message says about an act. */
 export function Words({ act }: { act: Act }) {
   const { records, block } = useSource();
+  const [left] = useLeft()(act);
   const { state, does, target, unsaved, problem, isUnsure, isAgain, undone, taken = [] } = act;
   if (unsaved) {
     const label = fieldIn(records, unsaved);
@@ -170,7 +171,7 @@ export function Words({ act }: { act: Act }) {
         ? "Somebody moved it since, so it stays."
         : "This stays as it is.";
     if (act.what.did === "set" && does === "edit")
-      return `Nothing was changed. ${whyNoneOf(problem, records.column(act.what)?.label ?? "Value")}`;
+      return `Nothing was changed. ${whyNoneOf(problem, records.column(act.what)?.label ?? act.what.label)}`;
     if (problem === "options_for_admins")
       return "Nothing was taken back. Only the Owner and Admins change stages and reasons.";
     if (does === "erase" && problem === "changed")
@@ -183,7 +184,7 @@ export function Words({ act }: { act: Act }) {
     return `This was not accepted. Check your access and try again.${some}`;
   }
   if ((does === "edit" || does === "move") && !act.change)
-    return block.words?.(act) ?? "They all say that already";
+    return left ?? block.words?.(act) ?? "They all say that already";
   if (act.kept)
     return (
       <>

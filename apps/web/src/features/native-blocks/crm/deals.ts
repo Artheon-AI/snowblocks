@@ -94,7 +94,11 @@ export const deals: Kind = {
   },
   needed: ["name", "closed", "lost_because"],
   ahead: ["paused_until"],
-  together: { fields: ["company", "contacts"], says: "Choose a company or a contact." },
+  together: {
+    fields: ["company", "contacts"],
+    says: "Choose a company or a contact.",
+    needs: "a company or a contact",
+  },
   words: {
     stage: {
       set: "moved {it} to {to}",

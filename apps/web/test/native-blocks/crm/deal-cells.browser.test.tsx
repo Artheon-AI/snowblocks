@@ -305,7 +305,7 @@ it("changes one field of several deals as one, and takes it back as one", async 
   for (const name of ["Select Holm, pilot", "Select Lind, drivers"])
     await userEvent.click(page.getByRole("checkbox", { name }));
   await userEvent.click(page.getByRole("button", { name: "Edit a field" }));
-  // Neither what the server works out, nor what depends on how a deal went.
+  // Everything that somebody can change on one of them, and nothing that the server works out.
   await expect
     .poll(() =>
       page
@@ -313,7 +313,10 @@ it("changes one field of several deals as one, and takes it back as one", async 
         .elements()
         .map((one) => one.textContent.replace(/\W+$/, "")),
     )
-    .toEqual(["Stage", "Expected close", "Owner"]);
+    .toEqual([
+      ...["Stage", "Value", "Expected close", "Contacts", "Owner", "Lost because"],
+      ...["Paused until", "Closed"],
+    ]);
   await userEvent.keyboard("exp{Enter}");
   await said("Expected close of 2 deals");
   await userEvent.keyboard("tomorrow{Enter}");

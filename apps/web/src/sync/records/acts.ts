@@ -1,7 +1,8 @@
-import { isOver, isThere, withoutValuesOf, type Act, type Erasing, type OptionAct } from "./act";
+import { isOver, isThere, withoutValuesOf, type Act, type Erasing, type Setting } from "./act";
 import type { At } from "./edits";
 import { createFinishing, isDone, type Rows } from "./finishing";
 import { createMoves, type Move } from "./moves";
+import { createOptionActs } from "./option-acts";
 import { createSetting } from "./setting";
 import * as steps from "./steps";
 import type { Back, Did, Step } from "./steps";
@@ -33,6 +34,8 @@ export function createActs({
   edits,
   boards,
   columnOf,
+  changeIn,
+  isGone,
   isOfBoard,
   options,
   undos,
@@ -64,7 +67,9 @@ export function createActs({
       /** Whether the cell shows a text that is not there yet. */
       lacks: (at: At) => boolean;
     };
-  columnOf: (at: Pick<At, "kind" | "column">) => Column;
+  columnOf: (at: Pick<At, "kind" | "column">) => Column | undefined;
+  changeIn: Parameters<typeof createSetting>[0]["changeIn"];
+  isGone: Parameters<typeof createSetting>[0]["isGone"];
   /** Whether records of this kind stand on a board by this column. */
   isOfBoard: (at: Pick<At, "kind" | "column">) => boolean;
   /** What this person changes about the options of the team, for every place that shows them. */
@@ -105,6 +110,11 @@ export function createActs({
   const now = (id: string) => all.find((act) => act.id === id);
   function set(id: string, change: Partial<Act>) {
     all = all.map((act) => (act.id === id ? { ...act, ...change } : act));
+    changed();
+  }
+  /** Somebody reads elsewhere what became of it, or nobody has to. */
+  function drop(id: string) {
+    all = all.filter((one) => one.id !== id);
     changed();
   }
   function begin(act: Act) {
@@ -180,9 +190,8 @@ export function createActs({
     if (!answer) return;
     if ("problem" in answer) {
       done = steps.dropped(done, act.id);
-      if (refused?.(answer.problem)) all = all.filter((one) => one.id !== act.id);
-      else set(act.id, { state: "refused", problem: answer.problem });
-      return changed();
+      if (refused?.(answer.problem)) return drop(act.id);
+      return set(act.id, { state: "refused", problem: answer.problem });
     }
     // The page of the record is there until the next line.
     erased?.();
@@ -263,8 +272,13 @@ export function createActs({
     steps: told,
   });
   const editAll = createSetting({
-    ...{ requests, store, edits, columnOf, begin, set, ask, made, wake },
+    ...{ requests, store, edits, changeIn, isGone, begin, set, drop, ask, made, wake },
     steps: told,
+  });
+  const changeOption = createOptionActs({
+    ...{ requests, store, options, boards, begin, set, drop, ask, queue, made, wake },
+    steps: told,
+    isInLine: () => inLine > 0,
   });
   /** Take back a drop within a column, which the history does not know. */
   function putBack({ what }: Step) {
@@ -275,49 +289,6 @@ export function createActs({
     queue(() => moves.putBack(act, what, id));
   }
 
-  /**
-   * Change the options of a list, one change after the other. Every place shows it at once.
-   * `refused` hears why it was not saved, and says whether somebody reads that where they are.
-   */
-  function changeOption(
-    change: OptionChange,
-    { name, what, to, refused }: OptionAct,
-  ): { id: string; done: Promise<void> } {
-    const id = crypto.randomUUID();
-    const said: Did = { did: "option", list: change.list, name, what, gave: to };
-    const state = inLine ? "waiting" : "doing";
-    const act = begin({ id, does: "edit", what: said, state });
-    done = steps.add(done, { id, what: said });
-    made();
-    options.show(id, change);
-    const answered = new Promise<void>((over) =>
-      queue(async () => {
-        const answer = await ask(act, () => requests.option(id, change));
-        if (!answer || "problem" in answer) {
-          options.drop(id);
-          if (answer) {
-            ended(id);
-            if (refused(answer)) all = all.filter((one) => one.id !== id);
-            else set(id, { state: "refused", problem: answer.problem });
-            changed();
-            // What is there is something else than they saw.
-            wake();
-          }
-          return over();
-        }
-        const { revision, mark, records } = answer;
-        if (revision && mark) store.rely({ revision, mark });
-        options.saved(id);
-        set(id, { state: "done", what: { ...said, records }, ...(mark && { change: mark }) });
-        ended(id, mark);
-        // A column can be new, gone or elsewhere.
-        boards.refresh();
-        wake();
-        over();
-      }),
-    );
-    return { id, done: answered };
-  }
   /** Take back something that is in no history. */
   function takeBack({ what }: Step, back: Back) {
     const act = begin({ id: crypto.randomUUID(), does: "undo", what, state: "waiting" });
@@ -436,14 +407,14 @@ export function createActs({
       return id;
     },
     /**
-     * Say this in one cell of up to `MOST_AT_ONCE` records, as one change. `isNamed` is for a single
-     * one that its message names. Gives the ID of that, unless it moves cards of a board.
+     * Say this in one cell of up to `MOST_AT_ONCE` records, as one change. Those that cannot say it
+     * stay as they are. Gives the ID of that, unless it moves cards of a board.
      */
     editAll: (
       records: string[],
       { kind, column }: Pick<At, "kind" | "column">,
       want: string,
-      isNamed = false,
+      { isNamed = false, ...how }: Setting = {},
     ) => {
       if (!records.length) return undefined;
       if (isOfBoard({ kind, column })) {
@@ -451,8 +422,9 @@ export function createActs({
         return undefined;
       }
       const id = crypto.randomUUID();
-      const what = { did: "set" as const, kind, column, want, ids: records };
-      void editAll(id, { ...what, ...(isNamed && { isNamed }) });
+      const { label = "Value" } = columnOf({ kind, column }) ?? {};
+      const what = { did: "set" as const, kind, column, label, want, ids: records };
+      void editAll(id, { ...what, ...(isNamed && { isNamed }) }, how);
       return id;
     },
     /** Move up to `MOST_AT_ONCE` cards of a board, as one change. */
@@ -533,8 +505,7 @@ export function createActs({
           return set(id, { state: "refused", unsaved: refused });
         }
         // It changed nothing after all.
-        all = all.filter((one) => one.id !== id);
-        changed();
+        drop(id);
       });
       return true;
     },

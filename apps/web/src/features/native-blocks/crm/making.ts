@@ -36,10 +36,12 @@ export type Draft = {
   records: Named[];
   /** What else it starts with, such as what the filters of the table ask for. */
   also: Record<string, unknown>;
+  /** What they typed or chose in the fields of the team, as the text of a cell. */
+  own: Record<string, string>;
 };
 export const empty: Draft = {
   ...{ who: "", email: "", phone: "", company: undefined, title: "", website: "" },
-  ...{ status: "", owner: undefined, industry: "", location: "", also: {} },
+  ...{ status: "", owner: undefined, industry: "", location: "", also: {}, own: {} },
   ...{ contacts: [], about: "", value: "", stage: "", expected_close: "", closed: "" },
   ...{ lost_because: "", lost_note: "", try_again_on: "", step: "", records: [] },
 };
@@ -47,7 +49,10 @@ export const empty: Draft = {
 const given = ["also", "owner", "stage", "records"];
 /** Whether somebody typed or chose something that a reload would take. */
 export const isTyped = (draft: Draft) =>
-  Object.entries(draft).some(([name, one]) => !given.includes(name) && !!one?.length);
+  Object.values(draft.own).some(Boolean) ||
+  Object.entries(draft).some(
+    ([name, one]) => !given.includes(name) && !!(one as string | unknown[] | undefined)?.length,
+  );
 /** The company that the server finds for the address, or would add. */
 export type Known = NonNullable<SimilarTo["links_to"]>;
 

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { partsOf } from "@/features/records/changes";
+import { choicesBefore, partsOf } from "@/features/records/changes";
 import { pasted } from "@/features/records/table/clipboard";
 import {
   about,
@@ -116,8 +116,32 @@ it("says what was chosen and taken away among several, in one sentence each", ()
   const all = [change("west", null), change(null, "north"), change(null, "south")];
   const is: Field = own("several", "Markets");
   expect(partsOf({ fields: all }, [is])).toMatchObject([
-    { did: "added", after: "north\nsouth", own: "added {to} to the markets" },
-    { did: "removed", before: "west", own: "removed {from} from the markets" },
+    { did: "added", after: "north\nsouth", own: "added {to} to the markets{of}" },
+    { did: "removed", before: "west", own: "removed {from} from the markets{of}" },
+  ]);
+});
+
+it("goes back to all that was chosen before each change among several", () => {
+  const change = (before: string | null, after: string | null) => ({
+    ...{ field: "own.several", before, after },
+  });
+  const entry = (...fields: ReturnType<typeof change>[]) => ({ fields });
+  const entries = [
+    // It took back that west was removed.
+    { undoes: "1", fields: [change("west", null)] },
+    entry(change("west", null)),
+    entry(change(null, "south"), change("north", null)),
+    entry({ ...change("a", "b"), field: "name" }),
+    entry(change(null, "west")),
+    entry(change(null, "north")),
+  ];
+  expect(choicesBefore(entries, own("several", "Markets"), "west\nsouth")).toEqual([
+    "south",
+    "south\nwest",
+    "north\nwest",
+    "north\nwest",
+    "north",
+    "",
   ]);
 });
 

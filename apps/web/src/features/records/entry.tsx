@@ -385,6 +385,27 @@ function Changed({ entry, about, ...said }: Said & { entry: Edited; about: About
   const it = isOwn ? `this ${kind}` : named;
   const parts = fields ? partsOf(entry, fields, records.words(kind), about.fields) : [];
   const undone = !!undoes;
+  // It may have been of any name, and its values are in the trash with it.
+  const hasGone =
+    !!fields &&
+    what === "edited" &&
+    entry.fields.some(
+      (one) =>
+        (!about.fields || about.fields.includes(one.field)) &&
+        !fields.some(({ field }) => field === one.field),
+    );
+  const gone = (isFirst: boolean) => (
+    <Fragment key="gone">
+      {undone ? "changing" : "changed"} a deleted field{isFirst && !isOwn && <> of {it}</>}
+    </Fragment>
+  );
+  if (hasGone && !parts.length)
+    return (
+      <Line {...{ entry, ...said }}>
+        {undone && "took back "}
+        {gone(true)}
+      </Line>
+    );
   if (what !== "edited" || !parts.length) {
     // Somebody else has some of it by now.
     const without = what === "restored" ? parts : [];
@@ -395,8 +416,9 @@ function Changed({ entry, about, ...said }: Said & { entry: Edited; about: About
       </Line>
     );
   }
-  const isMany = parts.length > 2;
-  const count = `${String(parts.length)} changes`;
+  const size = parts.length + Number(hasGone);
+  const isMany = size > 2;
+  const count = `${String(size)} changes`;
   const all = open && (
     <ul className="flex flex-col gap-1.5 text-text-2">
       {parts.map((part, at) => (
@@ -404,6 +426,7 @@ function Changed({ entry, about, ...said }: Said & { entry: Edited; about: About
           <Did {...{ part, undone, it }} whole />
         </li>
       ))}
+      {hasGone && <li className="first-letter:uppercase">{gone(false)}</li>}
     </ul>
   );
   if (isMany)
@@ -415,7 +438,7 @@ function Changed({ entry, about, ...said }: Said & { entry: Edited; about: About
               <span className={cn(said.gone && "line-through decoration-text-3")}>
                 <Who entry={entry} /> {undone ? "took back" : "made"} {count}
                 {!isOwn && <> to {records.called(id) ?? `a ${kind}`}</>}
-                {`: ${inShort([...new Set(parts.map(({ what }) => what))])}`}
+                {`: ${inShort([...new Set([...parts.map(({ what }) => what), ...(hasGone ? ["a deleted field"] : [])])])}`}
               </span>
               {said.end && <span className="text-text-3">{said.end}</span>}
             </Opener>
@@ -431,14 +454,17 @@ function Changed({ entry, about, ...said }: Said & { entry: Edited; about: About
       <Line {...{ entry, ...said }}>
         {undone && "took back "}
         <Listed
-          all={parts.map((part, at) => (
-            <Did
-              key={at}
-              {...{ part, undone }}
-              it={at ? `the ${kind}` : it}
-              of={!isOwn && !at && it}
-            />
-          ))}
+          all={[
+            ...parts.map((part, at) => (
+              <Did
+                key={at}
+                {...{ part, undone }}
+                it={at ? `the ${kind}` : it}
+                of={!isOwn && !at && it}
+              />
+            )),
+            ...(hasGone ? [gone(false)] : []),
+          ]}
         />
       </Line>
       {parts.some(isLong) && (

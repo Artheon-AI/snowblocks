@@ -45,7 +45,7 @@ export function AddLine({
   const label = `New ${one.toLowerCase()}`;
   const draft: Draft = { ...empty, ...start, who: text };
   const read = readDraft(kind, draft);
-  const about = read && JSON.stringify(asked(kind, draft));
+  const about = read && JSON.stringify(asked(kind, draft, records));
   useEffect(() => {
     if (!about) return;
     let isLate = false;
@@ -69,7 +69,7 @@ export function AddLine({
     void save({
       operation: crypto.randomUUID(),
       called: read.name || read.email || text.trim(),
-      one: { kind, id: crypto.randomUUID(), add: asked(kind, draft) },
+      one: { kind, id: crypto.randomUUID(), add: asked(kind, draft, records) },
       text,
     });
     setText("");

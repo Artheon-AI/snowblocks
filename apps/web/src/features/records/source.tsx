@@ -210,9 +210,11 @@ function isQuiet(is: FieldType, text: string) {
  */
 export function useShown(is: FieldType, text: string) {
   const { records } = useSource();
-  const isOut = useOf(records, text, () => isTrashed(records, is, text));
-  return isOut || isQuiet(is, text) ? "" : text;
+  return useOf(records, text, () => shownIn(records, is, text));
 }
+/** The same at this moment. */
+export const shownIn = (records: RecordsOfPage, is: FieldType, text: string) =>
+  isTrashed(records, is, text) || isQuiet(is, text) ? "" : text;
 
 /**
  * The lines of a cell with all values, without those that lead to a record in the trash or, with

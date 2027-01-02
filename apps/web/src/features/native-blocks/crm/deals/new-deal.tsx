@@ -4,6 +4,7 @@ import { Alert, FormWindow } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import type { Adds } from "@/features/native-blocks/crm/add-record";
+import { AskedFields } from "@/features/native-blocks/crm/asked-fields";
 import { saving } from "@/features/native-blocks/crm/draft";
 import { isTyped, type Draft } from "@/features/native-blocks/crm/making";
 import {
@@ -14,6 +15,7 @@ import {
   Opener,
   type Name,
 } from "@/features/native-blocks/crm/fields";
+import { isGone, isOwn, unread } from "@/features/native-blocks/crm/own-values";
 import { useSending, whyNot } from "@/features/native-blocks/crm/sending";
 import { ValueFields } from "@/features/records/edit-value";
 import { PickMany } from "@/features/records/picker";
@@ -32,16 +34,17 @@ import { LostFields } from "./lost-fields";
 import { Twins } from "./twins";
 import { useDealDraft } from "./use-deal-draft";
 
-type Wrong = Partial<Record<Name | "contacts" | "all", string | undefined>>;
+/** What is wrong with each line, and with all of it. A field of the team has its key. */
+type Wrong = Partial<Record<string, string | undefined>>;
 /** The field of the window that a field of the record is typed in, where that is another one. */
-const lineOf: Record<string, keyof Wrong> = { name: "about" };
+const lineOf: Record<string, string> = { name: "about" };
 
 /** A new deal from anywhere. It is with a company or a contact, and either can be made with it. */
 export function NewDeal({ known, show, close, finalFocus }: Adds) {
   const { records, me, zone } = useSource();
   const doer = useDoer();
   const today = useToday(zone);
-  const { draft, change, fields, typeOf, called, withContacts } = useDealDraft(known);
+  const { draft, change, setDraft, fields, typeOf, called, withContacts } = useDealDraft(known);
   const sending = useSending();
   const { state } = sending;
   const [wrong, setWrong] = useState<Wrong>({});
@@ -61,13 +64,19 @@ export function NewDeal({ known, show, close, finalFocus }: Adds) {
     const said = Object.fromEntries(Object.keys(patch).map((name) => [name, undefined]));
     setWrong((now) => ({ ...now, ...said, all: undefined }));
   };
+  const setOwn = (field: string, value: string) => {
+    setDraft((now) => ({ ...now, own: { ...now.own, [field]: value } }));
+    setWrong((now) => ({ ...now, [field]: undefined, all: undefined }));
+  };
   const line = (name: Name) => ({
     ...{ name, value: draft[name] ?? "", change: (value: string) => say({ [name]: value }) },
     ...{ wrong: wrong[name], readOnly: isFixed },
   });
-  function refuse(name: keyof Wrong, why: string) {
-    setWrong({ [name]: why });
-    box.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
+  function refuse(name: string, why: string) {
+    const at = box.current?.querySelector<HTMLElement>(`[name="${name}"]`);
+    // What a filter brought along can have no line here.
+    setWrong({ [at ? name : "all"]: why });
+    at?.focus();
   }
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,6 +89,8 @@ export function NewDeal({ known, show, close, finalFocus }: Adds) {
       if (bad) return bad.focus();
       if (stage?.means === "lost" && !draft.lost_because)
         return refuse("lost_because", "Choose a reason.");
+      const unclear = unread(draft, fields);
+      if (unclear) return refuse(...unclear);
       const id = crypto.randomUUID();
       const deal = saving("deal", draft, undefined, id, "", records);
       // The step is first, because the last one is what somebody is after.
@@ -90,11 +101,14 @@ export function NewDeal({ known, show, close, finalFocus }: Adds) {
     }
     if (!result) return;
     if ("id" in result) return show("deal", result.id);
-    const { name = "", why } = whyNot(result.problems, fields);
-    if ((result.problems[0]?.at ?? steps.current) < steps.current)
+    const [{ at: which, field } = {}] = result.problems;
+    if ((which ?? steps.current) < steps.current)
       return refuse("step", whyNot(result.problems, records.fields("task")).why);
-    const at = lineOf[name] ?? (name as keyof Wrong);
-    if (name && (at in draft || at === "contacts")) refuse(at, why);
+    // Somebody deleted it a moment ago. Its line says so, and everything else can be added.
+    if (await isGone(records, "deal", field)) return refuse(field!, "");
+    const { name = "", why } = whyNot(result.problems, records.fields("deal"));
+    const at = lineOf[name] ?? name;
+    if (name && (at in draft || isOwn(at) || at === "contacts")) refuse(at, why);
     else setWrong({ all: why });
   }
 
@@ -178,6 +192,12 @@ export function NewDeal({ known, show, close, finalFocus }: Adds) {
             readOnly={isFixed}
           />
         )}
+        <AskedFields
+          {...{ fields, draft, wrong }}
+          change={setOwn}
+          say={(field, why) => setWrong((now) => ({ ...now, [field]: why }))}
+          readOnly={isFixed}
+        />
         <Line
           {...line("step")}
           change={(step) => {

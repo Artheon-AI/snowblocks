@@ -273,7 +273,7 @@ A card says the company with the rest of the deal's name below it, the value, th
 - **Paused** cards are paler and say until when. **Lost before** stands on one that was opened again, with the reason if it has one. Both show whatever somebody chose.
 - **Late** is a red expected close, also while it is paused. **Too long in its stage** is an amber clock, and its hint has the target.
 - **Won and Lost** cards say when it was won, by the present name of the stage, or why it was lost, with the day to try again or else the day it closed.
-- **What a card shows** above the board lists the fields to tick. An added one stands on every card with its name, also where it is empty. The device keeps the choice for each tab, and **Reset the fields** takes it back. A phone does not have it.
+- **What a card shows** above the board lists the fields to tick. An added one stands on every card with its name, also where it is empty. Every field of the team is among them, and one that is deleted comes back to the cards with its field. The device keeps the choice for each tab, and **Reset the fields** takes it back. A phone does not have it.
 - **The menu** is behind the three dots and a right press: **Open**, **Open in new tab** and **Open beside**, then **Move to** and **Owner**, and for an open deal **Pause**, **Won** and **Lost**. A phone has no **Open beside**. Esc gives the keyboard back to the card.
 
 ```sh

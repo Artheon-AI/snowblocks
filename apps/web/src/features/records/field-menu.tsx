@@ -4,11 +4,20 @@ import type { ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { agoOf, fullDate } from "@/lib/dates";
 import { useClock } from "@/lib/today";
-import { cellOf, textsOf } from "@/sync/records/columns";
+import { cellOf, linesOf, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
+import { isSeveral } from "@/sync/records/reading";
 import type { Change } from "@/sync/records/types";
 import { useCell, useFields, useSeen, useShown, useTimeline } from "@/sync/records/use-records";
-import { earlierIn, namedIn, partsOf, type Earlier, type Part } from "./changes";
+import {
+  choicesBefore,
+  earlierIn,
+  inOrderOf,
+  namedIn,
+  partsOf,
+  type Earlier,
+  type Part,
+} from "./changes";
 import { partOfEditor } from "./leaving";
 import { useCopied, useSay } from "./messages";
 import { emptyIn } from "./picker";
@@ -191,23 +200,28 @@ function useOwnChanges(at: At) {
   /** What a link says is saved with it, and has a line of its own. */
   const isAbout = ({ is, at, says = [] }: Part) =>
     part ? [is, ...says.map((one) => one.is)].some(({ field }) => field === part.field) : !at;
-  const known = (entries ?? []).filter(
-    (entry): entry is Edited =>
-      entry.entry === "change" &&
+  const edited = (entries ?? []).filter((entry): entry is Edited => entry.entry === "change");
+  const known = edited.filter(
+    (entry) =>
       !entry.undoes &&
       (!fields ||
         entry.what !== "edited" ||
         partsOf(entry, fields, {}, about.fields).some(isAbout)),
   );
   useShown(records, [...new Set(known.flatMap(namedIn))]);
-  return { known, fields, isRead: !!entries, failed };
+  /** All of several choices as they were before a change. They are chosen and come back together. */
+  const field = fields?.find((one) => one.field === about.fields[0] && isSeveral(one));
+  const now = useCell(records, at).text;
+  const all = field && choicesBefore(edited, field, now);
+  const before = all && new Map(edited.map(({ id }, index) => [id, all[index]!]));
+  return { known, fields, isRead: !!entries, failed, ...(field && before && { field, before }) };
 }
 
 /** Who filled it in, and when. */
 function Origin({ at, isEmpty }: { at: At; isEmpty: boolean }) {
   const source = useSource();
   const { records } = source;
-  const { known, isRead, failed } = useOwnChanges(at);
+  const { known, isRead, failed, before } = useOwnChanges(at);
   const first = known.find(({ in_force, what }) => in_force && what === "edited");
   if (!isRead)
     return (
@@ -223,7 +237,9 @@ function Origin({ at, isEmpty }: { at: At; isEmpty: boolean }) {
     return <p className="text-text-2">Never filled in</p>;
   const by = first ?? { person: adder ?? null, agent: record?.added_with ?? null };
   const when = first?.at ?? record!.created_at!;
-  const hadOne = !!first?.fields.some(({ before }) => before != null);
+  const hadOne = before
+    ? !!first && !!before.get(first.id)
+    : !!first?.fields.some(({ before }) => before != null);
   const how = isEmpty ? "Emptied by" : hadOne ? "Changed by" : "Filled in by";
   return (
     <>
@@ -256,7 +272,7 @@ function Before({
 }) {
   const source = useSource();
   const { records } = source;
-  const { known, fields } = useOwnChanges(at);
+  const { known, fields, field, before } = useOwnChanges(at);
   const seen = useSeen(records, at.id);
   if (!fields || !seen) return null;
   const { kind } = at;
@@ -270,13 +286,19 @@ function Before({
     );
   /** Whether it can be put there, and is not there now. */
   const isMissing = ({ is, text, shows }: Earlier) => {
-    if (records.column({ kind, column: shows })!.read(seen) === text) return false;
+    const now = records.column({ kind, column: shows })!.read(seen);
+    if ((field ? inOrderOf(field, linesOf(now)) : now) === text) return false;
     if (is.type === "link") return !!records.get(text) && !records.get(text)!.trashed_at;
     if (is.type === "person") return personIn(source, text)?.left === false;
     return !!wordsOf(source, is, text);
   };
+  const wasIn = (entry: Edited): Earlier[] => {
+    if (!field || !before) return earlierIn(entry, fields, about);
+    const shows = at.column;
+    return [{ is: field, text: before.get(entry.id) ?? "", shows, comesBack: () => shows }];
+  };
   const older = known
-    .flatMap((entry) => earlierIn(entry, fields, about).map((one) => ({ ...one, entry })))
+    .flatMap((entry) => wasIn(entry).map((one) => ({ ...one, entry })))
     .filter((one) => (cell ? one.shows === cell : !one.isPart) && isMissing(one));
   const once = older.filter(
     ({ text }, index) => older.findIndex((other) => other.text === text) === index,

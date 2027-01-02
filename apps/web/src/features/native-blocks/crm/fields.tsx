@@ -21,13 +21,16 @@ const look =
   "h-(--ctl) rounded-lg border border-hair-2 bg-card pr-2 pl-2.5 shadow-(--sh-card) hover:bg-(--card-hover) max-sm:h-11";
 
 /** What a field of the window for a new record is about. */
-export type Name = Exclude<keyof Draft, "also" | "contacts" | "records">;
+export type Name = Exclude<keyof Draft, "also" | "own" | "contacts" | "records">;
 export type LineProps = {
-  name: Name;
+  /** A `Name`, or the key of a field of the team. */
+  name: string;
   label: string;
   value: string;
   change: (value: string) => void;
   wrong: string | undefined;
+  /** What stands below it as long as nothing is wrong. */
+  hint?: ReactNode;
   readOnly: boolean;
 };
 export function Labelled({
@@ -36,15 +39,13 @@ export function Labelled({
   wrong,
   hint,
   children,
-}: Pick<LineProps, "label" | "wrong"> & {
+}: Pick<LineProps, "label" | "wrong" | "hint"> & {
   id: string;
-  /** What stands below the field as long as nothing is wrong. */
-  hint?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-(--space-1-5)">
-      <label htmlFor={id} className="font-medium">
+      <label htmlFor={id} title={label} className="truncate font-medium">
         {label}
       </label>
       {children}
@@ -69,8 +70,8 @@ export function Line({
   hint,
   ...input
 }: LineProps & {
-  hint?: ReactNode;
-  inputMode?: "email" | "tel" | "url";
+  inputMode?: "email" | "tel" | "url" | "decimal" | undefined;
+  onBlur?: () => void;
   autoFocus?: boolean;
   placeholder?: string;
 }) {
@@ -97,6 +98,7 @@ export function Chosen({
   value,
   change,
   wrong,
+  hint,
   readOnly,
   is,
   nothing,
@@ -121,7 +123,7 @@ export function Chosen({
   const { records } = useSource();
   const called = useOf(records, value, () => records.called(value)) || "No name";
   return (
-    <Labelled {...{ id, label, wrong }}>
+    <Labelled {...{ id, label, wrong, hint }}>
       {is ? (
         <Choice
           {...{ id, name, is, label, nothing, search, autoFocus }}
@@ -227,12 +229,12 @@ export function DayField({
   value,
   change,
   wrong,
+  hint,
   readOnly,
   empty: placeholder,
   nothing,
   ...days
-}: Omit<LineProps, "name"> & {
-  name: string;
+}: LineProps & {
   /** Stands there while there is none. */
   empty?: string;
   /** What taking it away is called, where that can be done. */
@@ -242,7 +244,7 @@ export function DayField({
   const [isOpen, setOpen] = useState(false);
   const today = useToday(useSource().zone);
   return (
-    <Labelled {...{ id, label, wrong }}>
+    <Labelled {...{ id, label, wrong, hint }}>
       <Popover open={isOpen} onOpenChange={(open) => setOpen(open && !readOnly)}>
         <Opener {...{ id, name }} aria-invalid={!!wrong}>
           {value ? (

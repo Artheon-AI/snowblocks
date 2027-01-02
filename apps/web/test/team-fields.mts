@@ -56,10 +56,19 @@ export async function browserTeamFields(database: Postgres, browser: Browser) {
   // A new name is in both windows, and the value is still there.
   await heading(cam, "Nickname").getByRole("button").first().click();
   await cam.getByRole("menuitem", { name: "Edit field" }).click();
+  await cam.getByRole("switch", { name: "Ask for it in a new contact" }).click();
   await cam.getByLabel("Name", { exact: true }).fill("Called");
   await cam.keyboard.press("Enter");
   await Promise.all([cam, viewer].map((page) => heading(page, "Called").waitFor()));
   await driver(viewer).shows(ida, "Idka", field);
+
+  // The window for a new one asks for it now, and the page of the new one has it.
+  await button(cam, "New contact").first().click();
+  const window = cam.getByRole("dialog", { name: "New contact" });
+  await window.getByLabel("Name or email address").fill("Ole Vik");
+  await window.getByLabel("Called").fill("Olle");
+  await window.getByRole("button", { name: "Add contact" }).click();
+  await cam.getByText("Olle", { exact: true }).first().waitFor();
 
   await Promise.all(people.map(({ context }) => context.close()));
   await running.stop();

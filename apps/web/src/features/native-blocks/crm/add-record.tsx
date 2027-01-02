@@ -12,6 +12,8 @@ import { Line, type LineProps, type Name } from "./fields";
 import { recordKinds } from "./kinds";
 import { empty, isTyped, type Draft, type Known } from "./making";
 import type { Read } from "./naming";
+import { AskedFields } from "./asked-fields";
+import { isGone, isOwn, unread } from "./own-values";
 import { changedMeanwhile, notAccepted, useSending, whyNot } from "./sending";
 import { isSame, Preview, TwinPreview } from "./twin";
 
@@ -74,7 +76,8 @@ export function AddRecord({
   const [answer, setAnswer] = useState<{ about: string; found: SimilarTo }>();
   const sending = useSending();
   const { state, setState } = sending;
-  const [wrong, setWrong] = useState<Partial<Record<Name | "all", string | undefined>>>({});
+  /** What is wrong with each line, and with all of it. A field of the team has its key. */
+  const [wrong, setWrong] = useState<Partial<Record<string, string | undefined>>>({});
   const box = useRef<HTMLFormElement>(null);
   useOpenForm(true);
   useTypedForm(isTyped(draft));
@@ -84,7 +87,8 @@ export function AddRecord({
   const what = one.toLowerCase();
   const read = readDraft(kind, draft);
   const isBlank = !read;
-  const about = JSON.stringify(asked(kind, draft));
+  // Nobody is found by what the team asks for.
+  const about = JSON.stringify(asked(kind, { ...draft, own: {} }, records));
   const latest = useRef(about);
   useEffect(() => void (latest.current = about), [about]);
   /** Ask who is there already. Only the answer to what stands there now counts. */
@@ -114,9 +118,15 @@ export function AddRecord({
     setDraft((now) => ({ ...now, [name]: value }));
     setWrong((now) => ({ ...now, [name]: undefined, all: undefined }));
   };
-  const refuse = (name: Name, why: string) => {
-    setWrong({ [name]: why });
-    box.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
+  const setOwn = (field: string, value: string) => {
+    setDraft((now) => ({ ...now, own: { ...now.own, [field]: value } }));
+    setWrong((now) => ({ ...now, [field]: undefined, all: undefined }));
+  };
+  const refuse = (name: string, why: string) => {
+    const at = box.current?.querySelector<HTMLElement>(`[name="${name}"]`);
+    // What a filter brought along can have no line here.
+    setWrong({ [at ? name : "all"]: why });
+    at?.focus();
   };
   const openTwin = () => show(twin!.kind as RecordKind, twin!.id);
 
@@ -124,9 +134,13 @@ export function AddRecord({
     const result = await sending.send(all && { all });
     if (!result) return;
     if ("id" in result) return show(kind, result.id);
-    const { name = "", why, want } = whyNot(result.problems, fields);
+    // Somebody deleted it a moment ago. Its line says so, and everything else can be added.
+    const [{ field } = {}] = result.problems;
+    if (await isGone(records, kind, field)) return refuse(field!, "");
+    const { name = "", why, want } = whyNot(result.problems, records.fields(kind));
     // Somebody was quicker. The window says who has it now.
     if (why === changedMeanwhile) await ask(latest.current);
+    if (isOwn(name)) return refuse(name, why);
     const line = lineOf[name] ?? (name as Name | "");
     if (!line || !(line in empty)) return setWrong({ all: name ? notAccepted : why });
     // The first line can be the address.
@@ -139,6 +153,8 @@ export function AddRecord({
     if (state === "unknown") return send();
     if (isBlank) return refuse("who", "Give it a name.");
     if (isHere) return openTwin();
+    const bad = unread(draft, fields);
+    if (bad) return refuse(...bad);
     setState("saving");
     // Whoever is quick hears it before it is saved as well.
     const isNew = answer?.about !== about;
@@ -155,7 +171,7 @@ export function AddRecord({
       return refuse(...missing);
     }
     const [id, companyId] = [crypto.randomUUID(), crypto.randomUUID()];
-    const all = saving(kind, draft, now.links_to ?? undefined, id, companyId);
+    const all = saving(kind, draft, now.links_to ?? undefined, id, companyId, records);
     await send(all);
   }
 
@@ -192,6 +208,12 @@ export function AddRecord({
           <Preview {...{ kind, text }} name={read && (read.name || read.email)} />
         )}
         <Fields {...{ draft, read, brings, line, typeOf }} />
+        <AskedFields
+          {...{ fields, draft, wrong }}
+          change={setOwn}
+          say={(field, why) => setWrong((now) => ({ ...now, [field]: why }))}
+          readOnly={isFixed}
+        />
         {wrong.all && <Alert>{wrong.all}</Alert>}
         {state === "unknown" && (
           <Alert>Could not confirm that this was saved. Try again. Nobody is added twice.</Alert>

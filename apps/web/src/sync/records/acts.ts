@@ -8,7 +8,15 @@ import * as steps from "./steps";
 import type { Back, Did, Step } from "./steps";
 import type { Store } from "./store";
 import type { Undos } from "./undos";
-import type { Column, Follows, Named, OptionChange, PartOfRun, RecordData, Requests } from "./types";
+import type {
+  Column,
+  Follows,
+  Named,
+  OptionChange,
+  PartOfRun,
+  RecordData,
+  Requests,
+} from "./types";
 
 /** The server takes so many records as one change. */
 export const MOST_AT_ONCE = 500;

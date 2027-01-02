@@ -242,7 +242,8 @@ pub const UNDO: Action = Action {
     in_workspace: true,
     operations: &["undoRecords"],
     effect: Effect::Changes,
-    who: EDITORS,
+    who: "Only the Owner, Admins and Editors of a workspace can take changes back. Only the Owner \
+          and Admins can take back what was handed over when somebody left.",
     look: None,
     run: Run::Everywhere(|work| Box::pin(trash::undo(work))),
 };

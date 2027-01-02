@@ -11,7 +11,7 @@ import {
 
 import { calledAmong, PersonPicture } from "@/components/person";
 import { Popover, PopoverContent } from "@/components/ui/popover";
-import { noteOf } from "@/features/records/picker";
+import { noteOf } from "@/features/records/offer";
 import { KindLooks, RecordMark, type KindLook } from "@/features/records/record-mark";
 import { useSource, type Source } from "@/features/records/source";
 import { fold } from "@/lib/fold";

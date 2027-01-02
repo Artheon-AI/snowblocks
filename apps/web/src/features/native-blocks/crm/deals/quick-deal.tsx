@@ -18,7 +18,7 @@ import { empty, type Draft } from "@/features/native-blocks/crm/making";
 import { NotAdded } from "@/features/native-blocks/crm/not-added";
 import { Currency } from "@/features/records/edit-value";
 import { refusedMoney } from "@/features/records/refused";
-import { useOffer } from "@/features/records/picker";
+import { useOffer } from "@/features/records/offer";
 import { NewMark, RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import { pastedValue } from "@/features/records/table/clipboard";

@@ -45,7 +45,8 @@ impl Fields {
         let own = kind.own_fields().ok_or(Failure::InvalidRequest)?;
         let rows = sqlx::query!(
             r#"SELECT id,key,name,type AS "of!: OwnType",ask,removed_at IS NOT NULL AS "removed!"
-               FROM record_fields WHERE workspace_id=$1 AND kind=$2"#,
+               FROM record_fields WHERE workspace_id=$1 AND kind=$2 AND NOT erasing
+               AND (removed_at IS NULL OR removed_at > now() - interval '30 days')"#,
             workspace,
             name
         )
@@ -251,6 +252,52 @@ impl Definition {
     }
 }
 
+async fn from_trash(
+    write: &mut Write,
+    actor: &Actor,
+    fields: &Fields,
+    input: &ChangeField,
+) -> Result<ChangedField, Failure> {
+    if input.restore == input.erase
+        || input.add.is_some()
+        || input.edit.is_some()
+        || input.remove.is_some()
+    {
+        return Err(Failure::InvalidRequest);
+    }
+    let id = input
+        .id
+        .as_deref()
+        .and_then(id)
+        .ok_or(Failure::InvalidRequest)?;
+    let before = fields
+        .all
+        .iter()
+        .find(|f| f.id == id && f.removed)
+        .ok_or(Failure::FieldUnknown)?;
+    if input.saw.as_ref().is_some_and(|saw| !before.saw(saw)) {
+        return Err(Failure::FieldChanged);
+    }
+    let kind = fields.kind.name();
+    if input.erase {
+        sqlx::query!(
+            "UPDATE record_fields SET erasing=true WHERE workspace_id=$1 AND id=$2",
+            actor.workspace,
+            id
+        )
+        .execute(write.db())
+        .await?;
+        return Ok(before.changed(kind, before, FieldDid::Erased, 0));
+    }
+    fields.check(before, true)?;
+    let after = Definition {
+        removed: false,
+        ..before.clone()
+    };
+    after.put(write, actor).await?;
+    Ok(after.changed(kind, before, FieldDid::Restored, 0))
+}
+
 async fn apply(
     write: &mut Write,
     actor: &Actor,
@@ -258,6 +305,9 @@ async fn apply(
     input: &ChangeField,
 ) -> Result<ChangedField, Failure> {
     let kind = fields.kind.name();
+    if input.restore || input.erase {
+        return from_trash(write, actor, fields, input).await;
+    }
     if let (Some(add), None, None, None, None) = (
         &input.add,
         &input.id,
@@ -332,17 +382,26 @@ pub(crate) async fn change(
         input.add,
         input.edit,
         input.remove,
-        input.saw
+        input.saw,
+        input.restore,
+        input.erase
     ]);
     let operation = (&*input.operation_id, digest(&request.to_string()));
     let by = By::Person {
         workspace,
         token,
         agent: input.agent.as_deref(),
-        may: Role::edits,
+        may: if input.erase {
+            Role::manages
+        } else {
+            Role::edits
+        },
     };
     let mut write = Write::in_line(db, &format!("records/{}", workspace.workspace_id)).await?;
     let actor = by.enter(&mut write, operation.0).await?;
+    if input.erase && (actor.agent.is_some() || actor.source == "agent") {
+        return Err(Failure::Forbidden);
+    }
     let (revision, mark, field) =
         if let Some((revision, mark)) = earlier(&mut write, &actor, &operation).await? {
             let (_, mut shape) = changed_by(&mut write, actor.workspace, revision).await?;
@@ -376,6 +435,9 @@ pub(crate) async fn change(
                 shape.fields.pop().ok_or(Failure::Unavailable)?,
             )
         };
+    if field.what == FieldDid::Erased {
+        super::clearing::start(db.clone(), kinds, actor.workspace, field.id);
+    }
     Ok(FieldChanged {
         revision: Some(revision),
         mark: Some(mark.to_string()),

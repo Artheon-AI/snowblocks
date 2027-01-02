@@ -226,6 +226,10 @@ Never write `record_revisions`, `record_changes` or `changed_records` yourself. 
 
 **A new field** is a column, its line in the function of the row, and its `Description`. The `Type` there decides how a value is checked, compared and shown, whether it identifies somebody, and what an agent reads about it. So the save, the history, the commands and the tools need nothing more. [field.rs](../apps/server/src/records/field.rs) has the types. A field of a team is a row in `record_fields` instead, and its value is in `own`.
 
+**The [typed columns](adr/0030-own-values-in-typed-columns.md)** beside a kind let PostgreSQL select a page without opening every record. The triggers on the table copy a whole statement at a time, including the name and the time of deletion. A foreign key removes the copy on erase. A new kind with own fields needs the table, both triggers and its line in `typed_projections`. Its writers only write the record.
+
+To check and repair the copy, run `psql -X -v ON_ERROR_STOP=1 -f apps/server/rebuild-typed-values.sql` against the instance database. Each row names the workspace, kind and record it repaired. No rows means everything agreed. Writes wait during the repair.
+
 - **A field with money** has one value with its parts and their `total`, all exact texts and never numbers of JSON. The page and the actions read what somebody typed, by the [examples](../crates/actions/src/amount/examples.json) that both are tested with, and the server takes only the exact texts. A new example goes into that file and nowhere else.
 - **A sum of deals** comes from [worth.rs](../apps/server/src/native_blocks/crm/deals/worth.rs), which alone knows what a deal is worth, and `Query::sums` adds up those that fit a filter. The database adds, compares and rounds. A page only writes the amounts out, with [amounts.ts](../apps/web/src/lib/amounts.ts).
 - **What others add up to**, such as the open deals of a company, is a field that is worked out on reading. It is in no history. Its join adds up everything once, for a list that sorts or filters by it, and `of_few` is the same for an answer about a few records, which reads only theirs.

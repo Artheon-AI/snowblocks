@@ -97,6 +97,8 @@ The people and companies a workspace knows. People change them in the table of t
 | `field add` | `field_add` |
 | `field edit` | `field_edit` |
 | `field remove` | `field_remove` |
+| `field restore` | `field_restore` |
+| `field erase` | None. No agent can erase a field for good. |
 | `crm show` | `crm_show` |
 | `crm edit` | `crm_edit` |
 
@@ -273,7 +275,16 @@ just snowblocks field remove company Segment --count 1 -w Tidewell --as felix
 
 The first removal says how many records have a value and leaves the field in place. The second confirms the number. Give its change to `record undo` and read the company again. Its choice and the key are back. A Viewer can list fields but cannot change them.
 
-A tool takes the same arguments. For example, give `field_add` the arguments `{"workspace":"Tidewell","kind":"company","name":"Tier","type":"choice","options":"Gold, Silver","ask":true}`. Give `field_edit` the field by name, key or ID in `field`, and the new `name` or `ask`. Give `field_remove` the same `kind` and `field` and repeat with the confirmed `count`.
+Or use the trash. A field keeps its place and its options for 30 days. An Editor can restore it. Only the Owner and Admins can erase it for good. The server clears its values in parts, also on records in the trash.
+
+```sh
+just snowblocks record fields company --trash -w Tidewell --as felix
+just snowblocks field restore company Segment -w Tidewell --as felix
+just snowblocks field remove company Segment --count 1 -w Tidewell --as felix
+just snowblocks field erase company Segment --confirm Segment -w Tidewell --as nora
+```
+
+A tool takes the same arguments. Give `field_restore` the kind and name or key in `field`, and `record_fields` the kind and `trash: true` to see what can be restored. For example, give `field_add` the arguments `{"workspace":"Tidewell","kind":"company","name":"Tier","type":"choice","options":"Gold, Silver","ask":true}`. Give `field_edit` the field by name, key or ID in `field`, and the new `name` or `ask`. Give `field_remove` the same `kind` and `field` and repeat with the confirmed `count`.
 
 ## Gotchas
 

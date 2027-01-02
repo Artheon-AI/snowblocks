@@ -243,6 +243,13 @@ struct Read {
 }
 
 impl Description {
+    pub(super) const fn slot(&self) -> Option<usize> {
+        match self.stored {
+            Stored::Own(own) => own.slot,
+            _ => None,
+        }
+    }
+
     /// Where the day of this field is a `date`, if it is one.
     pub(crate) const fn date(&self) -> Option<&'static str> {
         match (&self.is, self.stored) {

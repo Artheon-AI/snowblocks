@@ -10,7 +10,11 @@ use super::options::OptionSays;
 use super::save::Replaced;
 use crate::platform::WorkspaceContext;
 
+type Clear =
+    for<'a> fn(&'a mut PgConnection, Uuid, &'a str, Option<Uuid>) -> Pending<'a, Option<Uuid>>;
+
 pub(crate) struct OwnFields {
+    pub(crate) clear: Clear,
     /// Names on the page that are not the name of a single field.
     pub(crate) labels: &'static [&'static str],
     pub(crate) filled: for<'a> fn(&'a mut PgConnection, Uuid, &'a str) -> Pending<'a, i64>,
@@ -21,6 +25,19 @@ macro_rules! own_fields {
         fn own_fields(&self) -> Option<$crate::records::OwnFields> {
             Some($crate::records::OwnFields {
                 labels: &$labels,
+                clear: |db, workspace, key, after| {
+                    Box::pin(async move {
+                        Ok(sqlx::query_scalar!(
+                            "WITH batch AS MATERIALIZED (SELECT id FROM " + $table
+                            + " WHERE workspace_id=$1 AND own ? $2 AND ($3::uuid IS NULL OR id > $3)
+                                ORDER BY id LIMIT 250 FOR NO KEY UPDATE), cleared AS (
+                                UPDATE " + $table + " r SET own = r.own - $2 FROM batch b
+                                WHERE r.workspace_id=$1 AND r.id=b.id RETURNING r.id)
+                                SELECT id AS \"id!\" FROM cleared ORDER BY id DESC LIMIT 1",
+                            workspace, key, after
+                        ).fetch_optional(db).await?)
+                    })
+                },
                 filled: |db, workspace, key| {
                     Box::pin(async move {
                         Ok(sqlx::query_scalar!(
@@ -63,6 +80,7 @@ pub(crate) enum OwnType {
 pub(crate) struct Own {
     pub(super) id: Uuid,
     pub(super) of: OwnType,
+    pub(super) slot: Option<usize>,
     pub(super) ask: bool,
 }
 
@@ -80,6 +98,12 @@ pub(crate) struct ChangeField {
     /// What the form showed before editing or removing.
     pub(super) saw: Option<FieldSays>,
     pub(super) remove: Option<RemoveField>,
+    /// Bring back a field in the trash with its values and options.
+    #[serde(default)]
+    pub(super) restore: bool,
+    /// Remove for good. Only the Owner and Admins, never an agent.
+    #[serde(default)]
+    pub(super) erase: bool,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -144,5 +168,6 @@ pub(crate) enum FieldDid {
     Edited,
     Removed,
     Restored,
+    Erased,
     Unchanged,
 }

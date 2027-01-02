@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE typed_contacts SET n1=-1,t1='wrong' WHERE workspace_id=$1 AND id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1bf970b5a337785645ec8ce9273c54b70a2ae618e1b7e382c4972e0acbcab0ea"
+}

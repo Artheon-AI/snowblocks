@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,key,name,type AS \"of!: OwnType\",ask,removed_at IS NOT NULL AS \"removed!\"\n               FROM record_fields WHERE workspace_id=$1 AND kind=$2",
+  "query": "SELECT kind, key, id, name, type AS \"of!: OwnType\", ask, slot, moment(removed_at) AS \"since?\" FROM record_fields\n            WHERE workspace_id = $1 AND (removed_at IS NOT NULL)=$2\n              AND NOT erasing AND (NOT $2 OR removed_at > now() - interval '30 days')\n            ORDER BY kind, removed_at DESC, place, key",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
-        "type_info": "Uuid",
+        "name": "kind",
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "record_fields",
-            "name": "id"
+            "name": "kind"
           }
         }
       },
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "record_fields",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "of!: OwnType",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "ask",
         "type_info": "Bool",
         "origin": {
@@ -59,16 +70,27 @@
         }
       },
       {
-        "ordinal": 5,
-        "name": "removed!",
-        "type_info": "Bool",
+        "ordinal": 6,
+        "name": "slot",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "record_fields",
+            "name": "slot"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "since?",
+        "type_info": "Text",
         "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
-        "Text"
+        "Bool"
       ]
     },
     "nullable": [
@@ -77,8 +99,10 @@
       false,
       false,
       false,
+      false,
+      true,
       null
     ]
   },
-  "hash": "d417345cb40f203cfae00ca2acf141eb7b6559099e40c6e6665cd1f6de6bd8ab"
+  "hash": "5af87a592eeb8f7a1cd0cb8b04ff92ca22f8b0bd5317408a991c6f00fdaac898"
 }

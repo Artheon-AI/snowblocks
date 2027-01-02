@@ -175,7 +175,10 @@ impl Read<'_> {
         };
         self.kept.retain(|one| {
             let Some(field) = &one.field else { return true };
-            field.repeats() || !goes(field) && now.get(field) != one.want.as_ref()
+            // An erased field is gone even if undo wanted to clear it.
+            field.repeats()
+                || field.name.starts_with("own.") && one.because == Stays::Invalid
+                || !goes(field) && now.get(field) != one.want.as_ref()
         });
     }
 

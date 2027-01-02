@@ -1971,11 +1971,15 @@ export interface components {
             add?: components["schemas"]["NewField"] | null;
             agent?: string | null;
             edit?: components["schemas"]["FieldSays"] | null;
+            /** @description Remove for good. Only the Owner and Admins, never an agent. */
+            erase?: boolean;
             /** @description The ID from describeFields. Omit only when adding. */
             id?: string | null;
             kind: string;
             operation_id: string;
             remove?: components["schemas"]["RemoveField"] | null;
+            /** @description Bring back a field in the trash with its values and options. */
+            restore?: boolean;
             saw?: components["schemas"]["FieldSays"] | null;
             workspace: components["schemas"]["WorkspaceContext"];
         };
@@ -2239,6 +2243,8 @@ export interface components {
         DescribeFields: {
             /** @description Such as `contact`. */
             kind: string;
+            /** @description Only own fields in the trash. */
+            trash?: boolean;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         Directory: {
@@ -2647,6 +2653,7 @@ export interface components {
             own_type?: components["schemas"]["OwnType"] | null;
             /** @description What a link says about both ends. A list sorts and filters by it like by a field. */
             parts?: components["schemas"]["FieldPart"][];
+            trashed_at?: string | null;
         };
         FieldDescriptions: {
             /** @description In the order in which people read them. */
@@ -2655,7 +2662,7 @@ export interface components {
             today: string;
         };
         /** @enum {string} */
-        FieldDid: "added" | "edited" | "removed" | "restored" | "unchanged";
+        FieldDid: "added" | "edited" | "removed" | "restored" | "erased" | "unchanged";
         /** @description What a field with a choice can say. */
         FieldOption: {
             colour: string;

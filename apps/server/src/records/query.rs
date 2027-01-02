@@ -14,6 +14,9 @@ mod sparse;
 mod statement;
 mod sums;
 pub(super) mod timeline;
+mod typed;
+#[cfg(test)]
+pub(crate) use typed::grouped;
 mod writers;
 
 use std::collections::BTreeSet;
@@ -185,7 +188,7 @@ enum With<'a> {
     /// which can take longer than all the rest.
     Worth(&'a Worth),
     /// The amount of a field, which is what a list of this kind adds up.
-    Adds(&'a Adds),
+    Adds(&'a Description, Option<&'static str>),
     /// What it is worth and the keys, for a board with its first cards.
     Board(&'a Worth),
     /// The keys that order the list.
@@ -360,12 +363,13 @@ impl<'a> Query<'a> {
 
     /// Each row of the list with what `found` has of it.
     fn rows_with(&self, all: &mut Statement, with: With<'_>) -> Result<(), Failure> {
-        let table = self.kind.table();
         let hits = matches!(with, With::Hits);
         let order = match with {
-            With::Parts | With::Worth(_) | With::Adds(_) => &[],
+            With::Parts | With::Worth(_) | With::Adds(..) => &[],
             With::Board(_) | With::Keys | With::Hits => &self.order[..],
         };
+        let source = self.source(with, order);
+        all.typed = source.alias();
         if hits {
             all.sql("SELECT * FROM (");
         }
@@ -394,19 +398,13 @@ impl<'a> Query<'a> {
                 all.sql(" AS w").at(word);
             }
         }
-        let added = if let With::Adds(Adds {
-            field,
-            without_rate,
-        }) = with
-        {
-            all.sql(", ").value(field)?;
-            all.sql(" AS one, ").sql(without_rate);
-            all.sql(" AS without_rate");
-            Some(*field)
+        let added = if let With::Adds(field, missing) = with {
+            all.summand(field, missing)?;
+            Some(field)
         } else {
             None
         };
-        all.sql(" FROM ").sql(table.name).sql(" r");
+        source.write(all, self.kind.table().name);
         self.join(all, order, added)?;
         if let With::Worth(worth) | With::Board(worth) = with {
             all.sql(worth.joins);
@@ -493,13 +491,7 @@ impl<'a> Query<'a> {
             if !matches!(by.is, Type::Person { .. }) {
                 continue;
             }
-            // Whoever left is still called something. A field of the team has the ID as a text, so
-            // it is made one for each account once, and not for each row.
-            all.sql(if matches!(by.field.stored, Stored::Own(_)) {
-                " LEFT JOIN (SELECT id::text AS id, name FROM accounts OFFSET 0) p"
-            } else {
-                " LEFT JOIN accounts p"
-            });
+            all.sql(" LEFT JOIN accounts p");
             all.at(at).sql(" ON p").at(at).sql(".id = ");
             all.value(by.field)?;
         }

@@ -126,7 +126,7 @@ fn steps(
     all
 }
 
-fn field_steps() -> [(&'static str, Value, Expected); 3] {
+fn field_steps() -> [(&'static str, Value, Expected); 4] {
     [
         (
             "field_add",
@@ -141,6 +141,11 @@ fn field_steps() -> [(&'static str, Value, Expected); 3] {
         (
             "field_remove",
             json!({"kind":"company","field":"Segment","count":0}),
+            EDITORS,
+        ),
+        (
+            "field_restore",
+            json!({"kind":"company","field":"Segment"}),
             EDITORS,
         ),
     ]

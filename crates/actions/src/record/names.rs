@@ -20,6 +20,7 @@ pub(crate) struct Names<'p> {
     pub(super) place: &'p Place,
     /// The fields of each kind, as `describeFields` has them.
     fields: HashMap<String, Vec<Value>>,
+    pub(crate) in_trash: bool,
     /// Everybody in the workspace, once somebody was looked for by name.
     members: Option<Vec<Value>>,
     pub(super) today: String,
@@ -71,6 +72,7 @@ impl<'p> Names<'p> {
         Self {
             place,
             fields: HashMap::new(),
+            in_trash: false,
             members: None,
             today: String::new(),
             days: Vec::new(),
@@ -89,7 +91,10 @@ impl<'p> Names<'p> {
         kind: &str,
     ) -> Result<(), Outcome> {
         if !self.fields.contains_key(kind) {
-            let input = json!({ "workspace": self.place.context, "kind": kind });
+            let mut input = json!({ "workspace": self.place.context, "kind": kind });
+            if self.in_trash {
+                input["trash"] = true.into();
+            }
             let mut said = work.look("describeFields", input).await?;
             if self.today.is_empty() {
                 text(&said["today"]).clone_into(&mut self.today);
@@ -146,36 +151,6 @@ impl<'p> Names<'p> {
             ])]
         };
         self.fields(kind).iter().flat_map(label).collect()
-    }
-
-    /// The field that somebody named, or a refusal with those that there are.
-    pub(crate) fn known(&self, kind: &str, key: &str) -> Result<Value, Problem> {
-        if let Some(field) = self.field(kind, key) {
-            return Ok(field.clone());
-        }
-        match super::condition::named(kind, self.fields(kind), key.trim()) {
-            Ok((field, "")) => return Ok(field),
-            Err(problem) if problem.error == "ambiguous_name" => return Err(problem),
-            _ => {}
-        }
-        let own = self.splits(kind).then(|| json!({ "name": "name" }));
-        let fields = self.fields(kind).iter().filter(|one| one["made"] != true);
-        let new = |one: &Value| {
-            let about = format!("A {} that nobody has yet", text(&one["kind"]));
-            let word = one["adds"].as_str();
-            word.map(|word| json!({ "name": word, "about": about }))
-        };
-        let fields = fields.flat_map(|one| {
-            let field = json!({ "name": one["field"], "about": one["name"] });
-            [Some(field), new(one)].into_iter().flatten()
-        });
-        Err(Problem::new(
-            "no_field",
-            format!("A {kind} has no field with this name."),
-            "Take one of these.",
-        )
-        .with("field", key.into())
-        .with("choices", own.into_iter().chain(fields).collect()))
     }
 
     /// The link that adds somebody under this word.

@@ -1,0 +1,192 @@
+//! Use the narrow table alone when it has everything a list needs.
+//! Reading a full row, including its JSON, then costs only a page.
+use super::{By, Description, Query, Statement, Stored, With};
+use crate::platform::Failure;
+use crate::records::own::{Own, OwnType};
+
+pub(super) enum Source {
+    Records,
+    Typed,
+    Both,
+}
+
+impl Query<'_> {
+    pub(super) fn source(&self, with: With<'_>, order: &[By<'_>]) -> Source {
+        let mut records = self.seen.is_some()
+            || self.named.is_some()
+            || !self.words.is_empty()
+            || matches!(with, With::Worth(_) | With::Board(_));
+        let mut typed = false;
+        let cuts = self
+            .cuts
+            .iter()
+            .flat_map(|(field, when)| [Some(*field), when.as_ref().map(|one| one.field)]);
+        let added = match with {
+            With::Adds(field, _) => Some(field),
+            _ => None,
+        };
+        let fields = self
+            .asked()
+            .chain(cuts.flatten())
+            .chain(added)
+            .chain(self.cells().map(|cell| cell.field));
+        for field in fields {
+            if field.slot().is_some() {
+                typed = true;
+            } else {
+                records = true;
+            }
+        }
+        for by in order {
+            if by.field.slot().is_some() {
+                typed = true;
+            } else if !matches!(by.field.stored, Stored::Column)
+                || !matches!(&*by.field.key, "name" | "trashed_at")
+            {
+                records = true;
+            }
+        }
+        match (typed, records) {
+            (false, _) => Source::Records,
+            (true, false) => Source::Typed,
+            (true, true) => Source::Both,
+        }
+    }
+}
+
+impl Source {
+    pub(super) const fn alias(&self) -> &'static str {
+        match self {
+            Self::Both => "typed.",
+            _ => "r.",
+        }
+    }
+
+    pub(super) fn write(&self, all: &mut Statement, table: &'static str) {
+        all.sql(if matches!(self, Self::Typed) {
+            " FROM typed_"
+        } else {
+            " FROM "
+        })
+        .sql(table)
+        .sql(" r");
+        if matches!(self, Self::Both) {
+            all.sql(" JOIN typed_")
+                .sql(table)
+                .sql(" typed ON typed.workspace_id=r.workspace_id AND typed.id=r.id");
+        }
+    }
+}
+
+impl Statement {
+    /// A calculated field brings its own count of missing rates. For an
+    /// amount on the record itself it is either one or zero.
+    pub(super) fn summand(
+        &mut self,
+        field: &Description,
+        missing: Option<&'static str>,
+    ) -> Result<(), Failure> {
+        self.sql(", ").quantity(field)?.sql(" AS one, ");
+        if let Some(count) = missing {
+            self.sql(count);
+        } else if matches!(field.is, super::Type::Money { .. }) {
+            self.sql("(")
+                .value(field)?
+                .sql(" IS NOT NULL AND ")
+                .quantity(field)?
+                .sql(" IS NULL)::int");
+        } else {
+            self.sql("0");
+        }
+        self.sql(" AS without_rate");
+        Ok(())
+    }
+
+    /// The number to compare, order or add. A sum rounds each amount first
+    /// and omits those without a rate. Presence still tests the amount itself.
+    pub(super) fn quantity(&mut self, field: &Description) -> Result<&mut Self, Failure> {
+        if let Stored::Own(Own {
+            of: OwnType::Money,
+            slot,
+            ..
+        }) = field.stored
+        {
+            self.sql("round(")
+                .value(field)?
+                .sql(" * ((SELECT all_rates($1))->>");
+            if let Some(slot) = slot {
+                self.sql(self.typed).sql("currency").at(slot);
+            } else {
+                let key = field.key.strip_prefix("own.").ok_or(Failure::Unavailable)?;
+                self.sql("(r.own->")
+                    .bind(key.to_owned())
+                    .sql("->>'currency')");
+            }
+            return Ok(self.sql(")::numeric, 2)"));
+        }
+        self.value(field)
+    }
+
+    /// Beyond the places of one type, convert JSON to the very same SQL type.
+    pub(super) fn own(&mut self, field: &Description, own: Own) -> Result<&mut Self, Failure> {
+        let key = field.key.strip_prefix("own.").ok_or(Failure::Unavailable)?;
+        if own.of == OwnType::YesNo {
+            self.sql("coalesce(");
+        }
+        if let Some(slot) = own.slot {
+            let prefix = match own.of {
+                OwnType::Text | OwnType::Link => "t",
+                OwnType::Person | OwnType::Choice => "c",
+                OwnType::Number | OwnType::Rating | OwnType::Money => "n",
+                OwnType::Date => "d",
+                OwnType::YesNo => "b",
+                OwnType::Several => "m",
+            };
+            self.sql(self.typed).sql(prefix).at(slot);
+        } else {
+            let (before, after) = match own.of {
+                OwnType::Text | OwnType::Link => ("(r.own->>", ") COLLATE neutral"),
+                OwnType::Person | OwnType::Choice => ("(r.own->>", ")::uuid"),
+                OwnType::Number | OwnType::Rating => ("(r.own->", ")::numeric"),
+                OwnType::Date => ("(r.own->>", ")::date"),
+                OwnType::Money => ("(r.own->", "->>'total')::numeric"),
+                OwnType::YesNo => ("(r.own->>", ")::boolean"),
+                OwnType::Several => (
+                    "(SELECT array_agg(v::uuid) FROM jsonb_array_elements_text(r.own->",
+                    ") v)",
+                ),
+            };
+            self.sql(before).bind(key.to_owned()).sql(after);
+        }
+        if own.of == OwnType::YesNo {
+            self.sql(",false)");
+        }
+        Ok(self)
+    }
+}
+
+#[cfg(test)]
+pub(crate) async fn grouped(
+    db: &sqlx::PgPool,
+    (kinds, of): (crate::records::kind::Kinds, &str),
+    workspace: uuid::Uuid,
+    group: &str,
+    sum: &str,
+) -> Vec<(String, String)> {
+    use super::{Asked, listed};
+    use crate::records::{kind::find, shape::Shape};
+    let mut db = db.acquire().await.unwrap();
+    let shape = Shape::read(&mut db, kinds, workspace).await.unwrap();
+    let kind = find(kinds, of).unwrap();
+    let fields = shape.of(kind);
+    let mut list = Query::read(&mut db, workspace, (kind, fields), Asked::default())
+        .await
+        .unwrap();
+    list.cuts.push((listed(fields, group).unwrap(), None));
+    let adds = With::Adds(listed(fields, sum).unwrap(), None);
+    let mut all = list.found_with(workspace, adds).unwrap();
+    all.sql(
+        "SELECT part0::text, amount(coalesce(sum(one),0)) FROM found GROUP BY part0 ORDER BY part0",
+    );
+    all.build_query_as().fetch_all(&mut *db).await.unwrap()
+}

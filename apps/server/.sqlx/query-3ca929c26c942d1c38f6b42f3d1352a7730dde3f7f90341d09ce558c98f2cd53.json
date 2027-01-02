@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO workspace_currencies(workspace_id,currency,rate) VALUES ($1,'EUR',$2::int)\n            ON CONFLICT (workspace_id,currency) DO UPDATE SET rate=excluded.rate",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3ca929c26c942d1c38f6b42f3d1352a7730dde3f7f90341d09ce558c98f2cd53"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM record_options WHERE workspace_id=$1 AND list=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b9dbbc37c03824a2a7f3d33573ccb5914533a8be6d5c361682517554d1e62ca7"
+}

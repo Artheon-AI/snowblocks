@@ -391,16 +391,14 @@ impl Fits<'_> {
                     }) if matches!(is, Type::Money { .. }) => {
                         all.sql(order);
                     }
+                    Stored::Own(_) => {
+                        all.quantity(field)?;
+                    }
                     _ => value(all)?,
                 }
                 let more = matches!(test, Test::MoreThan(_));
                 all.sql(if more { " > " } else { " < " });
-                let own = matches!((is, field.stored), (Type::Number, Stored::Own(_)));
-                all.bind(number.clone()).sql(if own {
-                    "::text::jsonb"
-                } else {
-                    "::text::numeric"
-                });
+                all.bind(number.clone()).sql("::text::numeric");
             }
             Test::Before(day) => {
                 value(all)?;

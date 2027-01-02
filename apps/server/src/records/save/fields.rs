@@ -480,6 +480,12 @@ pub(super) async fn give_back(
         let current = fields.all.iter().find(|f| f.id == change.id);
         let mut after = current.cloned();
         let mut records = 0;
+        if change.what == FieldDid::Erased {
+            returned
+                .field_rows
+                .push(json!({"kind":"field","id":change.id,"field":"removed",
+                "key":"","want":false,"because":super::Stays::Erased}));
+        }
         for diff in change.fields {
             let mut because = Some(super::Stays::Changed);
             if let Some(field) = &mut after {

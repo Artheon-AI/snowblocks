@@ -419,8 +419,11 @@ async fn undo_says_which_field_was_erased_and_keeps_its_value_out() {
         json!([{"field":key,"saw":18,"want":39},{"field":"first_name","saw":"Ada","want":"Ida"}]);
     let changed = office.save(who, json!([edit(&json!(id), edits)])).await;
     change(&office, who, &old, json!({"remove":{"count":1}})).await;
-    change(&office, who, &old, json!({"erase":true})).await;
+    let erased = change(&office, who, &old, json!({"erase":true})).await;
     cleaned(&office, key).await;
+    let undone = undo(&office, who, &erased["mark"]).await;
+    assert_eq!(undone["stayed"][0]["id"], old["id"], "{undone}");
+    assert_eq!(undone["stayed"][0]["because"], "erased");
     let undone = undo(&office, who, &changed["mark"]).await;
     assert_eq!(undone["stayed_count"], 1, "{undone}");
     assert_eq!(undone["stayed"][0]["field"], key);

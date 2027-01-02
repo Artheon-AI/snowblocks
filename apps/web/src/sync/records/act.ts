@@ -1,4 +1,5 @@
 import type { At } from "./edits";
+import type { Left } from "./for-many";
 import type { Did } from "./steps";
 import type {
   By,
@@ -66,6 +67,8 @@ export type Act = {
   place?: CardPlace;
   /** Cards that did not move, because somebody else was first or their stage is gone. */
   kept?: Kept[];
+  /** So many of several records stay as they are, and why. */
+  left?: { why: Left; count: number }[];
   /** So many of the cards are not on the board any more, because this leaves them out. */
   hidden?: { by: "filter" | "search"; count: number };
 };
@@ -105,6 +108,16 @@ export type OptionAct = {
   /** What the option is called that its records get. */
   to?: string | undefined;
   refused: (why: OptionRefused) => boolean;
+};
+
+/** How several records are changed together. */
+export type Setting = {
+  /** The message names the only one of them. */
+  isNamed?: boolean;
+  /** They say so now, or did already. */
+  saved?: () => void;
+  /** Hears why none of them was changed, and says whether somebody reads that where they are. */
+  refused?: (why: Problem) => boolean;
 };
 
 /** What somebody was shown before they erased a record, and who hears what came of it. */

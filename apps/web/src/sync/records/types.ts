@@ -183,7 +183,7 @@ export type Kind = {
   /** Days that have to lie ahead. Today is over too soon. */
   ahead?: string[];
   /** Fields of which one has to say something, and what it says to whoever empties the last one. */
-  together?: { fields: string[]; says: string };
+  together?: { fields: string[]; says: string; needs: string };
   /** What a field is called where it stands alone, if its description says it at length. */
   labels?: Record<string, string>;
   /**
@@ -234,7 +234,9 @@ export type Problem =
   /** The database went back to a copy before it was saved. */
   | "restored"
   /** The cell needs another record, such as a job title a company, and there is none. */
-  | "nowhere";
+  | "nowhere"
+  /** Somebody deleted the field. */
+  | "field_gone";
 
 /** Without a point if nothing changed. */
 type Saved =

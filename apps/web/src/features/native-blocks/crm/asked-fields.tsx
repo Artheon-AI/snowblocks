@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 
 import { Popover, PopoverContent } from "@/components/ui/popover";
+import { yesOrNo } from "@/features/records/offer";
 import { PickMany } from "@/features/records/picker";
 import { invalid } from "@/features/records/refused";
 import { amountIn } from "@/features/records/sentence";
@@ -8,7 +9,7 @@ import { useSource, wordsOf } from "@/features/records/source";
 import { Value } from "@/features/records/value";
 import { linesOf, textOf } from "@/sync/records/columns";
 import { isSeveral, ownType, readValue } from "@/sync/records/reading";
-import type { Field, FieldType } from "@/sync/records/types";
+import type { Field } from "@/sync/records/types";
 import { Chosen, DayField, Labelled, Line, Opener, type LineProps } from "./fields";
 import type { Draft } from "./making";
 import { ownText } from "./own-values";
@@ -68,13 +69,6 @@ export function AskedFields({
   );
 }
 
-const yesOrNo: FieldType = {
-  type: "choice",
-  options: [
-    { id: "true", name: "Yes", colour: "", means: null },
-    { id: "false", name: "No", colour: "", means: null },
-  ] as unknown as Extract<FieldType, { type: "choice" }>["options"],
-};
 const keyboards = { link: "url", number: "decimal", money: "decimal" } as const;
 
 /** One of them, which takes a value as a cell does. */

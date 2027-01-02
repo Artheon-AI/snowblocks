@@ -150,7 +150,7 @@ just snowblocks job show -w Tidewell --as felix
 | Change a value of a record | The button **Change …**, such as **Change status** |
 | Read what happened | The list **Activity**, and the buttons in the group **What shows** above it. The newest six are in the overview, under **Recent activity**, and **All** there opens the tab |
 | See who works at a company | The tab **Contacts** of it, and then the list **Contacts** |
-| Change several | Tick the rows, then **Edit a field** or **Assign** below them. It is one change with one Undo |
+| Change several | Tick the rows, then **Edit a field** or **Assign** below them. It is one change with one Undo, and the Undo keeps what somebody changed since |
 | Delete or bring back | **More** at the head of a record, the menu of a row or the selected rows, then **Delete**. **Restore** is in the line above the name and in **Trash** |
 | Erase for good | **Erase now** above the name, or in the window **Trash** |
 | Take back what you did last | **Undo** in the message, or ⌘Z or Ctrl+Z |
@@ -164,6 +164,10 @@ To see both warnings, press **New contact** in Tidewell as Nora. `zoe lindgren` 
 To see Activity live, open Zoë Lindgren as Nora and Nordlys as Félix, and change the location as Nora. Both lists have it at the top within 1.5 seconds, and that of Nordlys ends in `for Zoë Lindgren`. While a page changes often, its list follows at most every two seconds.
 
 To see that a note in it is the real one, press its title as Nora and type. As Félix, take the record out of what the note is about, or put the note into the trash. In the first case it stays open until Nora closes it. In the second it closes, and what was not saved stands above the list to copy. `just journey follow-ups-browser` goes through a day of tasks, a file and a note with three people, one of them without a connection for a while.
+
+**Edit a field** offers every field that somebody can change on one record, also one that is no column now and those of the team. The name, **Added**, what the server works out and the fields of a company on a contact are missing. Each type has its own editor: a list, ticks, a day, or a box with **Change**, which is called **Empty** while nothing is in it. Ticks replace what was there. Text that the box cannot read turns it red and changes nothing. A message names those that stayed as they were: `2 contacts have the status of the company`.
+
+To see what happens when a field goes away meanwhile, tick three companies as Félix, open **Edit a field**, choose a field of the team and type something. Delete that field as Nora with `field remove`. The editor says **Nothing was changed. Somebody deleted this field.** and keeps the text. It does the same when Félix becomes a Viewer.
 
 To see a conflict, open the same cell as Nora and as Félix, type in both and press Enter as Félix. Under Nora's cell stands `Félix Moreau changed this to …`, and the text of Nora is still there. Change it with an agent instead, and it is named with its person. Do the same with Nora offline: their text stays in the cell with an amber dot, and is saved or asked about once Nora is back. Mia is a Viewer and can select a cell but not type in it.
 

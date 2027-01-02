@@ -14,6 +14,7 @@ import { Words } from "./message-words";
 import { NameOf } from "./record-link";
 import { useSource } from "./source";
 import { NotReturned } from "./stayed";
+import { useLeft } from "./where";
 
 /** What a message is about: something that this person did, or that there was nothing to undo. */
 type About = {
@@ -291,6 +292,8 @@ function Message({ act }: { act: Act }) {
   const id = what.did === "edited" ? what.at.id : more.length ? undefined : one;
   const others = [...(undone?.stayed ?? []), ...(taken ?? []).flatMap(({ has }) => has ?? [])];
   const { brought } = act;
+  // Where nothing was changed, the first of these is the message itself.
+  const left = useLeft()(act).slice(change ? 0 : 1);
   const also = state === "done" && block.also?.(act);
   /** Where somebody finds what is not saved, if its kind has a page. */
   const page =
@@ -333,6 +336,12 @@ function Message({ act }: { act: Act }) {
       }
     >
       <Words act={act} />
+      {state === "done" &&
+        left.map((line) => (
+          <p key={line} className="text-text-2">
+            {line}
+          </p>
+        ))}
       {undone && <NotReturned undone={undone} />}
       {also && <p className="text-text-2">{also}</p>}
       {brought && (

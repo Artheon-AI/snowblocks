@@ -545,6 +545,33 @@ async function deletingInTheTable(north: Place, { dev, cam }: Record<"dev" | "ca
   ]);
   await isStill();
 
+  // One field of three of them. Taking it back keeps what Cam said of one since.
+  await dev.select(two);
+  for (const key of ["x", "ArrowDown", "x", "ArrowDown", "x"]) await dev.page.keyboard.press(key);
+  await ticked(dev).getByRole("button", { name: "Edit a field" }).press("Enter");
+  await dev.page.getByRole("combobox", { name: "Which field" }).waitFor();
+  await dev.page.keyboard.type("phone");
+  await dev.page.keyboard.press("Enter");
+  const editor = dev.page.getByRole("dialog", { name: "Edit a field" });
+  await editor.getByText("Phone of 3 contacts").waitFor();
+  await dev.page.keyboard.type("+44 20 7946 0011");
+  await dev.page.keyboard.press("Enter");
+  await dev.page.getByRole("dialog", { name: "Phone changed for 3 contacts" }).waitFor();
+  await cam.shows(three, "+44 20 7946 0011", "main_phone");
+  await cam.edit(three, "+44 20 7946 0022", "main_phone");
+  await dev.shows(three, "+44 20 7946 0022", "main_phone");
+  await dev.page.keyboard.press("ControlOrMeta+z");
+  await dev.page
+    .getByRole("dialog", { name: /^Undone: phone changed for 3 contacts, but/ })
+    .waitFor();
+  for (const c of [dev, cam]) {
+    await c.shows(three, "+44 20 7946 0022", "main_phone");
+    for (const id of [two, four])
+      await c.cell(id, "main_phone").getByText("7946").waitFor({ state: "detached" });
+  }
+  await dev.page.getByRole("grid").press("Escape");
+  await dev.page.getByRole("grid").press("Escape");
+
   // One of them, from its menu. Taking back a name moves no row either.
   await dev.edit(one, "Zz 0");
   await dev.select(four);
@@ -566,10 +593,12 @@ async function deletingInTheTable(north: Place, { dev, cam }: Record<"dev" | "ca
     ),
     200,
   );
-  // Dev changed something here, so for Dev they stay until then.
-  await dev.page.getByRole("grid").press("Escape");
-  await dev.button("Update rows").click();
-  for (const c of [dev, cam]) await c.counts(before);
+  // Both changed something here, so for them they stay until then.
+  for (const c of [dev, cam]) {
+    await c.page.getByRole("grid").press("Escape");
+    await c.button("Update rows").click();
+    await c.counts(before);
+  }
 }
 
 /**

@@ -257,7 +257,7 @@ function useWalkSteps({
     },
     postpone: (day: Day) => {
       if (id === undefined || isWaiting) return;
-      records.editAll([id], { kind: "task", column: "due" }, day, true);
+      records.editAll([id], { kind: "task", column: "due" }, day, { isNamed: true });
       change({ moved: { ...walk.moved, [id]: day } }, at + 1);
     },
     /** They said the next step of the deal, or skipped it. */

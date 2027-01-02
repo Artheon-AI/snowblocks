@@ -1,6 +1,6 @@
 import { readMoney, typeMoney } from "@/lib/amounts";
 import { valueFrom } from "@/sync/records/columns";
-import { leadsTo, newName } from "@/sync/records/newcomers";
+import { chosen, leadsTo, newName } from "@/sync/records/newcomers";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { RecordKind } from "@/lib/place";
 import type { Field, Option } from "@/sync/records/types";
@@ -79,7 +79,9 @@ export const dealMaking: Making = {
     const value = amount(draft.value, all);
     return {
       ...Object.fromEntries(
-        Object.entries(said).flatMap(([field, one]) => (one.trim() ? [[field, one.trim()]] : [])),
+        Object.entries(said).flatMap(([field, one]) =>
+          one.trim() ? [[field, chosen(one.trim())]] : [],
+        ),
       ),
       ...(draft.company && { company: leadsTo(draft.company) }),
       ...(draft.contacts.length && { contacts: draft.contacts.map(leadsTo) }),

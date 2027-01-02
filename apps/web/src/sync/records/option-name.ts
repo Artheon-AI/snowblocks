@@ -12,6 +12,13 @@ export const cleanName = (name: string) =>
 export const optionName = (name: string) =>
   cleanName(name).toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 
+const COLOURS = ["blue", "violet", "amber", "teal", "slate", "green", "red"];
+/** The colour that the server gives a new option: the one that the fewest have. */
+export function nextColour(options: { colour: string }[]) {
+  const used = (colour: string) => options.filter((one) => one.colour === colour).length;
+  return COLOURS.toSorted((one, other) => used(one) - used(other))[0]!;
+}
+
 /** The one among them that has this name, however it is written. */
 export const called = <One extends { name: string }>(all: One[], name: string) => {
   const wanted = optionName(name);

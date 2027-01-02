@@ -49,6 +49,39 @@ it("asks for the fields that the team wants, and says what it understood", async
   });
 });
 
+it("adds options with the record that needs them, and says there who removed one", async () => {
+  const fields = asked(own("several", "Markets"), own("choice", "Level"));
+  const p = await begin(fields, ([deal]) => {
+    if (deal!.add["own.choice"] !== "south") return undefined;
+    fields[1] = {
+      ...fields[1]!,
+      options: [{ id: "south", name: "South", colour: "blue", removed: true }],
+    } as (typeof fields)[number];
+    const about = { at: 0, id: deal!.id, kind: "deal", field: "own.choice", want: "south" };
+    return { problem: "invalid", problems: [{ ...about, reason: "removed" } as PutProblem] };
+  });
+  await dialog.getByLabelText("Markets").click();
+  await userEvent.keyboard("East{Enter}nor{Enter}{Escape}");
+  await dialog.getByLabelText("Level").click();
+  await userEvent.keyboard("sou{Enter}");
+  // The list comes from ours here, and Nora is an Admin.
+  await dialog.getByLabelText("Stage").click();
+  await userEvent.keyboard("Trial{Enter}");
+  await expect.element(dialog.getByLabelText("Stage")).toHaveTextContent("TrialNew");
+  expect(p.adds).toEqual([]);
+  await add.click();
+  await expect.element(dialog.getByText("Somebody removed South")).toBeVisible();
+  await dialog.getByLabelText("Level").click();
+  expect(page.getByRole("option", { name: "South" }).elements()).toEqual([]);
+  await userEvent.keyboard("Silver{Enter}");
+  await add.click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(p.adds.at(-1)!.all[0]!.add).toMatchObject({
+    ...{ "own.several": [{ new: "East" }, "north"], "own.choice": { new: "Silver" } },
+    stage: { new: "Trial" },
+  });
+});
+
 it("keeps the line of a field that somebody deletes, and adds everything else", async () => {
   const fields = asked(own("text", "Rival"), own("number", "Seats"));
   const p = await begin(fields);

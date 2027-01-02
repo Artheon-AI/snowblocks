@@ -98,7 +98,7 @@ export function NewTask({ known, toAll, close, finalFocus }: Adds) {
         },
       });
     }
-    const { name, why } = whyNot(result.problems, fields);
+    const { name, why } = whyNot(result, fields);
     if (name === "title") refuse(why);
     else setWrong({ all: why });
   }

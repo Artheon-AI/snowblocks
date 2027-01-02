@@ -103,10 +103,10 @@ export function NewDeal({ known, show, close, finalFocus }: Adds) {
     if ("id" in result) return show("deal", result.id);
     const [{ at: which, field } = {}] = result.problems;
     if ((which ?? steps.current) < steps.current)
-      return refuse("step", whyNot(result.problems, records.fields("task")).why);
+      return refuse("step", whyNot(result, records.fields("task")).why);
     // Somebody deleted it a moment ago. Its line says so, and everything else can be added.
     if (await isGone(records, "deal", field)) return refuse(field!, "");
-    const { name = "", why } = whyNot(result.problems, records.fields("deal"));
+    const { name = "", why } = whyNot(result, records.fields("deal"));
     const at = lineOf[name] ?? name;
     if (name && (at in draft || isOwn(at) || at === "contacts")) refuse(at, why);
     else setWrong({ all: why });

@@ -1,7 +1,7 @@
 import { readMoney, sayAmount, type Money, type Refused } from "@/lib/amounts";
 import { small } from "./changes";
 import { ownType } from "@/sync/records/reading";
-import type { FieldType } from "@/sync/records/types";
+import type { FieldType, Problem } from "@/sync/records/types";
 
 /** What is wrong with an amount that somebody typed, by what was read of it. */
 export function refusedMoney(currencies: string[], read: Money | Refused) {
@@ -20,6 +20,21 @@ export const forAdmins =
 /** The team took the option away that somebody chose. */
 export const removed = (label: string) =>
   `This ${label === "Lost because" ? "reason" : small(label)} was removed. Choose another one.`;
+/** Why an option was not added with the value that somebody typed. */
+export function whyNoOption(problem: Problem | undefined) {
+  switch (problem) {
+    case "options_for_admins":
+      return onlyAdmins;
+    case "option_limit":
+      return "There are as many of these as there can be. Somebody has to remove one first.";
+    case "option_name_taken":
+      return "There are several with this name. Choose one from the list.";
+    case "invalid_name":
+      return "A name has 1 to 60 letters.";
+    default:
+      return undefined;
+  }
+}
 /** What is wrong with a value that the server refused. */
 export function invalid(is: FieldType, text = "") {
   switch (is.type) {

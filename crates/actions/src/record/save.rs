@@ -19,7 +19,25 @@ pub(super) async fn save(
     records: Vec<Value>,
 ) -> Result<Value, Outcome> {
     let input = json!({ "workspace": place.context, "records": records });
-    save_with(work, place, names, "saveRecords", input).await
+    let saved = save_with(work, place, names, "saveRecords", input).await?;
+    // The change is already saved even if we cannot read the new names.
+    let changed = records
+        .iter()
+        .filter(|record| adds_choice(record))
+        .map(|record| text(&record["kind"]))
+        .collect::<BTreeSet<_>>();
+    for kind in changed {
+        let _ = names.read_fields(work, kind, false).await;
+    }
+    Ok(saved)
+}
+
+fn adds_choice(value: &Value) -> bool {
+    match value {
+        Value::Array(values) => values.iter().any(adds_choice),
+        Value::Object(parts) => value["new"].is_string() || parts.values().any(adds_choice),
+        _ => false,
+    }
 }
 
 /// Run this operation, and say what is in the way if it is refused.

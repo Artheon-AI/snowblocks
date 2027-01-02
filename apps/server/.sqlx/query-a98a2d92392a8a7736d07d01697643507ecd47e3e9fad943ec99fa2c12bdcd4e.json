@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO record_options\n        SELECT o.* FROM jsonb_populate_record(NULL::record_options, $1) o ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a98a2d92392a8a7736d07d01697643507ecd47e3e9fad943ec99fa2c12bdcd4e"
+}

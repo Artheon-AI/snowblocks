@@ -15,6 +15,7 @@ serde.workspace = true
 serde_json.workspace = true
 snowblocks-local.workspace = true
 strsim.workspace = true
+unicode-normalization.workspace = true
 url.workspace = true
 
 [lints]

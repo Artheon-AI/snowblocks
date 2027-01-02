@@ -242,7 +242,10 @@ pub(super) fn start<'a>(
             }
             (Start::Means(wanted), Type::Choice { options, .. }) => {
                 let means = |one: &&Choice| one.means.as_deref() == Some(wanted) && !one.removed;
-                let option = options.iter().find(means);
+                let option = options
+                    .iter()
+                    .find(means)
+                    .or_else(|| options.iter().find(|one| !one.removed));
                 option.map(|one| one.id.to_string().into())
             }
             (Start::Adder, _) => actor.account.map(|account| account.to_string().into()),

@@ -105,12 +105,13 @@ async fn apply(
         earlier.sums = worth(&mut write, actor.workspace, &asked, input.worth).await?;
         return Ok(earlier);
     }
-    let sets = options::Sets::of(kinds, &asked);
-    options::hold(&mut write, actor.workspace, &sets).await?;
-    let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
-    let new = newcomers(&mut write, kinds, &shape, &actor, data).await?;
+    let (shape, resolved, options) =
+        options::inline::prepare(&mut write, kinds, &actor, &asked, data).await?;
+    let values = resolved.as_deref().unwrap_or(data);
+    let new = newcomers(&mut write, kinds, &shape, &actor, values).await?;
     let named = match &new {
         Some(new) => self::read::asked(kinds, &new.records, usize::MAX),
+        None if resolved.is_some() => self::read::asked(kinds, values, MOST),
         None => None,
     };
     let all = named.as_deref().unwrap_or(&asked);
@@ -164,6 +165,7 @@ async fn apply(
         writing = stretch.starts || stretch.previous.is_some();
         saved.joined = stretch.mark.map(|id| id.to_string());
         let beside = Beside {
+            options,
             reserved: authority.delivery(),
             stretch,
             arranged: remembered(&arranged)?,
@@ -356,6 +358,7 @@ struct Beside<'a> {
 
 /// What the history says about them.
 struct Actor {
+    manages: bool,
     workspace: Uuid,
     /// None for the server.
     account: Option<Uuid>,

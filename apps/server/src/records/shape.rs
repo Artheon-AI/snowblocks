@@ -139,7 +139,7 @@ async fn choices(
     workspace: Uuid,
 ) -> Result<HashMap<String, Vec<Choice>>, Failure> {
     let rows = sqlx::query!(
-        r#"SELECT id, list, name, colour, means, removed_at IS NOT NULL AS "removed!",
+        r#"SELECT id, list, name, colour, means, CASE WHEN successor IS NOT NULL THEN offered_option(workspace_id,successor) END AS "successor?", removed_at IS NOT NULL AS "removed!",
                 option_numbers(o) AS "numbers!: Json<BTreeMap<String, i64>>"
             FROM record_options o WHERE workspace_id = $1 ORDER BY list, place, id"#,
         workspace,
@@ -154,6 +154,7 @@ async fn choices(
             colour: row.colour,
             means: row.means,
             removed: row.removed,
+            successor: row.successor,
             numbers: row.numbers.0,
         });
     }

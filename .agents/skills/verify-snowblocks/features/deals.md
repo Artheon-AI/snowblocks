@@ -202,6 +202,23 @@ just snowblocks api listPipelineStage --stage "$STAGE" -w Tidewell --as mia
 
 Nothing here yet.
 
+### Options of a field
+
+The Owner and Admins change industry, status, source, type, role, stage and reason. Editors can also change the choices of fields the team added. Use the field key or a qualified name. A source is shared by contacts, companies and deals.
+
+```sh
+ADDED=$(just snowblocks option add industry Logistics -w Tidewell --as nora | jq -r .change)
+just snowblocks record undo "$ADDED" -w Tidewell --as nora
+just snowblocks field add company Tier choice --options 'Silver, Gold' -w Tidewell --as felix
+just snowblocks record add company name=Solby Tier=Silver -w Tidewell --as felix
+MOVED=$(just snowblocks option remove company.Tier Silver --to Gold -w Tidewell --as felix | jq -r .change)
+just snowblocks record undo "$MOVED" -w Tidewell --as felix
+just snowblocks record edit Solby Tier=new:Bronze -w Tidewell --as felix
+just snowblocks option edit company.Tier Bronze --name Copper --colour grey --before Gold -w Tidewell --as felix
+```
+
+Check Solby gets Gold and then Silver again. Without `--to` the refusal counts the records that would move, including those in the trash. `--to none` clears an optional field. Add an option with `new:NAME` in a value and undo both together. Try the same with `option_add`, `option_edit`, `option_remove` and `record_undo`. Félix cannot add an industry and Mia cannot change either field.
+
 ### Stages and reasons
 
 The Owner and Admins change them. `--before last` is the end of the list, for a stage the last open place.

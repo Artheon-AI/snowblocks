@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT found.id AS \"id!\" FROM (\n            SELECT id FROM deals WHERE $2 = 'stage' AND workspace_id = $1 AND stage = $3\n            UNION ALL\n            SELECT id FROM deals WHERE $2 = 'lost_because' AND workspace_id = $1\n                AND lost_because = $3\n            UNION ALL\n            SELECT id FROM deals WHERE $2 = 'type' AND workspace_id = $1 AND type = $3\n            UNION ALL\n            SELECT id FROM deals WHERE $2 = 'source' AND workspace_id = $1 AND source = $3\n            UNION ALL\n            SELECT deal_id FROM deal_contacts WHERE $2 = 'role' AND workspace_id = $1 AND role = $3\n        ) found (id) ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "74b25107e15d0811112f909eb7a604568f60ab2ac57ae0ae2149ff4a071c5af3"
+}

@@ -50,7 +50,9 @@ pub(crate) enum Failure {
     FieldUnknown,
     FieldNameTaken,
     FieldLimit,
-    FieldChanged,
+    FieldChanged {
+        now: serde_json::Value,
+    },
     FieldUsed {
         records: i64,
     },
@@ -74,6 +76,9 @@ pub(crate) enum Failure {
     /// Snowblocks knows this option by what it means, so only its name changes, or nothing stands
     /// there.
     OptionFixed,
+    OptionMany {
+        records: usize,
+    },
     /// Records have it, and nobody said which one they get.
     OptionUsed {
         records: i64,
@@ -218,11 +223,12 @@ impl IntoResponse for Failure {
             | Self::OptionChanged { .. }
             | Self::FieldNameTaken
             | Self::FieldLimit
-            | Self::FieldChanged
+            | Self::FieldChanged { .. }
             | Self::FieldUsed { .. }
             | Self::OptionNameTaken
             | Self::OptionLimit { .. }
             | Self::LastOption
+            | Self::OptionMany { .. }
             | Self::OptionFixed
             | Self::OptionUsed { .. }
             | Self::LayoutChanged

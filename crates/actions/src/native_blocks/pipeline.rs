@@ -1,5 +1,6 @@
 //! The group `pipeline`: the board of deals, with what each stage is worth, and a move on it. Everything
 //! else about a deal is in the group `record`.
+mod fields;
 pub mod option;
 
 use serde_json::{Value, json};

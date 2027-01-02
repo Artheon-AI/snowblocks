@@ -1,4 +1,5 @@
 //! Own fields as a page that knows only the API sees them.
+mod races;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -397,4 +398,193 @@ async fn field_counts_are_optional_and_count_each_visible_record_once() {
     assert_eq!(field(&counts, tick)["filled"], 0);
     assert_eq!(field(&counts, key)["filled"], 1);
     assert!(field(&counts, "first_name").get("filled").is_none());
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn own_options_allow_an_editor_and_move_each_choice_once() {
+    let office = Office::open().await;
+    let who = &joins(&office.db, &office.business, "editor").await;
+    let field = office
+        .ok(
+            who,
+            CHANGE,
+            ask(json!({"add":{"type":"several","name":"Rank"}})),
+        )
+        .await;
+    let key = field["field"]["key"].as_str().unwrap();
+    let path = "records/options/change";
+    let wish = |mut v: Value| {
+        v["operation_id"] = json!(Uuid::new_v4());
+        v["list"] = json!(format!("contact.{key}"));
+        v
+    };
+    let add = async |name: &str| {
+        office
+            .ok(who, path, wish(json!({"add":{"name":name}})))
+            .await["option"]["id"]
+            .clone()
+    };
+    let a = add("Sílver Moon").await;
+    let b = add("Gold").await;
+    let duplicate = wish(json!({"add":{"name":" SILVER   moon "}}));
+    assert_eq!(
+        office.post(who, path, duplicate).await.1["error"],
+        "option_name_taken"
+    );
+    let one = office
+        .add(who, json!({"first_name":"Anya",(key):[a]}))
+        .await;
+    let both = office
+        .add(who, json!({"first_name":"Ben",(key):[a,b]}))
+        .await;
+    let removed = office
+        .ok(who, path, wish(json!({"id":a,"remove":{"to":b}})))
+        .await;
+    assert_eq!(removed["records"], 2);
+    assert_eq!(office.read(who, &one).await[key], json!([b]));
+    assert_eq!(office.read(who, &both).await[key], json!([b]));
+    undo(&office, who, &removed["mark"]).await;
+    assert_eq!(office.read(who, &one).await[key], json!([a]));
+    assert_eq!(
+        office.read(who, &both).await[key].as_array().unwrap().len(),
+        2
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn one_field_save_changes_its_options_and_records_or_nothing() {
+    let office = Office::open().await;
+    let who = &joins(&office.db, &office.business, "editor").await;
+    let made=office.ok(who,CHANGE,ask(json!({"add":{"type":"choice","name":"Rank","options":[{"name":"A"},{"name":"B"},{"name":"C"}]}}))).await;
+    let key = made["field"]["key"].as_str().unwrap();
+    let field = async || {
+        let all = office
+            .ok(who, "records/fields", json!({"kind":"contact"}))
+            .await;
+        let mut field = all["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["field"] == key)
+            .unwrap()
+            .clone();
+        field["options"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|o| o["removed"] != true);
+        field
+    };
+    let before = field().await;
+    let [a, b, c] = [0, 1, 2].map(|i| before["options"][i]["id"].clone());
+    let record = office.add(who, json!({"first_name":"Ada",(key):a})).await;
+    let rows = before["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| json!({"id":o["id"],"name":o["name"],"colour":o["colour"]}))
+        .collect::<Vec<_>>();
+    let mut request = ask(
+        json!({"id":before["id"],"saw":{"name":"Rank","ask":false,"options":rows},
+        "edit":{"name":"Tier","ask":true,"options":[{"id":c,"name":"Gold","colour":"red"},{"name":"New"},{"id":b,"name":"Silver"},{"id":a,"remove":{}}]}}),
+    );
+    assert_eq!(
+        office.post(who, CHANGE, request.clone()).await.1["error"],
+        "option_used"
+    );
+    assert_eq!(field().await, before);
+    request["edit"]["options"][3]["remove"]["to"] = b.clone();
+    let saved = office.ok(who, CHANGE, request.clone()).await;
+    assert_eq!(office.ok(who, CHANGE, request.clone()).await, saved);
+    let after = field().await;
+    assert_eq!(after["name"], "Tier");
+    assert_eq!(after["ask"], true);
+    assert_eq!(after["options"][0]["colour"], "red");
+    assert_eq!(after["options"][1]["name"], "New");
+    assert_eq!(office.read(who, &record).await[key], b);
+    request["saw"]["name"] = json!("Tier");
+    request["saw"]["ask"] = json!(true);
+    let stale = office.post(who, CHANGE, ask(request)).await.1;
+    assert_eq!(stale["error"], "field_changed");
+    assert_eq!(stale["now"]["options"][0]["name"], "Gold");
+    assert_eq!(field().await, after);
+    let back = undo(&office, who, &saved["mark"]).await;
+    assert_eq!(field().await, before);
+    assert_eq!(office.read(who, &record).await[key], a);
+    undo(&office, who, &back["undo"]).await;
+    assert_eq!(field().await, after);
+    assert_eq!(office.read(who, &record).await[key], b);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn inline_options_save_with_the_value_and_undo_with_it() {
+    let office = Office::open().await;
+    let who = &joins(&office.db, &office.business, "editor").await;
+    let made = office
+        .ok(
+            who,
+            CHANGE,
+            ask(json!({"add":{"type":"choice","name":"Rank"}})),
+        )
+        .await;
+    let key = made["field"]["key"].as_str().unwrap();
+    let options = async || {
+        let all = office
+            .ok(who, "records/fields", json!({"kind":"contact"}))
+            .await;
+        all["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["field"] == key)
+            .unwrap()["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|o| o["removed"] != true)
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let add =
+        json!({"kind":"contact","add":{"first_name":"Ada",(key):{"new":"Silver","colour":"blue"}}});
+    let mixed =
+        json!([add,{"kind":"contact","add":{"first_name":"Bea","source":{"new":"Conference"}}}]);
+    let denied = office
+        .post(who, "records/save", super::records::saving(mixed))
+        .await;
+    assert_eq!(denied.0, 403);
+    assert_eq!(options().await, Vec::<Value>::new());
+    let refused = json!([add,{"kind":"contact","add":{"unknown":true}}]);
+    assert_ne!(office.refused(who, refused).await, Vec::<Value>::new());
+    assert_eq!(options().await, Vec::<Value>::new());
+    let save = super::records::saving(json!([add]));
+    let saved = office.ok(who, "records/save", save.clone()).await;
+    assert_eq!(office.ok(who, "records/save", save).await, saved);
+    let id = &saved["records"][0]["id"];
+    let read = || office.read(who, id.as_str().unwrap());
+    assert_eq!(read().await[key], options().await[0]["id"]);
+    let back = undo(&office, who, &saved["mark"]).await;
+    assert!(options().await.is_empty(), "{back}");
+    assert!(read().await[key].is_null());
+    undo(&office, who, &back["undo"]).await;
+    assert_eq!(read().await[key], options().await[0]["id"]);
+    let edits = json!([{"field":key,"saw":read().await[key],"want":{"new":"Gold"}}]);
+    let edited = office.save(who, json!([edit(id, edits)])).await;
+    assert_eq!(options().await.len(), 2);
+    undo(&office, who, &edited["mark"]).await;
+    assert_eq!(options().await.len(), 1);
+    let another = office.add(who, json!({"first_name":"Ben"})).await;
+    let silver = read().await[key].clone();
+    let fill = |id: &Value, saw: Value, name: &str| {
+        let changes = json!([{"field":key,"saw":saw,"want":{"new":name}}]);
+        office.save(who, json!([edit(id, changes)]))
+    };
+    let (a, b) = tokio::join!(
+        fill(id, silver, "Ice Blue"),
+        fill(&json!(another), Value::Null, " Íce  BLUE ")
+    );
+    assert_eq!(options().await.len(), 2, "{a} {b}");
+    assert_eq!(read().await[key], office.read(who, &another).await[key]);
 }

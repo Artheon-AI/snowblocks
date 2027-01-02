@@ -162,6 +162,10 @@ pub(crate) struct Choice {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     pub(crate) removed: bool,
+    /// For a removed option, the one offered in its place today, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<String>)]
+    pub(crate) successor: Option<Uuid>,
     /// The numbers that only the options of its list have, such as `chance`, or `most_days`: so many
     /// days a record is meant to have it, and longer is worth a look.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -178,6 +182,7 @@ impl Choice {
             colour: String::new(),
             means: None,
             removed: false,
+            successor: None,
             numbers: BTreeMap::new(),
         }
     }
@@ -590,8 +595,6 @@ pub(super) struct Unoffered<'a> {
     pub(super) field: &'a Field,
     pub(super) says: &'a Value,
     pub(super) reason: Reason,
-    /// Whether it would take the place of something else.
-    pub(super) replaces: bool,
 }
 
 /// What a record says for the first time that nobody is offered any more, by its field and why that
@@ -611,7 +614,7 @@ pub(super) fn unoffered<'a>(
     };
     let wrong = after.iter().filter_map(|(field, says)| {
         let (of, saw) = (find(all, &field.name)?, before.get(field));
-        let mut replaces = saw.is_some();
+
         let reason = match &of.is {
             Type::Money { .. }
                 if matches!(of.stored, Stored::Own(_))
@@ -625,7 +628,7 @@ pub(super) fn unoffered<'a>(
             Type::Link(link)
                 if link.parts.iter().any(|part| {
                     let saw = saw.map(|link| &link[part.key()]);
-                    replaces = saw.is_some_and(|saw| !saw.is_null());
+
                     is_gone(&part.is.is, saw, &says[part.key()])
                 }) =>
             {
@@ -638,7 +641,6 @@ pub(super) fn unoffered<'a>(
             field,
             says,
             reason,
-            replaces,
         })
     });
     wrong.collect()
@@ -765,6 +767,7 @@ mod tests {
             colour: "blue".to_owned(),
             means: None,
             removed: false,
+            successor: None,
             numbers: BTreeMap::new(),
         }];
         let list = "status".into();

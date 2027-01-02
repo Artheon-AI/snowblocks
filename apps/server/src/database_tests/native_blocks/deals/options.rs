@@ -288,7 +288,8 @@ async fn a_list_refuses_what_does_not_fit_it() {
             assert_eq!(why, (status, &error.into()), "{asked}");
         }
     }
-    let said = sales.denies("status", new(json!({ "name": "A" }))).await;
+    sales.changes("status", new(json!({ "name": "A" }))).await;
+    let said = sales.denies("unknown", new(json!({ "name": "A" }))).await;
     assert_eq!(said.0, 400);
 }
 

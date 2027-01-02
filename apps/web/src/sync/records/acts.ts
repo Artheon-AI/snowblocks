@@ -1,21 +1,14 @@
-import { isOver, isThere, withoutValuesOf, type Act, type Erasing, type OptionAct } from "./act";
+import { isOver, isThere, withoutValuesOf, type Act, type Erasing } from "./act";
 import type { At } from "./edits";
 import { createFinishing, isDone, type Rows } from "./finishing";
 import { createMoves, type Move } from "./moves";
+import { createOptionActs } from "./option-acts";
 import { createSetting } from "./setting";
 import * as steps from "./steps";
 import type { Back, Did, Step } from "./steps";
 import type { Store } from "./store";
 import type { Undos } from "./undos";
-import type {
-  Column,
-  Follows,
-  Named,
-  OptionChange,
-  PartOfRun,
-  RecordData,
-  Requests,
-} from "./types";
+import type { Column, Follows, Named, PartOfRun, RecordData, Requests } from "./types";
 
 /** The server takes so many records as one change. */
 export const MOST_AT_ONCE = 500;
@@ -107,6 +100,11 @@ export function createActs({
     all = all.map((act) => (act.id === id ? { ...act, ...change } : act));
     changed();
   }
+  /** Somebody reads elsewhere what became of it, or nobody has to. */
+  function drop(id: string) {
+    all = all.filter((one) => one.id !== id);
+    changed();
+  }
   function begin(act: Act) {
     const over = all.filter(isOver);
     const old = over.slice(0, Math.max(0, over.length - MOST));
@@ -180,9 +178,8 @@ export function createActs({
     if (!answer) return;
     if ("problem" in answer) {
       done = steps.dropped(done, act.id);
-      if (refused?.(answer.problem)) all = all.filter((one) => one.id !== act.id);
-      else set(act.id, { state: "refused", problem: answer.problem });
-      return changed();
+      if (refused?.(answer.problem)) return drop(act.id);
+      return set(act.id, { state: "refused", problem: answer.problem });
     }
     // The page of the record is there until the next line.
     erased?.();
@@ -266,6 +263,11 @@ export function createActs({
     ...{ requests, store, edits, columnOf, begin, set, ask, made, wake },
     steps: told,
   });
+  const changeOption = createOptionActs({
+    ...{ requests, store, options, boards, begin, set, drop, ask, queue, made, wake },
+    steps: told,
+    isInLine: () => inLine > 0,
+  });
   /** Take back a drop within a column, which the history does not know. */
   function putBack({ what }: Step) {
     if (what.did !== "placed") return;
@@ -275,49 +277,6 @@ export function createActs({
     queue(() => moves.putBack(act, what, id));
   }
 
-  /**
-   * Change the options of a list, one change after the other. Every place shows it at once.
-   * `refused` hears why it was not saved, and says whether somebody reads that where they are.
-   */
-  function changeOption(
-    change: OptionChange,
-    { name, what, to, refused }: OptionAct,
-  ): { id: string; done: Promise<void> } {
-    const id = crypto.randomUUID();
-    const said: Did = { did: "option", list: change.list, name, what, gave: to };
-    const state = inLine ? "waiting" : "doing";
-    const act = begin({ id, does: "edit", what: said, state });
-    done = steps.add(done, { id, what: said });
-    made();
-    options.show(id, change);
-    const answered = new Promise<void>((over) =>
-      queue(async () => {
-        const answer = await ask(act, () => requests.option(id, change));
-        if (!answer || "problem" in answer) {
-          options.drop(id);
-          if (answer) {
-            ended(id);
-            if (refused(answer)) all = all.filter((one) => one.id !== id);
-            else set(id, { state: "refused", problem: answer.problem });
-            changed();
-            // What is there is something else than they saw.
-            wake();
-          }
-          return over();
-        }
-        const { revision, mark, records } = answer;
-        if (revision && mark) store.rely({ revision, mark });
-        options.saved(id);
-        set(id, { state: "done", what: { ...said, records }, ...(mark && { change: mark }) });
-        ended(id, mark);
-        // A column can be new, gone or elsewhere.
-        boards.refresh();
-        wake();
-        over();
-      }),
-    );
-    return { id, done: answered };
-  }
   /** Take back something that is in no history. */
   function takeBack({ what }: Step, back: Back) {
     const act = begin({ id: crypto.randomUUID(), does: "undo", what, state: "waiting" });
@@ -533,8 +492,7 @@ export function createActs({
           return set(id, { state: "refused", unsaved: refused });
         }
         // It changed nothing after all.
-        all = all.filter((one) => one.id !== id);
-        changed();
+        drop(id);
       });
       return true;
     },

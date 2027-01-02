@@ -1,11 +1,10 @@
 import { createQueue, type Queued } from "@/sync/queue";
+import { createAuthors } from "./authors";
 import { calledBy, edited, isClash, isLeftOut } from "./columns";
 import { newName, settled } from "./newcomers";
 import type { Store } from "./store";
 import type {
   By,
-  Change,
-  History,
   Column,
   EditField,
   Field,
@@ -101,8 +100,7 @@ export function createEdits({
   let held: Held[] = [];
   /** What else a save changed, while its edit goes. */
   const follows = new Map<string, Follows[]>();
-  /** Who made a record another one in a cell, by the version that they made. */
-  const authors = new Map<string, By | undefined>();
+  const authors = createAuthors({ store, history: requests.history, changed });
   /** The last answer for each cell of a record, so that one that says the same is the same. */
   const cells = new Map<string, Map<string, Cell>>();
 
@@ -297,19 +295,6 @@ export function createEdits({
       return undefined;
     return clashes(now, at, edit.saw, edit.want);
   }
-  const byVersion = (at: At) => `${keyOf(at)} ${String(store.get(at.id)?.version)}`;
-  /** Learn who changed the fields of a conflict. */
-  async function findAuthor(at: At, fields: EditField[]) {
-    const key = byVersion(at);
-    if (authors.has(key)) return;
-    // Asked once for each version, however often the cell is drawn.
-    authors.set(key, undefined);
-    const names = fields.map(({ field }) => field);
-    const history = await requests.history({ kind: at.kind, id: at.id, fields: names });
-    if (!history) return void authors.delete(key);
-    authors.set(key, authorOf(history.entries, names));
-    changed(at.id);
-  }
 
   function look(at: At): Cell {
     const column = columnOf(at);
@@ -317,10 +302,10 @@ export function createEdits({
     const [saved, seen] = [savedIn(at), seenIn(at)];
     const text = seen ? column.read(seen) : "";
     const clash = conflictIn(at);
-    if (clash?.length) void findAuthor(at, clash);
+    if (clash?.length) void authors.find(at, clash);
     const conflict = !!clash?.length && {
       state: "conflict" as const,
-      by: authors.get(byVersion(at)),
+      by: authors.of(at),
     };
     if (draft && isTyped(draft))
       return {
@@ -599,13 +584,3 @@ export function createEdits({
   }
 }
 export type Edits = ReturnType<typeof createEdits>;
-
-/** Who changed one of these fields last. */
-function authorOf(history: History["entries"], fields: string[]) {
-  const last = history.find(
-    (entry): entry is Extract<Change, { entry: "change" }> =>
-      entry.entry === "change" && entry.fields.some(({ field }) => fields.includes(field)),
-  );
-  // Nobody for what the server did by itself.
-  return last?.person ? last : undefined;
-}

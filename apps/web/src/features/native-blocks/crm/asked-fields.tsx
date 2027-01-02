@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 
 import { Popover, PopoverContent } from "@/components/ui/popover";
+import { DeletedField } from "@/features/records/fields/deleted";
 import { yesOrNo } from "@/features/records/offer";
 import { PickMany } from "@/features/records/picker";
 import { invalid } from "@/features/records/refused";
@@ -10,6 +11,7 @@ import { Value } from "@/features/records/value";
 import { linesOf, textOf } from "@/sync/records/columns";
 import { isSeveral, ownType, readValue } from "@/sync/records/reading";
 import type { Field } from "@/sync/records/types";
+import { useGoneField } from "@/sync/records/use-records";
 import { Chosen, DayField, Labelled, Line, Opener, type LineProps } from "./fields";
 import type { Draft } from "./making";
 import { ownText } from "./own-values";
@@ -31,6 +33,7 @@ function useAsked(fields: Field[] | undefined) {
 
 /** What the team wants to know of every new record, two in a row. */
 export function AskedFields({
+  kind,
   fields,
   draft,
   change,
@@ -38,6 +41,8 @@ export function AskedFields({
   say,
   readOnly,
 }: {
+  /** Of which records they are fields. */
+  kind: string;
   fields: Field[] | undefined;
   draft: Draft;
   /** Somebody typed or chose something else. */
@@ -54,7 +59,7 @@ export function AskedFields({
       {asked.map(({ is, isGone }) => (
         <AskedField
           key={is.field}
-          {...{ is, isGone }}
+          {...{ kind, is, isGone }}
           name={is.field}
           label={is.name}
           value={ownText(draft, is.field)}
@@ -73,18 +78,17 @@ const keyboards = { link: "url", number: "decimal", money: "decimal" } as const;
 
 /** One of them, which takes a value as a cell does. */
 function AskedField({
+  kind,
   is,
   isGone,
   refuse,
   ...line
-}: LineProps & { is: Field; isGone: boolean; refuse: (why: string) => void }) {
+}: LineProps & { kind: string; is: Field; isGone: boolean; refuse: (why: string) => void }) {
   const source = useSource();
   const { value, change } = line;
-  const hint = isGone && (
-    <p className="text-pretty text-text-2">
-      {value ? "Somebody deleted this field. This is not added." : "Somebody deleted this field."}
-    </p>
-  );
+  const known = useGoneField(source.records, { kind, column: is.field });
+  const gone = known ?? { kind, field: is };
+  const hint = isGone && <DeletedField {...{ gone }} text={wordsOf(source, is, value)} />;
   if (isSeveral(is)) return <Several {...line} {...{ is, hint }} />;
   if (is.type === "date")
     return <DayField {...line} {...{ hint }} empty="None" nothing="No date" />;

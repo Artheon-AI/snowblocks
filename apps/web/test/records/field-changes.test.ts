@@ -28,6 +28,8 @@ async function page() {
     return { field: all.find(({ id }) => id === change.id)!.field, ...point() };
   }
   const requests = {
+    trashedFields: () => Promise.resolve([]),
+    countedFields: () => Promise.resolve({ records: 0, filled: {} }),
     fields: () => Promise.resolve(all),
     field(operation: string, change: FieldChange) {
       asked.push(operation);

@@ -31,6 +31,8 @@ it("says on the card of a company the first four of its columns that say somethi
   const point = { revision: 1, mark: "one" };
   const requests = new Proxy(
     {
+      trashedFields: () => Promise.resolve([]),
+      countedFields: () => Promise.resolve({ records: 0, filled: {} }),
       fields: () => Promise.resolve(fields),
       read: () => Promise.resolve({ ...point, records: [berg], linked: [], people: [] }),
     } as Partial<Requests>,

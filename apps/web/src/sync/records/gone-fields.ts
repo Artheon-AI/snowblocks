@@ -98,13 +98,13 @@ export function createGoneFields({
     isOfTeam: (at: Pick<At, "kind" | "column">) =>
       having(at.kind)?.some((one) => one.own_type && one.field === column(at)?.asks) ?? false,
     /** The same, for whoever says who deleted it. */
-    look(at: Pick<At, "kind" | "column">) {
+    look: (at: Pick<At, "kind" | "column">) => {
       const one = of(at);
       if (one && !asked.has(one.field)) void findOut(one);
       return one;
     },
     /** Nobody can bring it back any more. */
-    erased(kind: string, id: string) {
+    erased: (kind: string, id: string) => {
       const one = [...(gone.get(kind)?.values() ?? [])].find(({ field }) => field.id === id);
       if (one && !one.isErased) put({ ...one, isErased: true });
     },

@@ -103,6 +103,10 @@ function Outcome({ act }: { act: Act }) {
     case "option":
       return `${what.name} is ${what.what}`;
     case "field": {
+      const name = `The field ${what.name}`;
+      if (does === "delete") return `${name} is deleted`;
+      if (does === "restore") return `${name} is back`;
+      if (does === "erase") return `${name} is erased`;
       const did = {
         added: "added",
         edited: "changed",
@@ -129,7 +133,7 @@ function Outcome({ act }: { act: Act }) {
 
 /** What a field is called within a sentence, such as "closing day". */
 const fieldIn = (records: RecordsOfPage, at: { kind: string; column: string }) =>
-  records.words(at.kind)[at.column]?.what ?? small(records.column(at)?.label ?? "value");
+  records.words(at.kind)[at.column]?.what ?? small(records.columnOnce(at)?.label ?? "value");
 
 /** What a message says about an act. */
 export function Words({ act }: { act: Act }) {
@@ -211,6 +215,8 @@ export function Words({ act }: { act: Act }) {
       : isAgain
         ? "This counts again already"
         : "This was taken back already";
+  if (act.what.did === "field" && undone?.stayed.some(({ because }) => because === "erased"))
+    return `The field ${act.what.name} is gone for good. Somebody erased it.`;
   const stayed = undone?.stayed_count ?? 0;
   const [first] = undone?.stayed ?? [];
   /** Whether it did anything, also when that was no record. */

@@ -104,7 +104,7 @@ async function open({
       ...{ add: nothing, change: nothing, option: nothing, field: nothing, put: nothing },
       ...{
         keepRun: nothing,
-        trashedFields: nothing,
+        trashedFields: () => Promise.resolve([]),
         countedFields: nothing,
         mentions: nothing,
         stays: nothing,

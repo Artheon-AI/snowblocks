@@ -13,6 +13,7 @@ import { Messages } from "@/features/records/messages";
 import { RecordsProvider } from "@/features/records/source";
 import { createRecords } from "@/sync/records/records";
 import type { Field, Mentions, Problem, RecordData } from "@/sync/records/types";
+import { own } from "../../own-fields";
 import "@/styles/globals.css";
 
 const about = { needed: false, made: false, operators: [] };
@@ -33,6 +34,8 @@ async function open(
     more = [],
     others = [],
     mentions = () => going({}),
+    deleted = [],
+    takenName = false,
   }: {
     refuses?: "not_trashed";
     /** Nothing where it is erased, and `undefined` in the answer where nobody answered. */
@@ -41,6 +44,10 @@ async function open(
     /** What a page has to ask for before it knows it. */
     others?: RecordData[];
     mentions?: () => Mentions | undefined | Promise<Mentions | undefined>;
+    /** Fields of companies. */
+    deleted?: Field[];
+    /** Another field has the name by now. */
+    takenName?: boolean;
   } = {},
 ) {
   let revision = 1;
@@ -99,9 +106,14 @@ async function open(
       put: () => Promise.resolve(undefined),
       run: () => Promise.resolve(undefined),
       option: () => Promise.resolve(undefined),
-      field: () => Promise.resolve(undefined),
+      field: (_, change) => {
+        asked.push(["restore" in change ? "restore" : "erase", change.kind]);
+        if (takenName) return Promise.resolve({ problem: "field_name_taken" });
+        deleted = [];
+        return Promise.resolve({ ...leave(""), field: "own.choice", name: "Tier" });
+      },
       keepRun: () => Promise.resolve(undefined),
-      trashedFields: () => Promise.resolve(undefined),
+      trashedFields: (kind) => Promise.resolve(kind === "company" ? deleted : []),
       countedFields: () => Promise.resolve(undefined),
       mentions: () => Promise.resolve(mentions()),
       stays: () => Promise.resolve({}),
@@ -164,6 +176,40 @@ it("says what is in the trash, the last one first, and brings it back", async ()
 it("offers a Viewer nothing but to read", async () => {
   await open({ canEdit: false, canErase: false });
   expect(lines.getByRole("button").elements()).toHaveLength(0);
+});
+
+const tier = { ...own("choice", "Tier"), trashed_at: daysAgo(0.5) };
+
+it("lists the fields of the team among the records, and brings one back", async () => {
+  const asked = await open({ canEdit: true, canErase: false }, { deleted: [tier] });
+  expect(said(0)).toContain("TierField of companies, 30 days left");
+  expect(said(1)).toContain("Berg s.r.o.");
+  expect(button("Erase Tier now").query()).toBeNull();
+  await button("Restore Tier").click();
+  await expect.element(page.getByText("The field Tier is back")).toBeVisible();
+  await expect.poll(() => lines.elements()).toHaveLength(3);
+  expect(asked).toEqual([["restore", "company"]]);
+});
+
+it("says why a field cannot come back, and keeps it in the trash", async () => {
+  const taken = { deleted: [tier], takenName: true };
+  await open({ canEdit: true, canErase: true }, taken);
+  await button("Restore Tier").click();
+  await expect
+    .element(page.getByText("Another field is called Tier by now. Rename that one first."))
+    .toBeVisible();
+  expect(lines.elements()).toHaveLength(4);
+});
+
+it("erases a field for whoever may", async () => {
+  const asked = await open({ canEdit: true, canErase: true }, { deleted: [tier] });
+  await button("Erase Tier now").click();
+  const question = page.getByRole("alertdialog", { name: "Erase Tier now?" });
+  await expect.element(question.getByText(/This cannot be undone\./)).toBeVisible();
+  expect(asked).toEqual([]);
+  await question.getByRole("button", { name: "Erase now" }).click();
+  await expect.element(page.getByText("The field Tier is erased")).toBeVisible();
+  await expect.poll(() => lines.elements()).toHaveLength(3);
 });
 
 it("erases only somebody whose name was typed", async () => {

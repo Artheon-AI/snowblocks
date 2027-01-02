@@ -162,10 +162,9 @@ test("somebody who only looked at a cell loses nothing, so nothing waits for the
 
 test("deleting asks for the count first, says so, and its undo brings the values back", async () => {
   const p = await page();
-  expect(await p.records.valuesOfField("company", "tier")).toBe(1);
-  expect(await p.records.changeField("old", remove(0))).toEqual({
-    ...{ problem: "field_used", records: 1 },
-  });
+  const used = { problem: "field_used", records: 1 };
+  expect(await p.records.valuesOfField("company", "tier")).toEqual(used);
+  expect(await p.records.changeField("old", remove(0))).toEqual(used);
   expect(p.records.column(p.at)).toBeDefined();
   expect(await p.records.changeField("now", remove(1))).toEqual({ field: "own.tier" });
   expect(p.records.column(p.at)).toBeUndefined();

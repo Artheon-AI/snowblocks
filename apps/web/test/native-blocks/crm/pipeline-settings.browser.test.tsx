@@ -42,6 +42,8 @@ async function open({ canEdit = true, stages = ["New", "Talks", "Offer"] } = {})
   const nothing = () => Promise.resolve(undefined);
   const requests = new Proxy(
     {
+      trashedFields: () => Promise.resolve([]),
+      countedFields: () => Promise.resolve({ records: 0, filled: {} }),
       fields: () =>
         Promise.resolve(Object.entries(lists).map(([field, options]) => choice(field, options))),
       async option(_: string, change: OptionChange) {

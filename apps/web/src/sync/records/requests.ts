@@ -4,7 +4,7 @@ import { privateRequest } from "@/lib/api";
 import { knownRefusal } from "@/lib/refusal";
 import { asSent, knownFrom } from "./newcomers";
 import { withPaths } from "./paths";
-import type { Follows, OptionRefused, Query, Requests, Writes } from "./types";
+import type { FieldRefused, Follows, OptionRefused, Query, Requests, Writes } from "./types";
 
 type Schemas = components["schemas"];
 
@@ -292,8 +292,12 @@ export function requestsOf(
         }
         const problem = knownRefusal(answer);
         if (problem === "forbidden" || problem === "unauthorized") refused();
-        const used = answer.error && "records" in answer.error ? answer.error : undefined;
-        return problem && { problem, ...(used && { records: used.records }) };
+        if (!problem) return undefined;
+        const { error: _, ...more } = answer.error as { error: string } & Omit<
+          FieldRefused,
+          "problem"
+        >;
+        return { problem, ...more };
       } catch {
         // Nobody answered.
         return undefined;

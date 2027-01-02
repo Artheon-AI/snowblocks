@@ -209,7 +209,7 @@ export function AddRecord({
         )}
         <Fields {...{ draft, read, brings, line, typeOf }} />
         <AskedFields
-          {...{ fields, draft, wrong }}
+          {...{ kind, fields, draft, wrong }}
           change={setOwn}
           say={(field, why) => setWrong((now) => ({ ...now, [field]: why }))}
           readOnly={isFixed}

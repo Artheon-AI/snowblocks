@@ -448,8 +448,8 @@ it("says that a field was deleted since, and never its key", async () => {
   await expect
     .poll(() => p.says())
     .toEqual([
-      "Nora Berg changed a deleted field",
-      "Nora Berg set the location to Turku and changed a deleted field",
+      "Nora Berg changed a field that is gone",
+      "Nora Berg set the location to Turku and changed a field that is gone",
     ]);
 });
 

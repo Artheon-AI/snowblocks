@@ -56,7 +56,7 @@ export function createTeam({
     trashed.fields.has(kind) ? trashed.learnAnew(kind) : Promise.resolve();
   return {
     ...learning,
-    async learnAnew(kind: string) {
+    learnAnew: async (kind: string) => {
       await Promise.all([learning.learnAnew(kind), trashedAnew(kind)]);
     },
     allAgain() {
@@ -72,7 +72,7 @@ export function createTeam({
     column: createColumns({ kinds, fields, kindOf }),
     gone,
     /** Whether somebody deleted the field of a cell, asked anew. Only those of the team can go. */
-    async isGoneNow(at: Pick<At, "kind" | "column">) {
+    isGoneNow: async (at: Pick<At, "kind" | "column">) => {
       if (gone.isOfTeam(at)) await learning.learnAnew(at.kind);
       return !!gone.of(at);
     },

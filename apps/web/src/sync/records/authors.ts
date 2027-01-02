@@ -1,6 +1,8 @@
-import type { At } from "./edits";
 import type { Store } from "./store";
 import type { By, Change, EditField, History, Requests } from "./types";
+
+/** A cell. */
+type At = { kind: string; id: string; column: string };
 
 /** Who changed what this person wanted to change too. */
 export function createAuthors({

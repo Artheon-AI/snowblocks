@@ -11,7 +11,7 @@ import type { At } from "./edits";
 import type { Found } from "./hits";
 import { createRecords, type RecordsOfPage } from "./records";
 import { requestsOf } from "./requests";
-import type { About, Aside, Kind, Query } from "./types";
+import type { About, Aside, Field, Kind, Query } from "./types";
 import { undosOf } from "./undos";
 import { writingsOf } from "./writings";
 
@@ -282,3 +282,46 @@ export const useOwnRun = (records: RecordsOfPage) =>
 /** What this person did to whole records or took back on this page. */
 export const useActs = (records: RecordsOfPage) =>
   useSyncExternalStore(records.watchActs, records.acts);
+/** What is known of a field that somebody deleted while this page had it. Nothing once it is back. */
+export const useGoneField = (records: RecordsOfPage, at: Pick<At, "kind" | "column">) =>
+  useSyncExternalStore(
+    (changed) => records.watch("fields", changed),
+    () => records.goneField(at),
+  );
+/** On how many records of a kind each field of the team says something, while this is on screen. */
+export function useFilled(records: RecordsOfPage, kind: string) {
+  const filled = records.filled(kind);
+  useEffect(() => filled.show(), [filled]);
+  return useSyncExternalStore(filled.watch, filled.get);
+}
+/** The fields of these kinds that are in the trash, and whether the server did not say them. */
+export function useTrashedFields(records: RecordsOfPage, kinds: string) {
+  const all = useMemo(() => {
+    const names = kinds.split(" ");
+    type Found = { kind: string; field: Field }[] | undefined;
+    let [last, given]: [unknown[], Found] = [[], undefined];
+    return {
+      names,
+      get: (): Found => {
+        const now = names.map((kind) => records.trashedFields(kind));
+        if (now.some((one, at) => one !== last[at]) || now.length !== last.length) {
+          last = now;
+          const found = now.flatMap(
+            (fields, at) => fields?.map((field) => ({ kind: names[at]!, field })) ?? [],
+          );
+          given = now.includes(undefined) ? undefined : found;
+        }
+        return given;
+      },
+      learn: () => names.forEach((kind) => void records.learnTrashed(kind)),
+    };
+  }, [records, kinds]);
+  const fields = useSyncExternalStore(records.watchTrashed, all.get);
+  const failed = useSyncExternalStore(records.watchTrashed, () =>
+    all.names.some((kind) => records.hasNoTrashed(kind)),
+  );
+  useEffect(() => {
+    for (const kind of all.names) if (!records.trashedFields(kind)) void records.learnTrashed(kind);
+  }, [records, all]);
+  return { fields, failed, retry: all.learn };
+}

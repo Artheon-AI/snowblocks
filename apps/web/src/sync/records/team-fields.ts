@@ -63,14 +63,10 @@ export function createFieldChanges({
     if (there) return { field: there.field };
     return "field" in answer ? { field: answer.field } : answer;
   }
-  /** On how many records it has a value, which nobody sees without asking. */
-  async function valuesOfField(
-    kind: string,
-    id: string,
-  ): Promise<number | FieldRefused | undefined> {
+  /** What goes with a field. The server says that instead of deleting it. */
+  async function valuesOfField(kind: string, id: string): Promise<FieldRefused | undefined> {
     const answer = await request(crypto.randomUUID(), { kind, id, remove: {}, saw: {} });
-    if (!answer || "field" in answer) return undefined;
-    return answer.records ?? answer;
+    return answer && "problem" in answer ? answer : undefined;
   }
   return { changeField, valuesOfField };
 }

@@ -10,6 +10,8 @@ import { useSource } from "@/features/records/source";
 import { FieldIcon } from "@/features/records/table/field-list";
 import type { Field, FieldChange, OwnType, Problem } from "@/sync/records/types";
 import { useTypedForm } from "@/sync/unsaved";
+import { useGoneField } from "@/sync/records/use-records";
+import { DeletedField } from "./deleted";
 import { firstOptions, NewOptions } from "./new-options";
 import { lookOf, ownTypes } from "./type-name";
 
@@ -72,7 +74,9 @@ export function FieldForm({ kind, field, name: typed = "", done, cancel }: Field
   const sent = useRef<{ operation: string; change: FieldChange }>(undefined);
   const box = useRef<HTMLFormElement>(null);
   const askId = useId();
-  const isFixed = state !== undefined;
+  /** Somebody deleted the field meanwhile, so nothing can be saved. What they wrote stays. */
+  const gone = useGoneField(records, { kind, column: field?.field ?? "" });
+  const isFixed = state !== undefined || !!gone;
   const hasOptions = !field && isChoice(type);
   const isTyped =
     name.trim() !== saw.name ||
@@ -104,7 +108,7 @@ export function FieldForm({ kind, field, name: typed = "", done, cancel }: Field
     event.preventDefault();
     // A form around it has nothing to do with this one.
     event.stopPropagation();
-    if (state === "saving") return;
+    if (state === "saving" || gone) return;
     if (state === "unknown") return void send();
     const called = name.trim();
     if (!called) return refuse({ name: "Give it a name." });
@@ -196,7 +200,7 @@ export function FieldForm({ kind, field, name: typed = "", done, cancel }: Field
         <label htmlFor={askId}>Ask for it in a new {kind}</label>
         <Switch id={askId} checked={ask} onCheckedChange={setAsk} disabled={isFixed} />
       </div>
-      {wrong.all && <Alert>{wrong.all}</Alert>}
+      {gone ? <DeletedField gone={gone} /> : wrong.all && <Alert>{wrong.all}</Alert>}
       {state === "unknown" && (
         <Alert>Could not confirm that this was saved. Try again. Nothing is added twice.</Alert>
       )}
@@ -215,7 +219,7 @@ export function FieldForm({ kind, field, name: typed = "", done, cancel }: Field
           type="submit"
           size="sm"
           className="max-sm:h-11"
-          disabled={state === "saving"}
+          disabled={state === "saving" || !!gone}
           focusableWhenDisabled
         >
           {state === "saving"

@@ -324,8 +324,11 @@ export type FieldChange = { kind: string } & (
   | { id: string; restore: true }
   | { id: string; erase: true }
 );
-/** Why a field stays as it is. `records` are those on which it has a value. */
-export type FieldRefused = { problem: Problem; records?: number };
+/**
+ * Why a field stays as it is. `records` are those on which it has a value, and `views` what the
+ * shared views are called that it disappears from.
+ */
+export type FieldRefused = { problem: Problem; records?: number; views?: string[] };
 /** How many records of a kind there are, and on how many each field of the team says something. */
 export type Counted = { records: number; filled: Record<string, number> };
 /** Why a list stays as it is, with what the server says about it. */

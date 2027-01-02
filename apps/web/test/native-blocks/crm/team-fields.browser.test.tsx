@@ -9,7 +9,7 @@ import { FieldsSettings } from "@/features/native-blocks/crm/settings/fields";
 import { AddColumn, ColumnsButton } from "@/features/records/table/columns";
 import type { Shown } from "@/features/records/table/layout";
 import { createRecords } from "@/sync/records/records";
-import type { Field, FieldChange, Problem, Query, Requests } from "@/sync/records/types";
+import type { Field, FieldChange, Problem, Requests } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import "@/styles/globals.css";
 import { own } from "../../own-fields";
@@ -37,7 +37,7 @@ async function open({ canEdit = true, fields = [] as Field[] } = {}) {
     contact: [builtIn("first_name", "First name")],
   };
   const asked: { operation: string; change: FieldChange }[] = [];
-  const counted: Query[] = [];
+  const counted: string[] = [];
   const now = { isOffline: false, refuses: undefined as Problem | undefined };
   const done = new Map<string, string>();
   const point = () => ({ revision, mark: `at ${String(revision)}` });
@@ -45,15 +45,13 @@ async function open({ canEdit = true, fields = [] as Field[] } = {}) {
   const nothing = () => Promise.resolve(undefined);
   const requests = new Proxy(
     {
-      fields: (kind) => Promise.resolve([...(all[kind] ?? [])]),
-      list(query) {
-        counted.push(query);
-        const count = query.where?.length ? 1 : 3;
-        return Promise.resolve({
-          ...{ ...around(), depends_on: ["company"], next: null },
-          ...{ count, records: [] },
-        });
+      trashedFields: () => Promise.resolve([]),
+      countedFields(kind) {
+        counted.push(kind);
+        const filled = Object.fromEntries(all[kind]!.map(({ field }) => [field, 1]));
+        return Promise.resolve({ records: 3, filled });
       },
+      fields: (kind) => Promise.resolve([...(all[kind] ?? [])]),
       read: () => Promise.resolve({ ...around(), records: [acme] }),
       field(operation, change) {
         asked.push({ operation, change });
@@ -148,13 +146,12 @@ it("adds a choice with its options in the settings and stays on deals", async ()
   ]);
 });
 
-it("does not count a no as filled in, and renames a field under its line", async () => {
+it("asks once how much is filled in, and renames a field under its line", async () => {
   const p = await open({ fields: [own("yes_no", "Strategic"), own("rating", "Fit")] });
   await p.show("settings");
   await expect.element(page.getByText("Yes or no, filled in on 1 of 3")).toBeVisible();
-  const where = p.counted.flatMap((query) => query.where ?? []);
-  expect(where).toContainEqual({ field: "own.yes_no", is: "is", value: true });
-  expect(where).toContainEqual({ field: "own.rating", is: "filled" });
+  await expect.element(page.getByText("Rating, filled in on 1 of 3")).toBeVisible();
+  expect(p.counted).toEqual(["company"]);
 
   await button("More for Fit").click();
   await page.getByRole("menuitem", { name: "Edit" }).click();

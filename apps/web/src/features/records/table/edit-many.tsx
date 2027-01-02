@@ -2,18 +2,19 @@ import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from "r
 
 import { Button } from "@/components/ui/button";
 import { EditValue } from "@/features/records/edit-value";
+import { DeletedField } from "@/features/records/fields/deleted";
 import { yesOrNo } from "@/features/records/offer";
 import { PickDay } from "@/features/records/pick-day";
 import { PickMany, PickOne } from "@/features/records/picker";
 import { useCount } from "@/features/records/record-mark";
-import { useSource } from "@/features/records/source";
+import { useSource, wordsOf } from "@/features/records/source";
 import { whyNoneOf } from "@/features/records/where";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { partsIn, readParts, textIn } from "@/lib/value-parts";
 import { isSeveral, ownType, readValue } from "@/sync/records/reading";
 import type { Column, FieldType, Problem } from "@/sync/records/types";
-import { useColumn } from "@/sync/records/use-records";
+import { useColumn, useGoneField } from "@/sync/records/use-records";
 import { FieldList } from "./field-list";
 
 /** Whether several records can be given one value here: in every field that one of them can change. */
@@ -37,12 +38,13 @@ type Editor = {
   save: (want: string) => void;
   /** What was sent cannot be read. */
   isWrong: boolean;
-  typed: () => void;
+  typed: (text?: string) => void;
 };
 
 /** One value for all of these, with the editor that its type has. */
 export function NewValue({ kind, column, ids, close }: About) {
-  const { records, block, canEdit } = useSource();
+  const source = useSource();
+  const { records, block, canEdit } = source;
   const at = { kind, column };
   // Somebody can change the options while they are open, or delete the field.
   const now = useColumn(records, at);
@@ -50,6 +52,9 @@ export function NewValue({ kind, column, ids, close }: About) {
   if (now && now !== known) keep(now);
   const of = now ?? known!;
   const [refused, setRefused] = useState<Problem>();
+  /** What they typed or ticked, for whoever wants to take it along. */
+  const [text, setText] = useState("");
+  const gone = useGoneField(records, at);
   const isSending = useRef(false);
   const isHere = useRef(true);
   useEffect(() => {
@@ -85,9 +90,13 @@ export function NewValue({ kind, column, ids, close }: About) {
       <Asked
         {...{ kind, column, of, nothing, save }}
         isWrong={isMarked}
-        typed={() => setRefused(undefined)}
+        typed={(text = "") => {
+          setRefused(undefined);
+          setText(text);
+        }}
       />
-      {problem && !isMarked && (
+      {gone && <DeletedField {...{ gone }} text={wordsOf(source, of.is, text)} className="p-2" />}
+      {!gone && problem && !isMarked && (
         <p role="alert" className="px-2 py-1.5 text-pretty text-destructive">
           {problem === "forbidden"
             ? "Nothing was changed. You can no longer change records."
@@ -146,6 +155,7 @@ function Asked({
           value=""
           isPast={!!days.last}
           nothing={nothing && "No date"}
+          read={editor.typed}
           pick={save}
         />
       );
@@ -177,7 +187,7 @@ function Several({ is, label, save, typed, kind, of }: Editor & { kind: string; 
         full={`${String(most)} are the most.`}
         pick={(next) => {
           setValue(next);
-          typed();
+          typed(next.join("\n"));
         }}
       />
       <AtTheEnd>
@@ -210,7 +220,7 @@ function Amount({
           currencies={is.currencies}
           change={(next) => {
             setParts(next);
-            typed();
+            typed(textIn(next));
           }}
         />
       </div>
@@ -238,7 +248,7 @@ function Typed({ is, label, save, typed, isWrong }: Editor) {
     onChange: ({ target }: { target: { value: string } }) => {
       setText(target.value);
       setUnread(false);
-      typed();
+      typed(target.value);
     },
     className:
       "surface-field w-full min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive max-sm:text-base",

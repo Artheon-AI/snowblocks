@@ -6,6 +6,7 @@ import { MenuItem, menuSurface } from "@/components/menu";
 import { Segmented } from "@/components/segmented";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
+import { DeleteField } from "@/features/records/fields/delete-field";
 import { FieldForm, FieldPopover, mayClose } from "@/features/records/fields/field-form";
 import { typeNameOf } from "@/features/records/fields/type-name";
 import { useUndoLast } from "@/features/records/messages";
@@ -15,8 +16,8 @@ import { useUndoKeyIn } from "@/features/records/use-keys";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { ownType } from "@/sync/records/reading";
-import type { Field, Query } from "@/sync/records/types";
-import { useFields, useLists } from "@/sync/records/use-records";
+import type { Field } from "@/sync/records/types";
+import { useFields, useFilled } from "@/sync/records/use-records";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import { Locked } from "./pipeline";
 
@@ -32,20 +33,28 @@ export function FieldsSettings({ locked }: { locked: boolean }) {
   useUndoKeyIn(box, locked ? undefined : undo);
   const { many } = recordKinds[kind];
   const several = many.toLowerCase();
-  const own = (fields ?? []).filter((field) => ownType(field));
+  /** The field that they change or delete. It can go meanwhile, and what they do stays. */
+  const [acting, act] = useState<Acting>();
+  const there = (fields ?? []).filter((field) => ownType(field));
+  const isOnlyHere =
+    acting?.does === "edit" && !!fields && !there.some(({ id }) => id === acting.field.id);
+  const own = isOnlyHere ? [...there, acting.field] : there;
   const cells = records.cellsOf(kind).flatMap((name) => {
     const column = records.column({ kind, column: name });
     return column && !ownType(column.is) && !column.via ? [{ name, ...column }] : [];
   });
   return (
-    <div ref={box} className="flex flex-col gap-(--space-7)">
+    <div ref={box} tabIndex={-1} className="flex flex-col gap-(--space-7) outline-none">
       {locked && <Locked />}
       <Segmented
         name="fields-of"
         label="Fields of"
         options={order.map((one) => [one, recordKinds[one].many])}
         now={kind}
-        set={setKind}
+        set={(next) => {
+          act(undefined);
+          setKind(next);
+        }}
       />
       {!fields ? (
         failed ? (
@@ -68,11 +77,23 @@ export function FieldsSettings({ locked }: { locked: boolean }) {
         <>
           <Section title="Your own fields" action={!locked && <NewField key={kind} kind={kind} />}>
             {own.length ? (
-              <OwnFields key={kind} {...{ kind, locked }} fields={own} />
+              <OwnFields key={kind} {...{ kind, locked, acting, act }} fields={own} />
             ) : (
               <p className="py-(--space-4) text-text-2">{many} have no fields of your own yet.</p>
             )}
           </Section>
+          {acting?.does === "delete" && (
+            <DeleteField
+              {...{ kind }}
+              field={acting.field}
+              close={() => act(undefined)}
+              finalFocus={() =>
+                box.current?.querySelector<HTMLElement>(
+                  `[data-field="${CSS.escape(acting.field.id ?? "")}"]`,
+                ) ?? box.current
+              }
+            />
+          )}
           <Section title="Built-in fields">
             <ul aria-label={`Fields of ${several}`} className="divide-y divide-hair">
               {cells.map(({ name, label, ...column }) => (
@@ -131,37 +152,36 @@ function NewField({ kind }: { kind: RecordKind }) {
   );
 }
 
-/** Asks on how many records a field says something. A no does not count. */
-const filledIn = (kind: string, { field, type }: Field): Query => ({
-  ...{ kind, count_only: true },
-  where: [type === "yes_no" ? { field, is: "is", value: true } : { field, is: "filled" }],
-});
+type Acting = { does: "edit" | "delete"; field: Field };
 
 function OwnFields({
   kind,
   fields,
   locked,
+  acting,
+  act,
 }: {
   kind: RecordKind;
+  /** With the one that they change, also once somebody else deleted it. */
   fields: Field[];
   locked: boolean;
+  acting: Acting | undefined;
+  act: (on: Acting | undefined) => void;
 }) {
   const { records } = useSource();
-  const [all, ...filled] = useLists(records, [
-    { kind, count_only: true },
-    ...fields.map((field) => filledIn(kind, field)),
-  ]);
+  const { counted } = useFilled(records, kind);
   return (
     <ul
       aria-label={`Your own fields of ${recordKinds[kind].many.toLowerCase()}`}
       className="divide-y divide-hair"
     >
-      {fields.map((field, at) => (
+      {fields.map((field) => (
         <OwnField
           key={field.field}
-          {...{ kind, field, locked }}
-          filled={filled[at]?.count}
-          of={all?.count}
+          {...{ kind, field, locked, act }}
+          isEditing={acting?.does === "edit" && acting.field.id === field.id}
+          filled={counted?.filled[field.field]}
+          of={counted?.records}
         />
       ))}
     </ul>
@@ -174,6 +194,8 @@ function OwnField({
   locked,
   filled,
   of,
+  isEditing,
+  act,
 }: {
   kind: RecordKind;
   field: Field;
@@ -182,12 +204,19 @@ function OwnField({
   filled: number | undefined;
   /** There are so many records. */
   of: number | undefined;
+  isEditing: boolean;
+  act: (on: Acting | undefined) => void;
 }) {
-  const [isEditing, edit] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
+  /** What they chose has the keyboard then. */
+  const hasChosen = useRef(false);
   const isCounted = filled !== undefined && of !== undefined;
+  const choose = (does: Acting["does"]) => {
+    hasChosen.current = true;
+    act({ does, field });
+  };
   const close = () => {
-    edit(false);
+    act(undefined);
     // The form goes, and the keyboard goes on with the line that it was about.
     more.current?.focus();
   };
@@ -204,9 +233,10 @@ function OwnField({
           </p>
         </div>
         {!locked && (
-          <Menu.Root>
+          <Menu.Root onOpenChange={(open) => open && (hasChosen.current = false)}>
             <Menu.Trigger
               ref={more}
+              data-field={field.id}
               aria-label={`More for ${field.name}`}
               className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "shrink-0")}
             >
@@ -214,12 +244,14 @@ function OwnField({
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-50">
-                {/* The form has the keyboard once it is there. */}
                 <Menu.Popup
                   className={cn(menuSurface, "w-40 outline-none")}
-                  finalFocus={() => !isEditing}
+                  finalFocus={() => !hasChosen.current}
                 >
-                  <MenuItem onClick={() => edit(true)}>Edit</MenuItem>
+                  <MenuItem onClick={() => choose("edit")}>Edit</MenuItem>
+                  <MenuItem tone="danger" onClick={() => choose("delete")}>
+                    Delete…
+                  </MenuItem>
                 </Menu.Popup>
               </Menu.Positioner>
             </Menu.Portal>

@@ -22,9 +22,9 @@ export function createFilled(
   return {
     get: () => now,
     watch: (changed: () => void) => told.watch("now", changed),
-    show: runner.show,
-    hear: runner.hear,
-    reached: runner.reached,
-    restart: runner.restart,
+    show: () => runner.show(),
+    hear: () => runner.hear(),
+    reached: () => runner.reached(),
+    restart: () => runner.restart(),
   };
 }

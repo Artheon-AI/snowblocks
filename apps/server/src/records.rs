@@ -79,3 +79,6 @@ pub(crate) fn identifiers_in<'a>(
         .map(|r| &text[r])
         .collect()
 }
+
+#[cfg(test)]
+pub(crate) use query::grouped;

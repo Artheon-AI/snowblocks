@@ -7,6 +7,7 @@ use crate::platform::Failure;
 use crate::records::field::{Description, LONGEST_NAME};
 
 /// What a request says about a list, beside whose it is.
+#[derive(Default)]
 pub(in crate::records) struct Asked<'a> {
     pub(in crate::records) search: Option<&'a str>,
     /// How words of the name begin.

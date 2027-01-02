@@ -391,6 +391,9 @@ impl Fits<'_> {
                     }) if matches!(is, Type::Money { .. }) => {
                         all.sql(order);
                     }
+                    Stored::Own(_) => {
+                        all.quantity(field)?;
+                    }
                     _ => value(all)?,
                 }
                 let more = matches!(test, Test::MoreThan(_));

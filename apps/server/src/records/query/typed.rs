@@ -15,15 +15,20 @@ impl Query<'_> {
         let mut records = self.seen.is_some()
             || self.named.is_some()
             || !self.words.is_empty()
-            || matches!(with, With::Worth(_) | With::Adds(_) | With::Board(_));
+            || matches!(with, With::Worth(_) | With::Board(_));
         let mut typed = false;
         let cuts = self
             .cuts
             .iter()
             .flat_map(|(field, when)| [Some(*field), when.as_ref().map(|one| one.field)]);
+        let added = match with {
+            With::Adds(field, _) => Some(field),
+            _ => None,
+        };
         let fields = self
             .asked()
             .chain(cuts.flatten())
+            .chain(added)
             .chain(self.cells().map(|cell| cell.field));
         for field in fields {
             if field.slot().is_some() {
@@ -74,6 +79,54 @@ impl Source {
 }
 
 impl Statement {
+    /// A calculated field brings its own count of missing rates. For an
+    /// amount on the record itself it is either one or zero.
+    pub(super) fn summand(
+        &mut self,
+        field: &Description,
+        missing: Option<&'static str>,
+    ) -> Result<(), Failure> {
+        self.sql(", ").quantity(field)?.sql(" AS one, ");
+        if let Some(count) = missing {
+            self.sql(count);
+        } else if matches!(field.is, super::Type::Money { .. }) {
+            self.sql("(")
+                .value(field)?
+                .sql(" IS NOT NULL AND ")
+                .quantity(field)?
+                .sql(" IS NULL)::int");
+        } else {
+            self.sql("0");
+        }
+        self.sql(" AS without_rate");
+        Ok(())
+    }
+
+    /// The number to compare, order or add. A sum rounds each amount first
+    /// and omits those without a rate. Presence still tests the amount itself.
+    pub(super) fn quantity(&mut self, field: &Description) -> Result<&mut Self, Failure> {
+        if let Stored::Own(Own {
+            of: OwnType::Money,
+            slot,
+            ..
+        }) = field.stored
+        {
+            self.sql("round(")
+                .value(field)?
+                .sql(" * ((SELECT all_rates($1))->>");
+            if let Some(slot) = slot {
+                self.sql(self.typed).sql("currency").at(slot);
+            } else {
+                let key = field.key.strip_prefix("own.").ok_or(Failure::Unavailable)?;
+                self.sql("(r.own->")
+                    .bind(key.to_owned())
+                    .sql("->>'currency')");
+            }
+            return Ok(self.sql(")::numeric, 2)"));
+        }
+        self.value(field)
+    }
+
     /// Beyond the places of one type, convert JSON to the very same SQL type.
     pub(super) fn own(&mut self, field: &Description, own: Own) -> Result<&mut Self, Failure> {
         let key = field.key.strip_prefix("own.").ok_or(Failure::Unavailable)?;
@@ -110,4 +163,30 @@ impl Statement {
         }
         Ok(self)
     }
+}
+
+#[cfg(test)]
+pub(crate) async fn grouped(
+    db: &sqlx::PgPool,
+    (kinds, of): (crate::records::kind::Kinds, &str),
+    workspace: uuid::Uuid,
+    group: &str,
+    sum: &str,
+) -> Vec<(String, String)> {
+    use super::{Asked, listed};
+    use crate::records::{kind::find, shape::Shape};
+    let mut db = db.acquire().await.unwrap();
+    let shape = Shape::read(&mut db, kinds, workspace).await.unwrap();
+    let kind = find(kinds, of).unwrap();
+    let fields = shape.of(kind);
+    let mut list = Query::read(&mut db, workspace, (kind, fields), Asked::default())
+        .await
+        .unwrap();
+    list.cuts.push((listed(fields, group).unwrap(), None));
+    let adds = With::Adds(listed(fields, sum).unwrap(), None);
+    let mut all = list.found_with(workspace, adds).unwrap();
+    all.sql(
+        "SELECT part0::text, amount(coalesce(sum(one),0)) FROM found GROUP BY part0 ORDER BY part0",
+    );
+    all.build_query_as().fetch_all(&mut *db).await.unwrap()
 }

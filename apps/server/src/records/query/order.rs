@@ -113,7 +113,7 @@ impl By<'_> {
                 all.sql(at.order.unwrap_or(at.value));
             }
             _ => {
-                all.value(self.field)?;
+                all.quantity(self.field)?;
             }
         }
         // Only a text has an order to choose.

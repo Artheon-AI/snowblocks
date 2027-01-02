@@ -154,3 +154,64 @@ async fn a_repair_reports_only_the_records_that_differed() {
         .await;
     assert_eq!(found["records"][0]["id"], id);
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_sum_of_own_amounts_uses_the_rate_when_asked() {
+    let office = Office::alone().await;
+    let who = &office.business.owner;
+    let workspace = office.business.workspace;
+    let db = office.db.pool().unwrap();
+    let group = field(&office, "Team", "text").await;
+    let team = group["key"].as_str().unwrap();
+    let amount = field(&office, "Budget", "money").await;
+    let budget = amount["key"].as_str().unwrap();
+    for n in 2..=20 {
+        field(&office, &format!("Rating {n}"), "rating").await;
+    }
+    let other = field(&office, "Cost", "money").await;
+    let cost = other["key"].as_str().unwrap();
+    let add = |name, value| {
+        office.add(
+            who,
+            json!({"first_name":name,(team):"One",
+        (budget):{"once":value},(cost):{"once":value}}),
+        )
+    };
+    add("Amy", "18").await;
+    let change = json!({"from":{"time_zone":"UTC","currency":"EUR"},"to":{"time_zone":"UTC","currency":"USD"}});
+    assert_eq!(office.post(who, "settings", change).await.0, 204);
+    let id = add("Bea", "25").await;
+    agrees(&office).await;
+    for (rate, total) in [(2, "61"), (3, "79")] {
+        sqlx::query!(
+            "INSERT INTO workspace_currencies(workspace_id,currency,rate) VALUES ($1,'EUR',$2::int)
+            ON CONFLICT (workspace_id,currency) DO UPDATE SET rate=excluded.rate",
+            workspace,
+            rate
+        )
+        .execute(db)
+        .await
+        .unwrap();
+        for key in [budget, cost] {
+            let grouped = crate::records::grouped(
+                db,
+                (crate::native_blocks::crm::KINDS, "contact"),
+                workspace,
+                team,
+                key,
+            )
+            .await;
+            assert_eq!(grouped, vec![("One".to_owned(), total.to_owned())]);
+            let listed = office
+                .ok(
+                    who,
+                    "records/list",
+                    json!({"kind":"contact","sort":[{"field":key}]}),
+                )
+                .await;
+            assert_eq!(listed["records"][0]["id"], id);
+        }
+        agrees(&office).await;
+    }
+}

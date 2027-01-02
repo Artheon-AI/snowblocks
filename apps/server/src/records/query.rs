@@ -15,6 +15,8 @@ mod statement;
 mod sums;
 pub(super) mod timeline;
 mod typed;
+#[cfg(test)]
+pub(crate) use typed::grouped;
 mod writers;
 
 use std::collections::BTreeSet;
@@ -186,7 +188,7 @@ enum With<'a> {
     /// which can take longer than all the rest.
     Worth(&'a Worth),
     /// The amount of a field, which is what a list of this kind adds up.
-    Adds(&'a Adds),
+    Adds(&'a Description, Option<&'static str>),
     /// What it is worth and the keys, for a board with its first cards.
     Board(&'a Worth),
     /// The keys that order the list.
@@ -363,7 +365,7 @@ impl<'a> Query<'a> {
     fn rows_with(&self, all: &mut Statement, with: With<'_>) -> Result<(), Failure> {
         let hits = matches!(with, With::Hits);
         let order = match with {
-            With::Parts | With::Worth(_) | With::Adds(_) => &[],
+            With::Parts | With::Worth(_) | With::Adds(..) => &[],
             With::Board(_) | With::Keys | With::Hits => &self.order[..],
         };
         let source = self.source(with, order);
@@ -396,15 +398,9 @@ impl<'a> Query<'a> {
                 all.sql(" AS w").at(word);
             }
         }
-        let added = if let With::Adds(Adds {
-            field,
-            without_rate,
-        }) = with
-        {
-            all.sql(", ").value(field)?;
-            all.sql(" AS one, ").sql(without_rate);
-            all.sql(" AS without_rate");
-            Some(*field)
+        let added = if let With::Adds(field, missing) = with {
+            all.summand(field, missing)?;
+            Some(field)
         } else {
             None
         };

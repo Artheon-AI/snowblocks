@@ -129,7 +129,7 @@ impl Query<'_> {
         let (worth, adds) = (self.kind.worth(), self.kind.adds());
         let (with, rest) = match (&worth, &adds) {
             (Some(worth), _) => (With::Worth(worth), BY_WORTH),
-            (None, Some(adds)) => (With::Adds(adds), BY_AMOUNT),
+            (None, Some(adds)) => (With::Adds(adds.field, Some(adds.without_rate)), BY_AMOUNT),
             (None, None) => return Ok(None),
         };
         let mut all = self.found_with(workspace, with)?;

@@ -1,4 +1,5 @@
 import { cellOf, isInPart, saidIn, textOf, wordsIn } from "@/sync/records/columns";
+import { fieldsOf } from "@/sync/records/entries";
 import { isSeveral } from "@/sync/records/reading";
 import type { Did } from "@/sync/records/steps";
 import type { Change, Field, FieldPart, FieldType, RunValue, Words } from "@/sync/records/types";
@@ -224,6 +225,12 @@ export function whatOf(
     const isMove = did === "restored" || all.every(({ field }) => field === "place");
     const what = did === "edited" || did === "restored" ? (isMove ? "moved" : "edited") : did;
     return { did: "option", list, name, what, records: entry.count, gave: to?.name };
+  }
+  const [field] = fieldsOf(entry);
+  if (field) {
+    const { kind, name, what } = field;
+    const isKnown = what === "added" || what === "removed" || what === "restored";
+    return { did: "field", kind, name, what: isKnown ? what : "edited" };
   }
   if (entry.entry !== "change" || entry.count > 1) return { did: "save", records: entry.count };
   const { kind, record_id: id, what, undoes } = entry;

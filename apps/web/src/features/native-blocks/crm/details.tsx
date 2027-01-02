@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
+import { FieldPopover, mayClose } from "@/features/records/fields/field-form";
 import { FieldLine, PartLine } from "@/features/records/field-line";
 import { useSource } from "@/features/records/source";
 import { goOnHere } from "@/lib/focus";
@@ -9,9 +11,13 @@ import { useOpen, useSeen } from "@/sync/records/use-records";
 import { BorrowedLine } from "./borrowed-line";
 import { recordKinds } from "./kinds";
 
+const quiet = "rounded-sm py-1 text-text-3 hover:text-foreground max-sm:min-h-11";
 /** Everything that a record says, each changed where it stands. */
 export function Details({ kind, id, fields }: { kind: RecordKind; id: string; fields: Field[] }) {
-  const { records } = useSource();
+  const { records, canEdit } = useSource();
+  const [isMaking, make] = useState(false);
+  /** Those that somebody made here. They stay in sight while they are empty. */
+  const [added, setAdded] = useState<string[]>([]);
   const { shows, above = [], told = [], leads = [] } = recordKinds[kind];
   const seen = useSeen(records, id)!;
   const open = useOpen(records, id);
@@ -40,7 +46,11 @@ export function Details({ kind, id, fields }: { kind: RecordKind; id: string; fi
   const known = own.filter((one) => isOpen(one) || !isNone(one));
   // A borrowed one shows by itself once there is one.
   const empty = known.filter(
-    (one) => !shows.includes(one.field) && !isFilled(one) && !isOpen(one) && !isBorrowed(one),
+    (one) =>
+      ![...shows, ...added].includes(one.field) &&
+      !isFilled(one) &&
+      !isOpen(one) &&
+      !isBorrowed(one),
   );
   const shown = all ? known : known.filter((one) => !empty.includes(one));
   const lines = shown.map(({ field }) => field).join(" ");
@@ -68,19 +78,37 @@ export function Details({ kind, id, fields }: { kind: RecordKind; id: string; fi
           return <Line key={one.field} at={{ kind, id, column: one.field }} />;
         })}
       </dl>
-      {(empty.length > 0 || all) && (
-        <button
-          ref={more}
-          type="button"
-          aria-expanded={all}
-          onClick={() => setAll(!all)}
-          className="self-start rounded-sm py-1 text-text-3 hover:text-foreground max-sm:min-h-11"
-        >
-          {all
-            ? "Hide empty fields"
-            : `${String(empty.length)} empty ${empty.length === 1 ? "field" : "fields"}`}
-        </button>
-      )}
+      <div className="flex flex-wrap gap-x-(--space-4) empty:hidden">
+        {(empty.length > 0 || all) && (
+          <button
+            ref={more}
+            type="button"
+            aria-expanded={all}
+            onClick={() => setAll(!all)}
+            className={quiet}
+          >
+            {all
+              ? "Hide empty fields"
+              : `${String(empty.length)} empty ${empty.length === 1 ? "field" : "fields"}`}
+          </button>
+        )}
+        {canEdit && (
+          <Popover
+            open={isMaking}
+            onOpenChange={(open, how) => (open || mayClose(how)) && make(open)}
+          >
+            <PopoverTrigger className={quiet}>New field</PopoverTrigger>
+            <FieldPopover
+              {...{ kind }}
+              done={(name) => {
+                setAdded([...added, name]);
+                make(false);
+              }}
+              cancel={() => make(false)}
+            />
+          </Popover>
+        )}
+      </div>
     </section>
   );
 }

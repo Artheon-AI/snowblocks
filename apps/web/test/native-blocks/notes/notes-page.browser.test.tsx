@@ -53,7 +53,14 @@ async function open({ notes = three, canEdit = true, place = "crm-notes" }: Give
     kinds,
     {
       ...{ ids: nothing, hits: nothing, board: nothing, column: nothing, similar: nothing },
-      ...{ change: nothing, option: nothing, field: nothing, put: nothing, save: nothing, add: nothing },
+      ...{
+        change: nothing,
+        option: nothing,
+        field: nothing,
+        put: nothing,
+        save: nothing,
+        add: nothing,
+      },
       ...{ keepRun: nothing, mentions: nothing, stays: nothing, erase: nothing },
       ...{ history: nothing, run: nothing, undo: nothing },
       fields: (kind) => Promise.resolve(kind === "note" ? noteFields : []),

@@ -66,7 +66,14 @@ async function open(kind: RecordKind, isBoard: boolean, filters: Filter[], hasNi
     kinds,
     {
       ...{ similar: nothing, add: nothing, move: nothing, undo: nothing, change: nothing },
-      ...{ erase: nothing, run: nothing, keepRun: nothing, option: nothing, field: nothing, mentions: nothing },
+      ...{
+        erase: nothing,
+        run: nothing,
+        keepRun: nothing,
+        option: nothing,
+        field: nothing,
+        mentions: nothing,
+      },
       ...{ stays: nothing, subjects: nothing, put: nothing, save: nothing, history: nothing },
       list: (query) =>
         found(query, (records) => ({ records, count: records.length, next: null, sums })),

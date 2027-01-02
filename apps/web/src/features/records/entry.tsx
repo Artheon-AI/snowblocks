@@ -8,10 +8,11 @@ import { useClock, useTodayHere } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { isOver } from "@/sync/records/act";
 import { cellOf, linesOf } from "@/sync/records/columns";
-import { keyOf } from "@/sync/records/entries";
+import { fieldsOf, keyOf } from "@/sync/records/entries";
 import type { About, Change, Entry as AnyEntry } from "@/sync/records/types";
 import { useActs, useFields, useOf, useSeen } from "@/sync/records/use-records";
 import { inWords, numbered, partsOf, whatOf, type Part } from "./changes";
+import { SaidOfField } from "./fields/said";
 import { useRecordLink } from "./record-link";
 import { Did, isLong, Listed, Named, Said, Saved, Whole } from "./sentence";
 import { useSource } from "./source";
@@ -161,6 +162,7 @@ export function Entry({
 }) {
   const { records, canEdit, people, block } = useSource();
   const options = optionsOf(entry);
+  const fields = fieldsOf(entry);
   // Nobody brings back who was erased, then or since.
   const only = entry.entry === "change" ? entry.record_id : "";
   const isMissing = useOf(records, only, () => !!only && records.isMissing(only));
@@ -182,6 +184,7 @@ export function Entry({
     !isOwn &&
     entry.in_force &&
     !isErased &&
+    !fields.some(({ what }) => what === "erased") &&
     isStill;
   const left = run ? leftOfRun(run) : leftOf(entry, by && whoIs(people, by));
   const undo = canUndo && <Undo entry={entry} />;
@@ -196,6 +199,14 @@ export function Entry({
           <Listed
             all={options.map((one) => (
               <Fragment key={one.id}>{block.options!.say(one, entry.count)}</Fragment>
+            ))}
+          />
+        </Line>
+      ) : fields.length > 0 && !isOwn ? (
+        <Line {...{ entry, undo, ...left }}>
+          <Listed
+            all={fields.map((one) => (
+              <SaidOfField key={one.id} change={one} />
             ))}
           />
         </Line>
@@ -247,7 +258,7 @@ const leftOf = (entry: Change, by: string | undefined): Left => {
   const isGone = in_force && erased > 0 && !isErasing(entry);
   return {
     gone: (!in_force && !stayed) || (isGone && !isLeft(entry)),
-    end: isGone && !optionsOf(entry).length ? erasedSince(erased, count) : takenBack(entry, by),
+    end: isGone && !isOfTeam(entry) ? erasedSince(erased, count) : takenBack(entry, by),
   };
 };
 /** Whether it erased somebody. It says so itself, also of a record that they went out of. */
@@ -255,9 +266,10 @@ const isErasing = (entry: Change) =>
   entry.entry === "change"
     ? entry.what !== "edited" || entry.fields.length > 0
     : entry.entry === "save" && entry.records.some(({ what }) => what === "erased");
+/** Whether it changed what the whole team has, and not only records. */
+const isOfTeam = (entry: Change) => optionsOf(entry).length > 0 || fieldsOf(entry).length > 0;
 /** Whether an undo of it finds something. A stage comes back also without the deals that had it. */
-export const isLeft = (entry: Change) =>
-  optionsOf(entry).length > 0 || entry.count > (entry.erased ?? 0);
+export const isLeft = (entry: Change) => isOfTeam(entry) || entry.count > (entry.erased ?? 0);
 const erasedSince = (erased: number, all: number) =>
   erased < all ? `, ${erased.toLocaleString("en")} erased since` : " Erased since";
 const takenBack = ({ in_force, stayed }: Change, by: string | undefined) =>

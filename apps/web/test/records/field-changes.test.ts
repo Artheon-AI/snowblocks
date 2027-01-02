@@ -93,7 +93,12 @@ test("a refused change is no step, and the page knows what is there by now", asy
   const p = await page();
   await p.records.changeField("one", tier);
   p.refuse("field_name_taken");
-  const change = { kind: "company", id: "id-choice", edit: { name: "Size" }, saw: { name: "Tier" } };
+  const change = {
+    kind: "company",
+    id: "id-choice",
+    edit: { name: "Size" },
+    saw: { name: "Tier" },
+  };
   expect(await p.records.changeField("two", change)).toEqual({ problem: "field_name_taken" });
   p.refuse();
   await p.records.changeField("three", change);

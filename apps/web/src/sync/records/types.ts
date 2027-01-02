@@ -21,6 +21,7 @@ export type Entry = Schemas["HistoryEntry"];
 export type Pointer = Extract<Entry, { entry: "pointer" }>;
 export type Change = Exclude<Entry, Pointer>;
 export type ChangedOption = Schemas["ChangedOption"];
+export type ChangedField = Schemas["ChangedField"];
 /** Whoever did something. An agent did it for a person, and the server by itself has nobody. */
 export type By = Pick<Change, "person" | "agent">;
 export type History = Schemas["RecordHistory"];
@@ -99,6 +100,8 @@ export type Column = {
   through?: string;
   /** The kind of record that the link leads to. */
   needs?: string;
+  /** It says something of the record that this other cell leads to, such as the status of a company. */
+  via?: { name: string; label: string };
   /** What the link says there. */
   part?: FieldPart;
   /** The cell with all of the values, where people choose them together. */

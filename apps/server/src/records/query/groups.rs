@@ -150,7 +150,7 @@ impl<'a> Groups<'a> {
         if self.path.is_some() {
             all.sql("group_link.key");
         } else if let Some(link) = self.link {
-            all.sql(link.first);
+            all.sql(link.local);
         } else {
             all.value(self.field)?;
         }
@@ -175,7 +175,7 @@ impl<'a> Groups<'a> {
             all.sql(
                 " WHERE r.workspace_id=$1 AND r.trashed_at IS NULL) group_link ON group_link.id = ",
             )
-            .sql(path.first);
+            .sql(path.local);
             all.typed = typed;
         }
         Ok(())

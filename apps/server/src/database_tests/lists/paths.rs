@@ -146,6 +146,13 @@ async fn one_contact_can_include_a_deal_and_one_can_rule_it_out() {
     );
     let query = json!({"kind":"deal","sort":[{"field":"contacts.name"},{"field":"name"}]});
     assert_eq!(names(&office, who, query).await, ["One", "Two", "Three"]);
+    let ranked = json!({"kind":"deal","sort":[{"field":format!("contacts.{key}")},{"field":"name","descending":true}]});
+    assert_eq!(
+        names(&office, who, ranked.clone()).await,
+        ["Two", "Three", "One"]
+    );
+    office.save(who, json!([trash("contact", &at[1])])).await;
+    assert_eq!(names(&office, who, ranked).await, ["One", "Two", "Three"]);
     office.save(who, json!([trash("contact", &at[0])])).await;
     assert!(
         only("contacts.status", "is", first.clone())

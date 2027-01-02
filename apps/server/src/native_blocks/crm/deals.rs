@@ -132,18 +132,18 @@ impl Kind for Deals {
             crate::records::Path {
                 name: "company",
                 kind: &super::companies::Companies,
-                first: "r.company",
-                joins: &[],
+                local: "r.company",
                 many: None,
             },
             crate::records::Path {
                 name: "contacts",
                 kind: &super::contacts::Contacts,
-                first: WITH.value,
-                joins: WITH.joins,
-                many: Some(
-                    "SELECT l.deal_id FROM deal_contacts l WHERE l.workspace_id = $1 AND l.contact_id IN ",
-                ),
+                local: "r.id",
+                many: Some(crate::records::Through {
+                    table: "deal_contacts",
+                    here: "l.deal_id",
+                    there: "l.contact_id",
+                }),
             },
         ]
     }

@@ -64,10 +64,15 @@ impl Path {
         if none {
             all.sql("(");
         }
-        if let Some(many) = self.many {
-            all.sql("r.id IN (").sql(many);
-        } else {
-            all.sql(self.first).sql(" IN ");
+        all.sql(self.local).sql(" IN ");
+        if let Some(many) = &self.many {
+            all.sql("(SELECT ")
+                .sql(many.here)
+                .sql(" FROM ")
+                .sql(many.table)
+                .sql(" l WHERE l.workspace_id = $1 AND ")
+                .sql(many.there)
+                .sql(" IN ");
         }
         all.sql("(SELECT r.id");
         self.from(all, one.field, false);
@@ -92,7 +97,18 @@ impl Path {
 
     pub(super) fn join(&self, all: &mut Statement, by: &By<'_>, at: usize) -> Result<(), Failure> {
         let typed = std::mem::replace(&mut all.typed, "r.");
-        all.sql(" LEFT JOIN (SELECT r.id, ");
+        all.sql(" LEFT JOIN (SELECT ");
+        // Pick the first visible contact and read the sort key together.
+        // Looking up the chosen contacts again would scan them twice.
+        if let Some(many) = &self.many {
+            all.sql("DISTINCT ON (")
+                .sql(many.here)
+                .sql(") ")
+                .sql(many.here)
+                .sql(" AS id, ");
+        } else {
+            all.sql("r.id, ");
+        }
         by.key(all, at)?;
         all.sql(" AS key");
         self.from(all, by.field, true);
@@ -104,12 +120,26 @@ impl Path {
                 .sql(".id = ")
                 .value(by.field)?;
         }
-        all.sql(" WHERE r.workspace_id=$1 AND r.trashed_at IS NULL) related")
+        if let Some(many) = &self.many {
+            all.sql(" JOIN ")
+                .sql(many.table)
+                .sql(" l ON l.workspace_id=r.workspace_id AND ")
+                .sql(many.there)
+                .sql("=r.id");
+        }
+        all.sql(" WHERE r.workspace_id=$1 AND r.trashed_at IS NULL");
+        if let Some(many) = &self.many {
+            all.sql(" ORDER BY ")
+                .sql(many.here)
+                .sql(",l.place,")
+                .sql(many.there);
+        }
+        all.sql(") related")
             .at(at)
             .sql(" ON related")
             .at(at)
             .sql(".id = ")
-            .sql(self.first);
+            .sql(self.local);
         all.typed = typed;
         Ok(())
     }

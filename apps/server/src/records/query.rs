@@ -528,11 +528,7 @@ impl<'a> Query<'a> {
             Stored::Elsewhere(at) => at.joins,
             _ => &[],
         });
-        let links = order
-            .iter()
-            .filter_map(|by| by.path)
-            .flat_map(|path| path.joins);
-        for join in self.cells().flat_map(Cell::joins).chain(joins).chain(links) {
+        for join in self.cells().flat_map(Cell::joins).chain(joins) {
             if !joined.contains(join) {
                 joined.push(join);
                 all.sql(" ").sql(join);

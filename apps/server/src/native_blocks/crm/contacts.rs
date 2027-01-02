@@ -195,8 +195,7 @@ impl Kind for Contacts {
         &[crate::records::Path {
             name: "company",
             kind: &super::companies::Companies,
-            first: "r.main_company",
-            joins: &[],
+            local: "r.main_company",
             many: None,
         }]
     }

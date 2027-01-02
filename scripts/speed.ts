@@ -17,6 +17,7 @@ import { entryRequests, following } from "./speed/entries.ts";
 import { ask, measure, at, type Context, pick, round, save, server } from "./speed/asking.ts";
 import { activity, fillEntries } from "./speed/activity.ts";
 import { dealRequests, loseDeals, lostOf, type Request } from "./speed/deals.ts";
+import { ownFields } from "./speed/own.ts";
 import { mentions } from "./speed/mentions.ts";
 import { longHistory } from "./speed/history.ts";
 
@@ -30,6 +31,7 @@ import { longHistory } from "./speed/history.ts";
 // Docker has a machine of its own, and says so elsewhere. Everything here is made and removed by
 // this run, and nothing else is touched.
 //
+// With --fields it measures just the fields of a team on a fresh instance (ADR 30).
 // With --mentions it measures just the list before erasing.
 // With --browser it makes the same load twice, the second time while a person works in the table in
 // a browser on this computer, and says what they see. It leaves out what is about the server alone.
@@ -321,7 +323,7 @@ const options = {
  * What the API cannot do yet goes in while the contacts do, so that no row has an older version of
  * itself: the fields of a team, owners, and days of the last two and a half years.
  */
-function prepareFill() {
+function prepareFill(fields: boolean) {
   const quoted = (all: string[]) => `ARRAY['${all.join("','")}']`;
   sql(`INSERT INTO accounts (username, name, email, password_hash)
     SELECT 'person' || n, (ARRAY['Nora Berg', 'Félix Moreau', 'Mia Holm', 'Jana Malá', 'Zoë Lind',
@@ -333,7 +335,7 @@ function prepareFill() {
     BEGIN
       NEW.created_at := now() - (n % 900) * interval '1 day' - (n % 86400) * interval '1 second';
       NEW.owner := (${quoted(options.people)})[1 + n % 9];
-      IF n % 4 > 0 THEN
+      IF ${fields ? "false" : "n % 4 > 0"} THEN
         NEW.own := jsonb_build_object('plan', (${quoted(options.plan)})[1 + n % 3],
           'score', n % 1000, 'since', (date '2020-01-01' + (n % 2000)::int)::text,
           'note', (ARRAY['oak', 'mill', 'harbor', 'field', 'ridge'])[1 + n % 5] || ' ' || n % 977,
@@ -361,12 +363,13 @@ function prepareFill() {
     CREATE TRIGGER spread BEFORE INSERT ON deal_stays FOR EACH ROW EXECUTE FUNCTION spread_stay();`);
 }
 
-function finishFill(instance: string, large: string) {
+function finishFill(instance: string, large: string, fields: boolean) {
   sql(`DROP TRIGGER spread ON contacts;
     DROP TRIGGER spread ON deals;
     DROP TRIGGER spread ON deal_stays;
-    DROP FUNCTION spread, spread_deal, spread_stay;
-    INSERT INTO record_fields (workspace_id, kind, key, name, type, place)
+    DROP FUNCTION spread, spread_deal, spread_stay;`);
+  if (!fields)
+    sql(`INSERT INTO record_fields (workspace_id, kind, key, name, type, place)
     SELECT '${large}', 'contact', 'own.' || key, key, type, 1 FROM (VALUES ('plan', 'choice'),
       ('score', 'number'), ('since', 'date'), ('note', 'text'), ('trainer', 'person')) f (key, type);
     INSERT INTO record_options (workspace_id, id, list, name, colour, place)
@@ -748,15 +751,7 @@ function reportSeen(all: Seen[]) {
   }
 }
 
-try {
-  await build();
-  const docker = run("docker", ["info", "--format", "{{.NCPU}} processors, {{.OperatingSystem}}"]);
-  console.log(`Docker has ${docker}. The container has two of them and 4 GB, and this script, which
-asks, runs on the computer itself (${String(availableParallelism())} processors).`);
-  if (process.platform === "linux")
-    console.log(
-      `It may take time from those two here. Start it with taskset -c 2-${String(cpus().length - 1)} to prevent that.`,
-    );
+async function filledServer(fields: boolean) {
   const { instance, code, restart } = await start();
   sessions = path.resolve(
     ".data/snowblocks/sessions",
@@ -766,13 +761,17 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
   const adam = ["--username", "adam", "--email", "adam@large.example"];
   const secrets = `${code}\n${password}\n`;
   developing(["api", "claimInstance", ...adam, "--code", "-", "--password", "-"], secrets);
-  prepareFill();
+  prepareFill(fields);
   const filled = JSON.parse(developing(["dev", "fill"])) as {
     workspace_id: string;
     seconds: number;
   };
   console.log(`Filled over HTTP in ${String(filled.seconds)}s.`);
-  const { people, importer, owner } = finishFill(instance, filled.workspace_id);
+  return { ...finishFill(instance, filled.workspace_id, fields), restart };
+}
+
+async function otherMeasurements() {
+  const { people, importer, owner, restart } = await filledServer(false);
   const { ids } = await ask<{ ids: string[] }>(people[0]!, "records/ids", {
     kind: "contact",
   });
@@ -837,6 +836,27 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
   console.log(
     `\n${String(imported)} contacts were imported meanwhile. ${sql("SELECT pg_size_pretty(pg_database_size('snowblocks'))")} in all.`,
   );
+}
+
+try {
+  await build();
+  const docker = run("docker", ["info", "--format", "{{.NCPU}} processors, {{.OperatingSystem}}"]);
+  console.log(`Docker has ${docker}. The container has two of them and 4 GB, and this script, which
+asks, runs on the computer itself (${String(availableParallelism())} processors).`);
+  if (process.platform === "linux")
+    console.log(
+      `It may take time from those two here. Start it with taskset -c 2-${String(cpus().length - 1)} to prevent that.`,
+    );
+  const onlyFields = process.argv.includes("--fields");
+  if (
+    onlyFields ||
+    (!hasBrowser && !process.argv.includes("--activity") && !process.argv.includes("--mentions"))
+  ) {
+    const { owner, people, importer } = await filledServer(true);
+    met = await ownFields(owner, people[0]!, importer, options.people, sql);
+    cleanUp();
+  }
+  if (!onlyFields) await otherMeasurements();
   console.log(met ? "\nEvery limit is met." : "\nNOT every limit is met.");
 } catch (error) {
   if (made) console.error(inside([name, "tail", "-n", "20", "/tmp/server.log"]));

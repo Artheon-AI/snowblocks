@@ -32,7 +32,9 @@ const never = new Set([
 
 /** The fields that a card can show, in the order of the fields. */
 export const offeredOn = (records: RecordsOfPage, kind: RecordKind) =>
-  records.cellsOf(kind).filter((name) => !never.has(name));
+  records
+    .cellsOf(kind)
+    .filter((name) => !never.has(name) && !records.column({ kind, column: name })!.via);
 /** Those of them that are a line. One that this version does not know is left out. */
 export const linesOf = (records: RecordsOfPage, kind: RecordKind, shown: readonly string[]) =>
   offeredOn(records, kind).filter((name) => shown.includes(name) && !usual.includes(name));

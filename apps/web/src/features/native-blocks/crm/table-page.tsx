@@ -8,7 +8,7 @@ import { RecordTable } from "@/features/records/table/record-table";
 import { SearchField } from "@/features/records/table/search";
 import { Ticked } from "@/features/records/table/ticked";
 import { useTicks } from "@/features/records/table/ticks";
-import { useFinds } from "@/features/records/table/use-finds";
+import { searched, useFinds } from "@/features/records/table/use-finds";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import type { Spot } from "@/features/records/way-back";
 import { hasPage } from "@/lib/kinds";
@@ -21,7 +21,7 @@ import { Failed, Loading, Nothing, NotThere } from "./list-states";
 import { NotSaved } from "./not-saved";
 import { PageBars } from "./page-bars";
 import { useOwnCells } from "./tasks/step-cell";
-import { widthOf } from "./tables";
+import { widthIn } from "./tables";
 import { useIsEmpty, type Looking, type PageProps } from "./use-view";
 
 /** The records of a page as a table, or on a phone as lines. */
@@ -43,7 +43,7 @@ export function TablePage({
   const { finds, found } = useFinds(
     records,
     query,
-    columns.map(({ name }) => name),
+    searched(records, kind, columns),
     isNarrow ? "" : search.trim(),
     start?.found?.search === search ? start.found : undefined,
   );
@@ -177,7 +177,7 @@ export function TablePage({
       ) : (
         <RecordTable
           {...{ ...shared, arrange, found, opened, closePeek, remove }}
-          widthOf={(name) => widthOf(kind, name, records.column({ kind, column: name })?.is)}
+          widthOf={(name) => widthIn(records, kind, name)}
           look={search}
           asked={goal}
           ticks={canEdit ? ticks : undefined}

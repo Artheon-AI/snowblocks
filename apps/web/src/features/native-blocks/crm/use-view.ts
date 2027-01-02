@@ -26,6 +26,8 @@ import { filtersOf } from "./deal-views";
 import { draftFor } from "./draft";
 import { recordKinds } from "./kinds";
 import { byName, nameNow, startColumns } from "./tables";
+import { useAllFields, useNeeded } from "./use-all-fields";
+import { searched } from "@/features/records/table/use-finds";
 import { useFind, useKeys } from "@/features/records/use-keys";
 
 export type ViewProps = {
@@ -71,6 +73,7 @@ export function useView({ kind, view: name, layout = {}, arrange, asked, ask }: 
   const view = views?.[name ?? ""];
   // Somebody can add, change or delete one while this is open.
   const { fields = [] } = useFields(records, kind);
+  useAllFields(records, useNeeded(records, kind));
   const isBoard = !!board && (layout.board ?? !!view?.isBoard);
   const columnOf = (column: string) => records.column({ kind, column });
   // A field can be gone since, and the name always leads.
@@ -100,7 +103,9 @@ export function useView({ kind, view: name, layout = {}, arrange, asked, ask }: 
   // board it is another order than none.
   const isUsual =
     !first || (!isBoard && first.field === "name" && !first.descending && !others.length);
-  const shown = isBoard ? {} : { shown: columns.map(({ name }) => columnOf(name)!.by) };
+  const shown = isBoard
+    ? {}
+    : { shown: searched(records, kind, columns).map((name) => columnOf(name)!.by) };
   const wanted = JSON.stringify({
     ...{ kind, ...(JSON.parse(conditions) as ReturnType<typeof askedWith>) },
     ...(isBoard && { board: true }),

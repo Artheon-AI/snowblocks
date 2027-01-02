@@ -65,7 +65,7 @@ export function Tool({
 function useCanSay(kind: string) {
   const { records } = useSource();
   return (column: string) => {
-    const { is, made, part } = records.column({ kind, column })!;
+    const { is, made, part, via } = records.column({ kind, column })!;
     const at = { kind, column };
     return (
       ["choice", "person", "date"].includes(is.type) &&
@@ -73,6 +73,8 @@ function useCanSay(kind: string) {
       !isSeveral(is) &&
       !made &&
       !part &&
+      // That would change the companies, of which many can be the same one.
+      !via &&
       !records.depends(at) &&
       !records.borrows(at)
     );

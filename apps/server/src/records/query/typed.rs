@@ -43,7 +43,8 @@ impl Query<'_> {
         for by in order {
             if by.path.is_some() {
                 continue;
-            } else if by.field.slot().is_some() {
+            }
+            if by.field.slot().is_some() {
                 typed = true;
             } else if !matches!(by.field.stored, Stored::Column)
                 || !matches!(&*by.field.key, "name" | "trashed_at")

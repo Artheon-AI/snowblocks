@@ -81,7 +81,7 @@ async fn the_main_company_decides_which_contacts_fit_and_in_what_order() {
     let large = json!({"kind":"contact","where":[{"field":"company.employees","is":"more_than","value":6}],"sort":[{"field":"company.name"}]});
     assert_eq!(names(&office, who, large).await, ["Bo"]);
     office.save(who, json!([trash("company", &at[0])])).await;
-    assert!(names(&office, who, ask).await.is_empty());
+    assert_eq!(names(&office, who, ask).await, Vec::<String>::new());
     let empty = json!({"kind":"contact","where":[{"field":tier,"is":"empty"}]});
     assert_eq!(names(&office, who, empty).await, ["Ada", "Cy"]);
 }
@@ -154,10 +154,9 @@ async fn one_contact_can_include_a_deal_and_one_can_rule_it_out() {
     office.save(who, json!([trash("contact", &at[1])])).await;
     assert_eq!(names(&office, who, ranked).await, ["One", "Two", "Three"]);
     office.save(who, json!([trash("contact", &at[0])])).await;
-    assert!(
-        only("contacts.status", "is", first.clone())
-            .await
-            .is_empty()
+    assert_eq!(
+        only("contacts.status", "is", first.clone()).await,
+        Vec::<String>::new()
     );
 }
 

@@ -349,9 +349,7 @@ impl Fits<'_> {
         all: &mut Statement,
         value: impl Fn(&mut Statement) -> Result<(), Failure>,
     ) -> Result<(), Failure> {
-        let Self {
-            field, is, test, ..
-        } = self;
+        let (field, is, test) = (self.field, self.is, &self.test);
         let has = Has::of(field, is);
         // Each of these is `value`, a sign and what to compare with.
         match test {

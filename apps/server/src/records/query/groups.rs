@@ -28,12 +28,12 @@ pub(crate) struct Head {
     value: Value,
     name: String,
     count: i64,
-    sums: BTreeMap<String, Total>,
+    sums: BTreeMap<String, Sum>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[schema(as=RecordGroupSum)]
-struct Total {
+struct Sum {
     total: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     currency: Option<String>,
@@ -281,7 +281,7 @@ struct Counted {
     position: i32,
     alpha: String,
     tie: String,
-    sums: Vec<Json<Total>>,
+    sums: Vec<Json<Sum>>,
 }
 
 pub(in crate::records) struct Page {

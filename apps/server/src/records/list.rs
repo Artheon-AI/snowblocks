@@ -277,6 +277,33 @@ impl ListRecords {
     }
 }
 
+fn grouped(
+    reading: &mut Reading,
+    page: super::query::GroupPage,
+    for_day: Option<String>,
+    overall: Option<Overall>,
+    days: Option<Days>,
+) -> List {
+    List {
+        revision: reading.revision,
+        mark: std::mem::take(&mut reading.mark),
+        for_day,
+        count: page.count,
+        groups: Some(page.groups),
+        next: page.next,
+        depends_on: page.depends_on,
+        overall,
+        days,
+        sums: None,
+        worth: Each::new(),
+        runs: RunsOfRecords::new(),
+        lines: Lines::new(),
+        records: vec![],
+        people: vec![],
+        linked: vec![],
+    }
+}
+
 pub(super) async fn list(
     db: &Database,
     kinds: Kinds,
@@ -312,24 +339,8 @@ pub(super) async fn list(
         let page = query
             .heads(reading.write.db(), workspace, &groups, from.as_ref(), limit)
             .await?;
-        return Ok(List {
-            revision: reading.revision,
-            mark: std::mem::take(&mut reading.mark),
-            for_day: (query.uses_today || groups.uses_today()).then(|| shape.today.clone()),
-            count: page.count,
-            groups: Some(page.groups),
-            next: page.next,
-            depends_on: page.depends_on,
-            overall,
-            days,
-            sums: None,
-            worth: Each::new(),
-            runs: RunsOfRecords::new(),
-            lines: Lines::new(),
-            records: vec![],
-            people: vec![],
-            linked: vec![],
-        });
+        let day = (query.uses_today || groups.uses_today()).then(|| shape.today.clone());
+        return Ok(grouped(reading, page, day, overall, days));
     }
     let limit = if input.count_only { 0 } else { limit };
     let (listed, count) = query

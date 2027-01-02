@@ -443,14 +443,14 @@ mod tests {
     }
 
     #[test]
+    fn thousands_in_a_condition_are_exact() {
+        let (_, _, value) = read("employees more than 1.005k").unwrap();
+        assert_eq!(value, 1005);
+    }
+
+    #[test]
     fn a_condition_is_a_field_an_operator_and_a_value() {
         for (given, field, is, value) in [
-            (
-                "employees more than 1.005k",
-                "employees",
-                "more_than",
-                json!(1005),
-            ),
             ("status is Customer", "status", "is", json!("Customer")),
             ("owner is not felix", "owner", "is_not", json!("felix")),
             (

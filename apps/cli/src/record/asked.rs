@@ -1,4 +1,6 @@
 //! What somebody asked a list for: to go on with it, and to show it in each row.
+use std::fmt::Write;
+
 use serde_json::Value;
 
 use super::field_said;
@@ -115,7 +117,7 @@ pub(super) fn group_rows(heads: &[Value], answer: &Value) -> Vec<Row> {
                     shown.push_str(currency);
                 }
                 if let Some(n) = sum["without_rate"].as_u64().filter(|n| *n > 0) {
-                    shown.push_str(&format!(" ({n} without a rate)"));
+                    let _ = write!(shown, " ({n} without a rate)");
                 }
                 words.push(shown);
             }

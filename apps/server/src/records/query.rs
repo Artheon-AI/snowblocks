@@ -7,7 +7,7 @@
 mod asked;
 mod condition;
 mod groups;
-pub(super) use groups::{Groups, Head, Within};
+pub(super) use groups::{Groups, Head, Page as GroupPage, Within};
 mod linked;
 mod named;
 mod order;

@@ -22,7 +22,7 @@ import {
 
 import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
 import { Popover } from "@/components/ui/popover";
-import { SayDeleted } from "@/features/records/fields/deleted";
+import { useToldDeleted } from "@/features/records/fields/deleted";
 import { DeleteField } from "@/features/records/fields/delete-field";
 import { FieldPopover, mayClose } from "@/features/records/fields/field-form";
 import { useSource } from "@/features/records/source";
@@ -69,18 +69,6 @@ export function Headings({
   const [gap, setGap] = useState<number>();
   /** A field that they change or delete. Its column can go meanwhile, and what they do stays. */
   const [acting, act] = useState<Acting>();
-  /** The column whose menu is open. It can go meanwhile, and then somebody has to hear why. */
-  const [menuOf, setMenuOf] = useState<string>();
-  const [lost, setLost] = useState<string>();
-  const isLost = menuOf !== undefined && !columns.some(({ name }) => name === menuOf);
-  if (isLost) {
-    setLost(menuOf);
-    setMenuOf(undefined);
-  }
-  const onLost = useEffectEvent(() => opened(false));
-  useEffect(() => {
-    if (lost) onLost();
-  }, [lost]);
   const headings = () => [...row.current!.querySelectorAll<HTMLElement>("[data-column]")];
   /** The gap that is nearest to the pointer. The name stays first. */
   function gapAt(x: number) {
@@ -113,7 +101,7 @@ export function Headings({
       {columns.map((column, at) => (
         <Heading
           key={column.name}
-          {...{ kind, column, sort, pull, filter }}
+          {...{ kind, column, sort, opened, pull, filter }}
           place={at}
           hasLead={!!lead}
           count={columns.length}
@@ -139,14 +127,8 @@ export function Headings({
           }}
           onKeyDown={(event) => keydown(event, at)}
           act={act}
-          opened={(is) => {
-            setMenuOf(is ? column.name : undefined);
-            setLost(undefined);
-            opened(is);
-          }}
         />
       ))}
-      {lost && <SayDeleted {...{ kind }} column={lost} />}
       {acting && (
         <ActOnField
           {...acting}
@@ -264,6 +246,10 @@ function Heading({
   const heading = useRef<HTMLDivElement>(null);
   const { label, is, by } = records.column({ kind, column: name })!;
   const [isOpen, setOpen] = useState(false);
+  // Its field can be deleted while the menu is open.
+  useToldDeleted({ kind, column: name }, () => isOpen);
+  const onEnd = useEffectEvent(() => isOpen && opened(false));
+  useEffect(() => () => void onEnd(), []);
   const isName = place === 0;
   const sorted = sort.find(({ field }) => field === by);
   const [up, down] = sortWords(is);

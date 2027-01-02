@@ -147,7 +147,9 @@ export function useCursor(
   // They hid its column, or somebody deleted its field. Nobody asks what is in that any more.
   const beside =
     selected && place < 0 ? { id: selected.id, column: names[0]!, isEdited: false } : undefined;
-  if (beside) setSelected(beside);
+  // Whoever typed in there still has the keyboard in the table.
+  if (beside && selected?.isEdited) goTo(beside);
+  else if (beside) setSelected(beside);
 
   const [answered, setAnswered] = useState(asked);
   if (asked !== answered) {

@@ -64,6 +64,13 @@ async function open(what: "table" | "record" | "settings", { canEdit = true, vie
         revision++;
         return Promise.resolve({ version: 2, ...point() });
       },
+      undo(undo) {
+        const stayed = { kind: "field", id: "tier", field: "removed", because: "erased" };
+        return Promise.resolve({
+          ...{ undo, changes: 1, records: 0, left: 0, ...around() },
+          ...{ stayed: [stayed], stayed_count: 1 },
+        } as never);
+      },
       field(_, change) {
         sent.push(change);
         const does = "remove" in change ? "there" : "trash";
@@ -224,4 +231,29 @@ it("says in the settings what became of a field while the question is open", asy
   await question.getByRole("button", { name: "Close" }).click();
   await expect.element(page.getByText("Companies have no fields of your own yet.")).toBeVisible();
   expect(p.sent).toHaveLength(1);
+});
+
+it("closes an open cell in which nobody typed with a word, and the keyboard stays", async () => {
+  const p = await open("table");
+  await page.getByText("Gold", { exact: true }).click();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("textbox", { name: /Tier/i })).toBeVisible();
+  await p.jonas("trash");
+  await expect.element(page.getByText("Jonas Weber deleted the field Tier.")).toBeVisible();
+  await expect.element(page.getByText("Not saved")).not.toBeInTheDocument();
+  await expect.element(page.getByRole("grid")).toHaveFocus();
+});
+
+it("says to whoever undoes a deletion that somebody erased the field meanwhile", async () => {
+  const p = await open("settings");
+  await button("More for Tier").click();
+  await item("Delete…").click();
+  await question.getByRole("button", { name: "Delete field" }).click();
+  await p.jonas("gone");
+  await button("Undo").click();
+  const said = page.getByText("The field Tier is gone for good. Somebody erased it.");
+  await expect.element(said).toBeVisible();
+  // It looks for the records that stayed, and a field is none.
+  await new Promise((done) => setTimeout(done, 300));
+  await expect.element(said).toBeVisible();
 });

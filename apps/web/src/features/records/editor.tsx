@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { ownType, readValue } from "@/sync/records/reading";
 import type { FieldType } from "@/sync/records/types";
 import { useCell, useColumn, useOf } from "@/sync/records/use-records";
+import { useToldDeleted } from "./fields/deleted";
 import type { EditorProps, Leaving } from "./leaving";
 import { needsYou } from "./notice";
 import { Picker } from "./picker";
@@ -29,6 +30,8 @@ const keyboards: Partial<Record<FieldType["type"], "email" | "tel" | "url" | "de
 export function Editor(props: EditorProps) {
   const { records } = useSource();
   const { is, isAll } = useColumn(records, props.at)!;
+  // What somebody typed stays on the screen with the reason.
+  useToldDeleted(props.at, () => !needsYou(records.cell(props.at)));
   // Whoever types over an amount goes on with the text, and so does whoever has to repair one.
   const [isTyped] = useState(() => !!records.cell(props.at).state);
   if (isAll) return <EditLinks {...props} />;

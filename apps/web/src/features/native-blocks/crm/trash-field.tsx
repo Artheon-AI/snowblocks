@@ -35,7 +35,7 @@ export function FieldInTrash({ kind, field }: { kind: RecordKind; field: Field }
         <span title={name} className="truncate font-medium">
           {name}
         </span>
-        <span className="truncate text-text-2">
+        <span className="text-pretty text-text-2">
           Field of {recordKinds[kind].many.toLowerCase()},{" "}
           <span className={cn("tabular-nums", isAlmostErased(trashedAt!) && "text-destructive")}>
             {left.toLowerCase()}

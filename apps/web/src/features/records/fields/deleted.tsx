@@ -1,10 +1,11 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
+import type { People } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { At } from "@/sync/records/edits";
 import type { GoneField } from "@/sync/records/gone-fields";
 import type { Problem } from "@/sync/records/types";
-import { useGoneField } from "@/sync/records/use-records";
 import { useCopied, useSay } from "@/features/records/messages";
 import { useSource } from "@/features/records/source";
 import { whoIs } from "@/features/records/who";
@@ -50,25 +51,39 @@ export function useRestoring(kind: string, { id, name }: { id?: string | null; n
   };
 }
 
-/** Says who deleted a field, in one sentence. */
-export function useWhoDeleted({ field: { name }, by, isErased }: GoneField) {
-  const { people } = useSource();
+function whoDeleted({ field: { name }, by, isErased }: GoneField, people: People) {
   if (isErased) return `The field ${name} is gone for good.`;
   return `${by ? whoIs(people, by) : "Somebody"} deleted the field ${name}.`;
 }
+/** Says who deleted a field, in one sentence. */
+export const useWhoDeleted = (gone: GoneField) => whoDeleted(gone, useSource().people);
 
-/** Says it where the menu of a field went with it. A column that is only hidden needs no word. */
-export function SayDeleted(at: { kind: string; column: string }) {
-  const gone = useGoneField(useSource().records, at);
-  return gone && <Said {...{ gone }} />;
-}
-function Said({ gone }: { gone: GoneField }) {
+/**
+ * Says it where a menu or an editor went with its field, and nothing that somebody typed. One that
+ * only closed, or whose column is hidden, needs no word.
+ */
+export function useToldDeleted(
+  at: Pick<At, "kind" | "column">,
+  /** Whether it is open when it goes, and nothing else says it. */
+  isOpen: () => boolean,
+) {
+  const { records, people } = useSource();
   const say = useSay();
-  const said = useWhoDeleted(gone);
-  const tell = useEffectEvent(say);
-  // Who it was can be known a moment later, and then the same message says that.
-  useEffect(() => tell(said), [said]);
-  return null;
+  function tell() {
+    const gone = records.goneField(at);
+    if (!gone) return;
+    say(whoDeleted(gone, people));
+    if (gone.by || gone.isErased) return;
+    // Who it was is known a moment later, and then the same message says that.
+    const stop = records.watch("fields", () => {
+      const now = records.goneField(at);
+      if (now && !now.by) return;
+      stop();
+      if (now) tell();
+    });
+  }
+  const onEnd = useEffectEvent(() => isOpen() && tell());
+  useEffect(() => () => void onEnd(), []);
 }
 
 /**

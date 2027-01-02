@@ -294,7 +294,9 @@ function Message({ act }: { act: Act }) {
   const { what, does, target, state, unsaved, change, undone, taken, kept = [] } = act;
   const [one, ...more] = idsOf(what);
   const id = what.did === "edited" ? what.at.id : more.length ? undefined : one;
-  const others = [...(undone?.stayed ?? []), ...(taken ?? []).flatMap(({ has }) => has ?? [])];
+  // A field or an option can stay too, and is no record.
+  const stayed = (undone?.stayed ?? []).filter(({ kind }) => kind !== "field" && kind !== "option");
+  const others = [...stayed, ...(taken ?? []).flatMap(({ has }) => has ?? [])];
   const { brought } = act;
   // Where nothing was changed, the first of these is the message itself.
   const left = useLeft()(act).slice(change ? 0 : 1);

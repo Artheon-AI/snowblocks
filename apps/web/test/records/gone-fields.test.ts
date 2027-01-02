@@ -25,6 +25,7 @@ async function page() {
   let where: "there" | "trash" | "gone" = "there";
   const entries: Entry[] = [];
   const sent: string[] = [];
+  const read: string[][] = [];
   const done = new Map<string, object>();
   const fields = () => (where === "there" ? [tier, size] : [size]);
   function put(to: typeof where, by = jonas) {
@@ -51,7 +52,10 @@ async function page() {
     trashedFields: () =>
       Promise.resolve(where === "trash" ? [{ ...tier, trashed_at: "2026-12-16" }] : []),
     countedFields: () => Promise.resolve({ records: 3, filled: { "own.tier": 1, "own.size": 1 } }),
-    read: () => Promise.resolve({ ...around(), records: [acme()] }),
+    read(ids: string[]) {
+      read.push(ids);
+      return Promise.resolve({ ...around(), records: [acme()] });
+    },
     history: () => Promise.resolve({ ...around(), entries, next: null }),
     save(_: string, __: string, ___: string, [edit]: { field: string; want?: unknown }[]) {
       sent.push(`${edit!.field} ${String(edit!.want)}`);
@@ -103,7 +107,7 @@ async function page() {
       ...{ known: true, changed: [], many: [], options: true, ...point() },
     } as unknown as News);
   return {
-    ...{ records, at, sent, values, put, news },
+    ...{ records, at, sent, read, values, put, news },
     /** Another one of the team does it, and the page hears of it. */
     async colleague(to: typeof where) {
       put(to);
@@ -186,6 +190,18 @@ test("a field that was erased is gone for good, and the page knows it once someb
   expect(await p.records.changeField("back", back)).toEqual({ problem: "field_unknown" });
   expect(p.records.goneField(p.at)).toMatchObject({ isErased: true });
   expect(p.records.cell(p.at).text).toBe("Silver");
+});
+
+test("an undo of a deletion says that somebody erased the field meanwhile", async () => {
+  const p = await page();
+  await p.records.changeField("now", remove(1));
+  await p.colleague("gone");
+  p.records.undoLast();
+  await settled();
+  const [, undo] = p.records.acts();
+  expect(undo).toMatchObject({ does: "undo", undone: { stayed: [{ because: "erased" }] } });
+  // A field is no record, so nobody asks for it as one.
+  expect(p.read.flat()).not.toContain("tier");
 });
 
 test("whoever brings back one that is there already is done", async () => {

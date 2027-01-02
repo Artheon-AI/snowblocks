@@ -8,7 +8,7 @@ Date: 2027-01-02. Status: accepted.
 
 ## Decision
 
-**A larger change is a job, and a job is many ordinary saves.** The server notes which records it is about, with their versions, when somebody starts it. What fits the filter later is not part of it. The request sends the filter that its person sees and the number of records they expect. An agent whose number is wrong is refused.
+**A larger change is a job, and a job is many ordinary saves.** The server notes which records it is about, with their versions, when somebody asks for it, also if it then waits for another one. What fits the filter later is not part of it, and what somebody changes while it waits counts as changed since. The request sends the filter that its person sees and the number of records they expect. An agent whose number is wrong is refused.
 
 **A part has 250 records, or 100 where deals change their stage.** Parts of 500 held up others longer and finished no sooner. Each workspace runs one job at a time, and the next ones wait.
 

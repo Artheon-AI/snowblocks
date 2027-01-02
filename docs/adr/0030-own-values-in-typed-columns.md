@@ -35,6 +35,6 @@ We measured the first rows with the count, in PostgreSQL alone, with 100,000 con
 ## Consequences
 
 - An import takes about a fifth longer.
-- An order by a field of the company takes 121 to 164 ms, also with typed columns.
+- An order by a field of the company took 121 to 164 ms as it is today. We have not measured it with typed columns yet. It is part of the measurement over HTTP.
 - In a list of 50,000 entries a filter by a field of the record takes 116 to 147 ms. Up to 10,000 it stays below 100.
 - The numbers over HTTP follow with the code, before anything else is built on these columns.

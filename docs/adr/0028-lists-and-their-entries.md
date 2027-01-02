@@ -12,7 +12,7 @@ Date: 2027-01-02. Status: accepted.
 
 **A record is in a list once.** Whoever adds it again within 30 days gets the same entry back with its fields, in the first stage or in the one where they dropped it. The message says so. Undoing the removal brings back the stage too. After 30 days the entry is erased, and a new one begins empty.
 
-**An entry is seen as long as its list and its record are.** A record in the trash, or a deleted list, hides its entries and changes none of them. So bringing either back needs no work on thousands of entries. Erasing the record erases its entries.
+**An entry is seen as long as its list and its record are.** A record in the trash, or a deleted list, hides its entries and changes none of them. So bringing either back needs no work on thousands of entries. Erasing the record erases its entries. A list that is erased, after 30 days or by hand, takes its entries, their history, its fields and its views with it, in parts if there are many. Its records stay.
 
 **An entry that was taken out has no line in the trash.** It comes back by undo or from Recent changes. A second place to bring back something that is still in the CRM would only ask which one is right.
 

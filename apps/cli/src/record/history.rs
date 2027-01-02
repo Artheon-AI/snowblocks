@@ -155,10 +155,10 @@ fn changed_fields(shape: &Value) -> String {
         .flatten()
         .map(|one| {
             format!(
-                "{} the field {} on {} records",
+                "{} the field {} of {}",
                 text(&one["what"]),
                 text(&one["name"]),
-                text(&one["kind"])
+                super::several(text(&one["kind"]))
             )
         })
         .collect::<Vec<_>>()

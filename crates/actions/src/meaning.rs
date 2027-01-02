@@ -9,8 +9,8 @@ use crate::outcome::Problem;
 
 /// Never written down. The names are those of requests and of answers. An image is no secret, but it
 /// is somebody's face and far too long to read.
-const SECRETS: [&str; 10] = [
-    "password", "current", "secret", "form", "code", "verifier", "token", "link", "image", "key",
+const SECRETS: [&str; 9] = [
+    "password", "current", "secret", "form", "code", "verifier", "token", "link", "image",
 ];
 /// Names one change, so that sending it again never does it twice.
 pub const ONCE: [&str; 3] = ["operation_id", "creation_id", "form"];
@@ -348,8 +348,9 @@ mod tests {
                 ]
                 .contains(&word)
             });
+            // The key of a field of the team names it and opens nothing.
             assert!(
-                !sounds || is_secret(&name),
+                !sounds || is_secret(&name) || name == "key",
                 "{name} sounds like a secret. Add it to SECRETS, or allow it here if it is none."
             );
         }

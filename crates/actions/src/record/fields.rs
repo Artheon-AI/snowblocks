@@ -83,6 +83,7 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
         said["parts"] = parts.iter().map(part).collect();
     }
     let about = match text(&field["type"]) {
+        "number" if field["own_type"] == "rating" => "1 to 5",
         "choice" => {
             said["options"] = offered(field).map(|one| one["name"].clone()).collect();
             let numbers = offered(field).filter(|one| one["numbers"].is_object());

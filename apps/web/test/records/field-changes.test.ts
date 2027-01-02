@@ -23,7 +23,8 @@ async function page() {
       all = [...all, { ...own(type, name), ask }];
       return { field: `own.${type}`, ...point() };
     }
-    all = all.map((one) => (one.id === change.id ? { ...one, ...(change.edit as object) } : one));
+    const says = "edit" in change ? (change.edit as object) : {};
+    all = all.map((one) => (one.id === change.id ? { ...one, ...says } : one));
     return { field: all.find(({ id }) => id === change.id)!.field, ...point() };
   }
   const requests = {

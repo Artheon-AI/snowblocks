@@ -51,7 +51,15 @@ async function open({ canEdit = true, files = [], transfers, add, move }: Given 
     {
       ...{ ids: nothing, hits: nothing, board: nothing, column: nothing, similar: nothing },
       ...{ change: nothing, option: nothing, field: nothing, put: nothing, save: nothing },
-      ...{ keepRun: nothing, mentions: nothing, stays: nothing, subjects: nothing, erase: nothing },
+      ...{
+        keepRun: nothing,
+        trashedFields: nothing,
+        countedFields: nothing,
+        mentions: nothing,
+        stays: nothing,
+        subjects: nothing,
+        erase: nothing,
+      },
       ...{ history: nothing, run: nothing, fields: () => Promise.resolve([]) },
       list({ kind }) {
         const those = [...all, ...on].filter((one) => one.kind === kind && !one.trashed_at);

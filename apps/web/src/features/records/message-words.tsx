@@ -108,6 +108,7 @@ function Outcome({ act }: { act: Act }) {
         edited: "changed",
         removed: "deleted",
         restored: "brought back",
+        erased: "erased",
       };
       const said = `${did[what.what]} the field ${what.name}`;
       return isAgain ? `${said.charAt(0).toUpperCase()}${said.slice(1)} again` : `Undone: ${said}`;

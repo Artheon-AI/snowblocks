@@ -50,7 +50,14 @@ export type Did =
       gave?: string | undefined;
     }
   /** A field that the team added to a kind of record. */
-  | { did: "field"; kind: string; name: string; what: "added" | "edited" | "removed" | "restored" }
+  | {
+      did: "field";
+      kind: string;
+      name: string;
+      /** What its records call it, where this page did it. */
+      key?: string;
+      what: "added" | "edited" | "removed" | "restored" | "erased";
+    }
   /** Something else that holds for the whole workspace, such as "the currency". */
   | { did: "setting"; called: string }
   /** One change of several records. */
@@ -86,6 +93,9 @@ const MOST = 50;
 
 /** The whole records that this names. */
 export const idsOf = (what: Did) => ("id" in what ? [what.id] : "ids" in what ? what.ids : []);
+/** Nothing brings back what was erased. */
+export const isErased = (what: Did) =>
+  what.did === "erased" || (what.did === "field" && what.what === "erased");
 /** Whether this names the record. */
 export const isAbout = (what: Did, id: string) =>
   "id" in what ? what.id === id : what.did === "edited" && what.at.id === id;

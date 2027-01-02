@@ -438,10 +438,16 @@ export function createActs({
       moves.move({ kind, column, to, place, from, also, ids: [...from.keys()] });
     },
     changeOption,
-    /** They added or changed a field of the team, which the history calls this. */
-    changedField: (change: string, what: Extract<Did, { did: "field" }>) => {
+    /**
+     * They changed the fields of the team, which the history calls this. A message says it where it
+     * `does` something that is not seen by itself.
+     */
+    changedField: (change: string, what: Extract<Did, { did: "field" }>, does?: Act["does"]) => {
       done = steps.add(done, { id: change, change, what });
       made();
+      // Nobody takes back that something was erased.
+      const ends = steps.isErased(what) ? {} : { change };
+      if (does) begin({ id: change, does, what, state: "done", ...ends });
     },
     /** They changed something else that holds for everybody, which `back` takes back. */
     changedSetting: (called: string, back: Back) => {
@@ -460,7 +466,7 @@ export function createActs({
     undoLast: (): boolean => {
       const step = steps.last(done);
       // Nothing brings back what was erased, and nobody asked for what was before it.
-      if (!step || step.what.did === "erased") return false;
+      if (!step || steps.isErased(step.what)) return false;
       if (step.back) {
         done = steps.dropped(done, step.id);
         takeBack(step, step.back);

@@ -74,7 +74,15 @@ export function makeRecords() {
         save: nothing,
         add: nothing,
       },
-      ...{ keepRun: nothing, mentions: nothing, stays: nothing, subjects: nothing, erase: nothing },
+      ...{
+        keepRun: nothing,
+        trashedFields: nothing,
+        countedFields: nothing,
+        mentions: nothing,
+        stays: nothing,
+        subjects: nothing,
+        erase: nothing,
+      },
       ...{ history: nothing, run: nothing, undo: nothing, move: nothing },
       fields: (kind) => Promise.resolve(fields[kind] ?? []),
       async list({ kind, named: text = "" }) {

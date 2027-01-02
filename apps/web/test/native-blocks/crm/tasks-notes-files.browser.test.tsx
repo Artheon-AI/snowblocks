@@ -102,7 +102,14 @@ async function open({
     {
       ...{ ids: nothing, hits: nothing, board: nothing, column: nothing, similar: nothing },
       ...{ add: nothing, change: nothing, option: nothing, field: nothing, put: nothing },
-      ...{ keepRun: nothing, mentions: nothing, stays: nothing, subjects: nothing },
+      ...{
+        keepRun: nothing,
+        trashedFields: nothing,
+        countedFields: nothing,
+        mentions: nothing,
+        stays: nothing,
+        subjects: nothing,
+      },
       list({ kind, trash }) {
         const those = [...listed(), ...others].filter(
           (one) => one.kind === kind && !!one.trashed_at === !!trash,

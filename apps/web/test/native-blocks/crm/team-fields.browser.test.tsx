@@ -65,7 +65,7 @@ async function open({ canEdit = true, fields = [] as Field[] } = {}) {
             const made = own(change.add.type, change.add.name);
             list.push(made);
             done.set(operation, made.field);
-          } else {
+          } else if ("edit" in change) {
             const at = list.findIndex(({ id }) => id === change.id);
             list[at] = { ...list[at]!, ...(change.edit as object) };
             done.set(operation, list[at].field);

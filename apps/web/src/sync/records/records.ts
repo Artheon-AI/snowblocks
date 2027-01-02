@@ -15,15 +15,14 @@ import { createHits, type Hits } from "./hits";
 import { keep, type LookedAt } from "./looked-at";
 import { createKinds } from "./kinds";
 import { createLines } from "./lines";
-import { createFields } from "./fields";
 import { createLinking } from "./linking";
-import { createColumns } from "./known-columns";
 import { createList, plainQuery, type List } from "./list";
 import { missingIn, type Missing } from "./missing";
 import { createNewDay } from "./new-day";
 import { newName } from "./newcomers";
 import { createRuns } from "./runs";
 import { createStore } from "./store";
+import { createTeam } from "./team";
 import { createFieldChanges } from "./team-fields";
 import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
@@ -149,10 +148,10 @@ export function createRecords(
   });
   /** Counts what the page heard of fields. */
   let fieldsAt = 0;
-  const { fields, options, learn, ...learning } = createFields({
-    ask: requests.fields,
-    isWatched: () => told.isWatched("fields"),
-    told() {
+  const { fields, options, learn, column, gone, shown, ...team } = createTeam({
+    ...{ kinds, requests, store, told },
+    went: () => edits.fieldsWent(),
+    changed() {
       fieldsAt++;
       linking.go();
       each((one) => one.fieldsChanged());
@@ -161,7 +160,6 @@ export function createRecords(
   });
   const about = createKinds(kinds, fields);
   const { of: kindOf, isSaidElsewhere, onTimelineOf, optionIn, optionOf, answers } = about;
-  const column = createColumns({ kinds, fields, kindOf: (id) => store.get(id)?.kind });
   const edits = createEdits({
     ...{ store, requests, changed },
     made(id, at) {
@@ -169,8 +167,10 @@ export function createRecords(
       told.tell("made");
     },
     ended: (id, change, follows) => acts.ended(id, change, follows),
-    fields: (kind) => fields.get(kind) ?? [],
-    columnOf: (at) => column(at)!,
+    fields: (kind) => gone.fields(kind) ?? [],
+    columnOf: (at) => gone.column(at)!,
+    isGone: (at) => !!gone.of(at),
+    isGoneNow: team.isGoneNow,
   });
   store.show(edits.needed, true);
   const writing = createWriting({
@@ -235,7 +235,7 @@ export function createRecords(
     columnOf: column,
     changeIn: createForMany({ columnOf: column, kindOf, fields, optionOf, store }),
     async isGone(at, anew) {
-      if (anew) await learning.learnAnew(at.kind);
+      if (anew) await team.learnAnew(at.kind);
       return !column(at);
     },
     made: () => told.tell("made"),
@@ -296,6 +296,10 @@ export function createRecords(
     ...{ remove: (file) => acts.delete(file), counted: () => count() },
   });
 
+  const fieldChanges = createFieldChanges({
+    ...{ store, fields, request: requests.field, changed: acts.changedField },
+    ...{ erased: gone.erased, learnAnew: team.learnAnew, wake: () => ask() },
+  });
   const finding = createFind({ store, requests });
 
   function seenOf(id: string) {
@@ -380,12 +384,12 @@ export function createRecords(
     fields: (kind: string) => fields.get(kind),
     /** Another number as soon as the fields of any kind can be others. */
     fieldsAt: () => fieldsAt,
-    hasNoFields: (kind: string) => learning.hasFailed(kind),
+    hasNoFields: (kind: string) => team.hasFailed(kind),
     learn,
     /** The same, as they are from this moment on, or as they were if nobody answers. */
-    learnAnew: (kind: string) => learning.learnAnew(kind).then(() => fields.get(kind)),
+    learnAnew: (kind: string) => team.learnAnew(kind).then(() => fields.get(kind)),
     column,
-    ...answers,
+    ...{ ...shown, ...answers },
     /** Why nobody can change this cell while its record is as it is, or nothing if they can. */
     barred({ kind, id, column }: At) {
       const only = kindOf(kind)?.only?.[column];
@@ -462,10 +466,7 @@ export function createRecords(
       changeOption: acts.changeOption,
       changedSetting: acts.changedSetting,
       restore: acts.restore,
-      changeField: createFieldChanges({
-        ...{ store, fields, request: requests.field, changed: acts.changedField },
-        ...{ learnAnew: learning.learnAnew, wake: () => ask() },
-      }),
+      ...fieldChanges,
     },
     ...{ erase: acts.erase, undo: acts.undo },
     /** The undo of a run that somebody can go on with. */
@@ -477,7 +478,7 @@ export function createRecords(
     run: runs.line,
     /** What an agent made of one of the fields that a cell shows, as long as that stands. */
     marked(at: At) {
-      const { of, main, fields } = column(at)!;
+      const { of, main, fields } = gone.column(at)!;
       return runs.marked(at.id, of ? [of, ...(main ? [main] : [])] : fields);
     },
     marks: runs.marks,
@@ -538,11 +539,12 @@ export function createRecords(
           if (news.arranged) boards.forEach((board) => board.arranged(news.arranged!));
           // A list can be sorted or filtered by an option, and what is expected depends on its chance.
           if (news.options) {
-            learning.allAgain();
+            team.allAgain();
             heard.push(...fields.keys());
             // Its columns are options, which change seldom, so nobody waits for the next pause.
             boards.forEach((board) => board.refresh());
           }
+          team.hear(heard);
           // What they say is worked out from others, so they have no change of their own.
           for (const { name, follows = [], affected } of kinds)
             if (follows.some((kind) => heard.includes(kind) && !affected?.(kind, news)))
@@ -561,17 +563,17 @@ export function createRecords(
           edits.restored();
           writing.restored();
           acts.restored();
-          for (const kind of fields.keys()) void learn(kind);
+          team.restored();
           each((one) => one.restart());
           timelines.forEach((timeline) => timeline.restart());
           restored();
         }
       }
       // Who has read no record yet has no point to hear news from, but may look at the options.
-      if (!asked) learning.allAgain();
+      if (!asked) team.allAgain();
       each((one) => one.reached());
       timelines.forEach((timeline) => timeline.reached());
-      learning.reached();
+      team.reached();
       keeping.forEach((run) => void keepRun(run));
       store.load();
       edits.askAgain();

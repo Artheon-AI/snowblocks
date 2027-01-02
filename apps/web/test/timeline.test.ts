@@ -52,6 +52,8 @@ function page(about: About, count: number, { size = 2, counts = false } = {}) {
       erase: unused,
       run: unused,
       keepRun: unused,
+      trashedFields: unused,
+      countedFields: unused,
       option: unused,
       field: unused,
       mentions: unused,

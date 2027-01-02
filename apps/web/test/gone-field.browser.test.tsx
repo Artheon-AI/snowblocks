@@ -70,6 +70,8 @@ async function open(kind: RecordKind, isBoard: boolean, filters: Filter[], hasNi
         erase: nothing,
         run: nothing,
         keepRun: nothing,
+        trashedFields: nothing,
+        countedFields: nothing,
         option: nothing,
         field: nothing,
         mentions: nothing,

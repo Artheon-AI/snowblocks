@@ -37,7 +37,7 @@ impl<'a> Fields<'a> {
 }
 
 impl Path {
-    fn from(&self, all: &mut Statement, field: &Description, ordering: bool) {
+    pub(super) fn from(&self, all: &mut Statement, field: &Description, ordering: bool) {
         let source = if field.slot().is_some() {
             Source::Typed
         } else {

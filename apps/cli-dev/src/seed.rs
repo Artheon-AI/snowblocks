@@ -22,6 +22,7 @@ mod agents;
 mod blocks;
 mod choices;
 mod deals;
+pub(crate) mod fields;
 mod files;
 pub(crate) mod large;
 mod past;

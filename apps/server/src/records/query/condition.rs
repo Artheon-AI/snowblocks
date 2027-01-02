@@ -183,6 +183,7 @@ pub(super) enum Test {
     Contains(String),
     Is(Vec<Uuid>),
     YesNo(bool),
+    Rating(i64),
     IsNot(Vec<Uuid>),
     /// Exactly this text. No filter of a person asks it.
     Says(String),
@@ -373,6 +374,10 @@ impl Fits<'_> {
                     all.sql(") LIKE ").bind(anywhere(text));
                 }
             },
+            Test::Rating(n) => {
+                value(all)?;
+                all.sql(" = ").bind(*n);
+            }
             Test::YesNo(yes) => {
                 value(all)?;
                 all.sql(" = ").bind(*yes);

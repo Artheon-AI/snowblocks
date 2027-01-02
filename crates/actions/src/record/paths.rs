@@ -48,3 +48,53 @@ impl Names<'_> {
         Ok(fields)
     }
 }
+
+/// Resolve a whole field name. A trailing word would otherwise silently change the group.
+fn whole(kind: &str, fields: &[Value], given: &str) -> Result<Value, Outcome> {
+    let (field, rest) = super::condition::named(kind, fields, given.trim())?;
+    if !rest.is_empty() {
+        return Err(crate::outcome::Problem::new(
+            "usage",
+            "This is no field.",
+            "Write just the field name.",
+        )
+        .into());
+    }
+    Ok(field)
+}
+
+pub(super) async fn group(
+    work: &mut Work<'_>,
+    names: &mut Names<'_>,
+    kind: &str,
+    input: &mut Value,
+) -> Result<(), Outcome> {
+    let sum = work.texts("sum");
+    let within = work.text("within");
+    let Some(group) = work.text("group") else {
+        if within.is_some() || !sum.is_empty() {
+            return Err(crate::outcome::Problem::new(
+                "usage",
+                "This needs a group.",
+                "Give the field to group by.",
+            )
+            .into());
+        }
+        return Ok(());
+    };
+    let fields = names.query_fields(work, kind).await?;
+    let field = whole(kind, &fields, group)?;
+    input["group"] = field["field"].clone();
+    if let Some(value) = within {
+        let value = super::compared(work, names, &field, &value.into()).await?;
+        input["within"] = serde_json::json!({"value":value});
+    } else {
+        input["worth"] = false.into();
+    }
+    let sums = sum
+        .iter()
+        .map(|one| Ok(whole(kind, &fields, one)?["field"].clone()))
+        .collect::<Result<Vec<_>, Outcome>>()?;
+    input["sum"] = sums.into();
+    Ok(())
+}

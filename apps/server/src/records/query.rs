@@ -6,6 +6,8 @@
 //! somebody looks for, and the order, which all write into the one `Statement`.
 mod asked;
 mod condition;
+mod groups;
+pub(super) use groups::{Groups, Head, Within};
 mod linked;
 mod named;
 mod order;
@@ -179,6 +181,7 @@ struct Counted {
 /// What `found` has of each row beside its ID and its part.
 #[derive(Clone, Copy)]
 enum With<'a> {
+    Groups(&'a Groups<'a>),
     /// Nothing, for whoever only counts.
     Parts,
     /// What it is worth, as `one`, `chance` and `valued`, for whoever adds up. That needs no order,
@@ -399,7 +402,7 @@ impl<'a> Query<'a> {
     fn rows_with(&self, all: &mut Statement, with: With<'_>) -> Result<(), Failure> {
         let hits = matches!(with, With::Hits);
         let order = match with {
-            With::Parts | With::Worth(_) | With::Adds(..) => &[],
+            With::Groups(_) | With::Parts | With::Worth(_) | With::Adds(..) => &[],
             With::Board(_) | With::Keys | With::Hits => &self.order[..],
         };
         let source = self.source(with, order);
@@ -432,14 +435,20 @@ impl<'a> Query<'a> {
                 all.sql(" AS w").at(word);
             }
         }
-        let added = if let With::Adds(field, missing) = with {
-            all.summand(field, missing)?;
-            Some(field)
-        } else {
-            None
-        };
+        let mut added = Vec::new();
+        if let With::Adds(field, missing) = with {
+            all.summand(field, missing, None)?;
+            added.push(field);
+        }
+        if let With::Groups(groups) = with {
+            groups.columns(all)?;
+            added.extend(groups.local());
+        }
         source.write(all, self.kind.table().name);
-        self.join(all, order, added)?;
+        self.join(all, order, &added)?;
+        if let With::Groups(groups) = with {
+            groups.join(all)?;
+        }
         if let With::Worth(worth) | With::Board(worth) = with {
             all.sql(worth.joins);
         }
@@ -497,7 +506,7 @@ impl<'a> Query<'a> {
         &self,
         all: &mut Statement,
         order: &[By<'_>],
-        added: Option<&Description>,
+        added: &[&Description],
     ) -> Result<(), Failure> {
         let mut joined: Vec<&str> = Vec::new();
         let cuts = self.cuts.iter();
@@ -512,7 +521,9 @@ impl<'a> Query<'a> {
         let ordered = order
             .iter()
             .filter(|by| by.path.is_none() && self.local_key(by).is_none());
-        let fields = fields.chain(ordered.map(|by| by.field)).chain(added);
+        let fields = fields
+            .chain(ordered.map(|by| by.field))
+            .chain(added.iter().copied());
         let joins = fields.flat_map(|field| match field.stored {
             Stored::Elsewhere(at) => at.joins,
             _ => &[],

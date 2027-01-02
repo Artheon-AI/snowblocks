@@ -69,6 +69,9 @@ The people and companies a workspace knows. People change them in the table of t
 - **Names instead of IDs:** options, people and companies. A name that fits twice or not at all changes nothing, and the answer says which there are. For a company that nobody has it says the closest ones and how to add it, with `new_company=`.
 - **The status of a contact** is that of its main company, and is changed there.
 - **The list** in a terminal and for an agent is by name, 50 at a time, with the number of all. It can have another order by up to ten fields, up to 20 conditions that all have to fit, and a search. The search finds names, addresses, phones, websites and the company, with and without accents. Empty values come last in both directions.
+- A condition or sort on a contact or deal can name a field of its company, such as `company.status` or `company.Tier`. A contact gives its main company. On a deal `contacts.location` looks at every contact. One match is enough, “is not” and “is empty” mean that none match or none have a value. Both fit a deal without contacts. Sorting uses the first contact. The trash gives no values.
+- **Groups** come 50 headings at a time with the number of records in each, in the order of the options, members or names, highest rating first, yes before no, empty last. A sum includes every match in that group. Amounts are in the workspace currency and the answer counts missing rates. Give the same group with `--within` and a value or ID to list its rows, or an empty string for no value. `--sort` orders those rows. The arguments of `record_list` are `group`, `sum` (an array of field names) and `within`.
+
 - **A condition** is a field, an operator and a value, such as `owner is not nora`. That one also finds those without an owner. Others take several values, `status is Prospect or Customer`, a period, `created_at is this month`, and `or empty` at the end. A field with `in_next` among its operators in `record fields` also takes `in the next 30 days`, `more than 30 days away`, `is tomorrow`, and `is next` with `week`, `month`, `quarter` or `year`. Any other one answers that it has no days ahead. Nobody can name somebody who left the workspace. One that cannot be read is refused with what would fit, and nothing is listed.
 - **A record is found** by its ID, the link of its page, its name, an email address, a domain or a number, for `record show`, `record history` and `record edit`. A name that fits several is refused with the ID and the address of each. Deleting, bringing back and erasing take IDs only.
 - **The answer to an agent about one record** links to its page if there is one. A task leads to **Tasks**, a file to the workspace.
@@ -182,6 +185,8 @@ The first one replaces two fields, `emails` and `main_email`. The second Ida Sto
 just snowblocks record list contact --search lukasz -w Tidewell --as mia
 just snowblocks record list contact --where "status is Customer" --where "created_at in the last 30 days" --sort "main_company desc" -w Tidewell --as mia
 just snowblocks record list company --where "employees less than 20" -w Tidewell --as mia
+just snowblocks record list deal --where "contacts.location contains Oslo" -w Tidewell --as mia
+just snowblocks record list contact --sort "company.employees desc" -w Tidewell --as mia
 just snowblocks record list contact --any "status is Customer" --any "location contains bergen" -w Tidewell --as mia
 just snowblocks record list contact --where "status contains cust" -w Tidewell --as mia
 just snowblocks record list contact --where "stat is Customer" -w Tidewell --as mia
@@ -301,3 +306,13 @@ A tool takes the same arguments. Give `field_restore` the kind and name or key i
 - What a field with several values says comes sorted and not with the main one first.
 - A new contact without a name is the last one in the table.
 - An edit that changes nothing succeeds, has nothing under `replaced` and leaves no entry.
+
+### Try the team's fields
+
+After a fresh start, `just snowblocks dev seed-fields` adds all ten types to the companies of Tidewell. It leaves them alone if the team has already added company fields. Kestrel Payments is Gold with a budget of 12,000. Lumen & Rye is Silver. The other companies have no tier.
+
+```sh
+just snowblocks record list contact --where "company.own.tier is Gold" -w Tidewell --as mia
+just snowblocks record list company --group Tier --sum Budget --sum "Fleet size" -w Tidewell --as mia
+just snowblocks record list company --group Tier --within Gold --sort "Budget desc" -w Tidewell --as mia
+```

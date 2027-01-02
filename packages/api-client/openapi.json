@@ -11103,6 +11103,16 @@
             },
             "description": "In the order in which people read them."
           },
+          "paths": {
+            "type": "object",
+            "description": "Prefixes that a filter or order can follow and the kind at the other end.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "today": {
             "type": "string",
             "description": "Today in the workspace, for reading days such as Friday."
@@ -12548,6 +12558,13 @@
             ],
             "description": "What `next` was in the answer before. None for the beginning."
           },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Give a page of group headings instead of rows. The order applies inside each group."
+          },
           "kind": {
             "type": "string",
             "description": "Such as `contact`."
@@ -12606,6 +12623,14 @@
             "description": "The first one counts most, and the next one says how those stand that are the same by it. By\nname if nothing is said, and in the trash the last one first.",
             "maxItems": 10
           },
+          "sum": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Columns to add up at each heading, in the workspace currency for amounts.",
+            "maxItems": 100
+          },
           "time_zone": {
             "type": [
               "string",
@@ -12625,6 +12650,17 @@
             },
             "description": "All of these have to fit.",
             "maxItems": 20
+          },
+          "within": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordGroupValue",
+                "description": "With group, give its rows instead, using the value in its heading."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -14141,6 +14177,68 @@
           }
         }
       },
+      "RecordGroup": {
+        "type": "object",
+        "required": [
+          "value",
+          "name",
+          "count",
+          "sums"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sums": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RecordGroupSum"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "value": {}
+        }
+      },
+      "RecordGroupSum": {
+        "type": "object",
+        "required": [
+          "total",
+          "without_rate"
+        ],
+        "properties": {
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "type": "string"
+          },
+          "without_rate": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RecordGroupValue": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "description": "The heading's value, including null for the group with no value."
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordHistory": {
         "type": "object",
         "required": [
@@ -14374,6 +14472,16 @@
               "null"
             ],
             "description": "The workspace day, only when it decided what was shown or in which order."
+          },
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RecordGroup"
+            },
+            "description": "The next headings, when grouping. Counts and sums include every row that fits."
           },
           "lines": {
             "type": "object",

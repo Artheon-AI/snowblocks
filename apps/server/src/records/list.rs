@@ -11,7 +11,7 @@ use super::cursor::Cursor;
 use super::kind::{Kind, Kinds, find};
 use super::lines::Lines;
 use super::query::{Asked, Condition, Days, Each, OnBoard, Query, Sort, Sums, Valued, each};
-use super::query::{Overall, Writer, overall};
+use super::query::{Groups, Head, Overall, Within, Writer, overall};
 use super::runs::{RunOnRecord, RunsOfRecords, said};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext};
@@ -62,6 +62,14 @@ pub(crate) struct ListRecords {
     #[serde(default)]
     #[schema(max_items = 10)]
     sort: Vec<Sort>,
+    /// Give a page of group headings instead of rows. The order applies inside each group.
+    group: Option<String>,
+    /// Columns to add up at each heading, in the workspace currency for amounts.
+    #[serde(default)]
+    #[schema(max_items = 100)]
+    sum: Vec<String>,
+    /// With group, give its rows instead, using the value in its heading.
+    within: Option<Within>,
     /// All of these have to fit.
     #[serde(default, rename = "where")]
     #[schema(max_items = 20)]
@@ -139,6 +147,9 @@ pub(crate) struct List {
     #[serde(skip_serializing_if = "Lines::is_empty")]
     #[schema(required = false, value_type = BTreeMap<String, String>)]
     lines: Lines,
+    /// The next headings, when grouping. Counts and sums include every row that fits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    groups: Option<Vec<Head>>,
     /// The next ones, in their order.
     records: Vec<Record>,
     /// The records that those link to.
@@ -229,6 +240,27 @@ impl Wanted {
 }
 
 impl ListRecords {
+    fn grouping<'a>(
+        &self,
+        kind: &'static dyn Kind,
+        shape: &'a Shape,
+        query: &mut Query<'a>,
+    ) -> Result<Option<Groups<'a>>, Failure> {
+        let Some(key) = &self.group else {
+            return if self.within.is_none() && self.sum.is_empty() {
+                Ok(None)
+            } else {
+                Err(Failure::InvalidRequest)
+            };
+        };
+        let groups = Groups::read(kind, shape, key, &self.sum)?;
+        if let Some(within) = &self.within {
+            groups.restrict(query, within)?;
+            return Ok(None);
+        }
+        Ok(Some(groups))
+    }
+
     fn asked(&self) -> Asked<'_> {
         Asked {
             search: self.search.as_deref(),
@@ -259,7 +291,9 @@ pub(super) async fn list(
         from,
     } = &mut wanted;
     let (kind, workspace, fields) = (*kind, reading.workspace, shape.of(*kind));
-    let query = Query::read(reading.write.db(), workspace, (kind, shape), input.asked()).await?;
+    let mut query =
+        Query::read(reading.write.db(), workspace, (kind, shape), input.asked()).await?;
+    let groups = input.grouping(kind, shape, &mut query)?;
     let days = if input.by_day {
         Some(query.days(reading.write.db(), workspace).await?)
     } else {
@@ -273,6 +307,29 @@ pub(super) async fn list(
     let limit = input.limit.unwrap_or(ROWS);
     if !(1..=ROWS).contains(&limit) {
         return Err(Failure::InvalidRequest);
+    }
+    if let Some(groups) = groups {
+        let page = query
+            .heads(reading.write.db(), workspace, &groups, from.as_ref(), limit)
+            .await?;
+        return Ok(List {
+            revision: reading.revision,
+            mark: std::mem::take(&mut reading.mark),
+            for_day: query.uses_today.then(|| shape.today.clone()),
+            count: page.count,
+            groups: Some(page.groups),
+            next: page.next,
+            depends_on: page.depends_on,
+            overall,
+            days,
+            sums: None,
+            worth: Each::new(),
+            runs: RunsOfRecords::new(),
+            lines: Lines::new(),
+            records: vec![],
+            people: vec![],
+            linked: vec![],
+        });
     }
     let limit = if input.count_only { 0 } else { limit };
     let (listed, count) = query
@@ -318,6 +375,7 @@ pub(super) async fn list(
         all.extend(writers.iter().map(|one| (kind, says.by, one)));
     }
     Ok(List {
+        groups: None,
         count,
         overall,
         sums,
@@ -353,7 +411,11 @@ pub(super) async fn ids(
         from,
     } = &mut wanted;
     let workspace = reading.workspace;
-    let query = Query::read(reading.write.db(), workspace, (*kind, shape), input.asked()).await?;
+    let mut query =
+        Query::read(reading.write.db(), workspace, (*kind, shape), input.asked()).await?;
+    if input.grouping(*kind, shape, &mut query)?.is_some() {
+        return Err(Failure::InvalidRequest);
+    }
     let listed = query
         .ids(reading.write.db(), workspace, from.as_ref(), MOST_IDS)
         .await?;
@@ -392,7 +454,11 @@ pub(super) async fn hits(
         return Err(Failure::InvalidRequest);
     }
     let workspace = reading.workspace;
-    let query = Query::read(reading.write.db(), workspace, (*kind, shape), input.asked()).await?;
+    let mut query =
+        Query::read(reading.write.db(), workspace, (*kind, shape), input.asked()).await?;
+    if input.grouping(*kind, shape, &mut query)?.is_some() {
+        return Err(Failure::InvalidRequest);
+    }
     let limit = if from.is_some() { MOST_IDS } else { FIRST_HITS };
     let (listed, count) = query
         .hits(reading.write.db(), workspace, from.as_ref(), limit)

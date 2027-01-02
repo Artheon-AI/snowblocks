@@ -45,7 +45,7 @@ impl Query<'_> {
         all.sql(" AS k0 FROM ")
             .sql(self.kind.table().name)
             .sql(" r");
-        self.join(&mut all, &self.order, None)?;
+        self.join(&mut all, &self.order, &[])?;
         all.sql(" WHERE r.workspace_id = $1 AND r.trashed_at IS NULL AND ")
             .value(by.field)?
             .sql(" IS NOT NULL), found AS (");

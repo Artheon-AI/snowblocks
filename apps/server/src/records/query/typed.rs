@@ -26,10 +26,14 @@ impl Query<'_> {
             .cuts
             .iter()
             .flat_map(|(field, when)| [Some(*field), when.as_ref().map(|one| one.field)]);
-        let added = match with {
-            With::Adds(field, _) => Some(field),
-            _ => None,
-        };
+        let mut added = Vec::new();
+        if let With::Adds(field, _) = with {
+            added.push(field);
+        }
+        if let With::Groups(groups) = with {
+            records |= groups.linked();
+            added.extend(groups.local());
+        }
         let fields = self
             .asked()
             .chain(cuts.flatten())
@@ -92,8 +96,13 @@ impl Statement {
         &mut self,
         field: &Description,
         missing: Option<&'static str>,
+        at: Option<usize>,
     ) -> Result<(), Failure> {
-        self.sql(", ").quantity(field)?.sql(" AS one, ");
+        self.sql(", ").quantity(field)?.sql(" AS one");
+        if let Some(at) = at {
+            self.at(at);
+        }
+        self.sql(", ");
         if let Some(count) = missing {
             self.sql(count);
         } else if matches!(field.is, super::Type::Money { .. }) {
@@ -106,6 +115,9 @@ impl Statement {
             self.sql("0");
         }
         self.sql(" AS without_rate");
+        if let Some(at) = at {
+            self.at(at);
+        }
         Ok(())
     }
 
@@ -130,6 +142,12 @@ impl Statement {
                     .sql("->>'currency')");
             }
             return Ok(self.sql(")::numeric, 2)"));
+        }
+        if let Stored::Elsewhere(at) = field.stored
+            && matches!(field.is, super::Type::Money { .. })
+            && let Some(order) = at.order
+        {
+            return Ok(self.sql(order));
         }
         self.value(field)
     }

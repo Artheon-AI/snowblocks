@@ -29,6 +29,8 @@ async function open({
   uses = {} as Record<string, number>,
   shows = "pipeline" as "pipeline" | "statuses" | "fields",
   industries = ["Food", "Retail", "Freight"],
+  /** The server still gives the records of "Partner" another status. */
+  isBusy = false,
 } = {}) {
   let revision = 1;
   let lists: Record<string, Option[]> = {
@@ -41,7 +43,7 @@ async function open({
     status: [
       option("prospect", "Prospect", { means: "prospect" }),
       option("client", "Client", { means: "customer" }),
-      option("partner", "Partner", { colour: "orange" }),
+      option("partner", "Partner", { colour: "orange", removing: isBusy }),
     ],
     industry: industries.map((name) => option(name, name)),
   };
@@ -309,7 +311,7 @@ it("edits the industries at their line, and can leave the companies of one empty
   await expect.element(first).toHaveFocus();
   p.says(
     () => ({ problem: "option_used", records: 12, trashed: 2, to: "Retail" }) as OptionRefused,
-    () => ({ problem: "option_many", records: 1204 }) as OptionRefused,
+    () => ({ problem: "option_changed", by: "Jonas Vik" }) as OptionRefused,
     () => ({ records: 12 }),
   );
   await button("Remove Food").click();
@@ -321,8 +323,7 @@ it("edits the industries at their line, and can leave the companies of one empty
   await asks.getByRole("combobox").click();
   await page.getByRole("option", { name: "Leave it empty" }).click();
   await asks.getByRole("button", { name: "Remove" }).click();
-  // The server does not do that yet with so many, and nothing is lost.
-  await expect.element(asks.getByText(/^1,204 companies have it, and at most 500/)).toBeVisible();
+  await expect.element(asks.getByText("Jonas Vik changed this meanwhile")).toBeVisible();
   await asks.getByRole("button", { name: "Remove" }).click();
   await expect
     .poll(() => message().element().textContent)
@@ -349,4 +350,17 @@ it("has a search from eight options on, in which a renamed one stays in sight", 
   await userEvent.keyboard("{Enter}");
   await expect.element(page.getByRole("textbox", { name: "Industry 4" })).toHaveFocus();
   expect(names.elements()).toHaveLength(9);
+});
+
+it("leaves an option in its place while many records get another one", async () => {
+  const p = await open({ shows: "statuses", isBusy: true });
+  const list = page.getByRole("list", { name: "Company statuses" });
+  await expect.element(list).toHaveTextContent("PartnerBeing removed");
+  await expect.element(button("Remove Partner")).not.toBeInTheDocument();
+  await expect.element(page.getByRole("textbox", { name: "Status 3" })).not.toBeInTheDocument();
+  p.says(() => ({ problem: "option_used", records: 2, trashed: 0 }) as OptionRefused);
+  await button("Remove Prospect").click();
+  await page.getByRole("alertdialog").getByRole("combobox").click();
+  await expect.element(page.getByRole("option", { name: "Client" })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: "Partner" })).not.toBeInTheDocument();
 });

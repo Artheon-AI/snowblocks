@@ -11,7 +11,7 @@ import { useSource } from "@/features/records/source";
 import { FieldIcon } from "@/features/records/table/field-list";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
-import { offered } from "@/sync/records/columns";
+import { present } from "@/sync/records/columns";
 import type { Column } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import { choiceIn } from "@/sync/records/uses";
@@ -104,8 +104,8 @@ export function BuiltIn({
               label={`Options of ${label}`}
               one={edit.one}
               addLabel={`Add ${/^[AEIOU]/.test(edit.one) ? "an" : "a"} ${edit.words.one}`}
-              options={offered(choice.options)}
-              start={offered(choice.options)[0]?.id}
+              options={present(choice.options)}
+              start={present(choice.options)[0]?.id}
             />
             <Button variant="outline" size="sm" className="self-end max-sm:h-11" onClick={close}>
               Done

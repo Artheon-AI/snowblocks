@@ -4,7 +4,7 @@ import { useUndoLast } from "@/features/records/messages";
 import { KeptOptions } from "@/features/records/options/kept-options";
 import { useSource } from "@/features/records/source";
 import { useUndoKeyIn } from "@/features/records/use-keys";
-import { offered } from "@/sync/records/columns";
+import { present } from "@/sync/records/columns";
 import type { Option } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import { choiceIn } from "@/sync/records/uses";
@@ -40,7 +40,7 @@ export function StatusSettings({ locked }: { locked: boolean }) {
           addLabel="Add a status"
           hasColours
           least={1}
-          options={offered(choiceIn(fields, { field: "status" })?.options ?? [])}
+          options={present(choiceIn(fields, { field: "status" })?.options ?? [])}
         />
       </Block>
     </div>

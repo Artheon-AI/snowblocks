@@ -1,4 +1,4 @@
-import { offered } from "./columns";
+import { present } from "./columns";
 import { isSeveral } from "./reading";
 import type { Field, Option, Query, Requests } from "./types";
 
@@ -41,7 +41,7 @@ export async function countUses(
     return uses;
   }
   // A record with several of them would be in several groups, so each is counted by itself.
-  const left = offered(choice.options).map(({ id }) => id);
+  const left = present(choice.options).map(({ id }) => id);
   let failed: null | undefined | false = false;
   const next = async () => {
     for (let id = left.pop(); id && failed === false; id = left.pop()) {

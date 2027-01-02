@@ -47,13 +47,9 @@ export const countOf = ({ places, rest }: ListWords, count: number, counts: Coun
 
 /** Why a list stays as it is. `now` is what the field says that somebody else changed. */
 export function whyNot(
-  { problem, most, by, agent, records }: OptionRefused,
+  { problem, most, by, agent }: OptionRefused,
   words: ListWords,
-  {
-    name,
-    now,
-    counts = (_, count) => `${count.toLocaleString("en")} records`,
-  }: { name?: string | undefined; now?: string | undefined; counts?: Counts } = {},
+  { name, now }: { name?: string | undefined; now?: string | undefined } = {},
 ) {
   const { one, many } = words;
   switch (problem) {
@@ -73,8 +69,6 @@ export function whyNot(
       return "This one always stays as it is. Only its name can change.";
     case "option_unknown":
       return "Somebody removed it meanwhile.";
-    case "option_many":
-      return `${records === undefined ? "Too many records" : countOf(words, records, counts)} have it, and at most 500 can change together here. Give some of them another ${one} in their table first.`;
     case "forbidden":
     case "options_for_admins":
       return words.field

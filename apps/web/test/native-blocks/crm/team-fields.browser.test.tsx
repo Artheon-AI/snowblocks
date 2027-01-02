@@ -392,3 +392,21 @@ it("keeps what the company says behind one line, and finds it by typing", async 
   await expect.element(option("Location")).toBeVisible();
   await expect.element(option("Fit")).not.toBeInTheDocument();
 });
+
+it("sends an option that is on its way out as it is, and offers it to nobody", async () => {
+  const p = await editing();
+  await p.others([saw[0]!, { ...saw[1]!, removing: true }, saw[2]!] as Option[]);
+  await expect.element(page.getByText("Being removed")).toBeVisible();
+  await expect.element(option(2)).not.toBeInTheDocument();
+  await button("Remove North").click();
+  const asks = page.getByRole("alertdialog", { name: "Remove North?" });
+  await asks.getByRole("combobox").click();
+  await expect.element(page.getByRole("option", { name: "West" })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: "South" })).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}{Escape}");
+  await userEvent.fill(option(3), "Wild west");
+  await button("Save").click();
+  await expect
+    .poll(() => p.sent()?.edit.options)
+    .toEqual([saw[0], saw[1], { ...saw[2], name: "Wild west" }]);
+});

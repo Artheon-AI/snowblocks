@@ -17,17 +17,10 @@ import { createSetting } from "./setting";
 import * as steps from "./steps";
 import type { Back, Did, Step } from "./steps";
 import type { Store } from "./store";
+import { createChangedField } from "./team-fields";
 import { createUndoing } from "./undoing";
 import type { OwnJobs, Undos } from "./undos";
-import type {
-  Column,
-  Follows,
-  Named,
-  OptionChange,
-  PartOfRun,
-  RecordData,
-  Requests,
-} from "./types";
+import type { Column, Follows, Job, Named, PartOfRun, RecordData, Requests } from "./types";
 
 /** The server takes so many records as one change. */
 export const MOST_AT_ONCE = 500;
@@ -90,11 +83,7 @@ export function createActs({
   /** Whether records of this kind stand on a board by this column. */
   isOfBoard: (at: Pick<At, "kind" | "column">) => boolean;
   /** What this person changes about the options of the team, for every place that shows them. */
-  options: {
-    show: (id: string, change: OptionChange) => void;
-    saved: (id: string) => void;
-    drop: (id: string) => void;
-  };
+  options: Parameters<typeof createOptionActs>[0]["options"];
   /** Those of runs that are not finished, also after a reload. */
   undos: Undos;
   jobs: Jobs;
@@ -248,10 +237,11 @@ export function createActs({
     ...{ requests, store, edits, boards, begin, set, ask, queue, made, wake },
     steps: told,
   });
+  const follow = (act: Act, job: Job) => void large.follow(act, job);
   const { undoing, stopping } = createUndoing({
     ...{ requests, store, boards, rows, moves, undos, jobs, now, set, ask, moved, wake },
     steps: told,
-    follow: (act, job) => void large.follow(act, job),
+    follow,
   });
   const large = createLarge({
     ...{ requests, jobs, own, me, edits, rows, isGone, begin, set, drop, ask, made },
@@ -275,6 +265,7 @@ export function createActs({
     ...{ requests, store, options, boards, begin, set, drop, ask, queue, made, wake },
     steps: told,
     isInLine: () => inLine > 0,
+    follow,
   });
   /** Take back a drop within a column, which the history does not know. */
   function putBack({ what }: Step) {
@@ -454,17 +445,11 @@ export function createActs({
       moves.move({ kind, column, to, place, from, also, ids: [...from.keys()] });
     },
     changeOption,
-    /**
-     * They changed the fields of the team, which the history calls this. A message says it where it
-     * `does` something that is not seen by itself.
-     */
-    changedField: (change: string, what: Extract<Did, { did: "field" }>, does?: Act["does"]) => {
-      done = steps.add(done, { id: change, change, what });
-      made();
-      // Nobody takes back that something was erased.
-      const ends = steps.isErased(what) ? {} : { change };
-      if (does) begin({ id: change, does, what, state: "done", ...ends });
-    },
+    changedField: createChangedField({
+      ...{ begin, made },
+      add: (step) => void (done = steps.add(done, step)),
+      follow,
+    }),
     /** They changed something else that holds for everybody, which `back` takes back. */
     changedSetting: (called: string, back: Back) => {
       const id = crypto.randomUUID();

@@ -172,7 +172,7 @@ function Question({
           />
         )}
       </div>
-      {why && !isBusy && <Alert>{whyNot(why, words, { counts })}</Alert>}
+      {why && !isBusy && <Alert>{whyNot(why, words)}</Alert>}
       {isBusy && isUnknown && (
         <Alert>Could not confirm that it is removed. This goes on once there is an answer.</Alert>
       )}

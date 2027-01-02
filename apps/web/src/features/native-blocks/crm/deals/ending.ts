@@ -1,3 +1,4 @@
+import { isOffered } from "@/sync/records/columns";
 import type { Move } from "@/sync/records/moves";
 import type { Act, Filter } from "@/sync/records/act";
 import { isLarge } from "@/sync/records/acts";
@@ -38,7 +39,7 @@ export const dealOf = (records: RecordsOfPage, id: string) =>
  * won one to the last that is open. If that is gone, it is the first one, as the server does it.
  */
 export function reopensIn(options: Option[], { stage, lost_in: lostIn }: Standing) {
-  const open = options.filter((one) => !hasEnded(one) && !one.removed);
+  const open = options.filter((one) => !hasEnded(one) && isOffered(one));
   const isWon = options.find(({ id }) => id === stage)?.means === "won";
   return (isWon ? open.at(-1) : open.find(({ id }) => id === lostIn)) ?? open[0];
 }

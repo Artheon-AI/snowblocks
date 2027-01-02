@@ -9,7 +9,6 @@ import { Switch } from "@/components/ui/switch";
 import { FormOptions } from "@/features/records/options/form-options";
 import type { Going } from "@/features/records/options/leaving";
 import {
-  backAgain,
   doubles,
   draftOf,
   firstRows,
@@ -17,14 +16,10 @@ import {
   merged,
   sentRows,
 } from "@/features/records/options/rows";
-import {
-  whyNot as whyNotOption,
-  wordsOfOwn,
-  type ListWords,
-} from "@/features/records/options/words";
+import { wordsOfOwn } from "@/features/records/options/words";
 import { useSource } from "@/features/records/source";
 import { FieldIcon } from "@/features/records/table/field-list";
-import { offered } from "@/sync/records/columns";
+import { present } from "@/sync/records/columns";
 import type { Field, FieldChange, FieldRefused, OwnType } from "@/sync/records/types";
 import { useTypedForm } from "@/sync/unsaved";
 import { useFields, useGoneField } from "@/sync/records/use-records";
@@ -37,8 +32,8 @@ const examples: Partial<Record<OwnType, string>> = { choice: "Tier", rating: "Fi
 const isChoice = (type: OwnType | null | undefined) => type === "choice" || type === "several";
 
 type Wrong = { name?: string; options?: string; all?: string };
-function whyNot(answer: FieldRefused, words: ListWords): Wrong {
-  const { problem, records, ...more } = answer;
+function whyNot(answer: FieldRefused): Wrong {
+  const { problem } = answer;
   switch (problem) {
     case "field_name_taken":
       return { name: taken };
@@ -50,10 +45,6 @@ function whyNot(answer: FieldRefused, words: ListWords): Wrong {
       return { options: "This is more than the 250 options that a field can have." };
     case "option_unknown":
       return { options: "Somebody removed one of these options meanwhile. Look again." };
-    case "option_many":
-      return {
-        options: whyNotOption({ problem, ...more, ...(records && { records }) }, words),
-      };
     case "option_used":
       return { options: "Records have an option that is to go. Say what they get instead." };
     case "field_limit":
@@ -93,7 +84,7 @@ export function FieldForm({ kind, field, name: typed = "", done, cancel }: Field
   const [type, setType] = useState<OwnType>(field?.own_type ?? "text");
   const { fields } = useFields(records, kind);
   const there = fields?.find(({ id }) => id !== undefined && id === field?.id) ?? field;
-  const now = there?.type === "choice" ? offered(there.options) : [];
+  const now = there?.type === "choice" ? present(there.options) : [];
   const [draft, setDraft] = useState(() => (field ? draftOf(now) : firstRows()));
   const [asking, setAsking] = useState<Going>();
   const [ask, setAsk] = useState(saw.ask);
@@ -133,8 +124,7 @@ export function FieldForm({ kind, field, name: typed = "", done, cancel }: Field
       if (now) setSaw({ name: now.name, ask: !!now.ask });
     }
     if (answer.problem === "option_used") await askFor();
-    if (answer.problem === "option_many") setDraft(backAgain);
-    refuse(whyNot(answer, words));
+    refuse(whyNot(answer));
   }
   /** Somebody has an option of which that was not known, such as a record in the trash. */
   async function askFor() {
@@ -237,6 +227,7 @@ export function FieldForm({ kind, field, name: typed = "", done, cancel }: Field
         <div className="-mx-1 max-h-64 overflow-y-auto p-1">
           <FormOptions
             {...{ draft, words, disabled: isFixed }}
+            removing={now.flatMap((one) => (one.removing ? one.id : []))}
             change={(next) => {
               setDraft(next);
               setWrong({});

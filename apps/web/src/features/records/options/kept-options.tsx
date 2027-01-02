@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { useCounts } from "@/features/records/record-mark";
 import { useUndoLast } from "@/features/records/messages";
 import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
 import type { OptionAct } from "@/sync/records/act";
+import { offered } from "@/sync/records/columns";
 import { called, MOST_OPTIONS } from "@/sync/records/option-name";
 import type { Option, OptionChange, OptionRefused, OptionSays } from "@/sync/records/types";
 import { useUses } from "@/sync/records/use-records";
@@ -111,7 +111,6 @@ export function KeptOptions({
   const { records } = useSource();
   const undo = useUndoLast();
   const change = useChanges(words);
-  const counts = useCounts();
   const uses = useUses(records, words.places);
   const box = useRef<HTMLDivElement>(null);
   const { nextTo } = useNext(box);
@@ -288,7 +287,7 @@ export function KeptOptions({
     if (why?.problem === "option_used") return setGoing({ option, at, kinds, ...why });
     if (why && to) return setGoing((now) => now && { ...now, why });
     setGoing(undefined);
-    if (why) setWrong({ id: option.id, why: whyNot(why, words, { counts }) });
+    if (why) setWrong({ id: option.id, why: whyNot(why, words) });
   }
   const isTyping = (id: string) => (now: boolean) =>
     setTyping((all) =>
@@ -381,7 +380,7 @@ export function KeptOptions({
       />
       <Leaving
         {...{ going, words }}
-        others={options.filter(({ id }) => id !== going?.option.id)}
+        others={offered(options).filter(({ id }) => id !== going?.option.id)}
         canBeEmpty={!least}
         isBusy={leaving !== undefined}
         close={() => setGoing(undefined)}

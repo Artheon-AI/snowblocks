@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { linesOf } from "@/sync/records/columns";
+import { isOffered, linesOf } from "@/sync/records/columns";
 import type { By, FieldType } from "@/sync/records/types";
 import { removed } from "./refused";
 import { useSource, type Source } from "./source";
@@ -9,7 +9,7 @@ import { whoIs } from "./who";
 /** The options that a text names and that the team does not have any more. */
 const goneIn = (is: FieldType, text: string) =>
   is.type === "choice"
-    ? is.options.filter((one) => one.removed && linesOf(text).includes(one.id))
+    ? is.options.filter((one) => !isOffered(one) && linesOf(text).includes(one.id))
     : [];
 const sentence = ({ people }: Source, is: FieldType, text: string, label: string, by?: By) => {
   const names = goneIn(is, text).map(({ name }) => name);

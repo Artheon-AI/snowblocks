@@ -3,7 +3,7 @@ import { useId, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useUndoLast } from "@/features/records/messages";
 import { useSource } from "@/features/records/source";
-import { offered } from "@/sync/records/columns";
+import { present } from "@/sync/records/columns";
 import { useFields } from "@/sync/records/use-records";
 import { choiceIn } from "@/sync/records/uses";
 import { useUndoKeyIn } from "@/features/records/use-keys";
@@ -82,7 +82,7 @@ export function PipelineSettings({
   const undo = useUndoLast();
   useUndoKeyIn(box, locked ? undefined : undo);
   if (!fields) return <NotYet kind="deal" failed={failed} what="the pipeline" />;
-  const optionsOf = (field: string) => offered(choiceIn(fields, { field })?.options ?? []);
+  const optionsOf = (field: string) => present(choiceIn(fields, { field })?.options ?? []);
   const stages = optionsOf("stage");
   return (
     <div ref={box} className="flex flex-col gap-(--space-6)">

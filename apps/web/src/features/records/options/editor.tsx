@@ -23,7 +23,7 @@ import { useNext } from "./next";
 const SEARCHED = 8;
 
 /** A line of the editor. Its key stays while somebody types in it. */
-export type Line = Pick<Option, "id" | "name" | "colour"> & { key: string };
+export type Line = Pick<Option, "id" | "name" | "colour" | "removing"> & { key: string };
 /** What the field with a name has wherever it stands. */
 export type NameField = {
   "data-line": string;
@@ -134,6 +134,8 @@ export function OptionsEditor<One extends Line>({
   const shown = all.filter(({ key }) => !search.out.includes(key));
   const isSearched = all.length >= SEARCHED || !!search.text;
   const isAll = shown.length === all.length;
+  /** One that is on its way out does not count as one that stays. */
+  const isLeast = lines.filter(({ removing }) => !removing).length <= least;
   const { onFocus } = useNext(box);
   const arranged = (key: string, to: number) => {
     const now = all.map((one) => one.key);
@@ -195,7 +197,7 @@ export function OptionsEditor<One extends Line>({
     box.current?.querySelector<HTMLElement>(`[data-line="${CSS.escape(after.key)}"]`)?.focus();
   };
   const back = (line: One) => {
-    if (lines.length <= least) return;
+    if (isLeast) return;
     focus.current = all[all.indexOf(line) - 1]?.key;
     remove(line);
   };
@@ -266,6 +268,20 @@ export function OptionsEditor<One extends Line>({
       <ul ref={list} aria-label={label} className={cn("flex flex-col", more ? "gap-1.5" : "gap-1")}>
         {shown.map((line) => {
           const called = line.name.trim() || "this one";
+          if (line.removing)
+            return (
+              <li key={line.key} className={cn(row, "min-h-(--ctl) text-text-2 max-sm:min-h-11")}>
+                {isAll && <span className="w-5 shrink-0 max-sm:w-8" />}
+                {hasColours && (
+                  <span className="grid size-(--ctl-xs) shrink-0 place-items-center max-sm:w-8">
+                    <Dot option={line} className="size-2" />
+                  </span>
+                )}
+                <span className="min-w-0 flex-1 px-2 wrap-anywhere">{line.name}</span>
+                <span className="shrink-0 pr-2 text-xs">Being removed</span>
+                {count(line)}
+              </li>
+            );
           return (
             <li
               key={line.key}
@@ -303,8 +319,8 @@ export function OptionsEditor<One extends Line>({
                 size="icon-sm"
                 data-remove=""
                 aria-label={`Remove ${called}`}
-                title={lines.length <= least ? "One has to stay" : "Remove"}
-                disabled={disabled || lines.length <= least}
+                title={isLeast ? "One has to stay" : "Remove"}
+                disabled={disabled || isLeast}
                 aria-disabled={leaving !== undefined}
                 onClick={() => leaving === undefined && remove(line)}
               >

@@ -440,12 +440,14 @@ export type Requests = {
   option: (
     operation: string,
     change: OptionChange,
-  ) => Promise<({ records: number } & Partial<RecordPoint>) | OptionRefused | undefined>;
+  ) => Promise<({ records: number; job?: Job } & Partial<RecordPoint>) | OptionRefused | undefined>;
   /** Change the fields of the team. `field` is what the records call it, and `name` what people do. */
   field: (
     operation: string,
     change: FieldChange,
-  ) => Promise<({ field: string; name: string } & Partial<RecordPoint>) | FieldRefused | undefined>;
+  ) => Promise<
+    ({ field: string; name: string; job?: Job } & Partial<RecordPoint>) | FieldRefused | undefined
+  >;
   /** Erase a record from the trash for good, if what goes with it is still what they `saw`. */
   erase: (operation: string, id: string, saw?: string) => Promise<Erased | undefined>;
   /** Take back a change or a run. The same operation goes on with it, until nothing is left. */

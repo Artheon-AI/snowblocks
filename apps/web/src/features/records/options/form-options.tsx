@@ -15,12 +15,15 @@ export function FormOptions({
   change,
   words,
   disabled,
+  removing = [],
   ask,
 }: {
   draft: Draft;
   change: (next: (draft: Draft) => Draft) => void;
   words: ListWords;
   disabled: boolean;
+  /** Those whose records get another one at the moment. */
+  removing?: string[];
   /** Ask what the records of this one get, which the server would not remove without that. */
   ask?: { going: Going; close: () => void } | undefined;
 }) {
@@ -32,7 +35,9 @@ export function FormOptions({
   const [typing, setTyping] = useState<string>();
   const [asking, setAsking] = useState<Going>();
   const [counting, setCounting] = useState<string>();
-  const { rows } = draft;
+  const rows = draft.rows.map((row) =>
+    removing.includes(row.id) ? { ...row, removing: true } : row,
+  );
   const taken = doubles(draft);
   const going = asking ?? ask?.going;
 
@@ -138,7 +143,9 @@ export function FormOptions({
       />
       <Leaving
         {...{ going, words, close }}
-        others={rows.filter(({ id, name }) => id !== going?.option.id && name.trim())}
+        others={rows.filter(
+          ({ id, name }) => id !== going?.option.id && name.trim() && !removing.includes(id),
+        )}
         canBeEmpty
         remove={(to) => {
           if (going) drop(going.option, to);

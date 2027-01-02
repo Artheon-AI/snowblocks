@@ -128,13 +128,3 @@ export function merged({ rows, going, saw }: Draft, now: SeenOption[]): Draft {
   const added = there.filter(({ key }) => !kept.some((row) => row.key === key));
   return { rows: joined(kept, added, there), going: left, saw: next };
 }
-
-/** The same with those that were to go, because the server cannot do that. */
-export const backAgain = ({ rows, going, saw }: Draft): Draft => ({
-  rows: joined(
-    rows,
-    going.map((one) => ({ ...seenOf(one), key: one.id })),
-    saw.map((one) => ({ ...one, key: one.id })),
-  ),
-  ...{ going: [], saw },
-});

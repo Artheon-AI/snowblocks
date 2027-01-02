@@ -24,11 +24,11 @@ async fn with_and_without_a_typed_column() {
     for n in 2..=20 {
         field(&office, &format!("Rating {n}"), "rating").await;
     }
-    let last = field(&office, "Points", "number").await;
+    let overflow = field(&office, "Points", "number").await;
     assert_eq!(place(&office, &first).await, Some(1));
-    assert_eq!(place(&office, &last).await, None);
+    assert_eq!(place(&office, &overflow).await, None);
     let a = first["key"].as_str().unwrap();
-    let b = last["key"].as_str().unwrap();
+    let b = overflow["key"].as_str().unwrap();
     let mut ids = Vec::new();
     for (name, value) in [("Tim", json!(11)), ("Amy", json!(2)), ("Jon", Value::Null)] {
         ids.push(
@@ -79,8 +79,8 @@ async fn the_copy_agrees() {
         .add(&editor, json!({"first_name":"Ada",(key):18}))
         .await;
     agrees(&office).await;
-    let changes = json!([edit(&json!(id), json!([{"field":key,"saw":18,"want":39}]))]);
-    let changed = office.save(who, changes).await;
+    let edits = json!([edit(&json!(id), json!([{"field":key,"saw":18,"want":39}]))]);
+    let changed = office.save(who, edits).await;
     agrees(&office).await;
     undo(&office, who, &changed["mark"]).await;
     agrees(&office).await;

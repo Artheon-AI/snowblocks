@@ -125,7 +125,7 @@ pub const REMOVE: Action = Action {
 pub const RESTORE: Action = Action {
     name: "restore",
     about: "Restores a field with its values and options.",
-    more: "See {record fields} with --trash.",
+    more: "See the fields in the trash with {record fields}.",
     arguments: &[KIND, FIELD],
     in_workspace: true,
     operations: &["changeField"],
@@ -196,17 +196,7 @@ async fn change(work: &mut Work<'_>, what: &str) -> Result<Value, Outcome> {
         if trash {
             if what == "erase" {
                 work.only(&["owner", "admin"], &place, ERASERS)?;
-                let name = crate::text(&field["name"]);
-                if !work.confirms(name) {
-                    work.ask(&crate::client::Risk {
-                        happens: vec![format!(
-                            "This erases the field {name} and all its values for good."
-                        )],
-                        name,
-                        command: "field erase",
-                        what: &[kind, crate::text(&field["field"])],
-                    })?;
-                }
+                confirm_erase(work, kind, &field)?;
             }
             input[what] = true.into();
         } else if what == "edit" {
@@ -259,4 +249,19 @@ async fn change(work: &mut Work<'_>, what: &str) -> Result<Value, Outcome> {
             outcome
         })?;
     Ok(json!({"workspace":place.shown,"change":done["mark"],"field":done["field"].take()}))
+}
+
+fn confirm_erase(work: &Work<'_>, kind: &str, field: &Value) -> Result<(), Outcome> {
+    let name = crate::text(&field["name"]);
+    if !work.confirms(name) {
+        work.ask(&crate::client::Risk {
+            happens: vec![format!(
+                "This erases the field {name} and all its values for good."
+            )],
+            name,
+            command: "field erase",
+            what: &[kind, crate::text(&field["field"])],
+        })?;
+    }
+    Ok(())
 }

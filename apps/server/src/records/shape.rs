@@ -37,25 +37,7 @@ impl Shape {
         workspace: Uuid,
         trash: bool,
     ) -> Result<Self, Failure> {
-        let rows = sqlx::query!(
-            r#"SELECT id, list, name, colour, means, removed_at IS NOT NULL AS "removed!",
-                option_numbers(o) AS "numbers!: Json<BTreeMap<String, i64>>"
-            FROM record_options o WHERE workspace_id = $1 ORDER BY list, place, id"#,
-            workspace,
-        )
-        .fetch_all(&mut *db)
-        .await?;
-        let mut options: HashMap<String, Vec<Choice>> = HashMap::new();
-        for row in rows {
-            options.entry(row.list).or_default().push(Choice {
-                id: row.id,
-                name: row.name,
-                colour: row.colour,
-                means: row.means,
-                removed: row.removed,
-                numbers: row.numbers.0,
-            });
-        }
+        let options = choices(db, workspace).await?;
         let own = sqlx::query!(
             r#"SELECT kind, key, id, name, type AS "of!: OwnType", ask, slot, moment(removed_at) AS "since?" FROM record_fields
             WHERE workspace_id = $1 AND (removed_at IS NOT NULL)=$2
@@ -150,6 +132,32 @@ impl Shape {
     pub(super) fn of(&self, kind: &dyn Kind) -> &[Description] {
         self.fields.get(kind.name()).map_or(&[], Vec::as_slice)
     }
+}
+
+async fn choices(
+    db: &mut PgConnection,
+    workspace: Uuid,
+) -> Result<HashMap<String, Vec<Choice>>, Failure> {
+    let rows = sqlx::query!(
+        r#"SELECT id, list, name, colour, means, removed_at IS NOT NULL AS "removed!",
+                option_numbers(o) AS "numbers!: Json<BTreeMap<String, i64>>"
+            FROM record_options o WHERE workspace_id = $1 ORDER BY list, place, id"#,
+        workspace,
+    )
+    .fetch_all(db)
+    .await?;
+    let mut options: HashMap<String, Vec<Choice>> = HashMap::new();
+    for row in rows {
+        options.entry(row.list).or_default().push(Choice {
+            id: row.id,
+            name: row.name,
+            colour: row.colour,
+            means: row.means,
+            removed: row.removed,
+            numbers: row.numbers.0,
+        });
+    }
+    Ok(options)
 }
 
 /// Give a choice its options, also one that a link says.

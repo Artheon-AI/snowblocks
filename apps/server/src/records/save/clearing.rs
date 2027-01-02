@@ -5,7 +5,7 @@ use uuid::Uuid;
 use super::enter::By;
 use super::options;
 use crate::platform::{Database, Failure, Write};
-use crate::records::kind::{Kinds, find};
+use crate::records::kind::{Kind, Kinds, find};
 
 pub(super) fn start(db: Database, kinds: Kinds, workspace: Uuid, id: Uuid) {
     tokio::spawn(async move {
@@ -48,7 +48,7 @@ async fn clear(db: &Database, kinds: Kinds, workspace: Uuid, id: Uuid) -> Result
             return Ok(());
         };
         let own = find(kinds, &field.kind)
-            .and_then(|kind| kind.own_fields())
+            .and_then(Kind::own_fields)
             .ok_or(Failure::Unavailable)?;
         let key = field.key.strip_prefix("own.").ok_or(Failure::Unavailable)?;
         after = (own.clear)(write.db(), workspace, key, after).await?;

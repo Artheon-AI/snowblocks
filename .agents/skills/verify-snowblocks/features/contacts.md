@@ -98,7 +98,7 @@ The people and companies a workspace knows. People change them in the table of t
 | `field edit` | `field_edit` |
 | `field remove` | `field_remove` |
 | `field restore` | `field_restore` |
-| `field erase` | None. Only a person can erase a field for good. |
+| `field erase` | None. No agent can erase a field for good. |
 | `crm show` | `crm_show` |
 | `crm edit` | `crm_edit` |
 

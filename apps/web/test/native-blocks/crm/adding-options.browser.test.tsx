@@ -34,6 +34,10 @@ async function open(role = "admin") {
     { ...about("industry", "Industry"), type: "choice", options: [option("food", "Food")] },
     own("choice", "Level"),
     own("several", "Markets"),
+    {
+      ...{ ...about("status", "Status"), type: "choice", needed: true },
+      options: [{ ...option("customer", "Customer"), means: "customer" }],
+    },
   ];
   const all = new Map(
     ["Acme", "Birch", "Cedar"].map((name): [string, Any] => [
@@ -127,7 +131,7 @@ async function open(role = "admin") {
         <RecordsPage
           kind="company"
           layout={{
-            columns: ["name", "industry", "own.choice", "own.several"].map((name) => ({
+            columns: ["name", "industry", "own.choice", "own.several", "status"].map((name) => ({
               ...{ name, width: 200 },
             })),
           }}
@@ -174,7 +178,7 @@ async function type(name: string, at: number, text: string) {
   await userEvent.keyboard(text);
 }
 /** Where the columns stand behind that of the name. */
-const [industry, level, markets] = [1, 2, 3];
+const [industry, level, markets, status] = [1, 2, 3, 4];
 
 it("adds an option with the value that needs it, and one undo takes back both", async () => {
   const p = await open();
@@ -219,6 +223,15 @@ it("offers that in a field of ours only to whoever may change its options", asyn
   await userEvent.keyboard("{Escape}");
   await type("Acme", level, "Silver");
   await expect.element(row("Add “Silver”")).toBeVisible();
+});
+
+it("adds no status in a cell, also for whoever may change them", async () => {
+  await open();
+  await type("Acme", status, "Cust");
+  await expect.element(row("Customer")).toBeVisible();
+  await userEvent.keyboard("omised");
+  await expect.element(page.getByText("No matches")).toBeVisible();
+  expect(page.getByRole("option").elements()).toEqual([]);
 });
 
 it("says why to an Editor whose page did not know that yet", async () => {

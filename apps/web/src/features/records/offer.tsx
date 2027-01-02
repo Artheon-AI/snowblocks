@@ -12,7 +12,7 @@ import type { FieldType, Option } from "@/sync/records/types";
 import { type KindLook, KindLooks, NewMark, RecordMark } from "./record-mark";
 import { isTrashed, useSource, withNew, wordsOf, type Source } from "./source";
 import { MOST_STARS, Stars } from "./stars";
-import { Dot, hasDots } from "./value";
+import { Dot, hasDots, isStatus } from "./value";
 
 /** A yes or no where somebody chooses it from a list. */
 export const yesOrNo: FieldType = {
@@ -25,10 +25,13 @@ export const yesOrNo: FieldType = {
 
 /** So many options stand in a list, and whoever types finds the others. */
 const MOST_ROWS = 60;
-/** Whether whoever gives a record this value can add an option with it. */
+/**
+ * Whether whoever gives a record this value can add an option with it. A status or a stage is for
+ * everybody and has its place among the others, so those are added where all of them stand.
+ */
 export function useAddsOptions(is: FieldType) {
   const { canEdit, block } = useSource();
-  if (!canEdit || is.type !== "choice" || is === yesOrNo) return false;
+  if (!canEdit || is.type !== "choice" || is === yesOrNo || isStatus(is)) return false;
   return ownType(is) ? true : !!block.options?.canChange;
 }
 /** The options for a record, the chosen ones always among them, and the offer to add another one. */

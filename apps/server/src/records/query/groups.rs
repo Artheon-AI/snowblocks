@@ -181,7 +181,7 @@ impl<'a> Groups<'a> {
         Ok(())
     }
 
-    fn aggregate(&self, all: &mut Statement) {
+    fn aggregate(&self, all: &mut Statement, query: &Query<'_>) {
         all.sql(", totals AS (SELECT part, count(*) AS n");
         for at in 0..self.sums.len() {
             all.sql(", sum(one")
@@ -212,7 +212,13 @@ impl<'a> Groups<'a> {
                 .sql(link.kind.table().name)
                 .sql(" k ON k.workspace_id=$1 AND k.id=t.part AND k.trashed_at IS NULL GROUP BY k.id,k.name)");
         }
-        all.sql(", heads AS (SELECT t.*, sum(n) OVER ()::bigint AS records, ");
+        all.sql(", heads AS (SELECT t.*, ");
+        if query.takes_all() && !query.trash {
+            query.total(all);
+        } else {
+            all.sql("sum(n) OVER ()::bigint");
+        }
+        all.sql(" AS records, ");
     }
 
     // Only the distinct values need a name. The final ID breaks ties between
@@ -301,7 +307,7 @@ impl Query<'_> {
         limit: i64,
     ) -> Result<Page, Failure> {
         let mut all = self.found_with(workspace, With::Groups(groups))?;
-        groups.aggregate(&mut all);
+        groups.aggregate(&mut all, self);
         groups.ordered(&mut all)?;
         groups.answer(&mut all);
         let prefix = groups.path.map_or("", |p| p.name);

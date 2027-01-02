@@ -52,6 +52,17 @@ impl Query<'_> {
                 records = true;
             }
         }
+        // The narrow row has the ID that links a deal to its contacts.
+        // Leave the full deal, including its JSON, until we know the page.
+        let mut paths = self
+            .conditions
+            .iter()
+            .chain(&self.any)
+            .filter_map(|one| one.path)
+            .chain(order.iter().filter_map(|by| by.path));
+        if !records && paths.any(|path| path.many.is_some()) {
+            return Source::Typed;
+        }
         match (typed, records) {
             (false, _) => Source::Records,
             (true, false) => Source::Typed,

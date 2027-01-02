@@ -31,7 +31,7 @@ fn steps(
 ) -> Vec<(&'static str, Value, Expected)> {
     let member = member.membership.to_string();
     let own = |app: &str| json!({ "app": app, "address": "own.example", "personal": true });
-    vec![
+    let mut all = vec![
         ("workspace_list", json!({}), EVERYONE),
         ("block_list", json!({}), EVERYONE),
         ("block_apps", json!({}), EVERYONE),
@@ -64,21 +64,9 @@ fn steps(
         ("record_show", json!({ "record": contact }), EVERYONE),
         ("record_history", json!({ "record": contact }), EVERYONE),
         ("record_fields", json!({ "kind": "company" }), EVERYONE),
-        (
-            "field_add",
-            json!({"kind":"company","name":"Tier","type":"choice","options":"Gold, Silver","ask":true}),
-            EDITORS,
-        ),
-        (
-            "field_edit",
-            json!({"kind":"company","field":"Tier","name":"Segment"}),
-            EDITORS,
-        ),
-        (
-            "field_remove",
-            json!({"kind":"company","field":"Segment","count":0}),
-            EDITORS,
-        ),
+    ];
+    all.extend(field_steps());
+    all.extend([
         (
             "record_add",
             json!({ "kind": "contact", "records": [{ "name": "Omar" }] }),
@@ -134,6 +122,27 @@ fn steps(
         ("admin_list", json!({}), NOBODY_HERE),
         ("version_show", json!({}), NOBODY_HERE),
         ("version_check", json!({}), NOBODY_HERE),
+    ]);
+    all
+}
+
+fn field_steps() -> [(&'static str, Value, Expected); 3] {
+    [
+        (
+            "field_add",
+            json!({"kind":"company","name":"Tier","type":"choice","options":"Gold, Silver","ask":true}),
+            EDITORS,
+        ),
+        (
+            "field_edit",
+            json!({"kind":"company","field":"Tier","name":"Segment"}),
+            EDITORS,
+        ),
+        (
+            "field_remove",
+            json!({"kind":"company","field":"Segment","count":0}),
+            EDITORS,
+        ),
     ]
 }
 

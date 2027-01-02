@@ -494,7 +494,7 @@ mod tests {
         let add = next(&["add", "nora"]);
         assert!(
             add.starts_with(
-                "Choose one of these: block add, record add, file add, option add, admin add. "
+                "Choose one of these: block add, record add, field add, file add, option add, admin add. "
             ),
             "{add}"
         );

@@ -313,7 +313,7 @@ export function useUses(records: RecordsOfPage, places: Place[]) {
     const counts = (JSON.parse(wanted) as Place[]).map((place) => records.uses(place));
     let [last, given]: [unknown[], Uses | undefined] = [counts.map(() => undefined), undefined];
     return {
-      get() {
+      get: () => {
         const now = counts.map((one) => one.get().counted);
         if (now.every((one, at) => one === last[at])) return given;
         last = now;
@@ -322,11 +322,11 @@ export function useUses(records: RecordsOfPage, places: Place[]) {
           for (const [id, count] of Object.entries(one!)) given![id] = (given![id] ?? 0) + count;
         return given;
       },
-      watch(changed: () => void) {
+      watch: (changed: () => void) => {
         const stops = counts.map((one) => one.watch(changed));
         return () => stops.forEach((stop) => stop());
       },
-      show() {
+      show: () => {
         const hides = counts.map((one) => one.show());
         return () => hides.forEach((hide) => hide());
       },

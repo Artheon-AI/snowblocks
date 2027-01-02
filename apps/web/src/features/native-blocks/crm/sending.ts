@@ -41,8 +41,9 @@ export function useSending() {
       // The window that closes now stays as it is, or a second press would add another one.
       if ("also" in result) return { id: all.at(-1)!.id };
       setState(undefined);
-      const [{ reason, kind = "", field, want } = {}] = result.problems;
-      if (reason !== "removed") return result;
+      const [first] = result.problems;
+      if (first?.reason !== "removed") return result;
+      const { kind, field, want } = first;
       // What can be chosen now stands in the field.
       const is = (await records.learnAnew(kind))?.find((one) => one.field === field);
       const text = [want].flat().map(textOf).join("\n");

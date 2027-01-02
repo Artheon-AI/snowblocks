@@ -203,18 +203,20 @@ export function OptionsEditor<One extends Line>({
   };
 
   const hasCounts = !!uses && [...lines, ...ends].some(({ id }) => uses[id]);
-  const count = ({ id }: One) =>
-    hasCounts && (
-      <span className="min-w-7 shrink-0 text-right text-xs text-text-3 tabular-nums">
-        {!!uses[id] && uses[id].toLocaleString("en")}
-      </span>
-    );
+  const counted = ({ id }: One) => (uses?.[id] ? uses[id].toLocaleString("en") : "");
+  // All of them are as wide as the longest, so the fields beside them end at one line.
+  const digits = Math.max(...[...lines, ...ends].map((line) => counted(line).length), 0);
+  const ofCount = {
+    className: "min-w-7 shrink-0 text-right text-xs text-text-3 tabular-nums",
+    style: { minWidth: digits > 3 ? `${String(digits)}ch` : undefined },
+  };
+  const count = (line: One) => hasCounts && <span {...ofCount}>{counted(line)}</span>;
   const row = "flex flex-wrap items-center gap-1 rounded-lg data-[held=true]:bg-(--wash-on)";
   const heading = head && (
     <div aria-hidden className="flex items-center gap-1 pb-1 text-xs text-text-2 max-sm:hidden">
       <span className="flex-1" />
       {head}
-      {hasCounts && <span className="min-w-7 shrink-0" />}
+      {hasCounts && <span {...ofCount} />}
       {!locked && <span className="w-(--ctl-sm) shrink-0" />}
     </div>
   );

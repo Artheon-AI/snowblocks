@@ -1,7 +1,7 @@
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { OptionRefused } from "@/sync/records/types";
 import type { Place } from "@/sync/records/uses";
-import { nameless, small } from "@/features/records/changes";
+import { nameless } from "@/features/records/changes";
 
 /** What a list of options is about. */
 export type ListWords = {
@@ -30,7 +30,7 @@ export function wordsOfOwn(records: RecordsOfPage, list: string): ListWords {
   const of =
     records.fields(kind)?.find((one) => one.field === field) ??
     records.goneField({ kind, column: field })?.field;
-  const name = of ? small(of.name) : nameless;
+  const name = of?.name ?? nameless;
   return {
     ...{ list, one: "option", many: "options", field: name, places: [{ kind, field }] },
     ...{ changed: `an option of ${name}`, arranged: `the options of ${name}` },

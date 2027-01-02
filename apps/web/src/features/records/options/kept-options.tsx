@@ -227,7 +227,10 @@ export function KeptOptions({
       },
       { name, what: "added" },
     );
-    if (!why) return void forget(key);
+    if (!why) {
+      forget(key);
+      return undefined;
+    }
     const refused = { why: () => whyNot(why, words, { name }), isConflict: false };
     changeLine(key, { why: refused });
     return refused;

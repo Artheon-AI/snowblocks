@@ -102,7 +102,7 @@ export function merged({ rows, going, saw }: Draft, now: SeenOption[]): Draft {
       const [row, before] = [mine.get(one.id), was.get(one.id)];
       if (!row || !before) return { ...one, key: one.id };
       const isNamed = row.name !== before.name;
-      const { theirs = undefined } = one.name !== before.name ? { theirs: one.name } : row;
+      const theirs = one.name !== before.name ? one.name : row.theirs;
       return {
         ...{ id: one.id, key: row.key },
         name: isNamed ? row.name : one.name,

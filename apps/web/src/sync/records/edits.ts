@@ -172,7 +172,7 @@ export function createEdits({
       .map((e) => e.id),
     ...of(held, id).map(({ by }) => by),
   ];
-  const { settled: whenSettled, free } = createWaiting(underWay);
+  const waiting = createWaiting(underWay);
   function update(change: (all: Edit[]) => Edit[], saved?: string) {
     const before = edits;
     edits = change(edits);
@@ -183,7 +183,7 @@ export function createEdits({
         : !edits.some(({ id }) => id === e.id);
       if (isOver) ended(e.id, saved, follows.get(e.id));
     }
-    free();
+    waiting.free();
     for (const id of new Set([...before, ...edits].map((e) => e.at.id))) changed(id);
   }
 
@@ -426,7 +426,7 @@ export function createEdits({
     /** Leave every cell of a record in which somebody typed. */
     finish: (id: string) => [...drafts.values()].filter((draft) => draft.id === id).forEach(leave),
     /** Done once nothing is under way any more that is under way in this record now. */
-    settled: whenSettled,
+    settled: waiting.settled,
     /** Show these records with what a move changes. */
     hold(by: string, all: { at: At; fields: EditField[] }[]) {
       const state = held.some((one) => one.state === "unknown") ? "unknown" : "saving";
@@ -453,7 +453,7 @@ export function createEdits({
         if (version !== undefined && (store.get(at.id)?.version ?? 0) < version)
           answered = [...answered, { at, fields, version }];
       }
-      free();
+      waiting.free();
       those.forEach(({ at }) => changed(at.id));
       queue.look();
     },
@@ -510,7 +510,7 @@ export function createEdits({
       });
       answered = answered.filter(({ at }) => at.id !== id);
       held = held.filter(({ at }) => at.id !== id);
-      free();
+      waiting.free();
       holding.forEach(({ at }) => changed(at.id));
     },
     /** Ask again about everything that nobody answered. */

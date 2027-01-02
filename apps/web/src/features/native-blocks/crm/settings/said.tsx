@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { ChangedOption } from "@/sync/records/types";
-import { colourNames } from "./colour";
+import { colourNames } from "@/features/records/option-colour";
 import { deals, wordsOf } from "./why";
 
 const called: Record<string, string> = {

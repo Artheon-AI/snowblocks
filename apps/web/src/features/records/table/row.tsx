@@ -82,7 +82,9 @@ export function Row({
         return (
           <TableCell
             key={name}
-            {...{ kind, id, look, isSelected, ...acts }}
+            {...{ kind, id, isSelected, ...acts }}
+            // What the search does not count has no colour either.
+            look={records.column({ kind, column: name })!.via ? "" : look}
             column={name}
             label={records.column({ kind, column: name })!.label}
             place={at + (ticks ? 2 : 1)}

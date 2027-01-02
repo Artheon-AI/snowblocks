@@ -9,7 +9,7 @@ import { FieldsSettings } from "@/features/native-blocks/crm/settings/fields";
 import { AddColumn, ColumnsButton } from "@/features/records/table/columns";
 import type { Shown } from "@/features/records/table/layout";
 import { createRecords } from "@/sync/records/records";
-import type { Column, Field, FieldChange, Problem, Query, Requests } from "@/sync/records/types";
+import type { Field, FieldChange, Problem, Query, Requests } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import "@/styles/globals.css";
 import { own } from "../../own-fields";
@@ -27,7 +27,13 @@ async function open({ canEdit = true, fields = [] as Field[] } = {}) {
   let revision = 1;
   const all: Record<string, Field[]> = {
     company: [builtIn("name", "Name"), builtIn("location", "Location"), ...fields],
-    deal: [builtIn("title", "Name")],
+    deal: [
+      builtIn("name", "Name"),
+      {
+        ...{ ...builtIn("company", "Company"), type: "link", kind: "company" },
+        path: { name: "company", kind: "company" },
+      } as Field,
+    ],
     contact: [builtIn("first_name", "First name")],
   };
   const asked: { operation: string; change: FieldChange }[] = [];
@@ -78,14 +84,14 @@ async function open({ canEdit = true, fields = [] as Field[] } = {}) {
   await expect.poll(() => records.seen("acme")).toBeTruthy();
   await page.viewport(900, 800);
 
-  function Table() {
+  function Table({ kind }: { kind: string }) {
     const [columns, setColumns] = useState<Shown[]>([{ name: "name", width: 200 }]);
-    const { fields } = useFields(records, "company");
+    const { fields } = useFields(records, kind);
     const its = {
-      ...{ kind: "company", columns, widthOf: () => 100 },
+      ...{ kind, columns, widthOf: () => 100 },
       arrange: (change: { columns?: Shown[] | undefined }) => setColumns(change.columns ?? []),
     };
-    const labels = columns.map(({ name }) => records.column({ kind: "company", column: name }));
+    const labels = columns.map(({ name }) => records.column({ kind, column: name }));
     return (
       <>
         <p aria-label="Headings">{fields && labels.map((one) => one?.label).join(", ")}</p>
@@ -98,11 +104,11 @@ async function open({ canEdit = true, fields = [] as Field[] } = {}) {
     const { fields } = useFields(records, "company");
     return fields && <Details kind="company" id="acme" fields={fields} />;
   }
-  const show = (what: "settings" | "table" | "record") =>
+  const show = (what: "settings" | "table" | "record", kind = "company") =>
     render(
       <InCrm {...{ records, canEdit }}>
         {what === "settings" && <FieldsSettings locked={!canEdit} />}
-        {what === "table" && <Table />}
+        {what === "table" && <Table kind={kind} />}
         {what === "record" && <Record />}
       </InCrm>,
     );
@@ -230,24 +236,28 @@ it("offers a Viewer no form, in no place", async () => {
 });
 
 it("keeps what the company says behind one line, and finds it by typing", async () => {
-  const p = await open();
-  const { cellsOf, column } = p.records;
-  const city: Column = {
-    ...column({ kind: "company", column: "location" })!,
-    ...{ label: "City", via: { name: "company", label: "Company" } },
-  };
-  Object.assign(p.records, {
-    cellsOf: (kind: string) => [...cellsOf(kind), "company.city"],
-    column: (at: { kind: string; column: string }) =>
-      at.column === "company.city" ? city : column(at),
-  });
-  await p.show("table");
+  const p = await open({ fields: [own("rating", "Fit")] });
+  await p.show("table", "deal");
   await button("Add a column").click();
-  await expect.element(page.getByRole("option", { name: "City" })).not.toBeInTheDocument();
-  await page.getByRole("option", { name: "More about the company" }).click();
-  await expect.element(page.getByRole("option", { name: "City" })).toBeVisible();
-  await page.getByRole("option", { name: "Company", exact: true }).click();
-  await page.getByRole("combobox", { name: "Find a field" }).fill("city");
-  await page.getByRole("option", { name: "Company › City" }).click();
-  await expect.element(page.getByLabelText("Headings")).toHaveTextContent("Company, City");
+  const option = (name: string) => page.getByRole("option", { name, exact: true });
+  await expect.element(option("Location")).not.toBeInTheDocument();
+  await option("More about the company").click();
+  await expect.element(option("Location")).toBeVisible();
+  await expect.element(option("Fit")).toBeVisible();
+  // The cell that leads there says the name already, and a new field would be one of the deals.
+  await expect.element(option("Name")).not.toBeInTheDocument();
+  await expect.element(button("New field")).not.toBeInTheDocument();
+  await expect.element(page.getByPlaceholder("Find in Company")).toHaveFocus();
+  await userEvent.keyboard("{Backspace}");
+  await expect.element(page.getByPlaceholder("Find a field")).toHaveFocus();
+  await option("More about the company").click();
+  await option("Company").click();
+  await page.getByRole("combobox", { name: "Find a field" }).fill("fit");
+  await option("Company › Fit").click();
+  await expect.element(page.getByLabelText("Headings")).toHaveTextContent("Deal, Company › Fit");
+  // One that is a column already is offered no more.
+  await button("Add a column").click();
+  await option("More about the company").click();
+  await expect.element(option("Location")).toBeVisible();
+  await expect.element(option("Fit")).not.toBeInTheDocument();
 });

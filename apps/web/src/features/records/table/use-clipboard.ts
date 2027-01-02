@@ -4,7 +4,7 @@ import { called } from "@/components/person";
 import { useSay } from "@/features/records/messages";
 import { chooseIn, hiddenIn } from "@/features/records/picker";
 import { isTrashed, useSource, wordsOf } from "@/features/records/source";
-import { goneFrom, linkedFrom, wayOf, type Way } from "@/features/records/way";
+import { goneFrom, linkedFrom, shownAt, wayOf, writtenAt, type Way } from "@/features/records/way";
 import { todayIn } from "@/lib/days";
 import { kindsOf, linesOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
@@ -27,10 +27,8 @@ export function useClipboard(
   const { records, canEdit, members, zone } = source;
   /** The value that the selected cell shows, with what it is. */
   function valueAt(cell: At) {
-    const [borrows, linked] = [records.borrows(cell), linkedFrom(records, cell)];
-    if (linked === "" && !borrows) return undefined;
-    const from = borrows && linked ? { ...cell, kind: borrows.kind, id: linked } : cell;
-    const at = records.changedIn(from);
+    if (linkedFrom(records, cell) === "" && !records.borrows(cell)) return undefined;
+    const at = records.changedIn(shownAt(records, cell));
     const { is, isAll } = records.column(at)!;
     const all = isAll ? linesOf(records.cell(at).text) : [records.cell(at).text];
     const shown = all.filter((one) => !isTrashed(records, is, one));
@@ -54,7 +52,7 @@ export function useClipboard(
     const way = wayOf(records, selected, canEdit);
     if (way === "elsewhere") edit();
     if (way !== "free") return refuse(whyNot(selected, way));
-    const at = records.changedIn(selected);
+    const at = records.changedIn(writtenAt(records, selected));
     const { is, label, isAll } = records.column(at)!;
     const given = {
       words: event.clipboardData.getData("text/plain"),
@@ -71,7 +69,11 @@ export function useClipboard(
       const before = seenIn(at);
       const answer = await records.findAny(kindsOf(is), what.find);
       // Nobody replaces what they did not see.
-      if (seenIn(at) !== before || wayOf(records, at, canEdit) !== "free")
+      if (
+        seenIn(at) !== before ||
+        writtenAt(records, selected).id !== at.id ||
+        wayOf(records, selected, canEdit) !== "free"
+      )
         return refuse("This changed meanwhile. Paste again.");
       what = answer
         ? theOne(answer.found, what.find, `No ${is.kind} is called “${what.find}”.`)
@@ -89,11 +91,13 @@ export function useClipboard(
     say("1 cell pasted", { isChange: isOther });
   }
   function whyNot(cell: At, way: Way) {
-    const { label, needs } = records.column(cell)!;
+    const { label, needs, via } = records.column(cell)!;
     if (!canEdit) return "Viewers can look at records, and not change them.";
     if (way === "unread") return "This is still loading. Paste again.";
     if (goneFrom(records, cell.id)) return "This is in the trash.";
     if (special) return special.takesNothing;
+    if (via && !linkedFrom(records, cell))
+      return `This ${cell.kind} has no ${via.label.toLowerCase()}.`;
     if (way !== "elsewhere") return records.barred(cell) ?? `${label} cannot be changed.`;
     const borrows = records.borrows(cell);
     return borrows

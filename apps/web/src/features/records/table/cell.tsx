@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, type ReactNode, type Ref } from "react";
+import { memo, useEffect, useEffectEvent, useRef, type ReactNode, type Ref } from "react";
 
 import { BesideButton } from "@/features/records/beside-button";
 
@@ -13,7 +13,7 @@ import { hintOf, useAgentName } from "@/features/records/run-line";
 import { Others, othersOf } from "@/features/records/several";
 import { personIn, useShown, useSource, wordsOf } from "@/features/records/source";
 import { Value } from "@/features/records/value";
-import { goneFrom, useLinked, wayOf } from "@/features/records/way";
+import { goneFrom, useLinked, useShownAt, wayOf } from "@/features/records/way";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
@@ -86,13 +86,14 @@ export const TableCell = memo(function TableCell({
   const at = { kind, id, column };
   const source = useSource();
   const { records, canEdit } = source;
-  /** Where it is changed. */
-  const own = useCell(records, records.changedIn(at));
   const linked = useLinked(records, at);
   const borrows = records.borrows(at);
   const isBorrowed = !!borrows && !!linked;
-  /** Where the value is that the cell shows. */
-  const from = isBorrowed ? { kind: borrows.kind, id: linked, column } : at;
+  /** Where the value is that the cell shows, such as at the company of the row. */
+  const from = useShownAt(records, at);
+  /** Where it is changed. */
+  const its = isBorrowed ? at : from;
+  const own = useCell(records, records.changedIn(its));
   const cell = useCell(records, from);
   const { is, of, through } = useColumn(records, from)!;
   const { needs } = records.column(at)!;
@@ -103,25 +104,43 @@ export const TableCell = memo(function TableCell({
   const way = useOf(records, id, () =>
     special ? (special.opens(id) ? "free" : "fixed") : wayOf(records, at, canEdit),
   );
-  const isRead = useOf(records, id, () => !!records.get(id) || records.isMissing(id));
+  const isRead = useOf(records, its.id, () =>
+    its === at
+      ? !!records.get(id) || records.isMissing(id)
+      : !!records.get(its.id) && !records.awaits(its),
+  );
   const isGone = useOf(records, id, () => !!goneFrom(records, id));
-  const aside = useAside(records, at, source.zone);
+  const aside = useAside(records, its, source.zone);
   const today = useToday(source.zone);
-  const isTogether = !!records.column(at)!.all;
+  const isTogether = !!records.column(its)!.all;
   const several = !!of && !through && !isBorrowed;
-  const others = useOf(records, id, () => (several ? othersOf(records, at).length : 0));
+  const others = useOf(records, its.id, () => (several ? othersOf(records, its).length : 0));
   /** Something beside the first value waits for them, which only the editor shows. */
   const asksBeside = useOf(
     records,
-    id,
+    its.id,
     () =>
       several &&
-      othersOf(records, at).some((other) => needsYou(records.cell({ ...at, column: other }))),
+      othersOf(records, its).some((other) => needsYou(records.cell({ ...its, column: other }))),
   );
   // It closed because somebody deleted the record, or took a role or a company away.
   useEffect(() => {
-    if (isEdited && way !== "free") records.leave(records.changedIn({ kind, id, column }));
-  }, [records, isEdited, way, kind, id, column]);
+    if (isEdited && way !== "free") records.leave(records.changedIn(its));
+    // The cell is another object each time it is drawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [records, isEdited, way, its.kind, its.id, its.column]);
+  // The row has another company now. What they typed is for the one of before, and nobody goes on
+  // typing in a cell that is suddenly about another one.
+  const before = useRef(its.id);
+  const onOther = useEffectEvent((last: string) => {
+    if (!isEdited || !records.column(at)!.via) return;
+    if (last !== id) records.finish(last);
+    if (way === "free") leave("here");
+  });
+  useEffect(() => {
+    if (before.current !== its.id) onOther(before.current);
+    before.current = its.id;
+  }, [its.id]);
   const control = useRef<HTMLElement>(null);
   const below = useRef<HTMLDivElement>(null);
   // What somebody types in a special one stays, whatever becomes of the row meanwhile.
@@ -204,7 +223,7 @@ export const TableCell = memo(function TableCell({
       ) : isOpen ? (
         <Editor
           {...{ label, typed, leave }}
-          at={records.changedIn(at)}
+          at={records.changedIn(its)}
           controlRef={control}
           place="cell"
         />
@@ -232,7 +251,7 @@ export const TableCell = memo(function TableCell({
       {(asksBeside || asks || (!isBorrowed && own.state === "slow")) && (
         <Mark cell={asksBeside && !asks ? { ...own, state: "refused" } : own} className="mr-2" />
       )}
-      {!isBorrowed && !isOpen && (isFirst ? <RowMark {...{ kind, id }} /> : <CellMark at={at} />)}
+      {!isBorrowed && !isOpen && (isFirst ? <RowMark {...{ kind, id }} /> : <CellMark at={its} />)}
       {isBelow && (
         <BelowCell
           ref={below}
@@ -242,9 +261,9 @@ export const TableCell = memo(function TableCell({
           {isTold && (
             <div className="p-3">
               <Notice
-                at={records.changedIn(at)}
+                at={records.changedIn(its)}
                 cell={own}
-                column={records.column(records.changedIn(at))!}
+                column={records.column(records.changedIn(its))!}
                 done={(typing) => (typing && isOpen ? control.current?.focus() : leave("here"))}
               />
             </div>
@@ -263,7 +282,7 @@ export const TableCell = memo(function TableCell({
           )}
           {hasOthers && (
             <div className={cn("p-1", isTold && "border-t border-hair")}>
-              <Others at={at} />
+              <Others at={its} />
             </div>
           )}
         </BelowCell>

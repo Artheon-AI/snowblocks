@@ -6,6 +6,8 @@ type Held = {
   record?: RecordData | undefined;
   /** The latest revision at which it was so. */
   at: number;
+  /** An answer was about it, and said what only such an answer says. */
+  isItself?: boolean;
 };
 
 /** So many records can be asked for at once. */
@@ -74,6 +76,8 @@ export function createStore({
   /** The records that somebody looks at now, and those of which they need every text. */
   const viewers = new Set<() => string[]>();
   const readers = new Set<() => string[]>();
+  /** And those of which they need what the server works out. */
+  const askers = new Set<() => string[]>();
   let loading = new Set<string>();
   let lanes = 0;
   let failures = 0;
@@ -164,6 +168,7 @@ export function createStore({
       held.set(id, {
         record: isSame ? before.record : now,
         at: Math.max(before?.at ?? 0, revision),
+        isItself: own.has(id) || !!before?.isItself,
       });
       if (!isSame || !isWorth || isRun || asked.includes(id)) news.push(id);
       // Another version can be worth something else, and this answer did not say it.
@@ -213,7 +218,7 @@ export function createStore({
 
   /** What somebody looks at, and what those are called that it links to. */
   function inSight() {
-    const ids = [...viewers, ...readers].flatMap((ids) => ids());
+    const ids = [...viewers, ...readers, ...askers].flatMap((ids) => ids());
     const behind = ids.flatMap((id) => {
       const record = held.get(id)?.record;
       return record ? links(record) : [];
@@ -228,9 +233,12 @@ export function createStore({
     queueMicrotask(() => {
       isQueued = false;
       const wanted = readInFull();
+      const asked = new Set([...askers].flatMap((ids) => ids()));
+      const isOnlyLinked = (id: string) => asked.has(id) && !held.get(id)?.isItself;
       const isShort = (id: string) => wanted.has(id) && !!held.get(id)?.record?.partial;
       const old = [...inSight()].filter(
-        (id) => !loading.has(id) && !refused.has(id) && (isOld(id) || isShort(id)),
+        (id) =>
+          !loading.has(id) && !refused.has(id) && (isOld(id) || isShort(id) || isOnlyLinked(id)),
       );
       for (const isWhole of [true, false]) {
         const those = old.filter((id) => wanted.has(id) === isWhole);
@@ -261,12 +269,20 @@ export function createStore({
     }, retryAfter(++failures));
   }
 
+  function follow(all: Set<() => string[]>, ids: () => string[]) {
+    all.add(ids);
+    load();
+    return () => void all.delete(ids);
+  }
+
   return {
     get: (id: string) => held.get(id)?.record,
     worth: (id: string) => worths.get(id),
     person: (account: string) => people.get(account),
     meet,
     named: () => named,
+    /** Whether what the server works out for it is there, or it has no record. */
+    isItself: (id: string) => !!held.get(id)?.isItself || (held.has(id) && !held.get(id)!.record),
     /** Whether the server said that there is no such record. */
     isGone: (id: string) => held.has(id) && !held.get(id)!.record,
     /** Whether what is known of it is all that the server told of. */
@@ -290,11 +306,10 @@ export function createStore({
      * is for whoever needs also the text that a list leaves out.
      */
     show(ids: () => string[], isWhole = false) {
-      const all = isWhole ? readers : viewers;
-      all.add(ids);
-      load();
-      return () => void all.delete(ids);
+      return follow(isWhole ? readers : viewers, ids);
     },
+    /** The same for whoever needs what the server works out for them. */
+    showItself: (ids: () => string[]) => follow(askers, ids),
     history: () => history,
     /** What the page tells the server that it knows. Nothing before the first record. */
     point: (): Relied | undefined => point && { ...point, seen },

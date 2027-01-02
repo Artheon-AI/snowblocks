@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { RecordMark } from "@/features/records/record-mark";
 import { useShown as useValue, useSource } from "@/features/records/source";
 import { Value } from "@/features/records/value";
-import { goneFrom, useLinked } from "@/features/records/way";
+import { goneFrom, useLinked, useShownAt } from "@/features/records/way";
 import type { Spot } from "@/features/records/way-back";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
@@ -17,6 +17,7 @@ import type { Ticks } from "./ticks";
 import type { RowsHeld } from "./use-rows-held";
 import { useRows } from "./use-rows";
 import { useSpot } from "./use-spot";
+import { useWorkedOut } from "./use-worked-out";
 
 /**
  * The same rows on a phone. A press on the mark ticks, and a press on the rest opens the record.
@@ -77,6 +78,7 @@ export function Lines({
     .map(({ name }) => name)
     .filter((name) => name !== sorted && !own?.[name] && columnOf(name).is.type !== "email")
     .slice(0, 2);
+  useWorkedOut(records, kind, shown, [...below, ...(sorted ? [sorted] : [])]);
   const last = columns.find(({ name }) => name !== sorted && own?.[name]);
   const Last = last && own![last.name]!.Line;
   const tall = Last ? "h-21" : "h-16";
@@ -207,10 +209,9 @@ function Line({
 /** What a cell of the table says. */
 function Says({ at }: { at: At }) {
   const { records, zone } = useSource();
-  const aside = useAside(records, at, zone);
   const linked = useLinked(records, at);
-  const borrows = records.borrows(at);
-  const from = borrows && linked ? { ...at, kind: borrows.kind, id: linked } : at;
+  const from = useShownAt(records, at);
+  const aside = useAside(records, records.column(at)!.via ? from : at, zone);
   const { is, through } = records.column(from)!;
   const { text } = useCell(records, from);
   const says = useValue(is, linked === "" && through ? "" : text);

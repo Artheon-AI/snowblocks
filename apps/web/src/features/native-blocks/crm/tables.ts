@@ -1,6 +1,7 @@
 import type { Shown, Sort } from "@/features/records/table/layout";
 import type { RecordKind } from "@/lib/place";
 import { cellOf } from "@/sync/records/columns";
+import type { RecordsOfPage } from "@/sync/records/records";
 import { ownType } from "@/sync/records/reading";
 import type { Field, FieldType } from "@/sync/records/types";
 import type { View } from "./deal-views";
@@ -36,7 +37,13 @@ const ofTeam: Record<NonNullable<Field["own_type"]>, number> = {
 };
 const widthOfTeam = (type: Field["own_type"]) => (type ? ofTeam[type] : undefined);
 export const widthOf = (kind: RecordKind, name: string, is?: FieldType) =>
-  widths[kind][name] ?? common[name] ?? widthOfTeam(is && ownType(is)) ?? 160;
+  widths[kind]?.[name] ?? common[name] ?? widthOfTeam(is && ownType(is)) ?? 160;
+
+/** The same for a cell of the table. What the company says is as wide as in the table of companies. */
+export function widthIn(records: RecordsOfPage, kind: RecordKind, name: string) {
+  const { is, via } = records.column({ kind, column: name }) ?? {};
+  return via ? widthOf(via.kind as RecordKind, via.column, is) : widthOf(kind, name, is);
+}
 
 const start: Partial<Record<RecordKind, string[]>> = {
   contact: [

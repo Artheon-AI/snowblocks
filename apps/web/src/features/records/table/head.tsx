@@ -22,6 +22,7 @@ import { Popover } from "@/components/ui/popover";
 import { FieldPopover, mayClose } from "@/features/records/fields/field-form";
 import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
+import { canAsk } from "./chip";
 import { AddColumn } from "./columns";
 import { fittingWidth, isCounted, sortWords, type Shown, type Sort } from "./layout";
 
@@ -189,8 +190,10 @@ function Heading({
 }) {
   const { records, canEdit } = useSource();
   /** A field of the team, which its people change from here. */
+  const { via } = records.column({ kind, column: name })!;
+  const from = via ?? { kind, column: name };
   const own = canEdit
-    ? records.fields(kind)?.find((one) => one.own_type && one.field === name)
+    ? records.fields(from.kind)?.find((one) => one.own_type && one.field === from.column)
     : undefined;
   const [isEditing, edit] = useState(false);
   const heading = useRef<HTMLDivElement>(null);
@@ -285,15 +288,19 @@ function Heading({
               <MenuItem onClick={() => sortBy(true, by)}>
                 <ArrowDown aria-hidden /> {down}
               </MenuItem>
-              <MenuRule />
-              <MenuItem
-                onClick={() => {
-                  isFiltering.current = true;
-                  filter(name);
-                }}
-              >
-                <ListFilter aria-hidden /> Filter
-              </MenuItem>
+              {(!via || canAsk(records, kind)(name)) && (
+                <>
+                  <MenuRule />
+                  <MenuItem
+                    onClick={() => {
+                      isFiltering.current = true;
+                      filter(name);
+                    }}
+                  >
+                    <ListFilter aria-hidden /> Filter
+                  </MenuItem>
+                </>
+              )}
               {!isName && (
                 <>
                   <MenuRule />
@@ -331,7 +338,7 @@ function Heading({
           onOpenChange={(open, how) => (open || mayClose(how)) && edit(open)}
         >
           <FieldPopover
-            {...{ kind, anchor: heading }}
+            {...{ kind: from.kind, anchor: heading }}
             field={own}
             finalFocus={() => heading.current?.querySelector("button") ?? true}
             done={() => edit(false)}

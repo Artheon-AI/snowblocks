@@ -115,11 +115,14 @@ export function FieldList({
   function entries(): Entry[] {
     if (typed)
       return all
-        .map((one) => entry(one.via ? { ...one, label: `${one.via.label} › ${one.label}` } : one))
+        .map(entry)
         .filter(({ label }) => words.every((word) => label.toLowerCase().includes(word)));
     if (way !== undefined) {
       const back: Entry = { name: "back", label: way, leads: "back" };
-      return [back, ...all.filter((one) => one.via?.name === via).map(entry)];
+      const there = all.flatMap((one) =>
+        one.via && one.via.name === via ? [{ ...entry(one), label: one.via.called }] : [],
+      );
+      return [back, ...there];
     }
     const more = [...ways].map(([name, label]): Entry => {
       const { is, of } = records.column({ kind, column: name }) ?? {};
@@ -130,7 +133,7 @@ export function FieldList({
   }
   const items = entries();
   if (typed && pickText) items.push({ name: "", label: `Name contains “${typed}”`, leads: "text" });
-  const says = way === undefined ? search : `Find in ${way.toLowerCase()}`;
+  const says = way === undefined ? search : `Find in ${way}`;
   return (
     <Combobox.Root
       inline

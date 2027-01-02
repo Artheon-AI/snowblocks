@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
 import { useHits } from "@/sync/records/use-records";
+import type { Shown } from "./layout";
 
 /** A cell in which the search stands. Each time somebody goes to one it is another object. */
 export type Goal = { id: string; column: string };
@@ -18,6 +19,10 @@ export type Finds = {
   retry: () => void;
 };
 
+/** The columns in which the server looks for a text. It does not look into the company of a row. */
+export const searched = (records: RecordsOfPage, kind: string, columns: Shown[]) =>
+  columns.map(({ name }) => name).filter((column) => !records.column({ kind, column })!.via);
+
 /**
  * The cells of a table that say what somebody looks for. The first one is there with the answer,
  * and from it they go on by themselves. What changes meanwhile takes nobody away from their cell.
@@ -25,7 +30,7 @@ export type Finds = {
 export function useFinds(
   records: RecordsOfPage,
   query: Query,
-  /** Its columns, by the names of their cells. */
+  /** Its columns that are searched, by the names of their cells. */
   columns: string[],
   /** Empty while nobody looks for anything. */
   search: string,

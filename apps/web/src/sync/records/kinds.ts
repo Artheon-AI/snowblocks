@@ -1,6 +1,7 @@
 import { addDays, type Days } from "@/lib/days";
 import { cellsOf } from "./columns";
 import type { At } from "./edits";
+import { cellsAt, pathsOf } from "./paths";
 import type { About, Field, Kind, RecordData, Words } from "./types";
 
 const noWords: Record<string, Words> = {};
@@ -23,7 +24,17 @@ export function createKinds(kinds: Kind[], fields: ReadonlyMap<string, Field[]>)
     /** The cell that says more about one of this kind where people choose one by its name. */
     besideName: (kind: string) => of(kind)?.beside,
     /** The cells that a table of this kind can have a column of. */
-    cellsOf: (kind: string) => cellsOf(of(kind)!, fields.get(kind) ?? []),
+    cellsOf: (kind: string) => {
+      const own = fields.get(kind) ?? [];
+      const there = pathsOf(own).flatMap((path) => {
+        const [its, all] = [of(path.kind), fields.get(path.kind)];
+        return its && all ? cellsAt(path, its, all) : [];
+      });
+      return [...cellsOf(of(kind)!, own), ...there];
+    },
+    /** Whether a record says this only in an answer about itself, and not where another one leads to it. */
+    isWorkedOut: ({ kind, column }: Pick<At, "kind" | "column">) =>
+      !!of(kind)?.workedOut?.includes(column),
     /** Of which record a cell shows something, if it is not its own. */
     borrows: ({ kind, column }: Pick<At, "kind" | "column">) => of(kind)?.borrows?.[column],
     /** How a sentence says what a change did to the fields of a kind, see `Words`. */

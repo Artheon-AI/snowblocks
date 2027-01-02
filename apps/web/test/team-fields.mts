@@ -17,8 +17,11 @@ export async function browserTeamFields(database: Postgres, browser: Browser) {
   const members = JSON.parse(await expect(await north.list(), 200)) as Member[];
   const dev = members.find(({ username }) => username === "dev")!;
   await expect(await north.change(dev, "viewer"), 204);
-  const ida = crypto.randomUUID();
-  const records = [{ kind: "contact", id: ida, add: { first_name: "Ida" } }];
+  const [ida, acme] = [crypto.randomUUID(), crypto.randomUUID()];
+  const records = [
+    { kind: "company", id: acme, add: { name: "Acme", description: "Makes rockets" } },
+    { kind: "contact", id: ida, add: { first_name: "Ida", companies: [{ id: acme }] } },
+  ];
   await expect(await saveContacts(north, records as never), 200);
 
   const origin = await webOrigin("127.0.0.1", running.url);
@@ -69,6 +72,19 @@ export async function browserTeamFields(database: Postgres, browser: Browser) {
   await window.getByLabel("Called").fill("Olle");
   await window.getByRole("button", { name: "Add contact" }).click();
   await cam.getByText("Olle", { exact: true }).first().waitFor();
+
+  // Both show what the company of a contact says. What one of them changes is what the other sees.
+  for (const page of [cam, viewer]) {
+    await button(page, "Add a column").click();
+    await page.getByPlaceholder("Find a field").fill("Company desc");
+    await page.getByRole("option", { name: "Company › Description" }).click();
+    await heading(page, "Company › Description").waitFor();
+    await driver(page).shows(ida, "Makes rockets", "company.description");
+  }
+  await table.select(ida, "company.description");
+  await cam.keyboard.type("Makes trains");
+  await cam.keyboard.press("Enter");
+  await driver(viewer).shows(ida, "Makes trains", "company.description");
 
   await Promise.all(people.map(({ context }) => context.close()));
   await running.stop();

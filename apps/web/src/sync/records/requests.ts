@@ -3,6 +3,7 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { privateRequest } from "@/lib/api";
 import { knownRefusal } from "@/lib/refusal";
 import { asSent, knownFrom } from "./newcomers";
+import { withPaths } from "./paths";
 import type { Follows, OptionRefused, Query, Requests, Writes } from "./types";
 
 type Schemas = components["schemas"];
@@ -171,7 +172,7 @@ export function requestsOf(
           body: { workspace, kind },
         }),
       );
-      return described && described.fields;
+      return described && withPaths(described.fields, described.paths);
     },
     similar: (kind, add) =>
       reading(

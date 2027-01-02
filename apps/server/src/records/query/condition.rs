@@ -349,10 +349,10 @@ impl Fits<'_> {
         all: &mut Statement,
         value: impl Fn(&mut Statement) -> Result<(), Failure>,
     ) -> Result<(), Failure> {
-        let (field, is, test) = (self.field, self.is, &self.test);
+        let (field, is) = (self.field, self.is);
         let has = Has::of(field, is);
         // Each of these is `value`, a sign and what to compare with.
-        match test {
+        match &self.test {
             Test::Contains(text) => match is {
                 Type::Email | Type::Domain | Type::Phone => {
                     let text = match is {
@@ -404,7 +404,7 @@ impl Fits<'_> {
                     }
                     _ => value(all)?,
                 }
-                let more = matches!(test, Test::MoreThan(_));
+                let more = matches!(self.test, Test::MoreThan(_));
                 all.sql(if more { " > " } else { " < " });
                 all.bind(number.clone()).sql("::text::numeric");
             }
@@ -444,7 +444,7 @@ impl Fits<'_> {
             }
             Test::Empty | Test::Filled => {
                 value(all)?;
-                all.sql(if matches!(test, Test::Empty) {
+                all.sql(if matches!(self.test, Test::Empty) {
                     " IS NULL"
                 } else {
                     " IS NOT NULL"

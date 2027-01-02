@@ -1,4 +1,5 @@
 import type { Day } from "@/lib/days";
+import { createGate, type Missing } from "./missing";
 import { earlier, type DayOfList } from "./new-day";
 import { createRunner } from "./runner";
 import type { Store } from "./store";
@@ -30,7 +31,13 @@ export function createHits(
     requests,
     store,
     day,
-  }: { requests: Pick<Requests, "hits">; store: Store; day: Pick<DayOfList, "answered"> },
+    missing,
+  }: {
+    requests: Pick<Requests, "hits">;
+    store: Store;
+    day: Pick<DayOfList, "answered">;
+    missing: () => Missing[];
+  },
 ) {
   const { tell, watch } = createTold();
   let now: Found = { hits: [], failed: false };
@@ -45,8 +52,16 @@ export function createHits(
     now = { ...now, ...change };
     tell("hits");
   };
+  const gate = createGate<Found>(
+    missing,
+    () => ({ hits: [], failed: false }),
+    (isOpen) => {
+      if (isOpen) runner.restart();
+      tell("hits");
+    },
+  );
   const runner = createRunner<Known>({
-    store,
+    ...{ store, isAllowed: gate.isOpen },
     async read(isLate) {
       const first = await read(isLate);
       return first && wantsAll ? rest(isLate, first) : first;
@@ -60,9 +75,10 @@ export function createHits(
     set({ hits: found.hits, count: found.count, failed: false });
     day.answered(saidFor);
   }
-  async function read(isLate: () => boolean, before?: Known): Promise<Known | undefined> {
+  async function read(isLate: () => boolean, before?: Known): Promise<Known | null | undefined> {
     const found = await requests.hits(query, before?.next);
-    if (!found || isLate()) return undefined;
+    if (!found) return found;
+    if (isLate()) return undefined;
     store.shows(found);
     needs = found.depends_on;
     const hits = found.hits.flatMap(({ id, fields }) => fields.map((at) => ({ id, at })));
@@ -73,10 +89,10 @@ export function createHits(
     };
   }
   /** What comes behind these, to the end. */
-  async function rest(isLate: () => boolean, known: Known): Promise<Known | undefined> {
+  async function rest(isLate: () => boolean, known: Known): Promise<Known | null | undefined> {
     while (known.next) {
       const more = await read(isLate, known);
-      if (!more) return undefined;
+      if (!more) return more;
       known = more;
     }
     // A record that moved meanwhile can be in two answers. Whoever has all of them counts them.
@@ -94,7 +110,8 @@ export function createHits(
   return {
     kind: query.kind,
     query,
-    get: () => now,
+    get: () => gate.shown() ?? now,
+    fieldsChanged: gate.look,
     watch: (changed: () => void) => watch("hits", changed),
     show() {
       const leave = runner.show();
@@ -111,6 +128,8 @@ export function createHits(
     hear(kinds: string[]) {
       if (!needs || kinds.some((kind) => needs!.includes(kind))) runner.hear();
     },
+    reached: runner.reached,
+    /** Somebody does not wait for the next attempt. */
     retry: () => {
       if (now.failed) runner.restart();
     },

@@ -9,4 +9,8 @@ export const noteFields: Field[] = [
     ...{ field: "about", name: "About", ...about, type: "link", kind: "record" },
     ...{ kinds: ["company", "contact", "deal"], most: 50 },
   },
+  {
+    ...{ field: "around", name: "Shown on", ...about, made: true, type: "link", kind: "record" },
+    ...{ kinds: ["company", "contact", "deal"], most: 50 },
+  },
 ];

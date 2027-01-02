@@ -30,7 +30,8 @@ export function createStore({
   met,
   runs,
 }: {
-  read: (ids: string[], isShort: boolean) => Promise<Records | undefined>;
+  /** Null if the server refused, and nothing if nobody answered. */
+  read: (ids: string[], isShort: boolean) => Promise<Records | null | undefined>;
   /** The records that this one links to. */
   links: (record: RecordData) => string[];
   /** The fields that a kind says only in an answer about the record itself. */
@@ -56,6 +57,8 @@ export function createStore({
   let many = new Map<string, number>();
   /** To be read once more, whatever is known. */
   let again = new Set<string>();
+  /** The server did not say what these are. Nobody asks for them before the next attempt. */
+  let refused = new Set<string>();
   /** Up to where the page heard of every change. */
   let point: RecordPoint | undefined;
   /** From here on it heard of them. */
@@ -226,7 +229,9 @@ export function createStore({
       isQueued = false;
       const wanted = readInFull();
       const isShort = (id: string) => wanted.has(id) && !!held.get(id)?.record?.partial;
-      const old = [...inSight()].filter((id) => !loading.has(id) && (isOld(id) || isShort(id)));
+      const old = [...inSight()].filter(
+        (id) => !loading.has(id) && !refused.has(id) && (isOld(id) || isShort(id)),
+      );
       for (const isWhole of [true, false]) {
         const those = old.filter((id) => wanted.has(id) === isWhole);
         for (let from = 0; from < those.length && lanes < LANES; from += BATCH)
@@ -243,14 +248,17 @@ export function createStore({
     ids.forEach((id) => mine.delete(id));
     if (began !== history) return load();
     if (answer) take(answer, ids);
-    else ids.forEach((id) => again.add(id));
+    else ids.forEach((id) => (again.add(id), answer === null && refused.add(id)));
     if (answer && answer.revision >= told) {
       failures = 0;
       return load();
     }
     // Nobody answered, or the server knows less than it said. It may have gone back to a copy.
     clearTimeout(later);
-    later = setTimeout(load, retryAfter(++failures));
+    later = setTimeout(() => {
+      refused.clear();
+      load();
+    }, retryAfter(++failures));
   }
 
   return {
@@ -319,7 +327,7 @@ export function createStore({
       const ids = [...held.keys()];
       [held, heard, many, people] = [new Map(), new Map(), new Map(), new Map()];
       worths = new Map();
-      [again, loading, named] = [new Set(), new Set(), new Map()];
+      [again, refused, loading, named] = [new Set(), new Set(), new Set(), new Map()];
       met();
       ids.forEach(changed);
       load();

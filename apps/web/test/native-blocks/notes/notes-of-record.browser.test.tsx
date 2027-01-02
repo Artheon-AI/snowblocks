@@ -7,20 +7,12 @@ import { RecordPage } from "@/features/native-blocks/crm/record-page";
 import { kinds, partsOfRecord } from "@/features/shell/joined";
 import { noWritings } from "../../../src/sync/records/without";
 import { createRecords } from "@/sync/records/records";
-import type { Field, RecordData, Writes } from "@/sync/records/types";
+import type { RecordData, Writes } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { contactFields } from "../crm/contact-fields";
 import { InCrm } from "../crm/in-crm";
+import { noteFields } from "./note-fields";
 
-const about = { needed: false, made: false, operators: [] };
-const fields: Field[] = [
-  { field: "title", name: "Title", ...about, type: "text", longest: 400, lines: false },
-  { field: "text", name: "Text", ...about, type: "text", longest: 50_000, lines: true },
-  {
-    ...{ field: "about", name: "About", ...about, type: "link", kind: "record" },
-    ...{ kinds: ["company", "contact", "deal"], most: 50 },
-  },
-];
 const uuid = (at: number) => `00000000-0000-4000-8000-00000000000${String(at)}`;
 const them = { kind: "contact", id: uuid(8), version: 1, name: "Ada Holm" };
 const ada = { ...them, first_name: "Ada Holm" } as RecordData;
@@ -60,7 +52,9 @@ async function open({ notes = [], canEdit = true, failures = 0 }: Given = {}) {
       ...{ keepRun: nothing, mentions: nothing, stays: nothing, subjects: nothing, erase: nothing },
       ...{ history: nothing, run: nothing, undo: nothing },
       fields: (kind) =>
-        Promise.resolve({ note: fields, contact: contactFields }[kind as "note" | "contact"] ?? []),
+        Promise.resolve(
+          { note: noteFields, contact: contactFields }[kind as "note" | "contact"] ?? [],
+        ),
       list({ kind }) {
         if (kind === "note" && failures-- > 0) return nothing();
         const those =

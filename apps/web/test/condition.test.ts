@@ -13,6 +13,7 @@ import {
   type Filter,
 } from "../src/features/records/table/condition";
 import { readDays } from "../src/features/records/table/typed-days";
+import { missingIn } from "../src/sync/records/missing";
 import type { Column, Field } from "../src/sync/records/types";
 
 const about = (type: string, more: object = {}) =>
@@ -36,13 +37,10 @@ it("asks the instance only for what is finished", () => {
   expect(asked("number", filter("more_than", "12,000"))).toEqual([
     { field: "one", is: "more_than", value: 12_000 },
   ]);
-  expect(asked("number", filter("more_than", "many"))).toEqual([]);
   expect(asked("money", filter("more_than", "€12.5k"), filter("less_than", "1.250,50"))).toEqual([
     { field: "one", is: "more_than", value: "12500" },
     { field: "one", is: "less_than", value: "1250.50" },
   ]);
-  expect(asked("money", filter("more_than", "600 a month"))).toEqual([]);
-  expect(asked("money", filter("more_than", "$5,000"))).toEqual([]);
   // What was typed before is not asked for, and nobody can want nothing or something else.
   expect(asked("text", filter("empty", "left over", { orEmpty: true }))).toEqual([
     { field: "one", is: "empty" },
@@ -50,8 +48,31 @@ it("asks the instance only for what is finished", () => {
   expect(asked("choice", filter("is", ["a"], { orEmpty: true }))).toEqual([
     { field: "one", is: "is", value: "a", or_empty: true },
   ]);
-  // The field is gone since.
-  expect(conditionsOf([filter("contains", "Oslo")], () => undefined)).toEqual([]);
+});
+
+it("never leaves out a condition that asks for something, and says what is not there", () => {
+  const fields = [
+    { field: "one", type: "money", currencies: ["EUR"] },
+    { field: "companies", parts: [{ field: "companies.job_title" }] },
+  ] as unknown as Field[];
+  const missing = (one: Filter, isKnown = true) => {
+    const where = conditionsOf([one], () => (isKnown ? about("money") : undefined));
+    expect(where).toHaveLength(1);
+    return missingIn({ kind: "deal", any: where }, fields).map(({ what }) => what);
+  };
+  expect(missing(filter("more_than", "5,000"))).toEqual([]);
+  expect(missing(filter("more_than", "0"))).toEqual([]);
+  for (const is of ["contains", "empty"] as const)
+    expect(missing(filter(is, "Oslo", { field: "own.gone" }), false)).toEqual(["field"]);
+  // The workspace counts in another currency since.
+  expect(missing(filter("more_than", "$5,000"))).toEqual(["amount"]);
+  // A view asks for what means won, and no option does.
+  expect(missing(filter("is", [], { isOfView: true }))).toEqual(["option"]);
+  expect(missing(filter("filled", "", { field: "name" }), false)).toEqual([]);
+  expect(missing(filter("filled", "", { field: "companies.job_title" }), false)).toEqual([]);
+  // Nobody knows the fields yet, and the server refuses what it does not have.
+  const where = conditionsOf([filter("is", ["a"], { field: "own.gone" })], () => undefined);
+  expect(missingIn({ kind: "deal", where }, undefined)).toEqual([]);
 });
 
 it("says why an amount cannot be compared", () => {

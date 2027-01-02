@@ -3,6 +3,7 @@ import type { components } from "@snowblocks/api-client";
 import type { Day } from "@/lib/days";
 import type { Hands } from "@/lib/hands";
 import type { Listed, Sums } from "./list";
+import { createGate, type Missing } from "./missing";
 import { earlier, type DayOfList } from "./new-day";
 import { createRunner } from "./runner";
 import type { Store } from "./store";
@@ -32,6 +33,8 @@ export type Boarded = {
   day?: Day | undefined;
   /** The last request for it was not answered. */
   failed: boolean;
+  /** As for a list. */
+  missing?: Missing[];
 };
 type Column = Stage & { next: string | undefined };
 /** All of it as it was read. */
@@ -136,7 +139,13 @@ export function createBoard(
     requests,
     store,
     day,
-  }: { requests: Pick<Requests, "board" | "column">; store: Store; day: DayOfList },
+    missing,
+  }: {
+    requests: Pick<Requests, "board" | "column">;
+    store: Store;
+    day: DayOfList;
+    missing: () => Missing[];
+  },
 ) {
   const { tell, watch } = createTold();
   const nobody: Listed = {
@@ -176,8 +185,19 @@ export function createBoard(
       : { ...nobody, failed, isReading: !failed };
     tell("board");
   }
+  const gate = createGate<{ board: Boarded; order: Listed }>(
+    missing,
+    (missing) => ({
+      board: { failed: false, missing },
+      order: { ...nobody, isReading: false, missing },
+    }),
+    (isOpen) => {
+      if (isOpen) runner.restart();
+      tell("board");
+    },
+  );
   const runner = createRunner<Read>({
-    store,
+    ...{ store, isAllowed: gate.isOpen },
     read,
     done(found) {
       isStale = !found;
@@ -205,10 +225,11 @@ export function createBoard(
   const forget = (began: number) =>
     void (moves = moves.filter(({ after }) => after === undefined || after >= began));
   /** The first cards of each column, and then as many as are known now. */
-  async function read(isLate: () => boolean): Promise<Read | undefined> {
+  async function read(isLate: () => boolean): Promise<Read | null | undefined> {
     const began = ++reads;
     const first = await requests.board(query);
-    if (!first || isLate()) return undefined;
+    if (!first) return first;
+    if (isLate()) return undefined;
     store.take(first);
     needs = first.depends_on;
     const found = first.stages.map(columnOf);
@@ -226,7 +247,8 @@ export function createBoard(
     const all = await Promise.all(
       found.map((one) => rest(one, known.get(one.stage) ?? 0, isLate, hears)),
     );
-    return all.every((one) => !!one) ? { columns: all, began, day: its } : undefined;
+    if (all.every((one) => !!one)) return { columns: all, began, day: its };
+    return all.includes(null) ? null : undefined;
   }
   /** The next cards of a column, until so many are known. */
   async function rest(
@@ -238,7 +260,8 @@ export function createBoard(
     let column = from;
     while (column.next) {
       const more = await requests.column(query, column.stage, column.next);
-      if (!more || isLate()) return undefined;
+      if (!more) return more;
+      if (isLate()) return undefined;
       store.rely(more);
       hears(more.for_day ?? undefined);
       // A card that moved meanwhile can be in both.
@@ -276,7 +299,8 @@ export function createBoard(
   return {
     kind: query.kind,
     query,
-    get: () => now,
+    get: () => gate.shown()?.board ?? now,
+    fieldsChanged: gate.look,
     watch: (changed: () => void) => watch("board", changed),
     /** Follow it while somebody looks at it. */
     show: () => runner.show(),
@@ -284,7 +308,7 @@ export function createBoard(
     /** Every card that has not ended, one column after the other, for whoever goes through them. */
     order: {
       query,
-      get: () => inOrder,
+      get: () => gate.shown()?.order ?? inOrder,
       watch: (changed: () => void) => watch("board", changed),
       show: () => runner.show(),
       reach: () => Promise.resolve(),
@@ -406,7 +430,8 @@ export function createBoard(
     arranged(stages: string[]) {
       if (!columns || columns.some(({ stage }) => stages.includes(stage))) runner.hear();
     },
-    /** Do not wait for the next attempt. */
+    reached: runner.reached,
+    /** Somebody does not wait for the next attempt. */
     retry: () => {
       if (now.failed) runner.restart();
     },

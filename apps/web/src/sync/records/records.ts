@@ -11,12 +11,13 @@ import { createDraft } from "./draft";
 import { createEdits, type At } from "./edits";
 import { createFind } from "./find";
 import { createHits, type Hits } from "./hits";
-import { keep } from "./looked-at";
+import { keep, type LookedAt } from "./looked-at";
 import { createKinds } from "./kinds";
 import { createLines } from "./lines";
 import { createFields } from "./fields";
 import { createLinking } from "./linking";
 import { createList, plainQuery, type List } from "./list";
+import { missingIn, type Missing } from "./missing";
 import { createNewDay } from "./new-day";
 import { newName } from "./newcomers";
 import { createRuns } from "./runs";
@@ -134,10 +135,7 @@ export function createRecords(
   const store = createStore({
     runs,
     read: requests.read,
-    links: (record) =>
-      (linksOf.get(record.kind) ?? []).flatMap((field) => {
-        return textsOf(record, field);
-      }),
+    links: (record) => (linksOf.get(record.kind) ?? []).flatMap((field) => textsOf(record, field)),
     workedOut: (kind) => kindOf(kind)?.workedOut ?? [],
     first: () => ask(),
     met: () => told.tell("named"),
@@ -153,6 +151,7 @@ export function createRecords(
     isWatched: () => told.isWatched("fields"),
     told() {
       linking.go();
+      each((one) => one.fieldsChanged());
       told.tell("fields");
     },
   });
@@ -314,14 +313,18 @@ export function createRecords(
     if (!seen.has(id)) seen.set(id, edits.seen(id));
     return seen.get(id);
   }
-  function listOf(query: Query): List {
-    const plain = plainQuery(query);
-    return keep(lists, JSON.stringify(plain), () => createList(plain, { requests, store, day }));
+  const basis = { requests, store, day };
+  /** Every question that lists records, and here alone it learns what of it is not there. */
+  function question<T extends LookedAt>(
+    known: Map<string, T>,
+    create: (query: Query, needs: typeof basis & { missing: () => Missing[] }) => T,
+    query: Query,
+  ): T {
+    const missing = () => missingIn(query, fields.get(query.kind));
+    return keep(known, JSON.stringify(query), () => create(query, { ...basis, missing }));
   }
-  function boardOf(query: Query): Board {
-    const plain = plainBoard(query);
-    return keep(boards, JSON.stringify(plain), () => createBoard(plain, { requests, store, day }));
-  }
+  const listOf = (query: Query) => question(lists, createList, plainQuery(query));
+  const boardOf = (query: Query) => question(boards, createBoard, plainBoard(query));
   return {
     /** Ask at once what changed. */
     wake: () => ask(),
@@ -336,10 +339,7 @@ export function createRecords(
     /** What somebody goes through from one record to the next: a list, or the cards of a board. */
     orderOf: (query: Query) => (query.board ? boardOf(query).order : listOf(query)),
     /** The cells of a table in which its search stands. */
-    hits(query: Query): Hits {
-      const plain = plainQuery(query);
-      return keep(hits, JSON.stringify(plain), () => createHits(plain, { requests, store, day }));
-    },
+    hits: (query: Query): Hits => question(hits, createHits, plainQuery(query)),
     /** What happened, by what it is about. */
     timeline(about: About): Timeline {
       const needs = { requests, store, kinds: onTimelineOf(about) };
@@ -568,9 +568,9 @@ export function createRecords(
       }
       // Who has read no record yet has no point to hear news from, but may look at the options.
       if (!asked) learning.allAgain();
-      each((one) => one.retry());
-      timelines.forEach((timeline) => timeline.retry());
-      learning.retry();
+      each((one) => one.reached());
+      timelines.forEach((timeline) => timeline.reached());
+      learning.reached();
       keeping.forEach((run) => void keepRun(run));
       store.load();
       edits.askAgain();

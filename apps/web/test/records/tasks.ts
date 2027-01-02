@@ -24,6 +24,10 @@ export const taskFields: Field[] = [
     ...{ field: "about", name: "About", ...about, type: "link", kind: "record" },
     ...{ kinds: ["company", "contact", "deal"], most: 50 },
   },
+  {
+    ...{ field: "around", name: "Shown on", ...about, made: true, type: "link", kind: "record" },
+    ...{ kinds: ["company", "contact", "deal"], most: 50 },
+  },
   { field: "finished_at", name: "Finished", ...about, made: true, type: "moment" },
   { field: "finished_by", name: "Finished by", ...about, made: true, type: "person", edits: false },
 ] as Field[];

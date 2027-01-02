@@ -322,13 +322,10 @@ export function createActs({
     const act = now(id);
     if (act?.state !== "stopped") return;
     stopping.delete(id);
-    if (act.undone?.job && act.target) {
-      // Stopping ended that job. A new undo settles only what is left.
-      undos.delete(act.target);
-      undo(act.target, act.what);
-      return;
-    }
-    queue(() => undoing(act));
+    if (!act.undone?.job || !act.target) return queue(() => undoing(act));
+    // Stopping ended that job. A new undo settles only what is left.
+    undos.delete(act.target);
+    undo(act.target, act.what);
   }
 
   /** Take back a change or a run, whoever did it. One that was begun before goes on. */

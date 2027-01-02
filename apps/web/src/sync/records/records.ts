@@ -530,7 +530,7 @@ export function createRecords(
     },
     /** The server answered this membership, with what changed since `asked` if that was said. */
     hear(asked: Relied | undefined, news: News | undefined) {
-      const isOther = !!asked && !!news && news.revision !== asked.revision;
+      const ordinary = !news?.quiet && news?.revision !== asked?.revision;
       if (asked && news && store.hear(asked, news)) {
         if (!news.known) runs.restored();
         if (news.runs) runs.hear(news.runs, news.revision);
@@ -557,8 +557,7 @@ export function createRecords(
               if (changed.length) one.hear(changed);
             });
           // Whoever is done with a run changed nothing that a history has.
-          if ((isOther && !news.quiet) || news.many.length)
-            timelines.forEach((timeline) => timeline.hear(news));
+          if (ordinary || news.many.length) timelines.forEach((timeline) => timeline.hear(news));
         } else {
           options.clear();
           edits.restored();

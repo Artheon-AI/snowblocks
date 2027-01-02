@@ -546,7 +546,13 @@ fn erased(answer: &Value, here: &Here) -> Text {
 
 fn fields(answer: &Value, here: &Here) -> Text {
     let kind = text(&answer["kind"]);
-    let mut list = Text::title(&format!("What a {kind} can say"), "");
+    let trash = answer["trash"] == true;
+    let title = if trash {
+        format!("Fields in the trash for {kind}")
+    } else {
+        format!("What a {kind} can say")
+    };
+    let mut list = Text::title(&title, "");
     let all = answer["fields"].as_array().into_iter().flatten();
     let rows: Vec<_> = all
         .filter(|one| one["made"] != true)
@@ -565,6 +571,7 @@ fn fields(answer: &Value, here: &Here) -> Text {
             let parts = [
                 text(&one["name"]).to_owned(),
                 text(&one["own_type"]).to_owned(),
+                text(&one["trashed_at"]).to_owned(),
                 options,
                 text(&one["about"]).to_owned(),
                 most.map_or_default(|most| format!("Up to {most}")),
@@ -574,7 +581,11 @@ fn fields(answer: &Value, here: &Here) -> Text {
         })
         .collect();
     list = list.rows(&rows);
-    list.next(&here.command(&format!("record list {kind}")))
+    if trash {
+        list.next(&here.command(&format!("field restore {kind} FIELD")))
+    } else {
+        list.next(&here.command(&format!("record list {kind}")))
+    }
 }
 
 /// Who changed something meanwhile, if somebody knows that.

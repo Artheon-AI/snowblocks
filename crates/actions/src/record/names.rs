@@ -20,6 +20,7 @@ pub(crate) struct Names<'p> {
     pub(super) place: &'p Place,
     /// The fields of each kind, as `describeFields` has them.
     fields: HashMap<String, Vec<Value>>,
+    pub(crate) in_trash: bool,
     /// Everybody in the workspace, once somebody was looked for by name.
     members: Option<Vec<Value>>,
     pub(super) today: String,
@@ -71,6 +72,7 @@ impl<'p> Names<'p> {
         Self {
             place,
             fields: HashMap::new(),
+            in_trash: false,
             members: None,
             today: String::new(),
             days: Vec::new(),
@@ -89,7 +91,10 @@ impl<'p> Names<'p> {
         kind: &str,
     ) -> Result<(), Outcome> {
         if !self.fields.contains_key(kind) {
-            let input = json!({ "workspace": self.place.context, "kind": kind });
+            let mut input = json!({ "workspace": self.place.context, "kind": kind });
+            if self.in_trash {
+                input["trash"] = true.into();
+            }
             let mut said = work.look("describeFields", input).await?;
             if self.today.is_empty() {
                 text(&said["today"]).clone_into(&mut self.today);

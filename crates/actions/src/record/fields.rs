@@ -10,13 +10,15 @@ pub(super) async fn fields(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let kind = work.text("kind").unwrap_or_default();
     let mut names = Names::new(&place);
+    let trash = work.flag("trash");
+    names.in_trash = trash;
     names.describe(work, kind).await?;
     let mut fields: Vec<_> = names
         .fields(kind)
         .iter()
         .map(|one| told(work, kind, one))
         .collect();
-    if names.splits(kind) {
+    if !trash && names.splits(kind) {
         let about = "The first word is the first name, and the rest is the last name";
         fields.insert(
             0,
@@ -26,7 +28,11 @@ pub(super) async fn fields(work: &mut Work<'_>) -> Result<Value, Outcome> {
             }),
         );
     }
-    Ok(json!({ "workspace": place.shown, "kind": kind, "fields": fields }))
+    let mut answer = json!({ "workspace": place.shown, "kind": kind, "fields": fields });
+    if trash {
+        answer["trash"] = true.into();
+    }
+    Ok(answer)
 }
 
 /// What the first and the last name together can be asked.

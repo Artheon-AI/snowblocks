@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT kind, key, id, name, type AS \"of!: OwnType\", ask, slot FROM record_fields\n            WHERE workspace_id = $1 AND removed_at IS NULL ORDER BY kind, place, key",
+  "query": "SELECT kind, key, id, name, type AS \"of!: OwnType\", ask, slot, moment(removed_at) AS \"since?\" FROM record_fields\n            WHERE workspace_id = $1 AND (removed_at IS NOT NULL)=$2\n              AND NOT erasing AND (NOT $2 OR removed_at > now() - interval '30 days')\n            ORDER BY kind, removed_at DESC, place, key",
   "describe": {
     "columns": [
       {
@@ -79,11 +79,18 @@
             "name": "slot"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "since?",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Bool"
       ]
     },
     "nullable": [
@@ -93,8 +100,9 @@
       false,
       false,
       false,
-      true
+      true,
+      null
     ]
   },
-  "hash": "43af2c103c2421104d19b568e0dbc0060b84772ae142cc581a018ef94b90cc57"
+  "hash": "5af87a592eeb8f7a1cd0cb8b04ff92ca22f8b0bd5317408a991c6f00fdaac898"
 }

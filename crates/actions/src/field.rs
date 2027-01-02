@@ -6,6 +6,7 @@ use crate::work::Work;
 use serde_json::{Value, json};
 
 const WHO: &str = "Only the Owner, Admins and Editors can change fields.";
+const ERASERS: &str = "Only the Owner and Admins can erase fields.";
 const KIND: Argument = Argument::new(
     "kind",
     "KIND",
@@ -23,7 +24,7 @@ const TYPES: &[&str] = &[
 pub const GROUP: Group = Group {
     name: "field",
     about: "Change the team's own fields.",
-    actions: &[ADD, EDIT, REMOVE],
+    actions: &[ADD, EDIT, REMOVE, RESTORE, ERASE],
     refusals: &[
         Refusal {
             reason: "field_unknown",
@@ -121,6 +122,36 @@ pub const REMOVE: Action = Action {
     run: Run::Everywhere(|work| Box::pin(change(work, "remove"))),
 };
 
+pub const RESTORE: Action = Action {
+    name: "restore",
+    about: "Restores a field with its values and options.",
+    more: "See {record fields} with --trash.",
+    arguments: &[KIND, FIELD],
+    in_workspace: true,
+    operations: &["changeField"],
+    effect: Effect::Changes,
+    who: WHO,
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(change(work, "restore"))),
+};
+
+pub const ERASE: Action = Action {
+    name: "erase",
+    about: "Erases a field in the trash for good.",
+    more: "Its values go even on records in the trash.",
+    arguments: &[KIND, FIELD],
+    in_workspace: true,
+    operations: &["changeField"],
+    effect: Effect::CannotBeUndone,
+    who: ERASERS,
+    look: None,
+    run: Run::ByAPerson(
+        |work| Box::pin(change(work, "erase")),
+        "the Trash",
+        "No agent can erase a field for good.",
+    ),
+};
+
 async fn change(work: &mut Work<'_>, what: &str) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     work.changes(&place, WHO)?;
@@ -148,6 +179,8 @@ async fn change(work: &mut Work<'_>, what: &str) -> Result<Value, Outcome> {
         input["add"] = json!({"name":work.given("name"),"type":work.given("type"),"ask":ask,"options":options});
     } else {
         let mut names = Names::new(&place);
+        let trash = matches!(what, "restore" | "erase");
+        names.in_trash = trash;
         names.describe(work, kind).await?;
         let field = names.known(kind, work.text("field").unwrap_or_default())?;
         if field["id"].is_null() {
@@ -160,7 +193,23 @@ async fn change(work: &mut Work<'_>, what: &str) -> Result<Value, Outcome> {
         }
         input["id"] = field["id"].clone();
         input["saw"] = json!({"name":field["name"],"ask":field["ask"]});
-        if what == "edit" {
+        if trash {
+            if what == "erase" {
+                work.only(&["owner", "admin"], &place, ERASERS)?;
+                let name = crate::text(&field["name"]);
+                if !work.confirms(name) {
+                    work.ask(&crate::client::Risk {
+                        happens: vec![format!(
+                            "This erases the field {name} and all its values for good."
+                        )],
+                        name,
+                        command: "field erase",
+                        what: &[kind, crate::text(&field["field"])],
+                    })?;
+                }
+            }
+            input[what] = true.into();
+        } else if what == "edit" {
             let switch = if work.flag("no_ask") {
                 Some(false)
             } else {

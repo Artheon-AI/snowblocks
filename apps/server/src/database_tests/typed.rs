@@ -25,6 +25,8 @@ async fn with_and_without_a_typed_column() {
         field(&office, &format!("Rating {n}"), "rating").await;
     }
     let last = field(&office, "Points", "number").await;
+    assert_eq!(place(&office, &first).await, Some(1));
+    assert_eq!(place(&office, &last).await, None);
     let a = first["key"].as_str().unwrap();
     let b = last["key"].as_str().unwrap();
     let mut ids = Vec::new();
@@ -154,6 +156,191 @@ async fn a_repair_reports_only_the_records_that_differed() {
         .await;
     assert_eq!(found["records"][0]["id"], id);
 }
+async fn change(office: &Office, who: &super::Person, field: &Value, mut wish: Value) -> Value {
+    wish["id"] = field["id"].clone();
+    wish["operation_id"] = json!(Uuid::new_v4());
+    wish["kind"] = json!("contact");
+    office.ok(who, "records/fields/change", wish).await
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_place_of_a_column_used_again() {
+    let office = Office::alone().await;
+    let who = &office.business.owner;
+    let editor = super::actions::joins(&office.db, &office.business, "editor").await;
+    let old = field(&office, "Budget", "number").await;
+    let key = old["key"].as_str().unwrap();
+    let id = office.add(who, json!({"first_name":"Ada",(key):18})).await;
+    let other = office.add(who, json!({"first_name":"Bea"})).await;
+    let trash = || {
+        office.ok(
+            who,
+            "records/fields",
+            json!({"kind":"contact","trash":true}),
+        )
+    };
+    let remove = || change(&office, &editor, &old, json!({"remove":{"count":1}}));
+    remove().await;
+    agrees(&office).await;
+    let trashed = trash().await;
+    assert_eq!(trashed["fields"][0]["id"], old["id"]);
+    assert!(trashed["fields"][0]["trashed_at"].is_string());
+    let beside = field(&office, "Score", "number").await;
+    assert_eq!(place(&office, &beside).await, Some(2));
+    let filled = |key: &str| {
+        office.ok(
+            who,
+            "records/list",
+            json!({"kind":"contact","where":[{"field":key,"is":"filled"}]}),
+        )
+    };
+    assert_eq!(filled(beside["key"].as_str().unwrap()).await["count"], 0);
+    change(&office, &editor, &old, json!({"restore":true})).await;
+    assert_eq!(filled(key).await["count"], 1);
+    agrees(&office).await;
+    remove().await;
+    let erase =
+        || json!({"operation_id":Uuid::new_v4(),"kind":"contact","id":old["id"],"erase":true});
+    assert_eq!(
+        office
+            .post(&editor, "records/fields/change", erase())
+            .await
+            .0,
+        403
+    );
+    let request = erase();
+    let done = office
+        .ok(who, "records/fields/change", request.clone())
+        .await;
+    assert_eq!(done["field"]["what"], "erased");
+    assert_eq!(office.ok(who, "records/fields/change", request).await, done);
+    assert_eq!(trash().await["fields"], json!([]));
+    let gone = office
+        .post(
+            who,
+            "records/fields/change",
+            json!({"operation_id":Uuid::new_v4(),"kind":"contact","id":old["id"],"restore":true}),
+        )
+        .await;
+    assert_eq!(gone.1["error"], "field_unknown");
+    cleaned(&office, key).await;
+    let new = field(&office, "Budget", "number").await;
+    assert_eq!(place(&office, &new).await, Some(1));
+    let new_key = new["key"].as_str().unwrap();
+    assert_ne!(key, new_key);
+    assert_eq!(filled(new_key).await["count"], 0);
+    let groups = crate::records::grouped(
+        office.db.pool().unwrap(),
+        (crate::native_blocks::crm::KINDS, "contact"),
+        office.business.workspace,
+        "name",
+        new_key,
+    )
+    .await;
+    assert_eq!(
+        groups,
+        vec![
+            ("Ada".to_owned(), "0".to_owned()),
+            ("Bea".to_owned(), "0".to_owned())
+        ]
+    );
+    let ordered = office
+        .ok(
+            who,
+            "records/list",
+            json!({"kind":"contact","sort":[{"field":new_key}]}),
+        )
+        .await;
+    assert_eq!(ordered["records"][0]["id"], id.min(other));
+    agrees(&office).await;
+}
+
+async fn place(office: &Office, field: &Value) -> Option<i32> {
+    sqlx::query_scalar!(
+        "SELECT slot FROM record_fields WHERE workspace_id=$1 AND key=$2",
+        office.business.workspace,
+        field["key"].as_str().unwrap()
+    )
+    .fetch_one(office.db.pool().unwrap())
+    .await
+    .unwrap()
+}
+
+async fn cleaned(office: &Office, key: &str) {
+    let workspace = office.business.workspace;
+    let db = office.db.pool().unwrap();
+    // Complete one round, as on restart, even if the first worker was interrupted.
+    office.db.live.stop();
+    crate::records::tidy(office.db.clone(), crate::native_blocks::crm::KINDS).await;
+    let remains = sqlx::query_scalar!(
+        r#"SELECT EXISTS(SELECT FROM record_fields WHERE workspace_id=$1 AND key=$2
+            UNION ALL SELECT FROM record_options WHERE workspace_id=$1 AND list='contact.' || $2
+            UNION ALL SELECT FROM contacts WHERE workspace_id=$1 AND own ? substr($2,5)) AS "any!""#,
+        workspace,key
+    ).fetch_one(db).await.unwrap();
+    assert!(!remains);
+    agrees(office).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_field_keeps_its_options_and_values_for_thirty_days() {
+    let office = Office::alone().await;
+    let who = &office.business.owner;
+    let add = json!({"operation_id":Uuid::new_v4(),"kind":"contact",
+        "add":{"name":"Tier","type":"choice","options":[{"name":"Gold"},{"name":"Silver"}]}});
+    let tier = &office.ok(who, "records/fields/change", add).await["field"];
+    let key = tier["key"].as_str().unwrap();
+    let describe = || office.ok(who, "records/fields", json!({"kind":"contact"}));
+    let fields = describe().await;
+    let choices = fields["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["field"] == key)
+        .unwrap();
+    let gold = &choices["options"][0]["id"];
+    let id = office
+        .add(who, json!({"first_name":"Ada",(key):gold}))
+        .await;
+    let remove = || change(&office, who, tier, json!({"remove":{"count":1}}));
+    remove().await;
+    agrees(&office).await;
+    change(&office, who, tier, json!({"restore":true})).await;
+    assert_eq!(describe().await, fields);
+    assert_eq!(office.read(who, &id).await[key], *gold);
+    agrees(&office).await;
+    remove().await;
+    office
+        .save(who, json!([{"kind":"contact","id":id,"trash":true}]))
+        .await;
+    agrees(&office).await;
+    sqlx::query!("UPDATE record_fields SET removed_at=now()-interval '31 days' WHERE workspace_id=$1 AND key=$2",
+        office.business.workspace,key).execute(office.db.pool().unwrap()).await.unwrap();
+    let restore =
+        json!({"operation_id":Uuid::new_v4(),"kind":"contact","id":tier["id"],"restore":true});
+    assert_eq!(
+        office.post(who, "records/fields/change", restore).await.1["error"],
+        "field_unknown"
+    );
+    cleaned(&office, key).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_agent_cannot_erase_a_field_for_the_owner() {
+    let office = Office::open().await;
+    let who = &office.business.owner;
+    super::undo::at_a_terminal(&office, who).await;
+    let tier = field(&office, "Tier", "choice").await;
+    change(&office, who, &tier, json!({"remove":{"count":0}})).await;
+    let erase = json!({"operation_id":Uuid::new_v4(),"kind":"contact","id":tier["id"],"agent":"Helper","erase":true});
+    assert_eq!(
+        office.post(who, "records/fields/change", erase).await.0,
+        403
+    );
+}
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
@@ -214,4 +401,28 @@ async fn a_sum_of_own_amounts_uses_the_rate_when_asked() {
         }
         agrees(&office).await;
     }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn undo_says_which_field_was_erased_and_keeps_its_value_out() {
+    use super::undo::{edit, undo};
+    let office = Office::alone().await;
+    let who = &office.business.owner;
+    let old = field(&office, "Budget", "number").await;
+    let key = old["key"].as_str().unwrap();
+    let id = office.add(who, json!({"first_name":"Ada",(key):18})).await;
+    let edits =
+        json!([{"field":key,"saw":18,"want":39},{"field":"first_name","saw":"Ada","want":"Ida"}]);
+    let changed = office.save(who, json!([edit(&json!(id), edits)])).await;
+    change(&office, who, &old, json!({"remove":{"count":1}})).await;
+    change(&office, who, &old, json!({"erase":true})).await;
+    cleaned(&office, key).await;
+    let undone = undo(&office, who, &changed["mark"]).await;
+    assert_eq!(undone["stayed_count"], 1, "{undone}");
+    assert_eq!(undone["stayed"][0]["field"], key);
+    assert_eq!(undone["stayed"][0]["because"], "erased");
+    assert!(undone["stayed"][0]["want"].is_null());
+    assert_eq!(office.read(who, &id).await["first_name"], "Ada");
+    cleaned(&office, key).await;
 }

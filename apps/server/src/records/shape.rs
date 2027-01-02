@@ -16,6 +16,7 @@ use crate::platform::{Database, Failure, WorkspaceContext};
 
 /// The fields of every kind, with the options that this workspace has for them.
 pub(crate) struct Shape {
+    trashed: HashMap<Uuid, String>,
     fields: HashMap<&'static str, Vec<Description>>,
     /// Which day it is in the workspace.
     pub(super) today: String,
@@ -26,6 +27,15 @@ impl Shape {
         db: &mut PgConnection,
         kinds: Kinds,
         workspace: Uuid,
+    ) -> Result<Self, Failure> {
+        Self::read_from(db, kinds, workspace, false).await
+    }
+
+    async fn read_from(
+        db: &mut PgConnection,
+        kinds: Kinds,
+        workspace: Uuid,
+        trash: bool,
     ) -> Result<Self, Failure> {
         let rows = sqlx::query!(
             r#"SELECT id, list, name, colour, means, removed_at IS NOT NULL AS "removed!",
@@ -47,9 +57,11 @@ impl Shape {
             });
         }
         let own = sqlx::query!(
-            r#"SELECT kind, key, id, name, type AS "of!: OwnType", ask, slot FROM record_fields
-            WHERE workspace_id = $1 AND removed_at IS NULL ORDER BY kind, place, key"#,
-            workspace,
+            r#"SELECT kind, key, id, name, type AS "of!: OwnType", ask, slot, moment(removed_at) AS "since?" FROM record_fields
+            WHERE workspace_id = $1 AND (removed_at IS NOT NULL)=$2
+              AND NOT erasing AND (NOT $2 OR removed_at > now() - interval '30 days')
+            ORDER BY kind, removed_at DESC, place, key"#,
+            workspace,trash,
         )
         .fetch_all(&mut *db)
         .await?;
@@ -74,7 +86,11 @@ impl Shape {
             .iter()
             .map(|kind| (kind.name(), kind.fields().to_vec()))
             .collect();
+        let mut trashed = HashMap::new();
         for row in own {
+            if let Some(since) = row.since {
+                trashed.insert(row.id, since);
+            }
             let is = match row.of {
                 OwnType::Text | OwnType::Link => Type::line(LONGEST_TEXT),
                 OwnType::Number | OwnType::Rating => Type::Number,
@@ -123,7 +139,11 @@ impl Shape {
             }
             fill(&mut field.is, &options);
         }
-        Ok(Self { fields: all, today })
+        Ok(Self {
+            fields: all,
+            today,
+            trashed,
+        })
     }
 
     /// The fields of this kind, in the order in which people read them.
@@ -153,6 +173,9 @@ pub(crate) struct DescribeFields {
     pub(super) workspace: WorkspaceContext,
     /// Such as `contact`.
     kind: String,
+    /// Only own fields in the trash.
+    #[serde(default)]
+    trash: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -170,6 +193,8 @@ pub(crate) struct Described {
 struct DescribedField {
     #[serde(skip_serializing_if = "Option::is_none")]
     id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trashed_at: Option<String>,
     /// The type as field add takes it. Several choices also have a most.
     #[serde(skip_serializing_if = "Option::is_none")]
     own_type: Option<OwnType>,
@@ -317,7 +342,7 @@ impl From<&Type> for DescribedType {
 }
 
 impl DescribedField {
-    fn new(all: &[Description], one: &Description) -> Self {
+    fn new(all: &[Description], one: &Description, shape: &Shape) -> Self {
         let part = |part: &Part| FieldPart {
             field: part.is.key.to_string(),
             called: part.key().to_owned(),
@@ -332,6 +357,7 @@ impl DescribedField {
             _ => None,
         };
         Self {
+            trashed_at: own.and_then(|one| shape.trashed.get(&one.id).cloned()),
             id: own.map(|one| one.id.to_string()),
             own_type: own.map(|one| one.of),
             ask: own.map(|one| one.ask),
@@ -355,9 +381,12 @@ pub(super) async fn describe(
 ) -> Result<Described, Failure> {
     let mut reading = Reading::open(db, &input.workspace, token).await?;
     let kind = find(kinds, &input.kind).ok_or(Failure::InvalidRequest)?;
-    let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
+    let shape = Shape::read_from(reading.write.db(), kinds, reading.workspace, input.trash).await?;
     let all = shape.of(kind);
-    let fields = all.iter().map(|one| DescribedField::new(all, one));
+    let fields = all
+        .iter()
+        .filter(|one| !input.trash || matches!(one.stored, Stored::Own(_)))
+        .map(|one| DescribedField::new(all, one, &shape));
     Ok(Described {
         fields: fields.collect(),
         today: shape.today,

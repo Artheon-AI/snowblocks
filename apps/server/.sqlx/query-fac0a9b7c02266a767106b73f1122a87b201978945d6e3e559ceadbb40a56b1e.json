@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH given AS (SELECT * FROM jsonb_to_recordset($3)\n                AS g (kind text, id uuid, field text, key text, want jsonb, because text)),\n            fits AS (DELETE FROM record_undo_kept k USING given g\n                WHERE k.workspace_id = $1 AND k.run = $2 AND k.record_id = g.id\n                    AND k.field = g.field AND k.key = g.key AND g.because IS NULL)\n        INSERT INTO record_undo_kept\n            AS k (workspace_id, run, kind, record_id, field, key, want, because, changes)\n        SELECT $1, $2, g.kind, g.id, g.field, g.key,\n            CASE WHEN g.field NOT LIKE 'own.%' OR f.id IS NOT NULL THEN g.want END,\n            CASE WHEN g.field LIKE 'own.%' AND f.id IS NULL THEN 'erased'\n                WHEN f.removed_at IS NOT NULL THEN 'trashed' ELSE g.because END, ARRAY[$4::bigint]\n        FROM given g LEFT JOIN record_fields f ON f.workspace_id=$1 AND f.key=g.field\n            AND NOT f.erasing AND (f.removed_at IS NULL OR f.removed_at > now() - interval '30 days')\n        WHERE g.because IS NOT NULL\n        ON CONFLICT (workspace_id, run, record_id, field, key)\n            DO UPDATE SET want = excluded.want, because = excluded.because,\n                changes = k.changes || excluded.changes",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fac0a9b7c02266a767106b73f1122a87b201978945d6e3e559ceadbb40a56b1e"
+}

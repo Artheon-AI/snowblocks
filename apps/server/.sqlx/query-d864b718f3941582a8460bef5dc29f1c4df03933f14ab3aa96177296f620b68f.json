@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH batch AS MATERIALIZED (SELECT id FROM contacts WHERE workspace_id=$1 AND own ? $2 AND ($3::uuid IS NULL OR id > $3)\n                                ORDER BY id LIMIT 250 FOR NO KEY UPDATE), cleared AS (\n                                UPDATE contacts r SET own = r.own - $2 FROM batch b\n                                WHERE r.workspace_id=$1 AND r.id=b.id RETURNING r.id)\n                                SELECT id AS \"id!\" FROM cleared ORDER BY id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contacts",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d864b718f3941582a8460bef5dc29f1c4df03933f14ab3aa96177296f620b68f"
+}

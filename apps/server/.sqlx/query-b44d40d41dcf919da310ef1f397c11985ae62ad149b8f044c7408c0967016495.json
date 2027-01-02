@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH batch AS MATERIALIZED (SELECT id FROM deals WHERE workspace_id=$1 AND own ? $2 AND ($3::uuid IS NULL OR id > $3)\n                                ORDER BY id LIMIT 250 FOR NO KEY UPDATE), cleared AS (\n                                UPDATE deals r SET own = r.own - $2 FROM batch b\n                                WHERE r.workspace_id=$1 AND r.id=b.id RETURNING r.id)\n                                SELECT id AS \"id!\" FROM cleared ORDER BY id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b44d40d41dcf919da310ef1f397c11985ae62ad149b8f044c7408c0967016495"
+}

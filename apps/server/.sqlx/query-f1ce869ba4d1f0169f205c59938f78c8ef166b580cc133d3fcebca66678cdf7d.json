@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,key,name,type AS \"of!: OwnType\",ask,removed_at IS NOT NULL AS \"removed!\"\n               FROM record_fields WHERE workspace_id=$1 AND kind=$2",
+  "query": "SELECT id,key,name,type AS \"of!: OwnType\",ask,removed_at IS NOT NULL AS \"removed!\"\n               FROM record_fields WHERE workspace_id=$1 AND kind=$2 AND NOT erasing\n               AND (removed_at IS NULL OR removed_at > now() - interval '30 days')",
   "describe": {
     "columns": [
       {
@@ -80,5 +80,5 @@
       null
     ]
   },
-  "hash": "d417345cb40f203cfae00ca2acf141eb7b6559099e40c6e6665cd1f6de6bd8ab"
+  "hash": "f1ce869ba4d1f0169f205c59938f78c8ef166b580cc133d3fcebca66678cdf7d"
 }

@@ -5,6 +5,7 @@ ALTER TABLE record_fields
     ADD COLUMN ask boolean NOT NULL DEFAULT false,
     ADD COLUMN removed_at timestamptz,
     ADD COLUMN removed_by uuid,
+    ADD COLUMN erasing boolean NOT NULL DEFAULT false CHECK (NOT erasing OR removed_at IS NOT NULL),
     ADD UNIQUE (workspace_id, id),
     ADD UNIQUE (workspace_id, key),
     DROP CONSTRAINT record_fields_type_check,

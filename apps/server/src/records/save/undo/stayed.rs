@@ -105,8 +105,13 @@ pub(super) async fn keep(
                     AND k.field = g.field AND k.key = g.key AND g.because IS NULL)
         INSERT INTO record_undo_kept
             AS k (workspace_id, run, kind, record_id, field, key, want, because, changes)
-        SELECT $1, $2, g.kind, g.id, g.field, g.key, g.want, g.because, ARRAY[$4::bigint]
-        FROM given g WHERE g.because IS NOT NULL
+        SELECT $1, $2, g.kind, g.id, g.field, g.key,
+            CASE WHEN g.field NOT LIKE 'own.%' OR f.id IS NOT NULL THEN g.want END,
+            CASE WHEN g.field LIKE 'own.%' AND f.id IS NULL THEN 'erased'
+                WHEN f.removed_at IS NOT NULL THEN 'trashed' ELSE g.because END, ARRAY[$4::bigint]
+        FROM given g LEFT JOIN record_fields f ON f.workspace_id=$1 AND f.key=g.field
+            AND NOT f.erasing AND (f.removed_at IS NULL OR f.removed_at > now() - interval '30 days')
+        WHERE g.because IS NOT NULL
         ON CONFLICT (workspace_id, run, record_id, field, key)
             DO UPDATE SET want = excluded.want, because = excluded.because,
                 changes = k.changes || excluded.changes",
@@ -218,6 +223,7 @@ pub(super) async fn answer(
         stayed.push(Stayed {
             name: row.name,
             now: match option {
+                _ if because == Stays::Erased => None,
                 _ if row.kind == "field" => row.now,
                 Some((_, option)) => option.said(&row.field),
                 None => now.map(|(_, value)| value.clone()),

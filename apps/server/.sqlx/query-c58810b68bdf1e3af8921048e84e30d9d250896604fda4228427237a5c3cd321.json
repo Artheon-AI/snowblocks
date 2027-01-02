@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE record_fields SET removed_at=now()-interval '31 days' WHERE workspace_id=$1 AND key=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c58810b68bdf1e3af8921048e84e30d9d250896604fda4228427237a5c3cd321"
+}

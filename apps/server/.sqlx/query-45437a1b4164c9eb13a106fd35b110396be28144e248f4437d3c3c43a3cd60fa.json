@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, account_id, run, mark, kind, fields, kinds, option_ids, reason, total, done, changed, skipped,undoes,\n          ended_at IS NOT NULL AS \"ended!\" FROM jobs\n      WHERE workspace_id=$1 AND (id=$2 OR ($2::uuid IS NULL AND run IS NOT NULL))\n      ORDER BY CASE WHEN ended_at IS NULL THEN started_at END ASC NULLS LAST, started_at DESC,id LIMIT 1",
+  "query": "SELECT id, account_id, run, mark, kind, fields, kinds, option_ids, reason, total, done, changed, skipped,undoes,\n          handover_of(j) AS \"handover?: Json<Handover>\",\n          ended_at IS NOT NULL AS \"ended!\" FROM jobs j\n      WHERE workspace_id=$1 AND can_read_job(j,$3) AND (id=$2 OR ($2::uuid IS NULL AND run IS NOT NULL))\n      ORDER BY CASE WHEN ended_at IS NULL THEN started_at END ASC NULLS LAST, started_at DESC,id LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -159,6 +159,12 @@
       },
       {
         "ordinal": 14,
+        "name": "handover?: Json<Handover>",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
         "name": "ended!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -166,6 +172,7 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid",
         "Uuid"
       ]
@@ -185,8 +192,9 @@
       false,
       false,
       true,
+      null,
       null
     ]
   },
-  "hash": "c38f12525aea51938f3a0471a2e0076eb4252728f8f480dcbbc483d27d8bbb02"
+  "hash": "45437a1b4164c9eb13a106fd35b110396be28144e248f4437d3c3c43a3cd60fa"
 }

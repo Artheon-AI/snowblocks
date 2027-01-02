@@ -16,7 +16,7 @@ pub(in crate::records::save) async fn undo(
 ) -> Result<Option<(Uuid, Uuid)>, Failure> {
     let workspace = id(&context.workspace_id).ok_or(Failure::Forbidden)?;
     let Some(rights) = sqlx::query!(
-        r#"SELECT changes_options,needs_admin OR EXISTS(SELECT FROM record_changes
+        r#"SELECT handed_from,changes_options,needs_admin OR EXISTS(SELECT FROM record_changes
             WHERE workspace_id=$1 AND run=$2 AND admin_options(options)) AS "manages!"
         FROM jobs WHERE workspace_id=$1 AND run=$2"#,
         workspace,
@@ -28,7 +28,8 @@ pub(in crate::records::save) async fn undo(
         return Ok(None);
     };
     let admin = rights.manages;
-    let mut write = Write::in_line(db, &format!("records/{workspace}")).await?;
+    let handover = rights.handed_from.is_some();
+    let mut write = turn(db, workspace, handover).await?;
     let operation = run.to_string();
     let actor = By::Person {
         workspace: context,
@@ -39,23 +40,23 @@ pub(in crate::records::save) async fn undo(
     .enter(&mut write, &operation)
     .await
     .map_err(|error| match error {
-        Failure::Forbidden if admin => Failure::OptionsForAdmins,
+        Failure::Forbidden if admin && !handover => Failure::OptionsForAdmins,
         other => other,
     })?;
     let member = id(&context.membership_id).ok_or(Failure::Forbidden)?;
-    if admin || rights.changes_options {
+    if admin && !handover || rights.changes_options {
         options::alone(&mut write, workspace).await?;
     } else {
         options::hold(&mut write, workspace, &options::Sets::Any).await?;
     }
     privacy::hold(&mut write, workspace).await?;
     let original = sqlx::query!(
-        "SELECT id,kind FROM jobs WHERE workspace_id=$1 AND run=$2 FOR NO KEY UPDATE",
+        "SELECT id,kind FROM jobs j WHERE workspace_id=$1 AND run=$2 AND can_read_job(j,$3) FOR NO KEY UPDATE",
         workspace,
-        target
+        target,actor.account
     )
-    .fetch_one(write.db())
-    .await?;
+    .fetch_optional(write.db())
+    .await?.ok_or(Failure::Forbidden)?;
     if let Some(old) = sqlx::query!(
         "SELECT id,membership_id,undoes,run FROM jobs
             WHERE workspace_id=$1 AND (operation_id=$2 OR run=$3)",
@@ -112,6 +113,17 @@ pub(in crate::records::save) async fn undo(
     Ok(Some((job.id, run)))
 }
 
+// Giving records back also needs a stable team for the whole save.
+async fn turn(db: &Database, workspace: Uuid, handover: bool) -> Result<Write, Failure> {
+    if handover {
+        Write::holding(db, workspace)
+            .await?
+            .ok_or(Failure::Forbidden)
+    } else {
+        Write::in_line(db, &format!("records/{workspace}")).await
+    }
+}
+
 struct Settled {
     id: Uuid,
     total: i64,
@@ -130,8 +142,8 @@ async fn settle(
     let workspace = actor.workspace;
     let operation = run.to_string();
     let job = sqlx::query_scalar!(
-        "INSERT INTO jobs(workspace_id,operation_id,account_id,membership_id,source,agent,work,kind,needs,run,undoes,needs_admin,fields,changes_options,kinds,option_ids)
-        SELECT $1,$2,$3,$4,$5,$6,$7,$8,'{}',$9,$10,$11,fields,changes_options,kinds,option_ids FROM jobs
+        "INSERT INTO jobs(workspace_id,operation_id,account_id,membership_id,source,agent,work,kind,needs,run,undoes,needs_admin,fields,changes_options,kinds,option_ids,handed_from,handed_to,giving_back)
+        SELECT $1,$2,$3,$4,$5,$6,$7,$8,'{}',$9,$10,$11,fields,changes_options,kinds,option_ids,handed_from,handed_to,NOT giving_back FROM jobs
             WHERE workspace_id=$1 AND run=$10 RETURNING id",
         workspace, operation, actor.account, member, actor.source, actor.agent,
         json!(Work::Undo), kind, run, target, admin
@@ -139,13 +151,27 @@ async fn settle(
     // The total is about the selected records. A task or company that
     // followed one of them goes back with it, without inflating the count.
     let progress = sqlx::query!(
-        r#"WITH parts AS (
-            INSERT INTO job_parts(workspace_id,job_id,part,ids,versions)
-            SELECT $1,$2,-c.revision,coalesce(array_agg(r.record_id ORDER BY r.place) FILTER (WHERE r.kind=$4 OR r.kind=ANY(j.kinds)),'{}'),
-                coalesce(array_agg(r.version ORDER BY r.place) FILTER (WHERE r.kind=$4 OR r.kind=ANY(j.kinds)),'{}')
-            FROM record_changes c JOIN jobs j ON j.workspace_id=$1 AND j.id=$2 LEFT JOIN changed_records r ON r.workspace_id=$1 AND r.revision=c.revision
+        r#"WITH RECURSIVE origin AS (
+            SELECT c.revision,c.revision AS first,CASE WHEN j.handed_from IS NOT NULL THEN c.undoes END AS previous
+            FROM record_changes c JOIN jobs j ON j.workspace_id=$1 AND j.id=$2
             WHERE c.workspace_id=$1 AND c.run=$3 AND in_force($1,c.revision)
-            GROUP BY c.revision RETURNING cardinality(ids) AS n)
+            UNION ALL
+            SELECT o.revision,c.revision,c.undoes FROM origin o
+                JOIN record_changes c ON c.workspace_id=$1 AND c.revision=o.previous
+        ), parts AS (
+            INSERT INTO job_parts(workspace_id,job_id,part,ids,versions)
+            SELECT $1,$2,-o.revision,coalesce(array_agg(r.record_id ORDER BY r.place) FILTER (WHERE r.record_id IS NOT NULL),'{}'),
+                coalesce(array_agg(r.version ORDER BY r.place) FILTER (WHERE r.record_id IS NOT NULL),'{}')
+            FROM origin o JOIN jobs j ON j.workspace_id=$1 AND j.id=$2
+            LEFT JOIN changed_records r ON r.workspace_id=$1 AND r.revision=o.revision
+                AND (r.kind=$4 OR r.kind=ANY(j.kinds))
+                -- A record can follow its source even when it belonged to
+                -- somebody else. Count only those named in the original save.
+                AND (j.handed_from IS NULL OR CASE WHEN o.first=o.revision THEN r.effect IS NULL OR r.effect ? 'fields'
+                    ELSE EXISTS (SELECT FROM changed_records named
+                    WHERE named.workspace_id=$1 AND named.revision=o.first AND named.record_id=r.record_id
+                    AND (named.effect IS NULL OR named.effect ? 'fields')) END)
+            WHERE o.previous IS NULL GROUP BY o.revision RETURNING cardinality(ids) AS n)
         SELECT coalesce(sum(n),0)::bigint AS "total!", count(*)>0 AS "pending!" FROM parts"#,
         workspace, job, target, kind
     ).fetch_one(write.db()).await?;

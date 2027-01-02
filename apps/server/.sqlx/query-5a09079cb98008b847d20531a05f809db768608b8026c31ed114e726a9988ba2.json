@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO jobs(workspace_id,operation_id,account_id,membership_id,source,agent,work,kind,needs,run,undoes,needs_admin,fields,changes_options,kinds,option_ids)\n        SELECT $1,$2,$3,$4,$5,$6,$7,$8,'{}',$9,$10,$11,fields,changes_options,kinds,option_ids FROM jobs\n            WHERE workspace_id=$1 AND run=$10 RETURNING id",
+  "query": "INSERT INTO jobs(workspace_id,operation_id,account_id,membership_id,source,agent,work,kind,needs,run,undoes,needs_admin,fields,changes_options,kinds,option_ids,handed_from,handed_to,giving_back)\n        SELECT $1,$2,$3,$4,$5,$6,$7,$8,'{}',$9,$10,$11,fields,changes_options,kinds,option_ids,handed_from,handed_to,NOT giving_back FROM jobs\n            WHERE workspace_id=$1 AND run=$10 RETURNING id",
   "describe": {
     "columns": [
       {
@@ -34,5 +34,5 @@
       false
     ]
   },
-  "hash": "9933a998f01690c8d6e5031bf7f37e5ee1e6fe7f7e06795d739e588ed8fc9db9"
+  "hash": "5a09079cb98008b847d20531a05f809db768608b8026c31ed114e726a9988ba2"
 }

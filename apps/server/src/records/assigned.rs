@@ -11,7 +11,7 @@ use super::kind::{Kinds, Pending};
 use crate::accounts::Named;
 use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest, id};
 
-type Owned = for<'a> fn(&'a mut PgConnection, Uuid, Uuid, i64) -> Pending<'a, (i64, Vec<Uuid>)>;
+type Owned = for<'a> fn(&'a mut PgConnection, Uuid, Uuid) -> Pending<'a, i64>;
 
 type Left = for<'a> fn(&'a mut PgConnection, Uuid) -> Pending<'a, Vec<(Uuid, i64)>>;
 
@@ -29,15 +29,14 @@ macro_rules! assigned {
         fn assignment(&self) -> Option<$crate::records::Assignment> {
             Some($crate::records::Assignment {
                 field: $field,
-                owned: |db, workspace, person, limit| Box::pin(async move {
+                owned: |db, workspace, person| Box::pin(async move {
                     let row = sqlx::query!(
-                        "WITH owned AS (SELECT id FROM " + $table +
+                        r#"SELECT count(*) AS "count!" FROM "# + $table +
                         " WHERE workspace_id=$1 AND trashed_at IS NULL AND " + $field + "=$2"
-                        $(+ " AND " + $finished + " IS NULL")? +
-                        r#") SELECT count(*) AS "count!", ARRAY(SELECT id FROM owned ORDER BY id LIMIT $3) AS "ids!" FROM owned"#,
-                        workspace, person, limit
+                        $(+ " AND " + $finished + " IS NULL")?,
+                        workspace, person
                     ).fetch_one(db).await?;
-                    Ok((row.count,row.ids))
+                    Ok(row.count)
                 }),
                 left: |db, workspace| Box::pin(async move {
                     let rows = sqlx::query!(
@@ -67,7 +66,7 @@ pub(super) async fn counts(
     let mut counts = Counts::new();
     for kind in kinds {
         if let Some(assignment) = kind.assignment() {
-            let (total, _) = (assignment.owned)(write.db(), workspace, account, 0).await?;
+            let total = (assignment.owned)(write.db(), workspace, account).await?;
             counts.insert(kind.name().to_owned(), total);
         }
     }

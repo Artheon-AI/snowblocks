@@ -54,6 +54,10 @@ pub(crate) struct ChangeRecords {
 #[serde(rename_all = "snake_case")]
 enum Work {
     Remove(removal::Removal),
+    HandOver {
+        from: Uuid,
+        to: Uuid,
+    },
     Undo,
     Change {
         set: Map<String, Value>,
@@ -123,7 +127,7 @@ pub(crate) async fn start(
         if old.membership_id != member || old.request.as_ref() != Some(&request) {
             return Err(Failure::OperationReused);
         }
-        return status(&mut write, workspace, Some(old.id)).await;
+        return status(&mut write, workspace, Some(old.id), actor.account).await;
     }
     if input.set.values().any(options::inline::pending) {
         options::alone(&mut write, workspace).await?;
@@ -191,7 +195,7 @@ pub(crate) async fn start(
     if run.is_none() && total > 0 {
         advance(&mut write, kinds, &actor, job, run, &input.kind, work).await?;
     }
-    let answer = status(&mut write, workspace, Some(job)).await?;
+    let answer = status(&mut write, workspace, Some(job), actor.account).await?;
     write.finish().await?;
     Ok(answer)
 }
@@ -227,9 +231,9 @@ pub(crate) async fn work(db: Database, kinds: Kinds) {
 
 pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result<bool, Failure> {
     let mut write = Write::in_line(db, &format!("records/{workspace}")).await?;
-    By::Server { workspace }.enter(&mut write, "").await?;
+
     let Some(next) = sqlx::query!(
-        "SELECT id,account_id,membership_id,needs_admin,changes_options FROM jobs
+        "SELECT id,account_id,membership_id,needs_admin,changes_options,handed_from FROM jobs
         WHERE workspace_id=$1 AND ended_at IS NULL ORDER BY started_at,id LIMIT 1",
         workspace
     )
@@ -238,6 +242,15 @@ pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result
     else {
         return Ok(false);
     };
+    if next.handed_from.is_some() {
+        sqlx::query!(
+            "SELECT id FROM workspaces WHERE id=$1 FOR NO KEY UPDATE",
+            workspace
+        )
+        .fetch_one(write.db())
+        .await?;
+    }
+    By::Server { workspace }.enter(&mut write, "").await?;
     // Hold the original account and membership until this part commits.
     // A session ending changes neither. A later membership cannot take over.
     let role = sqlx::query_scalar!(
@@ -251,14 +264,14 @@ pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result
     )
     .fetch_optional(write.db())
     .await?;
-    if next.needs_admin || next.changes_options {
+    if next.needs_admin && next.handed_from.is_none() || next.changes_options {
         options::alone(&mut write, workspace).await?;
     } else {
         options::hold(&mut write, workspace, &options::Sets::Any).await?;
     }
     privacy::hold(&mut write, workspace).await?;
     let Some(job) = sqlx::query!(
-        "SELECT id,kind,agent,source,work,run,done FROM jobs
+        "SELECT id,kind,agent,source,work,run,done,can_read_job(j,account_id) AS allowed FROM jobs j
         WHERE workspace_id=$1 AND id=$2 AND ended_at IS NULL FOR NO KEY UPDATE SKIP LOCKED",
         workspace,
         next.id
@@ -268,7 +281,10 @@ pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result
     else {
         return Ok(false);
     };
-    if !role.is_some_and(Role::edits) || next.needs_admin && !role.is_some_and(Role::manages) {
+    if job.allowed != Some(true)
+        || !role.is_some_and(Role::edits)
+        || next.needs_admin && !role.is_some_and(Role::manages)
+    {
         let why = if role.is_none() {
             "left"
         } else {
@@ -324,7 +340,7 @@ async fn advance(
 ) -> Result<bool, Failure> {
     let workspace = actor.workspace;
     let row = sqlx::query!(
-        r#"SELECT part,ids,versions,kind,undo_revision,
+        r#"SELECT part,ids,versions,kind,kinds,undo_revision,
         (SELECT cardinality(option_ids)>0 FROM jobs WHERE workspace_id=$1 AND id=$2) AS "removal!",
         NOT EXISTS (SELECT FROM job_parts later
         WHERE later.workspace_id=$1 AND later.job_id=$2 AND later.part>p.part AND later.changed IS NULL) AS "last!" FROM job_parts p WHERE workspace_id=$1 AND job_id=$2
@@ -344,6 +360,26 @@ async fn advance(
     };
     let mut last = row.last;
     let result = match work {
+        Work::HandOver { from, to } => {
+            let reason = match handover::eligible(write, workspace, from, to).await {
+                Ok(()) => None,
+                Err(Failure::AccessChanged) => Some("access_changed"),
+                Err(Failure::RecipientUnavailable) => Some("recipient_unavailable"),
+                Err(other) => return Err(other),
+            };
+            if let Some(reason) = reason {
+                end(write, workspace, job, reason).await?;
+                return Ok(false);
+            }
+            handover::transfer(
+                write,
+                &part,
+                row.kinds.as_deref().ok_or(Failure::Unavailable)?,
+                from,
+                to,
+            )
+            .await?
+        }
         Work::Remove(removal) if row.kind.is_some() => {
             if last {
                 last = removal.last(write, &part, job, row.part).await?;
@@ -388,7 +424,7 @@ async fn advance(
         RETURNING cardinality(ids) AS n)
         UPDATE jobs SET failures=0,retry_at=NULL,done=done+n,changed=changed+cardinality($4),skipped=skipped+coalesce(jsonb_array_length($5),0),
             ended_at=CASE WHEN $7 THEN clock_timestamp() END,
-            work=CASE WHEN NOT $7 THEN work END,mark=CASE WHEN run IS NULL THEN $6::uuid END
+            work=CASE WHEN NOT $7 THEN work END,mark=CASE WHEN run IS NULL OR (handed_from IS NOT NULL AND total<=500) THEN $6::uuid END
         FROM saved WHERE workspace_id=$1 AND id=$2 RETURNING ended_at IS NULL AS "more!""#,
         workspace,
         job,

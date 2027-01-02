@@ -1368,7 +1368,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Hands over up to 500 records of somebody who left. Repeat with a new operation until none are left. */
+        /** Hands over up to 500 records in one save. For more, the server starts one job. */
         post: operations["handOverRecords"];
         delete?: never;
         options?: never;
@@ -2976,15 +2976,13 @@ export interface components {
             to: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
-        HandedOver: {
-            left: {
-                [key: string]: number;
-            };
-            /** @description The change to undo. Absent when a colleague already moved the records. */
-            mark?: string | null;
-            moved: {
-                [key: string]: number;
-            };
+        HandedOver: components["schemas"]["Receipt"] & {
+            job?: components["schemas"]["Job"] | null;
+        };
+        Handover: {
+            by: components["schemas"]["RecordPerson"];
+            from: components["schemas"]["RecordPerson"];
+            to: components["schemas"]["RecordPerson"];
         };
         /**
          * @description What happened to the ways into an account.
@@ -3078,11 +3076,13 @@ export interface components {
             done: number;
             /** @description The fields that it sets, by key. None if it moves records to the trash. */
             fields: string[];
+            handover?: components["schemas"]["Handover"] | null;
             id: string;
             kind: string;
-            /** @description All affected kinds for an option shared by several kinds. */
+            /** @description All kinds involved in a handover or a shared option. */
             kinds?: string[];
             mark?: string | null;
+            not_returned?: components["schemas"]["NotReturned"][];
             option_ids?: string[];
             reason?: string | null;
             /** @description Only IDs and fixed reasons. No values from the records. */
@@ -3107,9 +3107,10 @@ export interface components {
             ended: boolean;
             /** @description The fields that it sets, by key. None if it moves records to the trash. */
             fields: string[];
+            handover?: components["schemas"]["Handover"] | null;
             id: string;
             kind: string;
-            /** @description All affected kinds for an option shared by several kinds. */
+            /** @description All kinds involved in a handover or a shared option. */
             kinds?: string[];
             option_ids?: string[];
             /** Format: int64 */
@@ -3748,6 +3749,16 @@ export interface components {
             database: components["schemas"]["Underneath"];
             /** @enum {string} */
             status: "updating";
+        };
+        Receipt: {
+            left: {
+                [key: string]: number;
+            };
+            /** @description The change to undo. Absent when a colleague already moved the records. */
+            mark?: string | null;
+            moved: {
+                [key: string]: number;
+            };
         };
         /**
          * @description A record as it is saved. Beside these it has the fields of its kind that say something. One that
@@ -9872,7 +9883,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Hands over up to 500 records of somebody who left. Repeat with a new operation until none are left. */
+            /** @description Hands over up to 500 records in one save. For more, the server starts one job. */
             200: {
                 headers: {
                     [name: string]: unknown;

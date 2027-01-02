@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT part,ids,versions,kind,undo_revision,\n        (SELECT cardinality(option_ids)>0 FROM jobs WHERE workspace_id=$1 AND id=$2) AS \"removal!\",\n        NOT EXISTS (SELECT FROM job_parts later\n        WHERE later.workspace_id=$1 AND later.job_id=$2 AND later.part>p.part AND later.changed IS NULL) AS \"last!\" FROM job_parts p WHERE workspace_id=$1 AND job_id=$2\n        AND changed IS NULL ORDER BY part LIMIT 1",
+  "query": "SELECT part,ids,versions,kind,kinds,undo_revision,\n        (SELECT cardinality(option_ids)>0 FROM jobs WHERE workspace_id=$1 AND id=$2) AS \"removal!\",\n        NOT EXISTS (SELECT FROM job_parts later\n        WHERE later.workspace_id=$1 AND later.job_id=$2 AND later.part>p.part AND later.changed IS NULL) AS \"last!\" FROM job_parts p WHERE workspace_id=$1 AND job_id=$2\n        AND changed IS NULL ORDER BY part LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,17 @@
       },
       {
         "ordinal": 4,
+        "name": "kinds",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "job_parts",
+            "name": "kinds"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "undo_revision",
         "type_info": "Int8",
         "origin": {
@@ -59,13 +70,13 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "removal!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "last!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -83,9 +94,10 @@
       false,
       true,
       true,
+      true,
       null,
       null
     ]
   },
-  "hash": "0af8c6b893025f6b0a45f25a73e58bc2226cb6303c710af1e17edce588fdbee5"
+  "hash": "6f86adb92f4225214acdf62e7c5bb8fd1ba40301faa456fca1f2e7093475b57b"
 }

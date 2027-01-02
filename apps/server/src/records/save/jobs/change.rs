@@ -146,6 +146,27 @@ fn fields(set: &Values, all: &[Description]) -> Vec<EditField> {
     edits
 }
 
+fn ask<'a>(
+    ids: &[Uuid],
+    kind: &'static dyn crate::records::Kind,
+    fields: &'a [EditField],
+    trash: Option<Move>,
+) -> Vec<Asked<'a>> {
+    ids.iter()
+        .enumerate()
+        .map(|(at, &id)| Asked {
+            at,
+            kind,
+            id: Some(id),
+            named: Some(id.to_string()),
+            given: Given::Change(fields, trash),
+            place: None,
+            replaces: false,
+            yields: Yields::Nothing,
+        })
+        .collect()
+}
+
 async fn attempt(
     write: &mut Write,
     part: &Part<'_>,
@@ -160,20 +181,7 @@ async fn attempt(
     let kind = find(kinds, part.name).ok_or(Failure::InvalidRequest)?;
     let fields = fields(set, shape.of(kind));
     let trash = set.is_empty().then_some(Move::ToTrash);
-    let asked = ids
-        .iter()
-        .enumerate()
-        .map(|(at, &id)| Asked {
-            at,
-            kind,
-            id: Some(id),
-            named: Some(id.to_string()),
-            given: Given::Change(&fields, trash),
-            place: None,
-            replaces: false,
-            yields: Yields::Nothing,
-        })
-        .collect::<Vec<_>>();
+    let asked = ask(ids, kind, &fields, trash);
     let several = set
         .keys()
         .filter_map(|key| described(shape.of(kind), key))

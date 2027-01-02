@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT run AS \"run!\",needs_admin,handed_from FROM jobs WHERE workspace_id=$1 AND (cardinality(option_ids)>0 OR handed_from IS NOT NULL)\n            AND (run=$2 OR run=(SELECT run FROM record_changes WHERE workspace_id=$1 AND mark=$2))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "run"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "needs_admin",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "needs_admin"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "handed_from",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "handed_from"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "941931223ca40f3999e67781f6c5bf27ee26559a801635d6567b86a8773e395c"
+}

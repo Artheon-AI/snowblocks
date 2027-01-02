@@ -86,7 +86,7 @@ impl Record {
 }
 
 /// Somebody whom a record names by the ID of their account.
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize, ToSchema)]
 #[schema(as = RecordPerson)]
 pub(crate) struct Somebody {
     #[schema(value_type = String)]

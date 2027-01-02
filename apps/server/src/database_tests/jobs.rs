@@ -1,6 +1,7 @@
 //! A server that goes away takes its unfinished part with it.
 mod back;
 mod cells;
+mod handover;
 mod queue;
 mod removal;
 use super::{Person, records::Office, undo::undo};
@@ -63,6 +64,15 @@ async fn interrupt(office: &Office) {
         ()=waiting=>{}
     }
     drop(block);
+    // Dropping the worker schedules a rollback. A replacement using SKIP LOCKED
+    // can still see that lock until PostgreSQL has finished the rollback.
+    sqlx::query!(
+        "SELECT id FROM jobs WHERE workspace_id=$1 AND ended_at IS NULL FOR UPDATE",
+        workspace
+    )
+    .fetch_all(office.db.pool().unwrap())
+    .await
+    .unwrap();
 }
 
 #[tokio::test]

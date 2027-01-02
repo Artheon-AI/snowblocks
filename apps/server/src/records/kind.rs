@@ -437,6 +437,12 @@ pub(crate) trait Kind: Sync {
         None
     }
 
+    /// The ID of a record that this one must travel with in a handover.
+    /// This expression is read on row r, in the same snapshot as its owner.
+    fn travels_with(&self) -> &'static str {
+        "NULL::uuid"
+    }
+
     /// The moment and person set together by finish, if supported.
     fn completion(&self) -> Option<(&'static str, &'static str)> {
         None

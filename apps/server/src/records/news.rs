@@ -107,14 +107,24 @@ pub(crate) struct ChangedRecord {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+pub(super) struct Handover {
+    by: super::Somebody,
+    from: super::Somebody,
+    pub(super) to: super::Somebody,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[schema(as=JobProgress)]
 pub(crate) struct Progress {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    handover: Option<Handover>,
     #[schema(value_type=String)]
     id: Uuid,
     #[schema(value_type=String)]
     account_id: Uuid,
     kind: String,
-    /// All affected kinds for an option shared by several kinds.
+    /// All kinds involved in a handover or a shared option.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     kinds: Vec<String>,

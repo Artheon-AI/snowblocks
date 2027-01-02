@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT k AS \"k!\" FROM job_parts p,unnest(p.kinds,p.ids) AS item(k,id)\n            WHERE workspace_id=$1 AND job_id=$2 AND item.id=ANY(p.changed)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "k!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7fb82d69a656f953dcf0e4106357c10081a8146f57b81b2acea66c6ed9016400"
+}

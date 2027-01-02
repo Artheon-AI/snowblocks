@@ -227,36 +227,45 @@ async fn access_ends_first_and_another_manager_can_finish_the_handover() {
     assert_eq!(status, 403);
     let first = give();
     let part = office.ok(admin, path, first.clone()).await;
-    assert_eq!(part["moved"]["company"], 200);
-    assert_eq!(part["moved"]["contact"], 300);
-    assert_eq!(part["left"]["contact"], 700);
-    assert_eq!(part["left"]["task"], 40);
+    let job = &part["job"];
+    assert_eq!(job["total"], 1240, "{part}");
+    assert_eq!(job["done"], 0);
+    assert_eq!(office.ok(admin, path, first.clone()).await, part);
+    let work = || {
+        crate::records::job_part(
+            &office.db,
+            crate::native_blocks::crm::KINDS,
+            office.business.workspace,
+        )
+    };
+    assert!(work().await.unwrap());
     let change =
         |from: &str, to: &str| json!({"membership_id":other.membership,"from":from,"to":to});
     let (status, _) = office
         .post(owner, "members/role", change("editor", "viewer"))
         .await;
     assert_eq!(status, 204);
+    assert!(!work().await.unwrap());
+    let after = office.ok(owner, "jobs/show", json!({"id":job["id"]})).await;
+    assert_eq!(after["reason"], "recipient_unavailable");
+    assert_eq!(after["changed"], 250);
     let (_, response) = office.post(owner, path, give()).await;
     assert_eq!(response["error"], "recipient_unavailable");
-    office
-        .post(owner, "members/role", change("viewer", "editor"))
-        .await;
+    office.becomes(&other, "viewer", "editor").await;
     let second = office.ok(owner, path, give()).await;
-    assert_eq!(second["moved"]["contact"], 500);
-    let last = office.ok(owner, path, give()).await;
-    assert_eq!(last["moved"]["contact"], 200);
-    assert_eq!(last["moved"]["task"], 40);
-    assert_eq!(
-        last["left"],
-        json!({"company":0,"contact":0,"deal":0,"task":0})
-    );
-    assert_eq!(office.ok(admin, path, first.clone()).await, part);
+    assert_eq!(second["job"]["total"], 990);
+    while work().await.unwrap() {}
+    assert_eq!(office.plain(admin, "records/left").await.1, json!([]));
     let (_, reused) = office.post(owner, path, first).await;
     assert_eq!(reused["error"], "operation_reused");
-    let back = super::super::undo::undo(&office, owner, &last["mark"]).await;
-    assert_eq!(back["not_returned"][0]["count"], 240);
-    assert_eq!(back["records"], 0);
+    let back = super::super::undo::undo(&office, owner, &second["job"]["run"]).await;
+    while work().await.unwrap() {}
+    let undo = office
+        .ok(owner, "jobs/show", json!({"id":back["job"]["id"]}))
+        .await;
+    assert_eq!(undo["not_returned"][0]["count"], 990, "{undo}");
+    assert_eq!(undo["not_returned"][0]["account_id"], json!(editor.account));
+    assert_eq!(undo["changed"], 0);
 }
 
 #[tokio::test]
@@ -359,13 +368,27 @@ async fn the_handover_keeps_a_made_reminder_with_its_source_and_counts_it_once()
         || json!({"from":editor.account,"to":owner.account,"operation_id":uuid::Uuid::new_v4()});
     let path = "records/hand-over";
     let first = office.ok(admin, path, give()).await;
-    assert_eq!(first["left"]["deal"], 1);
-    assert_eq!(first["left"]["task"], 1);
-    let second = office.ok(admin, path, give()).await;
-    assert_eq!(second["moved"], json!({"deal":1,"task":1}));
+    assert_eq!(first["job"]["total"], 501);
+    while crate::records::job_part(
+        &office.db,
+        crate::native_blocks::crm::KINDS,
+        office.business.workspace,
+    )
+    .await
+    .unwrap()
+    {}
+    let status = office
+        .ok(owner, "jobs/show", json!({"id":first["job"]["id"]}))
+        .await;
+    assert_eq!(status["changed"], 501);
+    assert_eq!(status["skipped"], 0);
     let history = office.history(owner, reminder).await;
     assert_eq!(history.len(), 2);
-    assert_eq!(history[0]["id"], second["mark"]);
+    assert_eq!(history[0]["run"], first["job"]["run"]);
+    assert_eq!(
+        history[0]["id"],
+        office.history(owner, deal.as_str().unwrap()).await[0]["id"]
+    );
     office
         .save(
             owner,

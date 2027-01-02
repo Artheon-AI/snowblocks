@@ -6,6 +6,7 @@
 mod part;
 mod spare;
 mod stayed;
+pub(super) use stayed::NotReturned;
 
 use std::collections::{BTreeSet, HashMap};
 use std::time::{Duration, Instant};
@@ -140,6 +141,33 @@ impl Back {
     }
 }
 
+async fn whole(
+    db: &Database,
+    workspace: &WorkspaceContext,
+    wanted: Uuid,
+    partial: bool,
+) -> Result<Uuid, Failure> {
+    // Individual revisions of a removal or handover are not independent edits.
+    // Always check the rights of the whole run, even for a part's mark.
+    let removal=sqlx::query!(
+        r#"SELECT run AS "run!",needs_admin,handed_from FROM jobs WHERE workspace_id=$1 AND (cardinality(option_ids)>0 OR handed_from IS NOT NULL)
+            AND (run=$2 OR run=(SELECT run FROM record_changes WHERE workspace_id=$1 AND mark=$2))"#,
+        id(&workspace.workspace_id),wanted
+    ).fetch_optional(db.pool()?).await?;
+    if let Some(job) = &removal
+        && partial
+    {
+        return Err(if job.handed_from.is_some() {
+            Failure::Forbidden
+        } else if job.needs_admin {
+            Failure::OptionsForAdmins
+        } else {
+            Failure::InvalidRequest
+        });
+    }
+    Ok(removal.map_or(wanted, |job| job.run))
+}
+
 pub(crate) async fn undo(
     db: &Database,
     kinds: Kinds,
@@ -153,24 +181,9 @@ pub(crate) async fn undo(
     let (Some(run), Some(wanted)) = (run, id(&input.id)) else {
         return Err(Failure::InvalidRequest);
     };
-    // Individual revisions of a removal are not independent edits.
-    // Always check the rights of the whole run, even for a part's mark.
-    let removal=sqlx::query!(
-        r#"SELECT run AS "run!",needs_admin FROM jobs WHERE workspace_id=$1 AND cardinality(option_ids)>0
-            AND (run=$2 OR run=(SELECT run FROM record_changes WHERE workspace_id=$1 AND mark=$2))"#,
-        id(&workspace.workspace_id),wanted
-    ).fetch_optional(db.pool()?).await?;
-    if let Some(job) = &removal
-        && (input.record.is_some() || input.field.is_some())
-    {
-        return Err(if job.needs_admin {
-            Failure::OptionsForAdmins
-        } else {
-            Failure::InvalidRequest
-        });
-    }
-    let wanted = removal.map_or(wanted, |job| job.run);
-    if input.record.is_some() || input.field.is_some() {
+    let partial = input.record.is_some() || input.field.is_some();
+    let wanted = whole(db, &workspace, wanted, partial).await?;
+    if partial {
         let of = Of {
             run: wanted,
             record: input.record.as_deref().and_then(id),
@@ -189,8 +202,13 @@ pub(crate) async fn undo(
     .await?
     {
         let mut reading = Reading::open(db, &workspace, token).await?;
-        let progress =
-            super::jobs::status(&mut reading.write, reading.workspace, Some(job)).await?;
+        let progress = super::jobs::status(
+            &mut reading.write,
+            reading.workspace,
+            Some(job),
+            reading.account,
+        )
+        .await?;
         let mut result = answer(&mut reading, kinds, (0, 0), undo).await?;
         result.left = sqlx::query_scalar!(
             r#"SELECT count(*) AS "left!" FROM job_parts

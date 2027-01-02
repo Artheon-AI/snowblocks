@@ -1,27 +1,27 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT run AS \"run!\",needs_admin FROM jobs WHERE workspace_id=$1 AND cardinality(option_ids)>0\n            AND (run=$2 OR run=(SELECT run FROM record_changes WHERE workspace_id=$1 AND mark=$2))",
+  "query": "SELECT id,kind FROM jobs j WHERE workspace_id=$1 AND run=$2 AND can_read_job(j,$3) FOR NO KEY UPDATE",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "run!",
+        "name": "id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "jobs",
-            "name": "run"
+            "name": "id"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "needs_admin",
-        "type_info": "Bool",
+        "name": "kind",
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "jobs",
-            "name": "needs_admin"
+            "name": "kind"
           }
         }
       }
@@ -29,13 +29,14 @@
     "parameters": {
       "Left": [
         "Uuid",
+        "Uuid",
         "Uuid"
       ]
     },
     "nullable": [
-      true,
+      false,
       false
     ]
   },
-  "hash": "a31bf7cbee3def7b9b25aa3c14436dbf02e1ae4c4d2b4edcb22f8e2a8b9710ff"
+  "hash": "2f1ebfd28ec8bba1d219d95ad830df8c2c1af2b1a3d50977a5fbf20fc4e041d0"
 }

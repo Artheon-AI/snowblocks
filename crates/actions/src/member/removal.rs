@@ -1,4 +1,4 @@
-//! End access once, then ask for one ordinary save at a time. Never start a
+//! End access once, then ask once for the handover. Never start a
 //! second removal to resume a handover.
 use crate::client::Risk;
 use crate::lookup::one;
@@ -149,26 +149,25 @@ pub(super) async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
     if let Some(to) = to {
         answer["records_to"] =
             json!({"username":to["username"],"name":to["name"],"account_id":to["account_id"]});
-        loop {
-            let input = json!({"workspace":place.context,"from":person["account_id"],"to":to["account_id"]});
-            let part = match work.call("handOverRecords", input).await {
-                Ok(part) => part,
-                Err(failed) => return Err(stopped(work, &place, answer, failed).await),
-            };
-            for (kind, n) in part["moved"].as_object().into_iter().flatten() {
-                let was = answer["moved"][kind].as_u64().unwrap_or_default();
-                answer["moved"][kind] = (was + n.as_u64().unwrap_or_default()).into();
-            }
-            if let Some(changes) = answer["changes"]
-                .as_array_mut()
-                .filter(|_| part["mark"].is_string())
-            {
-                changes.push(part["mark"].clone());
-            }
-            answer["left"] = part["left"].clone();
-            if total(&answer["left"]) == 0 {
-                break;
-            }
+        let input =
+            json!({"workspace":place.context,"from":person["account_id"],"to":to["account_id"]});
+        let mut part = match work.call("handOverRecords", input).await {
+            Ok(part) => part,
+            Err(failed) => return Err(stopped(work, &place, answer, failed).await),
+        };
+        if part["job"].is_object() {
+            let mut job = part["job"].take();
+            job["workspace"] = place.shown;
+            job["already_left"] = (!active).into();
+            return Ok(job);
+        }
+        answer["moved"] = part["moved"].take();
+        answer["left"] = part["left"].take();
+        if part["mark"].is_string() {
+            answer["changes"] = json!([part["mark"]]);
+        }
+        if total(&answer["left"]) > 0 {
+            resume(work, &mut answer);
         }
     } else {
         match recount(work, &place, person).await {

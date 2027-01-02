@@ -139,7 +139,6 @@ impl Found {
             .await?
         };
         Ok(Self {
-            companions: more,
             holders,
             used: used.into_iter().collect(),
             linked: linked(write, workspace, kinds, read, &records).await?,

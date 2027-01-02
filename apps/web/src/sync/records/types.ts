@@ -326,19 +326,20 @@ export type Writes = {
     isLast?: boolean,
   ) => Promise<Wrote | { problems: FieldProblem[] } | undefined>;
 };
+/**
+ * The answer to something that the page asks for again by itself. It is null if the server refused
+ * to give one, and missing if nobody answered, see `reached` in `runner.ts`.
+ */
+type Answered<T> = Promise<T | null | undefined>;
 export type Requests = {
-  list: (query: Query, cursor?: string) => Promise<Schemas["RecordList"] | undefined>;
-  ids: (query: Query, cursor?: string) => Promise<Schemas["RecordIds"] | undefined>;
+  list: (query: Query, cursor?: string) => Answered<Schemas["RecordList"]>;
+  ids: (query: Query, cursor?: string) => Answered<Schemas["RecordIds"]>;
   /** The same records in columns by their stage: the first cards of each, with its sums. */
-  board: (query: Query) => Promise<Schemas["Pipeline"] | undefined>;
+  board: (query: Query) => Answered<Schemas["Pipeline"]>;
   /** How one column of it goes on. */
-  column: (
-    query: Query,
-    stage: string,
-    cursor: string,
-  ) => Promise<Schemas["PipelineIds"] | undefined>;
+  column: (query: Query, stage: string, cursor: string) => Answered<Schemas["PipelineIds"]>;
   /** In which of the cells that a table shows the search stands. */
-  hits: (query: Query, cursor?: string) => Promise<Schemas["RecordHits"] | undefined>;
+  hits: (query: Query, cursor?: string) => Answered<Schemas["RecordHits"]>;
   /** Up to 100 at a time. */
   /** `isShort` is for whoever needs only the first words of a long text. */
   read: (
@@ -346,7 +347,7 @@ export type Requests = {
     isShort?: boolean,
     /** Say as well what the line about a long text is, for whoever looks for these words. */
     lines?: string,
-  ) => Promise<(Records & { lines?: Record<string, string> }) | undefined>;
+  ) => Answered<Records & { lines?: Record<string, string> }>;
   /** Whom records of a kind can be about. Those that have some come first. */
   subjects: (
     kind: string,
@@ -397,9 +398,9 @@ export type Requests = {
   /** Be done with a run of this person. */
   keepRun: (run: string) => Promise<"kept" | "refused" | undefined>;
   /** The newest first, a page at a time, or only so many of the next ones. */
-  history: (about: About, cursor?: string, limit?: number) => Promise<History | undefined>;
+  history: (about: About, cursor?: string, limit?: number) => Answered<History>;
   /** What the records of a kind can say. */
-  fields: (kind: string) => Promise<Field[] | undefined>;
+  fields: (kind: string) => Answered<Field[]>;
   /** The texts that a person looks at before a record is erased. */
   mentions: (id: string) => Promise<Mentions | undefined>;
   /** How many of each kind go on without this one, which is in the trash. */

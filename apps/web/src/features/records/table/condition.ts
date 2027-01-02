@@ -166,7 +166,10 @@ export function about(
   return isSame ? { ...filter, field: to.asks } : { ...newFilter(to, after), id: filter.id };
 }
 
-/** What the instance is asked. Whatever has no value yet, or none that fits, asks nothing. */
+/**
+ * What the instance is asked. Whatever somebody gave no value yet asks nothing. What asks for
+ * something that is not there stays as it is, and then nobody is listed, see `missingIn`.
+ */
 export function conditionsOf(
   filters: Filter[],
   columnOf: (field: string) => About | undefined,
@@ -174,18 +177,17 @@ export function conditionsOf(
   return filters.flatMap((filter): Condition[] => {
     const { field, is, value, orEmpty } = filter;
     const column = columnOf(field);
-    if (!column || isBlank(filter)) return [];
+    // A view asks by what options mean. Without any of them it has no value, and still asks.
+    if (isBlank(filter)) return filter.isOfView ? [{ field, is, value: [] }] : [];
     if (is === "empty" || is === "filled") return [{ field, is }];
-    const more = orEmpty && takesEmpty(column, filter) ? { or_empty: true } : {};
+    const more = orEmpty && column && takesEmpty(column, filter) ? { or_empty: true } : {};
     if (Array.isArray(value))
       return [{ field, is, value: value.length > 1 ? value : value[0], ...more }];
     if (typeof value === "number") return [{ field, is, value, ...more }];
     if (compares[is] !== "amount") {
-      const text = value.trim();
-      return text ? [{ field, is, value: text, ...more }] : [];
+      return [{ field, is, value: value.trim(), ...more }];
     }
-    const amount = amountFrom(column.is, value);
-    return amount === undefined ? [] : [{ field, is, value: amount, ...more }];
+    return [{ field, is, value: (column && amountFrom(column.is, value)) ?? value, ...more }];
   });
 }
 

@@ -36,7 +36,7 @@ function notes() {
     },
   } as unknown as Requests;
   const query = { kind: "note", search: "sail", overall: true, lines: true };
-  const list = createList(query, { requests, store, day });
+  const list = createList(query, { requests, store, day, missing: () => [] });
   return { list, asked, less: () => total-- };
 }
 

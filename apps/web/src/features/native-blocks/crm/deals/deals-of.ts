@@ -77,7 +77,7 @@ export function useDealsOf(kind: RecordKind, id: string) {
   return {
     ...{ open, closed, won, isKnown },
     count: isKnown ? open!.count! + closed!.count! : undefined,
-    failed: !isKnown && (hasNoFields || lists.some(({ failed }) => failed)),
+    failed: !isKnown && (hasNoFields || lists.some(({ failed, missing }) => failed || missing)),
     retry: () => {
       lists.forEach(({ list }) => list.retry());
       if (!fields) void records.learn("deal");

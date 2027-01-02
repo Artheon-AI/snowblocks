@@ -30,16 +30,22 @@ export function requestsOf(
     signal: AbortSignal.timeout(ms),
     params: { path: { workspace_id: workspace.workspace_id } },
   });
-  /** The answer, or nothing when there is none. */
-  async function reading<T>(request: Promise<{ data?: T; response: Response }>) {
+  /** The answer, null if the server refused to give one, or nothing when nobody answered. */
+  async function asking<T>(
+    request: Promise<{ data?: T; error?: { error?: string }; response: Response }>,
+  ): Promise<T | null | undefined> {
     try {
-      const { data, response } = await request;
-      if (!data && !response.ok) refused();
-      return data;
+      const answer = await request;
+      if (answer.data || !knownRefusal(answer)) return answer.data;
+      refused();
+      return null;
     } catch {
       return undefined;
     }
   }
+  /** The same for whoever asks once, and goes on without an answer either way. */
+  const reading = async <T>(request: Parameters<typeof asking<T>>[0]) =>
+    (await asking(request)) ?? undefined;
   /** A cell says "Today" by the clock of whoever looks. */
   const seenHere = ({ shown }: { shown?: string[] | undefined }) =>
     shown && { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
@@ -74,7 +80,7 @@ export function requestsOf(
     }
   }
   /** What a board is asked for. */
-  const asking = ({ sort, where, any, search }: Query) => ({
+  const boarded = ({ sort, where, any, search }: Query) => ({
     ...(sort && { sort }),
     ...(where && { where }),
     ...(any && { any }),
@@ -82,7 +88,7 @@ export function requestsOf(
   });
   return {
     list: (query, cursor) =>
-      reading(
+      asking(
         client.POST("/api/workspaces/{workspace_id}/records/list", {
           ...options(10_000),
           body: {
@@ -96,35 +102,35 @@ export function requestsOf(
         }),
       ),
     ids: (query, cursor) =>
-      reading(
+      asking(
         client.POST("/api/workspaces/{workspace_id}/records/ids", {
           ...options(10_000),
           body: { workspace, ...query, ...seenHere(query), ...from(cursor) },
         }),
       ),
     board: (query) =>
-      reading(
+      asking(
         client.POST("/api/workspaces/{workspace_id}/crm/pipeline", {
           ...options(10_000),
-          body: { workspace, ...asking(query) },
+          body: { workspace, ...boarded(query) },
         }),
       ),
     column: (query, stage, cursor) =>
-      reading(
+      asking(
         client.POST("/api/workspaces/{workspace_id}/crm/pipeline/stage", {
           ...options(10_000),
-          body: { workspace, stage, cursor, ...asking(query) },
+          body: { workspace, stage, cursor, ...boarded(query) },
         }),
       ),
     hits: ({ search = "", ...query }, cursor) =>
-      reading(
+      asking(
         client.POST("/api/workspaces/{workspace_id}/records/hits", {
           ...options(10_000),
           body: { workspace, ...query, search, ...seenHere(query), ...from(cursor) },
         }),
       ),
     read: (ids, short = false, lines) =>
-      reading(
+      asking(
         client.POST("/api/workspaces/{workspace_id}/records/read", {
           ...options(10_000),
           body: {
@@ -145,7 +151,7 @@ export function requestsOf(
         }),
       ),
     history: ({ kind, id, fields, show }, cursor, limit) =>
-      reading(
+      asking(
         client.POST("/api/workspaces/{workspace_id}/records/history", {
           ...options(10_000),
           body: {
@@ -159,13 +165,13 @@ export function requestsOf(
         }),
       ),
     async fields(kind) {
-      const described = await reading(
+      const described = await asking(
         client.POST("/api/workspaces/{workspace_id}/records/fields", {
           ...options(10_000),
           body: { workspace, kind },
         }),
       );
-      return described?.fields;
+      return described && described.fields;
     },
     similar: (kind, add) =>
       reading(

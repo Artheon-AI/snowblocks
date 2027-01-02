@@ -2,6 +2,7 @@ import type { components } from "@snowblocks/api-client";
 
 import type { Day } from "@/lib/days";
 import type { Hands } from "@/lib/hands";
+import { createGate, type Missing } from "./missing";
 import { earlier, type DayOfList } from "./new-day";
 import { createRunner } from "./runner";
 import type { Store } from "./store";
@@ -17,6 +18,8 @@ export type Listed = {
   isReading: boolean;
   /** The last request for it was not answered. */
   failed: boolean;
+  /** It asks for this, which is not there. Then it has no records, and nobody asks for them. */
+  missing?: Missing[];
   /** Only the first rows are here, and the IDs behind them are on their way. */
   isBeginning: boolean;
   /** Another order or count is here and waits until nobody holds this one, or until `renew`. */
@@ -108,7 +111,13 @@ export function createList(
     requests,
     store,
     day,
-  }: { requests: Pick<Requests, "list" | "ids" | "read">; store: Store; day: DayOfList },
+    missing,
+  }: {
+    requests: Pick<Requests, "list" | "ids" | "read">;
+    store: Store;
+    day: DayOfList;
+    missing: () => Missing[];
+  },
 ) {
   const { tell, watch } = createTold();
   const told = () => tell("list");
@@ -264,8 +273,16 @@ export function createList(
     next = found.next;
     set({ ids: found.ids, count: found.count, days: found.days, overall, isWaiting: false });
   }
+  const gate = createGate<Listed>(
+    missing,
+    (missing) => ({ ...nothing, isReading: false, missing }),
+    (isOpen) => {
+      if (isOpen) runner.restart();
+      told();
+    },
+  );
   const runner = createRunner({
-    store,
+    ...{ store, isAllowed: gate.isOpen },
     read,
     done(found: Found | undefined) {
       now = { ...now, isBeginning: false };
@@ -285,7 +302,8 @@ export function createList(
     answering.push(...asking.splice(0));
     const taken = [...leaving].filter(([, { isTaken }]) => isTaken);
     const first = await requests.list(query);
-    if (!first || isLate()) return undefined;
+    if (!first) return first;
+    if (isLate()) return undefined;
     // The server knew that they are out, so whoever is in it now came back since.
     for (const [id, one] of taken) if (leaving.get(id) === one) leaving.delete(id);
     store.take(first);
@@ -317,7 +335,7 @@ export function createList(
     const known = now.ids.length;
     do {
       const more = await rest(found, isLate);
-      if (!more) return undefined;
+      if (!more) return more;
       found = more;
     } while (found.next && found.ids.length < known);
     return found;
@@ -345,12 +363,13 @@ export function createList(
     if (answer) learn(those, answer.lines);
     else told();
   }
-  async function rest(known: Found, isLate: () => boolean): Promise<Found | undefined> {
+  async function rest(known: Found, isLate: () => boolean): Promise<Found | null | undefined> {
     if (!known.next) return known;
     const more = await requests.ids(query, known.next);
-    // A record that moved meanwhile can be in both.
-    if (!more || isLate()) return undefined;
+    if (!more) return more;
+    if (isLate()) return undefined;
     store.shows(more);
+    // A record that moved meanwhile can be in both.
     const ids = [...new Set([...known.ids, ...more.ids])];
     const next = more.next ?? undefined;
     // The count is from another moment. Once every ID is here they say it themselves.
@@ -459,7 +478,8 @@ export function createList(
     taken,
     /** Something that this person did changed what is in it, so nobody waits for the next pause. */
     refresh: () => runner.restart(),
-    get: () => now,
+    get: () => gate.shown() ?? now,
+    fieldsChanged: gate.look,
     watch: (changed: () => void) => watch("list", changed),
     /** Follow it while somebody looks at it. */
     show() {
@@ -521,7 +541,8 @@ export function createList(
     hear(kinds: string[]) {
       if (!needs || kinds.some((kind) => needs!.includes(kind))) runner.hear();
     },
-    /** Do not wait for the next attempt. */
+    reached: runner.reached,
+    /** Somebody does not wait for the next attempt. */
     retry: () => {
       if (now.failed) runner.restart();
     },

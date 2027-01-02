@@ -2193,6 +2193,7 @@ export interface components {
              * @description Those that still count.
              */
             in_force: number;
+            job?: components["schemas"]["JobProgress"] | null;
             /**
              * Format: int64
              * @description Those of which only a part is left.
@@ -3057,6 +3058,8 @@ export interface components {
             changed: number;
             /** Format: int64 */
             done: number;
+            /** @description The fields that it sets, by key. None if it moves records to the trash. */
+            fields: string[];
             id: string;
             kind: string;
             mark?: string | null;
@@ -3081,6 +3084,8 @@ export interface components {
             /** Format: int64 */
             done: number;
             ended: boolean;
+            /** @description The fields that it sets, by key. None if it moves records to the trash. */
+            fields: string[];
             id: string;
             kind: string;
             /** Format: int64 */

@@ -74,6 +74,8 @@ pub(crate) struct Job {
     #[schema(value_type=String)]
     account_id: Uuid,
     kind: String,
+    /// The fields that it sets, by key. None if it moves records to the trash.
+    fields: Vec<String>,
     state: &'static str,
     same: i64,
     waiting_for: Option<WaitingFor>,
@@ -173,7 +175,7 @@ pub(super) async fn status(
     wanted: Option<Uuid>,
 ) -> Result<Job, Failure> {
     let row = sqlx::query!(
-        r#"SELECT id, account_id, run, mark, kind, reason, total, done, changed, skipped,undoes,
+        r#"SELECT id, account_id, run, mark, kind, fields, reason, total, done, changed, skipped,undoes,
           ended_at IS NOT NULL AS "ended!" FROM jobs
       WHERE workspace_id=$1 AND (id=$2 OR ($2::uuid IS NULL AND run IS NOT NULL))
       ORDER BY CASE WHEN ended_at IS NULL THEN started_at END ASC NULLS LAST, started_at DESC,id LIMIT 1"#,
@@ -236,6 +238,7 @@ pub(super) async fn status(
         run: row.run,
         account_id: row.account_id,
         kind: row.kind,
+        fields: row.fields,
         reason: row.reason,
         state,
         total: row.total,
@@ -319,14 +322,15 @@ pub(crate) async fn start(
     } else {
         250
     };
+    let fields: Vec<_> = input.set.keys().cloned().collect();
     let work = Work::Change {
         set: input.set,
         trash: input.trash,
     };
     let job = sqlx::query_scalar!(
         "INSERT INTO jobs (workspace_id,operation_id,request,account_id,membership_id,
-            source,agent,work,kind,needs)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id",
+            source,agent,work,kind,needs,fields)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id",
         workspace,
         input.operation_id,
         request,
@@ -336,7 +340,8 @@ pub(crate) async fn start(
         actor.agent,
         json!(work),
         input.kind,
-        &needs
+        &needs,
+        &fields
     )
     .fetch_one(write.db())
     .await?;

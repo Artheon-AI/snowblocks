@@ -125,6 +125,15 @@ fn gone(one: &Value) -> bool {
 /// How much a run did, if that was more than the one change that stands for it.
 fn in_all(run: &Value) -> Option<Row> {
     let all = run["changes"].as_u64().filter(|all| *all > 1)?;
+    // The parts of a large change are nothing that anybody did one by one.
+    if run["job"].is_object() {
+        let says = format!(
+            "{} of {} changed",
+            run["job"]["changed"],
+            count(&run["job"]["total"], "record")
+        );
+        return Some(Row::new("In all", &says));
+    }
     let mut says = format!("{} in this run", count(&run["changes"], "change"));
     let undone = all.saturating_sub(run["in_force"].as_u64().unwrap_or(all));
     if undone > 0 {
@@ -399,6 +408,8 @@ mod tests {
             of("m3", json!({ "records": erasing })),
             of("m2", json!({ "records": gone, "run": "r1", "of_run": { "changes": 5,
                 "in_force": 5, "stayed": 0, "erased": 2, "partly_erased": 1 } })),
+            of("m0", json!({ "records": gone, "run": "r2", "erased": 0, "of_run": { "changes": 4,
+                "in_force": 4, "stayed": 0, "job": { "changed": 980, "total": 1000 } } })),
             of("m1", json!({ "entry": "change", "record": { "id": "d1", "name": "Pilot" },
                 "what": "edited", "version": 2, "fields": [] })),
         ] });
@@ -408,6 +419,7 @@ mod tests {
             "Nora Berg (nora) changed c1, erased since\n",
             "In all  5 changes in this run, 2 erased since, a part of 1 erased since\n",
             "Nora Berg (nora) changed Pilot, version 2, erased since\n",
+            "In all  980 of 1000 records changed\n",
         ] {
             assert!(says.contains(line), "{line}{says}");
         }

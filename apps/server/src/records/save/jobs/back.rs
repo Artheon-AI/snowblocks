@@ -128,8 +128,9 @@ async fn settle(
     let workspace = actor.workspace;
     let operation = run.to_string();
     let job = sqlx::query_scalar!(
-        "INSERT INTO jobs(workspace_id,operation_id,account_id,membership_id,source,agent,work,kind,needs,run,undoes,needs_admin)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'{}',$9,$10,$11) RETURNING id",
+        "INSERT INTO jobs(workspace_id,operation_id,account_id,membership_id,source,agent,work,kind,needs,run,undoes,needs_admin,fields)
+        SELECT $1,$2,$3,$4,$5,$6,$7,$8,'{}',$9,$10,$11,fields FROM jobs
+            WHERE workspace_id=$1 AND run=$10 RETURNING id",
         workspace, operation, actor.account, member, actor.source, actor.agent,
         json!(Work::Undo), kind, run, target, admin
     ).fetch_one(write.db()).await?;

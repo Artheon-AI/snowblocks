@@ -305,6 +305,8 @@ CREATE TRIGGER option_in_jobs AFTER UPDATE OF removed_at ON record_options
 -- An undo has a run of its own. Its parts use the negative revision for
 -- their order, so the latest save goes back first.
 ALTER TABLE jobs ADD COLUMN undoes uuid,
+    -- Which fields it sets, by key, so that people read what it is about. None moves to the trash.
+    ADD COLUMN fields text[] NOT NULL DEFAULT '{}',
     ADD COLUMN needs_admin boolean NOT NULL DEFAULT false;
 CREATE UNIQUE INDEX one_undo ON jobs (workspace_id,undoes)
     WHERE undoes IS NOT NULL AND ended_at IS NULL;
@@ -358,6 +360,7 @@ BEGIN
     END IF;
     NEW.refreshed_at := coalesce(NEW.refreshed_at,at_time);
     NEW.progress := jsonb_build_object('id',NEW.id,'account_id',NEW.account_id,'kind',NEW.kind,
+        'fields',NEW.fields,
         'total',NEW.total,'done',NEW.done,'changed',NEW.changed,'skipped',NEW.skipped,
         'same',NEW.done-NEW.changed-NEW.skipped,'ended',NEW.ended_at IS NOT NULL);
     PERFORM pg_notify('snowblocks','records/' || NEW.workspace_id);

@@ -106,7 +106,7 @@ pub(crate) struct ChangedRecord {
     pub(crate) id: Uuid,
 }
 
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[schema(as=JobProgress)]
 pub(crate) struct Progress {
     #[schema(value_type=String)]
@@ -114,6 +114,8 @@ pub(crate) struct Progress {
     #[schema(value_type=String)]
     account_id: Uuid,
     kind: String,
+    /// The fields that it sets, by key. None if it moves records to the trash.
+    fields: Vec<String>,
     total: i64,
     done: i64,
     changed: i64,

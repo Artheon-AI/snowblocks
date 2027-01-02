@@ -134,7 +134,7 @@ enum Left {
     Some,
 }
 
-#[derive(Clone, Copy, Serialize, ToSchema)]
+#[derive(Clone, Serialize, ToSchema)]
 #[schema(as = ChangesOfRun)]
 struct OfRun {
     changes: i64,
@@ -148,6 +148,9 @@ struct OfRun {
     /// Those of which only a part is left.
     #[serde(skip_serializing_if = "is_none")]
     partly_erased: i64,
+    /// The large change that it is, whose `changes` are only its parts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    job: Option<super::news::Progress>,
 }
 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "Serde wants it so")]
@@ -368,7 +371,7 @@ async fn made(reading: &mut Reading, revisions: &[i64]) -> Result<Vec<Made>, Fai
             shape: row.shape.map(|Json(shape)| shape),
             options: row.options.map_or_default(|Json(all)| all),
             stayed: stayed.transpose().map_err(|_| Failure::Unavailable)?,
-            of_run: row.run.and_then(|run| runs.get(&run).copied()),
+            of_run: row.run.and_then(|run| runs.get(&run).cloned()),
         });
     }
     Ok(all)
@@ -385,7 +388,9 @@ async fn of_runs(reading: &mut Reading, runs: &[Uuid]) -> Result<HashMap<Uuid, O
             coalesce(array_agg(c.revision)
                 FILTER (WHERE u.undoes IS NULL OR in_force($1, c.revision)), '{}') AS "in_force!",
             count(*) FILTER (WHERE u.undoes IS NOT NULL
-                AND stayed_of($1, c.revision) IS NOT NULL) AS "stayed!"
+                AND stayed_of($1, c.revision) IS NOT NULL) AS "stayed!",
+            (SELECT j.progress FROM jobs j
+                WHERE j.workspace_id = $1 AND j.run = c.run) AS "job: Json<super::news::Progress>"
         FROM record_changes c
         LEFT JOIN (SELECT DISTINCT undoes FROM record_changes
             WHERE workspace_id = $1 AND undoes IS NOT NULL) u ON u.undoes = c.revision
@@ -407,6 +412,7 @@ async fn of_runs(reading: &mut Reading, runs: &[Uuid]) -> Result<HashMap<Uuid, O
             stayed: row.stayed,
             erased: count(all.len()),
             partly_erased: count(partly.len()),
+            job: row.job.map(|Json(job)| job),
         };
         (row.run, of_run)
     });

@@ -1,0 +1,57 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.run AS \"run!\", count(*) AS \"changes!\",\n            coalesce(array_agg(c.revision)\n                FILTER (WHERE u.undoes IS NULL OR in_force($1, c.revision)), '{}') AS \"in_force!\",\n            count(*) FILTER (WHERE u.undoes IS NOT NULL\n                AND stayed_of($1, c.revision) IS NOT NULL) AS \"stayed!\",\n            (SELECT j.progress FROM jobs j\n                WHERE j.workspace_id = $1 AND j.run = c.run) AS \"job: Json<super::news::Progress>\"\n        FROM record_changes c\n        LEFT JOIN (SELECT DISTINCT undoes FROM record_changes\n            WHERE workspace_id = $1 AND undoes IS NOT NULL) u ON u.undoes = c.revision\n        WHERE c.workspace_id = $1 AND c.run = ANY($2) GROUP BY c.run",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "run"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "changes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "in_force!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "stayed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "job: Json<super::news::Progress>",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "a6cde877ad546d493d97d847e4745ab3153c8495cf639df1f1b608465693718b"
+}

@@ -130,6 +130,13 @@ async fn undo_after_somebody_elses_change() {
             entries[0]
         );
     }
+    // Recent changes says how many records, and not in how many parts.
+    let of = |run: &Value| &entries.iter().find(|e| e["run"] == *run).unwrap()["of_run"]["job"];
+    for (run, changed) in [(&job["run"], 501), (&a["undo"], 500)] {
+        assert_eq!(of(run)["changed"], changed, "{}", of(run));
+        assert_eq!(of(run)["fields"], json!(["owner"]));
+    }
+    assert_eq!(result["fields"], json!(["owner"]));
 }
 
 #[tokio::test]

@@ -137,7 +137,7 @@ CREATE TABLE typed_companies (
 CREATE TABLE typed_contacts (main_company uuid, LIKE typed_companies INCLUDING INDEXES,
     FOREIGN KEY (workspace_id, id) REFERENCES contacts ON DELETE CASCADE);
 -- Adding up numbers by a field of the company reads every contact. This has
--- all that it needs and is a third as large.
+-- all that it needs and is less than half as large.
 CREATE INDEX numbers_of_contacts ON typed_contacts (workspace_id, main_company)
     INCLUDE (id, trashed_at, n1, n2, n3, n4, n5, n6, n7, n8, n9, n10,
         n11, n12, n13, n14, n15, n16, n17, n18, n19, n20);

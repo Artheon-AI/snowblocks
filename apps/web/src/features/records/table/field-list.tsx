@@ -11,7 +11,10 @@ import {
   ListTodo,
   Check,
   Phone,
+  SquareCheck,
+  Star,
   Tag,
+  Tags,
   Type,
   UserRound,
   type LucideIcon,
@@ -22,7 +25,8 @@ import { ListSearch, listSearch } from "@/components/ui/combobox";
 import { useLook } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import { isStatus } from "@/features/records/value";
-import type { FieldType } from "@/sync/records/types";
+import { ownType } from "@/sync/records/reading";
+import type { Field, FieldType } from "@/sync/records/types";
 import { LONGEST } from "./condition";
 
 const icons: Partial<Record<FieldType["type"], LucideIcon>> = {
@@ -34,9 +38,14 @@ const icons: Partial<Record<FieldType["type"], LucideIcon>> = {
     days: Clock,
     choice: Tag,
     person: UserRound,
+    yes_no: SquareCheck,
   },
   ...{ link: Link2, email: AtSign, phone: Phone },
   ...{ website: Link2, domain: Link2, profile: Link2 },
+};
+/** Those of the team that look different from what they are saved as. */
+const ofTeam: Partial<Record<NonNullable<Field["own_type"]>, LucideIcon>> = {
+  ...{ several: Tags, link: Link2, rating: Star },
 };
 /** What kind of value a field holds, or what kind of record it leads to. */
 export function FieldIcon({ is, of }: { is: FieldType; of?: string | undefined }) {
@@ -44,7 +53,8 @@ export function FieldIcon({ is, of }: { is: FieldType; of?: string | undefined }
   const linked = (of && look?.several) || look?.icon;
   const isLong = is.type === "text" && is.lines;
   const isStep = is.type === "link" && is.kind === "task";
-  const own = isStatus(is) ? CircleDot : isLong ? AlignLeft : icons[is.type];
+  const team = ofTeam[ownType(is) ?? "text"];
+  const own = team ?? (isStatus(is) ? CircleDot : isLong ? AlignLeft : icons[is.type]);
   const Icon = (isStep ? ListTodo : linked) ?? own ?? Type;
   return <Icon aria-hidden className="size-3.5 shrink-0 text-icon" />;
 }

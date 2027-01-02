@@ -20,6 +20,7 @@ import { isFree } from "@/lib/focus";
 import { isElsewhere } from "@/lib/keys";
 import type { RecordKind } from "@/lib/place";
 import type { At } from "@/sync/records/edits";
+import { readValue } from "@/sync/records/reading";
 import type { Query } from "@/sync/records/types";
 import { useShown } from "@/sync/records/use-records";
 import { inNote, type How } from "./cell";
@@ -185,7 +186,16 @@ export function RecordTable({
     if (special) return special.opens(selected.id) ? cursor.edit(typed) : undefined;
     const way = at && wayOf(records, at, canEdit);
     if (!at || way === "fixed") return;
-    if (isChosen(records.column(at)!.is) || isDayAt(at)) {
+    const { is } = records.column(at)!;
+    if (is.type === "yes_no") {
+      // A press turns it, and nothing opens. A letter counts only if it says yes or no.
+      const isYes = records.cell(at).text === "true";
+      const next = typed === undefined ? !isYes : readValue(is, typed);
+      if (way === "free" && records.get(at.id) && typeof next === "boolean" && next !== isYes)
+        records.set(at, String(next));
+      return;
+    }
+    if (isChosen(is) || records.column(at)!.isAll || isDayAt(at)) {
       // A list opens once its record is there, with every letter until then.
       const before = isOpening ? selected?.typed : undefined;
       return cursor.edit(`${before ?? ""}${typed ?? ""}`);

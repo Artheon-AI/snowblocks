@@ -177,7 +177,7 @@ export function TablePage({
       ) : (
         <RecordTable
           {...{ ...shared, arrange, found, opened, closePeek, remove }}
-          widthOf={(name) => widthOf(kind, name)}
+          widthOf={(name) => widthOf(kind, name, records.column({ kind, column: name })?.is)}
           look={search}
           asked={goal}
           ticks={canEdit ? ticks : undefined}

@@ -1,8 +1,10 @@
 import { useId, useState } from "react";
 
 import { PickMany } from "@/features/records/picker";
+import { starsOf } from "@/features/records/stars";
 import { offered } from "@/sync/records/columns";
-import type { Column } from "@/sync/records/types";
+import { ownType } from "@/sync/records/reading";
+import type { Column, FieldType } from "@/sync/records/types";
 import {
   amountFrom,
   asksAbout,
@@ -11,6 +13,7 @@ import {
   LONGEST,
   MOST_VALUES,
   newFilter,
+  starsFor,
   whyNot,
   type Filter,
   type Operator,
@@ -48,6 +51,30 @@ export function FilterValue(asked: Asked) {
         },
       }
     : undefined;
+  if (column.is.type === "yes_no")
+    return (
+      <OneOf
+        label={column.label}
+        choices={[
+          ["true", "Yes"],
+          ["false", "No"],
+        ]}
+        now={String(value)}
+        choose={(next) => done({ ...filter, value: next === "true" })}
+      />
+    );
+  if (ownType(column.is) === "rating") {
+    const way = isEmpty ? start.is : is;
+    return (
+      <OneOf
+        key={way}
+        label={column.label}
+        choices={starsFor(way).map((count) => [String(count), starsOf(count)])}
+        now={String(value)}
+        choose={(next) => done({ ...filter, is: way, value: next })}
+      />
+    );
+  }
   const about = asksAbout(operators);
   if (about === "days") return <Days {...{ column, operators, filter, empty, done }} />;
   if (about !== "chosen") return <Typed {...asked} {...{ start, empty }} />;
@@ -71,6 +98,32 @@ export function FilterValue(asked: Asked) {
             : { ...filter, is: isEmpty ? "is" : is, value: chosen, orEmpty: withEmpty },
         )
       }
+    />
+  );
+}
+
+/** One of a few answers. A press is the whole choice. */
+function OneOf({
+  label,
+  choices,
+  now,
+  choose,
+}: {
+  label: string;
+  choices: [id: string, name: string][];
+  now: string;
+  choose: (id: string) => void;
+}) {
+  const [is] = useState<FieldType>(() => ({
+    type: "choice",
+    options: choices.map(([id, name]) => ({ id, name, colour: "slate" })),
+  }));
+  const value = choices.some(([id]) => id === now) ? [now] : no;
+  return (
+    <PickMany
+      {...{ is, label, value }}
+      most={choices.length}
+      pick={(all) => choose(all.find((id) => id !== now) ?? now)}
     />
   );
 }

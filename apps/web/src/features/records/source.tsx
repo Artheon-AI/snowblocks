@@ -10,12 +10,13 @@ import {
 import { calledAmong, type People, type Person, type Pictured } from "@/components/person";
 import { useTeam } from "@/features/team/queries";
 import type { Member, TeamProps } from "@/features/team/types";
-import { readMoney, sayMoney } from "@/lib/amounts";
+import { readMoney, sayMoney, totalOf } from "@/lib/amounts";
 import { daysSince } from "@/lib/days";
 import type { RecordKind } from "@/lib/place";
 import type { Act } from "@/sync/records/act";
 import { linesOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
+import { ownType } from "@/sync/records/reading";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { ChangedOption, FieldType, Query } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
@@ -196,10 +197,21 @@ export function personIn(
 /** Whether a value leads to a record in the trash, or to one that was erased. Nobody shows it. */
 export const isTrashed = (records: RecordsOfPage, { type }: FieldType, text: string) =>
   type === "link" && (!!records.get(text)?.trashed_at || records.isMissing(text));
-/** What a person sees of a value. Nothing while its record is in the trash, or once it is erased. */
+/** Whether a value looks the same as none: a no, and an amount of nothing that the team added. */
+function isQuiet(is: FieldType, text: string) {
+  if (is.type === "yes_no") return text === "false";
+  if (ownType(is) !== "money") return false;
+  const read = readMoney(text);
+  return typeof read !== "string" && !Number(totalOf(read));
+}
+/**
+ * What a person sees of a value. Nothing while its record is in the trash, or once it is erased,
+ * and nothing for a no.
+ */
 export function useShown(is: FieldType, text: string) {
   const { records } = useSource();
-  return useOf(records, text, () => isTrashed(records, is, text)) ? "" : text;
+  const isOut = useOf(records, text, () => isTrashed(records, is, text));
+  return isOut || isQuiet(is, text) ? "" : text;
 }
 
 /**
@@ -228,12 +240,21 @@ const day = new Intl.DateTimeFormat("en-GB", { ...dates, timeZone: "UTC" });
 const moment = new Intl.DateTimeFormat("en-GB", dates);
 const isDay = (text: string) => /^\d{4}-\d\d-\d\d$/.test(text) && !isNaN(Date.parse(text));
 
+/** The options that a cell names, in their order. Only one of several choices can name more. */
+export function choicesIn(is: Extract<FieldType, { type: "choice" }>, text: string) {
+  const chosen = linesOf(text);
+  return is.options.filter(({ id }) => chosen.includes(id));
+}
 /** What a cell says to a person, when it is not only an ID. */
 export function wordsOf(source: Source, is: FieldType, text: string): string {
   if (!text) return "";
   switch (is.type) {
     case "choice":
-      return is.options.find(({ id }) => id === text)?.name ?? "";
+      return choicesIn(is, text)
+        .map(({ name }) => name)
+        .join(", ");
+    case "yes_no":
+      return text === "true" ? "Yes" : "No";
     case "person": {
       const found = personIn(source, text);
       return found
@@ -243,6 +264,7 @@ export function wordsOf(source: Source, is: FieldType, text: string): string {
     case "link":
       return source.records.called(text) || "No name";
     case "number":
+      if (ownType(is) === "rating") return `${text} of 5`;
       return isNaN(Number(text)) ? text : number.format(Number(text));
     case "money": {
       const read = readMoney(text);

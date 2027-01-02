@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { Check, ExternalLink } from "lucide-react";
 
 import { OutsideLink } from "@/components/outside";
 import { PersonName, PersonPicture } from "@/components/person";
@@ -7,11 +7,13 @@ import { bareAddress, callTo, mailTo } from "@/lib/links";
 import { dayFor, dayLabel, isDay, wholeDay, type Day } from "@/lib/days";
 import { useToday, useTodayHere } from "@/lib/today";
 import { cn } from "@/lib/utils";
+import { isSeveral, ownType } from "@/sync/records/reading";
 import type { Aside, FieldType, Option } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
 import { NameOf, RecordLink, useKind } from "./record-link";
 import { RecordMark } from "./record-mark";
-import { personIn, useSource, wordsOf } from "./source";
+import { choicesIn, personIn, useSource, wordsOf } from "./source";
+import { Stars } from "./stars";
 
 export const Dot = ({
   option,
@@ -39,13 +41,17 @@ const standings = ["prospect", "customer", "won", "lost"];
  */
 export const isStatus = (is: FieldType) =>
   is.type === "choice" && is.options.some(({ means }) => means && standings.includes(means));
+/** Whether each option has its colour in front of it: one of those, or of a choice of the team. */
+export const hasDots = (is: FieldType) => isStatus(is) || (is.type === "choice" && !!ownType(is));
 const looks = { late: "text-destructive", long: "text-(--yellow)" };
 
 /** The page, the address or the number that a text leads to, if it is one. */
-function targetOf({ type }: FieldType, text: string) {
+function targetOf(is: FieldType, text: string) {
+  const { type } = is;
   if (type === "email") return mailTo(text);
   if (type === "phone") return callTo(text);
-  if (type !== "website" && type !== "domain" && type !== "profile") return undefined;
+  const isPage = ["website", "domain", "profile"].includes(type) || ownType(is) === "link";
+  if (!isPage) return undefined;
   const page = /^https?:\/\//i.test(text) ? text : `https://${text}`;
   return URL.canParse(page) ? page : undefined;
 }
@@ -119,16 +125,30 @@ export function Value({
   const hint = hintOf(is, text, aside);
   const counted = cn(line, "tabular-nums", look && looks[look]);
   if (is.type === "choice") {
-    const option = is.options.find(({ id }) => id === text);
+    const marks = choicesIn(is, text).map((option) => (
+      <span key={option.id} className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+        {hasDots(is) && <Dot option={option} />}
+        <span className={line}>{option.name}</span>
+      </span>
+    ));
+    if (!isSeveral(is)) return marks[0];
     return (
-      option && (
-        <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
-          {isStatus(is) && <Dot option={option} />}
-          <span className={line}>{option.name}</span>
-        </span>
-      )
+      <span
+        title={wordsOf(source, is, text)}
+        className={cn(
+          "flex min-w-0 gap-x-2.5 overflow-hidden *:shrink-0",
+          whole && "flex-wrap gap-y-1",
+        )}
+      >
+        {marks}
+      </span>
     );
   }
+  if (is.type === "yes_no")
+    return text === "true" ? (
+      <Check role="img" aria-label="Yes" className="size-3.5 shrink-0 text-icon" />
+    ) : null;
+  if (ownType(is) === "rating") return <Stars value={Number(text)} />;
   if (is.type === "person") {
     const found = personIn(source, text);
     return (
@@ -185,7 +205,7 @@ export function Value({
         {isPage ? (
           <>
             <OutsideLink key={target} href={target} className={cn(link, line)}>
-              {bareAddress(text)}
+              {ownType(is) ? text : bareAddress(text)}
             </OutsideLink>
             <ExternalLink aria-hidden className="size-3 shrink-0 text-icon" />
           </>
@@ -206,14 +226,19 @@ export function Value({
   );
 }
 
-/** The first of several, and how many more there are. */
+/** The first of several, and how many more there are. Several choices all stand there. */
 export const First = ({
   is,
   all,
   ...how
-}: { is: FieldType; all: string[] } & Pick<ValueProps, "opens">) => (
-  <span className="flex min-w-0 items-center gap-1.5">
-    <Value is={is} text={all[0] ?? ""} {...how} />
-    {all.length > 1 && <span className="shrink-0 font-normal text-text-3">+{all.length - 1}</span>}
-  </span>
-);
+}: { is: FieldType; all: string[] } & Pick<ValueProps, "opens" | "whole">) =>
+  isSeveral(is) ? (
+    <Value is={is} text={all.join("\n")} {...how} />
+  ) : (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <Value is={is} text={all[0] ?? ""} {...how} />
+      {all.length > 1 && (
+        <span className="shrink-0 font-normal text-text-3">+{all.length - 1}</span>
+      )}
+    </span>
+  );

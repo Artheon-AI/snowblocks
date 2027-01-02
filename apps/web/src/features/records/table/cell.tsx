@@ -167,7 +167,8 @@ export const TableCell = memo(function TableCell({
         else if (!isOpen) edit();
       }}
       onDoubleClick={() => {
-        if (!isOpen && !(special && isOnControl.current)) edit();
+        // The second press of the two turned a yes or no already.
+        if (!isOpen && is.type !== "yes_no" && !(special && isOnControl.current)) edit();
       }}
       onBlur={(event) => {
         if (isOpen && isLeft(event)) leave("away");

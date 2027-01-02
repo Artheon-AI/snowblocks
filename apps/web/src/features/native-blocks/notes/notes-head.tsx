@@ -6,7 +6,7 @@ import { MenuChoice, MenuRule, menuItem, menuSurface } from "@/components/menu";
 import { calledAmong } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import { ComboboxList, ComboboxRoot, ComboboxTrigger } from "@/components/ui/combobox";
-import type { Offered } from "@/features/records/picker";
+import type { Offered } from "@/features/records/offer";
 import { NameOf } from "@/features/records/record-link";
 import { RecordMark } from "@/features/records/record-mark";
 import { personIn, useSource, type Source } from "@/features/records/source";

@@ -6,12 +6,14 @@ import { MenuChoice, MenuRule, menuSurface } from "@/components/menu";
 import { calledAmong } from "@/components/person";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { personIn, useSource, wordsOf } from "@/features/records/source";
+import { starsOf } from "@/features/records/stars";
 import { sayAmount } from "@/lib/amounts";
 import { shortDay } from "@/lib/days";
 import { useToday } from "@/lib/today";
 import { asList } from "@/lib/press-outside";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
+import { ownType } from "@/sync/records/reading";
 import type { Column } from "@/sync/records/types";
 import { useShown } from "@/sync/records/use-records";
 import {
@@ -76,6 +78,7 @@ function useSaid(column: Column | undefined, filter: Filter): [way: string, valu
           return person ? calledAmong(source.people, person, true) : wordsOf(source, column.is, id);
         }),
       );
+    if (typeof value === "boolean") return value ? "yes" : "no";
     if (counts(is)) {
       const end = { more_than_ago: " ago", more_than_away: " away" }[is as string] ?? "";
       return `${daysOf(Number(value))}${end}`;
@@ -86,7 +89,8 @@ function useSaid(column: Column | undefined, filter: Filter): [way: string, valu
     // It can come from an address, and asks nothing if it cannot be compared.
     if (column.is.type === "money")
       return amount === undefined ? "…" : sayAmount(String(amount), column.is.currencies[0]);
-    return is === "during" ? String(value) : wordsOf(source, column.is, String(value));
+    if (ownType(column.is) === "rating") return starsOf(Number(amount ?? 0));
+    return is === "during" ? String(value) : wordsOf(source, column.is, String(amount ?? value));
   }
   return [words[is], said()];
 }

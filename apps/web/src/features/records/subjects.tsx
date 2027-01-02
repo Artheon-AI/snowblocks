@@ -1,6 +1,6 @@
 import { use, useEffect, useMemo, useState } from "react";
 
-import { among, fits, PAUSE, type Offer } from "./picker";
+import { among, fits, PAUSE, type Offer } from "./offer";
 import { KindLooks, RecordMark } from "./record-mark";
 import { useSource } from "./source";
 

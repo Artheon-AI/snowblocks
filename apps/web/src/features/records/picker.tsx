@@ -1,7 +1,6 @@
 import { Combobox } from "@base-ui/react/combobox";
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import {
-  use,
   useEffect,
   useMemo,
   useRef,
@@ -10,7 +9,6 @@ import {
   type KeyboardEvent,
 } from "react";
 
-import { calledAmong, PersonPicture } from "@/components/person";
 import {
   ComboboxList,
   ComboboxRoot,
@@ -20,11 +18,10 @@ import {
   type Item,
 } from "@/components/ui/combobox";
 import { onlyCloses } from "@/lib/press-outside";
-import { editsRecords } from "@/lib/roles";
 import { cn } from "@/lib/utils";
-import { cellOf, kindsOf, linesOf, offered, textsOf } from "@/sync/records/columns";
+import { cellOf, linesOf, offered, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
-import { newName, newText } from "@/sync/records/newcomers";
+import { newName } from "@/sync/records/newcomers";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType } from "@/sync/records/types";
 import {
@@ -36,139 +33,10 @@ import {
 import { oneOf } from "./changes";
 import { partOfEditor, type EditorProps } from "./leaving";
 import { useSay } from "./messages";
-import { type KindLook, KindLooks, NewMark, RecordMark } from "./record-mark";
+import { fits, noteOf, useOffer } from "./offer";
+import { NewMark } from "./record-mark";
 import { isTrashed, useShown, useSource, wordsOf, type Source } from "./source";
-import { Dot, isStatus, MarkOf, Value } from "./value";
-
-/** So long nobody types before records are looked for. */
-export const PAUSE = 150;
-
-/** Of a record it says the kind, because one that just changed can be unknown here for a moment. */
-export type Offered = Item & { kind?: string };
-export type Offer = {
-  items: Offered[];
-  /** Below the list: that it is not all, or not there. */
-  status?: string | undefined;
-};
-
-/** Whether a name has every word that somebody typed, however they write its letters. */
-export function fits(name: string, text: string) {
-  const plain = (it: string) => it.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
-  return plain(text)
-    .split(/\s+/)
-    .every((word) => plain(name).includes(word));
-}
-
-/** Longer names are not saved. */
-const LONGEST = 200;
-/**
- * The offer to add whoever has this name. It comes only once the server said that nobody has it, so
- * that nobody adds one twice because an answer is slow.
- */
-function newOne(kind: string, text: string, there: string[]): Item[] {
-  const name = text.trim();
-  const isThere = there.some((one) => one.toLowerCase() === name.toLowerCase());
-  if (!name || name.length > LONGEST || isThere) return [];
-  const mark = <Plus aria-hidden className="size-4 shrink-0" />;
-  return [{ value: newText(name), label: `New ${kind} “${name}”`, mark }];
-}
-
-/** Everything that this field can say, as far as it is known here. */
-export function useOffer(
-  is: FieldType,
-  text: string,
-  taken: string[],
-  isOpen: boolean,
-  /** What is chosen now, where somebody can also add one. */
-  now?: string,
-): Offer {
-  const source = useSource();
-  const { records, members, people } = source;
-  const kind = is.type === "link" ? is.kind : undefined;
-  const kinds = is.type === "link" ? kindsOf(is).join(" ") : "";
-  const severalKinds = kinds.includes(" ");
-  const looks = use(KindLooks);
-  const [answer, setAnswer] = useState<{
-    text: string;
-    found: Awaited<ReturnType<typeof records.findAny>>;
-  }>();
-  useEffect(() => {
-    if (!kinds || !isOpen) return;
-    let isLate = false;
-    const timer = setTimeout(
-      () =>
-        void records
-          .findAny(kinds.split(" "), text)
-          .then((found) => isLate || setAnswer({ text, found })),
-      text ? PAUSE : 0,
-    );
-    return () => {
-      isLate = true;
-      clearTimeout(timer);
-    };
-  }, [records, kinds, text, isOpen]);
-  return useMemo(() => {
-    if (is.type === "choice")
-      return {
-        // Somebody who only asks can name every option.
-        items: (now === undefined ? is.options : offered(is.options, now)).map((option) => ({
-          ...{ value: option.id, label: option.name },
-          mark: isStatus(is) && (
-            <span className="mx-1 flex">
-              <Dot option={option} />
-            </span>
-          ),
-        })),
-      };
-    if (is.type === "person") {
-      if (!members) return { items: [], status: "Loading the members…" };
-      // Whoever only asks can name everybody, and who has it now stays in sight.
-      const isAny = !is.edits || now === undefined;
-      const those = [...members.values()].filter(
-        ({ account_id, role }) => isAny || account_id === now || editsRecords(role),
-      );
-      const items = those.map((member) => ({
-        ...{ value: member.account_id, label: calledAmong(people, member) },
-        mark: <PersonPicture person={member} className="size-5 text-[0.625rem]" />,
-      }));
-      return { items: items.toSorted((a, b) => a.label.localeCompare(b.label, "en")) };
-    }
-    if (!answer) return { items: [], status: "Searching…" };
-    const { found } = answer;
-    if (!found) return { items: [], status: "Could not search. Check your connection." };
-    // The last answer stays until the next one is here. Enter must not choose a record from it
-    // that is not what they typed.
-    const isLast = answer.text !== text;
-    const items: Offered[] = found.found
-      .filter(({ id, name }) => !taken.includes(id) && (!isLast || fits(name, text)))
-      .map(({ id, kind, name }) => ({
-        ...{ value: id, label: name || "No name", kind },
-        mark: <RecordMark kind={kind} name={name || "No name"} />,
-        note: severalKinds ? among(source, looks, kind, id) : noteOf(source, kind, id),
-      }));
-    const chosen = now === undefined ? undefined : newName(now);
-    if (chosen !== undefined && fits(chosen, text))
-      items.unshift({ value: now!, label: chosen, mark: <NewMark kind={kind!} />, note: "New" });
-    if (isLast && !items.length) return { items, status: "Searching…" };
-    if (!isLast && now !== undefined && is.type === "link" && is.adds)
-      items.push(...newOne(kind!, text, [...found.found.map(({ name }) => name), chosen ?? ""]));
-    return { items, status: found.isAll ? undefined : "Type to find another one." };
-  }, [source, looks, severalKinds, is, kind, members, people, answer, taken, text, now]);
-}
-/** Of several kinds it says which one, and of somebody where they work. */
-export const among = (source: Source, looks: Record<string, KindLook>, kind: string, id: string) =>
-  (looks[kind]?.isPerson && noteOf(source, kind, id)) ||
-  `${kind[0]!.toUpperCase()}${kind.slice(1)}`;
-/** What tells one record from another one with the same name, such as where a contact works. */
-export function noteOf(source: Parameters<typeof wordsOf>[0], kind: string, id: string) {
-  const { records } = source;
-  const column = records.besideName(kind);
-  if (!column || !records.fields(kind)) return undefined;
-  const at = { kind, id, column };
-  const { is } = records.column(at)!;
-  const { text } = records.cell(at);
-  return isTrashed(records, is, text) ? undefined : wordsOf(source, is, text) || undefined;
-}
+import { hasDots, MarkOf, Value } from "./value";
 
 const none: string[] = [];
 /** Chooses an option, a person or another record. */
@@ -305,7 +173,7 @@ const FEW = 7;
  * open already, such as a filter.
  */
 export function PickMany({
-  is,
+  is: given,
   label,
   search,
   value,
@@ -342,10 +210,19 @@ export function PickMany({
   const source = useSource();
   const { records } = source;
   const [text, setText] = useState(typed);
+  // What a record has already stays in the list, also once the team took that option away.
+  const kept = value.join(" ");
+  const is = useMemo(
+    () =>
+      sets && given.type === "choice"
+        ? { ...given, options: offered(given.options, ...kept.split(" ")) }
+        : given,
+    [given, sets, kept],
+  );
   const isLink = is.type === "link";
-  const now = sets ? (value[0] ?? "") : undefined;
+  const now = sets && is.type !== "choice" ? (value[0] ?? "") : undefined;
   const { items: found, status } = useOffer(is, text, none, true, now);
-  const offered = [
+  const known = [
     ...found.filter(({ value }) => near.includes(value)),
     ...found.filter(({ value }) => !near.includes(value)),
   ];
@@ -353,8 +230,8 @@ export function PickMany({
   const [first] = useState(value);
   useShownRecords(records, isLink ? first : none);
   const itemOf = (id: string): Item => {
-    const known = offered.find((one) => one.value === id);
-    if (known) return known;
+    const there = known.find((one) => one.value === id);
+    if (there) return there;
     const isNew = newName(id) !== undefined;
     const mark = isLink && (isNew ? <NewMark kind={is.kind} /> : <MarkOf kind={is.kind} id={id} />);
     const note = isNew
@@ -365,15 +242,15 @@ export function PickMany({
     return { value: id, label: wordsOf(source, is, id), mark, note };
   };
   const added = value.filter((id) => newName(id) !== undefined && !first.includes(id));
-  const isLong = isLink || offered.length > FEW;
+  const isLong = isLink || known.length > FEW;
   const isSeen = isLong || !!text;
   const items =
     isLong && !text
       ? [
           ...[...new Set([...added, ...first, ...near])].map(itemOf),
-          ...offered.filter((one) => ![...first, ...near].includes(one.value)),
+          ...known.filter((one) => ![...first, ...near].includes(one.value)),
         ]
-      : offered.filter((one) => isLink || fits(one.label, text));
+      : known.filter((one) => isLink || fits(one.label, text));
   const hasEmpty = empty !== undefined && !text;
   const last: Item[] = hasEmpty
     ? [emptyItem]
@@ -464,7 +341,7 @@ const markOfNone = (is: FieldType) =>
   is.type === "person" || is.type === "link" ? (
     <span aria-hidden className="size-5 shrink-0 rounded-full border border-dashed border-hair-3" />
   ) : (
-    isStatus(is) && <span aria-hidden className="mx-1 size-1.5 shrink-0" />
+    hasDots(is) && <span aria-hidden className="mx-1 size-1.5 shrink-0" />
   );
 
 /**

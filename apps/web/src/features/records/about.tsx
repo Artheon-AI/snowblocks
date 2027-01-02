@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { kindsOf } from "@/sync/records/columns";
 import type { FieldType, Named } from "@/sync/records/types";
 import { useOf, useShown } from "@/sync/records/use-records";
-import { useOffer, type Offered } from "./picker";
+import { useOffer, type Offered } from "./offer";
 import { RecordLink } from "./record-link";
 import { useShownLines, useSource } from "./source";
 

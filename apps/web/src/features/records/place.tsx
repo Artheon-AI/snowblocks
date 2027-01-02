@@ -1,8 +1,10 @@
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
+import { isSeveral } from "@/sync/records/reading";
 import { useAside, useCell, useLacking, useOf } from "@/sync/records/use-records";
 import { Editor } from "./editor";
 import { isLeft, type Leaving } from "./leaving";
@@ -101,7 +103,18 @@ export function Place({
   }
   return (
     <div className="min-w-0">
-      {isEdited ? (
+      {column.is.type === "yes_no" ? (
+        <div className="flex min-h-(--row-h) items-center gap-2 px-2 max-sm:min-h-11">
+          <Checkbox
+            checked={cell.text === "true"}
+            aria-label={column.label}
+            disabled={!isOpen}
+            onCheckedChange={(isYes) => records.set(at, String(isYes))}
+            className="data-disabled:cursor-default"
+          />
+          <Mark cell={cell} />
+        </div>
+      ) : isEdited ? (
         <div
           // Over the dots at its end, which are for a value that nobody types in.
           className={cn("relative z-10", !isLine && "-mx-1.5")}
@@ -145,7 +158,7 @@ export function Place({
                 Loading…
               </span>
             ) : text && column.isAll ? (
-              <First is={column.is} all={lines} opens />
+              <First is={column.is} all={lines} opens whole={!isLine || isSeveral(column.is)} />
             ) : text ? (
               <Value
                 {...{ is: column.is, text, aside, isLine }}

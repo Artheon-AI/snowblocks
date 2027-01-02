@@ -45,7 +45,7 @@ export function RecordsToolbar({
   children: ReactNode;
 } & Pick<ComponentProps<typeof ColumnsButton>, "columns" | "arrange"> &
   Pick<ComponentProps<typeof SortButton>, "sort">) {
-  const { canEdit } = useSource();
+  const { records, canEdit } = useSource();
   const { arrange: arrangeStages } = useCrm();
   const { one, many, board } = recordKinds[kind];
   const what = `New ${one.toLowerCase()}`;
@@ -71,7 +71,10 @@ export function RecordsToolbar({
       )}
       {children}
       {!isNarrow && !isBoard && (
-        <ColumnsButton {...{ kind, columns, arrange }} widthOf={(name) => widthOf(kind, name)} />
+        <ColumnsButton
+          {...{ kind, columns, arrange }}
+          widthOf={(name) => widthOf(kind, name, records.column({ kind, column: name })?.is)}
+        />
       )}
       {!isNarrow && isBoard && <CardFields {...{ kind, card, arrange }} />}
       {board && <Layout {...{ isBoard, show }} />}

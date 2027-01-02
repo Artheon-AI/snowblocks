@@ -1,5 +1,6 @@
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
+import { ownType } from "@/sync/records/reading";
 import type { FieldType } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
 import { isTrashed } from "./source";
@@ -34,8 +35,8 @@ export function useLinked(records: RecordsOfPage, at: At) {
 }
 
 /** Whether somebody chooses the value from a list, and does not type it. */
-export const isChosen = ({ type }: FieldType) =>
-  type === "choice" || type === "person" || type === "link";
+export const isChosen = (is: FieldType) =>
+  ["choice", "person", "link"].includes(is.type) || ownType(is) === "rating";
 
 /**
  * How a cell can be changed: where it stands, not at all, or not here. Then it says why not, and

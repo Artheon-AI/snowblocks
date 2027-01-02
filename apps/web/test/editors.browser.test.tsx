@@ -13,6 +13,7 @@ import { asSent, knownFrom, settled } from "@/sync/records/newcomers";
 import type { EditField, Field, Problem, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { InCrm, type Opened } from "./native-blocks/crm/in-crm";
+import { everyType, own } from "./own-fields";
 import { jobTitle } from "./records/job-title";
 
 const about = (field: string, name = field) => ({
@@ -46,6 +47,7 @@ const fields: Field[] = [
     parts: [jobTitle],
   },
   { ...about("main_company", "Main company"), type: "main", of: "companies" },
+  ...everyType.map((type) => own(type)),
 ];
 const company = (id: string, name: string) => ({ kind: "company", id, version: 1, name });
 /** A company in the trash. Whoever links to it keeps the link. */
@@ -76,11 +78,14 @@ function Rows({ columns }: { columns: { name: string; width: number }[] }) {
 async function open({
   canEdit = true,
   columns = ["name"],
+  table = columns.slice(0, 2),
   hasPage = false,
   ...own
 }: Record<string, unknown> & {
   canEdit?: boolean;
   columns?: string[];
+  /** Those of the table. The first one is the head of its row. */
+  table?: string[];
   /** Show the page of the contact, whose fields have a tab in this narrow window. */
   hasPage?: boolean;
 }) {
@@ -183,7 +188,7 @@ async function open({
         ))}
       </dl>
       <div className="flex h-96 w-200 flex-col">
-        <Rows columns={columns.slice(0, 2).map((name) => ({ name, width: 300 }))} />
+        <Rows columns={table.map((name) => ({ name, width: 300 }))} />
       </div>
     </InCrm>,
   );
@@ -541,4 +546,73 @@ it("shows the empty fields when somebody asks, and keeps one that they filled in
   await page.getByRole("button", { name: "Hide empty fields" }).click();
   await expect.element(change("notes")).toBeVisible();
   await expect.element(change("location")).not.toBeInTheDocument();
+});
+
+/** A cell of the table, after the head of its row. */
+const cellAt = (index: number) => page.getByRole("gridcell").nth(index);
+
+it("reads what somebody types into a field of the team, and keeps what it cannot read", async () => {
+  const p = await open({
+    columns: ["own.number", "own.money"],
+    table: ["name", "own.number", "own.money"],
+  });
+  await cellAt(0).click();
+  // Typing starts the editor, and Tab goes on to the next cell.
+  await userEvent.keyboard("1,250.5{Tab}");
+  expect(last(p)).toEqual([["own.number", 1250.5]]);
+  await userEvent.keyboard("$18k{Enter}");
+  const wrong = page.getByRole("alert").filter({ hasText: "This workspace has amounts in EUR." });
+  await expect.element(wrong).toBeVisible();
+  const field = page.getByRole("textbox", { name: "money" });
+  await expect.element(field).toHaveValue("$18k");
+  await expect.element(field).toHaveFocus();
+  expect(p.sent).toHaveLength(1);
+  await userEvent.keyboard(`${all}18k{Enter}`);
+  await expect.element(wrong).not.toBeInTheDocument();
+  expect(last(p)).toEqual([["own.money", { once: "18000", currency: "EUR" }]]);
+});
+
+it("turns a yes or no with one press, and with the keyboard", async () => {
+  const p = await open({ columns: ["own.yes_no"], table: ["name", "own.yes_no"] });
+  const box = page.getByRole("checkbox", { name: "yes_no" });
+  await box.click();
+  expect(last(p)).toEqual([["own.yes_no", true]]);
+  await expect.element(box).toBeChecked();
+  // In the table the first press of a quick two chooses the cell, and the second turns it once.
+  await cellAt(0).dblClick();
+  await expect.element(box).not.toBeChecked();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(box).toBeChecked();
+  // A letter that says neither changes nothing.
+  const before = p.sent.length;
+  await userEvent.keyboard("z");
+  expect(p.sent).toHaveLength(before);
+});
+
+it("lets somebody who only reads see a yes or no, and not turn it", async () => {
+  const p = await open({
+    ...{ canEdit: false, "own.yes_no": true },
+    ...{ columns: ["own.yes_no"], table: ["name", "own.yes_no"] },
+  });
+  const box = page.getByRole("checkbox", { name: "yes_no" });
+  await expect.element(box).toBeChecked();
+  await expect.element(box).toBeDisabled();
+  await cellAt(0).click();
+  await userEvent.keyboard("{Enter}");
+  expect(p.sent).toEqual([]);
+});
+
+it("chooses several one after another, and a rating by its stars", async () => {
+  const p = await open({ columns: ["own.several", "own.rating"] });
+  await change("several").click();
+  await page.getByRole("option", { name: "South" }).click();
+  await page.getByRole("option", { name: "North" }).click();
+  await expect.element(page.getByRole("option", { name: "West" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => text(line("several"))).toContain("NorthSouth");
+  expect(p.sent.flat().map(({ want }) => want)).toEqual(["south", "north"]);
+  await change("rating").click();
+  await userEvent.keyboard("4{Enter}");
+  expect(last(p)).toEqual([["own.rating", 4]]);
+  await expect.element(page.getByRole("img", { name: "4 of 5" }).first()).toBeVisible();
 });

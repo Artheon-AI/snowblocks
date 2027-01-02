@@ -8,7 +8,8 @@ export function createFields({
   isWatched,
   told,
 }: {
-  ask: (kind: string) => Promise<Field[] | undefined>;
+  /** Null if the server refused, and nothing if nobody answered. */
+  ask: (kind: string) => Promise<Field[] | null | undefined>;
   /** Whether anything on the page needs them. */
   isWatched: () => boolean;
   /** Something is different. */
@@ -21,19 +22,23 @@ export function createFields({
     answered.forEach((all, kind) => fields.set(kind, options.over(kind, all)));
     told();
   });
-  const learning = new Map<string, "asked" | "again" | "failed">();
+  const learning = new Map<string, "asked" | "again" | "failed" | "refused">();
   let failures = 0;
   let later: ReturnType<typeof setTimeout> | undefined;
-  const retry = () =>
+  const hasFailed = (kind: string) => ["failed", "refused"].includes(learning.get(kind) ?? "");
+  const reached = () =>
     learning.forEach((state, kind) => {
       if (state === "failed") void learn(kind);
     });
   /** A page that shows nothing without them asks by itself, as its lists do. */
   function askLater() {
     clearTimeout(later);
-    later = setTimeout(() => isWatched() && retry(), retryAfter(++failures));
+    later = setTimeout(() => {
+      learning.forEach((state, kind) => state === "refused" && learning.set(kind, "failed"));
+      if (isWatched()) reached();
+    }, retryAfter(++failures));
   }
-  const isAsking = (kind: string) => learning.has(kind) && learning.get(kind) !== "failed";
+  const isAsking = (kind: string) => learning.has(kind) && !hasFailed(kind);
   async function learn(kind: string) {
     if (isAsking(kind)) return;
     learning.set(kind, "asked");
@@ -48,7 +53,7 @@ export function createFields({
       learning.delete(kind);
       failures = 0;
     } else {
-      learning.set(kind, "failed");
+      learning.set(kind, answer === null ? "refused" : "failed");
       askLater();
     }
     told();
@@ -58,14 +63,17 @@ export function createFields({
     fields,
     options,
     learn,
-    hasFailed: (kind: string) => learning.get(kind) === "failed",
-    /** Something is different by now, so an answer that is on its way can be too old. */
+    hasFailed,
+    /**
+     * Something is different by now, so an answer that is on its way can be too old. What the
+     * server refused waits for the next attempt.
+     */
     allAgain: () =>
       new Set([...fields.keys(), ...learning.keys()]).forEach((kind) => {
         if (isAsking(kind)) learning.set(kind, "again");
-        else void learn(kind);
+        else if (learning.get(kind) !== "refused") void learn(kind);
       }),
-    /** The server can be reached again. */
-    retry,
+    /** The server can be reached again. What it refused waits for the next attempt. */
+    reached,
   };
 }

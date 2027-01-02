@@ -62,9 +62,10 @@ export function createTimeline(
     isLate: () => boolean,
     from?: Pick<Found, "entries" | "next">,
     limit?: number,
-  ): Promise<Found | undefined> {
+  ): Promise<Found | null | undefined> {
     const history = await requests.history(about, from?.next, limit);
-    if (!history || isLate()) return undefined;
+    if (!history) return history;
+    if (isLate()) return undefined;
     const { revision, mark, linked, people, next, older, available } = history;
     store.take({ revision, mark, records: [], linked, people });
     const before = from?.entries ?? [];
@@ -148,6 +149,8 @@ export function createTimeline(
       const isUndo = !changed.length && !many.length;
       if (isUndo || changed.some(isAbout) || many.some(isIn)) runner.hear();
     },
+    reached: runner.reached,
+    /** Somebody does not wait for the next attempt. */
     retry: () => {
       if (now.failed) runner.restart();
     },

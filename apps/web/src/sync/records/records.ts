@@ -568,9 +568,9 @@ export function createRecords(
       }
       // Who has read no record yet has no point to hear news from, but may look at the options.
       if (!asked) learning.allAgain();
-      each((one) => one.retry());
-      timelines.forEach((timeline) => timeline.retry());
-      learning.retry();
+      each((one) => one.reached());
+      timelines.forEach((timeline) => timeline.reached());
+      learning.reached();
       keeping.forEach((run) => void keepRun(run));
       store.load();
       edits.askAgain();

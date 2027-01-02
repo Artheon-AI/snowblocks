@@ -285,7 +285,8 @@ export function createList(
     answering.push(...asking.splice(0));
     const taken = [...leaving].filter(([, { isTaken }]) => isTaken);
     const first = await requests.list(query);
-    if (!first || isLate()) return undefined;
+    if (!first) return first;
+    if (isLate()) return undefined;
     // The server knew that they are out, so whoever is in it now came back since.
     for (const [id, one] of taken) if (leaving.get(id) === one) leaving.delete(id);
     store.take(first);
@@ -317,7 +318,7 @@ export function createList(
     const known = now.ids.length;
     do {
       const more = await rest(found, isLate);
-      if (!more) return undefined;
+      if (!more) return more;
       found = more;
     } while (found.next && found.ids.length < known);
     return found;
@@ -345,12 +346,13 @@ export function createList(
     if (answer) learn(those, answer.lines);
     else told();
   }
-  async function rest(known: Found, isLate: () => boolean): Promise<Found | undefined> {
+  async function rest(known: Found, isLate: () => boolean): Promise<Found | null | undefined> {
     if (!known.next) return known;
     const more = await requests.ids(query, known.next);
-    // A record that moved meanwhile can be in both.
-    if (!more || isLate()) return undefined;
+    if (!more) return more;
+    if (isLate()) return undefined;
     store.shows(more);
+    // A record that moved meanwhile can be in both.
     const ids = [...new Set([...known.ids, ...more.ids])];
     const next = more.next ?? undefined;
     // The count is from another moment. Once every ID is here they say it themselves.
@@ -521,7 +523,8 @@ export function createList(
     hear(kinds: string[]) {
       if (!needs || kinds.some((kind) => needs!.includes(kind))) runner.hear();
     },
-    /** Do not wait for the next attempt. */
+    reached: runner.reached,
+    /** Somebody does not wait for the next attempt. */
     retry: () => {
       if (now.failed) runner.restart();
     },

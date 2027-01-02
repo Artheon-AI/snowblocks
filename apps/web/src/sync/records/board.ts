@@ -205,10 +205,11 @@ export function createBoard(
   const forget = (began: number) =>
     void (moves = moves.filter(({ after }) => after === undefined || after >= began));
   /** The first cards of each column, and then as many as are known now. */
-  async function read(isLate: () => boolean): Promise<Read | undefined> {
+  async function read(isLate: () => boolean): Promise<Read | null | undefined> {
     const began = ++reads;
     const first = await requests.board(query);
-    if (!first || isLate()) return undefined;
+    if (!first) return first;
+    if (isLate()) return undefined;
     store.take(first);
     needs = first.depends_on;
     const found = first.stages.map(columnOf);
@@ -226,7 +227,8 @@ export function createBoard(
     const all = await Promise.all(
       found.map((one) => rest(one, known.get(one.stage) ?? 0, isLate, hears)),
     );
-    return all.every((one) => !!one) ? { columns: all, began, day: its } : undefined;
+    if (all.every((one) => !!one)) return { columns: all, began, day: its };
+    return all.includes(null) ? null : undefined;
   }
   /** The next cards of a column, until so many are known. */
   async function rest(
@@ -238,7 +240,8 @@ export function createBoard(
     let column = from;
     while (column.next) {
       const more = await requests.column(query, column.stage, column.next);
-      if (!more || isLate()) return undefined;
+      if (!more) return more;
+      if (isLate()) return undefined;
       store.rely(more);
       hears(more.for_day ?? undefined);
       // A card that moved meanwhile can be in both.
@@ -406,7 +409,8 @@ export function createBoard(
     arranged(stages: string[]) {
       if (!columns || columns.some(({ stage }) => stages.includes(stage))) runner.hear();
     },
-    /** Do not wait for the next attempt. */
+    reached: runner.reached,
+    /** Somebody does not wait for the next attempt. */
     retry: () => {
       if (now.failed) runner.restart();
     },

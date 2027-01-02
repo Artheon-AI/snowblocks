@@ -60,9 +60,10 @@ export function createHits(
     set({ hits: found.hits, count: found.count, failed: false });
     day.answered(saidFor);
   }
-  async function read(isLate: () => boolean, before?: Known): Promise<Known | undefined> {
+  async function read(isLate: () => boolean, before?: Known): Promise<Known | null | undefined> {
     const found = await requests.hits(query, before?.next);
-    if (!found || isLate()) return undefined;
+    if (!found) return found;
+    if (isLate()) return undefined;
     store.shows(found);
     needs = found.depends_on;
     const hits = found.hits.flatMap(({ id, fields }) => fields.map((at) => ({ id, at })));
@@ -73,10 +74,10 @@ export function createHits(
     };
   }
   /** What comes behind these, to the end. */
-  async function rest(isLate: () => boolean, known: Known): Promise<Known | undefined> {
+  async function rest(isLate: () => boolean, known: Known): Promise<Known | null | undefined> {
     while (known.next) {
       const more = await read(isLate, known);
-      if (!more) return undefined;
+      if (!more) return more;
       known = more;
     }
     // A record that moved meanwhile can be in two answers. Whoever has all of them counts them.
@@ -111,6 +112,8 @@ export function createHits(
     hear(kinds: string[]) {
       if (!needs || kinds.some((kind) => needs!.includes(kind))) runner.hear();
     },
+    reached: runner.reached,
+    /** Somebody does not wait for the next attempt. */
     retry: () => {
       if (now.failed) runner.restart();
     },

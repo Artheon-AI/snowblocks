@@ -20,11 +20,11 @@ Results ask how many deals were won, where they get lost and how long they stay 
 
 **Only the Owner and Admins change the options of our fields, and only they take that back.** An undo that contains such a change is refused as a whole for an Editor, or half of it would be done. The options of an own field and the stages of a [list](0028-lists-and-their-entries.md) belong to every Editor, who makes the field or the list as well.
 
-**Shared views follow a removed option in the same change.** A filter that asked for it asks for the one that the records get. If they get none, the option falls out of the filter, as [ADR 29](0029-views-and-filters.md#a-filter) says.
+**Shared views follow a removed option in the same change.** A filter that asked for it asks for the one that the records get. If they get none, the option falls out of the filter, as [ADR 29](0029-views-and-filters.md#a-filter) says. The option remembers which one took its place.
 
 **A change can say what its author saw.** If somebody else changed that field meanwhile, it is refused and says who it was, as it does with a record. The app always says it. A terminal and an agent leave it out, and the last one counts.
 
-**Stages and reasons have no two of one name, whether in capitals or not.** People and agents call them by their names, and could not say which one they mean. There are up to 20 open stages, and up to 50 of everything else.
+**Stages and reasons have no two of one name, whether in capitals or not.** People and agents call them by their names, and could not say which one they mean. There are up to 20 stages in a list and 20 open ones for deals, and up to 250 options of everything else. A choice of countries has about 200.
 
 **A removed option keeps its row.** It is offered nowhere, and the history can still name it.
 

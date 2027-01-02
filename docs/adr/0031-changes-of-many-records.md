@@ -16,9 +16,11 @@ Date: 2027-01-02. Status: accepted.
 
 **A job goes on without its page.** It survives a restart of the server and goes on behind the last part that was saved. Whoever started it, the Owner and Admins can stop it, and what is done stays. It ends by itself when its person may no longer edit.
 
-**All parts are one [run](0018-how-records-are-saved.md#one-history-for-all-blocks), and are undone as one.** That undo is a job as well, and leaves alone what somebody changed since.
+**All parts are one [run](0018-how-records-are-saved.md#one-history-for-all-blocks), and are undone as one.** That undo is a job as well, and leaves alone what somebody changed since. Every Editor can start it. If it also takes back an option of one of our fields, only the Owner and Admins can, [as with every undo](0023-stages-stays-and-endings.md#stages).
 
 **Removing an option with more than 500 records is a job too.** From its start nobody can choose the option. The records move in parts, and the option goes with the last one. If the job is stopped, the option is offered again and the rest of the records still have it. An undo brings back the option before the records.
+
+**Handing over the records of somebody who left is a job too,** if there are more than 500. It holds several kinds of records. Their access ends first, and whoever hands over is the one who started it.
 
 **Open pages hear of the progress at most every two seconds,** and read their lists again at most every five. Everybody sees who changes how many records. A personal view is never named there.
 

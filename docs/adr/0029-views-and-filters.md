@@ -32,6 +32,8 @@ A [view](../../GLOSSARY.md) keeps a filter, an order, columns, a group, calculat
 
 **A condition on something gone stops the filter.** It shows no rows, no count and no sums, and says what is missing and who can bring it back. Commands, agents and large changes are refused. If only an option is gone, it falls out while others are left in the condition. Order, columns, groups and calculations of a field that is gone rest and come back with it.
 
+**A personal view follows a removed option only when it is read.** It keeps the option that it asked for, and the option says which one took its place. So nothing about the view is written anywhere, and after an undo it asks for the first option again. The same holds for changes that are not saved.
+
 **Whoever names a view and adds conditions gets less, never more.** The view and the added conditions both have to fit, also where the view joins its own by "or".
 
 | Alternative | Why not |

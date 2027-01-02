@@ -276,6 +276,7 @@ export function page(count = 3) {
     run: () => answer(undefined),
     option: () => answer(undefined),
     keepRun: () => answer(undefined),
+    field: () => answer(undefined),
     mentions: () => answer(undefined),
     stays: () => answer(undefined),
     subjects: () => answer(undefined),

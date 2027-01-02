@@ -21,6 +21,7 @@ export type Entry = Schemas["HistoryEntry"];
 export type Pointer = Extract<Entry, { entry: "pointer" }>;
 export type Change = Exclude<Entry, Pointer>;
 export type ChangedOption = Schemas["ChangedOption"];
+export type ChangedField = Schemas["ChangedField"];
 /** Whoever did something. An agent did it for a person, and the server by itself has nobody. */
 export type By = Pick<Change, "person" | "agent">;
 export type History = Schemas["RecordHistory"];
@@ -99,6 +100,8 @@ export type Column = {
   through?: string;
   /** The kind of record that the link leads to. */
   needs?: string;
+  /** It says something of the record that this other cell leads to, such as the status of a company. */
+  via?: { name: string; label: string };
   /** What the link says there. */
   part?: FieldPart;
   /** The cell with all of the values, where people choose them together. */
@@ -299,6 +302,15 @@ export type OptionChange = { list: string; id: string } & (
   /** `to` is the one that its records get. */
   | { remove: { to?: string } }
 );
+export type OwnType = Schemas["OwnType"];
+/** What people choose for a field of the team. */
+export type FieldSays = { name: string; ask: boolean };
+/** One change of the fields that the team added to a kind of record. */
+export type FieldChange = { kind: string } & (
+  | { add: FieldSays & { type: OwnType; options: { name: string; colour: string }[] } }
+  /** `saw` is what they saw of what they change. */
+  | { id: string; edit: Partial<FieldSays>; saw: Partial<FieldSays> }
+);
 /** Why a list stays as it is, with what the server says about it. */
 export type OptionRefused = { problem: Problem } & Partial<
   Pick<Extract<Schemas["Failure"], { error: "option_used" }>, "records" | "trashed" | "to"> &
@@ -385,6 +397,11 @@ export type Requests = {
     operation: string,
     change: OptionChange,
   ) => Promise<({ records: number } & Partial<RecordPoint>) | OptionRefused | undefined>;
+  /** Add or change a field of the team. `field` is what its records call it. */
+  field: (
+    operation: string,
+    change: FieldChange,
+  ) => Promise<({ field: string } & Partial<RecordPoint>) | { problem: Problem } | undefined>;
   /** Erase a record from the trash for good, if what goes with it is still what they `saw`. */
   erase: (operation: string, id: string, saw?: string) => Promise<Erased | undefined>;
   /** Take back a change or a run. The same operation goes on with it, until nothing is left. */

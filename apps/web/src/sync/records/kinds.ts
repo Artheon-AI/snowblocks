@@ -1,14 +1,25 @@
 import { addDays, type Days } from "@/lib/days";
 import { cellsOf } from "./columns";
 import type { At } from "./edits";
-import type { About, Field, Kind, Words } from "./types";
+import type { About, Field, Kind, RecordData, Words } from "./types";
 
 const noWords: Record<string, Words> = {};
 
 /** What the blocks say about their kinds, whatever stands in a record. */
 export function createKinds(kinds: Kind[], fields: ReadonlyMap<string, Field[]>) {
   const of = (kind: string) => kinds.find(({ name }) => name === kind);
+  /** An option of a choice, by its ID. */
+  function optionIn(kind: string, field: string, chosen: unknown) {
+    const is = fields.get(kind)?.find((one) => one.field === field);
+    return is?.type === "choice" ? is.options.find((one) => one.id === chosen) : undefined;
+  }
+  /** The option that a record has in this field. */
+  const optionOf = (record: RecordData, field: string) =>
+    optionIn(record.kind, field, (record as Record<string, unknown>)[field]);
   const answers = {
+    /** What the option of a choice is called, also one that the team removed meanwhile. */
+    optionName: ({ kind, column }: Pick<At, "kind" | "column">, id = "") =>
+      optionIn(kind, column, id)?.name ?? "another stage",
     /** The cell that says more about one of this kind where people choose one by its name. */
     besideName: (kind: string) => of(kind)?.beside,
     /** The cells that a table of this kind can have a column of. */
@@ -43,5 +54,5 @@ export function createKinds(kinds: Kind[], fields: ReadonlyMap<string, Field[]>)
     ...((!fields && of(kind ?? "")?.joins) || []),
     ...kinds.filter(({ isEntry }) => isEntry && !fields).map(({ name }) => name),
   ];
-  return { of, isSaidElsewhere, onTimelineOf, answers };
+  return { of, isSaidElsewhere, onTimelineOf, optionIn, optionOf, answers };
 }

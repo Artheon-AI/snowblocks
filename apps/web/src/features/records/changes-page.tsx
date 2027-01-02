@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { whenOf } from "@/lib/dates";
 import { useClock } from "@/lib/today";
 import { isOver } from "@/sync/records/act";
-import { isChange } from "@/sync/records/entries";
+import { fieldsOf, isChange } from "@/sync/records/entries";
 import type { Change, Undone } from "@/sync/records/types";
 import { useActs, useTimeline } from "@/sync/records/use-records";
 import { Activity } from "./activity";
@@ -123,7 +123,9 @@ function Head({ id }: { id: string }) {
   const many = isRun
     ? `${said(all)} ${all === 1 ? "change" : "changes"}, the last one`
     : newest.entry === "options"
-      ? "A change of what the whole team chooses from,"
+      ? fieldsOf(newest).length
+        ? "A change of the fields of the team,"
+        : "A change of what the whole team chooses from,"
       : `A change of ${said(newest.count)} ${newest.count === 1 ? "record" : "records"},`;
   return (
     <>

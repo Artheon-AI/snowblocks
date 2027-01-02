@@ -20,7 +20,7 @@ export const scopes = {
   "Snowblocks instance": Server,
 };
 /** The first page of each scope has its name. */
-export type SettingsPage = Scope | "Agents" | "Blocks" | "Pipeline";
+export type SettingsPage = Scope | "Agents" | "Blocks" | "Pipeline" | "Fields";
 /** What each page is called beside the others of its scope. */
 const pages: Partial<Record<Scope, [page: SettingsPage, name: string][]>> = {
   You: [
@@ -34,10 +34,17 @@ const pages: Partial<Record<Scope, [page: SettingsPage, name: string][]>> = {
   CRM: [
     ["CRM", "General"],
     ["Pipeline", "Pipeline"],
+    ["Fields", "Fields"],
   ],
 };
 const scopeOf = (page: SettingsPage): Scope =>
-  page === "Blocks" ? "Workspace" : page === "Agents" ? "You" : page === "Pipeline" ? "CRM" : page;
+  page === "Blocks"
+    ? "Workspace"
+    : page === "Agents"
+      ? "You"
+      : page === "Pipeline" || page === "Fields"
+        ? "CRM"
+        : page;
 
 export function SettingsWindow({
   page,
@@ -50,6 +57,7 @@ export function SettingsWindow({
   blocks,
   crm,
   pipeline,
+  fields,
   instance,
   theme,
   look,
@@ -71,6 +79,8 @@ export function SettingsWindow({
   crm: ReactNode;
   /** The stages of its deals and the reasons for losing one. */
   pipeline: ReactNode;
+  /** What its companies, contacts and deals can say. */
+  fields: ReactNode;
   /** About the instance itself, such as its address. */
   instance: ReactNode;
   theme: ReturnType<typeof useTheme>;
@@ -152,6 +162,8 @@ export function SettingsWindow({
               blocks
             ) : here === "Pipeline" ? (
               pipeline
+            ) : here === "Fields" ? (
+              fields
             ) : scope === "You" ? (
               <>
                 <section className="flex flex-col gap-(--space-2)">

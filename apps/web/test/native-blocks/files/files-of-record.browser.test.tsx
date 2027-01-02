@@ -50,7 +50,7 @@ async function open({ canEdit = true, files = [], transfers, add, move }: Given 
     kinds,
     {
       ...{ ids: nothing, hits: nothing, board: nothing, column: nothing, similar: nothing },
-      ...{ change: nothing, option: nothing, put: nothing, save: nothing },
+      ...{ change: nothing, option: nothing, field: nothing, put: nothing, save: nothing },
       ...{ keepRun: nothing, mentions: nothing, stays: nothing, subjects: nothing, erase: nothing },
       ...{ history: nothing, run: nothing, fields: () => Promise.resolve([]) },
       list({ kind }) {

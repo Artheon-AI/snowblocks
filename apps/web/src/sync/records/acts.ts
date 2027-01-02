@@ -22,7 +22,7 @@ export const MOST_AT_ONCE = 500;
 /** So many that are over are remembered. */
 const MOST = 50;
 /** After taking these back the records are where they were. */
-const stays: Did["did"][] = ["moved", "noted", "changed", "set", "part", "option"];
+const stays: Did["did"][] = ["moved", "noted", "changed", "set", "part", "option", "field"];
 /**
  * Deleting, bringing back, erasing and undoing: each until the server answered, however often it takes. It
  * knows as well what this person did last, for taking that back.
@@ -222,7 +222,8 @@ export function createActs({
       const change = records && by ? { change: by } : {};
       // Whatever it did not change is nothing that can be taken back.
       if (!left) undos.delete(target);
-      if (!left && !records && !answer.options?.length) done = steps.dropped(done, act.id);
+      const isOfTeam = !!answer.options?.length || !!answer.shapes?.length;
+      if (!left && !records && !isOfTeam) done = steps.dropped(done, act.id);
       // The history knows a part by the change that took it back.
       else if (part && by) done = steps.saved(done, act.id, by);
       const state = !left ? "done" : stopping.has(act.id) ? "stopped" : "doing";
@@ -465,6 +466,11 @@ export function createActs({
       moves.move({ kind, column, to, place, from, also, ids: [...from.keys()] });
     },
     changeOption,
+    /** They added or changed a field of the team, which the history calls this. */
+    changedField: (change: string, what: Extract<Did, { did: "field" }>) => {
+      done = steps.add(done, { id: change, change, what });
+      made();
+    },
     /** They changed something else that holds for everybody, which `back` takes back. */
     changedSetting: (called: string, back: Back) => {
       const id = crypto.randomUUID();

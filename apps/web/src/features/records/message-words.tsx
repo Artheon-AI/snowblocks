@@ -102,6 +102,16 @@ function Outcome({ act }: { act: Act }) {
     // The block that has them says more.
     case "option":
       return `${what.name} is ${what.what}`;
+    case "field": {
+      const did = {
+        added: "added",
+        edited: "changed",
+        removed: "deleted",
+        restored: "brought back",
+      };
+      const said = `${did[what.what]} the field ${what.name}`;
+      return isAgain ? `${said.charAt(0).toUpperCase()}${said.slice(1)} again` : `Undone: ${said}`;
+    }
     case "setting":
       return `Undone: changed ${what.called}`;
     case "run": {
@@ -202,7 +212,8 @@ export function Words({ act }: { act: Act }) {
   const stayed = undone?.stayed_count ?? 0;
   const [first] = undone?.stayed ?? [];
   /** Whether it did anything, also when that was no record. */
-  const isPart = !!undone && (undone.records > 0 || !!undone.options?.length);
+  const isPart =
+    !!undone && (undone.records > 0 || !!undone.options?.length || !!undone.shapes?.length);
   if (stayed && first) {
     if (stayed === 1 && !isPart) return <StayedValue one={first} />;
     // What came or went as a whole can be the one that stayed.

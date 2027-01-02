@@ -66,7 +66,14 @@ export function makeRecords() {
     kinds,
     {
       ...{ ids: nothing, hits: nothing, board: nothing, column: nothing, similar: nothing },
-      ...{ change: nothing, option: nothing, put: nothing, save: nothing, add: nothing },
+      ...{
+        change: nothing,
+        option: nothing,
+        field: nothing,
+        put: nothing,
+        save: nothing,
+        add: nothing,
+      },
       ...{ keepRun: nothing, mentions: nothing, stays: nothing, subjects: nothing, erase: nothing },
       ...{ history: nothing, run: nothing, undo: nothing, move: nothing },
       fields: (kind) => Promise.resolve(fields[kind] ?? []),

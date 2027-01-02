@@ -1,5 +1,13 @@
 import { Menu } from "@base-ui/react/menu";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, EyeOff, ListFilter } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  EyeOff,
+  ListFilter,
+  PencilLine,
+} from "lucide-react";
 import {
   useRef,
   useState,
@@ -10,6 +18,8 @@ import {
 } from "react";
 
 import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
+import { Popover } from "@/components/ui/popover";
+import { FieldPopover, mayClose } from "@/features/records/fields/field-form";
 import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
 import { AddColumn } from "./columns";
@@ -177,7 +187,13 @@ function Heading({
   hasLead: boolean;
   onKeyDown: (event: KeyboardEvent) => void;
 }) {
-  const { records } = useSource();
+  const { records, canEdit } = useSource();
+  /** A field of the team, which its people change from here. */
+  const own = canEdit
+    ? records.fields(kind)?.find((one) => one.own_type && one.field === name)
+    : undefined;
+  const [isEditing, edit] = useState(false);
+  const heading = useRef<HTMLDivElement>(null);
   const { label, is, by } = records.column({ kind, column: name })!;
   const [isOpen, setOpen] = useState(false);
   const isName = place === 0;
@@ -185,6 +201,7 @@ function Heading({
   const [up, down] = sortWords(is);
   const press = useRef({ x: 0, isMoved: false, wasOpen: false });
   const pulled = useRef({ x: 0, width: 0 });
+  /** What they chose asks for something itself, and has the keyboard then. */
   const isFiltering = useRef(false);
   const change = (open: boolean) => {
     if (open) isFiltering.current = false;
@@ -196,6 +213,7 @@ function Heading({
   const Arrow = sorted?.descending ? ArrowDown : ArrowUp;
   return (
     <div
+      ref={heading}
       role="columnheader"
       data-column=""
       aria-colindex={place + (hasLead ? 2 : 1)}
@@ -288,12 +306,39 @@ function Heading({
                   <MenuItem onClick={hide}>
                     <EyeOff aria-hidden /> Hide
                   </MenuItem>
+                  {own && (
+                    <>
+                      <MenuRule />
+                      <MenuItem
+                        onClick={() => {
+                          isFiltering.current = true;
+                          edit(true);
+                        }}
+                      >
+                        <PencilLine aria-hidden /> Edit field
+                      </MenuItem>
+                    </>
+                  )}
                 </>
               )}
             </Menu.Popup>
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
+      {own && (
+        <Popover
+          open={isEditing}
+          onOpenChange={(open, how) => (open || mayClose(how)) && edit(open)}
+        >
+          <FieldPopover
+            {...{ kind, anchor: heading }}
+            field={own}
+            finalFocus={() => heading.current?.querySelector("button") ?? true}
+            done={() => edit(false)}
+            cancel={() => edit(false)}
+          />
+        </Popover>
+      )}
       <span
         role="separator"
         aria-orientation="vertical"

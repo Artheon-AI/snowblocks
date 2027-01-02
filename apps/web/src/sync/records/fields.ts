@@ -39,8 +39,13 @@ export function createFields({
     }, retryAfter(++failures));
   }
   const isAsking = (kind: string) => learning.has(kind) && !hasFailed(kind);
-  async function learn(kind: string) {
-    if (isAsking(kind)) return;
+  const answers = new Map<string, Promise<void>>();
+  /** Ask for the fields of a kind, unless an answer is on its way, and wait for that. */
+  function learn(kind: string): Promise<void> {
+    if (!isAsking(kind)) answers.set(kind, askFor(kind));
+    return answers.get(kind)!;
+  }
+  async function askFor(kind: string) {
     learning.set(kind, "asked");
     told();
     const moment = options.moment();
@@ -57,12 +62,18 @@ export function createFields({
       askLater();
     }
     told();
-    if (isOld) void learn(kind);
+    if (isOld) await learn(kind);
+  }
+  /** Ask for the fields of a kind once more, and wait for an answer from after this moment. */
+  function learnAnew(kind: string) {
+    if (isAsking(kind)) learning.set(kind, "again");
+    return learn(kind);
   }
   return {
     fields,
     options,
     learn,
+    learnAnew,
     hasFailed,
     /**
      * Something is different by now, so an answer that is on its way can be too old. What the
@@ -70,8 +81,7 @@ export function createFields({
      */
     allAgain: () =>
       new Set([...fields.keys(), ...learning.keys()]).forEach((kind) => {
-        if (isAsking(kind)) learning.set(kind, "again");
-        else if (learning.get(kind) !== "refused") void learn(kind);
+        if (learning.get(kind) !== "refused") void learnAnew(kind);
       }),
     /** The server can be reached again. What it refused waits for the next attempt. */
     reached,

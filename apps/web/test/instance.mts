@@ -68,6 +68,7 @@ import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mt
 import { browserNames } from "./names.mts";
 import { browserNewDay } from "./new-day.mts";
 import { browserNextStep } from "./next-step.mts";
+import { browserTeamFields } from "./team-fields.mts";
 import { checkPictures } from "./picture-commands.mts";
 import { checkFileCommands } from "./file-commands.mts";
 import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
@@ -121,6 +122,7 @@ const inBrowser: Record<string, Journey | WithTwo> = {
   "names-browser": async (a, open) => browserNames(a, await open()),
   "new-day-browser": async (a, open) => browserNewDay(a, await open()),
   "next-step-browser": async (a, open) => browserNextStep(a, await open()),
+  "team-fields-browser": async (a, open) => browserTeamFields(a, await open()),
   "follow-ups-browser": async (a, open) => browserFollowUps(a, await open()),
   "departure-browser": async (a, open) => browserDeparture(a, await open()),
   "sign-in-browser": async (a, open) => {

@@ -206,16 +206,16 @@ export function EditDay({ is, at, leave: left, ...props }: EditorProps & { is: F
   );
 }
 
-/** All records that a field links to, in a list to tick. */
+/** Everything that a field has several of, in a list to tick: records, or options of the team. */
 export function EditLinks({ at, leave: left, ...props }: EditorProps) {
   const { records } = useSource();
-  const { is, of } = useColumn(records, at)!;
+  const { is, asks } = useColumn(records, at)!;
   const { text } = useCell(records, at);
   const all = linesOf(text);
   // Whoever is in the trash keeps the link, and nobody sees them here.
   const hidden = hiddenIn(records, at);
   const shown = all.filter((one) => !hidden.includes(one));
-  const most = records.fields(at.kind)!.find(({ field }) => field === of)!.most! - hidden.length;
+  const most = records.fields(at.kind)!.find(({ field }) => field === asks)!.most! - hidden.length;
   return (
     <Pop
       {...props}

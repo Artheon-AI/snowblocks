@@ -7,7 +7,7 @@ import { dayFor, dayLabel } from "@/lib/days";
 import { useClock, useTodayHere } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { isOver } from "@/sync/records/act";
-import { cellOf } from "@/sync/records/columns";
+import { cellOf, linesOf } from "@/sync/records/columns";
 import { keyOf } from "@/sync/records/entries";
 import type { About, Change, Entry as AnyEntry } from "@/sync/records/types";
 import { useActs, useFields, useOf, useSeen } from "@/sync/records/use-records";
@@ -231,8 +231,12 @@ function useIsStill(entry: Change, isAtRecord: boolean) {
       // Nobody can compare the first words with a text. The undo says what became of it.
       if (isInPart) return true;
       const isOne = "most" in is && !!is.most && column === is.field;
-      const cell = isOne ? cellOf.value(is.field, after || before) : column;
-      return records.column({ kind: entry.kind, column: cell })?.read(seen) === after;
+      const reads = (column: string) => records.column({ kind: entry.kind, column })?.read(seen);
+      if (!isOne) return reads(column) === after;
+      // Several choices are one part, and each of them has to be there still, or not.
+      return linesOf(after || before).every(
+        (one) => reads(cellOf.value(is.field, one)) === (after && one),
+      );
     },
   );
 }

@@ -10,6 +10,7 @@ import { useSource } from "@/features/records/source";
 import { useToday } from "@/lib/today";
 import { MOST_AT_ONCE } from "@/sync/records/acts";
 import { cn } from "@/lib/utils";
+import { isSeveral } from "@/sync/records/reading";
 import { useColumn } from "@/sync/records/use-records";
 import { FieldList } from "./field-list";
 import type { Ticks } from "./ticks";
@@ -68,6 +69,8 @@ function useCanSay(kind: string) {
     const at = { kind, column };
     return (
       ["choice", "person", "date"].includes(is.type) &&
+      // One press would take away the other choices that each record has.
+      !isSeveral(is) &&
       !made &&
       !part &&
       !records.depends(at) &&

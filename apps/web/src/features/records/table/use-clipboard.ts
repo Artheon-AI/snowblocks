@@ -8,6 +8,7 @@ import { goneFrom, linkedFrom, wayOf, type Way } from "@/features/records/way";
 import { todayIn } from "@/lib/days";
 import { kindsOf, linesOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
+import { readValue } from "@/sync/records/reading";
 import type { OwnCell } from "./own-cell";
 import { copied, OWN, pasted, theOne } from "./clipboard";
 
@@ -63,7 +64,8 @@ export function useClipboard(
       ...{ id: member.account_id, name: member.name, called: called(member) },
     }));
     const today = todayIn(zone);
-    const about = { today, days: records.daysOf(at, today) };
+    const before = is.type === "money" ? readValue(is, records.cell(at).text) : undefined;
+    const about = { today, days: records.daysOf(at, today), before };
     let what = pasted({ is, label, ...(isAll && { isAll }) }, given, people, about);
     if (what && "find" in what && is.type === "link") {
       const before = seenIn(at);

@@ -1,3 +1,4 @@
+import { isSeveral, ownType } from "@/sync/records/reading";
 import type { FieldType, Query } from "@/sync/records/types";
 
 /** A column by the name of its cells, and how wide it is. */
@@ -70,14 +71,16 @@ function readLayout(saved: TableLayout | null): TableLayout {
 }
 
 /** Whether it is an amount or a number, which stands at the right. */
-export const isCounted = ({ type }: FieldType) =>
-  type === "number" || type === "money" || type === "days";
+export const isCounted = (is: FieldType) =>
+  ["number", "money", "days"].includes(is.type) && ownType(is) !== "rating";
 /** What the two orders of a column are called. */
 export function sortWords(is: FieldType): [up: string, down: string] {
   const { type } = is;
+  if (ownType(is) === "rating") return ["Lowest first", "Highest first"];
+  if (type === "yes_no") return ["No first", "Yes first"];
   if (isCounted(is)) return ["Smallest first", "Largest first"];
   if (type === "date" || type === "moment") return ["Earliest first", "Latest first"];
-  if (type === "choice") return ["First to last", "Last to first"];
+  if (type === "choice" && !isSeveral(is)) return ["First to last", "Last to first"];
   // Something to do stands by its day.
   if (type === "link" && is.kind === "task") return ["Due soonest first", "Due latest first"];
   return ["A to Z", "Z to A"];

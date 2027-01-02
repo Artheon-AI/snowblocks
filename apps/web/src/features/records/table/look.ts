@@ -22,6 +22,8 @@ export function saysSo(
   const sought = fold(look.trim());
   if (!sought || !text) return false;
   switch (is.type) {
+    case "yes_no":
+      return false;
     case "phone": {
       const digits = /\p{L}/u.test(sought) ? "" : digitsIn(sought);
       return !!digits && digitsIn(text).includes(digits);

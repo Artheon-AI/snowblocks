@@ -1,7 +1,8 @@
 import { addDays, periodDays, wholeDay, type Day } from "@/lib/days";
 import { invalid } from "@/features/records/refused";
 import { readAmount, readMoney } from "@/lib/amounts";
-import { kindsOf, valueFrom } from "@/sync/records/columns";
+import { kindsOf } from "@/sync/records/columns";
+import { ownType, readValue } from "@/sync/records/reading";
 import type { Column, Field, FieldType, Query } from "@/sync/records/types";
 
 export type Condition = NonNullable<Query["where"]>[number];
@@ -12,8 +13,8 @@ export type Filter = {
   /** What the list is asked about, see `Column.asks`. */
   field: string;
   is: Operator;
-  /** Texts, numbers as they are typed, days, periods, or the IDs of those that are chosen. */
-  value: string | number | string[];
+  /** Texts, numbers as they are typed, days, periods, yes or no, or the IDs of those chosen. */
+  value: string | number | boolean | string[];
   /** Those that say nothing there fit too. */
   orEmpty?: boolean;
   /** The view has it by itself, so it always counts. */
@@ -74,6 +75,7 @@ export const saysAll = ({ is }: Pick<Filter, "is">) => is === "empty" || is === 
 /** It asks nothing, because it has no value yet. */
 export const isBlank = ({ is, value }: Filter) =>
   !saysAll({ is }) &&
+  typeof value !== "boolean" &&
   (typeof value === "number"
     ? value < 1
     : !(typeof value === "string" ? value.trim() : value).length);
@@ -108,16 +110,24 @@ export function whyNot(is: FieldType, typed: string): string | undefined {
 /** What an amount is compared with. Nothing if what somebody typed is none. */
 export function amountFrom(is: FieldType, typed: string) {
   if (is.type === "money") return isElsewhere(is, typed) ? undefined : readAmount(typed);
-  const number = valueFrom({ type: "number", whole: false }, typed);
+  const number = readValue({ type: "number", whole: false }, typed);
   return typeof number === "number" ? number : undefined;
 }
+
+/** With how many stars a rating can be compared, so that some are left on that side. */
+export const starsFor = (is: Operator) => (is === "less_than" ? [2, 3, 4, 5] : [1, 2, 3, 4]);
 
 type About = Pick<Column, "is" | "asks" | "made" | "needed">;
 /** Whether nothing at all is something that the field can say. */
 export const canBeEmpty = ({ made, needed }: About) => !made && !needed;
 /** Whether nothing at all could be an answer that this condition leaves out. */
 export const takesEmpty = (column: About, { is }: Filter) =>
-  canBeEmpty(column) && is !== "is_not" && is !== "empty" && is !== "filled";
+  // Whoever never answered a yes or no fits "no" already.
+  canBeEmpty(column) &&
+  column.is.type !== "yes_no" &&
+  is !== "is_not" &&
+  is !== "empty" &&
+  is !== "filled";
 
 /** The same question in another way. It keeps the value where that makes sense there too. */
 function turned(filter: Filter, is: Operator): Filter {
@@ -146,9 +156,11 @@ export const waysOf = (operators: Operator[], filter: Filter) =>
     }));
 
 /** A new condition about a field, which only needs its value. */
-export function newFilter({ asks }: About, operators: Operator[]): Filter {
+export function newFilter({ is: type, asks }: About, operators: Operator[]): Filter {
   const is = operators.includes("during") ? "during" : operators[0]!;
-  return { id: crypto.randomUUID(), field: asks, is, value: is === "is" ? [] : "" };
+  // Of the two answers it starts with the one that people look for.
+  const value = type.type === "yes_no" ? true : is === "is" ? [] : "";
+  return { id: crypto.randomUUID(), field: asks, is, value };
 }
 /** The same condition about another field. What makes no sense there is asked for again. */
 export function about(
@@ -159,6 +171,7 @@ export function about(
   const isSame =
     from.is.type === to.is.type &&
     to.is.type !== "choice" &&
+    (ownType(from.is) === "rating") === (ownType(to.is) === "rating") &&
     (from.is.type !== "link" ||
       to.is.type !== "link" ||
       kindsOf(from.is).join() === kindsOf(to.is).join()) &&
@@ -183,7 +196,7 @@ export function conditionsOf(
     const more = orEmpty && column && takesEmpty(column, filter) ? { or_empty: true } : {};
     if (Array.isArray(value))
       return [{ field, is, value: value.length > 1 ? value : value[0], ...more }];
-    if (typeof value === "number") return [{ field, is, value, ...more }];
+    if (typeof value !== "string") return [{ field, is, value, ...more }];
     if (compares[is] !== "amount") {
       return [{ field, is, value: value.trim(), ...more }];
     }

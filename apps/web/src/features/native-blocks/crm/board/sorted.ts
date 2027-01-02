@@ -2,6 +2,7 @@ import { totalOf, type Money } from "@/lib/amounts";
 import type { Source } from "@/features/records/source";
 import type { TaskData } from "@/features/native-blocks/crm/tasks/tasks-of";
 import { textsOf } from "@/sync/records/columns";
+import { isSeveral } from "@/sync/records/reading";
 import type { Field, Query, RecordData } from "@/sync/records/types";
 
 type Key = string | number | undefined;
@@ -9,9 +10,20 @@ type Key = string | number | undefined;
 function keyOf({ records, members }: Pick<Source, "records" | "members">, is: Field) {
   return (record: RecordData): Key => {
     const says = (record as Record<string, unknown>)[is.field];
+    // Whoever never answered stands with no.
+    if (is.type === "yes_no") return says === true ? 1 : 0;
     if (says == null) return undefined;
     switch (is.type) {
       case "choice":
+        if (isSeveral(is)) {
+          const names = is.options.filter(({ id }) => textsOf(record, is.field).includes(id));
+          return names.length
+            ? names
+                .map(({ name }) => name.toLowerCase())
+                .toSorted()
+                .join(", ")
+            : undefined;
+        }
         return is.options.findIndex(({ id }) => id === says);
       case "number":
         return Number(says);

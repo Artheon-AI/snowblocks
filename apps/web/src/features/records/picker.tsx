@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/combobox";
 import { onlyCloses } from "@/lib/press-outside";
 import { cn } from "@/lib/utils";
-import { cellOf, linesOf, textsOf } from "@/sync/records/columns";
+import { cellOf, linesOf, offered, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import { newName } from "@/sync/records/newcomers";
 import type { RecordsOfPage } from "@/sync/records/records";
@@ -36,7 +36,7 @@ import { useSay } from "./messages";
 import { fits, noteOf, useOffer } from "./offer";
 import { NewMark } from "./record-mark";
 import { isTrashed, useShown, useSource, wordsOf, type Source } from "./source";
-import { isStatus, MarkOf, Value } from "./value";
+import { hasDots, MarkOf, Value } from "./value";
 
 const none: string[] = [];
 /** Chooses an option, a person or another record. */
@@ -173,7 +173,7 @@ const FEW = 7;
  * open already, such as a filter.
  */
 export function PickMany({
-  is,
+  is: given,
   label,
   search,
   value,
@@ -210,10 +210,19 @@ export function PickMany({
   const source = useSource();
   const { records } = source;
   const [text, setText] = useState(typed);
+  // What a record has already stays in the list, also once the team took that option away.
+  const kept = value.join(" ");
+  const is = useMemo(
+    () =>
+      sets && given.type === "choice"
+        ? { ...given, options: offered(given.options, ...kept.split(" ")) }
+        : given,
+    [given, sets, kept],
+  );
   const isLink = is.type === "link";
-  const now = sets ? (value[0] ?? "") : undefined;
+  const now = sets && is.type !== "choice" ? (value[0] ?? "") : undefined;
   const { items: found, status } = useOffer(is, text, none, true, now);
-  const offered = [
+  const known = [
     ...found.filter(({ value }) => near.includes(value)),
     ...found.filter(({ value }) => !near.includes(value)),
   ];
@@ -221,8 +230,8 @@ export function PickMany({
   const [first] = useState(value);
   useShownRecords(records, isLink ? first : none);
   const itemOf = (id: string): Item => {
-    const known = offered.find((one) => one.value === id);
-    if (known) return known;
+    const there = known.find((one) => one.value === id);
+    if (there) return there;
     const isNew = newName(id) !== undefined;
     const mark = isLink && (isNew ? <NewMark kind={is.kind} /> : <MarkOf kind={is.kind} id={id} />);
     const note = isNew
@@ -233,15 +242,15 @@ export function PickMany({
     return { value: id, label: wordsOf(source, is, id), mark, note };
   };
   const added = value.filter((id) => newName(id) !== undefined && !first.includes(id));
-  const isLong = isLink || offered.length > FEW;
+  const isLong = isLink || known.length > FEW;
   const isSeen = isLong || !!text;
   const items =
     isLong && !text
       ? [
           ...[...new Set([...added, ...first, ...near])].map(itemOf),
-          ...offered.filter((one) => ![...first, ...near].includes(one.value)),
+          ...known.filter((one) => ![...first, ...near].includes(one.value)),
         ]
-      : offered.filter((one) => isLink || fits(one.label, text));
+      : known.filter((one) => isLink || fits(one.label, text));
   const hasEmpty = empty !== undefined && !text;
   const last: Item[] = hasEmpty
     ? [emptyItem]
@@ -332,7 +341,7 @@ const markOfNone = (is: FieldType) =>
   is.type === "person" || is.type === "link" ? (
     <span aria-hidden className="size-5 shrink-0 rounded-full border border-dashed border-hair-3" />
   ) : (
-    isStatus(is) && <span aria-hidden className="mx-1 size-1.5 shrink-0" />
+    hasDots(is) && <span aria-hidden className="mx-1 size-1.5 shrink-0" />
   );
 
 /**

@@ -1,4 +1,5 @@
 import { readMoney, sayAmount, type Money, type Refused } from "@/lib/amounts";
+import { ownType } from "@/sync/records/reading";
 import type { FieldType } from "@/sync/records/types";
 
 /** What is wrong with an amount that somebody typed, by what was read of it. */
@@ -17,9 +18,17 @@ export function invalid(is: FieldType, text = "") {
     case "text":
       return `This does not fit. ${is.longest.toLocaleString("en")} characters are the most.`;
     case "number":
+      if (ownType(is) === "rating") return "Choose 1 to 5 stars.";
       return is.whole ? "This is not a whole number." : "This is not a number.";
-    case "money":
-      return refusedMoney(is.currencies, readMoney(text));
+    case "money": {
+      const read = readMoney(text);
+      const isMonthly = typeof read !== "string" && read.monthly !== undefined;
+      // A field that the team added has one amount, and nothing that is paid each month.
+      if (ownType(is) && isMonthly) return "Write one amount, such as 7,200.";
+      return refusedMoney(is.currencies, read);
+    }
+    case "yes_no":
+      return "Write yes or no.";
     case "date":
       return "This is not a day.";
     case "email":

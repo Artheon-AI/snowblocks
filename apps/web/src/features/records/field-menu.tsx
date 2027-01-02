@@ -98,7 +98,9 @@ function Inside({
   const { is, of, needed, made, part, fields: own } = column;
   const cell = useCell(records, at);
   const lines = useShownLines(is, column.isAll ? cell.text : "");
-  const one = useShownText(is, cell.text);
+  const shown = useShownText(is, cell.text);
+  // A no is an answer here, and not the same as none.
+  const one = is.type === "yes_no" ? cell.text : shown;
   const text = column.isAll ? (lines[0] ?? "") : one;
   const seen = useSeen(records, at.id);
   const words = (column.isAll ? lines : [text]).map((one) => wordsOf(from, is, one)).join(", ");

@@ -2,8 +2,9 @@ import type { ClipboardEvent } from "react";
 
 import { invalid } from "@/features/records/refused";
 import { readMoney, totalOf } from "@/lib/amounts";
-import { addDays, isWithin, readDay, wholeDay, type Day, type Days } from "@/lib/days";
-import { kindsOf, linesOf, offered } from "@/sync/records/columns";
+import { addDays, isWithin, wholeDay, type Day, type Days } from "@/lib/days";
+import { kindsOf, linesOf, offered, textOf } from "@/sync/records/columns";
+import { isSeveral, ownType, readValue } from "@/sync/records/reading";
 import type { Column, FieldType } from "@/sync/records/types";
 
 /** The kind of text on the clipboard that keeps what a value is, for a paste in Snowblocks. */
@@ -44,8 +45,8 @@ export function pasted(
   { is, label, isAll }: Pick<Column, "is" | "label" | "isAll">,
   { words, own }: { words: string; own: string },
   members: Named[],
-  /** Which day it is, and which ones the cell can say. */
-  { today, days }: { today: Day; days: Days },
+  /** Which day it is, which ones the cell can say, and the amount that is there. */
+  { today, days, before }: { today: Day; days: Days; before?: unknown },
 ): Pasted {
   const text = words.replace(/\r\n?/g, "\n").replace(/\n$/, "");
   const hasLines = is.type === "text" && is.lines;
@@ -56,6 +57,21 @@ export function pasted(
   const same = readOwn(own);
   if (is.type === "choice") {
     const options = offered(is.options);
+    if (isSeveral(is)) {
+      const own = same?.type === "choice" ? linesOf(same.text) : [];
+      if (own.length && own.every((id) => options.some((one) => one.id === id)))
+        return { text: own.join("\n") };
+      // One with a comma in its name is found by all of it.
+      const names = options.some(isCalled(name)) ? [name] : name.split(/[,;]/);
+      const all = names
+        .map((one) => one.trim())
+        .filter(Boolean)
+        .map((one) => theOne(options, one, `${label} has no option “${one}”.`));
+      const problem = all.find((one) => one && "problem" in one);
+      return (
+        problem ?? { text: all.map((one) => (one && "text" in one ? one.text : "")).join("\n") }
+      );
+    }
     const id = same?.type === "choice" && options.find((one) => one.id === same.text)?.id;
     return id ? { text: id } : theOne(options, name, `${label} has no option “${name}”.`);
   }
@@ -71,7 +87,7 @@ export function pasted(
       ? { text: same.text }
       : { problem: `Only one ${is.kind} fits here.` };
   }
-  if (is.type === "money") {
+  if (is.type === "money" && !ownType(is)) {
     const value = same?.type === "money" ? same.text : name;
     const read = readMoney(value);
     const fits =
@@ -79,14 +95,21 @@ export function pasted(
     return fits ? { text: value } : { problem: `“${name}”: ${invalid(is, value)}` };
   }
   if (is.type === "date") {
-    const day = same?.type === "date" ? same.text : readDay(name, today, !!days.last);
-    if (!day) return { problem: `“${name}” is not a day.` };
+    const day =
+      same?.type === "date" ? same.text : readValue(is, name, { today, isPast: !!days.last });
+    if (typeof day !== "string") return { problem: `“${name}” is not a day.` };
     if (isWithin(day, days)) return { text: day };
     return {
       problem: days.last
         ? `${label} cannot be a day that lies ahead.`
         : `Choose a day from ${days.first === addDays(today, 1) ? "tomorrow" : wholeDay(days.first!)} on.`,
     };
+  }
+  if (is.type === "number" || is.type === "money" || is.type === "yes_no") {
+    const value = same?.type === is.type ? same.text : name;
+    const read = readValue(is, value, { before });
+    if (read === undefined) return { problem: `“${name}”: ${invalid(is, value)}` };
+    return { text: is.type === "yes_no" ? textOf(read) : value };
   }
   return { text };
 }

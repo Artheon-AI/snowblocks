@@ -1,4 +1,5 @@
 import { cellOf, isInPart, saidIn, textOf, wordsIn } from "@/sync/records/columns";
+import { isSeveral } from "@/sync/records/reading";
 import type { Did } from "@/sync/records/steps";
 import type { Change, Field, FieldPart, FieldType, RunValue, Words } from "@/sync/records/types";
 
@@ -136,6 +137,7 @@ function saidOtherwise(is: Field, before: unknown, after: unknown): Part[] {
 /** Of which kind the other record is, where a link can lead to several. */
 const kindIn = (link: unknown) => (link as { kind?: string } | null | undefined)?.kind;
 function several(is: Field, own: Replaced[]): Part[] {
+  if (isSeveral(is)) return choices(is, own);
   const what = oneOf(is);
   const [added, removed] = [own.filter((one) => !one.before), own.filter((one) => !one.after)];
   const whatOne = (value: unknown) => (is.type === "link" && kindIn(value)) || what;
@@ -166,6 +168,36 @@ function several(is: Field, own: Replaced[]): Part[] {
     };
     return { ...part, did: from && to ? "changed" : to ? "added" : "removed" };
   });
+}
+
+/** "added North, South to the markets". They are chosen together, and each is saved by itself. */
+function choices(is: Field, own: Replaced[]): Part[] {
+  const what = small(is.name);
+  const all = (key: "before" | "after") => own.map((one) => textOf(one[key])).filter(Boolean);
+  const [added, removed] = [all("after"), all("before")].map((ids) => ids.join("\n"));
+  const part = { column: is.field, what, is };
+  return [
+    ...(added
+      ? [
+          {
+            ...part,
+            did: "added" as const,
+            before: "",
+            after: added,
+            own: `added {to} to the ${what}`,
+          },
+        ]
+      : []),
+    ...(removed
+      ? [
+          {
+            ...part,
+            did: "removed" as const,
+            ...{ before: removed, after: "", own: `removed {from} from the ${what}` },
+          },
+        ]
+      : []),
+  ];
 }
 
 /** The records that an entry names. */

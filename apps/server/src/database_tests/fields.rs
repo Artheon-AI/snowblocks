@@ -2,7 +2,7 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::actions::joins;
+use super::actions::{Server, joins};
 use super::records::Office;
 use super::undo::{edit, undo};
 
@@ -301,4 +301,51 @@ async fn a_save_waits_for_a_removal_and_cannot_fill_a_field_that_went() {
     let (removed, saved) = tokio::join!(remove, save);
     assert_eq!(removed.0, 200);
     assert_eq!(saved.0, 409);
+}
+
+/// `reading.test.ts` reads the same table for the page. Where a command answers in another way the
+/// table says so under `command`.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_command_saves_what_the_page_reads_for_each_type() {
+    let examples: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../../crates/actions/src/record/values.json"
+    ))
+    .unwrap();
+    let office = Office::open().await;
+    let server = Server::start(&office.db).await;
+    let who = &office.business.owner;
+    let mut keys = std::collections::HashMap::new();
+    for example in &examples {
+        let of = example["type"].as_str().unwrap();
+        if !keys.contains_key(of) {
+            let add = ask(json!({"add":{"name":of,"type":of}}));
+            let added = office.ok(who, CHANGE, add).await;
+            keys.insert(of, added["field"]["key"].as_str().unwrap().to_owned());
+        }
+        let key = &keys[of];
+        let id = office.add(who, json!({"first_name":"Ada"})).await;
+        let typed = format!("{key}={}", example["typed"].as_str().unwrap());
+        let line = ["record", "edit", &id, "--version", "1", &typed];
+        let answer = server.typed(&who.token, &line).await;
+        let mut saved = office.read(who, &id).await[key].take();
+        if let Some(money) = saved.as_object_mut() {
+            money.remove("total");
+        }
+        let is_refused = match &example["command"] {
+            Value::Null => example["refused"] == true,
+            other => other == "refused",
+        };
+        let wanted = match &example["command"] {
+            _ if is_refused => &Value::Null,
+            Value::Null => &example["value"],
+            other => other,
+        };
+        assert_eq!(&saved, wanted, "{example}: {answer}");
+        assert_eq!(
+            answer["error"].is_string(),
+            is_refused,
+            "{example}: {answer}"
+        );
+    }
 }

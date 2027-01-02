@@ -1,0 +1,54 @@
+[
+  { "type": "number", "typed": "1250.5", "value": 1250.5 },
+  { "type": "number", "typed": "1,250.5", "value": 1250.5, "command": "refused" },
+  { "type": "number", "typed": "1 250", "value": 1250, "command": "refused" },
+  { "type": "number", "typed": "18k", "value": 18000, "command": "refused" },
+  { "type": "number", "typed": "18 K", "value": 18000, "command": "refused" },
+  { "type": "number", "typed": "1.005k", "value": 1005, "command": "refused" },
+  { "type": "number", "typed": "1,250k", "value": 1250000, "command": "refused" },
+  { "type": "number", "typed": " -3 ", "value": -3 },
+  { "type": "number", "typed": "2.0", "value": 2 },
+  { "type": "number", "typed": "0", "value": 0 },
+  { "type": "number", "typed": "1,5", "refused": true },
+  { "type": "number", "typed": "1,00", "refused": true },
+  { "type": "number", "typed": "1,250 500", "refused": true },
+  { "type": "number", "typed": "many", "refused": true },
+  { "type": "number", "typed": "12 seats", "refused": true },
+  { "type": "number", "typed": "9007199254740992", "refused": true },
+
+  { "type": "money", "typed": "1,250.50", "value": { "once": "1250.50", "currency": "EUR" } },
+  { "type": "money", "typed": "18k", "value": { "once": "18000", "currency": "EUR" } },
+  { "type": "money", "typed": "€18k", "value": { "once": "18000", "currency": "EUR" } },
+  { "type": "money", "typed": "18k EUR", "value": { "once": "18000", "currency": "EUR" } },
+  { "type": "money", "typed": "0", "value": { "once": "0", "currency": "EUR" } },
+  { "type": "money", "typed": "$18k", "refused": true },
+  { "type": "money", "typed": "18k CZK", "refused": true },
+  {
+    "type": "money",
+    "typed": "600 a month",
+    "refused": true,
+    "command": { "monthly": "600", "months": 12, "currency": "EUR" }
+  },
+  { "type": "money", "typed": "a lot", "refused": true },
+
+  { "type": "date", "typed": "2027-01-20", "value": "2027-01-20" },
+  { "type": "date", "typed": "soon", "refused": true },
+  { "type": "date", "typed": "2027-02-30", "refused": true },
+
+  { "type": "yes_no", "typed": "yes", "value": true },
+  { "type": "yes_no", "typed": "Yes", "value": true },
+  { "type": "yes_no", "typed": "true", "value": true },
+  { "type": "yes_no", "typed": "no", "value": false },
+  { "type": "yes_no", "typed": "FALSE", "value": false },
+  { "type": "yes_no", "typed": "maybe", "refused": true },
+
+  { "type": "rating", "typed": "4", "value": 4 },
+  { "type": "rating", "typed": "1", "value": 1 },
+  { "type": "rating", "typed": "4 of 5", "value": 4, "command": "refused" },
+  { "type": "rating", "typed": "6", "refused": true },
+  { "type": "rating", "typed": "2.5", "refused": true },
+  { "type": "rating", "typed": "good", "refused": true },
+
+  { "type": "text", "typed": " 18k ", "value": "18k" },
+  { "type": "link", "typed": "not a link", "value": "not a link" }
+]

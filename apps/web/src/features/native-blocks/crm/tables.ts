@@ -1,6 +1,8 @@
 import type { Shown, Sort } from "@/features/records/table/layout";
 import type { RecordKind } from "@/lib/place";
 import { cellOf } from "@/sync/records/columns";
+import { ownType } from "@/sync/records/reading";
+import type { Field, FieldType } from "@/sync/records/types";
 import type { View } from "./deal-views";
 
 const title = cellOf.part("companies.job_title");
@@ -27,8 +29,14 @@ const common: Record<string, number> = {
   source: 112,
   open_deals: 116,
 };
-export const widthOf = (kind: RecordKind, name: string) =>
-  widths[kind][name] ?? common[name] ?? 160;
+/** The same for a field that the team added, by its type. */
+const ofTeam: Record<NonNullable<Field["own_type"]>, number> = {
+  ...{ text: 180, number: 104, money: 116, date: 116, choice: 130, several: 200 },
+  ...{ yes_no: 96, link: 180, person: 112, rating: 112 },
+};
+const widthOfTeam = (type: Field["own_type"]) => (type ? ofTeam[type] : undefined);
+export const widthOf = (kind: RecordKind, name: string, is?: FieldType) =>
+  widths[kind][name] ?? common[name] ?? widthOfTeam(is && ownType(is)) ?? 160;
 
 const start: Partial<Record<RecordKind, string[]>> = {
   contact: [

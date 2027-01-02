@@ -1,5 +1,6 @@
-import { readMoney, typeMoney, type Money } from "@/lib/amounts";
+import { typeMoney, type Money } from "@/lib/amounts";
 import { leadsTo, newText } from "./newcomers";
+import { isSeveral, readValue } from "./reading";
 import type {
   Column,
   EditField,
@@ -125,30 +126,13 @@ function isEqual(one: unknown, other: unknown) {
   );
 }
 
-/**
- * What is saved for this text. One that does not fit goes as it is, and the server refuses it. An
- * amount without a currency stays in that of the one before it.
- */
+/** What is saved for this text. One that cannot be read goes as it is, and the server refuses it. */
 export function valueFrom(is: FieldType, text: string, before?: unknown): unknown {
-  const { type } = is;
   const typed = text.trim();
-  if (!typed) return null;
-  if (type === "link") return leadsTo(typed);
-  if (type === "money") {
-    const read = readMoney(typed);
-    if (typeof read === "string") return typed;
-    return { currency: currencyOf(is, before), ...read };
-  }
-  if (type !== "number") return typed;
-  // 12,000 and 12 000 are clear. 1,5 could be either, so somebody has to write it again.
-  const isGrouped = /^-?\d{1,3}([, \u00a0]\d{3})+(\.\d+)?$/.test(typed);
-  const number = Number(isGrouped ? typed.replace(/[, \u00a0]/g, "") : typed);
-  return Number.isFinite(number) ? number : typed;
+  if (is.type === "link") return typed ? leadsTo(typed) : null;
+  const read = readValue(is, typed, { before });
+  return read === undefined ? typed : read;
 }
-
-/** The currency of an amount that says none. */
-export const currencyOf = (is: Extract<FieldType, { type: "money" }>, before: unknown) =>
-  (before as Money | null | undefined)?.currency ?? is.currencies[0] ?? "";
 
 const changed = (all: EditField[]) => all.filter(({ saw, want }) => !isEqual(saw, want));
 
@@ -272,7 +256,7 @@ function partOf(is: Field, part: FieldPart, main: Field | undefined, id: string)
 
 /** The lines of a cell with all values, each of which is one of them. */
 export const linesOf = (text: string) => text.split("\n").filter(Boolean);
-/** All links of a field that has no main one. Whoever is new stands behind the others. */
+/** All values of a field that has no main one. Whoever is new stands behind the others. */
 const allOf = (is: Field, label: string): Column => ({
   ...{ label, is, fields: [is.field], by: is.field, asks: is.field, of: is.field, isAll: true },
   read: (record) => textsOf(record, is.field).join("\n"),
@@ -369,6 +353,11 @@ function cellNamed(kind: Kind, fields: Field[], name: string): Column | undefine
   }
   const label = kind.labels?.[main?.field ?? is.field] ?? is.name;
   if (mark === "*") return allOf(is, label);
+  // They stand side by side in one cell, and are chosen together.
+  if (isSeveral(is) && !mark) {
+    const { of: _, ...column } = allOf(is, label);
+    return column;
+  }
   const by = (main ?? is).field;
   const column = { label, is, by, asks: is.field, of: is.field, ...(main && { main: main.field }) };
   if (mark === "=" || mark === "+") {

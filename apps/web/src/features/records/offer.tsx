@@ -6,10 +6,12 @@ import type { Item } from "@/components/ui/combobox";
 import { editsRecords } from "@/lib/roles";
 import { kindsOf, offered } from "@/sync/records/columns";
 import { newName, newText } from "@/sync/records/newcomers";
+import { ownType } from "@/sync/records/reading";
 import type { FieldType } from "@/sync/records/types";
 import { type KindLook, KindLooks, NewMark, RecordMark } from "./record-mark";
 import { isTrashed, useSource, wordsOf, type Source } from "./source";
-import { Dot, isStatus } from "./value";
+import { MOST_STARS, Stars } from "./stars";
+import { Dot, hasDots } from "./value";
 
 /** So long nobody types before records are looked for. */
 export const PAUSE = 150;
@@ -84,11 +86,18 @@ export function useOffer(
         // Somebody who only asks can name every option.
         items: (now === undefined ? is.options : offered(is.options, now)).map((option) => ({
           ...{ value: option.id, label: option.name },
-          mark: isStatus(is) && (
+          mark: hasDots(is) && (
             <span className="mx-1 flex">
               <Dot option={option} />
             </span>
           ),
+        })),
+      };
+    if (ownType(is) === "rating")
+      return {
+        items: Array.from({ length: MOST_STARS }, (_, at) => ({
+          ...{ value: String(at + 1), label: String(at + 1) },
+          mark: <Stars value={at + 1} />,
         })),
       };
     if (is.type === "person") {

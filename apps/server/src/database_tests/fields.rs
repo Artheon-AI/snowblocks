@@ -340,6 +340,7 @@ async fn a_command_saves_what_the_page_reads_for_each_type() {
         );
     }
 }
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn field_counts_are_optional_and_count_each_visible_record_once() {

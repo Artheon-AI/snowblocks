@@ -76,9 +76,6 @@ pub(crate) enum Failure {
     /// Snowblocks knows this option by what it means, so only its name changes, or nothing stands
     /// there.
     OptionFixed,
-    OptionMany {
-        records: usize,
-    },
     /// Records have it, and nobody said which one they get.
     OptionUsed {
         records: i64,
@@ -228,7 +225,6 @@ impl IntoResponse for Failure {
             | Self::OptionNameTaken
             | Self::OptionLimit { .. }
             | Self::LastOption
-            | Self::OptionMany { .. }
             | Self::OptionFixed
             | Self::OptionUsed { .. }
             | Self::LayoutChanged

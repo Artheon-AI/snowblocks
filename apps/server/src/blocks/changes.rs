@@ -201,6 +201,8 @@ pub(crate) async fn changes(
             history.recorded AS "recorded!", history.people AS "people?",
             to_jsonb(news) || jsonb_build_object('runs', runs.told, 'jobs', j.jobs,
                 'progress', j.progress, 'quiet', j.quiet,
+                'options', news.options OR EXISTS (SELECT FROM jsonb_array_elements(j.progress) p
+                    WHERE jsonb_array_length(p->'option_ids')>0 AND ((p->>'ended')::boolean OR (p->>'done')::bigint=0)),
                 'many', CASE WHEN news.known THEN ARRAY(SELECT DISTINCT unnest(news.many || j.refresh) ORDER BY 1)
                     ELSE '{}'::text[] END,
                 'steps', CASE WHEN cardinality(j.refresh)=0 THEN news.steps END) AS "news?: Json<News>"

@@ -96,7 +96,7 @@ pub const EDIT: Action = Action {
 pub const REMOVE: Action = Action {
     name: "remove",
     about: "Removes an option.",
-    more: "{record undo} brings it back.",
+    more: "Above 500 records this starts a job. {job show} follows it. {record undo} brings the option back.",
     arguments: &[
         KIND,
         OPTION,
@@ -233,6 +233,11 @@ impl<'p> Asked<'p> {
         input[what] = wish;
         let done = work.call("changeOption", input).await;
         let done = done.map_err(|outcome| self.explained(work, outcome))?;
+        if done["job"].is_object() {
+            let mut job = done["job"].clone();
+            job["workspace"] = self.place.shown.clone();
+            return Ok(job);
+        }
         let mut answer = json!({
             "workspace": self.place.shown, "change": done["mark"], "kind": noun(&self.list),
             "records":done["records"],
@@ -332,13 +337,6 @@ impl<'p> Asked<'p> {
                     "Add another one first with {option add}, or give this one another name.",
                 ),
             )),
-            "option_many" => Some((
-                format!(
-                    "{} records have this option. At most 500 can move at once.",
-                    more["records"]
-                ),
-                "Move some records first.".to_owned(),
-            )),
             "option_fixed" if kind != "stage" => Some((
                 if self.is_fixed(work, "option") && work.text("to") != Some("none") {
                     format!("{} has to stay.", called("option"))
@@ -406,6 +404,9 @@ fn short(one: &Value) -> Value {
         text(&one["colour"])
     };
     let mut said = json!({ "name": one["name"], "colour":colour });
+    if one["removing"] == true {
+        said["removing"] = true.into();
+    }
     for number in ["chance", "most_days"] {
         if let Some(value) = one["numbers"].get(number) {
             said[number] = value.clone();
@@ -455,7 +456,18 @@ async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
 /// What a change did to an option, such as `renamed the stage Meeting to Demo`. `records` are those
 /// that went with it, if somebody knows how many.
 pub fn sentence(change: &Value, records: Option<i64>) -> String {
+    sentence_about(change, records, None)
+}
+
+pub(crate) fn sentence_about(change: &Value, records: Option<i64>, field: Option<&str>) -> String {
     let (kind, name) = (noun(text(&change["list"])), text(&change["name"]));
+    let qualified;
+    let name = if let Some(field) = field {
+        qualified = format!("{name} of {field}");
+        &qualified
+    } else {
+        name
+    };
     let record = if matches!(kind, STAGE | "reason" | "type" | "role") {
         "deal"
     } else {
@@ -603,6 +615,11 @@ mod tests {
         }
         let lost = json!({ "list": "lost_because", "name": "Price", "what": "added" });
         assert_eq!(sentence(&lost, None), "added the reason Price");
+        let tier = json!({"list":"company.own.tier","name":"Silver","what":"removed","empty":true});
+        assert_eq!(
+            sentence_about(&tier, Some(3), Some("Tier")),
+            "removed the option Silver of Tier and left its 3 records without one"
+        );
         let gone =
             |what: &str| json!({ "list": "source", "name": "Fair", "what": what, "empty": true });
         for (what, records, says) in [

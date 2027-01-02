@@ -95,7 +95,17 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
     let about = match text(&field["type"]) {
         "number" if field["own_type"] == "rating" => "1 to 5",
         "choice" => {
-            said["options"] = offered(field).map(|one| one["name"].clone()).collect();
+            said["options"] = offered(field)
+                .filter(|one| one["removing"] != true)
+                .map(|one| one["name"].clone())
+                .collect();
+            let removing = offered(field)
+                .filter(|one| one["removing"] == true)
+                .map(|one| one["name"].clone())
+                .collect::<Vec<_>>();
+            if !removing.is_empty() {
+                said["removing"] = removing.into();
+            }
             let numbers = offered(field).filter(|one| one["numbers"].is_object());
             let numbers: Map<_, _> = numbers
                 .map(|one| (text(&one["name"]).to_owned(), one["numbers"].clone()))

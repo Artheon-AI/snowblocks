@@ -226,6 +226,14 @@ impl Kind for Deals {
         stages::LISTS
     }
 
+    fn removal_size(&self, list: &str) -> i64 {
+        if matches!(list, "stage" | "lost_because") {
+            100
+        } else {
+            250
+        }
+    }
+
     fn having<'a>(
         &'a self,
         db: &'a mut PgConnection,

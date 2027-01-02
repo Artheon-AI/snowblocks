@@ -360,7 +360,7 @@ BEGIN
     END IF;
     NEW.refreshed_at := coalesce(NEW.refreshed_at,at_time);
     NEW.progress := jsonb_build_object('id',NEW.id,'account_id',NEW.account_id,'kind',NEW.kind,
-        'fields',NEW.fields,
+        'fields',NEW.fields,'option_ids',NEW.option_ids,'kinds',NEW.kinds,
         'total',NEW.total,'done',NEW.done,'changed',NEW.changed,'skipped',NEW.skipped,
         'same',NEW.done-NEW.changed-NEW.skipped,'ended',NEW.ended_at IS NOT NULL);
     PERFORM pg_notify('snowblocks','records/' || NEW.workspace_id);
@@ -491,3 +491,14 @@ $$;
 -- An editor's job can add an option of a team field. It takes the
 -- exclusive option lock without asking for an administrator's rights.
 ALTER TABLE jobs ADD COLUMN changes_options boolean NOT NULL DEFAULT false;
+
+
+-- Keep the IDs on the run for its history. Only a live removal reserves
+-- its options, even while waiting for the job ahead of it. Every exit,
+-- including the last failed retry, releases them in that same transaction.
+ALTER TABLE jobs ADD COLUMN option_ids uuid[] NOT NULL DEFAULT '{}',
+    ADD COLUMN kinds text[] NOT NULL DEFAULT '{}',
+    ADD COLUMN removing boolean NOT NULL DEFAULT false;
+-- A removal can span several kinds. Undoing its undo sometimes adds
+-- parts for new records, before the revision which retires the option.
+ALTER TABLE job_parts ADD COLUMN kind text, ADD COLUMN undo_revision bigint;

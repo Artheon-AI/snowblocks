@@ -162,6 +162,10 @@ pub(crate) struct Choice {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     pub(crate) removed: bool,
+    /// Still present for lists and filters, but no new record can choose it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(crate) removing: bool,
     /// For a removed option, the one offered in its place today, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<String>)]
@@ -174,6 +178,10 @@ pub(crate) struct Choice {
 }
 
 impl Choice {
+    pub(crate) const fn offered(&self) -> bool {
+        !self.removed && !self.removing
+    }
+
     /// An option of which nothing but the ID matters.
     pub(super) const fn only(id: Uuid) -> Self {
         Self {
@@ -182,6 +190,7 @@ impl Choice {
             colour: String::new(),
             means: None,
             removed: false,
+            removing: false,
             successor: None,
             numbers: BTreeMap::new(),
         }
@@ -608,7 +617,10 @@ pub(super) fn unoffered<'a>(
     let is_gone = |is: &Type, saw: Option<&Value>, says: &Value| match is {
         Type::Choice { options, .. } => {
             let id = id_in(says);
-            saw != Some(says) && options.iter().any(|one| one.removed && Some(one.id) == id)
+            saw != Some(says)
+                && options
+                    .iter()
+                    .any(|one| !one.offered() && Some(one.id) == id)
         }
         _ => false,
     };
@@ -767,6 +779,7 @@ mod tests {
             colour: "blue".to_owned(),
             means: None,
             removed: false,
+            removing: false,
             successor: None,
             numbers: BTreeMap::new(),
         }];

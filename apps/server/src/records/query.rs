@@ -9,6 +9,7 @@ mod condition;
 mod groups;
 mod settle;
 pub(super) use groups::{Groups, Head, Page as GroupPage, Within};
+pub(super) use settle::{option_count, settle_options};
 mod linked;
 mod named;
 mod order;

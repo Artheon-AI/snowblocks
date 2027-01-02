@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH saved AS (\n        UPDATE job_parts SET changed=$4,skipped=$5 WHERE workspace_id=$1 AND job_id=$2 AND part=$3\n        RETURNING cardinality(ids) AS n)\n        UPDATE jobs SET failures=0,retry_at=NULL,done=done+n,changed=changed+cardinality($4),skipped=skipped+coalesce(jsonb_array_length($5),0),\n            ended_at=CASE WHEN $7 THEN clock_timestamp() END,\n            work=CASE WHEN NOT $7 THEN work END,mark=CASE WHEN run IS NULL THEN $6::uuid END\n        FROM saved WHERE workspace_id=$1 AND id=$2 RETURNING ended_at IS NULL AS \"more!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "more!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "UuidArray",
+        "Jsonb",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "dc49917ee315a55515160e7a7b68882b98af8a60e8ab47ebee198b464a14e58b"
+}

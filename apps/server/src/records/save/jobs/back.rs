@@ -89,13 +89,13 @@ pub(in crate::records::save) async fn undo(
         &mut write,
         &actor,
         member,
-        &original.kind,
+        (kinds, &original.kind),
         admin,
         target,
         run,
     )
     .await?;
-    if job.total > 0 && job.total <= 500 {
+    if job.pending && job.total <= 500 {
         while advance(
             &mut write,
             kinds,
@@ -115,13 +115,14 @@ pub(in crate::records::save) async fn undo(
 struct Settled {
     id: Uuid,
     total: i64,
+    pending: bool,
 }
 
 async fn settle(
     write: &mut Write,
     actor: &super::Actor,
     member: Uuid,
-    kind: &str,
+    (kinds, kind): (Kinds, &str),
     admin: bool,
     target: Uuid,
     run: Uuid,
@@ -129,26 +130,36 @@ async fn settle(
     let workspace = actor.workspace;
     let operation = run.to_string();
     let job = sqlx::query_scalar!(
-        "INSERT INTO jobs(workspace_id,operation_id,account_id,membership_id,source,agent,work,kind,needs,run,undoes,needs_admin,fields,changes_options)
-        SELECT $1,$2,$3,$4,$5,$6,$7,$8,'{}',$9,$10,$11,fields,changes_options FROM jobs
+        "INSERT INTO jobs(workspace_id,operation_id,account_id,membership_id,source,agent,work,kind,needs,run,undoes,needs_admin,fields,changes_options,kinds,option_ids)
+        SELECT $1,$2,$3,$4,$5,$6,$7,$8,'{}',$9,$10,$11,fields,changes_options,kinds,option_ids FROM jobs
             WHERE workspace_id=$1 AND run=$10 RETURNING id",
         workspace, operation, actor.account, member, actor.source, actor.agent,
         json!(Work::Undo), kind, run, target, admin
     ).fetch_one(write.db()).await?;
     // The total is about the selected records. A task or company that
     // followed one of them goes back with it, without inflating the count.
-    let total = sqlx::query_scalar!(
+    let progress = sqlx::query!(
         r#"WITH parts AS (
             INSERT INTO job_parts(workspace_id,job_id,part,ids,versions)
-            SELECT $1,$2,-c.revision,coalesce(array_agg(r.record_id ORDER BY r.place) FILTER (WHERE r.kind=$4),'{}'),
-                coalesce(array_agg(r.version ORDER BY r.place) FILTER (WHERE r.kind=$4),'{}')
-            FROM record_changes c LEFT JOIN changed_records r ON r.workspace_id=$1 AND r.revision=c.revision
+            SELECT $1,$2,-c.revision,coalesce(array_agg(r.record_id ORDER BY r.place) FILTER (WHERE r.kind=$4 OR r.kind=ANY(j.kinds)),'{}'),
+                coalesce(array_agg(r.version ORDER BY r.place) FILTER (WHERE r.kind=$4 OR r.kind=ANY(j.kinds)),'{}')
+            FROM record_changes c JOIN jobs j ON j.workspace_id=$1 AND j.id=$2 LEFT JOIN changed_records r ON r.workspace_id=$1 AND r.revision=c.revision
             WHERE c.workspace_id=$1 AND c.run=$3 AND in_force($1,c.revision)
             GROUP BY c.revision RETURNING cardinality(ids) AS n)
-        UPDATE jobs SET total=coalesce((SELECT sum(n) FROM parts),0) WHERE workspace_id=$1 AND id=$2 RETURNING total AS "total!""#,
+        SELECT coalesce(sum(n),0)::bigint AS "total!", count(*)>0 AS "pending!" FROM parts"#,
         workspace, job, target, kind
     ).fetch_one(write.db()).await?;
-    if total == 0 {
+    let more = super::removal::undo_inputs(write, kinds, workspace, job, target).await?;
+    let total = progress.total + more;
+    sqlx::query!(
+        "UPDATE jobs SET total=$3 WHERE workspace_id=$1 AND id=$2",
+        workspace,
+        job,
+        total
+    )
+    .execute(write.db())
+    .await?;
+    if !progress.pending {
         sqlx::query!(
             "UPDATE jobs SET work=NULL,ended_at=clock_timestamp() WHERE workspace_id=$1 AND id=$2",
             workspace,
@@ -157,18 +168,23 @@ async fn settle(
         .execute(write.db())
         .await?;
     }
-    Ok(Settled { id: job, total })
+    Ok(Settled {
+        id: job,
+        total,
+        pending: progress.pending && more == 0,
+    })
 }
 
 pub(super) async fn save(
     write: &mut Write,
     part: &Part<'_>,
     revision: i64,
+    removal: bool,
 ) -> Result<ResultOfPart, Failure> {
     let run = part.run.ok_or(Failure::Unavailable)?;
     let undoes = Undoes { revision, run };
     let operation = format!("{run}-{revision}");
-    let result = history::save(write, part.kinds, part.actor, &undoes, &operation)
+    let result = history::save(write, part.kinds, part.actor, &undoes, &operation, removal)
         .await?
         .ok_or(Failure::Unavailable)?;
     let mut saved = ResultOfPart::default();

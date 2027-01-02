@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET ended_at=clock_timestamp(),reason='option_removed',work=NULL\n            WHERE workspace_id=$1 AND ended_at IS NULL AND needs && $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cc69abaf82f71c6f7e6ff63a19c5bc6097d7f003f3778c460ec6228972922da7"
+}

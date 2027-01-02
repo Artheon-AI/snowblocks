@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (j.membership_id=m.id AND NOT j.needs_admin) OR m.role IN ('owner','admin') AS \"allowed!\"\n        FROM jobs j JOIN memberships m ON m.workspace_id=j.workspace_id AND m.id=$3\n        WHERE j.workspace_id=$1 AND j.id=$2 FOR NO KEY UPDATE OF j",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "allowed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "335d8750d75f747a4cfdb504d7f1180b1e06f5d961b977df9f2831c3320a2285"
+}

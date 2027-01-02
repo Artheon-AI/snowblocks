@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::super::ahead::Ahead;
 use super::super::undo::Back;
 use super::super::{Move, Stays};
 use super::{between, go, having, list_of, moves, offered, options, put, remembered, told};
@@ -69,7 +68,6 @@ pub(in crate::records::save) async fn give_back(
     kinds: Kinds,
     workspace: Uuid,
     changed: &[ChangedOption],
-    ahead: &mut Ahead,
     back: &mut [Back],
 ) -> Result<Returned, Failure> {
     let mut returned = Returned::default();
@@ -152,9 +150,9 @@ pub(in crate::records::save) async fn give_back(
     for (name, values) in transfers {
         returned
             .moves
-            .extend(moves(write, kinds, workspace, &name, &values, ahead).await?);
+            .extend(moves(write, kinds, workspace, &name, &values).await?);
     }
-    trash_added(write, kinds, workspace, ahead, back, &returned.deferred).await?;
+    trash_added(write, kinds, workspace, back, &returned.deferred).await?;
     Ok(returned)
 }
 
@@ -210,7 +208,6 @@ async fn trash_added(
     write: &mut Write,
     kinds: Kinds,
     workspace: Uuid,
-    ahead: &mut Ahead,
     back: &mut [Back],
     deferred: &[ChangedOption],
 ) -> Result<(), Failure> {
@@ -236,8 +233,8 @@ async fn trash_added(
                 .filter(|one| matches!(one.moves, Some(Move::ToTrash)))
             {
                 let ids = [one.id];
-                let mut records = ahead.now(write, workspace, one.kind, &ids).await?;
-                if let Some(record) = records.next()
+                let records = one.kind.load(write.db(), workspace, &ids).await?;
+                if let Some(record) = records.first()
                     && let Some(changes) =
                         super::moving::moved(&shape, one.kind, record, &was.list, &transfers)
                 {
@@ -259,15 +256,7 @@ impl Returned {
         if self.deferred.is_empty() {
             return Ok(());
         }
-        let mut later = give_back(
-            write,
-            kinds,
-            workspace,
-            &self.deferred,
-            &mut Ahead::default(),
-            &mut [],
-        )
-        .await?;
+        let mut later = give_back(write, kinds, workspace, &self.deferred, &mut []).await?;
         self.options.append(&mut later.options);
         self.kept.append(&mut later.kept);
         self.fits.append(&mut later.fits);

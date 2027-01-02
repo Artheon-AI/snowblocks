@@ -18,7 +18,6 @@ use uuid::Uuid;
 use self::part::Of;
 use self::spare::{spare, still_so};
 use self::stayed::{Stayed, answer, keep};
-use super::ahead::Ahead;
 use super::decide::fit;
 use super::enter::By;
 use super::options;
@@ -154,6 +153,23 @@ pub(crate) async fn undo(
     let (Some(run), Some(wanted)) = (run, id(&input.id)) else {
         return Err(Failure::InvalidRequest);
     };
+    // Individual revisions of a removal are not independent edits.
+    // Always check the rights of the whole run, even for a part's mark.
+    let removal=sqlx::query!(
+        r#"SELECT run AS "run!",needs_admin FROM jobs WHERE workspace_id=$1 AND cardinality(option_ids)>0
+            AND (run=$2 OR run=(SELECT run FROM record_changes WHERE workspace_id=$1 AND mark=$2))"#,
+        id(&workspace.workspace_id),wanted
+    ).fetch_optional(db.pool()?).await?;
+    if let Some(job) = &removal
+        && (input.record.is_some() || input.field.is_some())
+    {
+        return Err(if job.needs_admin {
+            Failure::OptionsForAdmins
+        } else {
+            Failure::InvalidRequest
+        });
+    }
+    let wanted = removal.map_or(wanted, |job| job.run);
     if input.record.is_some() || input.field.is_some() {
         let of = Of {
             run: wanted,
@@ -362,7 +378,7 @@ async fn try_back(
     let undoes = &current(&mut write, line, undoes).await?;
     let operation = format!("{}-{}", undoes.run, undoes.revision);
     let actor = by.enter(&mut write, &operation).await?;
-    if save(&mut write, kinds, &actor, undoes, &operation)
+    if save(&mut write, kinds, &actor, undoes, &operation, false)
         .await?
         .is_none()
     {
@@ -386,6 +402,7 @@ pub(super) async fn save(
     actor: &Actor,
     undoes: &Undoes,
     operation: &str,
+    removal: bool,
 ) -> Result<Option<Backed>, Failure> {
     let line = &actor.workspace.to_string();
     one_at_a_time(write, actor.workspace, undoes.revision).await?;
@@ -404,13 +421,9 @@ pub(super) async fn save(
     let (changed, shape_change) =
         super::fields::changed_by(write, actor.workspace, undoes.revision).await?;
     let has_options = !changed.is_empty();
-    let mut ahead = Ahead::default();
-    if has_options {
-        // Many records can have moved with an option.
-        write.extend().await?;
-        let those = touched_by(write, kinds, actor.workspace, undoes.revision).await?;
-        ahead = Ahead::read(write, actor.workspace, &those).await?;
-    }
+    // Every part of an option transfer, including a stopped one, can
+    // change records in the trash and must leave a pause in place.
+    let replaces = has_options || removal;
     if !shape_change.fields.is_empty() || has_options {
         options::alone(write, actor.workspace).await?;
     } else {
@@ -424,18 +437,22 @@ pub(super) async fn save(
     let mut back = replaced_by(kinds, &said)?;
     let mut returned = options::Returned::default();
     if has_options {
-        // The time counts from here, because nobody waited until now.
-        write.extend().await?;
         // They come back first, because a record only goes back to an option that is there.
-        returned = options::give_back(
-            write,
-            kinds,
-            actor.workspace,
-            &changed,
-            &mut ahead,
-            &mut back,
-        )
-        .await?;
+        returned = options::give_back(write, kinds, actor.workspace, &changed, &mut back).await?;
+        if removal
+            && let Some((_, _, _, why)) = returned.kept.iter().find(|(id, field, ..)| {
+                field.is_empty()
+                    && changed.iter().any(|o| {
+                        o.id == *id && o.what == crate::records::options::OptionDid::Removed
+                    })
+            })
+        {
+            return Err(if *why == Stays::Taken {
+                Failure::OptionNameTaken
+            } else {
+                Failure::OptionFixed
+            });
+        }
         stay_there(&mut back, &returned);
         go_along(&mut back, std::mem::take(&mut returned.moves));
     }
@@ -444,18 +461,13 @@ pub(super) async fn save(
     let asked: Vec<_> = back
         .iter()
         .enumerate()
-        .map(|(at, one)| one.asked(at, Yields::Everything, has_options))
+        .map(|(at, one)| one.asked(at, Yields::Everything, replaces))
         .collect();
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
     let (read, _) = read(&asked, kinds, &shape, actor)?;
     let alone = BTreeSet::new();
-    let mut held = HashMap::new();
-    if has_options {
-        let those = of_kinds(kinds, &back.iter().map(|one| (one.kind.name(), one.id)));
-        held = ahead.hold(write, actor.workspace, &those).await?;
-    }
     let workspace = actor.workspace;
-    let mut found = Found::with(write, workspace, kinds, &shape, &read, &alone, held).await?;
+    let mut found = Found::hold(write, workspace, kinds, &shape, &read, &alone).await?;
     if said_by(write, workspace, undoes.revision).await? != said {
         return Ok(None);
     }
@@ -588,38 +600,6 @@ async fn one_at_a_time(write: &mut Write, workspace: Uuid, revision: i64) -> Res
     .fetch_one(write.db())
     .await?;
     Ok(())
-}
-
-/// The records that a change was about.
-async fn touched_by(
-    write: &mut Write,
-    kinds: Kinds,
-    workspace: Uuid,
-    revision: i64,
-) -> Result<Vec<(&'static dyn Kind, Vec<Uuid>)>, Failure> {
-    let rows = sqlx::query!(
-        "SELECT kind, record_id FROM changed_records WHERE workspace_id = $1 AND revision = $2",
-        workspace,
-        revision,
-    )
-    .fetch_all(write.db())
-    .await?;
-    let rows = rows.iter().map(|row| (&*row.kind, row.record_id));
-    Ok(of_kinds(kinds, &rows))
-}
-
-/// Each kind with its records, in the order in which every save locks them.
-fn of_kinds<'a>(
-    kinds: Kinds,
-    all: &(impl Iterator<Item = (&'a str, Uuid)> + Clone),
-) -> Vec<(&'static dyn Kind, Vec<Uuid>)> {
-    let those = kinds.iter().map(|kind| {
-        let own = all.clone().filter(|(name, _)| *name == kind.name());
-        (*kind, own.map(|(_, id)| id).collect())
-    });
-    those
-        .filter(|(_, ids): &(_, Vec<_>)| !ids.is_empty())
-        .collect()
 }
 
 /// What a change did to one record, as the history says it.

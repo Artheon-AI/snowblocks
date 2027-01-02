@@ -114,6 +114,13 @@ pub(crate) struct Progress {
     #[schema(value_type=String)]
     account_id: Uuid,
     kind: String,
+    /// All affected kinds for an option shared by several kinds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    kinds: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(required=false,value_type=Vec<String>)]
+    option_ids: Vec<Uuid>,
     /// The fields that it sets, by key. None if it moves records to the trash.
     fields: Vec<String>,
     total: i64,

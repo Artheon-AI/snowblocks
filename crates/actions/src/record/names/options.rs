@@ -20,7 +20,15 @@ pub(super) fn chosen(field: &Value, given: &Value, only_asks: bool) -> Result<Va
         return Ok(json!({"new":name.trim()}));
     }
     let options: Vec<_> = offered(field).cloned().collect();
-    Ok(choice("choice", wanted, &options)?["id"].take())
+    let mut found = choice("choice", wanted, &options)?;
+    if !only_asks && found["removing"] == true {
+        return Err(Problem::new(
+            "option_removing",
+            format!("The option {} is being removed.", text(&found["name"])),
+            "Choose another option.",
+        ));
+    }
+    Ok(found["id"].take())
 }
 
 pub(crate) fn choice(what: &str, wanted: &str, options: &[Value]) -> Result<Value, Problem> {

@@ -8,6 +8,7 @@ import { useSource } from "@/features/records/source";
 import type { TableLayout } from "@/features/records/table/layout";
 import type { RecordKind } from "@/lib/place";
 import { useFields } from "@/sync/records/use-records";
+import { isOwn } from "@/features/native-blocks/crm/own-values";
 import { choosing, offeredOn, usual } from "./card-shows";
 
 /**
@@ -50,7 +51,11 @@ export function CardFields({
           value={all.filter((name) => (card ?? usual).includes(name))}
           most={Infinity}
           // In the order of the fields, so that every card reads the same.
-          pick={(chosen) => arrange(choosing(all.filter((name) => chosen.includes(name))))}
+          pick={(chosen) => {
+            // A field that is deleted now can come back, and then it is on the cards again.
+            const away = (card ?? []).filter((name) => isOwn(name) && !all.includes(name));
+            arrange(choosing([...all.filter((name) => chosen.includes(name)), ...away]));
+          }}
         />
         {card && (
           <Button

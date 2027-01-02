@@ -1,20 +1,20 @@
 import { Clock, Pause, RotateCcw, UserRound } from "lucide-react";
-import { memo, useSyncExternalStore } from "react";
+import { memo, useSyncExternalStore, type FC } from "react";
 
 import { calledAmong, PersonPicture } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import { Mark } from "@/features/records/mark";
 import { RecordMark } from "@/features/records/record-mark";
-import { personIn, useShown, useSource } from "@/features/records/source";
-import { Value } from "@/features/records/value";
+import { personIn, useSource } from "@/features/records/source";
 import { sayAmount, sayMoney, totalOf } from "@/lib/amounts";
 import { dayInside, daysSince, wholeDay } from "@/lib/days";
+import type { RecordKind } from "@/lib/place";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
-import type { Column, Option } from "@/sync/records/types";
+import type { Option } from "@/sync/records/types";
 import { useAside, useCell, useColumn, useOf, useSeen } from "@/sync/records/use-records";
 import type { Deal } from "@/features/native-blocks/crm/deals";
 import { isPaused as isPausedOn } from "@/features/native-blocks/crm/deals/days";
@@ -26,6 +26,7 @@ import { CardContextMenu } from "./card-menu";
 import { namesOf } from "./card-names";
 import { linesOf } from "./card-shows";
 import { Ended } from "./ended";
+import { OfRecord, SaidOnCard } from "./record-card";
 import { nameIn } from "./words";
 
 /** Those of these that somebody may see, by what they are called. */
@@ -96,8 +97,17 @@ const quiet = {
   },
 };
 
-/** What a deal says on the board. */
 function Content(props: CardProps & { isCopy?: boolean }) {
+  const Of = contents[props.kind];
+  return <Of {...props} />;
+}
+const contents: Record<RecordKind, FC<CardProps & { isCopy?: boolean }>> = {
+  ...{ company: OfRecord, contact: OfRecord },
+  deal: OfDeal,
+};
+
+/** What a deal says on the board. */
+function OfDeal(props: CardProps & { isCopy?: boolean }) {
   const { kind, id, stage, shows, isCopy } = props;
   const { records, zone, canEdit } = useSource();
   const rest = useRest();
@@ -239,17 +249,10 @@ function Line({ at }: { at: At }) {
     <div className="flex min-w-0 justify-between gap-3">
       <dt className="shrink-0 text-text-3">{column.label}</dt>
       <dd className="flex min-w-0 items-center text-right">
-        <Said {...{ at, column }} />
+        <SaidOnCard {...{ at, column }} />
       </dd>
     </div>
   );
-}
-
-function Said({ at, column: { is } }: { at: At; column: Column }) {
-  const { records, zone } = useSource();
-  const text = useShown(is, useCell(records, at).text);
-  const aside = useAside(records, at, zone);
-  return <Value {...{ is, text, aside }} />;
 }
 
 /** Somebody opened it again. */

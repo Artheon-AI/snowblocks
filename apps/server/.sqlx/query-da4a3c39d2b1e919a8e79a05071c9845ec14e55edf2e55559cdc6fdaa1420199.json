@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT options AS \"options: Json<Vec<ChangedOption>>\",\n            shape AS \"shape: Json<ShapeChange>\" FROM record_changes\n            WHERE workspace_id=$1 AND revision=$2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "options: Json<Vec<ChangedOption>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "options"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "shape: Json<ShapeChange>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "shape"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "da4a3c39d2b1e919a8e79a05071c9845ec14e55edf2e55559cdc6fdaa1420199"
+}

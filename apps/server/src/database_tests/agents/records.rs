@@ -797,3 +797,37 @@ async fn both_can_append_and_read_a_version() {
         "First\n\nNext\n\nLast"
     );
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn one_field_of_a_run_goes_back_by_name_with_every_choice() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let owner = &business.owner;
+    let theirs = agent(&door, &business.admin).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, owner).await;
+    let typed = async |line: &[&str]| server.typed(&owner.token, line).await;
+    let tool = async |tool: &str, given: Value| {
+        let (answer, failed) = call(&door, &theirs, tool, given).await;
+        assert!(!failed, "{tool}: {answer}");
+        answer
+    };
+    let company = typed(&["record", "add", "company", "name=Orchid"]).await;
+    let id = company["records"][0]["id"].as_str().unwrap();
+    let add = json!({"kind":"company","name":"Area","type":"several","options":"North, South"});
+    let added = tool("field_add", add).await;
+    let key = added["field"]["key"].as_str().unwrap();
+    let edit = json!({"id":id,"version":1,"add":{"Area":["North","South"]}});
+    tool("record_edit", json!({"records":[edit]})).await;
+    let told = tool("record_history", json!({"record":added["change"]})).await;
+    let run = told["entries"][0]["run"].as_str().unwrap();
+    let read = || tool("record_show", json!({"record":id}));
+    assert_eq!(read().await["record"][key].as_array().unwrap().len(), 2);
+    let undone = typed(&["record", "undo", run, "--record", id, "--field", "Area"]).await;
+    assert_eq!(undone["records"], 1, "{undone}");
+    assert!(read().await["record"].get(key).is_none());
+    let back = tool("record_undo", json!({"id":run})).await;
+    assert_eq!(back["changes"], 2);
+    assert_eq!(back["shapes"][0]["fields"][0]["key"], key);
+}

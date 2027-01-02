@@ -112,7 +112,7 @@ impl<'p> Names<'p> {
     /// The fields that a list can sort and filter by, also the parts of a field and the whole name.
     pub(super) fn listed(&self, kind: &str) -> Vec<Value> {
         let own = self.splits(kind).then(
-            || json!({ "field": "name", "name": "Name", "operators": super::NAME_OPERATORS }),
+            || json!({ "field": "name", "name": "Name", "operators": super::fields::NAME_OPERATORS }),
         );
         let fields = self.fields(kind).iter();
         let fields = fields.flat_map(|one| [one].into_iter().chain(all(&one["parts"])));
@@ -152,6 +152,11 @@ impl<'p> Names<'p> {
     pub(crate) fn known(&self, kind: &str, key: &str) -> Result<Value, Problem> {
         if let Some(field) = self.field(kind, key) {
             return Ok(field.clone());
+        }
+        match super::condition::named(kind, self.fields(kind), key.trim()) {
+            Ok((field, "")) => return Ok(field),
+            Err(problem) if problem.error == "ambiguous_name" => return Err(problem),
+            _ => {}
         }
         let own = self.splits(kind).then(|| json!({ "name": "name" }));
         let fields = self.fields(kind).iter().filter(|one| one["made"] != true);
@@ -238,6 +243,19 @@ impl<'p> Names<'p> {
         match text(&field["type"]) {
             "date" if !self.only_asks => Ok(self.day(field, given)?),
             "choice" => Ok(chosen(field, given, self.only_asks)?),
+            "yes_no" => match given {
+                Value::Bool(_) => Ok(given.clone()),
+                _ => match text(given).trim().to_ascii_lowercase().as_str() {
+                    "yes" | "true" => Ok(true.into()),
+                    "no" | "false" => Ok(false.into()),
+                    _ => Err(Problem::new(
+                        "usage",
+                        "This field takes yes or no.",
+                        "Write yes or no.",
+                    )
+                    .into()),
+                },
+            },
             "person" => self.person(work, field, given).await,
             "link" => self.link(work, field, given).await,
             "main" if self.is_link(&field["of"]) => {

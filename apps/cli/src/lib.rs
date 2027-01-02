@@ -41,6 +41,7 @@ mod browser;
 mod choice;
 mod client;
 mod commands;
+mod field;
 mod file;
 mod instance;
 mod instances;

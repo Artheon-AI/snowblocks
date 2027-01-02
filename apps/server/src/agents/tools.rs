@@ -158,6 +158,7 @@ fn property(arguments: &[Argument], argument: &Argument) -> Value {
             json!({ "type": "string", "enum": all.collect::<Vec<_>>() })
         }
         Kind::Flag => json!({ "type": "boolean" }),
+        Kind::Count => json!({ "type":"integer","minimum":0 }),
         Kind::Number => json!({ "type": "integer", "minimum": 1 }),
         // Which fields a new record has depends on the workspace.
         Kind::Records([]) => json!({ "type": "array", "items": { "type": "object" } }),
@@ -221,7 +222,8 @@ mod tests {
         assert!(
             // Text and terminal transfers add the two tools for files.
             // The last 200 allow counting and handing over records when a member leaves.
-            tokens <= 8_400,
+            // Room for adding, changing and removing fields of the team.
+            tokens <= 10_000,
             "The tools take some {tokens} tokens. Say it in fewer words, move what only a person \
              in a terminal needs to the help of the command, or raise this and say why."
         );
@@ -385,6 +387,9 @@ mod tests {
                 ("record_undo", false, Some(false), false),
                 ("record_history", true, None, false),
                 ("record_fields", true, None, false),
+                ("field_add", false, Some(false), false),
+                ("field_edit", false, Some(false), false),
+                ("field_remove", false, Some(true), false),
                 ("task_finish", false, Some(false), false),
                 ("task_reopen", false, Some(false), false),
                 ("note_append", false, Some(false), false),

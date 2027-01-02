@@ -19,6 +19,8 @@ mod list;
 mod mentions;
 mod news;
 mod options;
+mod own;
+pub(crate) use own::{OwnFields, own_fields};
 mod query;
 mod read;
 mod runs;

@@ -1287,6 +1287,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/records/fields/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds, changes or removes one field of the team, for Editors, Admins and the Owner.
+         * @description Remove without a count first to learn how many records have a value.
+         *     Repeat with that count to remove it. No record changes.
+         */
+        post: operations["changeField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/records/hand-over": {
         parameters: {
             query?: never;
@@ -1946,6 +1967,18 @@ export interface components {
             /** @description The current password. */
             password: string;
         };
+        ChangeField: {
+            add?: components["schemas"]["NewField"] | null;
+            agent?: string | null;
+            edit?: components["schemas"]["FieldSays"] | null;
+            /** @description The ID from describeFields. Omit only when adding. */
+            id?: string | null;
+            kind: string;
+            operation_id: string;
+            remove?: components["schemas"]["RemoveField"] | null;
+            saw?: components["schemas"]["FieldSays"] | null;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         /** @description Who changed something, and when. */
         ChangeMade: {
             /** @description What the agent called itself that did it for this person. Nobody checked that. */
@@ -1973,6 +2006,7 @@ export interface components {
             revision: number;
             /** @description What an agent did in one go has the same run, and so has all that one undo took back. */
             run?: string | null;
+            shape?: components["schemas"]["ShapeChange"] | null;
             /** @description Where it was done: `browser`, `desktop`, `terminal`, `agent` or `server`. */
             source: string;
             stayed?: components["schemas"]["StayedOfChange"] | null;
@@ -2029,6 +2063,21 @@ export interface components {
             /** @description What they want. Whatever is the same as in `from` stays as it is saved. */
             to: components["schemas"]["Settings"];
             workspace: components["schemas"]["WorkspaceContext"];
+        };
+        ChangedField: {
+            ask: boolean;
+            fields: components["schemas"]["ReplacedField"][];
+            id: string;
+            key: string;
+            kind: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description Records with a value at removal.
+             */
+            records: number;
+            type: components["schemas"]["OwnType"];
+            what: components["schemas"]["FieldDid"];
         };
         /** @description The change that somebody did not see yet. */
         ChangedMeanwhile: {
@@ -2377,6 +2426,23 @@ export interface components {
             error: "history_unavailable";
         } | {
             /** @enum {string} */
+            error: "field_unknown";
+        } | {
+            /** @enum {string} */
+            error: "field_name_taken";
+        } | {
+            /** @enum {string} */
+            error: "field_limit";
+        } | {
+            /** @enum {string} */
+            error: "field_changed";
+        } | {
+            /** @enum {string} */
+            error: "field_used";
+            /** Format: int64 */
+            records: number;
+        } | {
+            /** @enum {string} */
             error: "option_unknown";
         } | {
             /** @description What the agent called itself that did it for this person. */
@@ -2555,10 +2621,19 @@ export interface components {
             /** @enum {string} */
             error: "unavailable";
         };
+        FieldChanged: {
+            field: components["schemas"]["ChangedField"];
+            mark?: string | null;
+            /** Format: int64 */
+            revision?: number | null;
+        };
         /** @description One thing that a record can say. */
         FieldDescription: components["schemas"]["FieldType"] & {
+            /** @description Ask for it on the form for a new record. */
+            ask?: boolean | null;
             /** @description What a record calls it, such as `first_name`. It never changes. */
             field: string;
+            id?: string | null;
             /** @description Snowblocks says it, and nobody changes it. */
             made: boolean;
             /** @description How many values it can have, which are then a list. None for one value. */
@@ -2569,6 +2644,7 @@ export interface components {
             needed: boolean;
             /** @description How a list filters by it. It sorts by every field. */
             operators: components["schemas"]["FilterOperator"][];
+            own_type?: components["schemas"]["OwnType"] | null;
             /** @description What a link says about both ends. A list sorts and filters by it like by a field. */
             parts?: components["schemas"]["FieldPart"][];
         };
@@ -2578,6 +2654,8 @@ export interface components {
             /** @description Today in the workspace, for reading days such as Friday. */
             today: string;
         };
+        /** @enum {string} */
+        FieldDid: "added" | "edited" | "removed" | "restored" | "unchanged";
         /** @description What a field with a choice can say. */
         FieldOption: {
             colour: string;
@@ -2608,7 +2686,14 @@ export interface components {
             /** @description How it reads with the record that the link leads to. `{part}` and `{record}` stand for them. */
             reads: string;
         };
+        FieldSays: {
+            ask?: boolean | null;
+            name?: string | null;
+        };
         FieldType: {
+            /** @enum {string} */
+            type: "yes_no";
+        } | {
             /** @description Whether it can have several lines. */
             lines: boolean;
             longest: number;
@@ -3146,6 +3231,13 @@ export interface components {
             /** @description The first 50 passages, in the same order as the first group. */
             mentions: components["schemas"]["Mention"][];
         };
+        NewField: {
+            ask?: boolean;
+            name: string;
+            /** @description Names and optional colours, in order. */
+            options?: components["schemas"]["OptionSays"][];
+            type: components["schemas"]["OwnType"];
+        };
         /** @description A version that somebody could update to. All of it is from a list that we signed. */
         NewerVersion: {
             /** @description What is new, a sentence of plain text for each thing. */
@@ -3242,6 +3334,8 @@ export interface components {
             quiet: number;
             run: string;
         };
+        /** @enum {string} */
+        OwnType: "text" | "number" | "money" | "date" | "choice" | "several" | "yes_no" | "link" | "person" | "rating";
         /**
          * @description The colour of a block's tile.
          * @enum {string}
@@ -3678,7 +3772,7 @@ export interface components {
             /** @description Names this revision in this history. */
             mark: string;
             /**
-             * @description Whether an option changed that records can say. Ask again what the fields are, and read lists
+             * @description Whether a field or one of its options changed. Ask again what the fields are, and read lists
              *     again that are sorted by one or say what is expected.
              */
             options?: boolean;
@@ -3824,6 +3918,13 @@ export interface components {
             actor: components["schemas"]["AccountContext"];
             /** @description The one that the administrator saw. Another one stays. */
             domain: string;
+        };
+        RemoveField: {
+            /**
+             * Format: int64
+             * @description Without it the answer says how many, and nothing changes.
+             */
+            count?: number | null;
         };
         RemoveMember: {
             /** @description The member to remove, not the person asking. */
@@ -4139,6 +4240,10 @@ export interface components {
             /** @description By its name in the IANA database, such as `Europe/Prague`. */
             time_zone: string;
         };
+        /** @description What one save did beside its records and options. */
+        ShapeChange: {
+            fields?: components["schemas"]["ChangedField"][];
+        };
         ShareBlock: {
             block_id: string;
             /** @description Chosen by the client for this one change and repeated on every retry. */
@@ -4233,8 +4338,10 @@ export interface components {
             field?: string | null;
             has?: components["schemas"]["RecordName"] | null;
             id: string;
-            /** @description Such as `contact`, or `option` for an option of the team. */
+            /** @description Such as `contact`, or `option` or `field` for a change to the shape. */
             kind: string;
+            /** @description The current name for a change to the field itself. */
+            name?: string | null;
             /** @description What is there now. */
             now?: unknown;
             option?: components["schemas"]["OptionName"] | null;
@@ -4350,6 +4457,7 @@ export interface components {
             records: number;
             /** Format: int64 */
             revision: number;
+            shapes?: components["schemas"]["ShapeChange"][];
             /** @description What stayed as it is, up to 20. */
             stayed: components["schemas"]["StayedField"][];
             /**
@@ -9219,6 +9327,93 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    changeField: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeField"];
+            };
+        };
+        responses: {
+            /** @description What this operation did, also when it is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldChanged"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for Editors, Admins and the Owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description This field is gone. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description A name is taken, the limit was reached, something changed, or the count needs confirmation. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Give the field and its options names. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
             503: {
                 headers: {
                     [name: string]: unknown;

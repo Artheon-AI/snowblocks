@@ -189,7 +189,7 @@ async fn drafted(
 ) -> Result<Map<String, Value>, Outcome> {
     let mut draft = Map::new();
     for (key, given) in record.as_object().into_iter().flatten() {
-        if key == "name" && names.splits(kind) {
+        if key.eq_ignore_ascii_case("name") && names.splits(kind) {
             let (first, last) = split(name_in(given)?);
             draft.insert("first_name".to_owned(), first.into());
             draft.insert("last_name".to_owned(), last.into());
@@ -405,7 +405,7 @@ async fn edited(
         .into());
     }
     for (key, given) in fields("set") {
-        if key == "name" && names.splits(kind) {
+        if key.eq_ignore_ascii_case("name") && names.splits(kind) {
             edits.extend(renamed(before, name_in(given)?));
             continue;
         }
@@ -414,6 +414,7 @@ async fn edited(
             continue;
         }
         let field = names.known(kind, key)?;
+        let key = text(&field["field"]);
         if !field["most"].is_null() {
             return Err(which_of_them(work, key).into());
         }
@@ -435,6 +436,7 @@ async fn edited(
                 continue;
             }
             let field = names.known(kind, key)?;
+            let key = text(&field["field"]);
             if field["most"].is_null() {
                 let next = if work.is_agent() {
                     "Give it under set.".to_owned()
@@ -450,7 +452,12 @@ async fn edited(
                     let want = names.value(work, &field, one).await?;
                     joined(&field, has, one, want)
                 } else {
-                    change(key, one_of(names, &field, has, one)?, &Value::Null)
+                    let wanted = if field["type"] == "choice" {
+                        names.value(work, &field, one).await?
+                    } else {
+                        one.clone()
+                    };
+                    change(key, one_of(names, &field, has, &wanted)?, &Value::Null)
                 });
             }
         }

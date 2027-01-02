@@ -27,8 +27,7 @@ fn reason(said: &mut Value, one: &Value) {
     }
 }
 
-pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let place = work.workspace().await?;
+async fn requested(work: &mut Work<'_>, place: &crate::work::Place) -> Result<Value, Outcome> {
     let id = work.given("id");
     if !is_id(text(id)) {
         let message = format!(
@@ -47,17 +46,28 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
         }
         input["record"] = record.into();
     }
-    if let Some(field) = work.text("field") {
+    if let Some(field) = work.text("field").map(str::to_owned) {
         if input["record"].is_null() {
             let message = "A field alone does not say of which record.";
             let next = "Name the record as well.";
             return Err(Problem::new("usage", message, next).into());
         }
-        input["field"] = field.into();
+        let mut names = Names::new(place);
+        let about = names.read(work, &[&input["record"]]).await?;
+        let kind = text(&about[0]["kind"]);
+        names.describe(work, kind).await?;
+        input["field"] = names.known(kind, &field)?["field"].take();
     }
     if let Some(undo) = work.text("undo") {
         input["operation_id"] = undo.into();
     }
+    Ok(input)
+}
+
+pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let place = work.workspace().await?;
+    let mut input = requested(work, &place).await?;
+    let id = work.given("id");
     work.looks(format!("record history {}", text(id)));
     let mut undone = work.call("undoRecords", input.clone()).await?;
     // A terminal waits for all of it. An agent asks for each part, so that it can stop.
@@ -75,7 +85,7 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let kinds: HashSet<_> = all(&undone["stayed"])
         .iter()
         .map(|one| text(&one["kind"]))
-        .filter(|kind| *kind != OPTION)
+        .filter(|kind| *kind != OPTION && *kind != "field")
         .collect();
     let mut labels = Vec::new();
     for kind in kinds {
@@ -86,6 +96,9 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     }
     let stayed = all(&undone["stayed"]).iter().map(|one| {
         let (kind, field) = (text(&one["kind"]), text(&one["field"]));
+        if kind == "field" {
+            return one.clone();
+        }
         if kind == OPTION {
             return stayed(one);
         }
@@ -117,6 +130,9 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "records": undone["records"], "options": options, "left": undone["left"], "stayed": stayed,
         "stayed_count": undone["stayed_count"], "next": next, "labels": labels,
     });
+    if undone["shapes"].is_array() {
+        said["shapes"] = undone["shapes"].take();
+    }
     if undone["not_returned"].is_array() {
         said["not_returned"] = undone["not_returned"].clone();
     }

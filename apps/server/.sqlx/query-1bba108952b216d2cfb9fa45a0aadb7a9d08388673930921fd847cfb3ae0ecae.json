@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM deals WHERE workspace_id=$1 AND trashed_at IS NULL AND own ? $2\n                        AND own->$2 NOT IN ('false','null','[]')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1bba108952b216d2cfb9fa45a0aadb7a9d08388673930921fd847cfb3ae0ecae"
+}

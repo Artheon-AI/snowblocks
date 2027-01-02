@@ -138,6 +138,7 @@ pub(in crate::records) fn operators(
         MoreThan, MoreThanAgo, MoreThanAway,
     };
     match kept(all, field) {
+        Type::YesNo => &[Is],
         Type::Text { .. }
         | Type::Email
         | Type::Phone
@@ -180,6 +181,7 @@ pub(super) enum Test {
     /// The text as `fold` made it.
     Contains(String),
     Is(Vec<Uuid>),
+    YesNo(bool),
     IsNot(Vec<Uuid>),
     /// Exactly this text. No filter of a person asks it.
     Says(String),
@@ -222,6 +224,7 @@ impl Test {
         };
         let test = match operator {
             Operator::Contains => Self::Contains(text(value, LONGEST_NAME).ok()??.to_owned()),
+            Operator::Is if matches!(is, Type::YesNo) => Self::YesNo(value.as_bool()?),
             Operator::Is => Self::Is(chosen()?),
             Operator::IsNot => Self::IsNot(chosen()?),
             Operator::MoreThan => Self::MoreThan(number()?),
@@ -365,6 +368,10 @@ impl Fits<'_> {
                     all.sql(") LIKE ").bind(anywhere(text));
                 }
             },
+            Test::YesNo(yes) => {
+                value(all)?;
+                all.sql(" = ").bind(*yes);
+            }
             Test::Is(ids) => {
                 value(all)?;
                 all.one_of(field, ids);
@@ -386,12 +393,9 @@ impl Fits<'_> {
                     }
                     _ => value(all)?,
                 }
-                all.sql(if matches!(test, Test::MoreThan(_)) {
-                    " > "
-                } else {
-                    " < "
-                });
-                let own = matches!((is, field.stored), (Type::Number, Stored::Own));
+                let more = matches!(test, Test::MoreThan(_));
+                all.sql(if more { " > " } else { " < " });
+                let own = matches!((is, field.stored), (Type::Number, Stored::Own(_)));
                 all.bind(number.clone()).sql(if own {
                     "::text::jsonb"
                 } else {

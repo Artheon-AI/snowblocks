@@ -234,10 +234,12 @@ impl ReadBoard {
         all.extend(said(&runs, |_| Some(self.kind)));
         Ok(Told {
             people: reading.people(&self.shape, &all).await?,
-            linked: reading.linked(self.kinds, &all, &known).await?,
+            linked: reading
+                .linked(self.kinds, &self.shape, &all, &known)
+                .await?,
             records: cards
                 .iter()
-                .map(|(kind, one)| worth.on(Record::new(*kind, one)))
+                .map(|(kind, one)| worth.on(Record::new(&self.shape, *kind, one)))
                 .collect(),
             worth: worth.each,
             runs,

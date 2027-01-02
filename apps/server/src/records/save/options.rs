@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use sqlx::types::Json;
 use uuid::Uuid;
 
-pub(super) use self::back::{Returned, changed_by, give_back, now};
+pub(super) use self::back::{Returned, give_back, now};
 use super::ahead::Ahead;
 use super::arrange::arrange;
 use super::decide::fit;
@@ -48,6 +48,19 @@ impl Sets {
     pub(super) fn of(kinds: Kinds, asked: &[Asked<'_>]) -> Self {
         let mut these = BTreeSet::new();
         for one in asked {
+            // The description is read after these locks. An own field may
+            // disappear or be a choice whose options the team can change.
+            match one.given {
+                // A move changes how many live records have a value.
+                Given::Change(_, Some(_)) if one.kind.own_fields().is_some() => return Self::Any,
+                Given::Add(given) if given.keys().any(|key| key.starts_with("own.")) => {
+                    return Self::Any;
+                }
+                Given::Change(edits, _) if edits.iter().any(|e| e.field.starts_with("own.")) => {
+                    return Self::Any;
+                }
+                _ => {}
+            }
             let all = one.kind.fields();
             let fits = match one.given {
                 Given::Append(_) | Given::Finish { .. } => true,

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO record_fields (workspace_id,kind,id,key,name,type,ask,place)\n             SELECT $1,$2,$3,$4,$5,$6,$7,coalesce(max(place),0)+1 FROM record_fields\n             WHERE workspace_id=$1 AND kind=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "579faa9173f882122c3a921432ba226b5a11112f58c74ea1be2f5ac3e4ceac11"
+}

@@ -10,7 +10,6 @@ use super::history::{self, History, ReadHistory};
 use super::kind::Kinds;
 use super::list::{self, Hits, List, ListRecords, OnlyIds};
 use super::mentions::{self, FindMentions, Mentions};
-use super::options::{ChangeOption, OptionChanged};
 use super::read::{self, Found, ReadRecords};
 use super::runs::{self, KeepRun, ReadRun, Run};
 use super::save::{self, EraseRecords, Erased, SaveRecords, Saved, UndoRecords, Undone, Unsaved};
@@ -19,6 +18,7 @@ use super::similar::{self, FindSimilar, Found as Similar};
 use super::subjects::{self, FindSubjects, Subjects};
 use crate::platform::{Database, Failure, readable, request, session_token};
 
+mod fields;
 mod handover;
 
 /// Whoever adds these gives them the kinds in an `Extension`.
@@ -32,7 +32,8 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(handover::list_left))
         .routes(routes!(handover::hand_over))
         .routes(routes!(undo_records))
-        .routes(routes!(change_option))
+        .routes(routes!(fields::change_option))
+        .routes(routes!(fields::change_field).layer(DefaultBodyLimit::max(128 * 1024)))
         // A place in a list has what the list is sorted by, such as a long description.
         .routes(routes!(list_records).layer(DefaultBodyLimit::max(64 * 1024)))
         .routes(routes!(list_record_ids).layer(DefaultBodyLimit::max(64 * 1024)))
@@ -127,46 +128,6 @@ async fn undo_records(
         let (instance, input) = request::<UndoRecords>(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         save::undo(&database, kinds, input, token, &workspace_id)
-            .await
-            .map(Json)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Adds, changes or removes one option of a choice, for the Owner and Admins.
-///
-/// Whoever removes one gives its records another one in the same change, however many there are.
-/// `undoRecords` takes all of it back.
-#[utoipa::path(
-    post,
-    path = "/api/workspaces/{workspace_id}/records/options/change",
-    params(("workspace_id" = String, Path)),
-    operation_id = "changeOption",
-    tag = "records",
-    request_body = ChangeOption,
-    responses(
-        (status = 200, description = "What this operation did, also when it is repeated.", body = OptionChanged),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 403, description = "Only for the Owner and Admins.", body = Failure),
-        (status = 404, description = "The list has no such option any more.", body = Failure),
-        (status = 409, description = "The list does not allow it, records have the option, or the operation ID already stands for something else.", body = Failure),
-        (status = 422, description = "Not a name of an option.", body = Failure),
-        (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
-    )
-)]
-async fn change_option(
-    axum::extract::Path(workspace_id): axum::extract::Path<String>,
-    State(database): State<Database>,
-    Extension(kinds): Extension<Kinds>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request::<ChangeOption>(database.id(), &headers, &body)?;
-        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        save::change_option(&database, kinds, input, token, &workspace_id)
             .await
             .map(Json)
     }

@@ -69,7 +69,7 @@ pub(super) fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way
             | "run",
         ]
         | ["workspaces", id, "records", "run", "keep"]
-        | ["workspaces", id, "records", "options", "change"]
+        | ["workspaces", id, "records", "options" | "fields", "change"]
         | ["workspaces", id, "members", "role" | "remove"]
         | ["workspaces", id, "crm", "settings" | "pipeline"]
         | ["workspaces", id, "crm", "pipeline", "stage"]

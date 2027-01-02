@@ -563,6 +563,7 @@ fn fields(answer: &Value, here: &Here) -> Text {
             let most = one["most"].as_u64();
             let parts = [
                 text(&one["name"]).to_owned(),
+                text(&one["own_type"]).replace('_', " "),
                 options,
                 text(&one["about"]).to_owned(),
                 most.map_or_default(|most| format!("Up to {most}")),

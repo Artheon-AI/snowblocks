@@ -183,6 +183,15 @@ fn with_lost(names: &Names<'_>, (message, next): (&str, &str)) -> (String, Strin
 
 fn unknown_currency(field: Option<&Value>, problem: &Value) -> Option<(String, String)> {
     let currency = &problem["want"]["currency"];
+    if field.is_some_and(|one| one["own_type"] == "money")
+        && currency.is_string()
+        && problem["reason"] == "invalid"
+    {
+        return Some((
+            "This amount cannot change currency.".to_owned(),
+            "Leave the currency out. A new amount uses the workspace currency.".to_owned(),
+        ));
+    }
     let known = field.map_or(&[][..], |field| all(&field["currencies"]));
     if currency.is_string() && !known.contains(currency) {
         return Some((

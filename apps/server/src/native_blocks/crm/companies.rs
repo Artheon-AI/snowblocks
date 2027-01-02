@@ -135,6 +135,8 @@ impl Kind for Companies {
         }
     }
 
+    crate::records::own_fields!("companies", ["Phone"]);
+
     fn fields(&self) -> &'static [Description] {
         FIELDS
     }

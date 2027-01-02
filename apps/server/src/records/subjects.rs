@@ -116,10 +116,10 @@ pub(super) async fn subjects(
     Ok(Subjects {
         having: order.iter().filter(|id| is_having.contains(id)).count(),
         people: reading.people(&shape, &all).await?,
-        linked: reading.linked(kinds, &all, &known).await?,
+        linked: reading.linked(kinds, &shape, &all, &known).await?,
         records: records
             .iter()
-            .map(|(kind, one)| Record::new(*kind, one))
+            .map(|(kind, one)| Record::new(&shape, *kind, one))
             .collect(),
         revision: reading.revision,
         mark: reading.mark,

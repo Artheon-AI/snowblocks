@@ -145,12 +145,12 @@ pub(crate) async fn read(
     }));
     let mut shown: Vec<_> = records
         .iter()
-        .map(|(kind, one)| worth.on(Record::new(*kind, one)))
+        .map(|(kind, one)| worth.on(Record::new(&shape, *kind, one)))
         .collect();
     reading.with_names(kinds, &mut shown).await?;
     Ok(Found {
         people: reading.people(&shape, &all).await?,
-        linked: reading.linked(kinds, &all, &known).await?,
+        linked: reading.linked(kinds, &shape, &all, &known).await?,
         runs,
         lines,
         stays,

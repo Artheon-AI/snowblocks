@@ -1,6 +1,6 @@
 # 16. Deals have one pipeline, and lists follow everything else
 
-Date: 2026-12-27. Status: accepted.
+Date: 2026-12-27. Status: accepted. Changed on 2027-01-02: only a note says which list it came from.
 
 ## Context
 
@@ -10,7 +10,7 @@ A team follows more than sales: partners, guests of an event, customers to win b
 
 **A workspace has one pipeline for its deals.** A renewal or an extension is a deal of another type, with a saved view.
 
-**A list follows everything else.** It holds contacts, companies or deals that somebody picked, and it can have stages and fields of its own. The same record can be in several lists. A company keeps its fields wherever it is, and what a list adds stays in the list.
+**A list follows everything else.** It holds contacts, companies or deals that somebody picked, and it can have stages and fields of its own. The same record can be in several lists. A company keeps its fields wherever it is, and what a list adds stays in the list. [ADR 28](0028-lists-and-their-entries.md) says how.
 
 The rule for people is short: what you can win or lose for money is a deal, and everything else is a list.
 
@@ -29,6 +29,6 @@ The rule for people is short: what you can win or lose for money is a deal, and 
 ## Consequences
 
 - There are three things to tell apart: a list is picked by hand, a view is a filter, and a pipeline is for deals. The app has to make that clear without explaining it.
-- A note or a task that somebody adds from a list belongs to the record and says which list it came from.
+- A note that somebody adds from a list belongs to the record and says which list it came from, also after the list was deleted. A task says only what it is about.
 - Currencies that the bank does not list, and an instance without internet, need a rate that somebody types.
 - A team that runs two kinds of sale with different stages has to share one set. If many need that, we look at this again.

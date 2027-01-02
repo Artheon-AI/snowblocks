@@ -1,6 +1,6 @@
 # 18. Every record is saved in one way, and can be taken back
 
-Date: 2026-12-27. Status: accepted. Changed on 2026-12-30: a save can add and finish other records, a long text is joined and merged, and the records of somebody who left can go to another person.
+Date: 2026-12-27. Status: accepted. Changed on 2026-12-30: a save can add and finish other records, a long text is joined and merged, and the records of somebody who left can go to another person. Changed on 2027-01-02: fields and shared views are saved in the same way, a change of more than 500 records is a job, and a person can have a run.
 
 ## Context
 
@@ -19,13 +19,15 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 **A rule can change a record that nobody named.** A won deal makes its company a customer, in the app, in a terminal and for an agent. If each of them had to ask for that, one would forget it. So the server adds the company to the save and locks it in its turn. Both are one change, with one undo.
 
-**The list of a choice is changed in a save as well.** Whoever removes a stage moves its deals in the same change, [however many there are](0023-stages-stays-and-endings.md#stages). It is the one save that can hold more than 500 records. A save that gives a record an option and one that removes this option wait for each other. This lock comes after the membership and before any record: many who give the option hold it together, and whoever removes it holds it alone. So a move into a stage that is removed at the same moment either comes first and goes along, or hears that the stage was removed. Moves between other stages go on meanwhile. A save that leaves the choice of an option to the server, such as a new deal without a stage, waits for every change of options, and so does an undo. The undo of a change of options holds all of them alone, after the place where those wait who take back the same change. A removal reads the records before it locks anything, and under the lock only those again that somebody changed since.
+**The list of a choice is changed in a save as well.** Whoever removes a stage moves its deals in the same change, up to 500 of them. With more it is [a job](0031-changes-of-many-records.md). Own fields and [shared views](0029-views-and-filters.md) are changed in a save too, so a removed option and the filters that follow it are one change with one undo. A save that gives a record an option and one that removes this option wait for each other. This lock comes after the membership and before any record: many who give the option hold it together, and whoever removes it holds it alone. So a move into a stage that is removed at the same moment either comes first and goes along, or hears that the stage was removed. Moves between other stages go on meanwhile. A save that leaves the choice of an option to the server, such as a new deal without a stage, waits for every change of options, and so does an undo. The undo of a change of options holds all of them alone, after the place where those wait who take back the same change. A removal reads the records before it locks anything, and under the lock only those again that somebody changed since.
 
 **A link can name a record that nobody has yet.** Somebody types the company of a contact, and nobody has it. The contact and the company are then added in one change, with one undo. If a record of exactly that name is there, the link leads to it. A name identifies nobody, so nothing in PostgreSQL stops two companies with one name. So a save with such a name waits for every save that adds a record in this workspace, and they wait for it, before any record is locked. When two people name the same new company in the same moment, the second one gets the company of the first, and nothing is refused.
 
 **Who acts is given to a save.** It is a person with a session, or the server itself when it empties the trash. An import, a mailbox or an automation becomes one more case. Nothing in a save may assume that there is a session.
 
 **A workspace counts the revisions of its records in a row of their own.** It is one number for all kinds, without holes, and each has a random mark like a position has. The row is taken last. Only the history comes behind it, and what a kind keeps with the number of the change, such as [the stays of deals](0023-stages-stays-and-endings.md#stays). Moving 500 deals, the most in one request, held the row for about 40 ms, half of it for the stays.
+
+**A save keeps the own values that it does not know.** A page or a command may be older than a field. It sends what it changed, and every other value stays.
 
 **A client may choose the ID of a new record.** Repeating a lost request then creates nothing twice. An ID is never used again, also not after the record was erased.
 
@@ -54,7 +56,7 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 **The texts of a note stand once for each stretch of writing.** [ADR 27](0027-notes-that-several-people-write.md) says how. Each save still has its own row, revision and mark.
 
-**What an agent does in one go is a run.** A new one starts after the agent changed nothing for ten minutes. The change keeps the name of the agent, also when the person disconnects it later. An agent that works in a terminal is named as well, by what the command line recognises. That name is a claim, like the one with which an agent registers.
+**What an agent does in one go is a run.** A new one starts after the agent changed nothing for ten minutes. The change keeps the name of the agent, also when the person disconnects it later. An agent that works in a terminal is named as well, by what the command line recognises. That name is a claim, like the one with which an agent registers. A person has a run as well when they change [more than 500 records at once](0031-changes-of-many-records.md): all parts of that job are one.
 
 **In the list of everything a run stands once, at its newest change,** with how many changes it has and how many of them still count. Otherwise an import would fill the list, and so would its undo. The run has its own list with each change, and a change of many records can be read with all of them. A run that goes on while somebody reads stays where it was when they began, so they meet it once.
 

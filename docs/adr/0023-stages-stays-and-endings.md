@@ -1,6 +1,6 @@
 # 23. A deal remembers its stages and every ending
 
-Date: 2026-12-29. Status: accepted.
+Date: 2026-12-29. Status: accepted. Changed on 2027-01-02: Editors change the options of own fields and lists, and views follow a removed option.
 
 ## Context
 
@@ -14,11 +14,13 @@ Results ask how many deals were won, where they get lost and how long they stay 
 
 **Removing a stage asks where its deals go, and is one change with one undo.** Deals in the trash move with the others, so one that comes back has a stage. Whoever moves a deal into that stage at the same moment hears that it was removed. The deals begin a new stay. The undo brings back the stage and the deals that nobody moved since. Reasons, types and roles work the same way. An undo never puts an option that was removed in the place of one that is offered. Where nothing stands by now, it puts the removed one back, because its name says more than an empty field.
 
-**A removal is a save like that of anybody who moves these deals by hand.** The server makes one edit of each deal and gives all of them to the code that every save goes through. So the stays, the versions, the history, the columns of the board and the news to open pages cannot differ from those of single moves. Only the pause differs: a move by hand ends it, and a removal leaves it, because nobody did anything with that deal.
+**A removal is a save like that of anybody who moves these deals by hand.** The server makes one edit of each deal and gives all of them to the code that every save goes through, [in parts](0031-changes-of-many-records.md) if there are more than 500. So the stays, the versions, the history, the columns of the board and the news to open pages cannot differ from those of single moves. Only the pause differs: a move by hand ends it, and a removal leaves it, because nobody did anything with that deal.
 
 **A change remembers what it did to an option, field by field, beside the records in it.** The undo goes by that as it does [with a record](0018-how-records-are-saved.md#take-it-back). A field goes back only if it still has the value that the change gave it. So the undo of a rename leaves a later name alone and says so. An option that somebody added goes again, unless a record got it since or it is the last one. If it stays, the records that have it keep it. One that was removed always comes back, also if there are 20 others or another one has its name by now, because the deals need it. An option keeps its place while it is removed, and so finds it again.
 
-**Only the Owner and Admins change options, and only they take that back.** An undo that contains such a change is refused as a whole for an Editor, or half of it would be done.
+**Only the Owner and Admins change the options of our fields, and only they take that back.** An undo that contains such a change is refused as a whole for an Editor, or half of it would be done. The options of an own field and the stages of a [list](0028-lists-and-their-entries.md) belong to every Editor, who makes the field or the list as well.
+
+**Shared views follow a removed option in the same change.** A filter that asked for it asks for the one that the records get. If they get none, the option falls out of the filter, as [ADR 29](0029-views-and-filters.md#a-filter) says.
 
 **A change can say what its author saw.** If somebody else changed that field meanwhile, it is refused and says who it was, as it does with a record. The app always says it. A terminal and an agent leave it out, and the last one counts.
 

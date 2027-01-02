@@ -22,7 +22,7 @@ Contacts and companies are saved, listed and remembered as it says here. Every o
 
 **Blocks call the CRM directly, because it is always there.** Everything else that happens is saved as a fact, such as "a reply arrived", together with the change itself. One list in the code says what follows from each fact, and the compiler complains when a new one is missing there. Each reaction is a job of its own that can be tried again. Automations start from the same facts. Outreach also checks for a reply or an opt-out right before each message goes out.
 
-**Work in the background waits in a table in PostgreSQL.** An instance needs no other service for it. The table comes with the first job that somebody waits for, a change of many records at once. What only has to happen some time, such as emptying the trash, is done once an hour as today.
+**Work in the background waits in a table in PostgreSQL.** An instance needs no other service for it. [Changes of more than 500 records](0031-changes-of-many-records.md) are the first jobs in it. What only has to happen some time, such as emptying the trash, is done once an hour as today.
 
 **The timeline of a contact points to records.** Each block keeps the content, so a message or a meeting exists once and its own rules of access apply. It is a mixed list in the order of time, where each entry says what it is, together with the [history](0018-how-records-are-saved.md#one-history-for-all-blocks). [ADR 25](0025-the-timeline-points-to-entries.md) says how. The timeline of a company has the entries of the contacts that are linked to it now too.
 

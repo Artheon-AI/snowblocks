@@ -184,12 +184,20 @@ What happened with a **contact**, **company** or **deal**, newest first: its **c
 _Avoid_: Feed, log
 
 **List**:
-**Contacts**, **companies** or **deals** that a team put together by hand for one purpose, such as the guests of an event. It can have stages and fields of its own, which exist only there. What can be won or lost for money is a **deal**, and everything else that a team follows is a list.
+**Contacts**, **companies** or **deals** that a team put together by hand for one purpose, such as the guests of an event. It can have **stages** and **fields** of its own, which exist only there. Deleting it leaves its records as they are. What can be won or lost for money is a **deal**, and everything else that a team follows is a list.
 _Avoid_: Segment, second pipeline
 
+**Entry**:
+A **record** in one **list**, with its **stage** and the **fields** of that list. A record is in a list once. Texts for people name the record or say "in the list".
+_Avoid_: Member, row, list item
+
 **View**:
-A saved way to look at records, with its filters, order and columns. Records come and go as they match. It belongs to one member or to everyone.
-_Avoid_: Smart list
+A saved way to look at records, with its **filter**, order, columns, group, calculations and layout. Records come and go as they match. It belongs to one member or to everyone. Nobody else learns of a view that belongs to one member.
+_Avoid_: Smart list, segment
+
+**Filter**:
+The conditions that say which records a **view** shows, joined by "and" or "or". A condition on something that was deleted stops the whole filter.
+_Avoid_: Query, rule
 
 **Advertising**:
 The **block** for managing paid campaigns across ad platforms, including budgets, placement and results.
@@ -211,7 +219,7 @@ One thing that a **native block** keeps many of, such as a **contact**, a **comp
 _Avoid_: Object, entity, item
 
 **Field**:
-One thing that a **record** says, such as the city of a **company**. Some are ours, and a field that a team adds is its **own field**. Both work the same way.
+One thing that a **record** says, such as the city of a **company**. Some are ours, and a field that a team adds is its **own field**. Both work the same way. A field of a **list** exists only there.
 _Avoid_: Property, attribute, custom field
 
 **Option**:
@@ -230,8 +238,12 @@ All **changes** to a **record**, each with who made it and the values before and
 _Avoid_: Audit log, versions
 
 **Run**:
-The **changes** that an **agent**, an import or an **automation** made in one go. A person can look through them, undo them together or one by one, or keep them.
+The **changes** that an **agent**, an import, an **automation** or a **large change** made in one go. A person can look through them, undo them together or one by one, or keep them.
 _Avoid_: Session, batch
+
+**Large change**:
+One change of more than 500 **records**, which the **server** makes in parts. It goes on when the page is closed, can be stopped, and is undone as one.
+_Avoid_: Bulk job, batch, mass update
 
 **Duplicate**:
 A second **record** for somebody who is there already. The same email address, profile or web domain is certain, and nobody can add it twice. The same name or phone number is only a hint.

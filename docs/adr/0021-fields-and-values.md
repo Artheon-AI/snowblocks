@@ -1,6 +1,6 @@
 # 21. One description for every field, ours and a team's
 
-Date: 2026-12-27. Status: accepted.
+Date: 2026-12-27. Status: accepted. Changed on 2027-01-02: teams add fields, and their values are copied into typed columns.
 
 ## Context
 
@@ -12,13 +12,17 @@ Date: 2026-12-27. Status: accepted.
 
 **A field with one value has it, and a field with several has a list.** Each value of a list is changed by itself, as [ADR 18](0018-how-records-are-saved.md#two-people-change-one-record) says. A field such as `main_email` says which of them is the main one.
 
-**A field of a team has a key that never changes.** It is made from the first name, and written `own.plan`. The name can change at any time.
+**A field of a team has a key that never changes.** The server makes it from the first name and a few random characters, and never gives it to another field. The name can change at any time, and the type never. Commands and agents can use the name.
 
 **A choice saves the ID of its option.** Options are rows with a name, a colour and an order, so renaming one changes no record. An option can have a meaning that Snowblocks knows, such as the status that a won deal gives. That one can be renamed and not removed. An option of the stages also has a chance and the most days a deal should stay there.
 
 **An option that was removed keeps its row and its name.** It is offered nowhere. Records that have it get another one in the same change, and the history can still say what they had.
 
-**Teams change the stages and the reasons for losing first, and later every list and fields of their own**, with one editor for all. The column and both tables are there from the start, and so are our options, as rows of each workspace. Until then a test adds a field to the database, and sorts, filters, saves and undoes with it.
+**A team adds fields to contacts, companies, deals and [the entries of a list](0028-lists-and-their-entries.md).** There are ten types: text, number, money, date, choice, several choices, yes or no, link, person and rating. A kind has at most 100 own fields, and a list 50. Every Editor adds, changes and deletes them. Only the Owner and Admins see the pages for it in the settings.
+
+**Deleting a field changes no record.** It waits in the trash for 30 days, and comes back with its values, its options and its places in views. After that the server clears its values in parts. A new field of the same name begins empty.
+
+**An own amount keeps its currency** when somebody types only a number. A new one has the currency of the workspace.
 
 ### Values
 
@@ -37,5 +41,5 @@ Date: 2026-12-27. Status: accepted.
 
 ## Consequences
 
-- A list that is sorted by a field of a team reads all records of the workspace. With 100,000 that takes about 35 ms.
+- PostgreSQL is too slow at reading own values from JSON in lists of 100,000. So they stand a second time in [typed columns](0030-own-values-in-typed-columns.md).
 - Some names are divided wrongly, such as those with two first names or with the family name first. The name that shows is still what was typed.

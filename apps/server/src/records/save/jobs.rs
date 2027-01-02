@@ -4,6 +4,7 @@ mod back;
 pub(super) use back::undo;
 mod change;
 mod choices;
+pub(super) mod handover;
 mod privacy;
 pub(super) mod removal;
 pub(super) use privacy::{erasing, expire, forget};

@@ -18,6 +18,7 @@ const name = {
   ...{ field: "name", name: "Name", needed: true, made: false, operators: [] },
   ...{ type: "text", longest: 200, lines: false },
 } as unknown as Field;
+const location = { ...name, field: "location", name: "Location", needed: false } as Field;
 const tier = { ...own("text", "Tier"), field: "own.tier", id: "tier" } as Field;
 const jonas = { name: "Jonas Weber", username: "jonas" };
 
@@ -28,7 +29,7 @@ async function open(what: "table" | "record" | "settings", { canEdit = true, vie
   const now = { records: 1, value: "Gold" };
   const entries: Entry[] = [];
   const sent: FieldChange[] = [];
-  const fields = () => (where === "there" ? [name, tier] : [name]);
+  const fields = () => (where === "there" ? [name, location, tier] : [name, location]);
   const point = () => ({ revision, mark: `at ${String(revision)}` });
   const around = () => ({ ...point(), linked: [], people: [] });
   function put(to: typeof where) {
@@ -45,7 +46,7 @@ async function open(what: "table" | "record" | "settings", { canEdit = true, vie
   }
   const acme = () =>
     ({
-      ...{ kind: "company", id: "acme", name: "Acme", version: 1 },
+      ...{ kind: "company", id: "acme", name: "Acme", location: "Oslo", version: 1 },
       ...(where === "there" && { [tier.field]: now.value }),
     }) as RecordData;
   const requests = new Proxy(

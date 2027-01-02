@@ -39,7 +39,7 @@ export function Details({ kind, id, fields }: { kind: RecordKind; id: string; fi
   const isFilled = ({ field }: Field) => columnOf(field).read(seen) !== "";
   /** Something in it is not saved, so it stays where somebody can see it. */
   const isOpen = ({ field }: Field) =>
-    open.some(({ column }) => column === field || columnOf(column).of === field);
+    open.some((at) => at.column === field || records.column(at)?.of === field);
   /** Nobody can fill it in now, so it is no empty field: only a lost deal says why it was lost. */
   const isNone = (one: Field) =>
     !!records.barred({ kind, id, column: one.field }) ||

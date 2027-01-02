@@ -93,11 +93,11 @@ export async function browserTeamFields(database: Postgres, browser: Browser) {
   const id = database.sql(`SELECT id FROM record_fields WHERE key='${field}'`).trim();
   const deletion = { kind: "contact", id, remove: { count: 2 }, saw: { name: "Called" } };
   const by = { workspace: north.context, operation_id: crypto.randomUUID() };
-  await expect(await north.send("records/fields/change", { ...by, change: deletion }), 200);
+  await expect(await north.send("records/fields/change", { ...by, ...deletion }), 200);
   await Promise.all(
     [cam, viewer].map((page) => heading(page, "Called").waitFor({ state: "detached" })),
   );
-  await cam.getByText(/Alex.* deleted the field Called\. What you typed is not saved\./).waitFor();
+  await cam.getByText("alex deleted the field Called. What you typed is not saved.").waitFor();
   await cam.getByText("Ida, called: Idunka").waitFor();
   // It comes back with its values, and what they typed is saved.
   await button(cam, "Restore the field").click();

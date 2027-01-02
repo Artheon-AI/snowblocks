@@ -1,0 +1,65 @@
+// An Editor adds a field of the team in a table and renames it, while a Viewer has the same table.
+import assert from "node:assert/strict";
+
+import type { Browser, Page } from "playwright";
+
+import { visit } from "./blocks.mts";
+import { driver, saveContacts } from "./contacts.mts";
+import { webOrigin } from "./support.mts";
+import { expect, seedTeam, signIn, type Member } from "./team.mts";
+import type { Postgres } from "../../../scripts/postgres.ts";
+
+const screen = { width: 1440, height: 900 };
+
+export async function browserTeamFields(database: Postgres, browser: Browser) {
+  const { running, instance_id } = await seedTeam(database, "team-fields-browser");
+  const north = await (await signIn(running.url, instance_id, "alex")).enter("North");
+  const members = JSON.parse(await expect(await north.list(), 200)) as Member[];
+  const dev = members.find(({ username }) => username === "dev")!;
+  await expect(await north.change(dev, "viewer"), 204);
+  const ida = crypto.randomUUID();
+  const records = [{ kind: "contact", id: ida, add: { first_name: "Ida" } }];
+  await expect(await saveContacts(north, records as never), 200);
+
+  const origin = await webOrigin("127.0.0.1", running.url);
+  const at = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
+  const people = await Promise.all(
+    ["cam", "dev"].map((who) => visit(browser, `${at}?page=crm-contacts`, "North", who, screen)),
+  );
+  const [cam, viewer] = people.map(({ page }) => page) as [Page, Page];
+  const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+  const heading = (page: Page, name: string) => page.getByRole("columnheader", { name });
+
+  // It is the last column at once, and takes a value.
+  await button(cam, "Add a column").click();
+  await cam.getByPlaceholder("Find a field").fill("Nickname");
+  await cam.keyboard.press("Enter");
+  await button(cam, "Add field").click();
+  await heading(cam, "Nickname").waitFor();
+  const field = database
+    .sql(`SELECT key FROM record_fields WHERE workspace_id='${north.context.workspace_id}'`)
+    .trim();
+  const table = driver(cam);
+  await table.select(ida, field);
+  await cam.keyboard.type("Idka");
+  await cam.keyboard.press("Enter");
+  await table.shows(ida, "Idka", field);
+
+  // The Viewer hears of it without a reload, and can show it but not make one.
+  await button(viewer, "Add a column").click();
+  await viewer.getByRole("option", { name: "Nickname" }).waitFor();
+  assert.equal(await viewer.getByText("New field").count(), 0);
+  await viewer.getByRole("option", { name: "Nickname" }).click();
+  await driver(viewer).shows(ida, "Idka", field);
+
+  // A new name is in both windows, and the value is still there.
+  await heading(cam, "Nickname").getByRole("button").first().click();
+  await cam.getByRole("menuitem", { name: "Edit field" }).click();
+  await cam.getByLabel("Name", { exact: true }).fill("Called");
+  await cam.keyboard.press("Enter");
+  await Promise.all([cam, viewer].map((page) => heading(page, "Called").waitFor()));
+  await driver(viewer).shows(ida, "Idka", field);
+
+  await Promise.all(people.map(({ context }) => context.close()));
+  await running.stop();
+}

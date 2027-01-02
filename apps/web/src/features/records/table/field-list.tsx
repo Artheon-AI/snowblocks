@@ -158,9 +158,12 @@ export function FieldList({
           placeholder={says}
           maxLength={LONGEST}
           className={listSearch}
-          onKeyDown={({ key }) => {
-            if (key === "Backspace" && !text) setVia(undefined);
-            if (key === "Enter" && typed && !items.length) onNew?.(typed);
+          onKeyDown={(event) => {
+            if (event.key === "Backspace" && !text) setVia(undefined);
+            if (event.key !== "Enter" || !typed || items.length || !onNew) return;
+            // The form that opens has the keyboard at once, and this press would send it.
+            event.preventDefault();
+            onNew(typed);
           }}
         />
       </ListSearch>

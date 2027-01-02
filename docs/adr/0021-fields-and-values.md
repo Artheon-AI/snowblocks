@@ -18,7 +18,7 @@ Date: 2026-12-27. Status: accepted. Changed on 2027-01-02: teams add fields, and
 
 **An option that was removed keeps its row and its name.** It is offered nowhere. Records that have it get another one in the same change, and the history can still say what they had.
 
-**A team adds fields to contacts, companies, deals and [the entries of a list](0028-lists-and-their-entries.md).** There are ten types: text, number, money, date, choice, several choices, yes or no, link, person and rating. A kind has at most 100 own fields, and a list 50. Every Editor adds, changes and deletes them. Only the Owner and Admins see the pages for it in the settings.
+**A team adds fields to contacts, companies, deals and [the entries of a list](0028-lists-and-their-entries.md).** There are ten types: text, number, money, date, choice, several choices, yes or no, link, person and rating. A kind has at most 100 own fields, and a list 50. Every Editor adds, changes and deletes them, in a table or on a record. In the settings only the Owner and Admins do, and the others read the page.
 
 **Deleting a field changes no record.** It waits in the trash for 30 days, and comes back with its values, its options and its places in views. After that the server clears its values in parts. A new field of the same name begins empty.
 

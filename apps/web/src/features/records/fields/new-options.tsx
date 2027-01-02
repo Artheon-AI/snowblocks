@@ -62,7 +62,11 @@ export function NewOptions({
     if (event.nativeEvent.isComposing) return;
     if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
       event.preventDefault();
-      if (name.trim()) add(at + 1);
+      const next = options[at + 1];
+      if (!name.trim()) return;
+      if (!next || next.name) return add(at + 1);
+      // The next one is still empty, so it is the one to go on with.
+      list.current?.querySelector<HTMLElement>(`[data-line="${CSS.escape(next.id)}"]`)?.focus();
     } else if (event.key === "Backspace" && !name) {
       event.preventDefault();
       remove(at);

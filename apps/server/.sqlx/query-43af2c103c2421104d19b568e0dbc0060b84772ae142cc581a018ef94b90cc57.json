@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT kind, key, id, name, type AS \"of!: OwnType\", ask FROM record_fields\n            WHERE workspace_id = $1 AND removed_at IS NULL ORDER BY kind, place, key",
+  "query": "SELECT kind, key, id, name, type AS \"of!: OwnType\", ask, slot FROM record_fields\n            WHERE workspace_id = $1 AND removed_at IS NULL ORDER BY kind, place, key",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "ask"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "slot",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "record_fields",
+            "name": "slot"
+          }
+        }
       }
     ],
     "parameters": {
@@ -81,8 +92,9 @@
       false,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "a818b1a7ad7da82080886d08921838ccd1017b3843c0ba1b6726c3563192d8ba"
+  "hash": "43af2c103c2421104d19b568e0dbc0060b84772ae142cc581a018ef94b90cc57"
 }

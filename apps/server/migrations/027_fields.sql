@@ -62,3 +62,160 @@ RETURNS TABLE (run uuid, kind text, record_id uuid, what text, field text, parts
         FROM record_fields f WHERE f.workspace_id = workspace AND f.type = 'several'
     ), '[]'::jsonb))
 $$;
+
+-- A place belongs to one field even while it waits in the trash. A new
+-- field may share a pool with a different type, never a place.
+CREATE FUNCTION field_pool(of_type text) RETURNS text LANGUAGE sql IMMUTABLE
+RETURN CASE of_type WHEN 'date' THEN 'd' WHEN 'several' THEN 'm'
+    WHEN 'text' THEN 't' WHEN 'link' THEN 't'
+    WHEN 'number' THEN 'n' WHEN 'money' THEN 'n' WHEN 'rating' THEN 'n'
+    ELSE 'c' END;
+CREATE FUNCTION field_capacity(pool text) RETURNS integer LANGUAGE sql IMMUTABLE
+RETURN CASE pool WHEN 't' THEN 15 WHEN 'd' THEN 10 WHEN 'm' THEN 10 ELSE 20 END;
+
+ALTER TABLE record_fields ADD COLUMN slot integer
+    CHECK (slot BETWEEN 1 AND field_capacity(field_pool(type)));
+CREATE UNIQUE INDEX one_field_per_slot ON record_fields(workspace_id,kind,field_pool(type),slot)
+    WHERE slot IS NOT NULL;
+
+WITH numbered AS (
+    SELECT workspace_id,id,field_pool(type) AS pool,
+        row_number() OVER (PARTITION BY workspace_id,kind,field_pool(type) ORDER BY place,key) AS n
+    FROM record_fields
+)
+UPDATE record_fields f SET slot=n.n FROM numbered n
+WHERE f.workspace_id=n.workspace_id AND f.id=n.id AND n.n <= field_capacity(n.pool);
+
+CREATE FUNCTION place_field() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE pool text := field_pool(NEW.type);
+BEGIN
+    SELECT min(n) INTO NEW.slot FROM generate_series(1,field_capacity(pool)) n
+    WHERE NOT EXISTS (SELECT FROM record_fields f WHERE f.workspace_id=NEW.workspace_id
+        AND f.kind=NEW.kind AND field_pool(f.type)=pool AND f.slot=n);
+    RETURN NEW;
+END $$;
+CREATE TRIGGER place_field BEFORE INSERT ON record_fields FOR EACH ROW EXECUTE FUNCTION place_field();
+
+-- One row per record, including the trash. The name and date of deletion
+-- let an ordinary list find the first page without reading the full rows.
+CREATE TABLE typed_contacts (
+    workspace_id uuid NOT NULL,
+    id uuid NOT NULL,
+    name text COLLATE neutral,
+    trashed_at timestamptz,
+    c1 uuid, c2 uuid, c3 uuid, c4 uuid, c5 uuid,
+    c6 uuid, c7 uuid, c8 uuid, c9 uuid, c10 uuid,
+    c11 uuid, c12 uuid, c13 uuid, c14 uuid, c15 uuid,
+    c16 uuid, c17 uuid, c18 uuid, c19 uuid, c20 uuid,
+    n1 numeric, n2 numeric, n3 numeric, n4 numeric, n5 numeric,
+    n6 numeric, n7 numeric, n8 numeric, n9 numeric, n10 numeric,
+    n11 numeric, n12 numeric, n13 numeric, n14 numeric, n15 numeric,
+    n16 numeric, n17 numeric, n18 numeric, n19 numeric, n20 numeric,
+    d1 date, d2 date, d3 date, d4 date, d5 date,
+    d6 date, d7 date, d8 date, d9 date, d10 date,
+    t1 text COLLATE neutral, t2 text COLLATE neutral, t3 text COLLATE neutral, t4 text COLLATE neutral, t5 text COLLATE neutral,
+    t6 text COLLATE neutral, t7 text COLLATE neutral, t8 text COLLATE neutral, t9 text COLLATE neutral, t10 text COLLATE neutral,
+    t11 text COLLATE neutral, t12 text COLLATE neutral, t13 text COLLATE neutral, t14 text COLLATE neutral, t15 text COLLATE neutral,
+    m1 uuid[], m2 uuid[], m3 uuid[], m4 uuid[], m5 uuid[],
+    m6 uuid[], m7 uuid[], m8 uuid[], m9 uuid[], m10 uuid[],
+    b1 boolean, b2 boolean, b3 boolean, b4 boolean, b5 boolean,
+    b6 boolean, b7 boolean, b8 boolean, b9 boolean, b10 boolean,
+    b11 boolean, b12 boolean, b13 boolean, b14 boolean, b15 boolean,
+    b16 boolean, b17 boolean, b18 boolean, b19 boolean, b20 boolean,
+    currency1 text, currency2 text, currency3 text, currency4 text, currency5 text,
+    currency6 text, currency7 text, currency8 text, currency9 text, currency10 text,
+    currency11 text, currency12 text, currency13 text, currency14 text, currency15 text,
+    currency16 text, currency17 text, currency18 text, currency19 text, currency20 text,
+    PRIMARY KEY (workspace_id, id),
+    FOREIGN KEY (workspace_id, id) REFERENCES contacts ON DELETE CASCADE
+);
+CREATE TABLE typed_companies (LIKE typed_contacts INCLUDING INDEXES,
+    FOREIGN KEY (workspace_id, id) REFERENCES companies ON DELETE CASCADE);
+CREATE TABLE typed_deals (LIKE typed_contacts INCLUDING INDEXES,
+    FOREIGN KEY (workspace_id, id) REFERENCES deals ON DELETE CASCADE);
+
+-- Compile one projection for a whole statement. Keys are quoted as
+-- literals. An amount and its currency share a place, as do an ID and a
+-- boolean (only one of the two is ever present).
+CREATE FUNCTION copy_values(workspace uuid, of_kind text, records text, rebuilding boolean)
+RETURNS text LANGUAGE plpgsql STABLE AS $$
+DECLARE
+    f record;
+    names text := 'name,trashed_at';
+    expressions text := 'name,trashed_at';
+    source text := CASE WHEN rebuilding THEN records ELSE 'written' END;
+    destination text := 'typed_' || records;
+    updates text;
+    incoming text;
+BEGIN
+    FOR f IN SELECT type, slot, substr(key,5) AS key, field_pool(type) AS pool
+        FROM record_fields WHERE workspace_id=workspace AND kind=of_kind AND slot IS NOT NULL
+    LOOP
+        names := names || ',' || CASE WHEN f.type='yes_no' THEN 'b' ELSE f.pool END || f.slot;
+        expressions := expressions || ', ' || format(CASE
+            WHEN f.type='yes_no' THEN '(own->>%L)::boolean'
+            WHEN f.type='money' THEN '(own->%L->>''total'')::numeric'
+            WHEN f.pool='n' THEN '(own->%L)::numeric'
+            WHEN f.pool='c' THEN '(own->>%L)::uuid'
+            WHEN f.pool='d' THEN '(own->>%L)::date'
+            WHEN f.pool='m' THEN '(SELECT array_agg(v::uuid) FROM jsonb_array_elements_text(own->%L) v)'
+            ELSE 'own->>%L' END, f.key);
+        IF f.type='money' THEN
+            names := names || ',currency' || f.slot;
+            expressions := expressions || format(', own->%L->>''currency''', f.key);
+        END IF;
+    END LOOP;
+    -- The repair replaces even unused columns. A normal write need only
+    -- set the ones that belong to a field.
+    IF rebuilding THEN
+        SELECT string_agg(quote_ident(attname),',') INTO updates FROM pg_attribute
+        WHERE attrelid=destination::regclass AND attnum>0 AND NOT attisdropped
+            AND attname NOT IN ('workspace_id','id');
+    ELSE
+        updates := names;
+    END IF;
+    incoming := 'excluded.' || replace(updates,',',',excluded.');
+    RETURN format('INSERT INTO %I AS t (workspace_id,id,%s)
+        SELECT workspace_id,id,%s FROM %I WHERE workspace_id=$1
+        ON CONFLICT (workspace_id,id) DO UPDATE SET (%s)=(%s)
+        WHERE t IS DISTINCT FROM excluded', destination,names,expressions,source,updates,incoming);
+END $$;
+
+CREATE FUNCTION keep_values() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE workspace uuid;
+BEGIN
+    FOR workspace IN SELECT DISTINCT workspace_id FROM written LOOP
+        EXECUTE copy_values(workspace,TG_ARGV[0],TG_TABLE_NAME,false) USING workspace;
+    END LOOP;
+    RETURN NULL;
+END $$;
+
+CREATE TRIGGER keep_added AFTER INSERT ON contacts REFERENCING NEW TABLE AS written
+    FOR EACH STATEMENT EXECUTE FUNCTION keep_values('contact');
+CREATE TRIGGER keep_changed AFTER UPDATE ON contacts REFERENCING NEW TABLE AS written
+    FOR EACH STATEMENT EXECUTE FUNCTION keep_values('contact');
+CREATE TRIGGER keep_added AFTER INSERT ON companies REFERENCING NEW TABLE AS written
+    FOR EACH STATEMENT EXECUTE FUNCTION keep_values('company');
+CREATE TRIGGER keep_changed AFTER UPDATE ON companies REFERENCING NEW TABLE AS written
+    FOR EACH STATEMENT EXECUTE FUNCTION keep_values('company');
+CREATE TRIGGER keep_added AFTER INSERT ON deals REFERENCING NEW TABLE AS written
+    FOR EACH STATEMENT EXECUTE FUNCTION keep_values('deal');
+CREATE TRIGGER keep_changed AFTER UPDATE ON deals REFERENCING NEW TABLE AS written
+    FOR EACH STATEMENT EXECUTE FUNCTION keep_values('deal');
+
+-- An operator can run SELECT * FROM rebuild_typed_values(). Stop writes
+-- while comparing so a repair can never put back an earlier version.
+CREATE FUNCTION rebuild_typed_values(only_workspace uuid DEFAULT NULL)
+RETURNS TABLE(workspace_id uuid,kind text,record_id uuid) LANGUAGE plpgsql AS $$
+DECLARE k record; w uuid;
+BEGIN
+    LOCK TABLE record_fields,companies,contacts,deals IN SHARE ROW EXCLUSIVE MODE;
+    FOR k IN SELECT * FROM (VALUES ('company','companies'),('contact','contacts'),('deal','deals'))
+            AS kinds(of_kind,records) LOOP
+        FOR w IN SELECT id FROM workspaces WHERE only_workspace IS NULL OR id=only_workspace LOOP
+            RETURN QUERY EXECUTE copy_values(w,k.of_kind,k.records,true)
+                || ' RETURNING t.workspace_id,$2,t.id' USING w,k.of_kind;
+        END LOOP;
+    END LOOP;
+END $$;
+SELECT count(*) FROM rebuild_typed_values();

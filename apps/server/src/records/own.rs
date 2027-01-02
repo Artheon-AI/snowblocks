@@ -63,6 +63,7 @@ pub(crate) enum OwnType {
 pub(crate) struct Own {
     pub(super) id: Uuid,
     pub(super) of: OwnType,
+    pub(super) slot: Option<usize>,
     pub(super) ask: bool,
 }
 

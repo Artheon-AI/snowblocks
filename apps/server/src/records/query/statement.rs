@@ -30,7 +30,10 @@ pub(super) fn beginning(start: &str, text: &str) -> String {
 const ZONE: &str = "(SELECT w.time_zone FROM workspaces w WHERE w.id = $1)";
 
 /// A statement on its way.
-pub(super) struct Statement(QueryBuilder<Postgres>);
+pub(super) struct Statement {
+    builder: QueryBuilder<Postgres>,
+    pub(super) typed: &'static str,
+}
 
 impl Statement {
     /// `workspace` is `$1` in every piece.
@@ -39,7 +42,10 @@ impl Statement {
             clippy::disallowed_methods,
             reason = "a list is a filter that people build"
         )]
-        let mut this = Self(QueryBuilder::new("WITH here AS (SELECT "));
+        let mut this = Self {
+            builder: QueryBuilder::new("WITH here AS (SELECT "),
+            typed: "r.",
+        };
         this.bind(workspace).sql(" AS id) ");
         this
     }
@@ -47,13 +53,13 @@ impl Statement {
     /// The number of a key, behind its letter.
     pub(super) fn at(&mut self, place: usize) -> &mut Self {
         #[expect(clippy::disallowed_methods, reason = "a number is no text of anybody")]
-        self.0.push(place);
+        self.builder.push(place);
         self
     }
 
     pub(super) fn sql(&mut self, text: &'static str) -> &mut Self {
         #[expect(clippy::disallowed_methods, reason = "it is text from our own code")]
-        self.0.push(text);
+        self.builder.push(text);
         self
     }
 
@@ -61,7 +67,7 @@ impl Statement {
     where
         T: for<'q> Encode<'q, Postgres> + sqlx::Type<Postgres> + Send + 'static,
     {
-        self.0.push_bind(value);
+        self.builder.push_bind(value);
         self
     }
 
@@ -69,7 +75,7 @@ impl Statement {
     where
         T: for<'r> FromRow<'r, PgRow>,
     {
-        self.0.build_query_as()
+        self.builder.build_query_as()
     }
 
     /// Being exactly this text.
@@ -92,24 +98,7 @@ impl Statement {
         Ok(match (&field.stored, &field.key) {
             (Stored::Column, std::borrow::Cow::Borrowed(key)) => self.sql("r.").sql(key),
             (Stored::Elsewhere(at), _) => self.sql(at.value),
-            (Stored::Own(_), key) => {
-                // A number stays one, so that nothing that is stored can fail to be read as one.
-                let gives = if matches!(field.is, Type::Number) || field.most.is_some() {
-                    "(r.own->"
-                } else {
-                    "(r.own->>"
-                };
-                let key = key.strip_prefix("own.").unwrap_or(key).to_owned();
-                if matches!(field.is, Type::YesNo) {
-                    self.sql("coalesce((r.own->>")
-                        .bind(key)
-                        .sql(")::boolean,false)")
-                } else if matches!(field.is, Type::Money { .. }) {
-                    self.sql("(r.own->").bind(key).sql("->>'total')::numeric")
-                } else {
-                    self.sql(gives).bind(key).sql(")")
-                }
-            }
+            (Stored::Own(own), _) => self.own(field, *own)?,
             (Stored::Column, _) => return Err(Failure::Unavailable),
         })
     }
@@ -135,27 +124,13 @@ impl Statement {
 
     /// Being one of these, as this field has them.
     pub(super) fn one_of(&mut self, field: &Description, ids: &[Uuid]) -> &mut Self {
-        let own = matches!(field.stored, Stored::Own(_));
-        if own && field.most.is_some() {
-            return self
-                .sql(" ?| ")
-                .bind(ids.iter().map(Uuid::to_string).collect::<Vec<_>>());
+        if matches!(field.stored, Stored::Own(_)) && field.most.is_some() {
+            return self.sql(" && ").bind(ids.to_vec());
         }
         if let [id] = ids {
-            self.sql(" = ");
-            return if own {
-                self.bind(id.to_string())
-            } else {
-                self.bind(*id)
-            };
+            return self.sql(" = ").bind(*id);
         }
-        self.sql(" = ANY(");
-        if own {
-            self.bind(ids.iter().map(Uuid::to_string).collect::<Vec<_>>());
-        } else {
-            self.bind(ids.to_vec());
-        }
-        self.sql(")")
+        self.sql(" = ANY(").bind(ids.to_vec()).sql(")")
     }
 
     /// Whether a value is on the first of these days or later, and before the other one.
@@ -219,7 +194,7 @@ impl Has {
     pub(super) const fn of(field: &Description, is: &Type) -> Self {
         match is {
             Type::Moment => Self::Moment,
-            _ if field.date().is_some() => Self::Date,
+            _ if field.date().is_some() || matches!(field.stored, Stored::Own(_)) => Self::Date,
             _ => Self::Text,
         }
     }
@@ -262,9 +237,9 @@ mod tests {
             or_empty: false,
         };
         fits.write(&mut all).unwrap();
-        let bound = all.0.build().take_arguments().unwrap().unwrap();
+        let bound = all.builder.build().take_arguments().unwrap().unwrap();
         // Nothing but the clock and the time zone is another one.
-        let sql = all.0.into_string();
+        let sql = all.builder.into_string();
         assert_eq!(sql.contains("now()"), sql.contains(ZONE));
         let sql = sql.replace("now()", &format!("timestamptz '{now}'"));
         let sql = sql.replace(ZONE, "'Europe/Prague'");

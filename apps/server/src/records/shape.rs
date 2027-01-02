@@ -47,7 +47,7 @@ impl Shape {
             });
         }
         let own = sqlx::query!(
-            r#"SELECT kind, key, id, name, type AS "of!: OwnType", ask FROM record_fields
+            r#"SELECT kind, key, id, name, type AS "of!: OwnType", ask, slot FROM record_fields
             WHERE workspace_id = $1 AND removed_at IS NULL ORDER BY kind, place, key"#,
             workspace,
         )
@@ -105,6 +105,7 @@ impl Shape {
                         id: row.id,
                         of: row.of,
                         ask: row.ask,
+                        slot: row.slot.and_then(|slot| usize::try_from(slot).ok()),
                     }),
                     says: None,
                 });

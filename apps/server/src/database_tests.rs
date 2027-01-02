@@ -26,6 +26,7 @@ mod startup;
 mod timeline;
 mod trash;
 mod turn;
+mod typed;
 mod undo;
 mod versions;
 

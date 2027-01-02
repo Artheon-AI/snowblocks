@@ -566,7 +566,8 @@ async function deletingInTheTable(north: Place, { dev, cam }: Record<"dev" | "ca
     .waitFor();
   for (const c of [dev, cam]) {
     await c.shows(three, "+44 20 7946 0022", "main_phone");
-    for (const id of [two, four]) await c.shows(id, "", "main_phone");
+    for (const id of [two, four])
+      await c.cell(id, "main_phone").getByText("7946").waitFor({ state: "detached" });
   }
   await dev.page.getByRole("grid").press("Escape");
   await dev.page.getByRole("grid").press("Escape");
@@ -592,10 +593,12 @@ async function deletingInTheTable(north: Place, { dev, cam }: Record<"dev" | "ca
     ),
     200,
   );
-  // Dev changed something here, so for Dev they stay until then.
-  await dev.page.getByRole("grid").press("Escape");
-  await dev.button("Update rows").click();
-  for (const c of [dev, cam]) await c.counts(before);
+  // Both changed something here, so for them they stay until then.
+  for (const c of [dev, cam]) {
+    await c.page.getByRole("grid").press("Escape");
+    await c.button("Update rows").click();
+    await c.counts(before);
+  }
 }
 
 /**

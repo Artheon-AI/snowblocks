@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT FROM jobs WHERE workspace_id=$1 AND work::text LIKE '%Ira Lind%') AS \"remains!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "remains!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "46edadea51793ac265677381443ef770d94f608c256e6ed6612609c3e0cb493d"
+}

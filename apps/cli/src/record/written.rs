@@ -86,7 +86,10 @@ fn from_input() -> Result<Value, Problem> {
 }
 
 /// Fields with their values, under the sign between them. One that is there again has several.
-fn written(words: &[&str], signs: &[&'static str]) -> Result<Map<String, Value>, Problem> {
+pub(crate) fn written(
+    words: &[&str],
+    signs: &[&'static str],
+) -> Result<Map<String, Value>, Problem> {
     let mut all = Map::new();
     for word in words {
         let parts = word.split_once('=').and_then(|(field, value)| {

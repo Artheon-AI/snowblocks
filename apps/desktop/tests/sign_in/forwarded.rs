@@ -163,6 +163,8 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/terminal-sign-in/start",
             "/api/workspaces/{workspace_id}/files/download",
             "/api/workspaces/{workspace_id}/files/upload",
+            "/api/workspaces/{workspace_id}/jobs/show",
+            "/api/workspaces/{workspace_id}/records/change",
         ],
         "A request that the page sends goes into `way` in way.rs, any other one into this list"
     );

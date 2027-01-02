@@ -191,6 +191,10 @@ impl Kind for Contacts {
         "contact"
     }
 
+    fn inherited(&self, field: &str) -> Option<(&'static str, Field)> {
+        (field == "status").then_some(("company", Field::once("main_company")))
+    }
+
     fn paths(&self) -> &'static [crate::records::Path] {
         &[crate::records::Path {
             name: "company",

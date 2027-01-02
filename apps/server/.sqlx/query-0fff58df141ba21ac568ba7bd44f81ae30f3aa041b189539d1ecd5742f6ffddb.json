@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE job_parts p SET skipped=(SELECT jsonb_agg(CASE WHEN (s->>'id')::uuid=ANY($2)\n        THEN jsonb_build_object('id',s->'id','reason','erased') ELSE s END)\n        FROM jsonb_array_elements(p.skipped) s)\n        WHERE workspace_id=$1 AND skipped IS NOT NULL AND ids && $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0fff58df141ba21ac568ba7bd44f81ae30f3aa041b189539d1ecd5742f6ffddb"
+}

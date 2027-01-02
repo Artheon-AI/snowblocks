@@ -29,6 +29,7 @@ pub(crate) use fields::change as change_field;
 mod follows;
 mod found;
 mod handover;
+pub(crate) mod jobs;
 pub(crate) use handover::{HandOver, HandedOver, hand_over};
 mod newcomers;
 mod options;
@@ -224,6 +225,7 @@ async fn write_change(
     done: &[Done],
     Beside {
         reserved,
+        job,
         arranged,
         options,
         shape,
@@ -270,6 +272,7 @@ async fn write_change(
     let run = match undoes {
         _ if only_arranged => None,
         Some(undo) => Some(undo.run),
+        None if job.is_some() => job,
         None => actor.run(write, reserved).await?,
     };
     let mark = sqlx::query_scalar!(
@@ -336,6 +339,7 @@ async fn write_change(
 /// What a change has beside its records.
 #[derive(Default)]
 struct Beside<'a> {
+    job: Option<Uuid>,
     reserved: Option<&'a crate::uploads::Delivery>,
     stretch: stretch::Stretch,
     /// The cards that it put in order, see `arrange.rs`.

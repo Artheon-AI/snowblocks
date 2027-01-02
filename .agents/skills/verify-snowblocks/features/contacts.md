@@ -98,6 +98,8 @@ The people and companies a workspace knows. People change them in the table of t
 | `record show` | `record_show` |
 | `record add` | `record_add` |
 | `record edit` | `record_edit` |
+| `record change` | `record_change` |
+| `job show` | `job_show` |
 | `record remove` | `record_remove` |
 | `record restore` | `record_restore` |
 | `record undo` | `record_undo` |
@@ -111,6 +113,13 @@ The people and companies a workspace knows. People change them in the table of t
 | `field erase` | None. No agent can erase a field for good. |
 | `crm show` | `crm_show` |
 | `crm edit` | `crm_edit` |
+
+Use `record change contact --where "status is customer" set owner=mara` or `record change contact --ids ID --ids ID --trash`. An agent must give the exact `--count`. Up to 500 records the command returns the result. For more, `--wait` follows progress and `--no-wait` returns the job. Ctrl+C leaves it running. Use `job show` or `job show ID` to see progress and skipped records.
+
+```sh
+just snowblocks record change contact --where "status is customer" set owner=felix --no-wait -w Tidewell --as nora
+just snowblocks job show -w Tidewell --as felix
+```
 
 ## Driving the table
 

@@ -46,6 +46,7 @@ mod file;
 mod instance;
 mod instances;
 mod invite;
+mod job;
 mod keychain;
 mod levels;
 mod link;

@@ -181,7 +181,7 @@ pub(super) fn without_made(names: &Names<'_>, record: &Value) -> Value {
 }
 
 /// A new record as the API takes it.
-async fn drafted(
+pub(super) async fn drafted(
     work: &mut Work<'_>,
     names: &mut Names<'_>,
     kind: &str,

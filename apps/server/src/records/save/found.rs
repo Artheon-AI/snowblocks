@@ -163,7 +163,8 @@ async fn linked(
 ) -> Result<HashMap<(&'static str, Uuid), There>, Failure> {
     let mut wanted: HashMap<&'static str, HashSet<Uuid>> = HashMap::new();
     for one in read {
-        let own = one.asked.id.filter(|_| one.borrows());
+        let inherits = matches!(&one.what,super::What::Change(edits,_) if edits.iter().any(|edit| one.asked.kind.inherited(&edit.field.name).is_some()));
+        let own = one.asked.id.filter(|_| one.borrows() || inherits);
         let own = own.and_then(|id| records.get(&id)).into_iter();
         for (field, value) in one.values().chain(own.flat_map(|one| &one.fields)) {
             let link = described(one.fields, &field.name).and_then(Description::link);

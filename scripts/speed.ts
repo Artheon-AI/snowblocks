@@ -17,6 +17,8 @@ import { entryRequests, following } from "./speed/entries.ts";
 import { ask, measure, at, type Context, pick, round, save, server } from "./speed/asking.ts";
 import { activity, fillEntries } from "./speed/activity.ts";
 import { dealRequests, loseDeals, lostOf, type Request } from "./speed/deals.ts";
+import { jobs } from "./speed/jobs.ts";
+import { fillOwn } from "./speed/own-data.ts";
 import { ownFields } from "./speed/own.ts";
 import { mentions } from "./speed/mentions.ts";
 import { longHistory } from "./speed/history.ts";
@@ -31,6 +33,7 @@ import { longHistory } from "./speed/history.ts";
 // Docker has a machine of its own, and says so elsewhere. Everything here is made and removed by
 // this run, and nothing else is touched.
 //
+// With --jobs it measures large changes alone.
 // With --fields it measures just the fields of a team on a fresh instance (ADR 30).
 // With --mentions it measures just the list before erasing.
 // With --browser it makes the same load twice, the second time while a person works in the table in
@@ -847,16 +850,20 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     console.log(
       `It may take time from those two here. Start it with taskset -c 2-${String(cpus().length - 1)} to prevent that.`,
     );
+  const onlyJobs = process.argv.includes("--jobs");
   const onlyFields = process.argv.includes("--fields");
   if (
+    onlyJobs ||
     onlyFields ||
     (!hasBrowser && !process.argv.includes("--activity") && !process.argv.includes("--mentions"))
   ) {
     const { owner, people, importer } = await filledServer(true);
-    met = await ownFields(owner, people[0]!, importer, options.people, sql);
+    if (onlyJobs) await fillOwn(owner, options.people, sql);
+    else met = await ownFields(owner, people[0]!, importer, options.people, sql);
+    if (!onlyFields && !(await jobs(owner, people, sql))) met = false;
     cleanUp();
   }
-  if (!onlyFields) await otherMeasurements();
+  if (!onlyFields && !onlyJobs) await otherMeasurements();
   console.log(met ? "\nEvery limit is met." : "\nNOT every limit is met.");
 } catch (error) {
   if (made) console.error(inside([name, "tail", "-n", "20", "/tmp/server.log"]));

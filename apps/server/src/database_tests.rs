@@ -9,6 +9,7 @@ mod administrators;
 mod agents;
 mod fields;
 mod invitations;
+mod jobs;
 mod links;
 mod lists;
 mod names;

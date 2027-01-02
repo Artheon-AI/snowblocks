@@ -192,6 +192,7 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
                 accounts::tidy(database.clone()),
                 uploads::tidy(database.clone(), store, compose),
                 records::tidy(database.clone(), crm::KINDS),
+                records::work_jobs(database.clone(), crm::KINDS),
                 platform::count_again(database.clone()),
                 address::follow(database.clone(), followed),
                 versions::look_daily(database.clone(), looks),

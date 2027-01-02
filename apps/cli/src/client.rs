@@ -334,6 +334,27 @@ pub(crate) fn values(action: &Action, options: &[Arg], given: &Values) -> Result
             *value = vec![value.take()].into();
         }
     }
+    if action.operations == snowblocks_actions::record::CHANGE.operations {
+        if let Some(words) = values.remove("set") {
+            let words = words
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>();
+            let Some(["set", fields @ ..]) = Some(words.as_slice()).filter(|w| w.len() > 1) else {
+                return Err(Problem::new(
+                    "usage",
+                    "Give a field and its value.",
+                    "Write set FIELD=VALUE or use --trash.",
+                ));
+            };
+            let mut fields = record::written(fields, &["="])?;
+            values.insert("set".to_owned(), fields.remove("=").unwrap_or_default());
+        }
+        values.remove("wait");
+        values.remove("no_wait");
+    }
     if action.name == snowblocks_actions::record::note::APPEND.name
         && let Some(value) = values.get_mut("text")
     {

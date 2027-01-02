@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM job_parts p USING jobs j WHERE p.workspace_id=j.workspace_id\n        AND p.job_id=j.id AND j.ended_at<now()-interval '30 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "6422b58cd858234bbb0284c1d296a7bee65c3c1267ec9de8a496fa605f2198cb"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET work=NULL,reason=$3,ended_at=clock_timestamp()\n            WHERE workspace_id=$1 AND id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "29cf17dac53171f76133f424a39673fe893f1fd21cd52b36ed25498f6802f9ff"
+}

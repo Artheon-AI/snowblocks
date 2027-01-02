@@ -230,3 +230,74 @@ BEGIN
         EXECUTE projection.statement USING projection.workspace_id;
     END LOOP;
 END $$;
+
+-- A large change by a person has a run, too. An agent's next ordinary
+-- save must never extend one of these runs.
+ALTER TABLE record_changes DROP CONSTRAINT record_changes_run_check,
+    ADD CONSTRAINT record_changes_run_check CHECK (
+        CASE WHEN only_arranged THEN run IS NULL
+             WHEN agent IS NOT NULL OR undoes IS NOT NULL THEN run IS NOT NULL
+             ELSE run IS NULL OR account_id IS NOT NULL END);
+
+CREATE TABLE jobs (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    operation_id text NOT NULL,
+    request bytea,
+    account_id uuid NOT NULL REFERENCES accounts,
+    -- No foreign key. When this membership ends a later one cannot take over.
+    membership_id uuid NOT NULL,
+    source text NOT NULL,
+    agent text,
+    work jsonb,
+    needs uuid[] NOT NULL,
+    kind text NOT NULL,
+    run uuid,
+    mark uuid,
+    started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    ended_at timestamptz,
+    reason text,
+    total bigint NOT NULL DEFAULT 0,
+    done bigint NOT NULL DEFAULT 0,
+    changed bigint NOT NULL DEFAULT 0,
+    skipped bigint NOT NULL DEFAULT 0,
+    PRIMARY KEY (workspace_id, id),
+    UNIQUE (workspace_id, operation_id),
+    CHECK (0 <= changed AND 0 <= skipped AND changed + skipped <= done AND done <= total),
+    CHECK (ended_at IS NULL OR done = total OR reason IS NOT NULL)
+);
+CREATE INDEX jobs_pending ON jobs (workspace_id, started_at, id) WHERE ended_at IS NULL;
+CREATE UNIQUE INDEX jobs_run ON jobs (workspace_id, run) WHERE run IS NOT NULL;
+
+-- Only IDs and versions, never a copy of the old values. One row per
+-- ordinary save keeps both settling the set and advancing it cheap.
+CREATE TABLE job_parts (
+    workspace_id uuid NOT NULL,
+    job_id uuid NOT NULL,
+    part bigint NOT NULL,
+    ids uuid[] NOT NULL,
+    versions bigint[] NOT NULL,
+    changed uuid[],
+    skipped jsonb,
+    PRIMARY KEY (workspace_id, job_id, part),
+    FOREIGN KEY (workspace_id, job_id) REFERENCES jobs ON DELETE CASCADE,
+    CHECK (cardinality(ids) = cardinality(versions))
+);
+
+-- Both the removal and its undo can retire a field or an option. A job
+-- which needed it ends even if it is restored before the next part.
+CREATE FUNCTION retire_job_input() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE jobs SET ended_at=coalesce(ended_at, clock_timestamp()),
+        reason=CASE WHEN ended_at IS NULL THEN TG_ARGV[0] ELSE reason END,
+        work=NULL, request=NULL
+    WHERE workspace_id=NEW.workspace_id AND NEW.id=ANY(needs)
+        AND (ended_at IS NULL OR request IS NOT NULL);
+    RETURN NULL;
+END $$;
+CREATE TRIGGER field_in_jobs AFTER UPDATE OF removed_at ON record_fields
+    FOR EACH ROW WHEN (OLD.removed_at IS NULL AND NEW.removed_at IS NOT NULL)
+    EXECUTE FUNCTION retire_job_input('field_removed');
+CREATE TRIGGER option_in_jobs AFTER UPDATE OF removed_at ON record_options
+    FOR EACH ROW WHEN (OLD.removed_at IS NULL AND NEW.removed_at IS NOT NULL)
+    EXECUTE FUNCTION retire_job_input('option_removed');

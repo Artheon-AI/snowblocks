@@ -448,6 +448,17 @@ Cmd+K offers "New deal" with a typed text only when no place, command or record 
 
 A Viewer sees none of these. While there is no deal at all, the page says so in place of its tabs and its table.
 
+### The options of every list
+
+One editor has the options wherever somebody changes them: **Statuses**, **Pipeline** for the stages and the reasons, **Fields** for industry, source, type and the roles of contacts, at their line with **…** and **Edit options** or **Edit roles**, and the form of a field of the team. Editors and Viewers read those lists in the settings. Editors change the options of the team's own fields at the heading of a column.
+
+- **Enter** goes on to a new line, **Backspace** in an empty one takes it away, and the grip moves with the arrow keys. Several pasted lines become one option each. A line without a name is not saved.
+- **From eight options on** there is a search. While it finds something, the grips are gone.
+- **A name that is there already** is refused below the line, also in other capitals or accents. The number is how many records have the option.
+- **×** removes an unused option at once. Otherwise it asks what its records get, and says how many are in the trash. **Leave it empty** is among the choices where a record can do without. **Customer** stays, and × says why.
+- **Above 500 records** the option stands there as **Being removed** and no list offers it. The message shows how far it is, and one undo brings back all of it.
+- **Somebody else changes the list** while it is open: their change comes in, and a line that is being typed in stays.
+
 ### The settings of the pipeline
 
 **Settings**, **CRM**, **Pipeline** has the stages and the reasons for losing. On the board the same stands in a window, **Stages and reasons**, under **More for deals** and under **More** of a column, which marks the name of that stage. Cmd+K has it as **Change the pipeline**. An Editor and a Viewer see the page locked, with one sentence that says who can change it, and have neither the menu entries nor the command.

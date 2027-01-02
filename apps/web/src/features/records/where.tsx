@@ -7,7 +7,7 @@ import type { Skipped } from "@/sync/records/types";
 import { nameless, small } from "./changes";
 import { NameOf } from "./record-link";
 import { useCount, useCounts } from "./record-mark";
-import { onlyReads, removed } from "./refused";
+import { onlyReads, removed, whyNoOption } from "./refused";
 import { personIn, useSource } from "./source";
 import { whoIs } from "./who";
 
@@ -192,6 +192,6 @@ export function whyNoneOf(problem: Act["problem"], label: string) {
     case "too_many":
       return `The ${small(label)} can be changed for up to ${String(MOST_AT_ONCE)} at once.`;
     default:
-      return "Check your access and try again.";
+      return whyNoOption(problem) ?? "Check your access and try again.";
   }
 }

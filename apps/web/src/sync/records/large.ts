@@ -108,7 +108,9 @@ export function createLarge({
       return drop(act.id);
     }
     if (act.does === "undo") return finishUndo(act);
-    if (!last.changed) steps.dropped(act.id);
+    // An option can go, and a form can change more, without any record that is different.
+    const isMore = act.what.did === "field" || (last.state === "done" && !!last.option_ids?.length);
+    if (!last.changed && !isMore) steps.dropped(act.id);
     set(act.id, { state: stateOf(last) });
     if (act.does === "delete") rows.settle(job.kind);
     over();

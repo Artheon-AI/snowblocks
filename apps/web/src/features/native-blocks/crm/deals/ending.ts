@@ -1,6 +1,8 @@
+import { isOffered } from "@/sync/records/columns";
 import type { Move } from "@/sync/records/moves";
 import type { Act, Filter } from "@/sync/records/act";
 import { isLarge } from "@/sync/records/acts";
+import { newName } from "@/sync/records/newcomers";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Also } from "@/sync/records/steps";
 import type { Option } from "@/sync/records/types";
@@ -37,7 +39,7 @@ export const dealOf = (records: RecordsOfPage, id: string) =>
  * won one to the last that is open. If that is gone, it is the first one, as the server does it.
  */
 export function reopensIn(options: Option[], { stage, lost_in: lostIn }: Standing) {
-  const open = options.filter((one) => !hasEnded(one) && !one.removed);
+  const open = options.filter((one) => !hasEnded(one) && isOffered(one));
   const isWon = options.find(({ id }) => id === stage)?.means === "won";
   return (isWon ? open.at(-1) : open.find(({ id }) => id === lostIn)) ?? open[0];
 }
@@ -66,6 +68,8 @@ export function endingOf(records: RecordsOfPage, zone: string, ask: (asking: Ask
     /** Every stage goes that way, also where a cell says it. */
     choose(ids: string[], at: { kind: string; column: string }, next: string, filter?: Filter) {
       if (at.kind !== stageOfDeal.kind || at.column !== stageOfDeal.column) return false;
+      // A stage that is added with the value is open, so there is nothing to ask or to say.
+      if (newName(next) !== undefined) return false;
       move(ids, next, { filter });
       return true;
     },

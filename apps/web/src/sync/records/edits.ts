@@ -1,7 +1,7 @@
 import { createQueue, type Queued } from "@/sync/queue";
 import { createAuthors } from "./authors";
 import { calledBy, edited, isClash, isLeftOut } from "./columns";
-import { newName, settled } from "./newcomers";
+import { addsOne, newName, settled } from "./newcomers";
 import type { Store } from "./store";
 import type {
   By,
@@ -15,6 +15,7 @@ import type {
   RecordName,
   Requests,
 } from "./types";
+import { createWaiting } from "./waiting";
 
 /** One cell: a record and a column of its kind. */
 export type At = { kind: string; id: string; column: string };
@@ -79,6 +80,7 @@ export function createEdits({
   columnOf,
   isGone,
   isGoneNow,
+  learnAnew,
   requests,
   changed,
   made,
@@ -92,6 +94,8 @@ export function createEdits({
   isGone: (at: At) => boolean;
   /** The same, asked anew. */
   isGoneNow: (at: At) => Promise<boolean>;
+  /** Read once more what the records of a kind can say. */
+  learnAnew: (kind: string) => Promise<void>;
   requests: Pick<Requests, "save" | "history">;
   /** A cell of this record says something else now. */
   changed: (id: string) => void;
@@ -168,17 +172,7 @@ export function createEdits({
       .map((e) => e.id),
     ...of(held, id).map(({ by }) => by),
   ];
-  /** Whoever waits until none of these is under way in a record. */
-  let waiting: { id: string; those: string[]; go: () => void }[] = [];
-  function free() {
-    const isFree = ({ id, those }: (typeof waiting)[number]) => {
-      const left = underWay(id);
-      return !those.some((one) => left.includes(one));
-    };
-    const done = waiting.filter(isFree);
-    waiting = waiting.filter((one) => !done.includes(one));
-    done.forEach(({ go }) => go());
-  }
+  const waiting = createWaiting(underWay);
   function update(change: (all: Edit[]) => Edit[], saved?: string) {
     const before = edits;
     edits = change(edits);
@@ -189,19 +183,26 @@ export function createEdits({
         : !edits.some(({ id }) => id === e.id);
       if (isOver) ended(e.id, saved, follows.get(e.id));
     }
-    free();
+    waiting.free();
     for (const id of new Set([...before, ...edits].map((e) => e.at.id))) changed(id);
   }
 
   /** What those were called that a save added or found by a new name, until they are read. */
   const newcomers = new Map<string, string>();
   /** They have an ID now, so what waits for this record is about that. */
-  function settle(id: string, known: Known) {
+  function settle(at: At, known: Known) {
+    const { id } = at;
+    const { is, fields: own } = columnOf(at);
     known.forEach((id, text) => newcomers.set(id, newName(text)!));
-    const its = <T extends { at: At }>(one: T) => (one.at.id === id ? settled(one, known) : one);
+    // Another field can have an option of the same name, and that is another one.
+    const isMine = (other: At) =>
+      other.id === id &&
+      (is.type !== "choice" ||
+        (!isGone(other) && columnOf(other).fields.some((field) => own.includes(field))));
+    const its = <T extends { at: At }>(one: T) => (isMine(one.at) ? settled(one, known) : one);
     answered = answered.map(its);
     for (const [key, draft] of [...drafts]) {
-      if (draft.id !== id) continue;
+      if (!isMine(draft)) continue;
       const now = settled(draft, known);
       drafts.delete(key);
       drafts.set(keyOf(now), now);
@@ -232,12 +233,15 @@ export function createEdits({
       if (!edits.some((e) => e.id === id)) return undefined;
       if (!answer) return "unknown";
       if ("version" in answer) {
+        // The cell shows the new option until the field has it, and so never stands empty between.
+        if (columnOf(at).is.type === "choice" && addsOne(fields!.map(({ want }) => want)))
+          await learnAnew(at.kind);
         const { revision, mark } = answer;
         if (revision && mark) store.rely({ revision, mark });
         const isRead = (store.get(at.id)?.version ?? 0) >= answer.version;
         if (!isRead) answered = [...answered, { at, fields: fields!, version: answer.version }];
         // Before the next one goes, which can be about somebody whom this one added.
-        if (answer.known?.size) settle(at.id, answer.known);
+        if (answer.known?.size) settle(at, answer.known);
         if (answer.follows) follows.set(id, answer.follows);
         update((all) => all.filter((e) => e.id !== id), mark);
         follows.delete(id);
@@ -246,6 +250,8 @@ export function createEdits({
       }
       if (["changed", "missing", "trashed", "erased"].includes(answer.problem)) store.reread(at.id);
       update((all) => all.map((e) => (e.id === id ? { ...e, has: answer.has } : e)));
+      // What can be chosen now stands in the field.
+      if (answer.problem === "removed") await learnAnew(at.kind);
       // The server was told of its field before this page.
       if (answer.problem === "invalid" && (await isGoneNow(at))) return "field_gone";
       return answer.problem;
@@ -420,12 +426,7 @@ export function createEdits({
     /** Leave every cell of a record in which somebody typed. */
     finish: (id: string) => [...drafts.values()].filter((draft) => draft.id === id).forEach(leave),
     /** Done once nothing is under way any more that is under way in this record now. */
-    settled: (id: string) =>
-      new Promise<void>((go) => {
-        const those = underWay(id);
-        if (those.length) waiting.push({ id, those, go });
-        else go();
-      }),
+    settled: waiting.settled,
     /** Show these records with what a move changes. */
     hold(by: string, all: { at: At; fields: EditField[] }[]) {
       const state = held.some((one) => one.state === "unknown") ? "unknown" : "saving";
@@ -452,7 +453,7 @@ export function createEdits({
         if (version !== undefined && (store.get(at.id)?.version ?? 0) < version)
           answered = [...answered, { at, fields, version }];
       }
-      free();
+      waiting.free();
       those.forEach(({ at }) => changed(at.id));
       queue.look();
     },
@@ -509,7 +510,7 @@ export function createEdits({
       });
       answered = answered.filter(({ at }) => at.id !== id);
       held = held.filter(({ at }) => at.id !== id);
-      free();
+      waiting.free();
       holding.forEach(({ at }) => changed(at.id));
     },
     /** Ask again about everything that nobody answered. */

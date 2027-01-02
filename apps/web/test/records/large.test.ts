@@ -4,10 +4,12 @@ import { kinds } from "../../src/features/native-blocks/crm/kinds";
 import { createRecords } from "../../src/sync/records/records";
 import type {
   Field,
+  FieldChange,
   Job,
   JobProgress,
   Large,
   News,
+  OptionChange,
   Problem,
   Requests,
 } from "../../src/sync/records/types";
@@ -59,6 +61,7 @@ function server() {
     return Promise.resolve(isDeaf.has(name) ? undefined : give());
   };
   const made = new Map<string, Job>();
+  const point = { revision: 1, mark: "1" };
   const requests = new Proxy(
     {
       fields: () => Promise.resolve(fields),
@@ -75,6 +78,14 @@ function server() {
           made.set(operation, job);
           return jobs.get(job.id)!;
         });
+      },
+      option(operation: string, what: OptionChange) {
+        const more = { fields: [what.list], option_ids: ["id" in what ? what.id : ""] };
+        return answer("option", what, () => ({ ...{ records: 0, job: add(more) }, ...point }));
+      },
+      field(operation: string, what: FieldChange) {
+        const job = add({ fields: ["own.tier"], option_ids: ["gold"] });
+        return answer("field", what, () => ({ field: "own.tier", name: "Tier", job, ...point }));
       },
       job: (id: string) => answer("job", id, () => jobs.get(id) ?? null),
       stopJob: (id: string) =>
@@ -363,4 +374,36 @@ test("a page that hears nothing for long asks how far its own is, and no other",
   await settled();
   expect(s.asked).toEqual([["job", "job-2"]]);
   expect(p.act()!.job).toMatchObject({ done: 500 });
+});
+
+test("an option of many records goes as soon as the server is through, and one undo brings it back", async () => {
+  const s = server();
+  const p = await s.page();
+  const said = { name: "Customer", what: "removed" as const, to: "Lead", refused: () => false };
+  const change = { list: "status", id: "customer", remove: { to: "lead" } };
+  await p.records.changeOption(change, said).done;
+  expect(p.act()).toMatchObject({ state: "doing", change: "run-1", job: { id: "job-1" } });
+  const status = () => p.records.fields("contact")!.find(({ field }) => field === "status");
+  expect(status()).toMatchObject({ options: [{ id: "customer", removing: true }] });
+  // Nobody had it any more by then, and it is gone all the same.
+  s.step("job-1", { state: "done", done: 600 });
+  await p.hear("job-1");
+  expect(p.act()).toMatchObject({ state: "done" });
+  expect(p.records.undoLast()).toBe(true);
+  await settled();
+  expect(s.asked.at(-1)).toEqual(["undo", [p.act()!.id, "run-1"]]);
+});
+
+test("the form of a field is answered while its records still change, and has one undo", async () => {
+  const s = server();
+  const p = await s.page();
+  const change = { kind: "contact", id: "id-tier", edit: { name: "Rank" }, saw: { name: "Tier" } };
+  expect(await p.records.changeField("one", change)).toEqual({ field: "own.tier" });
+  expect(p.act()).toMatchObject({ state: "doing", what: { did: "field", name: "Rank" } });
+  s.step("job-1", { state: "stopped", reason: "stopped" });
+  await p.hear("job-1");
+  // Its new name stays, so there is something to take back.
+  expect(p.records.undoLast()).toBe(true);
+  await settled();
+  expect(s.asked.at(-1)).toEqual(["undo", [p.act()!.id, "run-1"]]);
 });

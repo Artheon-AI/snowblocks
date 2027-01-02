@@ -16,9 +16,11 @@ import type { RecordKind } from "@/lib/place";
 import type { Act, Filter } from "@/sync/records/act";
 import { linesOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
+import { newName } from "@/sync/records/newcomers";
+import { nextColour } from "@/sync/records/option-name";
 import { ownType } from "@/sync/records/reading";
 import type { RecordsOfPage } from "@/sync/records/records";
-import type { ChangedOption, FieldType, Query } from "@/sync/records/types";
+import type { ChangedOption, FieldType, Option, Query } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
 import { KindLooks, type KindLook } from "./record-mark";
 import type { KindsOnTimeline } from "./on-timeline";
@@ -247,10 +249,16 @@ const day = new Intl.DateTimeFormat("en-GB", { ...dates, timeZone: "UTC" });
 const moment = new Intl.DateTimeFormat("en-GB", dates);
 const isDay = (text: string) => /^\d{4}-\d\d-\d\d$/.test(text) && !isNaN(Date.parse(text));
 
+/** These options, and behind them the new ones that a text names and the team does not have yet. */
+export const withNew = (options: Option[], text: string): Option[] =>
+  linesOf(text).reduce((all, id) => {
+    const name = newName(id);
+    return name === undefined ? all : [...all, { id, name, colour: nextColour(all) }];
+  }, options);
 /** The options that a cell names, in their order. Only one of several choices can name more. */
 export function choicesIn(is: Extract<FieldType, { type: "choice" }>, text: string) {
   const chosen = linesOf(text);
-  return is.options.filter(({ id }) => chosen.includes(id));
+  return withNew(is.options, text).filter(({ id }) => chosen.includes(id));
 }
 /** What a cell says to a person, when it is not only an ID. */
 export function wordsOf(source: Source, is: FieldType, text: string): string {

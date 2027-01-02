@@ -224,10 +224,18 @@ export function whatOf(
 ): Did {
   const [option] = entry.options ?? [];
   if (option) {
-    const { list, name, what: did, fields: all, to } = option;
+    const { list, name, what: did, fields: all, to, empty } = option;
     const isMove = did === "restored" || all.every(({ field }) => field === "place");
     const what = did === "edited" || did === "restored" ? (isMove ? "moved" : "edited") : did;
-    return { did: "option", list, name, what, records: entry.count, gave: to?.name };
+    return {
+      did: "option",
+      list,
+      name,
+      what,
+      records: entry.count,
+      gave: to?.name,
+      isEmpty: empty,
+    };
   }
   const [field] = fieldsOf(entry);
   if (field) {

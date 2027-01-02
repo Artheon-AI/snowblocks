@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/combobox";
 import { onlyCloses } from "@/lib/press-outside";
 import { cn } from "@/lib/utils";
-import { cellOf, linesOf, offered, textsOf } from "@/sync/records/columns";
+import { cellOf, linesOf, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import { newName } from "@/sync/records/newcomers";
 import type { RecordsOfPage } from "@/sync/records/records";
@@ -33,7 +33,7 @@ import {
 import { oneOf } from "./changes";
 import { partOfEditor, type EditorProps } from "./leaving";
 import { useSay } from "./messages";
-import { fits, noteOf, useOffer } from "./offer";
+import { fits, noteOf, useAddsOptions, useOffer } from "./offer";
 import { NewMark } from "./record-mark";
 import { isTrashed, useShown, useSource, wordsOf, type Source } from "./source";
 import { hasDots, MarkOf, Value } from "./value";
@@ -44,6 +44,7 @@ export function Choice({
   is,
   label,
   now,
+  kept,
   nothing,
   taken = none,
   typed = "",
@@ -64,6 +65,8 @@ export function Choice({
   label: string;
   /** What is chosen, or empty. */
   now: string;
+  /** What the record has saved, if that is not what is chosen. */
+  kept?: string | undefined;
   /** What the field for typing says, if there is more to say than that. */
   search?: string | undefined;
   /** What choosing nothing is called. Without it something has to be chosen. */
@@ -89,16 +92,17 @@ export function Choice({
   const source = useSource();
   const [text, setText] = useState(typed);
   const [isOpen, setOpen] = useState(startsOpen);
-  const { items, status } = useOffer(is, text, taken, isOpen, now);
+  const { items, status } = useOffer(is, text, taken, isOpen, now, kept);
+  const adds = useAddsOptions(is);
   const empty: Item[] = nothing && !text ? [{ value: "", label: nothing }] : [];
   const isLink = is.type === "link";
-  const isShort = !isLink && !text && !status && items.length <= FEW;
+  const isShort = !isLink && !adds && !text && !status && items.length <= FEW;
   const chosen = now ? { value: now, label: wordsOf(source, is, now) } : null;
   return (
     <ComboboxRoot
       items={[...items, ...empty]}
-      // The server looks for records, and the list here is what it found.
-      {...(isLink && { filter: null })}
+      // What the server or the options have for it is the list already.
+      {...((isLink || is.type === "choice") && { filter: null })}
       value={chosen}
       isItemEqualToValue={(a: Item, b: Item) => a.value === b.value}
       // With "always" the first one is ready for Enter also when a letter opened the list. The
@@ -148,6 +152,7 @@ export function Choice({
         isShort={isShort}
         className={isBare ? "w-60" : cn("w-(--anchor-width)", isLink ? "min-w-64" : "min-w-56")}
         search={search ?? (isLink ? `Find a ${is.kind}` : `Search ${label.toLowerCase()}`)}
+        {...(adds && !search && { placeholder: "Find or add" })}
         empty={status && !items.length ? "" : undefined}
         status={status}
         finalFocus={() => !isLeft?.()}
@@ -173,7 +178,7 @@ const FEW = 7;
  * open already, such as a filter.
  */
 export function PickMany({
-  is: given,
+  is,
   label,
   search,
   value,
@@ -210,17 +215,13 @@ export function PickMany({
   const source = useSource();
   const { records } = source;
   const [text, setText] = useState(typed);
-  // What a record has already stays in the list, also once the team took that option away.
-  const kept = value.join(" ");
-  const is = useMemo(
-    () =>
-      sets && given.type === "choice"
-        ? { ...given, options: offered(given.options, ...kept.split(" ")) }
-        : given,
-    [given, sets, kept],
-  );
   const isLink = is.type === "link";
-  const now = sets && is.type !== "choice" ? (value[0] ?? "") : undefined;
+  const isChoice = is.type === "choice";
+  const canAdd = useAddsOptions(is);
+  const adds = sets && canAdd;
+  // What a record has already stays in the list, also once the team took that option away.
+  const all = isChoice ? value.join("\n") : (value[0] ?? "");
+  const now = sets ? all : undefined;
   const { items: found, status } = useOffer(is, text, none, true, now);
   const known = [
     ...found.filter(({ value }) => near.includes(value)),
@@ -241,16 +242,18 @@ export function PickMany({
         : undefined;
     return { value: id, label: wordsOf(source, is, id), mark, note };
   };
-  const added = value.filter((id) => newName(id) !== undefined && !first.includes(id));
+  const added = isLink
+    ? value.filter((id) => newName(id) !== undefined && !first.includes(id))
+    : none;
   const isLong = isLink || known.length > FEW;
-  const isSeen = isLong || !!text;
+  const isSeen = isLong || adds || !!text;
   const items =
     isLong && !text
       ? [
           ...[...new Set([...added, ...first, ...near])].map(itemOf),
           ...known.filter((one) => ![...first, ...near].includes(one.value)),
         ]
-      : known.filter((one) => isLink || fits(one.label, text));
+      : known.filter((one) => isLink || (sets && isChoice) || fits(one.label, text));
   const hasEmpty = empty !== undefined && !text;
   const last: Item[] = hasEmpty
     ? [emptyItem]
@@ -261,7 +264,7 @@ export function PickMany({
     <Combobox.Input
       autoFocus
       aria-label={search ?? (isLink ? `Find a ${is.kind}` : `Search ${label.toLowerCase()}`)}
-      placeholder={search ?? (isLink ? `Find a ${is.kind}` : "Search")}
+      placeholder={search ?? (isLink ? `Find a ${is.kind}` : adds ? "Find or add" : "Search")}
       // A short list has the keyboard too, for the arrows and for whoever types right away.
       inputMode={isSeen ? "text" : "none"}
       className={listSearch}
@@ -390,7 +393,8 @@ export function Picker({ at, label, place, typed = "", leave: left, controlRef }
   // Somebody can change the options while the list is open.
   const column = useColumn(records, at)!;
   const { is, needed, of, main } = column;
-  const now = useShown(is, useCell(records, at).text);
+  const cell = useCell(records, at);
+  const now = useShown(is, cell.text);
   const seen = useSeen(records, at.id);
   const trigger = useRef<HTMLButtonElement>(null);
   const isLeft = useRef(false);
@@ -413,6 +417,7 @@ export function Picker({ at, label, place, typed = "", leave: left, controlRef }
   return (
     <Choice
       {...{ is, label, now, taken, typed }}
+      kept={cell.saved}
       ref={trigger}
       isLeft={() => isLeft.current}
       isInCell={place === "cell"}

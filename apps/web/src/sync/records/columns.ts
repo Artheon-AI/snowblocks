@@ -102,9 +102,13 @@ function keyOf({ type }: FieldType, text: string) {
 }
 const isSame = (is: FieldType, one: string, other: string) => keyOf(is, one) === keyOf(is, other);
 
-/** The options that somebody can choose: none that the team removed, but those that are there. */
+/** Whether somebody can choose it: not once it is removed, nor while its records still move. */
+export const isOffered = ({ removed, removing }: Option) => !removed && !removing;
+/** The options that somebody can choose, and those that are there `now`. */
 export const offered = (options: Option[], ...now: string[]) =>
-  options.filter(({ id, removed }) => !removed || now.includes(id));
+  options.filter((one) => isOffered(one) || now.includes(one.id));
+/** The options of a list, also one that goes as soon as its many records have another one. */
+export const present = (options: Option[]) => options.filter(({ removed }) => !removed);
 
 /** What a link says in this part, or nothing. */
 export const saidIn = ({ called }: FieldPart, value: unknown) =>

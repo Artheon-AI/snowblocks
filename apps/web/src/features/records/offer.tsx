@@ -4,14 +4,15 @@ import { use, useEffect, useMemo, useState } from "react";
 import { calledAmong, PersonPicture } from "@/components/person";
 import type { Item } from "@/components/ui/combobox";
 import { editsRecords } from "@/lib/roles";
-import { kindsOf, offered } from "@/sync/records/columns";
+import { kindsOf, linesOf, offered } from "@/sync/records/columns";
 import { newName, newText } from "@/sync/records/newcomers";
+import { called, cleanName, LONGEST_NAME, MOST_OPTIONS } from "@/sync/records/option-name";
 import { ownType } from "@/sync/records/reading";
-import type { FieldType } from "@/sync/records/types";
+import type { FieldType, Option } from "@/sync/records/types";
 import { type KindLook, KindLooks, NewMark, RecordMark } from "./record-mark";
-import { isTrashed, useSource, wordsOf, type Source } from "./source";
+import { isTrashed, useSource, withNew, wordsOf, type Source } from "./source";
 import { MOST_STARS, Stars } from "./stars";
-import { Dot, hasDots } from "./value";
+import { Dot, hasDots, isStatus } from "./value";
 
 /** A yes or no where somebody chooses it from a list. */
 export const yesOrNo: FieldType = {
@@ -21,6 +22,36 @@ export const yesOrNo: FieldType = {
     { id: "false", name: "No", colour: "", means: null },
   ] as unknown as Extract<FieldType, { type: "choice" }>["options"],
 };
+
+/** So many options stand in a list, and whoever types finds the others. */
+const MOST_ROWS = 60;
+/**
+ * Whether whoever gives a record this value can add an option with it. A status or a stage is for
+ * everybody and has its place among the others, so those are added where all of them stand.
+ */
+export function useAddsOptions(is: FieldType) {
+  const { canEdit, block } = useSource();
+  if (!canEdit || is.type !== "choice" || is === yesOrNo || isStatus(is)) return false;
+  return ownType(is) ? true : !!block.options?.canChange;
+}
+/** The options for a record, the chosen ones always among them, and the offer to add another one. */
+function optionsFor(options: Option[], text: string, now: string, kept: string, adds: boolean) {
+  const there = withNew(offered(options, ...linesOf(kept)), now);
+  const found = text.trim() ? there.filter(({ name }) => fits(name, text)) : there;
+  const chosen = linesOf(now);
+  const rows = found.filter(({ id }, at) => at < MOST_ROWS || chosen.includes(id));
+  const name = cleanName(text);
+  const isNew = adds && !!name && !called(there, name);
+  const none = { rows, name: undefined };
+  if (isNew && name.length > LONGEST_NAME)
+    return { ...none, status: `${String(LONGEST_NAME)} letters are the most for a name.` };
+  if (isNew && there.length >= MOST_OPTIONS)
+    return { ...none, status: `There are ${String(MOST_OPTIONS)}, which is the most.` };
+  return {
+    ...{ rows, name: isNew ? name : undefined },
+    status: rows.length < found.length ? "Type to find another one." : undefined,
+  };
+}
 
 /** So long nobody types before records are looked for. */
 export const PAUSE = 150;
@@ -63,8 +94,11 @@ export function useOffer(
   isOpen: boolean,
   /** What is chosen now, where somebody can also add one. */
   now?: string,
+  /** What the record had before. An option stays offered to it also once the team removed that. */
+  kept = now ?? "",
 ): Offer {
   const source = useSource();
+  const adds = useAddsOptions(is);
   const { records, members, people } = source;
   const kind = is.type === "link" ? is.kind : undefined;
   const kinds = is.type === "link" ? kindsOf(is).join(" ") : "";
@@ -90,18 +124,24 @@ export function useOffer(
     };
   }, [records, kinds, text, isOpen]);
   return useMemo(() => {
-    if (is.type === "choice")
-      return {
-        // Somebody who only asks can name every option.
-        items: (now === undefined ? is.options : offered(is.options, now)).map((option) => ({
-          ...{ value: option.id, label: option.name },
-          mark: hasDots(is) && (
-            <span className="mx-1 flex">
-              <Dot option={option} />
-            </span>
-          ),
-        })),
-      };
+    if (is.type === "choice") {
+      // Somebody who only asks can name every option.
+      const { rows, name, status } =
+        now === undefined
+          ? { rows: is.options, name: undefined, status: undefined }
+          : optionsFor(is.options, text, now, kept, adds);
+      const items: Offered[] = rows.map((option) => ({
+        ...{ value: option.id, label: option.name },
+        mark: hasDots(is) && (
+          <span className="mx-1 flex">
+            <Dot option={option} />
+          </span>
+        ),
+      }));
+      const mark = <Plus aria-hidden className="size-4 shrink-0" />;
+      if (name !== undefined) items.push({ value: newText(name), label: `Add “${name}”`, mark });
+      return { items, status };
+    }
     if (ownType(is) === "rating")
       return {
         items: Array.from({ length: MOST_STARS }, (_, at) => ({
@@ -142,7 +182,21 @@ export function useOffer(
     if (!isLast && now !== undefined && is.type === "link" && is.adds)
       items.push(...newOne(kind!, text, [...found.found.map(({ name }) => name), chosen ?? ""]));
     return { items, status: found.isAll ? undefined : "Type to find another one." };
-  }, [source, looks, severalKinds, is, kind, members, people, answer, taken, text, now]);
+  }, [
+    source,
+    looks,
+    severalKinds,
+    is,
+    kind,
+    members,
+    people,
+    answer,
+    taken,
+    text,
+    now,
+    kept,
+    adds,
+  ]);
 }
 /** Of several kinds it says which one, and of somebody where they work. */
 export const among = (source: Source, looks: Record<string, KindLook>, kind: string, id: string) =>

@@ -1,3 +1,4 @@
+import { isOffered } from "@/sync/records/columns";
 import type { Deal } from "@/features/native-blocks/crm/deals";
 import type { Option } from "@/sync/records/types";
 
@@ -48,7 +49,7 @@ export function partsOf(options: Option[], { stage, lost_in }: Standing, spent: 
   const now = options.find(({ id }) => id === stage);
   const isWon = now?.means === "won";
   const at = now?.means === "lost" ? lost_in : isWon ? undefined : stage;
-  const open = options.filter((one) => !hasEnded(one) && (!one.removed || one.id === at));
+  const open = options.filter((one) => !hasEnded(one) && (isOffered(one) || one.id === at));
   const place = isWon ? open.length : open.findIndex(({ id }) => id === at);
   return open.map((one, index) => {
     const isNow = one.id === stage;

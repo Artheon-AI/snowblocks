@@ -25,6 +25,7 @@ import { CountOf, CrmMenu, NewInCrm } from "@/features/native-blocks/crm/page-me
 import { crmSettings } from "@/features/native-blocks/crm/settings-query";
 import { FieldsSettings } from "@/features/native-blocks/crm/settings/fields";
 import { PipelineSettings } from "@/features/native-blocks/crm/settings/pipeline";
+import { StatusSettings } from "@/features/native-blocks/crm/settings/statuses";
 import { TrashWindow } from "@/features/native-blocks/crm/trash-window";
 import { createViews } from "@/features/records/table/views";
 import type { Arrange } from "@/features/rail/arrange";
@@ -479,6 +480,7 @@ export default function Station({
                 crm={list.records && <CrmSettings {...{ people, trash }} />}
                 pipeline={list.records && <PipelineSettings locked={!manages} />}
                 fields={list.records && <FieldsSettings locked={!manages} />}
+                statuses={list.records && <StatusSettings locked={!manages} />}
                 details={
                   <WorkspaceDetails
                     {...{ client, actor, signedOut, list, renaming }}

@@ -1,4 +1,4 @@
-import type { EditField, Known, ReplacedField } from "./types";
+import type { Adding, EditField, Field, Known, ReplacedField } from "./types";
 
 /**
  * Somebody whom a link leads to and nobody has yet. In a cell it is a text like the ID of anybody
@@ -17,31 +17,72 @@ export function leadsTo(text: string): { id: string } | { new: string } {
   const name = newName(text);
   return name === undefined ? { id: text } : { new: name };
 }
-/** The field that says which link is the main one has a text here also for a new one. */
-const sent = (value: unknown) => {
-  const name = typeof value === "string" ? newName(value) : undefined;
-  return name === undefined ? value : { new: name };
+/** The same for an option, which is its ID alone once it is there. */
+export const chosen = (text: string): string | { new: string } => {
+  const name = newName(text);
+  return name === undefined ? text : { new: name };
 };
-/** An edit as the server takes it. */
-export const asSent = (edit: EditField) => ({ ...edit, want: sent(edit.want) });
+/** Whether a save adds somebody or an option with this value. */
+export function addsOne(value: unknown): boolean {
+  if (typeof value === "string") return newName(value) !== undefined;
+  if (typeof value !== "object" || !value) return false;
+  return "new" in value || Object.values(value).some(addsOne);
+}
+/** The kinds of those records that are added with a new option. */
+export const kindsWithNew = (
+  all: Adding[],
+  fields: { get: (kind: string) => Field[] | undefined },
+) => [
+  ...new Set(
+    all.flatMap(({ kind, add }) =>
+      fields.get(kind)?.some((is) => is.type === "choice" && addsOne(add[is.field])) ? kind : [],
+    ),
+  ),
+];
+/** An edit as the server takes it. The field that names the main link has a text for a new one too. */
+export const asSent = (edit: EditField) => ({
+  ...edit,
+  want: typeof edit.want === "string" ? chosen(edit.want) : edit.want,
+});
+
+/** Somebody or an option that a value names: by the ID, or by the name of a new one. */
+type Link = { id?: string; new?: string; place?: number };
+const linkOf = (value: unknown): Link =>
+  typeof value === "string" ? { id: value } : ((value ?? {}) as Link);
 
 /** Which ID a save gave to the new one of these edits. */
 export function knownFrom(edits: EditField[], replaced: ReplacedField[]) {
-  type Link = { id?: string; new?: string; place?: number } | null;
   const known: Known = new Map();
   for (const field of new Set(edits.map((edit) => edit.field))) {
-    const wanted = edits.filter((edit) => edit.field === field).map(({ want }) => want as Link);
-    const names = wanted.flatMap((want) => want?.new ?? []);
+    const wanted = edits.filter((edit) => edit.field === field).map(({ want }) => linkOf(want));
+    const names = wanted.flatMap((want) => want.new ?? []);
+    const all = replaced.filter((one) => one.field === field);
+    const linksIn = (values: unknown[]) => values.flat().map(linkOf);
+    const before = linksIn(all.map((one) => one.before));
+    const after = linksIn(all.map((one) => one.after));
     // They stand in the order in which they were sent, among those whose ID was known before.
-    const ids = replaced
-      .filter((one) => one.field === field)
-      .map(({ after }) => after as Link)
-      .toSorted((one, other) => (one?.place ?? 0) - (other?.place ?? 0))
-      .flatMap((after) => after?.id ?? [])
-      .filter((id) => !wanted.some((want) => want?.id === id));
-    // One of them was there already, and nobody can say which one. A read tells.
-    if (names.length === ids.length)
+    const ids = after
+      .toSorted((one, other) => (one.place ?? 0) - (other.place ?? 0))
+      .flatMap(({ id }) => id ?? [])
+      .filter((id) => ![...wanted, ...before].some((one) => one.id === id));
+    // One of them was there already, and nobody can say which one. A read tells, as it does of
+    // several options, which come in an order of their own.
+    const areLinks = !all.some(({ after }) =>
+      [after].flat().some((one) => typeof one === "string"),
+    );
+    const isClear = names.length === 1 || areLinks;
+    if (names.length === ids.length && isClear)
       names.forEach((name, at) => known.set(newText(name), ids[at]!));
+    // What a link says about somebody can be new as well.
+    for (const want of wanted) {
+      const now = want.id && after.find(({ id }) => id === want.id);
+      if (!now) continue;
+      for (const [part, said] of Object.entries(want)) {
+        const { new: name } = typeof said === "object" ? linkOf(said) : {};
+        const id = (now as Record<string, unknown>)[part];
+        if (name !== undefined && typeof id === "string") known.set(newText(name), id);
+      }
+    }
   }
   return known;
 }
@@ -49,8 +90,12 @@ export function knownFrom(edits: EditField[], replaced: ReplacedField[]) {
 /** The same value with the IDs of those that are not new any more. */
 export function settled<T>(value: T, known: Known): T {
   if (typeof value === "string") {
-    const [text, id] = [...known].find(([text]) => value.endsWith(text)) ?? [];
-    return (text ? `${value.slice(0, -text.length)}${id!}` : value) as T;
+    // A cell with several has a line for each.
+    const lines = value.split("\n").map((line) => {
+      const [text, id] = [...known].find(([text]) => line.endsWith(text)) ?? [];
+      return text ? `${line.slice(0, -text.length)}${id!}` : line;
+    });
+    return lines.join("\n") as T;
   }
   if (Array.isArray(value)) return value.map((one) => settled(one as unknown, known)) as T;
   if (typeof value !== "object" || !value) return value;

@@ -5,6 +5,7 @@ import type { RecordsOfPage } from "@/sync/records/records";
 import type { Job } from "@/sync/records/types";
 import { inWords, nameless, small } from "@/features/records/changes";
 import { useCounts } from "@/features/records/record-mark";
+import { forAdmins } from "@/features/records/refused";
 import { useSource } from "@/features/records/source";
 import { whyNoneOf } from "@/features/records/where";
 
@@ -87,9 +88,7 @@ export function useLargeWords() {
       if (problem === "forbidden") return only("You can no longer change records.");
       if (isUndo)
         return only(
-          problem === "options_for_admins"
-            ? "Nothing was taken back. Only the Owner and Admins change stages and reasons."
-            : "Nothing of this is left to take back.",
+          problem === "options_for_admins" ? forAdmins : "Nothing of this is left to take back.",
         );
       return only(`Nothing was ${isTrash ? "deleted" : "changed"}. ${whyNoneOf(problem, names)}`);
     }

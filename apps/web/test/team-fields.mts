@@ -87,6 +87,35 @@ export async function browserTeamFields(database: Postgres, browser: Browser) {
   await cam.keyboard.press("Enter");
   await driver(viewer).shows(ida, "Makes trains", "company.description");
 
+  // An option that nobody has is saved with the value that needs it, and one undo takes back both.
+  const tier = { name: "Tier", type: "choice", options: [{ name: "Gold", colour: "blue" }] };
+  const adding = { workspace: north.context, operation_id: crypto.randomUUID() };
+  const made = await expect(
+    await north.send("records/fields/change", { ...adding, kind: "contact", add: tier }),
+    200,
+  );
+  const { key } = (JSON.parse(made) as { field: { key: string } }).field;
+  for (const page of [cam, viewer]) {
+    await button(page, "Add a column").click();
+    await page.getByPlaceholder("Find a field").fill("Tier");
+    await page.getByRole("option", { name: "Tier", exact: true }).click();
+    await heading(page, "Tier").waitFor();
+  }
+  const options = () =>
+    database
+      .sql(`SELECT name FROM record_options WHERE list='contact.${key}' AND removed_at IS NULL`)
+      .trim();
+  await table.select(ida, key);
+  await cam.keyboard.press("Enter");
+  await cam.getByPlaceholder("Find or add").fill("Silver");
+  await cam.getByRole("option", { name: "Add “Silver”" }).click();
+  await Promise.all([table, driver(viewer)].map((page) => page.shows(ida, "Silver", key)));
+  assert.match(options(), /Silver/);
+  await cam.keyboard.press("ControlOrMeta+z");
+  const gone = { state: "detached" } as const;
+  await viewer.getByText("Silver", { exact: true }).waitFor(gone);
+  assert.equal(options(), "Gold");
+
   // Without the field the column is gone in both windows. What another Editor was typing stays.
   await table.select(ida, field);
   await cam.keyboard.type("Idunka");

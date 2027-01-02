@@ -1,7 +1,8 @@
 import type { Act, OptionAct } from "./act";
+import { stateOf } from "./large";
 import type { Did } from "./steps";
 import type { Store } from "./store";
-import type { OptionChange, Requests } from "./types";
+import type { Job, OptionChange, Requests } from "./types";
 
 /** What this person does to the stages and the other options of the team. */
 export function createOptionActs({
@@ -18,12 +19,13 @@ export function createOptionActs({
   steps,
   made,
   wake,
+  follow,
 }: {
   requests: Pick<Requests, "option">;
   store: Pick<Store, "rely">;
   options: {
     show: (id: string, change: OptionChange) => void;
-    saved: (id: string) => void;
+    saved: (id: string, isGoing?: boolean) => void;
     drop: (id: string) => void;
   };
   boards: { refresh: () => void };
@@ -41,6 +43,8 @@ export function createOptionActs({
   };
   made: () => void;
   wake: () => void;
+  /** Stay with what the server does by itself until it has ended. */
+  follow: (act: Act, job: Job) => void;
 }) {
   /**
    * Change the options of a list, one change after the other. Every place shows it at once.
@@ -48,10 +52,10 @@ export function createOptionActs({
    */
   return function changeOption(
     change: OptionChange,
-    { name, what, to, refused }: OptionAct,
+    { name, what, to, isEmpty, refused }: OptionAct,
   ): { id: string; done: Promise<void> } {
     const id = crypto.randomUUID();
-    const said: Did = { did: "option", list: change.list, name, what, gave: to };
+    const said: Did = { did: "option", list: change.list, name, what, gave: to, isEmpty };
     const state = isInLine() ? "waiting" : "doing";
     const act = begin({ id, does: "edit", what: said, state });
     steps.add(id, said);
@@ -71,11 +75,16 @@ export function createOptionActs({
           }
           return over();
         }
-        const { revision, mark, records } = answer;
+        const { revision, mark, records, job } = answer;
         if (revision && mark) store.rely({ revision, mark });
-        options.saved(id);
-        set(id, { state: "done", what: { ...said, records }, ...(mark && { change: mark }) });
-        steps.ended(id, mark);
+        options.saved(id, !!job);
+        const known = job?.run ?? mark;
+        set(id, {
+          ...{ state: job ? stateOf(job) : "done", what: { ...said, records } },
+          ...{ ...(known && { change: known }), ...(job && { job }) },
+        });
+        steps.ended(id, known);
+        if (job) follow(act, job);
         // A column can be new, gone or elsewhere.
         boards.refresh();
         wake();

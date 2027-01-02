@@ -42,6 +42,7 @@ export const listSearch =
 /** The list of a choice, with a search at its top. */
 export function ComboboxList({
   search,
+  placeholder = search,
   empty = "No matches",
   status,
   footer,
@@ -53,6 +54,8 @@ export function ComboboxList({
 }: {
   /** What the search is for. */
   search: string;
+  /** What stands in it, if that is shorter. */
+  placeholder?: string;
   empty?: string | undefined;
   /** Stands below the list. */
   status?: ReactNode;
@@ -68,7 +71,7 @@ export function ComboboxList({
   const field = (
     <BaseCombobox.Input
       aria-label={search}
-      placeholder={search}
+      placeholder={placeholder}
       {...(onKeyDown && { onKeyDown })}
       inputMode={isShort ? "none" : "text"}
       className={listSearch}

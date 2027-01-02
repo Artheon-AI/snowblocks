@@ -3,20 +3,24 @@ import type { OfBlock } from "@/features/records/source";
 import type { Act } from "@/sync/records/act";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { sayOption } from "@/features/native-blocks/crm/settings/said";
-import { deals, whyNot, wordsOf } from "@/features/native-blocks/crm/settings/why";
+import { counted, wordsOf } from "@/features/native-blocks/crm/settings/why";
+import { countOf, whyNot } from "@/features/records/options/words";
 import { whyNotTasks, wordsOfEntry } from "@/features/native-blocks/crm/entry-words";
 import { endingOf, type Asking, type Ending } from "./ending";
 import { tryAgain } from "./try-again";
 import { customerIn, isWin, IsCustomer, WonCard } from "./won";
 
-/** What the messages say of the stages and the reasons. */
+/** What the messages say of the stages and every other list of options. */
 function ofOption(
+  of: RecordsOfPage | undefined,
   { does, state, isAgain }: Act,
-  { list, name, what, records = 0, gave }: Extract<Act["what"], { did: "option" }>,
+  { list, name, what, records = 0, gave, isEmpty }: Extract<Act["what"], { did: "option" }>,
 ) {
-  const { one, changed, arranged } = wordsOf(list);
+  const words = wordsOf(of, list);
+  const { one, changed, arranged } = words;
   if (does === "undo") {
-    const said = what === "removed" ? `removed a ${one}` : what === "moved" ? arranged : changed;
+    const a = /^[aeiou]/.test(one) ? "an" : "a";
+    const said = what === "removed" ? `removed ${a} ${one}` : what === "moved" ? arranged : changed;
     const did = what === "removed" ? said : `changed ${said}`;
     return isAgain ? `${name} is ${what} again` : `Undone: ${did}`;
   }
@@ -24,16 +28,17 @@ function ofOption(
   return (
     <>
       {name} is removed
-      {state === "done" && records > 0 && gave && (
+      {state === "done" && records > 0 && (gave || isEmpty) && (
         <p className="text-text-2">
-          {deals(records)} moved to {gave}
+          {countOf(words, records, counted)}{" "}
+          {!gave ? "left without one" : list === "stage" ? `moved to ${gave}` : `got ${gave}`}
         </p>
       )}
     </>
   );
 }
-/** Why a stage or a reason stays as it is, where no field says that. */
-function why(act: Act) {
+/** Why an option stays as it is, where no field says that. */
+function why(records: RecordsOfPage | undefined, act: Act) {
   const { what, does, problem } = act;
   if (what.did === "setting")
     return problem === "settings_changed" || problem === "currency_used"
@@ -44,13 +49,13 @@ function why(act: Act) {
   if (what.did !== "option") return whyNotTasks(act);
   if (does === "undo" || !problem) return undefined;
   const did = what.what === "edited" ? "changed" : what.what;
-  return `${what.name} was not ${did}. ${whyNot({ problem }, wordsOf(what.list), { name: what.name })}`;
+  return `${what.name} was not ${did}. ${whyNot({ problem }, wordsOf(records, what.list), { name: what.name })}`;
 }
 
 /** What the messages say in the CRM, where the common words would say too little. */
-function words(act: Act) {
+function words(records: RecordsOfPage | undefined, act: Act) {
   const { what, does, isAgain, follows } = act;
-  if (what.did === "option") return ofOption(act, what);
+  if (what.did === "option") return ofOption(records, act, what);
   if (what.did === "noted") {
     const [id = "", ...others] = what.ids;
     const lost = others.length ? (
@@ -79,17 +84,20 @@ export function ofDeals(
   records: RecordsOfPage | undefined,
   zone: string,
   ask: (asking: Asking) => void,
-  /** Whether this person can change the stages and the reasons. */
+  /** Whether this person can change the options of the lists that come with the CRM. */
   manages: boolean,
 ): { ending: Ending | undefined; block: OfBlock } {
   const ending = records && endingOf(records, zone, ask);
   return {
     ending,
     block: {
-      words,
-      why,
+      words: (act) => words(records, act),
+      why: (act) => why(records, act),
       also: tryAgain,
-      options: { say: sayOption, canChange: manages },
+      options: {
+        say: (change, count) => sayOption(records, change, count),
+        canChange: manages,
+      },
       ...(ending && {
         choose: (...given) => ending.choose(...given),
         again: (act) => ending.again(act),

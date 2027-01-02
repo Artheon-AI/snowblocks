@@ -1,3 +1,4 @@
+import { isOffered } from "@/sync/records/columns";
 import { CircleCheck, CircleX, RotateCcw } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 
@@ -63,7 +64,7 @@ export function DealHead({
   const isLong = isOpen && saved.stage === seen.stage && late?.is === "long";
   const can = canEdit && !isBarred ? ending : undefined;
   const go = (to: Option) => void can?.move([id], to.id);
-  const ends = can && isOpen ? options.filter((one) => hasEnded(one) && !one.removed) : [];
+  const ends = can && isOpen ? options.filter((one) => hasEnded(one) && isOffered(one)) : [];
   const reopen = can && (
     <Button
       variant="outline"

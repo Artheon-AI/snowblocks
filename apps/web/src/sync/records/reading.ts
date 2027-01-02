@@ -1,5 +1,6 @@
 import { readMoney, type Money } from "@/lib/amounts";
 import { isDay, readDay, type Day } from "@/lib/days";
+import { chosen } from "./newcomers";
 import type { Field, FieldType } from "./types";
 
 /** Which of its types a field that the team added has. Nothing for a field of Snowblocks. */
@@ -77,6 +78,8 @@ export function readValue(
     case "yes_no":
       if (/^(yes|y|true|1|x)$/i.test(typed)) return true;
       return /^(no|n|false|0)$/i.test(typed) ? false : undefined;
+    case "choice":
+      return chosen(typed);
     default:
       return typed;
   }

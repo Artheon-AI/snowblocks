@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT r.record_id FROM changed_records r\n            JOIN unnest($2::uuid[],$3::bigint[]) AS was(id,v) ON was.id=r.record_id\n            WHERE r.workspace_id=$1 AND r.record_id=ANY($4) AND r.version>was.v\n            AND EXISTS (SELECT FROM jsonb_array_elements(r.fields) f WHERE f->>'field'=ANY($5))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "record_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "record_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8Array",
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c877765604abdbf1991ae39457b9127a383415e2131bd55b6501759ca964f20d"
+}

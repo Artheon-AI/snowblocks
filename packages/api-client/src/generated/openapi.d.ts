@@ -1100,6 +1100,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/jobs/show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reports how far a job has got. */
+        post: operations["showJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/layout": {
         parameters: {
             query?: never;
@@ -1247,6 +1264,23 @@ export interface paths {
         put?: never;
         /** Counts what a manager can hand over when somebody leaves. */
         post: operations["countAssigned"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Changes the selected records, in parts above 500. */
+        post: operations["changeRecords"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2053,6 +2087,28 @@ export interface components {
             form: string;
             password: string;
         };
+        ChangeRecords: {
+            agent?: string | null;
+            any?: components["schemas"]["FilterCondition"][];
+            /**
+             * Format: int64
+             * @description Required for agents. The server checks it against the fixed set.
+             */
+            count?: number | null;
+            /** @description Either these IDs or a filter. An empty where selects every live record. */
+            ids?: string[] | null;
+            kind: string;
+            operation_id: string;
+            search?: string | null;
+            set?: {
+                [key: string]: unknown;
+            };
+            shown?: string[];
+            time_zone?: string | null;
+            trash?: boolean;
+            where?: components["schemas"]["FilterCondition"][] | null;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         ChangeRole: {
             /** @description The role shown when the person chose another one. */
             from: components["schemas"]["Role"];
@@ -2490,6 +2546,11 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "change_unknown";
+        } | {
+            /** @enum {string} */
+            error: "count_changed";
+            /** Format: int64 */
+            records: number;
         } | {
             /** @enum {string} */
             error: "client_too_old";
@@ -2972,6 +3033,25 @@ export interface components {
             replaced: string[];
             /** @description The roles the person asking may invite. */
             roles: components["schemas"]["Role"][];
+        };
+        Job: {
+            account_id: string;
+            /** Format: int64 */
+            changed: number;
+            /** Format: int64 */
+            done: number;
+            id: string;
+            kind: string;
+            mark?: string | null;
+            reason?: string | null;
+            /** @description Only IDs and fixed reasons. No values from the records. */
+            reasons: components["schemas"]["Skipped"][];
+            run?: string | null;
+            /** Format: int64 */
+            skipped: number;
+            state: string;
+            /** Format: int64 */
+            total: number;
         };
         JoinWithInvitation: {
             /** @description As in `SignIn`. */
@@ -3870,7 +3950,7 @@ export interface components {
             want?: unknown;
         };
         /** @enum {string} */
-        RecordProblemReason: "invalid" | "removed" | "too_many" | "changed" | "taken" | "missing" | "only_reads" | "used" | "trashed" | "erased" | "not_trashed";
+        RecordProblemReason: "invalid" | "removed" | "too_many" | "inherited" | "changed" | "taken" | "missing" | "only_reads" | "used" | "trashed" | "erased" | "not_trashed";
         RecordSubjects: {
             /**
              * @description How many of these have something, a company also through its contacts and deals. They come
@@ -4316,6 +4396,10 @@ export interface components {
             id: string;
             name: string;
         };
+        ShowJob: {
+            id?: string | null;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         SignIn: {
             /**
              * @description Only from an app that keeps its session itself: 128 random bits in lowercase hexadecimal,
@@ -4357,6 +4441,10 @@ export interface components {
             links_to?: components["schemas"]["LinksTo"] | null;
             /** @description Only those that somebody is like. */
             similar: components["schemas"]["Similar"][];
+        };
+        Skipped: {
+            id: string;
+            reason: components["schemas"]["RecordProblemReason"];
         };
         /** @description In which order. */
         Sort: {
@@ -8652,6 +8740,73 @@ export interface operations {
             };
         };
     };
+    showJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowJob"];
+            };
+        };
+        responses: {
+            /** @description Reports how far a job has got. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     arrangeBlocks: {
         parameters: {
             query?: never;
@@ -9239,6 +9394,73 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    changeRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRecords"];
+            };
+        };
+        responses: {
+            /** @description Changes the selected records, in parts above 500. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

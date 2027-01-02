@@ -250,7 +250,7 @@ pub(crate) struct Changed {
     pub(super) at: String,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = RecordProblemReason)]
 pub(crate) enum Reason {
@@ -261,6 +261,8 @@ pub(crate) enum Reason {
     Removed,
     /// The field has more values than it takes.
     TooMany,
+    /// This field takes the value of a linked record.
+    Inherited,
     /// The field no longer says what was seen.
     Changed,
     /// It identifies another record.

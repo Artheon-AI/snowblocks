@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH person AS MATERIALIZED\n        (SELECT id FROM accounts WHERE id=$1 FOR SHARE)\n        SELECT m.role AS \"role!: Role\" FROM person JOIN memberships m ON m.account_id=person.id\n        WHERE m.workspace_id=$2 AND m.id=$3 FOR SHARE OF m",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "role!: Role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memberships",
+            "name": "role"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "774f5ac1332b4be6eb10044fa751bbdc48fe5ade2e2e88e2e67b363a9af0e652"
+}

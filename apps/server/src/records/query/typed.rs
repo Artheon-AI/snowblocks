@@ -15,7 +15,7 @@ impl Query<'_> {
         let in_copy = self.seen.as_ref().is_some_and(super::Seen::in_copy);
         let mut records = self.named.is_some()
             || (!in_copy && (self.seen.is_some() || !self.words.is_empty()))
-            || matches!(with, With::Worth(_) | With::Board(_));
+            || matches!(with, With::Versions | With::Worth(_) | With::Board(_));
         let mut typed = false;
         let cuts = self
             .cuts

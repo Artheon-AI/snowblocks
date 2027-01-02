@@ -3,7 +3,9 @@
 //!
 //! The API saves a field only if it still says what someone saw. So a change reads the record
 //! first, and `version` lets it be decided from what was read before.
+mod change;
 pub(crate) mod changes;
+pub use change::CHANGE;
 mod condition;
 mod days;
 mod fields;
@@ -42,9 +44,14 @@ pub const GROUP: Group = Group {
     name: "record",
     about: "Work with contacts, companies, deals, tasks, notes and files.",
     actions: &[
-        LIST, SHOW, ADD, EDIT, REMOVE, RESTORE, UNDO, ERASE, HISTORY, FIELDS,
+        LIST, SHOW, ADD, EDIT, CHANGE, REMOVE, RESTORE, UNDO, ERASE, HISTORY, FIELDS,
     ],
     refusals: &[
+        Refusal {
+            reason: "count_changed",
+            message: "The number of records differs or was missing. Nothing was changed.",
+            next: "Check {record list}, then give the exact count.",
+        },
         Refusal {
             reason: "records_refused",
             message: "This does not fit what is saved, so nothing was saved.",

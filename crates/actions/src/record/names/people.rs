@@ -18,6 +18,9 @@ impl Names<'_> {
         field: &Value,
         given: &Value,
     ) -> Result<Value, Outcome> {
+        if given.as_str().is_some_and(|s| s.eq_ignore_ascii_case("me")) {
+            return Ok(self.place.context["actor"]["account_id"].clone());
+        }
         if self.members.is_none() {
             let mut team = work.find("listMembers", self.place).await?;
             let team = team.as_array_mut().map_or_default(std::mem::take);

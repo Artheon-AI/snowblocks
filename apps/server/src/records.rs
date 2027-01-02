@@ -82,3 +82,7 @@ pub(crate) fn identifiers_in<'a>(
 
 #[cfg(test)]
 pub(crate) use query::grouped;
+
+#[cfg(test)]
+pub(crate) use save::jobs::part as job_part;
+pub(crate) use save::jobs::work as work_jobs;

@@ -20,6 +20,7 @@ use crate::platform::{Database, Failure, readable, request, session_token};
 
 mod fields;
 mod handover;
+mod jobs;
 
 /// Whoever adds these gives them the kinds in an `Extension`.
 pub(crate) fn routes() -> OpenApiRouter<Database> {
@@ -28,6 +29,8 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
             // Room for 500 records with everything that people type into them.
             routes!(save_records).layer(DefaultBodyLimit::max(1024 * 1024)),
         )
+        .routes(routes!(jobs::change_records).layer(DefaultBodyLimit::max(8 * 1024 * 1024)))
+        .routes(routes!(jobs::show_job))
         .routes(routes!(handover::count_assigned))
         .routes(routes!(handover::list_left))
         .routes(routes!(handover::hand_over))

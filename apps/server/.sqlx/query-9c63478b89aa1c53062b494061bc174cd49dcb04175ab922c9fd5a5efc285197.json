@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT skipped FROM job_parts WHERE workspace_id=$1 AND job_id=$2\n                AND skipped IS NOT NULL ORDER BY part",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "skipped",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "job_parts",
+            "name": "skipped"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "9c63478b89aa1c53062b494061bc174cd49dcb04175ab922c9fd5a5efc285197"
+}

@@ -265,6 +265,7 @@ async fn wipe(
     saw: Option<&str>,
     immediate: bool,
 ) -> Result<Option<Vec<Done>>, Failure> {
+    super::jobs::erasing(write, workspace).await?;
     let shape = Shape::read(write.db(), kinds, workspace).await?;
     let (mut held, mut done) = (Vec::new(), Vec::new());
     let (mut people, mut forgets) = (People::default(), Forgets::default());
@@ -344,18 +345,7 @@ async fn wipe(
             return Ok(None);
         }
     }
-    let mut said = Vec::new();
-    for one in &held {
-        let mut was = Vec::new();
-        if !one.left.is_empty() {
-            let gone = &forgets.gone;
-            was = one
-                .kind
-                .let_go(write.db(), workspace, &one.left, gone)
-                .await?;
-        }
-        said.push(was);
-    }
+    let said = let_go(write, workspace, &held, &forgets.gone).await?;
     remove(write, workspace, &held, immediate).await?;
     for (one, was) in held.iter().zip(said) {
         done.extend(others(write, workspace, one, was, (&shape, &people)).await?);
@@ -365,8 +355,29 @@ async fn wipe(
     }
     if !forgets.gone.is_empty() {
         forgets.forget(write, workspace).await?;
+        super::jobs::forget(write, workspace, &forgets.gone, &people.all).await?;
     }
     Ok(Some(done))
+}
+
+async fn let_go(
+    write: &mut Write,
+    workspace: Uuid,
+    held: &[Held],
+    gone: &[Uuid],
+) -> Result<Vec<Vec<(Uuid, Field, Value)>>, Failure> {
+    let mut said = Vec::new();
+    for one in held {
+        let mut was = Vec::new();
+        if !one.left.is_empty() {
+            was = one
+                .kind
+                .let_go(write.db(), workspace, &one.left, gone)
+                .await?;
+        }
+        said.push(was);
+    }
+    Ok(said)
 }
 
 /// Remove dependants before the records they depended on.
@@ -491,6 +502,7 @@ pub(crate) async fn tidy(db: Database, kinds: Kinds) {
         let _ = super::clearing::due(&db, kinds).await;
         let _ = empty(&db, kinds).await;
         let _ = forget::replies(&db).await;
+        let _ = super::jobs::expire(&db).await;
         tokio::select! {
             () = sleep(TIDY) => {}
             () = db.live.stopped() => return,

@@ -40,7 +40,8 @@ pub(crate) async fn current_run(
                 WHERE n.kept AND p.workspace_id=$1 AND p.account_id=$2
                     AND p.run=n.run)
         SELECT coalesce((SELECT r.run FROM candidate r
-            WHERE NOT EXISTS (SELECT FROM record_changes c JOIN record_changes u
+            WHERE NOT EXISTS (SELECT FROM jobs j WHERE j.workspace_id=$1 AND j.run=r.run)
+            AND NOT EXISTS (SELECT FROM record_changes c JOIN record_changes u
                 ON u.workspace_id=$1 AND u.undoes=c.revision
                 WHERE c.workspace_id=$1 AND c.run=r.run)
             AND NOT EXISTS (SELECT FROM newest n WHERE n.run=r.run AND n.kept)

@@ -99,7 +99,7 @@ CREATE TRIGGER place_field BEFORE INSERT ON record_fields FOR EACH ROW EXECUTE F
 
 -- One row per record, including the trash. The name and date of deletion
 -- let an ordinary list find the first page without reading the full rows.
-CREATE TABLE typed_contacts (
+CREATE TABLE typed_companies (
     workspace_id uuid NOT NULL,
     id uuid NOT NULL,
     name text COLLATE neutral,
@@ -128,17 +128,14 @@ CREATE TABLE typed_contacts (
     currency11 text, currency12 text, currency13 text, currency14 text, currency15 text,
     currency16 text, currency17 text, currency18 text, currency19 text, currency20 text,
     PRIMARY KEY (workspace_id, id),
-    FOREIGN KEY (workspace_id, id) REFERENCES contacts ON DELETE CASCADE
+    FOREIGN KEY (workspace_id, id) REFERENCES companies ON DELETE CASCADE
 );
-CREATE TABLE typed_companies (LIKE typed_contacts INCLUDING INDEXES,
-    FOREIGN KEY (workspace_id, id) REFERENCES companies ON DELETE CASCADE);
-CREATE TABLE typed_deals (LIKE typed_contacts INCLUDING INDEXES,
+-- Keep the company before the optional values. A list can read the link
+-- without walking every slot or fetching the full record.
+CREATE TABLE typed_contacts (main_company uuid, LIKE typed_companies INCLUDING INDEXES,
+    FOREIGN KEY (workspace_id, id) REFERENCES contacts ON DELETE CASCADE);
+CREATE TABLE typed_deals (company uuid, LIKE typed_companies INCLUDING INDEXES,
     FOREIGN KEY (workspace_id, id) REFERENCES deals ON DELETE CASCADE);
-
--- A list can use a field of the company alongside a field of its own
--- without fetching the full record just to find the company.
-ALTER TABLE typed_contacts ADD COLUMN main_company uuid;
-ALTER TABLE typed_deals ADD COLUMN company uuid;
 
 -- Compile one projection for a whole statement. Keys are quoted as
 -- literals. An amount and its currency share a place, as do an ID and a

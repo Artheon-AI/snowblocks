@@ -42,6 +42,7 @@ struct Total {
 
 pub(in crate::records) struct Groups<'a> {
     path: Option<&'static Path>,
+    link: Option<&'static Path>,
     field: &'a Description,
     is: &'a Type,
     sums: Vec<&'a Description>,
@@ -62,16 +63,17 @@ impl<'a> Groups<'a> {
         };
         let (path, all, field) = fields.find(key)?;
         let is = kept(all, field);
+        let link = match is {
+            Type::Link(link) if path.is_none() && !link.by_day => kind
+                .paths()
+                .iter()
+                .find(|p| p.many.is_none() && Some(p.kind.name()) == link.only()),
+            _ => None,
+        };
         let allowed = match is {
             Type::Choice { .. } | Type::Person { .. } | Type::YesNo => true,
             Type::Number => matches!(field.stored,Stored::Own(own) if own.of==OwnType::Rating),
-            Type::Link(link) => {
-                path.is_none()
-                    && !link.by_day
-                    && link
-                        .only()
-                        .is_some_and(|name| kind.paths().iter().any(|p| p.kind.name() == name))
-            }
+            Type::Link(_) => link.is_some(),
             _ => false,
         };
         if !allowed
@@ -97,6 +99,7 @@ impl<'a> Groups<'a> {
         }
         Ok(Self {
             path,
+            link,
             field,
             is,
             sums: adding,
@@ -131,17 +134,23 @@ impl<'a> Groups<'a> {
         Ok(())
     }
 
+    pub(in crate::records) fn uses_today(&self) -> bool {
+        self.sums.iter().any(|field| matches!(field.is, Type::Days))
+    }
+
     pub(super) fn local(&self) -> impl Iterator<Item = &'a Description> + '_ {
         self.sums
             .iter()
             .copied()
-            .chain(self.path.is_none().then_some(self.field))
+            .chain((self.path.is_none() && self.link.is_none()).then_some(self.field))
     }
 
     pub(super) fn columns(&self, all: &mut Statement) -> Result<(), Failure> {
         all.sql(", ");
         if self.path.is_some() {
             all.sql("group_link.key");
+        } else if let Some(link) = self.link {
+            all.sql(link.first);
         } else {
             all.value(self.field)?;
         }
@@ -184,9 +193,26 @@ impl<'a> Groups<'a> {
                 .sql(") AS missing")
                 .at(at);
         }
-        all.sql(
-            " FROM found GROUP BY part), heads AS (SELECT t.*, sum(n) OVER ()::bigint AS records, ",
-        );
+        all.sql(" FROM found GROUP BY part)");
+        if let Some(link) = self.link {
+            // Look up each company once. All links to the trash, and records
+            // with no link, belong to the same group.
+            all.sql(", visible AS (SELECT k.id AS part, k.name, sum(n)::bigint AS n");
+            for at in 0..self.sums.len() {
+                all.sql(", sum(total")
+                    .at(at)
+                    .sql(") AS total")
+                    .at(at)
+                    .sql(", sum(missing")
+                    .at(at)
+                    .sql(") AS missing")
+                    .at(at);
+            }
+            all.sql(" FROM totals t LEFT JOIN typed_")
+                .sql(link.kind.table().name)
+                .sql(" k ON k.workspace_id=$1 AND k.id=t.part AND k.trashed_at IS NULL GROUP BY k.id,k.name)");
+        }
+        all.sql(", heads AS (SELECT t.*, sum(n) OVER ()::bigint AS records, ");
     }
 
     // Only the distinct values need a name. The final ID breaks ties between
@@ -212,16 +238,8 @@ impl<'a> Groups<'a> {
                     .bind(format!("Not {}", self.field.name.to_lowercase()))
                     .sql(" END AS name, -part::int AS priority, '' AS label FROM totals t");
             }
-            Type::Link(link) => {
-                let other = self
-                    .kind
-                    .paths()
-                    .iter()
-                    .find(|p| Some(p.kind.name()) == link.only())
-                    .ok_or(Failure::InvalidRequest)?;
-                all.sql("k.name, 0 AS priority, k.name AS label FROM totals t LEFT JOIN ")
-                    .sql(other.kind.table().name)
-                    .sql(" k ON k.workspace_id=$1 AND k.id=t.part AND k.trashed_at IS NULL");
+            Type::Link(_) => {
+                all.sql("0 AS priority, t.name AS label FROM visible t");
             }
             _ => return Err(Failure::InvalidRequest),
         }
@@ -351,7 +369,7 @@ impl Query<'_> {
             })
             .collect();
         let mut depends_on = self.depends_on();
-        if let Some(path) = groups.path {
+        if let Some(path) = groups.path.or(groups.link) {
             depends_on.push(path.kind.name());
         }
         for field in groups.sums.iter().copied().chain([groups.field]) {

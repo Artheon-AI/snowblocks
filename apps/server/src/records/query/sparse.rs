@@ -30,7 +30,9 @@ impl Query<'_> {
         }
         let filter = match &self.conditions[..] {
             [] => None,
-            [one] if one.field.key == by.field.key && !one.or_empty => Some(&one.test),
+            [one] if one.path.is_none() && one.field.key == by.field.key && !one.or_empty => {
+                Some(&one.test)
+            }
             _ => return Ok(None),
         };
         // A filled filter already takes the short way. For an empty filter

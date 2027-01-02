@@ -245,7 +245,7 @@ async fn ratings_checks_and_linked_groups_open_on_their_exact_rows() {
     assert_eq!(totals["groups"][1]["sums"][&rating]["total"], "5");
     for (field, expected) in [
         (
-            rating,
+            rating.clone(),
             vec![
                 ("5 of 5", vec!["Bo"]),
                 ("2 of 5", vec!["Ada"]),
@@ -284,4 +284,14 @@ async fn ratings_checks_and_linked_groups_open_on_their_exact_rows() {
     let input = json!({"kind":"contact","group":format!("company.{choice}"),"sum":["open_deals"]});
     let answer = office.ok(who, "records/list", input).await;
     assert_eq!(answer["depends_on"], json!(["company", "contact", "deal"]));
+
+    office.save(who, json!([trash("company", &at[0])])).await;
+    let input = json!({"kind":"contact","group":"main_company","sum":[rating]});
+    let answer = office.ok(who, "records/list", input).await;
+    assert_eq!(answer["groups"].as_array().unwrap().len(), 2);
+    let absent = &answer["groups"][1];
+    assert!(absent["value"].is_null());
+    assert_eq!(absent["count"], 2);
+    assert_eq!(absent["sums"][&rating]["total"], "2");
+    assert_eq!(answer["depends_on"], json!(["company", "contact"]));
 }

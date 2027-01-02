@@ -315,7 +315,7 @@ pub(super) async fn list(
         return Ok(List {
             revision: reading.revision,
             mark: std::mem::take(&mut reading.mark),
-            for_day: query.uses_today.then(|| shape.today.clone()),
+            for_day: (query.uses_today || groups.uses_today()).then(|| shape.today.clone()),
             count: page.count,
             groups: Some(page.groups),
             next: page.next,

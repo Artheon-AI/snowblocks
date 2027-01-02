@@ -383,7 +383,21 @@ async fn a_sum_of_own_amounts_uses_the_rate_when_asked() {
         .execute(db)
         .await
         .unwrap();
+        let answer = office
+            .ok(
+                who,
+                "records/list",
+                json!({"kind":"contact","group":"owner","sum":[budget,cost]}),
+            )
+            .await;
+        assert_eq!(answer["groups"].as_array().unwrap().len(), 1);
         for key in [budget, cost] {
+            assert_eq!(
+                answer["groups"][0]["sums"][key],
+                json!({
+                    "currency":"USD","total":total,"without_rate":0
+                })
+            );
             let grouped = crate::records::grouped(
                 db,
                 (crate::native_blocks::crm::KINDS, "contact"),

@@ -254,10 +254,7 @@ fn valued(field: &Value, is: &str, value: &str, ahead: bool) -> Result<Value, Pr
             }
             Ok(once.to_string().into())
         }
-        "more_than" | "less_than" => match serde_json::from_str::<Value>(value) {
-            Ok(number) if number.is_number() => Ok(number),
-            _ => wrong("This is no number.", "Write one such as 50.".to_owned()),
-        },
+        "more_than" | "less_than" => super::names::number(field, value),
         "in_last" | "in_next" | "more_than_ago" | "more_than_away" => match value.parse::<u64>() {
             Ok(days) if (1..=MOST_DAYS).contains(&days) => Ok(days.into()),
             _ => wrong(
@@ -444,6 +441,12 @@ mod tests {
     #[test]
     fn a_condition_is_a_field_an_operator_and_a_value() {
         for (given, field, is, value) in [
+            (
+                "employees more than 1.005k",
+                "employees",
+                "more_than",
+                json!(1005),
+            ),
             ("status is Customer", "status", "is", json!("Customer")),
             ("owner is not felix", "owner", "is_not", json!("felix")),
             (

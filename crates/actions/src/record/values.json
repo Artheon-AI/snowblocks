@@ -1,11 +1,11 @@
 [
   { "type": "number", "typed": "1250.5", "value": 1250.5 },
-  { "type": "number", "typed": "1,250.5", "value": 1250.5, "command": "refused" },
-  { "type": "number", "typed": "1 250", "value": 1250, "command": "refused" },
-  { "type": "number", "typed": "18k", "value": 18000, "command": "refused" },
-  { "type": "number", "typed": "18 K", "value": 18000, "command": "refused" },
-  { "type": "number", "typed": "1.005k", "value": 1005, "command": "refused" },
-  { "type": "number", "typed": "1,250k", "value": 1250000, "command": "refused" },
+  { "type": "number", "typed": "1,250.5", "value": 1250.5 },
+  { "type": "number", "typed": "1 250", "value": 1250 },
+  { "type": "number", "typed": "18k", "value": 18000 },
+  { "type": "number", "typed": "18 K", "value": 18000 },
+  { "type": "number", "typed": "1.005k", "value": 1005 },
+  { "type": "number", "typed": "1,250k", "value": 1250000 },
   { "type": "number", "typed": " -3 ", "value": -3 },
   { "type": "number", "typed": "2.0", "value": 2 },
   { "type": "number", "typed": "0", "value": 0 },
@@ -23,12 +23,7 @@
   { "type": "money", "typed": "0", "value": { "once": "0", "currency": "EUR" } },
   { "type": "money", "typed": "$18k", "refused": true },
   { "type": "money", "typed": "18k CZK", "refused": true },
-  {
-    "type": "money",
-    "typed": "600 a month",
-    "refused": true,
-    "command": { "monthly": "600", "months": 12, "currency": "EUR" }
-  },
+  { "type": "money", "typed": "600 a month", "refused": true },
   { "type": "money", "typed": "a lot", "refused": true },
 
   { "type": "date", "typed": "2027-01-20", "value": "2027-01-20" },
@@ -44,7 +39,7 @@
 
   { "type": "rating", "typed": "4", "value": 4 },
   { "type": "rating", "typed": "1", "value": 1 },
-  { "type": "rating", "typed": "4 of 5", "value": 4, "command": "refused" },
+  { "type": "rating", "typed": "4 of 5", "value": 4 },
   { "type": "rating", "typed": "6", "refused": true },
   { "type": "rating", "typed": "2.5", "refused": true },
   { "type": "rating", "typed": "good", "refused": true },

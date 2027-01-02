@@ -303,8 +303,7 @@ async fn a_save_waits_for_a_removal_and_cannot_fill_a_field_that_went() {
     assert_eq!(saved.0, 409);
 }
 
-/// `reading.test.ts` reads the same table for the page. Where a command answers in another way the
-/// table says so under `command`.
+/// `reading.test.ts` reads the same table for the page.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn a_command_saves_what_the_page_reads_for_each_type() {
@@ -332,16 +331,8 @@ async fn a_command_saves_what_the_page_reads_for_each_type() {
         if let Some(money) = saved.as_object_mut() {
             money.remove("total");
         }
-        let is_refused = match &example["command"] {
-            Value::Null => example["refused"] == true,
-            other => other == "refused",
-        };
-        let wanted = match &example["command"] {
-            _ if is_refused => &Value::Null,
-            Value::Null => &example["value"],
-            other => other,
-        };
-        assert_eq!(&saved, wanted, "{example}: {answer}");
+        let is_refused = example["refused"] == true;
+        assert_eq!(saved, example["value"], "{example}: {answer}");
         assert_eq!(
             answer["error"].is_string(),
             is_refused,

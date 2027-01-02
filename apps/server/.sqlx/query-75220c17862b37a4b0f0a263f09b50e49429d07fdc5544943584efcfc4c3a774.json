@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET work=$3,removing=true,option_ids=$4,needs=$5,\n        kinds=ARRAY(SELECT unnest(kinds) UNION SELECT unnest($6::text[]))\n        WHERE workspace_id=$1 AND id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "UuidArray",
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "75220c17862b37a4b0f0a263f09b50e49429d07fdc5544943584efcfc4c3a774"
+}

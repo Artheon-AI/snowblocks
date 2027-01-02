@@ -158,6 +158,8 @@ pub(super) struct RemoveField {
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct FieldChanged {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) job: Option<super::save::jobs::Job>,
     pub(super) revision: Option<i64>,
     pub(super) mark: Option<String>,
     pub(super) field: ChangedField,

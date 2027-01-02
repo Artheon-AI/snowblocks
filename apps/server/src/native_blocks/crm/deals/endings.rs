@@ -176,12 +176,12 @@ pub(super) fn settle(
 fn open_again(around: &Around<'_>, before: &Fields, was: Option<End>, after: &mut Fields) {
     let stages = || around.options(&STAGE).iter();
     let given = said(after, &STAGE);
-    let is_gone = |id: &str| stages().any(|one| one.removed && one.id.to_string() == id);
+    let is_gone = |id: &str| stages().any(|one| !one.offered() && one.id.to_string() == id);
     let nowhere = given.is_empty() && was.is_some() && !around.undoes();
-    if !(nowhere || around.undoes() && is_gone(given)) {
+    if !(nowhere || around.undoes() && given != said(before, &STAGE) && is_gone(given)) {
         return;
     }
-    let open = || stages().filter(|one| one.means.is_none() && !one.removed);
+    let open = || stages().filter(|one| one.means.is_none() && one.offered());
     let back = match was {
         _ if around.undoes() => None,
         Some(End::Won) => open().next_back(),

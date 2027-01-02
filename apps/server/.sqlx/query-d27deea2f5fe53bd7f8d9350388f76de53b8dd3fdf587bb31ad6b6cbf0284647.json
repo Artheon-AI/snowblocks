@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.revision, o AS \"option!: sqlx::types::Json<ChangedOption>\"\n        FROM record_changes c CROSS JOIN LATERAL jsonb_array_elements(c.options) o\n        WHERE c.workspace_id=$1 AND c.run=$2 AND o->>'what'='restored'\n            AND (o->>'id')::uuid=ANY($3) AND in_force($1,c.revision)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "option!: sqlx::types::Json<ChangedOption>",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "d27deea2f5fe53bd7f8d9350388f76de53b8dd3fdf587bb31ad6b6cbf0284647"
+}

@@ -114,6 +114,13 @@ pub(crate) struct Progress {
     #[schema(value_type=String)]
     account_id: Uuid,
     kind: String,
+    /// All affected kinds for an option shared by several kinds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    kinds: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(required=false,value_type=Vec<String>)]
+    option_ids: Vec<Uuid>,
     /// The fields that it sets, by key. None if it moves records to the trash.
     fields: Vec<String>,
     total: i64,
@@ -125,6 +132,16 @@ pub(crate) struct Progress {
 }
 
 impl News {
+    /// Retiring a choice first changes what people can choose. Stop
+    /// releases the choice even if the worker has saved no records yet.
+    pub(crate) fn with_reservations(mut self) -> Self {
+        self.options |= self
+            .progress
+            .iter()
+            .any(|job| !job.option_ids.is_empty() && (job.done == 0 || job.ended));
+        self
+    }
+
     /// Whether a client that waits since then has to hear of it. An undo that put nothing back
     /// changed no record, and still a change counts no more.
     pub(crate) fn is_any(&self, since: &Known) -> bool {

@@ -41,7 +41,8 @@ pub(crate) const GROUP: Group = Group {
             &["kind", "option"],
             changed,
         )
-        .with(in_words),
+        .with(|args|crate::job::options(in_words(args)))
+        .by(|work|Box::pin(crate::job::follow(work))),
     ],
 };
 
@@ -63,6 +64,9 @@ fn in_words(options: Vec<Arg>) -> Vec<Arg> {
 }
 
 fn changed(answer: &Value, here: &Here) -> Text {
+    if answer["state"].is_string() {
+        return crate::job::shown(answer, here);
+    }
     let done = match text(&answer["did"]) {
         "" => "It is like this already".to_owned(),
         did => {

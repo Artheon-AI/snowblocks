@@ -10615,25 +10615,6 @@
           },
           {
             "type": "object",
-            "required": [
-              "records",
-              "error"
-            ],
-            "properties": {
-              "error": {
-                "type": "string",
-                "enum": [
-                  "option_many"
-                ]
-              },
-              "records": {
-                "type": "integer",
-                "minimum": 0
-              }
-            }
-          },
-          {
-            "type": "object",
             "description": "Records have it, and nobody said which one they get.",
             "required": [
               "records",
@@ -11394,6 +11375,16 @@
           "field": {
             "$ref": "#/components/schemas/ChangedField"
           },
+          "job": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Job"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mark": {
             "type": [
               "string",
@@ -11593,6 +11584,10 @@
           "removed": {
             "type": "boolean",
             "description": "Whether the team removed it. Then nobody is offered it, and what has it already still says it."
+          },
+          "removing": {
+            "type": "boolean",
+            "description": "Still present for lists and filters, but no new record can choose it."
           },
           "successor": {
             "type": [
@@ -12718,11 +12713,24 @@
           "kind": {
             "type": "string"
           },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "All affected kinds for an option shared by several kinds."
+          },
           "mark": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "option_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "reason": {
             "type": [
@@ -12817,6 +12825,19 @@
           },
           "kind": {
             "type": "string"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "All affected kinds for an option shared by several kinds."
+          },
+          "option_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "same": {
             "type": "integer",
@@ -13741,6 +13762,16 @@
           "records"
         ],
         "properties": {
+          "job": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Job"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mark": {
             "type": [
               "string",

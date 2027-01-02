@@ -800,3 +800,96 @@ async fn open_pages_hear_that_an_option_changed() {
     sales.stage_is("New", chance).await;
     assert!(news(then).await.1);
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn removing_a_busy_stage_keeps_pauses_and_reaches_the_trash_in_both_directions() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let company = company(office, "Lime").await;
+    let mut ids = Vec::new();
+    for _ in 0..6 {
+        let sold=office.save(owner,json!(vec![json!({"kind":"deal","add":{"company":{"id":company},"stage":sales.stages.id("New")}});100])).await;
+        ids.extend(
+            sold["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|one| one["id"].as_str().unwrap().to_owned()),
+        );
+    }
+    ids.sort();
+    let first = &ids[0];
+    let last = &ids[599];
+    sales
+        .sets("deal", first, json!({"paused_until":sales.day(7).await}))
+        .await;
+    trash(office, "deal", first, true).await;
+    let part = || {
+        crate::records::job_part(
+            &office.db,
+            crate::native_blocks::crm::KINDS,
+            office.business.workspace,
+        )
+    };
+    let job = &sales.drops("New", "Meeting").await["job"];
+    assert_eq!(job["total"], 600);
+    assert!(part().await.unwrap());
+    let progress = office.ok(owner, "jobs/show", json!({"id":job["id"]})).await;
+    assert_eq!(progress["changed"], 100);
+    assert_eq!(sales.stage(first).await, "Meeting");
+    assert_eq!(sales.stage(last).await, "New");
+    let extra = add(office, json!({"company":{"id":company}})).await;
+    assert_eq!(sales.stage(&extra).await, "Meeting");
+    while part().await.unwrap() {}
+    assert_eq!(sales.stage(last).await, "Meeting");
+    assert!(sales.read(first).await["paused_until"].is_string());
+    assert_eq!(stays(office, &sales.stages, first).await.len(), 2);
+    undo(office, &job["run"]).await;
+    while part().await.unwrap() {}
+    assert_eq!(sales.stage(first).await, "New");
+    assert_eq!(sales.stage(last).await, "New");
+    trash(office, "deal", first, false).await;
+    assert!(sales.read(first).await["paused_until"].is_string());
+    assert_eq!(sales.column("New").await.len(), 600);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_busy_reason_moves_a_hundred_at_a_time() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let company = company(office, "Lime").await;
+    let price = sales.reasons.id("Price");
+    let to = sales.offered("lost_because").await;
+    let to = &to.iter().find(|one| one["id"] != *price).unwrap()["id"];
+    let mut ids = Vec::new();
+    for count in [200, 200, 101] {
+        let sold=office.save(owner,json!(vec![json!({"kind":"deal","add":{
+            "company":{"id":company},"stage":sales.stages.id("Lost"),"lost_because":price
+        }});count])).await;
+        ids.push(sold["records"][0]["id"].as_str().unwrap().to_owned());
+    }
+    let job = &sales
+        .changes("lost_because", json!({"id":price,"remove":{"to":to}}))
+        .await["job"];
+    let part = || {
+        crate::records::job_part(
+            &office.db,
+            crate::native_blocks::crm::KINDS,
+            office.business.workspace,
+        )
+    };
+    assert!(part().await.unwrap());
+    let progress = office.ok(owner, "jobs/show", json!({"id":job["id"]})).await;
+    assert_eq!(progress["changed"], 100);
+    while part().await.unwrap() {}
+    for id in &ids {
+        assert_eq!(sales.read(id).await["lost_because"], *to);
+    }
+    undo(office, &job["run"]).await;
+    while part().await.unwrap() {}
+    for id in &ids {
+        assert_eq!(sales.read(id).await["lost_because"], *price);
+    }
+}

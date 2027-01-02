@@ -1,0 +1,91 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT part,ids,versions,kind,undo_revision,\n        (SELECT cardinality(option_ids)>0 FROM jobs WHERE workspace_id=$1 AND id=$2) AS \"removal!\",\n        NOT EXISTS (SELECT FROM job_parts later\n        WHERE later.workspace_id=$1 AND later.job_id=$2 AND later.part>p.part AND later.changed IS NULL) AS \"last!\" FROM job_parts p WHERE workspace_id=$1 AND job_id=$2\n        AND changed IS NULL ORDER BY part LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "part",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "job_parts",
+            "name": "part"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "job_parts",
+            "name": "ids"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "versions",
+        "type_info": "Int8Array",
+        "origin": {
+          "Table": {
+            "table": "job_parts",
+            "name": "versions"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "job_parts",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "undo_revision",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "job_parts",
+            "name": "undo_revision"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "removal!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "last!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "0af8c6b893025f6b0a45f25a73e58bc2226cb6303c710af1e17edce588fdbee5"
+}

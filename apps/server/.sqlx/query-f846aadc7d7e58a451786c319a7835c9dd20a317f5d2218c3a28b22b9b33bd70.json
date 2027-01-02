@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET total=total+$3,kinds=ARRAY(SELECT unnest(kinds) UNION SELECT unnest($4::text[]))\n                WHERE workspace_id=$1 AND id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f846aadc7d7e58a451786c319a7835c9dd20a317f5d2218c3a28b22b9b33bd70"
+}

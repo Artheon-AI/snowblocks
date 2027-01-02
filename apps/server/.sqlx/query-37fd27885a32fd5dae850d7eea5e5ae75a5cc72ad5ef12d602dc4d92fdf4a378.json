@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, list, name, colour, means, CASE WHEN successor IS NOT NULL THEN offered_option(workspace_id,successor) END AS \"successor?\", removed_at IS NOT NULL AS \"removed!\",\n                option_numbers(o) AS \"numbers!: Json<BTreeMap<String, i64>>\"\n            FROM record_options o WHERE workspace_id = $1 ORDER BY list, place, id",
+  "query": "SELECT id, list, name, colour, means, CASE WHEN successor IS NOT NULL THEN offered_option(workspace_id,successor) END AS \"successor?\", removed_at IS NOT NULL AS \"removed!\", id IN (SELECT unnest(option_ids) FROM jobs WHERE workspace_id=$1\n                AND ended_at IS NULL AND removing) AS \"removing!\",\n                option_numbers(o) AS \"numbers!: Json<BTreeMap<String, i64>>\"\n            FROM record_options o WHERE workspace_id = $1 ORDER BY list, place, id",
   "describe": {
     "columns": [
       {
@@ -72,6 +72,12 @@
       },
       {
         "ordinal": 7,
+        "name": "removing!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
         "name": "numbers!: Json<BTreeMap<String, i64>>",
         "type_info": "Jsonb",
         "origin": "Expression"
@@ -90,8 +96,9 @@
       true,
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "839e6a190118dda65515e70269de21ba8f229ccf7b7287b82947abad806d21d6"
+  "hash": "37fd27885a32fd5dae850d7eea5e5ae75a5cc72ad5ef12d602dc4d92fdf4a378"
 }

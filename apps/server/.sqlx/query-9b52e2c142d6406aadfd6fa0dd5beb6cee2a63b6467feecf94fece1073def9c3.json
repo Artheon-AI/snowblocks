@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, colour, means, removed_at IS NOT NULL AS \"removed!\",\n            trim_scale(place)::text AS \"place!\",\n            option_numbers(o) AS \"numbers!: Json<BTreeMap<String, i64>>\"\n        FROM record_options o WHERE workspace_id = $1 AND list = $2 ORDER BY o.place, id",
+  "query": "SELECT id, name, colour, means, removed_at IS NOT NULL AS \"removed!\", id IN (SELECT unnest(option_ids) FROM jobs WHERE workspace_id=$1\n                AND ended_at IS NULL AND removing) AS \"removing!\",\n            trim_scale(place)::text AS \"place!\",\n            option_numbers(o) AS \"numbers!: Json<BTreeMap<String, i64>>\"\n        FROM record_options o WHERE workspace_id = $1 AND list = $2 ORDER BY o.place, id",
   "describe": {
     "columns": [
       {
@@ -55,12 +55,18 @@
       },
       {
         "ordinal": 5,
+        "name": "removing!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
         "name": "place!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "numbers!: Json<BTreeMap<String, i64>>",
         "type_info": "Jsonb",
         "origin": "Expression"
@@ -79,8 +85,9 @@
       true,
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "9a2ac70c81125db3f18a2894256d5310075b4a9d35161721f867300050ff2cee"
+  "hash": "9b52e2c142d6406aadfd6fa0dd5beb6cee2a63b6467feecf94fece1073def9c3"
 }

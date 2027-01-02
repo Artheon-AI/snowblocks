@@ -237,15 +237,15 @@ pub(super) fn start<'a>(
     for of in all.filter(|of| !given.contains_key(&*of.key)) {
         let value: Option<Value> = match (of.starts, &of.is) {
             (Start::First, Type::Choice { options, .. }) => {
-                let first = options.iter().find(|one| !one.removed);
+                let first = options.iter().find(|one| one.offered());
                 first.map(|one| one.id.to_string().into())
             }
             (Start::Means(wanted), Type::Choice { options, .. }) => {
-                let means = |one: &&Choice| one.means.as_deref() == Some(wanted) && !one.removed;
+                let means = |one: &&Choice| one.means.as_deref() == Some(wanted) && one.offered();
                 let option = options
                     .iter()
                     .find(means)
-                    .or_else(|| options.iter().find(|one| !one.removed));
+                    .or_else(|| options.iter().find(|one| one.offered()));
                 option.map(|one| one.id.to_string().into())
             }
             (Start::Adder, _) => actor.account.map(|account| account.to_string().into()),

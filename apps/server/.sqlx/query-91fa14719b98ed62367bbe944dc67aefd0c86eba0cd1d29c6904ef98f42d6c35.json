@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE job_parts SET undo_revision=$3,part=$4\n            WHERE workspace_id=$1 AND job_id=$2 AND part= -$3::bigint",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "91fa14719b98ed62367bbe944dc67aefd0c86eba0cd1d29c6904ef98f42d6c35"
+}

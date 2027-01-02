@@ -5,6 +5,7 @@ pub(super) use back::undo;
 mod change;
 mod choices;
 mod privacy;
+pub(super) mod removal;
 pub(super) use privacy::{erasing, expire, forget};
 
 use serde::{Deserialize, Serialize};
@@ -52,6 +53,7 @@ pub(crate) struct ChangeRecords {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Work {
+    Remove(removal::Removal),
     Undo,
     Change {
         set: Map<String, Value>,
@@ -71,10 +73,17 @@ pub(crate) struct Job {
     #[schema(value_type=String)]
     id: Uuid,
     #[schema(value_type=Option<String>)]
-    run: Option<Uuid>,
+    pub(super) run: Option<Uuid>,
     #[schema(value_type=String)]
     account_id: Uuid,
     kind: String,
+    /// All affected kinds for an option shared by several kinds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    kinds: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(required=false,value_type=Vec<String>)]
+    option_ids: Vec<Uuid>,
     /// The fields that it sets, by key. None if it moves records to the trash.
     fields: Vec<String>,
     state: &'static str,
@@ -83,7 +92,7 @@ pub(crate) struct Job {
     #[schema(value_type=Option<String>)]
     undoes: Option<Uuid>,
     reason: Option<String>,
-    total: i64,
+    pub(super) total: i64,
     done: i64,
     changed: i64,
     skipped: i64,
@@ -136,7 +145,7 @@ pub(crate) async fn stop(
     let job = id(&input.id).ok_or(Failure::ChangeUnknown)?;
     let workspace = actor.workspace;
     let allowed = sqlx::query_scalar!(
-        r#"SELECT j.membership_id=m.id OR m.role IN ('owner','admin') AS "allowed!"
+        r#"SELECT (j.membership_id=m.id AND NOT j.needs_admin) OR m.role IN ('owner','admin') AS "allowed!"
         FROM jobs j JOIN memberships m ON m.workspace_id=j.workspace_id AND m.id=$3
         WHERE j.workspace_id=$1 AND j.id=$2 FOR NO KEY UPDATE OF j"#,
         workspace,
@@ -176,7 +185,7 @@ pub(super) async fn status(
     wanted: Option<Uuid>,
 ) -> Result<Job, Failure> {
     let row = sqlx::query!(
-        r#"SELECT id, account_id, run, mark, kind, fields, reason, total, done, changed, skipped,undoes,
+        r#"SELECT id, account_id, run, mark, kind, fields, kinds, option_ids, reason, total, done, changed, skipped,undoes,
           ended_at IS NOT NULL AS "ended!" FROM jobs
       WHERE workspace_id=$1 AND (id=$2 OR ($2::uuid IS NULL AND run IS NOT NULL))
       ORDER BY CASE WHEN ended_at IS NULL THEN started_at END ASC NULLS LAST, started_at DESC,id LIMIT 1"#,
@@ -239,6 +248,8 @@ pub(super) async fn status(
         run: row.run,
         account_id: row.account_id,
         kind: row.kind,
+        kinds: row.kinds,
+        option_ids: row.option_ids,
         fields: row.fields,
         reason: row.reason,
         state,
@@ -507,8 +518,11 @@ async fn advance(
 ) -> Result<bool, Failure> {
     let workspace = actor.workspace;
     let row = sqlx::query!(
-        "SELECT part,ids,versions FROM job_parts WHERE workspace_id=$1 AND job_id=$2
-        AND changed IS NULL ORDER BY part LIMIT 1",
+        r#"SELECT part,ids,versions,kind,undo_revision,
+        (SELECT cardinality(option_ids)>0 FROM jobs WHERE workspace_id=$1 AND id=$2) AS "removal!",
+        NOT EXISTS (SELECT FROM job_parts later
+        WHERE later.workspace_id=$1 AND later.job_id=$2 AND later.part>p.part AND later.changed IS NULL) AS "last!" FROM job_parts p WHERE workspace_id=$1 AND job_id=$2
+        AND changed IS NULL ORDER BY part LIMIT 1"#,
         workspace,
         job
     )
@@ -518,12 +532,47 @@ async fn advance(
         kinds,
         actor,
         run,
-        name,
+        name: row.kind.as_deref().unwrap_or(name),
         ids: &row.ids,
         versions: &row.versions,
     };
+    let mut last = row.last;
     let result = match work {
-        Work::Undo => back::save(write, &part, -row.part).await?,
+        Work::Remove(removal) if row.kind.is_some() => {
+            if last {
+                last = removal.last(write, &part, job, row.part).await?;
+            }
+            removal.save(write, &part, last).await?
+        }
+        Work::Remove(_) | Work::Undo => {
+            if row.removal {
+                sqlx::query!("SAVEPOINT returning_option")
+                    .execute(write.db())
+                    .await?;
+            }
+            match back::save(
+                write,
+                &part,
+                row.undo_revision.unwrap_or(-row.part),
+                row.removal,
+            )
+            .await
+            {
+                Err(error @ (Failure::OptionNameTaken | Failure::OptionFixed)) if row.removal => {
+                    sqlx::query!("ROLLBACK TO SAVEPOINT returning_option")
+                        .execute(write.db())
+                        .await?;
+                    let reason = if matches!(error, Failure::OptionNameTaken) {
+                        "option_name_taken"
+                    } else {
+                        "option_removed"
+                    };
+                    end(write, workspace, job, reason).await?;
+                    return Ok(false);
+                }
+                other => other?,
+            }
+        }
         Work::Change { set, trash } => choices::save(write, &part, job, set, trash).await?,
     };
     let reasons = (!result.skipped.is_empty()).then(|| json!(result.skipped));
@@ -532,15 +581,15 @@ async fn advance(
         UPDATE job_parts SET changed=$4,skipped=$5 WHERE workspace_id=$1 AND job_id=$2 AND part=$3
         RETURNING cardinality(ids) AS n)
         UPDATE jobs SET failures=0,retry_at=NULL,done=done+n,changed=changed+cardinality($4),skipped=skipped+coalesce(jsonb_array_length($5),0),
-            ended_at=CASE WHEN done+n=total THEN clock_timestamp() END,
-            work=CASE WHEN done+n<total THEN work END,mark=CASE WHEN run IS NULL THEN $6::uuid END
+            ended_at=CASE WHEN $7 THEN clock_timestamp() END,
+            work=CASE WHEN NOT $7 THEN work END,mark=CASE WHEN run IS NULL THEN $6::uuid END
         FROM saved WHERE workspace_id=$1 AND id=$2 RETURNING ended_at IS NULL AS "more!""#,
         workspace,
         job,
         row.part,
         &result.changed,
         reasons,
-        result.mark
+        result.mark, last
     )
         .fetch_one(write.db()).await?;
     Ok(more)

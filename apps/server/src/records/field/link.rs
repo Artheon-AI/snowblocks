@@ -260,6 +260,7 @@ mod tests {
             colour: "blue".to_owned(),
             means: None,
             removed: false,
+            removing: false,
             successor: None,
             numbers: BTreeMap::new(),
         }];

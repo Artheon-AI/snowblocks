@@ -267,7 +267,7 @@ pub(crate) async fn changes(
         mark: first.latest_mark.clone().ok_or(Failure::Unavailable)?,
         role: first.role.ok_or(Failure::Forbidden)?,
         people: first.people.clone().ok_or(Failure::Unavailable)?,
-        records: first.news.take().map(|Json(news)| news),
+        records: first.news.take().map(|Json(news)| news.with_reservations()),
         changes: rows
             .into_iter()
             .filter_map(|row| row.position.map(|position| (position, row)))

@@ -1,7 +1,7 @@
 //! The field names, types and options offered to a writer.
 use super::names::{self, Names, all, offered};
 use super::note;
-use crate::outcome::Outcome;
+use crate::outcome::{Outcome, Problem};
 use crate::text;
 use crate::work::Work;
 use serde_json::{Map, Value, json};
@@ -129,4 +129,36 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
         said["about"] = work.said(about).into();
     }
     said
+}
+
+impl Names<'_> {
+    /// The field that somebody named, or a refusal with those that there are.
+    pub(crate) fn known(&self, kind: &str, key: &str) -> Result<Value, Problem> {
+        if let Some(field) = self.field(kind, key) {
+            return Ok(field.clone());
+        }
+        match super::condition::named(kind, self.fields(kind), key.trim()) {
+            Ok((field, "")) => return Ok(field),
+            Err(problem) if problem.error == "ambiguous_name" => return Err(problem),
+            _ => {}
+        }
+        let own = self.splits(kind).then(|| json!({ "name": "name" }));
+        let fields = self.fields(kind).iter().filter(|one| one["made"] != true);
+        let new = |one: &Value| {
+            let about = format!("A {} that nobody has yet", text(&one["kind"]));
+            let word = one["adds"].as_str();
+            word.map(|word| json!({ "name": word, "about": about }))
+        };
+        let fields = fields.flat_map(|one| {
+            let field = json!({ "name": one["field"], "about": one["name"] });
+            [Some(field), new(one)].into_iter().flatten()
+        });
+        Err(Problem::new(
+            "no_field",
+            format!("A {kind} has no field with this name."),
+            "Take one of these.",
+        )
+        .with("field", key.into())
+        .with("choices", own.into_iter().chain(fields).collect()))
+    }
 }

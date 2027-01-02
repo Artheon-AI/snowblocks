@@ -859,8 +859,8 @@ export async function checkApart(here: Postgres, there: Postgres, browser: Brows
     const news = "direct_record_news(uuid,bigint,jsonb,text[])";
     const said = db.sql(`SELECT pg_get_functiondef('${news}'::regprocedure)`);
     const careless = said.replace(
-      "FROM changed_records WHERE workspace_id = workspace",
-      "FROM changed_records WHERE true",
+      "FROM ordinary_records WHERE workspace_id = workspace",
+      "FROM ordinary_records WHERE true",
     );
     assert.notEqual(careless, said);
     db.sql(careless);

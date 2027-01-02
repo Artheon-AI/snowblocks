@@ -1,3 +1,4 @@
+import { small } from "@/features/records/changes";
 import { FieldLine, Line } from "@/features/records/field-line";
 import { useShown, useSource } from "@/features/records/source";
 import { Value } from "@/features/records/value";
@@ -24,7 +25,7 @@ function OfLinked({ label, its }: { label: string; its: At }) {
   const { text } = useCell(records, its);
   if (!text) return null;
   return (
-    <Line {...{ label }} about={its} source={`The ${label.toLowerCase()} of the ${its.kind}`}>
+    <Line {...{ label }} about={its} source={`The ${small(label)} of the ${its.kind}`}>
       <div className="flex min-h-(--row-h) items-center px-2 pr-7 max-sm:min-h-11">
         <Value is={records.column(its)!.is} text={text} />
       </div>

@@ -92,7 +92,7 @@ export function TickedBar({
           {...press}
           aria-label="Delete"
           title="Delete"
-          onClick={() => send((ids) => records.deleteAll(tasks(ids), "tasks", true))}
+          onClick={() => send((ids) => records.deleteAll(tasks(ids), "tasks", { isCounted: true }))}
         >
           <Trash2 aria-hidden /> <span className={hides}>Delete</span>
         </Button>

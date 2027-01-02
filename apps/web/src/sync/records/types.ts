@@ -72,6 +72,17 @@ export type Follows = Named & {
 export type Sums = Schemas["RecordSums"];
 /** What an undo did until now, over all requests with its ID. */
 export type Undone = Schemas["UndoneRecords"];
+/** A change of more records than one save takes, or the undo of one. The server goes on with it alone. */
+export type Job = Schemas["Job"];
+/** Why it left one of its records as it was. */
+export type Skipped = Schemas["Skipped"]["reason"];
+/** The same as the news say it, a few words long. */
+export type JobProgress = Schemas["JobProgress"];
+/** Which records a large change is about, by their IDs or by what a list is asked for, and what it does. */
+export type Large = Omit<
+  Schemas["ChangeRecords"],
+  "workspace" | "operation_id" | "agent" | "time_zone"
+>;
 /** A value that an undo left as it was, with what it wanted there and why. */
 export type Stayed = Schemas["StayedField"];
 export type TakenValue = Schemas["TakenValue"];
@@ -429,8 +440,16 @@ export type Requests = {
     operation: string,
     id: string,
     part?: PartOfRun,
-    stop?: string,
   ) => Promise<Undone | { problem: Problem } | undefined>;
+  /** Begin a large change. If other records fit by now, nothing is changed and it says how many. */
+  large: (
+    operation: string,
+    what: Large,
+  ) => Promise<Job | { problem: Problem; records?: number } | undefined>;
+  /** How far that is, and which records it skipped. */
+  job: (id: string) => Answered<Job>;
+  /** End it where it is. What it changed stays. */
+  stopJob: (id: string) => Answered<Job>;
   /** What is left of a run, a page at a time. */
   run: (run: string, cursor?: string) => Promise<RunChanges | undefined>;
   /** Be done with a run of this person. */

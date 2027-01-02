@@ -63,6 +63,9 @@ async function open({ notes = three, canEdit = true, place = "crm-notes" }: Give
       },
       ...{
         keepRun: nothing,
+        large: nothing,
+        job: nothing,
+        stopJob: nothing,
         trashedFields: nothing,
         countedFields: nothing,
         mentions: nothing,

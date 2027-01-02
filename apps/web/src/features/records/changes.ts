@@ -51,6 +51,9 @@ export const betweenOf = ({ reads }: FieldPart) =>
 export const small = (name: string) =>
   /[A-Z]/.test(name.slice(1)) ? name : name.charAt(0).toLowerCase() + name.slice(1);
 
+/** What a field is called that nobody can name any more. */
+export const nameless = "a field that is gone";
+
 /** One value that an agent changed, as `partsOf` reads it. */
 export const changeOf = ({ parts }: RunValue): Pick<Edited, "fields" | "undoes"> => ({
   fields: parts,

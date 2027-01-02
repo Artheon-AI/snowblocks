@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 
+import { Changing } from "@/features/records/large/changing";
 import { RecordMark } from "@/features/records/record-mark";
 import { useShown as useValue, useSource } from "@/features/records/source";
 import { Value } from "@/features/records/value";
@@ -85,6 +86,10 @@ export function Lines({
   const isPicking = !!ticks && ticks.ids.size > 0;
   return (
     <div ref={box} className="relative min-h-0 flex-1 overflow-y-auto pb-20">
+      <Changing
+        {...{ kind }}
+        className="sticky top-0 z-10 border-b border-hair bg-panel px-(--space-4) py-2 text-text-2 tabular-nums"
+      />
       <span ref={probe} aria-hidden className={cn("invisible absolute w-0", tall)} />
       <ul
         aria-label={many}

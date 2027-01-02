@@ -39,6 +39,11 @@ export function createKinds(kinds: Kind[], fields: ReadonlyMap<string, Field[]>)
     borrows: ({ kind, column }: Pick<At, "kind" | "column">) => of(kind)?.borrows?.[column],
     /** How a sentence says what a change did to the fields of a kind, see `Words`. */
     words: (kind: string) => of(kind)?.words ?? noWords,
+    /** What people call a change of these fields by. What a card says beside its column is not it. */
+    namedBy(kind: string, set: string[]) {
+      const column = of(kind)?.board?.column;
+      return column && set.includes(column) ? [column] : set;
+    },
     /** The column whose amounts a table of this kind adds up. */
     sumOf: (kind: string) => of(kind)?.sum,
     /** What a cell says to whoever changes it where its record is not so. */

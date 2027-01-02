@@ -13,6 +13,7 @@ import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import type { Spot } from "@/features/records/way-back";
 import { hasPage } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
+import { filterOf } from "@/sync/records/act";
 import type { At } from "@/sync/records/edits";
 import { useNeeding } from "@/sync/records/use-records";
 import { AddLine } from "./add-line";
@@ -77,10 +78,14 @@ export function TablePage({
   };
   /** For the line under the last row, which adds one more. */
   const line = canEdit && recordKinds[kind].line ? { kind, start: begins } : undefined;
+  // Rows that stand still while others fit by now are not what the list would give.
+  const filter = rows.canUpdate ? undefined : filterOf(query);
   const remove = (some: string[]) => {
+    const isAll = ticks.isAll && some.length === ticks.ids.size;
     records.deleteAll(
       some.map((id) => ({ kind, id })),
       many.toLowerCase(),
+      { filter: isAll ? filter : undefined },
     );
     ticks.clear();
     toTable();
@@ -193,7 +198,7 @@ export function TablePage({
       )}
       {!!count && (
         <Ticked
-          {...{ kind, ticks, count, remove }}
+          {...{ kind, ticks, count, filter, remove }}
           clear={() => {
             ticks.clear();
             toTable();

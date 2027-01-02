@@ -76,6 +76,9 @@ export function makeRecords() {
       },
       ...{
         keepRun: nothing,
+        large: nothing,
+        job: nothing,
+        stopJob: nothing,
         trashedFields: nothing,
         countedFields: nothing,
         mentions: nothing,

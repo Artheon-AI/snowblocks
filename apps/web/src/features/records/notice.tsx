@@ -4,6 +4,7 @@ import { linesOf } from "@/sync/records/columns";
 import type { At, Cell } from "@/sync/records/edits";
 import type { Column } from "@/sync/records/types";
 import { useGoneField } from "@/sync/records/use-records";
+import { small } from "./changes";
 import { DeletedField } from "./fields/deleted";
 import { invalid, onlyReads, removed } from "./refused";
 import { useSource, wordsOf } from "./source";
@@ -47,7 +48,7 @@ export function reasonFor(
     case "removed":
       return removed(label);
     case "nowhere":
-      return `A ${label.toLowerCase()} needs a ${needs}.`;
+      return `A ${small(label)} needs a ${needs}.`;
     case "trashed":
       return "This is in the trash.";
     case "erased":

@@ -436,7 +436,7 @@ export function RecordTable({
           <div className="flex-1" />
           <Foot
             ref={foot}
-            {...{ count, sums, failed }}
+            {...{ kind, count, sums, failed }}
             sumAt={columns.findIndex(({ name }) => name === records.sumOf(kind))}
             known={ids.length}
             isTicked={!!ticks}

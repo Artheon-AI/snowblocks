@@ -99,10 +99,16 @@ async function lists(who: Context) {
     limit: 50,
     work: async () => {
       const want = saw === 777 ? 778 : 777;
-      const reply = await save<{ records: Record<string, unknown>[] }>(who, [
-        { kind: "contact", id: r.id, edit: [{ field, saw, want }] },
-      ]);
-      if (reply.records[0]?.[field] !== want) throw Error("The edit was not saved.");
+      const reply = await save<{ records: { replaced: { field: string; after: unknown }[] }[] }>(
+        who,
+        [{ kind: "contact", id: r.id, edit: [{ field, saw, want }] }],
+      );
+      if (
+        !reply.records[0]?.replaced.some(
+          (change) => change.field === field && change.after === want,
+        )
+      )
+        throw Error("The edit was not saved.");
       saw = want;
     },
   });

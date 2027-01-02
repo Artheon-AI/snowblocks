@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
@@ -21,6 +21,10 @@ const fields: Record<string, Field[]> = {
 };
 const nora = { name: "Nora Berg", username: "nora" };
 const mia = { name: "Mia Lind", username: "mia" };
+// Just after midnight, what happened some minutes ago was yesterday.
+const noon = new Date().setHours(12, 0, 0, 0);
+beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: noon }));
+afterEach(() => void vi.useRealTimers());
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const berg = { kind: "company", id: "berg", version: 1, name: "Berg & Co", location: "Oslo" };
 type Told = RecordData & Record<string, unknown>;

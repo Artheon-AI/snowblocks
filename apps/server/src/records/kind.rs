@@ -300,7 +300,7 @@ pub(crate) struct OnTimeline {
     pub(crate) since: Option<&'static str>,
 }
 
-/// One step that a filter or order can take. The first visible link orders the row.
+/// One step that a filter can take, and an order or a group where there is only one at its end.
 pub(crate) struct Path {
     pub(crate) name: &'static str,
     pub(crate) kind: &'static dyn Kind,
@@ -309,7 +309,7 @@ pub(crate) struct Path {
     pub(crate) many: Option<Through>,
 }
 
-/// The links of a record, in the order of their place and then the other ID.
+/// The links of a record.
 pub(crate) struct Through {
     pub(crate) table: &'static str,
     pub(crate) here: &'static str,

@@ -97,18 +97,7 @@ impl Path {
 
     pub(super) fn join(&self, all: &mut Statement, by: &By<'_>, at: usize) -> Result<(), Failure> {
         let typed = std::mem::replace(&mut all.typed, "r.");
-        all.sql(" LEFT JOIN (SELECT ");
-        // Pick the first visible contact and read the sort key together.
-        // Looking up the chosen contacts again would scan them twice.
-        if let Some(many) = &self.many {
-            all.sql("DISTINCT ON (")
-                .sql(many.here)
-                .sql(") ")
-                .sql(many.here)
-                .sql(" AS id, ");
-        } else {
-            all.sql("r.id, ");
-        }
+        all.sql(" LEFT JOIN (SELECT r.id, ");
         by.key(all, at)?;
         all.sql(" AS key");
         self.from(all, by.field, true);
@@ -120,21 +109,7 @@ impl Path {
                 .sql(".id = ")
                 .value(by.field)?;
         }
-        if let Some(many) = &self.many {
-            all.sql(" JOIN ")
-                .sql(many.table)
-                .sql(" l ON l.workspace_id=r.workspace_id AND ")
-                .sql(many.there)
-                .sql("=r.id");
-        }
-        all.sql(" WHERE r.workspace_id=$1 AND r.trashed_at IS NULL");
-        if let Some(many) = &self.many {
-            all.sql(" ORDER BY ")
-                .sql(many.here)
-                .sql(",l.place,")
-                .sql(many.there);
-        }
-        all.sql(") related")
+        all.sql(" WHERE r.workspace_id=$1 AND r.trashed_at IS NULL) related")
             .at(at)
             .sql(" ON related")
             .at(at)

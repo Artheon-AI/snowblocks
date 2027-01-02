@@ -2658,9 +2658,9 @@ export interface components {
         FieldDescriptions: {
             /** @description In the order in which people read them. */
             fields: components["schemas"]["FieldDescription"][];
-            /** @description Prefixes that a filter or order can follow and the kind at the other end. */
+            /** @description What can stand before a field of another kind, such as `company.`. */
             paths?: {
-                [key: string]: string;
+                [key: string]: components["schemas"]["FieldPath"];
             };
             /** @description Today in the workspace, for reading days such as Friday. */
             today: string;
@@ -2696,6 +2696,12 @@ export interface components {
             operators: components["schemas"]["FilterOperator"][];
             /** @description How it reads with the record that the link leads to. `{part}` and `{record}` stand for them. */
             reads: string;
+        };
+        /** @description Where a path leads. */
+        FieldPath: {
+            kind: string;
+            /** @description It leads to several records, so it can be in a filter, and not in an order or a group. */
+            several: boolean;
         };
         FieldSays: {
             ask?: boolean | null;

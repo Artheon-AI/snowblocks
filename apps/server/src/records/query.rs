@@ -234,6 +234,10 @@ impl<'a> Query<'a> {
             several => {
                 let several = several.iter().map(|one| {
                     let (path, all, field) = fields.find(&one.field)?;
+                    // Nobody can say which of several records decides.
+                    if path.is_some_and(|path| path.many.is_some()) {
+                        return Err(Failure::InvalidRequest);
+                    }
                     Ok(By {
                         path,
                         field,

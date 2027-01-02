@@ -83,7 +83,7 @@ pub const LIST: Action = Action {
     about: "Lists 50 records per page.",
     more: "Operators in {record fields}. Use company.status or company.Tier on contacts and deals, \
            contacts.location on deals. One matching contact is enough, is not and is empty require none. \
-           Sort uses the first contact. Full notes in {record show}.",
+           They cannot sort or group. Full notes in {record show}.",
     arguments: &[
         KIND,
         Argument::text(

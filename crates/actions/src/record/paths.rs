@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use super::Names;
-use crate::outcome::Outcome;
+use crate::outcome::{Outcome, Problem};
 use crate::text;
 use crate::work::Work;
 
@@ -23,7 +23,8 @@ impl Names<'_> {
             .chain(work.text("group"))
             .map(str::to_lowercase)
             .collect::<Vec<_>>();
-        for (prefix, other) in paths {
+        for (prefix, target) in paths {
+            let other = text(&target["kind"]).to_owned();
             let prefix = format!("{prefix}.");
             if !asks.iter().any(|ask| ask.contains(&prefix)) {
                 continue;
@@ -37,6 +38,7 @@ impl Names<'_> {
                     aliases.push(format!("{prefix}own.\"{name}\""));
                 }
                 field["aliases"] = aliases.into();
+                field["several"] = target["several"].clone();
                 for part in ["field", "name", "id"] {
                     if let Some(value) = field[part].as_str() {
                         field[part] = format!("{prefix}{value}").into();
@@ -53,14 +55,26 @@ impl Names<'_> {
 fn whole(kind: &str, fields: &[Value], given: &str) -> Result<Value, Outcome> {
     let (field, rest) = super::condition::named(kind, fields, given.trim())?;
     if !rest.is_empty() {
-        return Err(crate::outcome::Problem::new(
-            "usage",
-            "This is no field.",
-            "Write just the field name.",
-        )
-        .into());
+        return Err(
+            Problem::new("usage", "This is no field.", "Write just the field name.").into(),
+        );
     }
+    only_one(&field)?;
     Ok(field)
+}
+
+/// A field of several records fits a filter. Nobody can say which of them decides in an order or
+/// a group.
+pub(super) fn only_one(field: &Value) -> Result<(), Problem> {
+    if field["several"] != true {
+        return Ok(());
+    }
+    let (of, _) = text(&field["field"]).split_once('.').unwrap_or_default();
+    Err(Problem::new(
+        "usage",
+        format!("There can be several {of}, so nothing can be ordered or grouped by them."),
+        "Use this field in a condition.",
+    ))
 }
 
 pub(super) async fn group(
@@ -73,7 +87,7 @@ pub(super) async fn group(
     let within = work.text("within");
     let Some(group) = work.text("group") else {
         if within.is_some() || !sum.is_empty() {
-            return Err(crate::outcome::Problem::new(
+            return Err(Problem::new(
                 "usage",
                 "This needs a group.",
                 "Give the field to group by.",

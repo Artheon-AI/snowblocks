@@ -1,5 +1,6 @@
 //! A list that depends on what another record says.
 use super::{Office, Value, fields, ids, json, names, new, trash};
+use axum::http::StatusCode;
 use uuid::Uuid;
 
 async fn add_field(office: &Office, kind: &str, name: &str, of: &str) -> String {
@@ -144,15 +145,25 @@ async fn one_contact_can_include_a_deal_and_one_can_rule_it_out() {
         only(&format!("contacts.{key}"), "more_than", json!(4)).await,
         ["One"]
     );
-    let query = json!({"kind":"deal","sort":[{"field":"contacts.name"},{"field":"name"}]});
-    assert_eq!(names(&office, who, query).await, ["One", "Two", "Three"]);
-    let ranked = json!({"kind":"deal","sort":[{"field":format!("contacts.{key}")},{"field":"name","descending":true}]});
-    assert_eq!(
-        names(&office, who, ranked.clone()).await,
-        ["Two", "Three", "One"]
-    );
+    // Nobody can say which of the two contacts decides.
+    for asked in [
+        json!({"kind":"deal","sort":[{"field":"contacts.name"}]}),
+        json!({"kind":"deal","sort":[{"field":format!("contacts.{key}")}]}),
+        json!({"kind":"deal","group":"contacts.status"}),
+    ] {
+        let (status, _) = office.post(who, "records/list", asked.clone()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{asked}");
+    }
+    let server = crate::database_tests::actions::Server::start(&office.db).await;
+    for by in ["--sort", "--group"] {
+        let line = ["record", "list", "deal", by, "contacts.status"];
+        let answer = server.typed(&who.token, &line).await;
+        assert_eq!(
+            answer["message"],
+            "There can be several contacts, so nothing can be ordered or grouped by them."
+        );
+    }
     office.save(who, json!([trash("contact", &at[1])])).await;
-    assert_eq!(names(&office, who, ranked).await, ["One", "Two", "Three"]);
     office.save(who, json!([trash("contact", &at[0])])).await;
     assert_eq!(
         only("contacts.status", "is", first.clone()).await,

@@ -383,6 +383,7 @@ fn by(kind: &str, fields: &[Value], given: &str) -> Result<Value, Problem> {
         let next = format!("Write a field, or {} desc.", text(&field["field"]));
         return Err(Problem::new("usage", message, next).with("sort", given.into()));
     }
+    super::paths::only_one(&field).map_err(|problem| problem.with("sort", given.into()))?;
     Ok(json!({ "field": field["field"], "descending": descending.is_some() }))
 }
 

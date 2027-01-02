@@ -58,8 +58,7 @@ impl Query<'_> {
             .conditions
             .iter()
             .chain(&self.any)
-            .filter_map(|one| one.path)
-            .chain(order.iter().filter_map(|by| by.path));
+            .filter_map(|one| one.path);
         if !records && paths.any(|path| path.many.is_some()) {
             return Source::Typed;
         }

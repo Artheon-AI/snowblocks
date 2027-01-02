@@ -22,7 +22,7 @@ pub(crate) struct Names<'p> {
     pub(super) place: &'p Place,
     /// The fields of each kind, as `describeFields` has them.
     fields: HashMap<String, Vec<Value>>,
-    pub(super) paths: HashMap<String, Vec<(String, String)>>,
+    pub(super) paths: HashMap<String, Vec<(String, Value)>>,
     pub(crate) in_trash: bool,
     /// Everybody in the workspace, once somebody was looked for by name.
     members: Option<Vec<Value>>,
@@ -107,7 +107,7 @@ impl<'p> Names<'p> {
                 .as_object()
                 .into_iter()
                 .flatten()
-                .map(|(prefix, target)| (prefix.clone(), text(target).to_owned()))
+                .map(|(prefix, target)| (prefix.clone(), target.clone()))
                 .collect();
             self.paths.insert(kind.to_owned(), paths);
             let fields = said["fields"].as_array_mut().map(std::mem::take);

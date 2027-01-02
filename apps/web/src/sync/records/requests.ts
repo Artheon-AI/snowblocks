@@ -265,6 +265,24 @@ export function requestsOf(
         return undefined;
       }
     },
+    async field(operation_id, change) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/fields/change", {
+          ...options(15_000),
+          body: { workspace, operation_id, ...change },
+        });
+        if (answer.data) {
+          const { field, revision, mark } = answer.data;
+          return { field: field.key, ...(revision && mark && { revision, mark }) };
+        }
+        const problem = knownRefusal(answer);
+        if (problem === "forbidden" || problem === "unauthorized") refused();
+        return problem && { problem };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
     move: (operation, all, to) =>
       together(
         operation,

@@ -99,6 +99,7 @@ async function open(
       put: () => Promise.resolve(undefined),
       run: () => Promise.resolve(undefined),
       option: () => Promise.resolve(undefined),
+      field: () => Promise.resolve(undefined),
       keepRun: () => Promise.resolve(undefined),
       mentions: () => Promise.resolve(mentions()),
       stays: () => Promise.resolve({}),

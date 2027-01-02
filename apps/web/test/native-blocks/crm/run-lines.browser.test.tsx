@@ -73,6 +73,7 @@ async function open({ canEdit = true, me = "nora", quiet = 60_000, keeps = true 
         return Promise.resolve({ ...point, did: [did], records: left, linked: all, people: [] });
       },
       option: () => Promise.resolve(undefined),
+      field: () => Promise.resolve(undefined),
       mentions: () => Promise.resolve(undefined),
       stays: () => Promise.resolve(undefined),
       subjects: () => Promise.resolve(undefined),

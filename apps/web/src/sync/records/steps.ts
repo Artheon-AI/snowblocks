@@ -40,6 +40,8 @@ export type Did =
       records?: number;
       gave?: string | undefined;
     }
+  /** A field that the team added to a kind of record. */
+  | { did: "field"; kind: string; name: string; what: "added" | "edited" | "removed" | "restored" }
   /** Something else that holds for the whole workspace, such as "the currency". */
   | { did: "setting"; called: string }
   /** One change of several records. */

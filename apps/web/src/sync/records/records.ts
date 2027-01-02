@@ -35,6 +35,7 @@ import type {
   Adding,
   Column,
   Field,
+  FieldChange,
   Kind,
   News,
   OwnRun,
@@ -293,6 +294,36 @@ export function createRecords(
     boards.forEach((board) => board.refresh());
     ask();
   }
+  /**
+   * Add or change a field of the team. Once this answers, every place on the page has it. Whoever
+   * got no answer asks again with the same operation.
+   */
+  async function changeField(operation: string, change: FieldChange) {
+    const began = store.history();
+    const answer = await requests.field(operation, change);
+    if (began !== store.history()) return undefined;
+    if (answer && "field" in answer) {
+      const { field, revision, mark } = answer;
+      const { kind } = change;
+      if (revision && mark) {
+        store.rely({ revision, mark });
+        const isNew = "add" in change;
+        const name = isNew
+          ? change.add.name
+          : (change.edit.name ?? fields.get(kind)?.find((one) => one.field === field)?.name ?? "");
+        acts.changedField(mark, {
+          ...{ did: "field", kind, name },
+          what: isNew ? "added" : "edited",
+        });
+      }
+      await learning.learnAnew(kind);
+      ask();
+      return { field };
+    }
+    // What is there is something else than they saw.
+    if (answer) ask();
+    return answer;
+  }
   const uploads = createUploads({
     transfers,
     // The list that they are in shows them, so no message has to.
@@ -465,6 +496,7 @@ export function createRecords(
       changeOption: acts.changeOption,
       changedSetting: acts.changedSetting,
       restore: acts.restore,
+      changeField,
     },
     ...{ erase: acts.erase, undo: acts.undo },
     /** The undo of a run that somebody can go on with. */

@@ -64,6 +64,7 @@ async function open(first: Partial<Letter> = {}) {
       ...{
         keepRun: nothing,
         option: nothing,
+        field: nothing,
         mentions: nothing,
         stays: nothing,
         subjects: nothing,

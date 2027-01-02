@@ -72,7 +72,7 @@ async function open(
     {
       ...{ list: nothing, ids: nothing, hits: nothing, board: nothing, column: nothing },
       ...{ similar: nothing, add: nothing, change: nothing, erase: nothing, run: nothing },
-      ...{ keepRun: nothing, option: nothing, mentions: nothing, stays: nothing },
+      ...{ keepRun: nothing, option: nothing, field: nothing, mentions: nothing, stays: nothing },
       ...{ subjects: nothing, put: nothing, undo: nothing, save: nothing },
       move(_, [one], to) {
         all = all.map((other) =>

@@ -341,7 +341,7 @@ struct Beside<'a> {
     arranged: Option<Value>,
     /// The options that it changed, see `options.rs`.
     options: Option<Value>,
-    /// A ShapeChange, in the same revision as its options and records.
+    /// A `ShapeChange`, in the same revision as its options and records.
     shape: Option<Value>,
     undoes: Option<&'a Undoes>,
     /// The changes of a run of which it takes back only a part. To the history that is a change like

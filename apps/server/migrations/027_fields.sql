@@ -49,3 +49,16 @@ LANGUAGE sql STABLE AS $$
             OR EXISTS (SELECT FROM record_undo_kept k WHERE k.workspace_id = workspace
                 AND k.run = u.run AND k.kind IN ('field', 'option') AND wanted = ANY(k.changes)))
 $$;
+
+-- In a run each choice stands on its own. Include fields in the trash,
+-- since someone can restore them while the run still stands.
+ALTER FUNCTION run_values(uuid, uuid[], uuid[], bigint, jsonb) RENAME TO run_with_rules;
+CREATE FUNCTION run_values(workspace uuid, runs uuid[], these uuid[], since bigint, rules jsonb)
+RETURNS TABLE (run uuid, kind text, record_id uuid, what text, field text, parts jsonb,
+    came bigint[], at timestamptz, stands boolean, hidden boolean) LANGUAGE sql STABLE AS $$
+    SELECT * FROM run_with_rules(workspace, runs, these, since, rules || coalesce((
+        SELECT jsonb_agg(jsonb_build_object('kind', f.kind, 'field', f.key, 'many', true,
+            'always', false))
+        FROM record_fields f WHERE f.workspace_id = workspace AND f.type = 'several'
+    ), '[]'::jsonb))
+$$;

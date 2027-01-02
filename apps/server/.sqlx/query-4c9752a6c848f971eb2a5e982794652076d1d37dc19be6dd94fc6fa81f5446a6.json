@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT k.kind, k.record_id, k.field, k.key, k.want, k.because,\n            f.name AS \"name?\", CASE k.field\n                WHEN 'name' THEN to_jsonb(f.name)\n                WHEN 'ask' THEN to_jsonb(f.ask)\n                WHEN 'removed' THEN to_jsonb(f.removed_at IS NOT NULL)\n            END AS \"now?\"\n        FROM record_undo_kept k LEFT JOIN record_fields f ON k.kind = 'field'\n            AND f.workspace_id = k.workspace_id AND f.id = k.record_id\n        WHERE k.workspace_id = $1 AND k.run = $2 ORDER BY k.record_id, k.field, k.key LIMIT $3",
+  "query": "SELECT k.kind AS \"kind!\", k.record_id AS \"record_id!\", k.field AS \"field!\",\n            k.key AS \"key!\", k.want AS \"want?\", k.because AS \"because!\",\n            f.name AS \"name?\", CASE k.field\n                WHEN 'name' THEN to_jsonb(f.name)\n                WHEN 'ask' THEN to_jsonb(f.ask)\n                WHEN 'removed' THEN to_jsonb(f.removed_at IS NOT NULL)\n            END AS \"now?\"\n        FROM record_undo_kept k LEFT JOIN record_fields f ON k.kind = 'field'\n            AND f.workspace_id = k.workspace_id AND f.id = k.record_id\n        WHERE k.workspace_id = $1 AND k.run = $2 ORDER BY k.record_id, k.field, k.key LIMIT $3",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "kind",
+        "name": "kind!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "record_id",
+        "name": "record_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -27,7 +27,7 @@
       },
       {
         "ordinal": 2,
-        "name": "field",
+        "name": "field!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -38,7 +38,7 @@
       },
       {
         "ordinal": 3,
-        "name": "key",
+        "name": "key!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -49,7 +49,7 @@
       },
       {
         "ordinal": 4,
-        "name": "want",
+        "name": "want?",
         "type_info": "Jsonb",
         "origin": {
           "Table": {
@@ -60,7 +60,7 @@
       },
       {
         "ordinal": 5,
-        "name": "because",
+        "name": "because!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -105,5 +105,5 @@
       null
     ]
   },
-  "hash": "d0cf25b885d043ae779316d34ff021f7069bb924cfe23adc545db9ee1c555b47"
+  "hash": "4c9752a6c848f971eb2a5e982794652076d1d37dc19be6dd94fc6fa81f5446a6"
 }

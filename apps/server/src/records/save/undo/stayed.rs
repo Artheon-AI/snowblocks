@@ -15,6 +15,7 @@ use crate::platform::{Failure, Write};
 use crate::records::answer::{Reading, Record, Said};
 use crate::records::kind::{Kind, Kinds, Loaded, find};
 use crate::records::options::{ChangedOption, OptionName};
+use crate::records::own::ShapeChange;
 use crate::records::shape::Shape;
 
 /// So many of those that stayed are in an answer.
@@ -119,13 +120,16 @@ pub(super) async fn keep(
     Ok(())
 }
 
-pub(super) async fn answer(
-    reading: &mut Reading,
-    kinds: Kinds,
-    (left, gone): (usize, i64),
-    run: Uuid,
-) -> Result<Undone, Failure> {
-    let counts = sqlx::query!(
+struct Counts {
+    saves: i64,
+    changes: i64,
+    records: i64,
+    stayed: i64,
+    change: Option<Uuid>,
+}
+
+async fn totals(reading: &mut Reading, run: Uuid) -> Result<Counts, Failure> {
+    let counts = sqlx::query_as!(Counts,
         r#"SELECT (SELECT count(*) FROM record_changes u JOIN changed_records r
                 ON r.workspace_id=$1 AND r.revision=u.undoes JOIN changed_records s
                 ON s.workspace_id=$1 AND s.stretch=r.stretch AND s.stretch>0
@@ -144,8 +148,33 @@ pub(super) async fn answer(
     )
     .fetch_one(reading.write.db())
     .await?;
+    Ok(counts)
+}
+
+async fn shapes_changed(reading: &mut Reading, run: Uuid) -> Result<Vec<ShapeChange>, Failure> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT shape AS "shape!: Json<ShapeChange>" FROM record_changes
+            WHERE workspace_id=$1 AND run=$2 AND shape IS NOT NULL ORDER BY revision"#,
+        reading.workspace,
+        run
+    )
+    .fetch_all(reading.write.db())
+    .await?
+    .into_iter()
+    .map(|Json(shape)| shape)
+    .collect())
+}
+
+pub(super) async fn answer(
+    reading: &mut Reading,
+    kinds: Kinds,
+    (left, gone): (usize, i64),
+    run: Uuid,
+) -> Result<Undone, Failure> {
+    let counts = totals(reading, run).await?;
     let rows = sqlx::query!(
-        r#"SELECT k.kind, k.record_id, k.field, k.key, k.want, k.because,
+        r#"SELECT k.kind AS "kind!", k.record_id AS "record_id!", k.field AS "field!",
+            k.key AS "key!", k.want AS "want?", k.because AS "because!",
             f.name AS "name?", CASE k.field
                 WHEN 'name' THEN to_jsonb(f.name)
                 WHEN 'ask' THEN to_jsonb(f.ask)
@@ -225,17 +254,7 @@ pub(super) async fn answer(
         undo: run,
         stretch: stretch(reading, run, counts.saves, counts.stayed).await?,
         options: options_changed(reading, run).await?,
-        shapes: sqlx::query_scalar!(
-            r#"SELECT shape AS "shape!: Json<crate::records::own::ShapeChange>" FROM record_changes
-            WHERE workspace_id=$1 AND run=$2 AND shape IS NOT NULL ORDER BY revision"#,
-            reading.workspace,
-            run
-        )
-        .fetch_all(reading.write.db())
-        .await?
-        .into_iter()
-        .map(|Json(shape)| shape)
-        .collect(),
+        shapes: shapes_changed(reading, run).await?,
         changes: counts.changes,
         change: counts.change,
         records: counts.records,

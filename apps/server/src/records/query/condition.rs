@@ -393,11 +393,8 @@ impl Fits<'_> {
                     }
                     _ => value(all)?,
                 }
-                all.sql(if matches!(test, Test::MoreThan(_)) {
-                    " > "
-                } else {
-                    " < "
-                });
+                let more = matches!(test, Test::MoreThan(_));
+                all.sql(if more { " > " } else { " < " });
                 let own = matches!((is, field.stored), (Type::Number, Stored::Own(_)));
                 all.bind(number.clone()).sql(if own {
                     "::text::jsonb"

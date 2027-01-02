@@ -147,7 +147,7 @@ fn key(name: &str, id: Uuid) -> String {
     let stem: String = name
         .chars()
         .filter(char::is_ascii_alphanumeric)
-        .skip_while(|c| c.is_ascii_digit())
+        .skip_while(char::is_ascii_digit)
         .take(24)
         .map(|c| c.to_ascii_lowercase())
         .collect();
@@ -211,7 +211,7 @@ impl Definition {
                     field: field.to_owned(),
                     before: Some(was),
                     after: Some(now),
-                })
+                });
             }
         }
         ChangedField {
@@ -288,7 +288,7 @@ async fn apply(
                 fields.check(&after, false)?;
             }
             if let Some(ask) = edit.ask {
-                after.ask = ask
+                after.ask = ask;
             }
             (FieldDid::Edited, 0)
         }
@@ -304,9 +304,9 @@ async fn apply(
     };
     let mut changed = after.changed(kind, before, what, records);
     if changed.fields.is_empty() {
-        changed.what = FieldDid::Unchanged
+        changed.what = FieldDid::Unchanged;
     } else {
-        after.put(write, actor).await?
+        after.put(write, actor).await?;
     }
     Ok(changed)
 }
@@ -432,12 +432,12 @@ pub(super) async fn give_back(
                         };
                         if fields.check(&candidate, false).is_ok() {
                             *field = candidate;
-                            because = None
+                            because = None;
                         }
                     }
                     "ask" if !field.removed && *set == field.ask => {
                         field.ask = was.as_bool().ok_or(Failure::Unavailable)?;
-                        because = None
+                        because = None;
                     }
                     "removed" if *set == field.removed => {
                         records = fields.filled(write, actor.workspace, field).await?;
@@ -452,13 +452,13 @@ pub(super) async fn give_back(
                         };
                         if safe {
                             field.removed = !field.removed;
-                            because = None
+                            because = None;
                         }
                     }
                     _ => {}
                 }
             } else {
-                because = Some(super::Stays::Erased)
+                because = Some(super::Stays::Erased);
             }
             returned
                 .field_rows

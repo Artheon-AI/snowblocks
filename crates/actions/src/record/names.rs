@@ -95,26 +95,39 @@ impl<'p> Names<'p> {
         kind: &str,
     ) -> Result<(), Outcome> {
         if !self.fields.contains_key(kind) {
-            let mut input = json!({ "workspace": self.place.context, "kind": kind });
-            if self.in_trash {
-                input["trash"] = true.into();
-            }
-            let mut said = work.look("describeFields", input).await?;
-            if self.today.is_empty() {
-                text(&said["today"]).clone_into(&mut self.today);
-            }
-            let paths = said["paths"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(prefix, target)| (prefix.clone(), target.clone()))
-                .collect();
-            self.paths.insert(kind.to_owned(), paths);
-            let fields = said["fields"].as_array_mut().map(std::mem::take);
-            self.fields
-                .insert(kind.to_owned(), fields.unwrap_or_default());
+            self.read_fields(work, kind, false).await?;
         }
         Ok(())
+    }
+
+    pub(super) async fn read_fields(
+        &mut self,
+        work: &mut Work<'_>,
+        kind: &str,
+        counts: bool,
+    ) -> Result<Option<i64>, Outcome> {
+        let mut input = json!({ "workspace": self.place.context, "kind": kind });
+        if self.in_trash {
+            input["trash"] = true.into();
+        }
+        if counts {
+            input["counts"] = true.into();
+        }
+        let mut said = work.look("describeFields", input).await?;
+        if self.today.is_empty() {
+            text(&said["today"]).clone_into(&mut self.today);
+        }
+        let paths = said["paths"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(prefix, target)| (prefix.clone(), target.clone()))
+            .collect();
+        self.paths.insert(kind.to_owned(), paths);
+        let fields = said["fields"].as_array_mut().map(std::mem::take);
+        self.fields
+            .insert(kind.to_owned(), fields.unwrap_or_default());
+        Ok(said["records"].as_i64())
     }
 
     pub(super) fn fields(&self, kind: &str) -> &[Value] {

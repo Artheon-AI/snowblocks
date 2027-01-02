@@ -12,7 +12,8 @@ pub(super) async fn fields(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let mut names = Names::new(&place);
     let trash = work.flag("trash");
     names.in_trash = trash;
-    names.describe(work, kind).await?;
+    let counts = work.flag("counts");
+    let records = names.read_fields(work, kind, counts).await?;
     let mut fields: Vec<_> = names
         .fields(kind)
         .iter()
@@ -29,6 +30,9 @@ pub(super) async fn fields(work: &mut Work<'_>) -> Result<Value, Outcome> {
         );
     }
     let mut answer = json!({ "workspace": place.shown, "kind": kind, "fields": fields });
+    if let Some(records) = records {
+        answer["records"] = records.into();
+    }
     if trash {
         answer["trash"] = true.into();
     }

@@ -12,9 +12,9 @@ pub(super) enum Source {
 
 impl Query<'_> {
     pub(super) fn source(&self, with: With<'_>, order: &[By<'_>]) -> Source {
-        let mut records = self.seen.is_some()
-            || self.named.is_some()
-            || !self.words.is_empty()
+        let in_copy = self.seen.as_ref().is_some_and(super::Seen::in_copy);
+        let mut records = self.named.is_some()
+            || (!in_copy && (self.seen.is_some() || !self.words.is_empty()))
             || matches!(with, With::Worth(_) | With::Board(_));
         let mut typed = false;
         let cuts = self
@@ -28,11 +28,11 @@ impl Query<'_> {
         if let With::Groups(groups) = with {
             added.extend(groups.local());
         }
-        let fields = self
-            .asked()
-            .chain(cuts.flatten())
-            .chain(added)
-            .chain(self.cells().map(|cell| cell.field));
+        let fields = self.asked().chain(cuts.flatten()).chain(added).chain(
+            self.cells()
+                .filter(|cell| !in_copy || cell.field.key != "name")
+                .map(|cell| cell.field),
+        );
         for field in fields {
             if field.slot().is_some() {
                 typed = true;
@@ -193,6 +193,37 @@ impl Statement {
         }
         Ok(self)
     }
+}
+
+/// Count the values that deleting each own field would remove. Read each
+/// record once, including values that have no place in the typed copy.
+pub(in crate::records) async fn filled(
+    db: &mut sqlx::PgConnection,
+    workspace: uuid::Uuid,
+    kind: &dyn super::Kind,
+    fields: &[Description],
+) -> Result<(i64, std::collections::HashMap<String, i64>), Failure> {
+    let mut all = Statement::new(workspace);
+    all.sql("SELECT coalesce((SELECT count FROM record_counts WHERE workspace_id=$1 AND kind=")
+        .bind(kind.name())
+        .sql("),0), ");
+    if fields.iter().any(|f| matches!(f.stored, Stored::Own(_))) {
+        all.sql(
+            "coalesce((SELECT jsonb_object_agg(key,n) FROM (
+                SELECT e.key,count(*) AS n FROM ",
+        )
+        .sql(kind.table().name)
+        .sql(
+            " r CROSS JOIN LATERAL jsonb_each(r.own) e
+                WHERE r.workspace_id=$1 AND r.trashed_at IS NULL
+                AND e.value NOT IN ('false','null','[]') GROUP BY e.key) counts),'{}')",
+        );
+    } else {
+        all.sql("'{}'::jsonb");
+    }
+    let (records, sqlx::types::Json(counts)) =
+        all.build_query_as().persistent(false).fetch_one(db).await?;
+    Ok((records, counts))
 }
 
 #[cfg(test)]

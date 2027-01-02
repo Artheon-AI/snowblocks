@@ -184,6 +184,9 @@ pub(crate) struct DescribeFields {
     /// Only own fields in the trash.
     #[serde(default)]
     trash: bool,
+    /// Count records outside the trash, and how many have a value in each own field.
+    #[serde(default)]
+    counts: bool,
 }
 
 /// Where a path leads.
@@ -198,6 +201,9 @@ pub(crate) struct PathTo {
 #[derive(Serialize, ToSchema)]
 #[schema(as = FieldDescriptions)]
 pub(crate) struct Described {
+    /// Records of this kind outside the trash, when counts were requested.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    records: Option<i64>,
     /// What can stand before a field of another kind, such as `company.`.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     #[schema(required = false)]
@@ -219,6 +225,9 @@ struct DescribedField {
     /// The type as field add takes it. Several choices also have a most.
     #[serde(skip_serializing_if = "Option::is_none")]
     own_type: Option<OwnType>,
+    /// Records outside the trash that have a value in this own field.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    filled: Option<i64>,
     /// Ask for it on the form for a new record.
     #[serde(skip_serializing_if = "Option::is_none")]
     ask: Option<bool>,
@@ -363,7 +372,12 @@ impl From<&Type> for DescribedType {
 }
 
 impl DescribedField {
-    fn new(all: &[Description], one: &Description, shape: &Shape) -> Self {
+    fn new(
+        all: &[Description],
+        one: &Description,
+        shape: &Shape,
+        counts: Option<&HashMap<String, i64>>,
+    ) -> Self {
         let part = |part: &Part| FieldPart {
             field: part.is.key.to_string(),
             called: part.key().to_owned(),
@@ -381,6 +395,10 @@ impl DescribedField {
             trashed_at: own.and_then(|one| shape.trashed.get(&one.id).cloned()),
             id: own.map(|one| one.id.to_string()),
             own_type: own.map(|one| one.of),
+            filled: counts.and_then(|counts| {
+                let key = one.key.strip_prefix("own.")?;
+                Some(counts.get(key).copied().unwrap_or_default())
+            }),
             ask: own.map(|one| one.ask),
             field: one.key.to_string(),
             name: one.name.to_string(),
@@ -404,11 +422,19 @@ pub(super) async fn describe(
     let kind = find(kinds, &input.kind).ok_or(Failure::InvalidRequest)?;
     let shape = Shape::read_from(reading.write.db(), kinds, reading.workspace, input.trash).await?;
     let all = shape.of(kind);
+    let counts = if input.counts {
+        Some(super::query::filled(reading.write.db(), reading.workspace, kind, all).await?)
+    } else {
+        None
+    };
     let fields = all
         .iter()
         .filter(|one| !input.trash || matches!(one.stored, Stored::Own(_)))
-        .map(|one| DescribedField::new(all, one, &shape));
+        .map(|one| {
+            DescribedField::new(all, one, &shape, counts.as_ref().map(|(_, filled)| filled))
+        });
     Ok(Described {
+        records: counts.as_ref().map(|(records, _)| *records),
         paths: kind
             .paths()
             .iter()

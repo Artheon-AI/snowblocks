@@ -284,7 +284,14 @@ pub const FIELDS: Action = Action {
     name: "fields",
     about: "Lists fields, including your team's.",
     more: "",
-    arguments: &[KIND, Argument::flag("trash", "Only fields in the trash")],
+    arguments: &[
+        KIND,
+        Argument::flag("trash", "Only fields in the trash"),
+        Argument::flag(
+            "counts",
+            "Count records with a value in each team field, excluding trash",
+        ),
+    ],
     in_workspace: true,
     operations: &["describeFields"],
     effect: Effect::Reads,

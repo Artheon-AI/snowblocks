@@ -9346,6 +9346,10 @@
           "kind"
         ],
         "properties": {
+          "counts": {
+            "type": "boolean",
+            "description": "Count records outside the trash, and how many have a value in each own field."
+          },
           "kind": {
             "type": "string",
             "description": "Such as `contact`."
@@ -11027,6 +11031,14 @@
                 "type": "string",
                 "description": "What a record calls it, such as `first_name`. It never changes."
               },
+              "filled": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "description": "Records outside the trash that have a value in this own field."
+              },
               "id": {
                 "type": [
                   "string",
@@ -11112,6 +11124,14 @@
             "propertyNames": {
               "type": "string"
             }
+          },
+          "records": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Records of this kind outside the trash, when counts were requested."
           },
           "today": {
             "type": "string",

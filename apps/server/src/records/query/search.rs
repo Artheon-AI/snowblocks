@@ -86,6 +86,20 @@ pub(super) struct Seen<'a> {
 }
 
 impl<'a> Seen<'a> {
+    /// Only the name needs the records themselves, and its index supplies
+    /// the candidates. Every other cell can read the typed copy directly.
+    pub(super) fn in_copy(&self) -> bool {
+        self.cells.iter().any(|cell| cell.field.slot().is_some())
+            && self.cells.iter().all(|cell| {
+                cell.field.slot().is_some()
+                    || (cell.field.key == "name"
+                        && is_indexed(&self.text)
+                        && cell.hidden.is_empty()
+                        && cell.joins().next().is_none()
+                        && matches!(cell.by(self), Finding::Search(_)))
+            })
+    }
+
     pub(super) const fn uses_today(&self) -> bool {
         self.now.is_some()
     }
@@ -271,7 +285,23 @@ impl Now {
 impl Statement {
     /// Whether the cell of a field has the text in it, as people read it there. `saysSo` in
     /// `look.ts` gives the same cells their colour.
-    pub(super) fn says(&mut self, cell: &Cell, seen: &Seen) -> Result<&mut Self, Failure> {
+    pub(super) fn says(
+        &mut self,
+        cell: &Cell,
+        seen: &Seen,
+        names: Option<&'static str>,
+    ) -> Result<&mut Self, Failure> {
+        if let Some(table) = names
+            && cell.field.key == "name"
+        {
+            self.sql("r.id IN (SELECT r.id FROM ")
+                .sql(table)
+                .sql(" r WHERE r.workspace_id=$1 AND r.search LIKE ")
+                .bind(anywhere(&seen.text))
+                .sql(" AND (");
+            self.says_itself(cell, seen)?;
+            return Ok(self.sql("))"));
+        }
         self.sql("(").says_itself(cell, seen)?;
         for says in &cell.hidden {
             self.sql(" OR ").finds(says.sql, &seen.text);
@@ -370,6 +400,22 @@ impl Statement {
         Ok(self)
     }
 
+    /// An absent value would take the slow path through unaccent in fold.
+    /// After folding, compare bytes just as we do for the search index.
+    pub(super) fn contains_text(
+        &mut self,
+        field: &Description,
+        text: &str,
+    ) -> Result<&mut Self, Failure> {
+        self.sql("(")
+            .value(field)?
+            .sql(" IS NOT NULL AND fold(")
+            .value(field)?
+            .sql(") COLLATE \"C\" LIKE ")
+            .bind(anywhere(text));
+        Ok(self.sql(")"))
+    }
+
     /// Whether the value of a field has the text in it.
     fn within(
         &mut self,
@@ -377,6 +423,9 @@ impl Statement {
         text: &str,
         searched: bool,
     ) -> Result<&mut Self, Failure> {
+        if field.slot().is_some() {
+            return self.contains_text(field, text);
+        }
         self.sql("(");
         if searched {
             self.sql("r.search LIKE ").bind(anywhere(text)).sql(" AND ");
@@ -426,7 +475,7 @@ impl Query<'_> {
         let read: Vec<_> = read.map(|(cell, _)| *cell).collect();
         all.sql(" AND (");
         for cell in read {
-            all.says(cell, seen)?.sql(" OR ");
+            all.says(cell, seen, None)?.sql(" OR ");
         }
         all.sql("r.id IN (SELECT NULL::uuid");
         let mut known = BTreeSet::new();

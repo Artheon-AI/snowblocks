@@ -85,6 +85,20 @@ fn cast(field: &Description, is: &Type) -> &'static str {
 }
 
 impl By<'_> {
+    /// A cursor carries days as text. Convert each to a date once, as in a filter.
+    fn cursor_key(&self, all: &mut Statement, key: &Value) -> Result<(), Failure> {
+        let as_type = cast(self.field, self.is);
+        if as_type == "::date" {
+            all.sql("(SELECT ")
+                .bind(written(key)?)
+                .sql(as_type)
+                .sql(")");
+        } else {
+            all.bind(written(key)?).sql(as_type);
+        }
+        Ok(())
+    }
+
     /// What the list sorts by, as the key at this place.
     pub(super) fn key(&self, all: &mut Statement, at: usize) -> Result<(), Failure> {
         match (self.is, self.field.stored) {
@@ -195,7 +209,7 @@ impl Query<'_> {
                 let by = &self.order[at];
                 all.sql("(f.k").at(at).sql(" ");
                 all.sql(if by.descending { "<" } else { ">" }).sql(" ");
-                all.bind(written(&keys[at])?).sql(cast(by.field, by.is));
+                by.cursor_key(all, &keys[at])?;
                 all.sql(" OR f.k").at(at).sql(" IS NULL) OR ");
             }
             self.same(all, keys)?;
@@ -213,8 +227,9 @@ impl Query<'_> {
             if key.is_null() {
                 all.sql("IS NULL AND ");
             } else {
-                all.sql("= ").bind(written(key)?);
-                all.sql(cast(by.field, by.is)).sql(" AND ");
+                all.sql("= ");
+                by.cursor_key(all, key)?;
+                all.sql(" AND ");
             }
         }
         Ok(())

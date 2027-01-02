@@ -340,3 +340,60 @@ async fn a_command_saves_what_the_page_reads_for_each_type() {
         );
     }
 }
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn field_counts_are_optional_and_count_each_visible_record_once() {
+    let office = Office::alone().await;
+    let who = &office.business.owner;
+    let viewer = joins(&office.db, &office.business, "viewer").await;
+    let add =
+        |name: &str, of: &str| office.ok(who, CHANGE, ask(json!({"add":{"name":name,"type":of}})));
+    let score = add("Score", "number").await;
+    let score = score["field"]["key"].as_str().unwrap();
+    let tick = add("Interested", "yes_no").await;
+    let tick = tick["field"]["key"].as_str().unwrap();
+    let markets = office
+        .ok(
+            who,
+            CHANGE,
+            ask(json!({"add":{"name":"Markets","type":"several",
+        "options":[{"name":"East"},{"name":"West"}]}})),
+        )
+        .await;
+    let key = markets["field"]["key"].as_str().unwrap();
+    let list = |body| office.ok(&viewer, "records/fields", body);
+    let plain = list(json!({"kind":"contact"})).await;
+    assert!(plain.get("records").is_none());
+    let field = |answer: &Value, key: &str| {
+        answer["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["field"] == key)
+            .unwrap()
+            .clone()
+    };
+    let options = field(&plain, key);
+    assert!(options.get("filled").is_none());
+    let choices = &options["options"];
+    office
+        .add(
+            who,
+            json!({"first_name":"Ada",(score):0,(tick):false,
+        (key):[choices[0]["id"],choices[1]["id"]]}),
+        )
+        .await;
+    office.add(who, json!({"first_name":"Bea"})).await;
+    let id = office
+        .add(who, json!({"first_name":"Cal",(score):4,(tick):true}))
+        .await;
+    office
+        .save(who, json!([{"kind":"contact","id":id,"trash":true}]))
+        .await;
+    let counts = list(json!({"kind":"contact","counts":true})).await;
+    assert_eq!(counts["records"], 2);
+    assert_eq!(field(&counts, score)["filled"], 1);
+    assert_eq!(field(&counts, tick)["filled"], 0);
+    assert_eq!(field(&counts, key)["filled"], 1);
+    assert!(field(&counts, "first_name").get("filled").is_none());
+}

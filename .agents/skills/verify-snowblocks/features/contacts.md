@@ -277,11 +277,14 @@ As an Editor, add a field and ask for it in the form for a new company. The type
 just snowblocks field add company Tier choice --options "Gold, Silver" --ask -w Tidewell --as felix
 just snowblocks record fields company -w Tidewell --as felix
 just snowblocks record add company name=Orchid Tier=Gold -w Tidewell --as felix
+just snowblocks record fields company --counts -w Tidewell --as felix
 just snowblocks field edit company Tier --name Segment --no-ask -w Tidewell --as felix
 just snowblocks record list company --where "Segment is Gold" -w Tidewell --as felix
 just snowblocks field remove company Segment -w Tidewell --as felix
 just snowblocks field remove company Segment --count 1 -w Tidewell --as felix
 ```
+
+With `--counts`, or `counts: true` for `record_fields`, `records` counts companies outside the trash. Each field of the team has `filled`, the number with a value there. Tier has one. Several choices on one company count once.
 
 The first removal says how many records have a value and leaves the field in place. The second confirms the number. Give its change to `record undo` and read the company again. Its choice and the key are back. A Viewer can list fields but cannot change them.
 

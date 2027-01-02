@@ -367,9 +367,13 @@ impl Fits<'_> {
                         // The text is in there as well, and the index finds it.
                         all.sql("r.search LIKE ").bind(anywhere(text)).sql(" AND ");
                     }
-                    all.sql("fold(");
-                    value(all)?;
-                    all.sql(") LIKE ").bind(anywhere(text));
+                    if field.slot().is_some() {
+                        all.contains_text(field, text)?;
+                    } else {
+                        all.sql("fold(");
+                        value(all)?;
+                        all.sql(") LIKE ").bind(anywhere(text));
+                    }
                 }
             },
             Test::Rating(n) => {

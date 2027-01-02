@@ -1,4 +1,4 @@
-import { cellOf, isInPart, saidIn, textOf, wordsIn } from "@/sync/records/columns";
+import { cellOf, isInPart, linesOf, saidIn, textOf, wordsIn } from "@/sync/records/columns";
 import { fieldsOf } from "@/sync/records/entries";
 import { isSeveral } from "@/sync/records/reading";
 import type { Did } from "@/sync/records/steps";
@@ -185,7 +185,7 @@ function choices(is: Field, own: Replaced[]): Part[] {
             did: "added" as const,
             before: "",
             after: added,
-            own: `added {to} to the ${what}`,
+            own: `added {to} to the ${what}{of}`,
           },
         ]
       : []),
@@ -194,7 +194,7 @@ function choices(is: Field, own: Replaced[]): Part[] {
           {
             ...part,
             did: "removed" as const,
-            ...{ before: removed, after: "", own: `removed {from} from the ${what}` },
+            ...{ before: removed, after: "", own: `removed {from} from the ${what}{of}` },
           },
         ]
       : []),
@@ -273,6 +273,31 @@ export function earlierIn({ fields: all }: Edited, fields: Field[], only: string
       return [{ is, text, shows: cellOf.value(field, text), comesBack: again }];
     });
   });
+}
+
+/**
+ * What stood in a field with several choices before each of these changes, the newest first. The
+ * history says only which ones came and went, so this goes back from what is there `now`.
+ */
+export function choicesBefore(
+  entries: Pick<Edited, "fields" | "undoes">[],
+  is: Field,
+  now: string,
+) {
+  const chosen = new Set(linesOf(now));
+  return entries.map(({ fields, undoes }) => {
+    const own = fields
+      .filter(({ field }) => field === is.field)
+      .map((one) => (undoes ? { before: one.after, after: one.before } : one));
+    for (const { after } of own) chosen.delete(textOf(after));
+    for (const { before } of own) if (before != null) chosen.add(textOf(before));
+    return inOrderOf(is, [...chosen]);
+  });
+}
+/** The text of these choices, in the order of the options. */
+export function inOrderOf(is: FieldType, ids: string[]) {
+  const all = is.type === "choice" ? is.options.map(({ id }) => id) : [];
+  return all.filter((id) => ids.includes(id)).join("\n");
 }
 
 /** "340 changes" */

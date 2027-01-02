@@ -9,6 +9,7 @@ import { createRecords } from "@/sync/records/records";
 import type { About, Change, Field, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { InCrm } from "./native-blocks/crm/in-crm";
+import { own } from "./own-fields";
 import { jobTitle } from "./records/job-title";
 
 const about = (field: string, name: string) => ({
@@ -36,9 +37,18 @@ const fields: Field[] = [
   { ...about("owner", "Owner"), type: "person", edits: false },
   { ...about("location", "Location"), ...line },
   { ...about("notes", "Notes"), type: "text", longest: 5000, lines: true },
+  own("several", "Markets"),
 ];
 const records: (RecordData & Record<string, unknown>)[] = [
-  { kind: "contact", id: "ada", version: 9, name: "Ada Holm", status: "c", owner: "nora" },
+  {
+    kind: "contact",
+    id: "ada",
+    version: 9,
+    name: "Ada Holm",
+    status: "c",
+    owner: "nora",
+    "own.several": ["north", "west"],
+  },
   // They were called something else when it happened.
   { kind: "company", id: "berg", version: 2, name: "Berg & Co" },
   // Whoever has no name goes by the address.
@@ -132,6 +142,7 @@ async function open(
         <FieldLine at={{ kind: "contact", id: "ada", column: "emails" }} />
         <FieldLine at={{ kind: "contact", id: "ada", column: "location" }} />
         <FieldLine at={{ kind: "contact", id: "ada", column: "companies" }} />
+        <FieldLine at={{ kind: "contact", id: "ada", column: "own.several" }} />
       </dl>
     </InCrm>,
   );
@@ -402,6 +413,42 @@ it("brings back an earlier value of a field from its menu", async () => {
   await page.getByRole("button", { name: "More about location" }).click();
   await page.getByRole("button", { name: "Restore Turku" }).click();
   await expect.poll(() => p.sent).toEqual([[{ field: "location", saw: null, want: "Turku" }]]);
+});
+
+it("brings back all that was chosen among several at once", async () => {
+  const p = await open(
+    [
+      did([
+        ["own.several", null, "west"],
+        ["own.several", "south", null],
+      ]),
+      did([["own.several", null, "north"]]),
+    ],
+    undefined,
+    true,
+  );
+  await page.getByRole("button", { name: "More about markets" }).click();
+  await expect.element(page.getByText(/^Changed by Nora Berg/)).toBeVisible();
+  await page.getByRole("button", { name: "Restore North, South" }).click();
+  await expect
+    .poll(() => p.sent)
+    .toEqual([
+      [
+        { field: "own.several", saw: "west", want: null },
+        { field: "own.several", saw: null, want: "south" },
+      ],
+    ]);
+});
+
+it("says that a field was deleted since, and never its key", async () => {
+  const gone = ["own.gone", null, "Shiftly"] as [string, unknown, unknown];
+  const p = await open(apart([did([gone]), did([gone, ["location", null, "Turku"]])]));
+  await expect
+    .poll(() => p.says())
+    .toEqual([
+      "Nora Berg changed a deleted field",
+      "Nora Berg set the location to Turku and changed a deleted field",
+    ]);
 });
 
 it("brings back a company as it was", async () => {

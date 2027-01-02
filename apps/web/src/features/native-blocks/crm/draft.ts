@@ -6,6 +6,7 @@ import { contacts } from "./contacts";
 import { dealMaking } from "./deals/deal-draft";
 import type { Around, Draft, Known, Making } from "./making";
 import { readCompany, readContact } from "./naming";
+import { besides } from "./own-values";
 
 /** The kinds with a form of several fields. A task is one line, which `tasks/new-task.tsx` reads. */
 type Added = RecordKind;
@@ -96,7 +97,7 @@ export const readDraft = (kind: Added, draft: Draft, around = nothing) =>
 /** The fields of the new record, as far as somebody said them. */
 export function asked(kind: Added, draft: Draft, around = nothing): Record<string, unknown> {
   return {
-    ...draft.also,
+    ...besides(draft, around.fields(kind)),
     ...(draft.owner !== undefined && { owner: draft.owner || null }),
     ...making[kind].fields(draft, readDraft(kind, draft, around), around),
   };

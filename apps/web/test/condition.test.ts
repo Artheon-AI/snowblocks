@@ -240,6 +240,9 @@ it("starts a new record with what the filters name alone", () => {
     filter("is", ["a"], { field: "owner" }),
     filter("is", ["a", "b"], { field: "industry" }),
     filter("is_not", ["a"], { field: "source" }),
+    filter("is", true, { field: "own.strategic" }),
+    // One where nobody said anything is among these too.
+    filter("is", false, { field: "own.partner" }),
   ];
-  expect(valuesOf(all)).toEqual({ owner: "a" });
+  expect(valuesOf(all)).toEqual({ owner: "a", "own.strategic": "true" });
 });

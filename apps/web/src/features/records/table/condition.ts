@@ -229,8 +229,10 @@ export function askedWith(
  */
 export function valuesOf(filters: Filter[]): Record<string, string> {
   return Object.fromEntries(
-    filters.flatMap(({ field, is, value }) =>
-      is === "is" && Array.isArray(value) && value.length === 1 ? [[field, value[0]!]] : [],
-    ),
+    filters.flatMap(({ field, is, value }) => {
+      // Where nobody said yes is a no already.
+      const named = value === true ? ["true"] : value;
+      return is === "is" && Array.isArray(named) && named.length === 1 ? [[field, named[0]!]] : [];
+    }),
   );
 }

@@ -143,6 +143,8 @@ export async function open({
   /** The notes that it has by now. */
   notes = (() => []) as () => RecordData[],
   more = undefined as ComponentProps<typeof OneTab>["more"],
+  /** The fields that the team has of a deal by now. */
+  own = [] as Field[],
 } = {}) {
   const nobody = { linked, people: [] };
   const nothing = () => Promise.resolve(undefined);
@@ -328,7 +330,7 @@ export async function open({
         Promise.resolve(
           {
             ...{
-              deal: fields,
+              deal: [...fields, ...own],
               contact: contactFields,
               company: companyFields,
               task: taskFields,
@@ -365,6 +367,8 @@ export async function open({
       );
     },
     offline: (is: boolean) => void (isOffline = is),
+    /** The page hears that the fields of a deal changed. */
+    hearsOfFields: () => records.learnAnew("deal"),
     /** Somebody else changes the deals, and the page hears of it. */
     async other(next: Told[], others = linked) {
       nobody.linked = others;

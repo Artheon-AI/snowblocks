@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT shape AS \"shape!: Json<crate::records::own::ShapeChange>\" FROM record_changes\n            WHERE workspace_id=$1 AND run=$2 AND shape IS NOT NULL ORDER BY revision",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shape!: Json<crate::records::own::ShapeChange>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "shape"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "740fc279fd92ec9b1bd10851f36b519576f22618694dc52de3a5bff65d3d8e68"
+}

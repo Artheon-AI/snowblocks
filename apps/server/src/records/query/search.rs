@@ -202,6 +202,7 @@ impl Cell<'_> {
         }
         match self.is {
             Type::Phone => digits(&seen.text).map_or(Finding::Nothing, Finding::Search),
+            Type::YesNo => Finding::Nothing,
             Type::Choice { .. } | Type::Person { .. } if seen.named(self.is).is_empty() => {
                 Finding::Nothing
             }
@@ -215,7 +216,7 @@ impl Cell<'_> {
             | Type::Date { .. }
             | Type::Moment => Finding::Reading,
             Type::Profile { .. } | Type::Website
-                if !matches!(self.field.stored, Stored::Own) || is_in_start(&seen.text) =>
+                if !matches!(self.field.stored, Stored::Own(_)) || is_in_start(&seen.text) =>
             {
                 Finding::Search(seen.text.clone())
             }
@@ -288,7 +289,7 @@ impl Statement {
             let short = says.word.filter(|_| is_word);
             return Ok(self.finds(short.unwrap_or(says.sql), text));
         }
-        let own = matches!(field.stored, Stored::Own);
+        let own = matches!(field.stored, Stored::Own(_));
         match is {
             Type::Phone => match digits(text) {
                 Some(digits) => {

@@ -84,6 +84,8 @@ pub(crate) struct Undone {
     /// What it did to options of the team.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     options: Vec<ChangedOption>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    shapes: Vec<crate::records::own::ShapeChange>,
     /// Assignments that could not go back, counted even beyond the sample.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     not_returned: Vec<stayed::NotReturned>,
@@ -332,7 +334,9 @@ async fn try_back(
     let operation = format!("{}-{}", undoes.run, undoes.revision);
     let actor = by.enter(&mut write, &operation).await?;
     one_at_a_time(&mut write, actor.workspace, undoes.revision).await?;
-    let changed = options::changed_by(&mut write, actor.workspace, undoes.revision).await?;
+    let (changed, shape_change) =
+        super::fields::changed_by(&mut write, actor.workspace, undoes.revision).await?;
+    let has_fields = !shape_change.fields.is_empty();
     let has_options = !changed.is_empty();
     let mut ahead = Ahead::default();
     if has_options {
@@ -340,6 +344,8 @@ async fn try_back(
         write.extend().await?;
         let those = touched_by(&mut write, kinds, actor.workspace, undoes.revision).await?;
         ahead = Ahead::read(&mut write, actor.workspace, &those).await?;
+    }
+    if has_fields || has_options {
         options::alone(&mut write, actor.workspace).await?;
     } else {
         // A record whose stage was removed goes back to another one, and nobody knows it yet.
@@ -360,6 +366,8 @@ async fn try_back(
         stay_there(&mut back, &returned);
         go_along(&mut back, std::mem::take(&mut returned.moves));
     }
+    let shape_back =
+        super::fields::give_back(&mut write, kinds, &actor, shape_change, &mut returned).await?;
     let asked: Vec<_> = back
         .iter()
         .enumerate()
@@ -411,6 +419,7 @@ async fn try_back(
     let request = digest(&operation);
     let beside = Beside {
         options: returned.remembered()?,
+        shape: shape_back,
         undoes: Some(undoes),
         ..Beside::default()
     };

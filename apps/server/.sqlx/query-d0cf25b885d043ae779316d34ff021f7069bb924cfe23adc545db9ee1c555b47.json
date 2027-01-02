@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT kind, record_id, field, key, want, because FROM record_undo_kept\n        WHERE workspace_id = $1 AND run = $2 ORDER BY record_id, field, key LIMIT $3",
+  "query": "SELECT k.kind, k.record_id, k.field, k.key, k.want, k.because,\n            f.name AS \"name?\", CASE k.field\n                WHEN 'name' THEN to_jsonb(f.name)\n                WHEN 'ask' THEN to_jsonb(f.ask)\n                WHEN 'removed' THEN to_jsonb(f.removed_at IS NOT NULL)\n            END AS \"now?\"\n        FROM record_undo_kept k LEFT JOIN record_fields f ON k.kind = 'field'\n            AND f.workspace_id = k.workspace_id AND f.id = k.record_id\n        WHERE k.workspace_id = $1 AND k.run = $2 ORDER BY k.record_id, k.field, k.key LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,23 @@
             "name": "because"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "record_fields",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "now?",
+        "type_info": "Jsonb",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -83,8 +100,10 @@
       false,
       false,
       true,
-      false
+      false,
+      false,
+      null
     ]
   },
-  "hash": "fb8b5c8c04649ff5a02fba64902d603d8029919035cab31dfdc79d0c01b33b02"
+  "hash": "d0cf25b885d043ae779316d34ff021f7069bb924cfe23adc545db9ee1c555b47"
 }

@@ -23,6 +23,8 @@ mod decide;
 mod documents;
 mod enter;
 mod erase;
+mod fields;
+pub(crate) use fields::change as change_field;
 mod follows;
 mod found;
 mod handover;
@@ -223,6 +225,7 @@ async fn write_change(
         reserved,
         arranged,
         options,
+        shape,
         undoes,
         part_of,
         stretch,
@@ -256,7 +259,8 @@ async fn write_change(
         fields.push(says.then_some(replaced));
     }
     // An undo that put nothing back is in the history all the same.
-    let only_arranged = arranged.is_some() && ids.is_empty() && options.is_none();
+    let only_arranged =
+        arranged.is_some() && ids.is_empty() && options.is_none() && shape.is_none();
     let (counted, more) = more_of_each(done);
     // A statement after the one that waited, so it sees the last change of the same agent. Two of
     // its calls at once are then in one run. After an undo it starts another one, or what it does
@@ -270,9 +274,9 @@ async fn write_change(
     let mark = sqlx::query_scalar!(
         r#"WITH change AS (INSERT INTO record_changes
                 (workspace_id, revision, operation_id, request, account_id, source, agent, undoes,
-                    arranged, only_arranged, options, part_of, run)
+                    arranged, only_arranged, options, part_of, run, shape)
             SELECT $1, $2, $3, $4, $5, $6, $7, $14, $18, $19, $20, nullif($21::bigint[], '{}'),
-                $15
+                $15, $25
             RETURNING mark, run),
         -- An older run that goes on after another one began does not become the newest again.
         newest AS (INSERT INTO newest_runs AS n (workspace_id, account_id, run, began)
@@ -319,6 +323,7 @@ async fn write_change(
         &effects as &[Option<Value>],
         stretch.previous,
         stretch.first.or(stretch.starts.then_some(revision)),
+        shape,
     )
     .fetch_one(write.db())
     .await?;
@@ -336,6 +341,8 @@ struct Beside<'a> {
     arranged: Option<Value>,
     /// The options that it changed, see `options.rs`.
     options: Option<Value>,
+    /// A ShapeChange, in the same revision as its options and records.
+    shape: Option<Value>,
     undoes: Option<&'a Undoes>,
     /// The changes of a run of which it takes back only a part. To the history that is a change like
     /// any other.

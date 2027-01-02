@@ -211,6 +211,8 @@ impl Kind for Contacts {
         "coalesce(r.name, r.main_email, r.main_phone)"
     }
 
+    crate::records::own_fields!("contacts", ["Name", "Email", "Phone", "Company"]);
+
     fn fields(&self) -> &'static [Description] {
         FIELDS
     }

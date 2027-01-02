@@ -92,15 +92,19 @@ impl Statement {
         Ok(match (&field.stored, &field.key) {
             (Stored::Column, std::borrow::Cow::Borrowed(key)) => self.sql("r.").sql(key),
             (Stored::Elsewhere(at), _) => self.sql(at.value),
-            (Stored::Own, key) => {
+            (Stored::Own(_), key) => {
                 // A number stays one, so that nothing that is stored can fail to be read as one.
-                let gives = if matches!(field.is, Type::Number) {
+                let gives = if matches!(field.is, Type::Number) || field.most.is_some() {
                     "(r.own->"
                 } else {
                     "(r.own->>"
                 };
                 let key = key.strip_prefix("own.").unwrap_or(key).to_owned();
-                if matches!(field.is, Type::Money { .. }) {
+                if matches!(field.is, Type::YesNo) {
+                    self.sql("coalesce((r.own->>")
+                        .bind(key)
+                        .sql(")::boolean,false)")
+                } else if matches!(field.is, Type::Money { .. }) {
                     self.sql("(r.own->").bind(key).sql("->>'total')::numeric")
                 } else {
                     self.sql(gives).bind(key).sql(")")
@@ -131,7 +135,12 @@ impl Statement {
 
     /// Being one of these, as this field has them.
     pub(super) fn one_of(&mut self, field: &Description, ids: &[Uuid]) -> &mut Self {
-        let own = matches!(field.stored, Stored::Own);
+        let own = matches!(field.stored, Stored::Own(_));
+        if own && field.most.is_some() {
+            return self
+                .sql(" ?| ")
+                .bind(ids.iter().map(Uuid::to_string).collect::<Vec<_>>());
+        }
         if let [id] = ids {
             self.sql(" = ");
             return if own {

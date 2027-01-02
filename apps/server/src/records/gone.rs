@@ -28,7 +28,7 @@ pub(super) async fn gone(
         r#"SELECT r.revision AS "revision!", count(*) AS "records!",
             count(*) = (SELECT count(*) FROM changed_records a
                 WHERE a.workspace_id = $1 AND a.revision = r.revision)
-                AND (SELECT c.options IS NULL FROM record_changes c
+                AND (SELECT c.shape IS NULL AND c.options IS NULL FROM record_changes c
                     WHERE c.workspace_id = $1 AND c.revision = r.revision) AS "all!"
         FROM record_versions r LEFT JOIN (SELECT record_id FROM changed_records
             WHERE workspace_id = $1 AND what = 'erased') e ON e.record_id = r.record_id

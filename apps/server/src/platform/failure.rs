@@ -47,6 +47,13 @@ pub(crate) enum Failure {
     SettingsChanged,
     LayoutChanged,
     HistoryUnavailable,
+    FieldUnknown,
+    FieldNameTaken,
+    FieldLimit,
+    FieldChanged,
+    FieldUsed {
+        records: i64,
+    },
     /// The list has no such option, or the team removed it.
     OptionUnknown,
     /// Somebody made the option say something else than whoever wants to change it saw.
@@ -205,6 +212,10 @@ impl IntoResponse for Failure {
             | Self::CurrencyUsed { .. }
             | Self::CurrencyLimit
             | Self::OptionChanged { .. }
+            | Self::FieldNameTaken
+            | Self::FieldLimit
+            | Self::FieldChanged
+            | Self::FieldUsed { .. }
             | Self::OptionNameTaken
             | Self::OptionLimit { .. }
             | Self::LastOption
@@ -230,6 +241,7 @@ impl IntoResponse for Failure {
             | Self::FileMissing
             | Self::PictureUnavailable
             | Self::ChangeUnknown
+            | Self::FieldUnknown
             | Self::OptionUnknown
             | Self::InvitationUnknown
             | Self::ResetUnknown

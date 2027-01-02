@@ -15,6 +15,7 @@ use super::cursor::Cursor;
 use super::gone::{Gone, gone};
 use super::kind::{Kinds, find};
 use super::options::ChangedOption;
+use super::own::ShapeChange;
 use super::save::Replaced;
 use super::shape::Shape;
 use crate::accounts::Named;
@@ -114,6 +115,8 @@ struct Made {
     /// The options of the team that it changed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     options: Vec<ChangedOption>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shape: Option<ShapeChange>,
     /// What stayed as it was when this change was taken back. None if nothing did.
     stayed: Option<Left>,
     /// How much its run did. None without a run.
@@ -316,6 +319,7 @@ async fn made(reading: &mut Reading, revisions: &[i64]) -> Result<Vec<Made>, Fai
             to_char(c.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "exact!", a.username AS "username?",
             a.name AS "name?", c.agent, c.source AS "source!", c.run, u.mark AS "undoes?",
             in_force($1, c.revision) AS "in_force!", stayed_of($1, c.revision) AS stayed,
+            c.shape AS "shape: Json<ShapeChange>",
             c.options AS "options: Json<Vec<ChangedOption>>",
             (SELECT count(*) FROM changed_records r
                 WHERE r.workspace_id = $1 AND r.revision = c.revision) AS "count!"
@@ -354,6 +358,7 @@ async fn made(reading: &mut Reading, revisions: &[i64]) -> Result<Vec<Made>, Fai
             undoes: row.undoes,
             count: row.count,
             erased: all_gone.get(&row.revision).map_or(0, |gone| gone.records),
+            shape: row.shape.map(|Json(shape)| shape),
             options: row.options.map_or_default(|Json(all)| all),
             stayed: stayed.transpose().map_err(|_| Failure::Unavailable)?,
             of_run: row.run.and_then(|run| runs.get(&run).copied()),
@@ -446,8 +451,21 @@ async fn one_change(
     .await?;
     if rows.is_empty() && place < 0 {
         let mut made = made(reading, &[revision]).await?;
-        made.retain(|one| !one.options.is_empty());
-        let entries = made.into_iter().map(Entry::Options).collect();
+        made.retain(|one| !one.options.is_empty() || one.shape.is_some());
+        let entries = made
+            .into_iter()
+            .map(|made| {
+                if made.options.is_empty() {
+                    Entry::Save(Save {
+                        made,
+                        records: Vec::new(),
+                        what: None,
+                    })
+                } else {
+                    Entry::Options(made)
+                }
+            })
+            .collect();
         return answer(reading, kinds, None, entries, None).await;
     }
     one_by_one(reading, kinds, None, rows).await
@@ -596,9 +614,12 @@ async fn answer(
     own.dedup();
     let own = reading.records(kinds, &own).await?;
     let known = own.keys().copied().collect();
-    let mut linked = reading.linked(kinds, &values, &known).await?;
-    linked.extend(own.values().map(|(kind, one)| Record::new(*kind, one)));
     let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
+    let mut linked = reading.linked(kinds, &shape, &values, &known).await?;
+    linked.extend(
+        own.values()
+            .map(|(kind, one)| Record::new(&shape, *kind, one)),
+    );
     for entry in &entries {
         if let Entry::Pointer(pointer) = entry {
             let (kind, record) = own.get(&pointer.id).ok_or(Failure::Unavailable)?;

@@ -281,11 +281,11 @@ fn with_parts(fields: Vec<Value>) -> Vec<Value> {
 async fn add_fields(office: &Office) {
     sqlx::query!(
         "WITH fields AS (INSERT INTO record_fields (workspace_id, kind, key, name, type, place)
-            SELECT $1, kind, 'own.' || type, type, type, place
+            SELECT $1, kind, 'own.' || kind || '_' || type, type, type, place
             FROM unnest(ARRAY['contact', 'company', 'deal']) kind, unnest(ARRAY['choice', 'number', 'money',
                 'date', 'person', 'text']) WITH ORDINALITY own (type, place))
         INSERT INTO record_options (workspace_id, list, name, colour, place)
-        SELECT $1, kind || '.own.choice', name, 'amber', place
+        SELECT $1, kind || '.own.' || kind || '_choice', name, 'amber', place
         FROM unnest(ARRAY['contact', 'company', 'deal']) kind,
             unnest(ARRAY['Silver', 'Gold']) WITH ORDINALITY own (name, place)",
         office.business.workspace,
@@ -419,12 +419,12 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
     let people = [json!(owner.account), json!(admin.account)];
     let team = |kind: &str, at: usize| {
         json!({
-            "own.choice": choose(&format!("{kind}.own.choice"), at, 3),
-            "own.number": every(at, 4, json!(at.wrapping_mul(7) % 11)),
-            "own.money": every(at, 4, money(at + 1)),
-            "own.date": every(at, 5, json!(days[at % days.len()])),
-            "own.person": every(at, 3, people[at % 2].clone()),
-            "own.text": every(at, 4, json!(format!("size {}", at % 5))),
+            (format!("own.{kind}_choice")): choose(&format!("{kind}.own.{kind}_choice"), at, 3),
+            (format!("own.{kind}_number")): every(at, 4, json!(at.wrapping_mul(7) % 11)),
+            (format!("own.{kind}_money")): every(at, 4, money(at + 1)),
+            (format!("own.{kind}_date")): every(at, 5, json!(days[at % days.len()])),
+            (format!("own.{kind}_person")): every(at, 3, people[at % 2].clone()),
+            (format!("own.{kind}_text")): every(at, 4, json!(format!("size {}", at % 5))),
             "source": choose(&format!("{kind}.source"), at, 4),
             "owner": every(at, 4, people[(at / 2) % 2].clone()),
             "location": every(at, 3, json!(words[at % 6])),

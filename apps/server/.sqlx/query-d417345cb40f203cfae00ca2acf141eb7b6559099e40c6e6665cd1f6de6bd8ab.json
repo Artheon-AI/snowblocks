@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT kind, key, name, type FROM record_fields\n            WHERE workspace_id = $1 ORDER BY kind, place, key",
+  "query": "SELECT id,key,name,type AS \"of!: OwnType\",ask,removed_at IS NOT NULL AS \"removed!\"\n               FROM record_fields WHERE workspace_id=$1 AND kind=$2",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "kind",
-        "type_info": "Text",
+        "name": "id",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "record_fields",
-            "name": "kind"
+            "name": "id"
           }
         }
       },
@@ -38,7 +38,7 @@
       },
       {
         "ordinal": 3,
-        "name": "type",
+        "name": "of!: OwnType",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -46,19 +46,39 @@
             "name": "type"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "ask",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "record_fields",
+            "name": "ask"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "removed!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
       false,
       false,
       false,
-      false
+      false,
+      false,
+      null
     ]
   },
-  "hash": "4e71320fdba79a6fc19cb127cb1a6eee27a6f874b4a5a42cbab7cfc52f15477a"
+  "hash": "d417345cb40f203cfae00ca2acf141eb7b6559099e40c6e6665cd1f6de6bd8ab"
 }

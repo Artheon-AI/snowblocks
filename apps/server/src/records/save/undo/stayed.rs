@@ -23,7 +23,7 @@ const FEW: i64 = 20;
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = StayedField)]
 pub(super) struct Stayed {
-    /// Such as `contact`, or `option` for an option of the team.
+    /// Such as `contact`, or `option` or `field` for a change to the shape.
     kind: String,
     #[schema(value_type = String)]
     id: Uuid,
@@ -38,6 +38,9 @@ pub(super) struct Stayed {
     why: Option<String>,
     /// Who has the address now.
     has: Option<Holder>,
+    /// The current name for a change to the field itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     /// Which option it is.
     #[serde(skip_serializing_if = "Option::is_none")]
     option: Option<OptionName>,
@@ -64,6 +67,7 @@ pub(super) async fn keep(
     rows.extend(
         kept.map(|(id, field, want, because)| option(*id, field, want.as_ref(), Some(*because))),
     );
+    rows.extend_from_slice(&returned.field_rows);
     for one in read {
         let row = |field: Option<&Kept>, name: &str, key: &str| {
             serde_json::json!({
@@ -141,8 +145,15 @@ pub(super) async fn answer(
     .fetch_one(reading.write.db())
     .await?;
     let rows = sqlx::query!(
-        "SELECT kind, record_id, field, key, want, because FROM record_undo_kept
-        WHERE workspace_id = $1 AND run = $2 ORDER BY record_id, field, key LIMIT $3",
+        r#"SELECT k.kind, k.record_id, k.field, k.key, k.want, k.because,
+            f.name AS "name?", CASE k.field
+                WHEN 'name' THEN to_jsonb(f.name)
+                WHEN 'ask' THEN to_jsonb(f.ask)
+                WHEN 'removed' THEN to_jsonb(f.removed_at IS NOT NULL)
+            END AS "now?"
+        FROM record_undo_kept k LEFT JOIN record_fields f ON k.kind = 'field'
+            AND f.workspace_id = k.workspace_id AND f.id = k.record_id
+        WHERE k.workspace_id = $1 AND k.run = $2 ORDER BY k.record_id, k.field, k.key LIMIT $3"#,
         reading.workspace,
         run,
         FEW,
@@ -176,7 +187,9 @@ pub(super) async fn answer(
             serde_json::from_value(row.because.into()).map_err(|_| Failure::Unavailable)?;
         let why = reason(current, because);
         stayed.push(Stayed {
+            name: row.name,
             now: match option {
+                _ if row.kind == "field" => row.now,
                 Some((_, option)) => option.said(&row.field),
                 None => now.map(|(_, value)| value.clone()),
             },
@@ -202,12 +215,27 @@ pub(super) async fn answer(
     let values: Vec<Said<'_>> = values.collect();
     let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
     let known = records.keys().copied().collect();
-    let mut linked = reading.linked(kinds, &values, &known).await?;
-    linked.extend(records.values().map(|(kind, one)| Record::new(*kind, one)));
+    let mut linked = reading.linked(kinds, &shape, &values, &known).await?;
+    linked.extend(
+        records
+            .values()
+            .map(|(kind, one)| Record::new(&shape, *kind, one)),
+    );
     Ok(Undone {
         undo: run,
         stretch: stretch(reading, run, counts.saves, counts.stayed).await?,
         options: options_changed(reading, run).await?,
+        shapes: sqlx::query_scalar!(
+            r#"SELECT shape AS "shape!: Json<crate::records::own::ShapeChange>" FROM record_changes
+            WHERE workspace_id=$1 AND run=$2 AND shape IS NOT NULL ORDER BY revision"#,
+            reading.workspace,
+            run
+        )
+        .fetch_all(reading.write.db())
+        .await?
+        .into_iter()
+        .map(|Json(shape)| shape)
+        .collect(),
         changes: counts.changes,
         change: counts.change,
         records: counts.records,

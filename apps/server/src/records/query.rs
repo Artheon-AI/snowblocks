@@ -495,7 +495,7 @@ impl<'a> Query<'a> {
             }
             // Whoever left is still called something. A field of the team has the ID as a text, so
             // it is made one for each account once, and not for each row.
-            all.sql(if matches!(by.field.stored, Stored::Own) {
+            all.sql(if matches!(by.field.stored, Stored::Own(_)) {
                 " LEFT JOIN (SELECT id::text AS id, name FROM accounts OFFSET 0) p"
             } else {
                 " LEFT JOIN accounts p"

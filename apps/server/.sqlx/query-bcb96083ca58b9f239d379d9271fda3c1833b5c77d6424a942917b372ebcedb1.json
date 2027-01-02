@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO record_options (workspace_id,list,id,name,colour,place)\n        SELECT $1,$2,(o->>'id')::uuid,o->>'name',o->>'colour',place\n        FROM jsonb_array_elements($3) WITH ORDINALITY AS options(o,place)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bcb96083ca58b9f239d379d9271fda3c1833b5c77d6424a942917b372ebcedb1"
+}

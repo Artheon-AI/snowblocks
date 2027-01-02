@@ -152,6 +152,8 @@ impl Kind for Deals {
         }
     }
 
+    crate::records::own_fields!("deals", ["Expected value"]);
+
     fn fields(&self) -> &'static [Description] {
         FIELDS
     }

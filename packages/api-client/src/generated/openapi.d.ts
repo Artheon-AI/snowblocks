@@ -2658,6 +2658,10 @@ export interface components {
         FieldDescriptions: {
             /** @description In the order in which people read them. */
             fields: components["schemas"]["FieldDescription"][];
+            /** @description What can stand before a field of another kind, such as `company.`. */
+            paths?: {
+                [key: string]: components["schemas"]["FieldPath"];
+            };
             /** @description Today in the workspace, for reading days such as Friday. */
             today: string;
         };
@@ -2692,6 +2696,12 @@ export interface components {
             operators: components["schemas"]["FilterOperator"][];
             /** @description How it reads with the record that the link leads to. `{part}` and `{record}` stand for them. */
             reads: string;
+        };
+        /** @description Where a path leads. */
+        FieldPath: {
+            kind: string;
+            /** @description It leads to several records, so it can be in a filter, and not in an order or a group. */
+            several: boolean;
         };
         FieldSays: {
             ask?: boolean | null;
@@ -3079,6 +3089,8 @@ export interface components {
             count_only?: boolean;
             /** @description What `next` was in the answer before. None for the beginning. */
             cursor?: string | null;
+            /** @description Give a page of group headings instead of rows. The order applies inside each group. */
+            group?: string | null;
             /** @description Such as `contact`. */
             kind: string;
             /**
@@ -3122,6 +3134,8 @@ export interface components {
              *     name if nothing is said, and in the trash the last one first.
              */
             sort?: components["schemas"]["Sort"][];
+            /** @description Columns to add up at each heading, in the workspace currency for amounts. */
+            sum?: string[];
             /**
              * @description Where whoever looks at the table is, such as `Europe/Prague`. It decides on which day
              *     something was. The one of the workspace if nothing is said.
@@ -3131,6 +3145,7 @@ export interface components {
             trash?: boolean;
             /** @description All of these have to fit. */
             where?: components["schemas"]["FilterCondition"][];
+            within?: components["schemas"]["RecordGroupValue"] | null;
             workspace: components["schemas"]["WorkspaceContext"];
             /** @description Whether to say what the records are worth, for a kind that has a value in money. */
             worth?: boolean;
@@ -3641,6 +3656,25 @@ export interface components {
             source: string;
             what: string;
         };
+        RecordGroup: {
+            /** Format: int64 */
+            count: number;
+            name: string;
+            sums: {
+                [key: string]: components["schemas"]["RecordGroupSum"];
+            };
+            value: unknown;
+        };
+        RecordGroupSum: {
+            currency?: string | null;
+            total: string;
+            /** Format: int64 */
+            without_rate: number;
+        };
+        RecordGroupValue: {
+            /** @description The heading's value, including null for the group with no value. */
+            value: unknown;
+        };
         RecordHistory: {
             /** @description The kinds present on the whole timeline, even when asking for one kind or an older page. */
             available?: string[] | null;
@@ -3720,6 +3754,8 @@ export interface components {
             depends_on: string[];
             /** @description The workspace day, only when it decided what was shown or in which order. */
             for_day?: string | null;
+            /** @description The next headings, when grouping. Counts and sums include every row that fits. */
+            groups?: components["schemas"]["RecordGroup"][] | null;
             /**
              * @description The lines about these records, by their ID, if somebody asked for them. One is left out if
              *     its first words are the line.

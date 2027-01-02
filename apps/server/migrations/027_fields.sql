@@ -99,7 +99,7 @@ CREATE TRIGGER place_field BEFORE INSERT ON record_fields FOR EACH ROW EXECUTE F
 
 -- One row per record, including the trash. The name and date of deletion
 -- let an ordinary list find the first page without reading the full rows.
-CREATE TABLE typed_contacts (
+CREATE TABLE typed_companies (
     workspace_id uuid NOT NULL,
     id uuid NOT NULL,
     name text COLLATE neutral,
@@ -128,11 +128,13 @@ CREATE TABLE typed_contacts (
     currency11 text, currency12 text, currency13 text, currency14 text, currency15 text,
     currency16 text, currency17 text, currency18 text, currency19 text, currency20 text,
     PRIMARY KEY (workspace_id, id),
-    FOREIGN KEY (workspace_id, id) REFERENCES contacts ON DELETE CASCADE
+    FOREIGN KEY (workspace_id, id) REFERENCES companies ON DELETE CASCADE
 );
-CREATE TABLE typed_companies (LIKE typed_contacts INCLUDING INDEXES,
-    FOREIGN KEY (workspace_id, id) REFERENCES companies ON DELETE CASCADE);
-CREATE TABLE typed_deals (LIKE typed_contacts INCLUDING INDEXES,
+-- Keep the company before the optional values. A list can read the link
+-- without walking every slot or fetching the full record.
+CREATE TABLE typed_contacts (main_company uuid, LIKE typed_companies INCLUDING INDEXES,
+    FOREIGN KEY (workspace_id, id) REFERENCES contacts ON DELETE CASCADE);
+CREATE TABLE typed_deals (company uuid, LIKE typed_companies INCLUDING INDEXES,
     FOREIGN KEY (workspace_id, id) REFERENCES deals ON DELETE CASCADE);
 
 -- Compile one projection for a whole statement. Keys are quoted as
@@ -143,12 +145,15 @@ RETURNS text LANGUAGE plpgsql STABLE AS $$
 DECLARE
     f record;
     names text := 'name,trashed_at';
-    expressions text := 'name,trashed_at';
+    expressions text;
     source text := CASE WHEN rebuilding THEN records ELSE 'written' END;
     destination text := 'typed_' || records;
     updates text;
     incoming text;
 BEGIN
+    names := names || CASE of_kind WHEN 'contact' THEN ',main_company'
+        WHEN 'deal' THEN ',company' ELSE '' END;
+    expressions := names;
     FOR f IN SELECT type, slot, substr(key,5) AS key, field_pool(type) AS pool
         FROM record_fields WHERE workspace_id=workspace AND kind=of_kind AND slot IS NOT NULL
     LOOP

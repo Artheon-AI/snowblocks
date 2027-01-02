@@ -170,6 +170,7 @@ pub(in crate::records) fn operators(
 
 /// A condition whose value was read.
 pub(super) struct Fits<'a> {
+    pub(super) path: Option<&'static crate::records::Path>,
     pub(super) field: &'a Description,
     pub(super) is: &'a Type,
     pub(super) test: Test,
@@ -182,6 +183,7 @@ pub(super) enum Test {
     Contains(String),
     Is(Vec<Uuid>),
     YesNo(bool),
+    Rating(i64),
     IsNot(Vec<Uuid>),
     /// Exactly this text. No filter of a person asks it.
     Says(String),
@@ -296,6 +298,9 @@ impl Fits<'_> {
             all.sql(")");
             return Ok(());
         }
+        if let Some(path) = self.path {
+            return path.filter(all, self);
+        }
         let several = match self.field.stored {
             Stored::Elsewhere(at) => at.all,
             _ => None,
@@ -323,6 +328,7 @@ impl Fits<'_> {
             all.sql(")");
         } else {
             let one = Fits {
+                path: None,
                 field: self.field,
                 is: self.is,
                 test: test.clone(),
@@ -343,12 +349,10 @@ impl Fits<'_> {
         all: &mut Statement,
         value: impl Fn(&mut Statement) -> Result<(), Failure>,
     ) -> Result<(), Failure> {
-        let Self {
-            field, is, test, ..
-        } = self;
+        let (field, is) = (self.field, self.is);
         let has = Has::of(field, is);
         // Each of these is `value`, a sign and what to compare with.
-        match test {
+        match &self.test {
             Test::Contains(text) => match is {
                 Type::Email | Type::Domain | Type::Phone => {
                     let text = match is {
@@ -368,6 +372,10 @@ impl Fits<'_> {
                     all.sql(") LIKE ").bind(anywhere(text));
                 }
             },
+            Test::Rating(n) => {
+                value(all)?;
+                all.sql(" = ").bind(*n);
+            }
             Test::YesNo(yes) => {
                 value(all)?;
                 all.sql(" = ").bind(*yes);
@@ -396,7 +404,7 @@ impl Fits<'_> {
                     }
                     _ => value(all)?,
                 }
-                let more = matches!(test, Test::MoreThan(_));
+                let more = matches!(self.test, Test::MoreThan(_));
                 all.sql(if more { " > " } else { " < " });
                 all.bind(number.clone()).sql("::text::numeric");
             }
@@ -436,7 +444,7 @@ impl Fits<'_> {
             }
             Test::Empty | Test::Filled => {
                 value(all)?;
-                all.sql(if matches!(test, Test::Empty) {
+                all.sql(if matches!(self.test, Test::Empty) {
                     " IS NULL"
                 } else {
                     " IS NOT NULL"

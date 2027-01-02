@@ -1,10 +1,12 @@
 //! What somebody asked a list for: to go on with it, and to show it in each row.
+use std::fmt::Write;
+
 use serde_json::Value;
 
 use super::field_said;
 use crate::app::quoted;
 use crate::ask::text;
-use crate::text::Text;
+use crate::text::{Row, Text};
 
 pub(crate) fn dated(mut title: Text, answer: &Value) -> Text {
     if let Some(day) = answer["for_day"].as_str() {
@@ -22,12 +24,17 @@ pub(crate) fn dated(mut title: Text, answer: &Value) -> Text {
 
 /// What somebody asked a list for, as they have to write it again to go on.
 pub(crate) fn asked(answer: &Value) -> String {
-    let conditions = [("where", "conditions"), ("any", "any")].into_iter();
+    let conditions = [("where", "conditions"), ("any", "any"), ("sum", "sum")].into_iter();
     let conditions = conditions.flat_map(|(name, all)| {
         let all = answer[all].as_array().into_iter().flatten();
         all.map(move |one| (name, one))
     });
-    let all = [("search", &answer["search"]), ("sort", &answer["sort"])];
+    let all = [
+        ("search", &answer["search"]),
+        ("sort", &answer["sort"]),
+        ("group", &answer["group"]),
+        ("within", &answer["within"]),
+    ];
     let all = all.into_iter().chain(conditions);
     let written = all.filter_map(|(name, value)| {
         let value = quoted(value.as_str()?);
@@ -90,4 +97,31 @@ pub(super) fn asked_about(answer: &Value) -> Vec<AskedAbout<'_>> {
         });
     }
     all
+}
+
+pub(super) fn group_rows(heads: &[Value], answer: &Value) -> Vec<Row> {
+    let labels = answer["labels"].as_array().into_iter().flatten();
+    heads
+        .iter()
+        .map(|head| {
+            let mut words = vec![head["count"].to_string()];
+            for (key, sum) in head["sums"].as_object().into_iter().flatten() {
+                let name = labels
+                    .clone()
+                    .find(|pair| pair[0] == *key)
+                    .and_then(|pair| pair[1].as_str())
+                    .unwrap_or(key);
+                let mut shown = format!("{name} {}", text(&sum["total"]));
+                if let Some(currency) = sum["currency"].as_str() {
+                    shown.push(' ');
+                    shown.push_str(currency);
+                }
+                if let Some(n) = sum["without_rate"].as_u64().filter(|n| *n > 0) {
+                    let _ = write!(shown, " ({n} without a rate)");
+                }
+                words.push(shown);
+            }
+            Row::new(text(&head["name"]), &words.join(", "))
+        })
+        .collect()
 }

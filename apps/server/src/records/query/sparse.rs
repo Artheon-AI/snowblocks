@@ -18,7 +18,8 @@ impl Query<'_> {
         let [by] = &self.order[..] else {
             return Ok(None);
         };
-        if !matches!(by.is, Type::Link(link) if link.by_day)
+        if by.path.is_some()
+            || !matches!(by.is, Type::Link(link) if link.by_day)
             || self.trash
             || !self.any.is_empty()
             || !self.words.is_empty()
@@ -29,7 +30,9 @@ impl Query<'_> {
         }
         let filter = match &self.conditions[..] {
             [] => None,
-            [one] if one.field.key == by.field.key && !one.or_empty => Some(&one.test),
+            [one] if one.path.is_none() && one.field.key == by.field.key && !one.or_empty => {
+                Some(&one.test)
+            }
             _ => return Ok(None),
         };
         // A filled filter already takes the short way. For an empty filter
@@ -44,7 +47,7 @@ impl Query<'_> {
         all.sql(" AS k0 FROM ")
             .sql(self.kind.table().name)
             .sql(" r");
-        self.join(&mut all, &self.order, None)?;
+        self.join(&mut all, &self.order, &[])?;
         all.sql(" WHERE r.workspace_id = $1 AND r.trashed_at IS NULL AND ")
             .value(by.field)?
             .sql(" IS NOT NULL), found AS (");

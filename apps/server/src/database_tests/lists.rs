@@ -2,6 +2,7 @@
 //! routes for them.
 mod every_field;
 mod named;
+mod paths;
 
 use std::collections::HashSet;
 

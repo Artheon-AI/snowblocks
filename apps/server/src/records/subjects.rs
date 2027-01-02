@@ -78,7 +78,7 @@ pub(super) async fn subjects(
             },
         };
         let db = reading.write.db();
-        let fields = (of, shape.of(of));
+        let fields = (of, &shape);
         let first = Query::read(db, workspace, fields, asked(Some(&having))).await?;
         let first = first.ids(db, workspace, None, limit(MOST)?).await?.rows;
         let others = if first.len() < MOST {

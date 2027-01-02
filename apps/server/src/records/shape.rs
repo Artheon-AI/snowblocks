@@ -186,9 +186,22 @@ pub(crate) struct DescribeFields {
     trash: bool,
 }
 
+/// Where a path leads.
+#[derive(Serialize, ToSchema)]
+#[schema(as = FieldPath)]
+pub(crate) struct PathTo {
+    kind: &'static str,
+    /// It leads to several records, so it can be in a filter, and not in an order or a group.
+    several: bool,
+}
+
 #[derive(Serialize, ToSchema)]
 #[schema(as = FieldDescriptions)]
 pub(crate) struct Described {
+    /// What can stand before a field of another kind, such as `company.`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[schema(required = false)]
+    paths: BTreeMap<&'static str, PathTo>,
     /// Today in the workspace, for reading days such as Friday.
     today: String,
     /// In the order in which people read them.
@@ -396,6 +409,14 @@ pub(super) async fn describe(
         .filter(|one| !input.trash || matches!(one.stored, Stored::Own(_)))
         .map(|one| DescribedField::new(all, one, &shape));
     Ok(Described {
+        paths: kind
+            .paths()
+            .iter()
+            .map(|path| {
+                let (kind, several) = (path.kind.name(), path.many.is_some());
+                (path.name, PathTo { kind, several })
+            })
+            .collect(),
         fields: fields.collect(),
         today: shape.today,
     })

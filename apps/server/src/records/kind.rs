@@ -300,7 +300,27 @@ pub(crate) struct OnTimeline {
     pub(crate) since: Option<&'static str>,
 }
 
+/// One step that a filter can take, and an order or a group where there is only one at its end.
+pub(crate) struct Path {
+    pub(crate) name: &'static str,
+    pub(crate) kind: &'static dyn Kind,
+    /// The local column to match, also available on the typed table.
+    pub(crate) local: &'static str,
+    pub(crate) many: Option<Through>,
+}
+
+/// The links of a record.
+pub(crate) struct Through {
+    pub(crate) table: &'static str,
+    pub(crate) here: &'static str,
+    pub(crate) there: &'static str,
+}
+
 pub(crate) trait Kind: Sync {
+    fn paths(&self) -> &'static [Path] {
+        &[]
+    }
+
     /// Only kinds that opt in can be read through a pointer.
     fn on_timeline(&self) -> Option<OnTimeline> {
         None

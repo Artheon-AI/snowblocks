@@ -16,6 +16,8 @@ Date: 2027-01-02. Status: accepted.
 
 **One command makes the copy again and says what differed.** So a mistake in the copy can be found and repaired, and costs no value.
 
+**The copy has the company of a contact and of a deal beside the values.** It is one value of that record, and the same save writes it. A sum grouped by a field of the company then reads each contact once. Whatever can be several, such as the contacts of a deal, is not copied. So a deal can be filtered by its contacts, and not ordered or grouped by them.
+
 **An amount is copied with its currency** and converted when it is read. A new rate changes no row.
 
 We measured the first rows with the count, in PostgreSQL alone, with 100,000 contacts. The number is the nineteenth of 20 answers.

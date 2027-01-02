@@ -2,6 +2,8 @@
 //! an action, who speaks of them by name. What a field is comes from the instance, so a field that
 //! a team added is one like every other.
 mod people;
+mod reading;
+pub(super) use reading::number;
 
 use std::collections::HashMap;
 use std::iter;
@@ -20,6 +22,7 @@ pub(crate) struct Names<'p> {
     pub(super) place: &'p Place,
     /// The fields of each kind, as `describeFields` has them.
     fields: HashMap<String, Vec<Value>>,
+    pub(super) paths: HashMap<String, Vec<(String, Value)>>,
     pub(crate) in_trash: bool,
     /// Everybody in the workspace, once somebody was looked for by name.
     members: Option<Vec<Value>>,
@@ -72,6 +75,7 @@ impl<'p> Names<'p> {
         Self {
             place,
             fields: HashMap::new(),
+            paths: HashMap::new(),
             in_trash: false,
             members: None,
             today: String::new(),
@@ -99,6 +103,13 @@ impl<'p> Names<'p> {
             if self.today.is_empty() {
                 text(&said["today"]).clone_into(&mut self.today);
             }
+            let paths = said["paths"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(prefix, target)| (prefix.clone(), target.clone()))
+                .collect();
+            self.paths.insert(kind.to_owned(), paths);
             let fields = said["fields"].as_array_mut().map(std::mem::take);
             self.fields
                 .insert(kind.to_owned(), fields.unwrap_or_default());
@@ -221,8 +232,8 @@ impl<'p> Names<'p> {
             "yes_no" => match given {
                 Value::Bool(_) => Ok(given.clone()),
                 _ => match text(given).trim().to_ascii_lowercase().as_str() {
-                    "yes" | "true" => Ok(true.into()),
-                    "no" | "false" => Ok(false.into()),
+                    "yes" | "y" | "true" | "1" | "x" => Ok(true.into()),
+                    "no" | "n" | "false" | "0" => Ok(false.into()),
                     _ => Err(Problem::new(
                         "usage",
                         "This field takes yes or no.",
@@ -243,15 +254,7 @@ impl<'p> Names<'p> {
                 })
             }
             "money" => Ok(money(field, given)?),
-            // A terminal has only texts.
-            "number" => {
-                let typed = given
-                    .as_str()
-                    .and_then(|text| serde_json::from_str::<Value>(text.trim()).ok());
-                Ok(typed
-                    .filter(Value::is_number)
-                    .unwrap_or_else(|| given.clone()))
-            }
+            "number" if given.is_string() => Ok(number(field, text(given))?),
             _ => Ok(given.clone()),
         }
     }
@@ -608,6 +611,12 @@ fn money(field: &Value, given: &Value) -> Result<Value, Problem> {
     let refused =
         |why: Refused| not_an_amount(why.message(), WAYS).with("field", field["field"].clone());
     let money = Money::given(given).map_err(refused)?;
+    if field["own_type"] == "money" && given.is_string() && money.monthly.is_some() {
+        return Err(not_an_amount(
+            "This field takes one amount.",
+            "Write one amount, such as 18k.",
+        ));
+    }
     // Whoever changed a part of what they read did not work the total out again.
     let total = given["total"].as_str();
     if total.is_some_and(|total| total != money.total().to_string()) {

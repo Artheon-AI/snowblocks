@@ -191,6 +191,15 @@ impl Kind for Contacts {
         "contact"
     }
 
+    fn paths(&self) -> &'static [crate::records::Path] {
+        &[crate::records::Path {
+            name: "company",
+            kind: &super::companies::Companies,
+            local: "r.main_company",
+            many: None,
+        }]
+    }
+
     fn table(&self) -> Table {
         Table {
             name: "contacts",

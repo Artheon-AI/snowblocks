@@ -21,10 +21,13 @@ impl Query<'_> {
             .cuts
             .iter()
             .flat_map(|(field, when)| [Some(*field), when.as_ref().map(|one| one.field)]);
-        let added = match with {
-            With::Adds(field, _) => Some(field),
-            _ => None,
-        };
+        let mut added = Vec::new();
+        if let With::Adds(field, _) = with {
+            added.push(field);
+        }
+        if let With::Groups(groups) = with {
+            added.extend(groups.local());
+        }
         let fields = self
             .asked()
             .chain(cuts.flatten())
@@ -38,6 +41,9 @@ impl Query<'_> {
             }
         }
         for by in order {
+            if by.path.is_some() {
+                continue;
+            }
             if by.field.slot().is_some() {
                 typed = true;
             } else if !matches!(by.field.stored, Stored::Column)
@@ -45,6 +51,16 @@ impl Query<'_> {
             {
                 records = true;
             }
+        }
+        // The narrow row has the ID that links a deal to its contacts.
+        // Leave the full deal, including its JSON, until we know the page.
+        let mut paths = self
+            .conditions
+            .iter()
+            .chain(&self.any)
+            .filter_map(|one| one.path);
+        if !records && paths.any(|path| path.many.is_some()) {
+            return Source::Typed;
         }
         match (typed, records) {
             (false, _) => Source::Records,
@@ -85,8 +101,13 @@ impl Statement {
         &mut self,
         field: &Description,
         missing: Option<&'static str>,
+        at: Option<usize>,
     ) -> Result<(), Failure> {
-        self.sql(", ").quantity(field)?.sql(" AS one, ");
+        self.sql(", ").quantity(field)?.sql(" AS one");
+        if let Some(at) = at {
+            self.at(at);
+        }
+        self.sql(", ");
         if let Some(count) = missing {
             self.sql(count);
         } else if matches!(field.is, super::Type::Money { .. }) {
@@ -99,6 +120,9 @@ impl Statement {
             self.sql("0");
         }
         self.sql(" AS without_rate");
+        if let Some(at) = at {
+            self.at(at);
+        }
         Ok(())
     }
 
@@ -123,6 +147,12 @@ impl Statement {
                     .sql("->>'currency')");
             }
             return Ok(self.sql(")::numeric, 2)"));
+        }
+        if let Stored::Elsewhere(at) = field.stored
+            && matches!(field.is, super::Type::Money { .. })
+            && let Some(order) = at.order
+        {
+            return Ok(self.sql(order));
         }
         self.value(field)
     }
@@ -179,7 +209,7 @@ pub(crate) async fn grouped(
     let shape = Shape::read(&mut db, kinds, workspace).await.unwrap();
     let kind = find(kinds, of).unwrap();
     let fields = shape.of(kind);
-    let mut list = Query::read(&mut db, workspace, (kind, fields), Asked::default())
+    let mut list = Query::read(&mut db, workspace, (kind, &shape), Asked::default())
         .await
         .unwrap();
     list.cuts.push((listed(fields, group).unwrap(), None));

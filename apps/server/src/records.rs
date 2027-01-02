@@ -41,8 +41,8 @@ pub(crate) use self::{
     http::{person_routes, routes},
     kind::{
         Action, Around, Arranged, Arranging, Beside, Board, Change, Effect, Field, Fields,
-        Following, Follows, KeptText, Kind, Kinds, Loaded, OnTimeline, Pending, Person, Row,
-        Settled, StandsFor, Table, Undoing, Watch, Wish, named, names, said,
+        Following, Follows, KeptText, Kind, Kinds, Loaded, OnTimeline, Path, Pending, Person, Row,
+        Settled, StandsFor, Table, Through, Undoing, Watch, Wish, named, names, said,
     },
     mentions::{Passage, Passages},
     news::{Known, News, subject},

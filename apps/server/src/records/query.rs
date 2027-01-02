@@ -6,9 +6,13 @@
 //! somebody looks for, and the order, which all write into the one `Statement`.
 mod asked;
 mod condition;
+mod groups;
+pub(super) use groups::{Groups, Head, Page as GroupPage, Within};
 mod linked;
 mod named;
 mod order;
+mod path;
+mod rows;
 mod search;
 mod sparse;
 mod statement;
@@ -21,8 +25,6 @@ mod writers;
 
 use std::collections::BTreeSet;
 
-use serde::Deserialize;
-use sqlx::types::Json;
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
@@ -32,11 +34,13 @@ pub(super) use self::asked::{Asked, OnBoard};
 use self::condition::{Fits, Test};
 use self::named::{BEGINS, Named};
 use self::order::{By, Listed};
+use self::path::Fields;
 use self::search::{Cell, Seen, Word};
 use self::statement::Statement;
 use super::cursor::Cursor;
 use super::field::{Description, LONGEST_NAME, Stored, Type, find as described};
 use super::kind::{Kind, Row};
+use super::shape::Shape;
 use crate::platform::Failure;
 
 pub(super) use self::condition::operators;
@@ -98,14 +102,14 @@ fn cells<'a>(
     shown.iter().map(cell).collect()
 }
 
-fn fits<'a>(all: &'a [Description], one: &Condition) -> Result<Fits<'a>, Failure> {
+fn fits<'a>(fields: &Fields<'a>, one: &Condition) -> Result<Fits<'a>, Failure> {
     let Condition {
         field,
         is,
         value,
         or_empty,
     } = one;
-    let field = listed(all, field).ok_or(Failure::InvalidRequest)?;
+    let (path, all, field) = fields.find(field)?;
     let kept = kept(all, field);
     let test = Some(()).filter(|()| operators(all, field).contains(is));
     let test = test.and_then(|()| Test::read(kept, *is, value));
@@ -114,6 +118,7 @@ fn fits<'a>(all: &'a [Description], one: &Condition) -> Result<Fits<'a>, Failure
         return Err(Failure::InvalidRequest);
     }
     Ok(Fits {
+        path,
         field,
         is: kept,
         test,
@@ -173,15 +178,10 @@ struct Counted {
     count: i64,
 }
 
-#[derive(Deserialize)]
-struct Keyed {
-    row: Row,
-    keys: Vec<Option<String>>,
-}
-
 /// What `found` has of each row beside its ID and its part.
 #[derive(Clone, Copy)]
 enum With<'a> {
+    Groups(&'a Groups<'a>),
     /// Nothing, for whoever only counts.
     Parts,
     /// What it is worth, as `one`, `chance` and `valued`, for whoever adds up. That needs no order,
@@ -203,11 +203,23 @@ impl<'a> Query<'a> {
     pub(super) async fn read(
         db: &mut PgConnection,
         workspace: Uuid,
-        (kind, all): (&'static dyn Kind, &'a [Description]),
+        (kind, shape): (&'static dyn Kind, &'a Shape),
         asked: Asked<'_>,
     ) -> Result<Self, Failure> {
+        Self::read_from(db, workspace, (kind, shape.of(kind)), Some(shape), asked).await
+    }
+
+    pub(super) async fn read_from(
+        db: &mut PgConnection,
+        workspace: Uuid,
+        (kind, all): (&'static dyn Kind, &'a [Description]),
+        shape: Option<&'a Shape>,
+        asked: Asked<'_>,
+    ) -> Result<Self, Failure> {
+        let fields = Fields { kind, all, shape };
         let field = |key: &str| listed(all, key).ok_or(Failure::InvalidRequest);
         let by = |field, descending| By {
+            path: None,
             field,
             is: kept(all, field),
             descending,
@@ -220,9 +232,19 @@ impl<'a> Query<'a> {
             }
             [] => vec![by(field("name")?, false)],
             several => {
-                let several = several
-                    .iter()
-                    .map(|one| Ok(by(field(&one.field)?, one.descending)));
+                let several = several.iter().map(|one| {
+                    let (path, all, field) = fields.find(&one.field)?;
+                    // Nobody can say which of several records decides.
+                    if path.is_some_and(|path| path.many.is_some()) {
+                        return Err(Failure::InvalidRequest);
+                    }
+                    Ok(By {
+                        path,
+                        field,
+                        is: kept(all, field),
+                        descending: one.descending,
+                    })
+                });
                 several.collect::<Result<_, Failure>>()?
             }
         };
@@ -233,7 +255,7 @@ impl<'a> Query<'a> {
             return Err(Failure::InvalidRequest);
         }
         let shown = cells(kind, all, asked.shown)?;
-        let fits = |one: &Condition| fits(all, one);
+        let fits = |one: &Condition| fits(&fields, one);
         let conditions = asked.conditions.iter().chain(asked.board.also).map(fits);
         let mut conditions = conditions.collect::<Result<Vec<_>, Failure>>()?;
         if let Some(by) = asked.by {
@@ -257,7 +279,8 @@ impl<'a> Query<'a> {
             order.insert(0, by(&BEGINS, false));
         }
         let words: BTreeSet<_> = search.split_whitespace().collect();
-        let is_elsewhere = |by: &By<'_>| matches!(by.field.stored, Stored::Elsewhere(_));
+        let is_elsewhere =
+            |by: &By<'_>| by.path.is_some() || matches!(by.field.stored, Stored::Elsewhere(_));
         let plain = words.is_empty()
             && named.is_none()
             && asked.conditions.is_empty()
@@ -291,7 +314,11 @@ impl<'a> Query<'a> {
 
     /// The fields that a record is asked for, whether all of it has to fit or a part.
     fn asked(&self) -> impl Iterator<Item = &'a Description> {
-        self.conditions.iter().chain(&self.any).map(|one| one.field)
+        self.conditions
+            .iter()
+            .chain(&self.any)
+            .filter(|one| one.path.is_none())
+            .map(|one| one.field)
     }
 
     /// Whether it has every record of the kind that is not in the trash, or all that are.
@@ -310,11 +337,25 @@ impl<'a> Query<'a> {
 
     /// The kinds whose records decide what is in the list and in which order.
     pub(super) fn depends_on(&self) -> Vec<&'static str> {
+        let linked = self
+            .conditions
+            .iter()
+            .chain(&self.any)
+            .map(|one| (one.path, one.field))
+            .chain(self.order.iter().map(|by| (by.path, by.field)));
         let fields = self
             .asked()
             .chain(self.cells().map(|cell| cell.field))
             .chain(self.order.iter().map(|by| by.field));
         let mut kinds = vec![self.kind.name()];
+        for (path, field) in linked {
+            if let Some(path) = path {
+                kinds.push(path.kind.name());
+                if let Stored::Elsewhere(at) = field.stored {
+                    kinds.extend(at.reads);
+                }
+            }
+        }
         for field in fields {
             if let Stored::Elsewhere(at) = field.stored {
                 kinds.extend(at.reads);
@@ -365,7 +406,7 @@ impl<'a> Query<'a> {
     fn rows_with(&self, all: &mut Statement, with: With<'_>) -> Result<(), Failure> {
         let hits = matches!(with, With::Hits);
         let order = match with {
-            With::Parts | With::Worth(_) | With::Adds(..) => &[],
+            With::Groups(_) | With::Parts | With::Worth(_) | With::Adds(..) => &[],
             With::Board(_) | With::Keys | With::Hits => &self.order[..],
         };
         let source = self.source(with, order);
@@ -398,14 +439,20 @@ impl<'a> Query<'a> {
                 all.sql(" AS w").at(word);
             }
         }
-        let added = if let With::Adds(field, missing) = with {
-            all.summand(field, missing)?;
-            Some(field)
-        } else {
-            None
-        };
+        let mut added = Vec::new();
+        if let With::Adds(field, missing) = with {
+            all.summand(field, missing, None)?;
+            added.push(field);
+        }
+        if let With::Groups(groups) = with {
+            groups.columns(all)?;
+            added.extend(groups.local());
+        }
         source.write(all, self.kind.table().name);
-        self.join(all, order, added)?;
+        self.join(all, order, &added)?;
+        if let With::Groups(groups) = with {
+            groups.join(all)?;
+        }
         if let With::Worth(worth) | With::Board(worth) = with {
             all.sql(worth.joins);
         }
@@ -463,7 +510,7 @@ impl<'a> Query<'a> {
         &self,
         all: &mut Statement,
         order: &[By<'_>],
-        added: Option<&Description>,
+        added: &[&Description],
     ) -> Result<(), Failure> {
         let mut joined: Vec<&str> = Vec::new();
         let cuts = self.cuts.iter();
@@ -475,8 +522,12 @@ impl<'a> Query<'a> {
             .asked()
             .filter(|field| !matches!(field.stored, Stored::Elsewhere(at) if at.all.is_some()));
         let fields = conditions.chain(cuts.flatten());
-        let ordered = order.iter().filter(|by| self.local_key(by).is_none());
-        let fields = fields.chain(ordered.map(|by| by.field)).chain(added);
+        let ordered = order
+            .iter()
+            .filter(|by| by.path.is_none() && self.local_key(by).is_none());
+        let fields = fields
+            .chain(ordered.map(|by| by.field))
+            .chain(added.iter().copied());
         let joins = fields.flat_map(|field| match field.stored {
             Stored::Elsewhere(at) => at.joins,
             _ => &[],
@@ -488,6 +539,10 @@ impl<'a> Query<'a> {
             }
         }
         for (at, by) in order.iter().enumerate() {
+            if let Some(path) = by.path {
+                path.join(all, by, at)?;
+                continue;
+            }
             if !matches!(by.is, Type::Person { .. }) {
                 continue;
             }
@@ -496,81 +551,6 @@ impl<'a> Query<'a> {
             all.value(by.field)?;
         }
         Ok(())
-    }
-
-    fn first(
-        &self,
-        workspace: Uuid,
-        from: Option<&Cursor>,
-        limit: i64,
-        days: Option<&Days>,
-    ) -> Result<Statement, Failure> {
-        let table = self.kind.table();
-        let count_only = limit == 0 && from.is_none();
-        let mut all = if !count_only
-            && from.is_none()
-            && let Some(sparse) = self.sparse(workspace, limit + 1)?
-        {
-            sparse
-        } else {
-            let mut all = if count_only {
-                self.found_with(workspace, With::Parts)?
-            } else {
-                self.found(workspace)?
-            };
-            if let Some(days) = days {
-                all.sql("SELECT ").bind(days.total());
-            } else if self.takes_all() && !self.trash {
-                all.sql("SELECT ");
-                self.total(&mut all);
-            } else {
-                all.sql("SELECT (SELECT count(*) FROM found)");
-            }
-            all
-        };
-        if count_only {
-            all.sql(", ARRAY[]::json[]");
-            return Ok(all);
-        }
-        all.sql(", ARRAY(SELECT json_build_object('keys', ");
-        self.keys(&mut all, "p");
-        all.sql(", 'row', row) FROM (");
-        self.after(&mut all, from, limit + 1)?;
-        all.sql(") p JOIN ")
-            .sql(table.name)
-            .sql(" z ON z.workspace_id = $1 AND z.id = p.id");
-        all.sql(" CROSS JOIN LATERAL ")
-            .sql(table.row)
-            .sql("(z) row");
-        self.in_order(&mut all, "p");
-        all.sql(")");
-        Ok(all)
-    }
-
-    /// The rows after `from`, and how many the whole list has.
-    pub(super) async fn rows(
-        &self,
-        db: &mut PgConnection,
-        workspace: Uuid,
-        from: Option<&Cursor>,
-        limit: i64,
-        days: Option<&Days>,
-    ) -> Result<(Listed<Row>, i64), Failure> {
-        let mut all = self.first(workspace, from, limit, days)?;
-        let (count, rows): (i64, Vec<Json<Keyed>>) =
-            all.build_query_as().persistent(false).fetch_one(db).await?;
-        let rows = rows.into_iter().map(|Json(row)| row).collect();
-        let listed = self.page(rows, limit, |last: &Keyed| {
-            (last.row.id(), last.keys.clone())
-        });
-        let rows = listed.rows.into_iter().map(|one| one.row).collect();
-        Ok((
-            Listed {
-                rows,
-                next: listed.next,
-            },
-            count,
-        ))
     }
 
     /// Where the shown fields say what somebody looks for, in the order of the list, and in how

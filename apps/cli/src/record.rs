@@ -43,6 +43,10 @@ pub(crate) const GROUP: Group = Group {
              NAME record list company --where \"employees more than 50\"\n  \
              NAME record list deal --where \"value more than 18k\" --sort \"value desc\"\n  \
              NAME record list deal --where \"expected_close before today\"\n  \
+             NAME record list contact --where \"company.Tier is Gold\"\n  \
+             NAME record list deal --where \"contacts.location contains Oslo\"\n  \
+             NAME record list company --group Tier --sum Budget\n  \
+             NAME record list company --group Tier --within Gold --sort \"employees desc\"\n  \
              NAME record list contact --trash",
             &["kind"],
             listed,
@@ -357,6 +361,9 @@ fn listed(answer: &Value, here: &Here) -> Text {
             Row::new(name(record), &about.join(", "))
         })
         .collect();
+    let rows = answer["groups"]
+        .as_array()
+        .map_or(rows, |heads| asked::group_rows(heads, answer));
     let mut list = dated(title, answer).rows(&rows);
     if let Some(worth) = worth(answer) {
         list = list.line(&worth);
@@ -372,6 +379,7 @@ fn listed(answer: &Value, here: &Here) -> Text {
         None if rows.is_empty() && !asked.is_empty() => {
             list.next(&here.command(&format!("record list {kind}")))
         }
+        None if answer["groups"].is_array() => list,
         None if trash && rows.is_empty() => list,
         None if trash => list.next(&here.command("record restore ID")),
         None if rows.is_empty() => {

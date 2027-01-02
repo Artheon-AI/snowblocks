@@ -127,6 +127,27 @@ impl Kind for Deals {
         "deal"
     }
 
+    fn paths(&self) -> &'static [crate::records::Path] {
+        &[
+            crate::records::Path {
+                name: "company",
+                kind: &super::companies::Companies,
+                local: "r.company",
+                many: None,
+            },
+            crate::records::Path {
+                name: "contacts",
+                kind: &super::contacts::Contacts,
+                local: "r.id",
+                many: Some(crate::records::Through {
+                    table: "deal_contacts",
+                    here: "l.deal_id",
+                    there: "l.contact_id",
+                }),
+            },
+        ]
+    }
+
     fn table(&self) -> Table {
         Table {
             name: "deals",

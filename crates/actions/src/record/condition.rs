@@ -97,9 +97,13 @@ pub(super) fn named<'t>(
             .or_else(|| field["id"].as_str().and_then(|id| behind(given, id)))
             .map(|rest| (field, true, rest));
         let label = text(&field["name"]);
+        let alternate = all(&field["aliases"])
+            .iter()
+            .find_map(|name| behind(given, text(name)));
         let label = behind(given, label)
             .or_else(|| behind(given, &format!("\"{label}\"")))
             .or_else(|| behind(given, &format!("'{label}'")))
+            .or(alternate)
             .map(|rest| (field, false, rest));
         found.extend(key.or(label));
     }
@@ -254,10 +258,7 @@ fn valued(field: &Value, is: &str, value: &str, ahead: bool) -> Result<Value, Pr
             }
             Ok(once.to_string().into())
         }
-        "more_than" | "less_than" => match serde_json::from_str::<Value>(value) {
-            Ok(number) if number.is_number() => Ok(number),
-            _ => wrong("This is no number.", "Write one such as 50.".to_owned()),
-        },
+        "more_than" | "less_than" => super::names::number(field, value),
         "in_last" | "in_next" | "more_than_ago" | "more_than_away" => match value.parse::<u64>() {
             Ok(days) if (1..=MOST_DAYS).contains(&days) => Ok(days.into()),
             _ => wrong(
@@ -382,6 +383,7 @@ fn by(kind: &str, fields: &[Value], given: &str) -> Result<Value, Problem> {
         let next = format!("Write a field, or {} desc.", text(&field["field"]));
         return Err(Problem::new("usage", message, next).with("sort", given.into()));
     }
+    super::paths::only_one(&field).map_err(|problem| problem.with("sort", given.into()))?;
     Ok(json!({ "field": field["field"], "descending": descending.is_some() }))
 }
 
@@ -439,6 +441,12 @@ mod tests {
         Condition::read("contact", &fields(), given)
             .map(|one| (text(&one.field["field"]).to_owned(), one.is, one.value))
             .map_err(|problem| Outcome::from(problem).output(None))
+    }
+
+    #[test]
+    fn thousands_in_a_condition_are_exact() {
+        let (_, _, value) = read("employees more than 1.005k").unwrap();
+        assert_eq!(value, 1005);
     }
 
     #[test]

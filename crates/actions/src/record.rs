@@ -11,6 +11,7 @@ pub(crate) mod find;
 pub(crate) mod names;
 pub mod note;
 mod page;
+mod paths;
 mod save;
 pub mod task;
 mod trash;
@@ -80,7 +81,9 @@ const CURSOR: Argument = Argument::text("cursor", "CURSOR", "From the last answe
 pub const LIST: Action = Action {
     name: "list",
     about: "Lists 50 records per page.",
-    more: "Operators in {record fields}, full notes in {record show}.",
+    more: "Operators in {record fields}. Use company.status or company.Tier on contacts and deals, \
+           contacts.location on deals. One matching contact is enough, is not and is empty require none. \
+           They cannot sort or group. Full notes in {record show}.",
     arguments: &[
         KIND,
         Argument::text(
@@ -97,6 +100,13 @@ pub const LIST: Action = Action {
         ),
         ANY,
         Argument::text("sort", "FIELD", "Such as status, created_at desc"),
+        Argument::text("group", "FIELD", "List groups with counts"),
+        Argument::new("sum", "FIELD", Kind::Texts, "Fields to total per group"),
+        Argument::text(
+            "within",
+            "VALUE",
+            "List rows of this group, empty text for none",
+        ),
         Argument::flag("trash", "The trash instead"),
         CURSOR,
     ],
@@ -294,6 +304,7 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
     input["workspace"] = place.context.clone();
     input["trash"] = trash.into();
     input["worth"] = true.into();
+    paths::group(work, &mut names, kind, &mut input).await?;
     let mut list = work.call("listRecords", input).await?;
     names.learn(&list);
     let records = all(&list["records"]).iter();
@@ -311,6 +322,14 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "cursor": list["next"].take(),
         "labels": names.labels(kind),
     });
+    if let Some(group) = work.text("group") {
+        answer["group"] = group.into();
+        answer["within"] = work.given("within").clone();
+        answer["sum"] = work.texts("sum").into();
+        if list["groups"].is_array() {
+            answer["groups"] = list["groups"].take();
+        }
+    }
     names.dated(&list, &mut answer);
     // Not every kind is worth something.
     if list["sums"].is_object() {
@@ -338,7 +357,7 @@ pub(crate) async fn asked(
     if search.is_some_and(|search| search.chars().count() > condition::LONGEST) {
         return Err(too_many("letters to search for", condition::LONGEST).into());
     }
-    let fields = names.listed(kind);
+    let fields = names.query_fields(work, kind).await?;
     let mut read = Vec::new();
     for given in conditions.iter().chain(&any).copied() {
         let Condition {

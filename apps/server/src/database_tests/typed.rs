@@ -128,8 +128,18 @@ async fn a_repair_reports_only_the_records_that_differed() {
     let id = office.add(who, json!({"first_name":"Ada",(key):18})).await;
     let second = office.add(who, json!({"first_name":"Ben"})).await;
     office.add(who, json!({"first_name":"Cal"})).await;
+    let linked = json!({"first_name":"Dee","companies":[{"new":"Elm"}]});
+    let linked = office.add(who, linked).await;
     let db = office.db.pool().unwrap();
     let workspace = office.business.workspace;
+    sqlx::query!(
+        "UPDATE typed_contacts SET main_company=NULL WHERE workspace_id=$1 AND id=$2",
+        workspace,
+        Uuid::parse_str(&linked).unwrap()
+    )
+    .execute(db)
+    .await
+    .unwrap();
     sqlx::query!(
         "UPDATE typed_contacts SET n1=-1,t1='wrong' WHERE workspace_id=$1 AND id=$2",
         workspace,
@@ -147,8 +157,12 @@ async fn a_repair_reports_only_the_records_that_differed() {
     .await
     .unwrap();
     let changed = rebuild(&office).await;
-    assert_eq!(changed.len(), 2);
-    assert!(changed.contains(&id) && changed.contains(&second));
+    assert_eq!(changed.len(), 3);
+    assert!(
+        [&id, &second, &linked]
+            .iter()
+            .all(|one| changed.contains(one))
+    );
     agrees(&office).await;
     let found = office
         .ok(
@@ -383,7 +397,21 @@ async fn a_sum_of_own_amounts_uses_the_rate_when_asked() {
         .execute(db)
         .await
         .unwrap();
+        let answer = office
+            .ok(
+                who,
+                "records/list",
+                json!({"kind":"contact","group":"owner","sum":[budget,cost]}),
+            )
+            .await;
+        assert_eq!(answer["groups"].as_array().unwrap().len(), 1);
         for key in [budget, cost] {
+            assert_eq!(
+                answer["groups"][0]["sums"][key],
+                json!({
+                    "currency":"USD","total":total,"without_rate":0
+                })
+            );
             let grouped = crate::records::grouped(
                 db,
                 (crate::native_blocks::crm::KINDS, "contact"),

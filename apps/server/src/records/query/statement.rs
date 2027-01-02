@@ -231,6 +231,7 @@ mod tests {
                 FROM generate_series(timestamp '2020-01-01', '2030-01-01', '1 day') day) d WHERE ",
         );
         let fits = Fits {
+            path: None,
             field: &field,
             is: &field.is,
             test: Test::read(&field.is, is, value).unwrap(),

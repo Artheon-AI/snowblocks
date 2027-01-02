@@ -98,6 +98,7 @@ fn command(operations: &[Operation]) -> Command {
                     doctor::command(),
                     people::command(),
                     seed::command(),
+                    seed::fields::command(),
                     large::command(),
                 ]),
         )
@@ -123,6 +124,8 @@ async fn develop(
     let app = App::connect(&ours, operations, typed, call)?;
     if name == Some(seed::NAME) {
         seed::run(&app, &ours).await
+    } else if name == Some(seed::fields::NAME) {
+        seed::fields::run(&app, &ours).await
     } else if name == Some(large::NAME) {
         large::run(&app, &ours, options).await
     } else {

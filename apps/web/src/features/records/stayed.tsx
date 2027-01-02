@@ -11,12 +11,24 @@ import { useSource } from "./source";
 
 /** Something that an undo left as it was: what is there, what the undo wanted, and why. */
 export function StayedValue({ one }: { one: Stayed }) {
+  if (one.option)
+    return <>“{one.option.name}” stayed as it was. Somebody changed or uses it since.</>;
+  if (one.kind === "field")
+    return one.because === "erased" ? (
+      <>A field was erased and did not come back.</>
+    ) : (
+      <>
+        The field {one.name ?? "of this change"} stayed as it was. Somebody changed or uses it
+        since.
+      </>
+    );
+  return <StayedOfRecord {...{ one }} />;
+}
+function StayedOfRecord({ one }: { one: Stayed }) {
   const { records } = useSource();
   const { kind, id, field, want, now, because, has } = one;
   const { fields } = useFields(records, kind);
   const { holds } = useLook(kind) ?? {};
-  if (one.option)
-    return <>“{one.option.name}” stayed as it was. Somebody changed or uses it since.</>;
   const it = <Named {...{ kind, id }} />;
   if (!field) return <WholeRecord {...{ one }} />;
   const found = fields?.find((is) => is.field === field);

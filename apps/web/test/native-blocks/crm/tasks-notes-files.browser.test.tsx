@@ -101,7 +101,7 @@ async function open({
     kinds,
     {
       ...{ ids: nothing, hits: nothing, board: nothing, column: nothing, similar: nothing },
-      ...{ add: nothing, change: nothing, option: nothing, put: nothing },
+      ...{ add: nothing, change: nothing, option: nothing, field: nothing, put: nothing },
       ...{ keepRun: nothing, mentions: nothing, stays: nothing, subjects: nothing },
       list({ kind, trash }) {
         const those = [...listed(), ...others].filter(

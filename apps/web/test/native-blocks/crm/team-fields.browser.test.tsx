@@ -1,0 +1,253 @@
+import { useState } from "react";
+import { expect, it } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-react";
+
+import { Details } from "@/features/native-blocks/crm/details";
+import { kinds } from "@/features/native-blocks/crm/kinds";
+import { FieldsSettings } from "@/features/native-blocks/crm/settings/fields";
+import { AddColumn, ColumnsButton } from "@/features/records/table/columns";
+import type { Shown } from "@/features/records/table/layout";
+import { createRecords } from "@/sync/records/records";
+import type { Column, Field, FieldChange, Problem, Query, Requests } from "@/sync/records/types";
+import { useFields } from "@/sync/records/use-records";
+import "@/styles/globals.css";
+import { own } from "../../own-fields";
+import { InCrm } from "./in-crm";
+
+const builtIn = (field: string, name: string) =>
+  ({
+    ...{ field, name, needed: false, made: false, operators: [] },
+    ...{ type: "text", longest: 200, lines: false },
+  }) as Field;
+const acme = { kind: "company", id: "acme", version: 1, name: "Acme", location: "Oslo" };
+
+/** A server with one company, which has the fields of the team that somebody adds. */
+async function open({ canEdit = true, fields = [] as Field[] } = {}) {
+  let revision = 1;
+  const all: Record<string, Field[]> = {
+    company: [builtIn("name", "Name"), builtIn("location", "Location"), ...fields],
+    deal: [builtIn("title", "Name")],
+    contact: [builtIn("first_name", "First name")],
+  };
+  const asked: { operation: string; change: FieldChange }[] = [];
+  const counted: Query[] = [];
+  const now = { isOffline: false, refuses: undefined as Problem | undefined };
+  const done = new Map<string, string>();
+  const point = () => ({ revision, mark: `at ${String(revision)}` });
+  const around = () => ({ ...point(), linked: [], people: [] });
+  const nothing = () => Promise.resolve(undefined);
+  const requests = new Proxy(
+    {
+      fields: (kind) => Promise.resolve([...(all[kind] ?? [])]),
+      list(query) {
+        counted.push(query);
+        const count = query.where?.length ? 1 : 3;
+        return Promise.resolve({
+          ...{ ...around(), depends_on: ["company"], next: null },
+          ...{ count, records: [] },
+        });
+      },
+      read: () => Promise.resolve({ ...around(), records: [acme] }),
+      field(operation, change) {
+        asked.push({ operation, change });
+        if (now.refuses) return Promise.resolve({ problem: now.refuses });
+        if (!done.has(operation)) {
+          revision++;
+          const list = all[change.kind]!;
+          if ("add" in change) {
+            const made = own(change.add.type, change.add.name);
+            list.push(made);
+            done.set(operation, made.field);
+          } else {
+            const at = list.findIndex(({ id }) => id === change.id);
+            list[at] = { ...list[at]!, ...(change.edit as object) };
+            done.set(operation, list[at].field);
+          }
+        }
+        // It is saved, and the answer gets lost on its way.
+        if (now.isOffline) return nothing();
+        return Promise.resolve({ field: done.get(operation)!, ...point() });
+      },
+    } as Partial<Requests>,
+    { get: (its, name) => its[name as keyof Requests] ?? nothing },
+  ) as Requests;
+  const records = createRecords(kinds, requests, { restored: () => {}, unsaved: () => {} });
+  await Promise.all(["company", "deal", "contact"].map(records.learn));
+  records.show(["acme"]);
+  await expect.poll(() => records.seen("acme")).toBeTruthy();
+  await page.viewport(900, 800);
+
+  function Table() {
+    const [columns, setColumns] = useState<Shown[]>([{ name: "name", width: 200 }]);
+    const { fields } = useFields(records, "company");
+    const its = {
+      ...{ kind: "company", columns, widthOf: () => 100 },
+      arrange: (change: { columns?: Shown[] | undefined }) => setColumns(change.columns ?? []),
+    };
+    const labels = columns.map(({ name }) => records.column({ kind: "company", column: name }));
+    return (
+      <>
+        <p aria-label="Headings">{fields && labels.map((one) => one?.label).join(", ")}</p>
+        <ColumnsButton {...its} />
+        <AddColumn {...its} />
+      </>
+    );
+  }
+  function Record() {
+    const { fields } = useFields(records, "company");
+    return fields && <Details kind="company" id="acme" fields={fields} />;
+  }
+  const show = (what: "settings" | "table" | "record") =>
+    render(
+      <InCrm {...{ records, canEdit }}>
+        {what === "settings" && <FieldsSettings locked={!canEdit} />}
+        {what === "table" && <Table />}
+        {what === "record" && <Record />}
+      </InCrm>,
+    );
+  return { asked, counted, now, records, show };
+}
+const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
+const name = page.getByRole("textbox", { name: "Name", exact: true });
+
+it("adds a choice with its options in the settings and stays on deals", async () => {
+  const p = await open();
+  await p.show("settings");
+  await expect.element(page.getByText("Companies have no fields of your own yet.")).toBeVisible();
+  await page.getByRole("radio", { name: "Deals" }).click({ force: true });
+  await button("New field").click();
+  await button("Choice").click();
+  await button("Add field").click();
+  await expect.element(page.getByText("Give it a name.")).toBeVisible();
+  await name.fill("Tier");
+  await expect.element(page.getByText("Give it a name.")).not.toBeInTheDocument();
+  await page.getByRole("textbox", { name: "Option 1", exact: true }).fill("Gold");
+  await userEvent.keyboard("{Enter}Silver");
+  await button("Add field").click();
+
+  const list = page.getByRole("list", { name: "Your own fields of deals" });
+  await expect.element(list).toHaveTextContent("TierChoice, filled in on 1 of 3");
+  expect(p.asked.map(({ change }) => change)).toEqual([
+    {
+      kind: "deal",
+      add: {
+        ...{ name: "Tier", type: "choice", ask: false },
+        options: [
+          { name: "Gold", colour: "slate" },
+          { name: "Silver", colour: "blue" },
+        ],
+      },
+    },
+  ]);
+});
+
+it("does not count a no as filled in, and renames a field under its line", async () => {
+  const p = await open({ fields: [own("yes_no", "Strategic"), own("rating", "Fit")] });
+  await p.show("settings");
+  await expect.element(page.getByText("Yes or no, filled in on 1 of 3")).toBeVisible();
+  const where = p.counted.flatMap((query) => query.where ?? []);
+  expect(where).toContainEqual({ field: "own.yes_no", is: "is", value: true });
+  expect(where).toContainEqual({ field: "own.rating", is: "filled" });
+
+  await button("More for Fit").click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await name.fill("strategic");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText("A field has this name already.")).toBeVisible();
+  expect(p.asked).toEqual([]);
+  await name.fill("Match");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText("Match", { exact: true })).toBeVisible();
+  await expect.element(button("More for Match")).toHaveFocus();
+  expect(p.asked[0]!.change).toEqual({
+    ...{ kind: "company", id: "id-rating", edit: { name: "Match" }, saw: { name: "Fit" } },
+  });
+});
+
+it("keeps what was written until it is known to be saved, and adds it once", async () => {
+  const p = await open();
+  await p.show("table");
+  p.now.isOffline = true;
+  await button("Add a column").click();
+  await page.getByRole("combobox", { name: "Find a field" }).fill("Fit");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(name).toHaveValue("Fit");
+  await button("Rating").click();
+  await button("Add field").click();
+  await expect.element(page.getByText(/^Could not confirm/)).toBeVisible();
+  await userEvent.click(page.getByLabelText("Headings"), { force: true });
+  await expect.element(name).toHaveValue("Fit");
+
+  p.now.isOffline = false;
+  await button("Try again").click();
+  await expect.element(page.getByLabelText("Headings")).toHaveTextContent("Company, Fit");
+  expect(p.asked[1]).toEqual(p.asked[0]);
+  expect(p.records.fields("company")!.filter((one) => one.name === "Fit")).toHaveLength(1);
+});
+
+it("adds a field from the columns and goes back to them", async () => {
+  const p = await open();
+  await p.show("table");
+  await button("Columns").click();
+  await button("Add a column").last().click();
+  await button("New field").click();
+  await button("Cancel").click();
+  await button("New field").click();
+  await name.fill("Nickname");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("list", { name: "Shown" })).toHaveTextContent("Nickname");
+});
+
+it("adds a field on a record, where it stays in sight while it is empty", async () => {
+  const p = await open();
+  await p.show("record");
+  await button("New field").click();
+  await name.fill("Nickname");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText("Nickname", { exact: true })).toBeVisible();
+});
+
+it("offers a Viewer no form, in no place", async () => {
+  const p = await open({ canEdit: false, fields: [own("rating", "Fit")] });
+  const settings = await p.show("settings");
+  await expect.element(page.getByText("Rating, filled in on 1 of 3")).toBeVisible();
+  await expect.element(button("New field")).not.toBeInTheDocument();
+  await expect.element(button(/^More for/)).not.toBeInTheDocument();
+  await settings.unmount();
+  const table = await p.show("table");
+  await button("Add a column").click();
+  await expect.element(page.getByRole("option", { name: "Fit" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Find a field" }).fill("Else");
+  await expect.element(page.getByText("Nothing found")).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText(/^New field/)).not.toBeInTheDocument();
+  await expect.element(name).not.toBeInTheDocument();
+  await table.unmount();
+  await p.show("record");
+  await expect.element(page.getByText("Oslo")).toBeVisible();
+  await expect.element(button("New field")).not.toBeInTheDocument();
+});
+
+it("keeps what the company says behind one line, and finds it by typing", async () => {
+  const p = await open();
+  const { cellsOf, column } = p.records;
+  const city: Column = {
+    ...column({ kind: "company", column: "location" })!,
+    ...{ label: "City", via: { name: "company", label: "Company" } },
+  };
+  Object.assign(p.records, {
+    cellsOf: (kind: string) => [...cellsOf(kind), "company.city"],
+    column: (at: { kind: string; column: string }) =>
+      at.column === "company.city" ? city : column(at),
+  });
+  await p.show("table");
+  await button("Add a column").click();
+  await expect.element(page.getByRole("option", { name: "City" })).not.toBeInTheDocument();
+  await page.getByRole("option", { name: "More about the company" }).click();
+  await expect.element(page.getByRole("option", { name: "City" })).toBeVisible();
+  await page.getByRole("option", { name: "Company", exact: true }).click();
+  await page.getByRole("combobox", { name: "Find a field" }).fill("city");
+  await page.getByRole("option", { name: "Company › City" }).click();
+  await expect.element(page.getByLabelText("Headings")).toHaveTextContent("Company, City");
+});

@@ -10,7 +10,7 @@ import { Dot } from "@/features/records/value";
 import { cn } from "@/lib/utils";
 import type { OptionAct } from "@/sync/records/act";
 import type { Option, OptionChange, OptionRefused, OptionSays } from "@/sync/records/types";
-import { colours, PickColour } from "./colour";
+import { colours, PickColour } from "@/features/records/option-colour";
 import { Kept, type Refused } from "./kept";
 import { Leaving, type Going } from "./leaving";
 import { useNext } from "./next";

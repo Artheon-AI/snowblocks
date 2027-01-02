@@ -5,7 +5,7 @@ import { dayOf, headOf } from "@/lib/dates";
 import { useTodayHere } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
-import { isChange, isPointer, keyOf } from "@/sync/records/entries";
+import { fieldsOf, isChange, isPointer, keyOf } from "@/sync/records/entries";
 import type { About, Change, Entry as AnyEntry, Pointer } from "@/sync/records/types";
 import { useChangingTimeline, useShown } from "@/sync/records/use-records";
 import { namedIn } from "./changes";
@@ -55,7 +55,7 @@ export function Activity({
   const choices = useChoices(isWhole && isOfRecord ? available : []);
   const known = useMemo(
     // Whoever has no list of the options sees nothing of those.
-    () => seen.filter(({ entry }) => entry !== "options" || saysOptions),
+    () => seen.filter((one) => one.entry !== "options" || saysOptions || fieldsOf(one).length > 0),
     [seen, saysOptions],
   );
   const changes = useMemo(() => known.filter(isChange), [known]);

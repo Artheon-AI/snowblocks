@@ -183,6 +183,9 @@ export function useResults(
           command("Change the pipeline", "Stages, chances and lost reasons", Settings2, () =>
             settings("Pipeline"),
           ),
+          command("Change the fields", "What a company, contact or deal holds", Settings2, () =>
+            settings("Fields"),
+          ),
         ]
       : []),
     ...(records && editsRecords(current.role)

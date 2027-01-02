@@ -22,6 +22,7 @@ import { createNewDay } from "./new-day";
 import { newName } from "./newcomers";
 import { createRuns } from "./runs";
 import { createStore } from "./store";
+import { createFieldChanges } from "./team-fields";
 import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
 import type { Undos } from "./undos";
@@ -155,7 +156,8 @@ export function createRecords(
       told.tell("fields");
     },
   });
-  const { of: kindOf, isSaidElsewhere, onTimelineOf, answers } = createKinds(kinds, fields);
+  const about = createKinds(kinds, fields);
+  const { of: kindOf, isSaidElsewhere, onTimelineOf, optionIn, optionOf, answers } = about;
   const columns = new Map<string, { of: Field[] | undefined; column: Column | undefined }>();
   /** What a cell is about. Nothing as long as nobody knows the fields of its kind. */
   function column({ kind, column: name }: Pick<At, "kind" | "column">) {
@@ -302,13 +304,6 @@ export function createRecords(
 
   const finding = createFind({ store, requests });
 
-  /** The option that a record has in this field. */
-  const optionOf = (record: RecordData, field: string) =>
-    optionIn(record.kind, field, (record as Record<string, unknown>)[field]);
-  function optionIn(kind: string, field: string, chosen: unknown) {
-    const is = fields.get(kind)?.find((one) => one.field === field);
-    return is?.type === "choice" ? is.options.find((one) => one.id === chosen) : undefined;
-  }
   function seenOf(id: string) {
     if (!seen.has(id)) seen.set(id, edits.seen(id));
     return seen.get(id);
@@ -385,9 +380,6 @@ export function createRecords(
     hasNoFields: (kind: string) => learning.hasFailed(kind),
     learn,
     column,
-    /** What the option of a choice is called, also one that the team removed meanwhile. */
-    optionName: ({ kind, column }: Pick<At, "kind" | "column">, id = "") =>
-      optionIn(kind, column, id)?.name ?? "another stage",
     ...answers,
     /** Why nobody can change this cell while its record is as it is, or nothing if they can. */
     barred({ kind, id, column }: At) {
@@ -465,6 +457,10 @@ export function createRecords(
       changeOption: acts.changeOption,
       changedSetting: acts.changedSetting,
       restore: acts.restore,
+      changeField: createFieldChanges({
+        ...{ store, fields, request: requests.field, changed: acts.changedField },
+        ...{ learnAnew: learning.learnAnew, wake: () => ask() },
+      }),
     },
     ...{ erase: acts.erase, undo: acts.undo },
     /** The undo of a run that somebody can go on with. */

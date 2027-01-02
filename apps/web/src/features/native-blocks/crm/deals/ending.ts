@@ -1,5 +1,6 @@
 import type { Move } from "@/sync/records/moves";
-import type { Act } from "@/sync/records/act";
+import type { Act, Filter } from "@/sync/records/act";
+import { isLarge } from "@/sync/records/acts";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Also } from "@/sync/records/steps";
 import type { Option } from "@/sync/records/types";
@@ -8,7 +9,7 @@ import { hasEnded, type Standing } from "./days";
 
 const stageOfDeal = { kind: "deal", column: "stage" };
 /** What somebody saw of the deals that they move. */
-type How = Pick<Move, "place" | "from" | "stood">;
+type How = Pick<Move, "place" | "from" | "stood" | "filter">;
 /** What a window asks before anything is saved. */
 export type Asking =
   | {
@@ -51,7 +52,8 @@ export function endingOf(records: RecordsOfPage, zone: string, ask: (asking: Ask
   function move(ids: string[], to: string, how: How = {}) {
     const means = stagesOf(records).find(({ id }) => id === to)?.means;
     const isElsewhere = (id: string) => (how.from?.get(id) ?? dealOf(records, id)?.stage) !== to;
-    const others = means === "lost" ? ids.filter(isElsewhere) : [];
+    // Of more than one save takes nobody read each one.
+    const others = means !== "lost" ? [] : isLarge(ids) ? ids : ids.filter(isElsewhere);
     if (others.length) {
       ask({ window: "lost", ids: others, to, how });
       return false;
@@ -62,9 +64,9 @@ export function endingOf(records: RecordsOfPage, zone: string, ask: (asking: Ask
   return {
     move,
     /** Every stage goes that way, also where a cell says it. */
-    choose(ids: string[], at: { kind: string; column: string }, next: string) {
+    choose(ids: string[], at: { kind: string; column: string }, next: string, filter?: Filter) {
       if (at.kind !== stageOfDeal.kind || at.column !== stageOfDeal.column) return false;
-      move(ids, next);
+      move(ids, next, { filter });
       return true;
     },
     /** Change why a deal was lost. */

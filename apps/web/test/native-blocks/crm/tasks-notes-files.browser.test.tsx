@@ -104,6 +104,9 @@ async function open({
       ...{ add: nothing, change: nothing, option: nothing, field: nothing, put: nothing },
       ...{
         keepRun: nothing,
+        large: nothing,
+        job: nothing,
+        stopJob: nothing,
         trashedFields: () => Promise.resolve([]),
         countedFields: nothing,
         mentions: nothing,

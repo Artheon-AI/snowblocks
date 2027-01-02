@@ -9,22 +9,27 @@ export type Undos = {
   delete: (run: string) => void;
   clear: () => void;
 };
+/**
+ * The large changes of this person of which a message still stands, by their job. One that takes
+ * something back says whether that counts `again` then.
+ */
+export type OwnJobs = Undos & { keys: () => Iterable<string> };
 type Ended = (
   place: { instance_id: string; account_id: string; workspace_id: string },
   membership_id: string,
 ) => boolean;
-const START = "snowblocks:undos:";
+const START = { undos: "snowblocks:undos:", jobs: "snowblocks:jobs:" };
+const starts = Object.values(START);
 
 /**
- * What this machine keeps of them, so that somebody can go on after a reload: two random IDs. They
+ * What this machine keeps of them, so that somebody can go on after a reload: random IDs. They
  * belong to the membership, like the tabs that are saved.
  */
-export function undosOf({
-  actor,
-  workspace_id,
-  membership_id,
-}: components["schemas"]["WorkspaceContext"]): Undos {
-  const key = [START + actor.instance_id, actor.account_id, workspace_id, membership_id].join(":");
+function keptOf(
+  start: string,
+  { actor, workspace_id, membership_id }: components["schemas"]["WorkspaceContext"],
+): OwnJobs {
+  const key = [start + actor.instance_id, actor.account_id, workspace_id, membership_id].join(":");
   const all = () => {
     try {
       return new Map(JSON.parse(read("localStorage", key) ?? "[]") as [string, string][]);
@@ -37,6 +42,7 @@ export function undosOf({
       ? write("localStorage", key, JSON.stringify([...now]))
       : removeKeys((one) => one === key);
   return {
+    keys: () => [...all().keys()],
     get: (run) => all().get(run),
     set: (run, undo) => save(all().set(run, undo)),
     delete(run) {
@@ -46,12 +52,24 @@ export function undosOf({
     clear: () => save(new Map()),
   };
 }
+type Context = components["schemas"]["WorkspaceContext"];
+export const undosOf = (context: Context): Undos => keptOf(START.undos, context);
+export const ownJobsOf = (context: Context) => keptOf(START.jobs, context);
+/** Hear that one of them was closed in another window. */
+export function watchOwnJobs(changed: () => void) {
+  const heard = ({ key }: StorageEvent) => {
+    if (!key || key.startsWith(START.jobs)) changed();
+  };
+  window.addEventListener("storage", heard);
+  return () => window.removeEventListener("storage", heard);
+}
 /** Remove those of everything that ended. */
 export function forgetUndos(ended: Ended) {
   const isEnded = (key: string) => {
-    if (!key.startsWith(START)) return false;
+    const start = starts.find((one) => key.startsWith(one));
+    if (!start) return false;
     const [instance_id = "", account_id = "", workspace_id = "", membership_id = ""] = key
-      .slice(START.length)
+      .slice(start.length)
       .split(":");
     return ended({ instance_id, account_id, workspace_id }, membership_id);
   };

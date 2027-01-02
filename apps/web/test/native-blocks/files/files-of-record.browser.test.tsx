@@ -53,6 +53,9 @@ async function open({ canEdit = true, files = [], transfers, add, move }: Given 
       ...{ change: nothing, option: nothing, field: nothing, put: nothing, save: nothing },
       ...{
         keepRun: nothing,
+        large: nothing,
+        job: nothing,
+        stopJob: nothing,
         trashedFields: nothing,
         countedFields: nothing,
         mentions: nothing,

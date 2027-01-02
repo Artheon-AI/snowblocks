@@ -34,6 +34,14 @@ export type Did =
       ids: string[];
       isNamed?: boolean;
     }
+  /** Something that the server does to more records than one save takes, by itself and in parts. */
+  | {
+      did: "large";
+      kind: string;
+      /** The fields that it sets, by what the records call them. Without any they go to the trash. */
+      fields: string[];
+      records: number;
+    }
   /** Cards of a board in another column. All of them had ended before, if they are `open` again. */
   | ({ did: "moved"; open?: boolean } & Cards)
   /** Something else that goes with the option that they have, and keep. */

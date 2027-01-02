@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSource } from "@/features/records/source";
-import { MOST_AT_ONCE } from "@/sync/records/acts";
+import type { Filter } from "@/sync/records/act";
 import { cn } from "@/lib/utils";
 import { EditField, NewValue, useCanSay } from "./edit-many";
 import type { Ticks } from "./ticks";
@@ -16,7 +16,7 @@ const Rule = () => <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-hair-2
 export function Tool({
   icon: Icon,
   label,
-  isOff,
+  isOff = false,
   hides = "@max-3xl/page:hidden",
   className = "w-64",
   turned,
@@ -24,7 +24,7 @@ export function Tool({
 }: {
   icon: LucideIcon;
   label: string;
-  isOff: boolean;
+  isOff?: boolean;
   /** Hides the word where the bar has no room for it. */
   hides?: string;
   className?: string;
@@ -67,6 +67,7 @@ export function Ticked({
   kind,
   ticks,
   count,
+  filter,
   remove,
   clear,
   label = "Selected rows",
@@ -79,6 +80,8 @@ export function Ticked({
   isOver?: boolean;
   /** How many rows there are. */
   count: number;
+  /** What the list is asked for, as long as the page shows what that gives now. */
+  filter?: Filter | undefined;
   /** Delete these, as one change. */
   remove: (ids: string[]) => void;
   clear: () => void;
@@ -89,8 +92,8 @@ export function Ticked({
   const { size } = ticks.ids;
   // What somebody typed stays with them, also when they became a Viewer meanwhile.
   if ((!size && !ticks.isWaiting) || (!canEdit && !isAsking)) return null;
-  // One change has no more records, and nobody deletes only a part of what they ticked.
-  const isTooMany = size > MOST_AT_ONCE;
+  // What fits by now is changed, and not only the rows that this page has read.
+  const all = { ids: [...ticks.ids], filter: ticks.isAll ? filter : undefined };
   return (
     <div
       className={cn(
@@ -114,30 +117,24 @@ export function Ticked({
           </Button>
         )}
         <Rule />
-        {isTooMany && !ticks.isWaiting && (
-          <span id="too-many" role="status" className="px-1.5 text-text-2">
-            Up to {MOST_AT_ONCE} can be changed at once
-          </span>
-        )}
         {!ticks.isWaiting && (
           <Tool
             icon={PencilLine}
             label="Edit a field"
-            isOff={isTooMany}
             turned={(isOpen) => {
               setAsking(isOpen);
               if (!isOpen && !canEdit) clear();
             }}
           >
-            {(close) => <EditField {...{ kind, close }} ids={[...ticks.ids]} />}
+            {(close) => <EditField {...{ kind, close, ...all }} />}
           </Tool>
         )}
         {canEdit &&
           !ticks.isWaiting &&
           records.cellsOf(kind).includes("owner") &&
           canSay("owner") && (
-            <Tool icon={UserRound} label="Assign" isOff={isTooMany}>
-              {(close) => <NewValue {...{ kind, close }} column="owner" ids={[...ticks.ids]} />}
+            <Tool icon={UserRound} label="Assign">
+              {(close) => <NewValue {...{ kind, close, ...all }} column="owner" />}
             </Tool>
           )}
         {canEdit && !ticks.isWaiting && (
@@ -146,11 +143,8 @@ export function Ticked({
             size="sm"
             aria-label="Delete"
             title="Delete"
-            disabled={isTooMany}
-            focusableWhenDisabled
-            aria-describedby={isTooMany ? "too-many" : undefined}
             className="px-2 max-sm:size-11"
-            onClick={() => remove([...ticks.ids])}
+            onClick={() => remove(all.ids)}
           >
             <Trash2 aria-hidden /> <span className="@max-3xl/page:hidden">Delete</span>
           </Button>

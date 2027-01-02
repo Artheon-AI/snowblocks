@@ -1,6 +1,9 @@
 import { calledAmong } from "@/components/person";
 import type { Act, Kept } from "@/sync/records/act";
+import { MOST_AT_ONCE } from "@/sync/records/acts";
+import type { Left } from "@/sync/records/for-many";
 import { idsOf } from "@/sync/records/steps";
+import type { Skipped } from "@/sync/records/types";
 import { small } from "./changes";
 import { NameOf } from "./record-link";
 import { useCount, useCounts } from "./record-mark";
@@ -36,29 +39,52 @@ export function SetTo({
   }
   return what.want ? `${all} assigned` : `${all} without an owner`;
 }
+/** Why some of several records keep what they say, in one sentence wherever that is said. */
+export function useWhy() {
+  const { records } = useSource();
+  const counted = useCounts();
+  return (
+    { kind, column, label }: { kind: string; column: string; label: string },
+    why: Left | Skipped,
+    count: number,
+  ) => {
+    const [some, isOne] = [counted(kind, count), count === 1];
+    const [has, is] = isOne ? ["has", "is"] : ["have", "are"];
+    const at = { kind, column };
+    switch (why) {
+      case "borrowed":
+        return `${some} ${has} the ${label} of the ${records.borrows(at)?.kind ?? "company"}`;
+      case "nowhere":
+        return `${some} ${has} no ${records.columnOnce(at)?.needs ?? "company"}`;
+      case "alone":
+        return `${some} ${isOne ? "needs" : "need"} ${records.needsOneOf(kind) ?? "another one"}`;
+      case "barred":
+        return `${some} ${isOne ? "stays" : "stay"} the same. ${records.onlyWhere(at) ?? ""}`.trim();
+      case "changed":
+        return `${some} changed since`;
+      case "trashed":
+        return `${some} ${is} in the trash`;
+      case "missing":
+      case "erased":
+        return `${some} ${is} not there any more`;
+      case "taken":
+        return `${some} would say what only one record can have`;
+      case "only_reads":
+        return `${some} cannot be given to a Viewer`;
+      default:
+        return `${some} cannot say this`;
+    }
+  };
+}
 /** Which of several records kept what they say, and why. Each of them is a line of its own. */
 export function useLeft() {
   const { records } = useSource();
-  const counted = useCounts();
+  const say = useWhy();
   return ({ what, left = [], change }: Act): string[] => {
     if (what.did !== "set") return [];
-    const { kind, column } = what;
     const label = small(records.column(what)?.label ?? what.label);
     const others = left.filter(({ why }) => why !== "same");
-    const lines = others.map(({ why, count }) => {
-      const [some, isOne] = [counted(kind, count), count === 1];
-      const has = isOne ? "has" : "have";
-      switch (why) {
-        case "borrowed":
-          return `${some} ${has} the ${label} of the ${records.borrows(what)?.kind ?? "company"}`;
-        case "nowhere":
-          return `${some} ${has} no ${records.column(what)?.needs ?? "company"}`;
-        case "alone":
-          return `${some} ${isOne ? "needs" : "need"} ${records.needsOneOf(kind) ?? "another one"}`;
-        default:
-          return `${some} ${isOne ? "stays" : "stay"} the same. ${records.onlyWhere({ kind, column }) ?? ""}`;
-      }
-    });
+    const lines = others.map(({ why, count }) => say({ ...what, label }, why, count));
     return change || !others.length || others.length === left.length
       ? lines
       : [...lines, "The others say that already"];
@@ -160,6 +186,8 @@ export function whyNoneOf(problem: Act["problem"], label: string) {
       return "Only one record can have this.";
     case "invalid":
       return "This does not fit.";
+    case "too_many":
+      return `The ${small(label)} can be changed for up to ${String(MOST_AT_ONCE)} at once.`;
     default:
       return "Check your access and try again.";
   }

@@ -8,7 +8,6 @@ import { useSource } from "@/features/records/source";
 import { goneFrom } from "@/features/records/way";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
-import { MOST_AT_ONCE } from "@/sync/records/acts";
 import type { Query } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
 
@@ -84,7 +83,6 @@ export function RowMenu({
             {canEdit && !isGone && (
               <MenuItem
                 tone="danger"
-                disabled={count > MOST_AT_ONCE}
                 onClick={() => (count > 1 ? remove(last.ids) : records.delete({ kind, id }))}
               >
                 <Trash2 aria-hidden /> Delete

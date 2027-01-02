@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import { useCell, useMarked, useOpen, useSeen } from "@/sync/records/use-records";
-import { oneOf } from "./changes";
+import { oneOf, small } from "./changes";
 import { FieldMenu } from "./field-menu";
 import { Place } from "./place";
 import { hintOf, useAgentName } from "./run-line";
@@ -99,7 +99,7 @@ export function FieldLine({ at }: { at: At }) {
   const label = records.column(at)!.label;
   return (
     <Line label={label} about={all}>
-      <Place at={all} label={label.toLowerCase()} className="pr-7" />
+      <Place at={all} label={small(label)} className="pr-7" />
     </Line>
   );
 }
@@ -125,7 +125,7 @@ function EachLine({ at }: { at: At }) {
       }
       below={hasMore && <Others {...{ at, isAdding, setAdding }} />}
     >
-      <Place at={at} label={label.toLowerCase()} className="pr-7" />
+      <Place at={at} label={small(label)} className="pr-7" />
     </Line>
   );
 }
@@ -139,7 +139,7 @@ export function PartLine({ at }: { at: At }) {
   return (
     <Line label={label} about={at}>
       {linked ? (
-        <Place key={linked} at={at} label={label.toLowerCase()} className="pr-7" />
+        <Place key={linked} at={at} label={small(label)} className="pr-7" />
       ) : (
         <p className="flex min-h-(--row-h) items-center px-2 text-text-3 max-sm:min-h-11">
           <span className="truncate">Needs a {needs}</span>

@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { small } from "@/features/records/changes";
 import { needsYou, Notice } from "@/features/records/notice";
 import { useSource, wordsOf } from "@/features/records/source";
 import { useToday } from "@/lib/today";
@@ -49,14 +50,14 @@ function Needing({ at, open }: { at: At; open: (() => void) | undefined }) {
     return (
       <Button variant="outline" size="sm" className="max-w-60" onClick={open}>
         <span className="truncate">
-          {name}, {column.label.toLowerCase()}
+          {name}, {small(column.label)}
         </span>
       </Button>
     );
   return (
     <div className="flex max-w-80 min-w-0 flex-col gap-1 rounded-lg border border-hair-2 bg-panel p-(--space-2-5)">
       <span className="wrap-anywhere">
-        {name}, {column.label.toLowerCase()}: {words(cell.text)}
+        {name}, {small(column.label)}: {words(cell.text)}
       </span>
       <Notice {...{ at, cell, column }} says={isLine ? words : undefined} done={() => {}} />
     </div>

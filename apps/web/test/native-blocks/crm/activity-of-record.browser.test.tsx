@@ -74,6 +74,9 @@ async function open(
       ...{ similar: nothing, add: nothing, change: nothing, erase: nothing, run: nothing },
       ...{
         keepRun: nothing,
+        large: nothing,
+        job: nothing,
+        stopJob: nothing,
         trashedFields: nothing,
         countedFields: nothing,
         option: nothing,

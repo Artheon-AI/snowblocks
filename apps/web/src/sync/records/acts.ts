@@ -254,12 +254,11 @@ export function createActs({
     follow: (act, job) => void large.follow(act, job),
   });
   const large = createLarge({
-    ...{ requests, jobs, own, me, edits, isGone, begin, set, drop, ask, made },
+    ...{ requests, jobs, own, me, edits, rows, isGone, begin, set, drop, ask, made },
     all: () => all,
     finishUndo: (act) => void undoing(act),
     steps: told,
-    over({ does, what }) {
-      if (does === "delete" && what.did === "large") rows.settle(what.kind);
+    over() {
       boards.refresh();
       wake();
     },

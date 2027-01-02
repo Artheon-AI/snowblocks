@@ -255,7 +255,7 @@ it("changes a value of each type where it stands", async () => {
   await expect.poll(() => text(line("employees"))).toContain("12,000");
   expect(await write("website", "berg.example")).toEqual([["website", "berg.example"]]);
   await expect.element(page.getByRole("link", { name: "berg.example" })).toBeVisible();
-  expect(await write("linkedin", "linkedin.com/in/ada")).toEqual([
+  expect(await write("LinkedIn", "linkedin.com/in/ada")).toEqual([
     ["linkedin", "linkedin.com/in/ada"],
   ]);
   await change("started").click();

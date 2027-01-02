@@ -109,14 +109,14 @@ function server() {
       return { id, account_id, kind, fields, total, done, changed, skipped, same, ended };
     });
   const kept = new Map<string, string>();
-  async function page() {
+  async function page({ isFresh = false } = {}) {
     const heard = { unsaved: 0 };
     const records = createRecords(kinds, requests, {
       restored: () => {},
       unsaved: (count) => (heard.unsaved = count),
       ...{ own: kept, me: "me" },
     });
-    await records.learn("contact");
+    if (!isFresh) await records.learn("contact");
     const point = { revision: 1, mark: "1" };
     records.show(["id-1"]);
     await settled();
@@ -220,8 +220,10 @@ test("its message is there after a reload and in another window, until they clos
   expect(other.act()).toMatchObject({ state: "doing", does: "edit", change: "run-1" });
   s.step("job-1", { state: "done", done: 600, changed: 600 });
   // It ended while no page was there.
-  const next = await s.page();
+  const next = await s.page({ isFresh: true });
   await next.hear();
+  // It names what was changed, although nobody looked at a record there.
+  expect(next.records.column(status)).toMatchObject({ label: "Status" });
   expect(next.act()).toMatchObject({ state: "done", job: { changed: 600 } });
   expect(next.records.acts()).toHaveLength(1);
   next.records.large.closed(next.act()!.id);

@@ -114,6 +114,8 @@ export function createJobs({
       stale.forEach((id) => void read(id));
     },
     take,
+    /** Everything about one that this page does not know yet. */
+    ask: requests.job,
     /** Read the rest of one as long as somebody needs it. */
     follow(id: string) {
       followed.set(id, (followed.get(id) ?? 0) + 1);

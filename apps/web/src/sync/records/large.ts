@@ -2,6 +2,7 @@ import { readMoney } from "@/lib/amounts";
 import type { Act, Filter, Setting } from "./act";
 import { valueFrom } from "./columns";
 import type { At } from "./edits";
+import type { Rows } from "./finishing";
 import { hasEnded, type Jobs } from "./jobs";
 import type { Move } from "./moves";
 import type { Did } from "./steps";
@@ -53,6 +54,7 @@ export function createLarge({
   me,
   all,
   edits,
+  rows,
   isGone,
   begin,
   set,
@@ -63,7 +65,7 @@ export function createLarge({
   made,
   over,
 }: {
-  requests: Pick<Requests, "large" | "job">;
+  requests: Pick<Requests, "large">;
   jobs: Jobs;
   /** Those of which a message stands, also after a reload. */
   own: OwnJobs;
@@ -71,6 +73,7 @@ export function createLarge({
   me: string;
   all: () => Act[];
   edits: { finish: (id: string) => void; settled: (id: string) => Promise<void> };
+  rows: Pick<Rows, "settle">;
   isGone: (at: Pick<At, "kind" | "column">, anew?: boolean) => Promise<boolean>;
   begin: (act: Act) => Act;
   set: (id: string, change: Partial<Act>) => void;
@@ -85,7 +88,7 @@ export function createLarge({
   };
   made: () => void;
   /** Nothing more of it changes. */
-  over: (act: Act) => void;
+  over: () => void;
 }) {
   /** What was asked for and refused because other records fit by now. */
   const asked = new Map<string, { what: Large; ids: string[] }>();
@@ -107,7 +110,8 @@ export function createLarge({
     if (act.does === "undo") return finishUndo(act);
     if (!last.changed) steps.dropped(act.id);
     set(act.id, { state: stateOf(last) });
-    over(act);
+    if (act.does === "delete") rows.settle(job.kind);
+    over();
   }
 
   async function start(
@@ -172,7 +176,7 @@ export function createLarge({
   async function learn(id: string) {
     if (reading.has(id)) return;
     reading.add(id);
-    const answer = await requests.job(id);
+    const answer = await jobs.ask(id);
     reading.delete(id);
     if (answer) adopt(answer);
     else if (answer === null) own.delete(id);

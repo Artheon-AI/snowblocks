@@ -300,6 +300,45 @@ async fn from_trash(
     Ok(after.changed(kind, before, FieldDid::Restored, 0))
 }
 
+async fn snapshot(
+    write: &mut Write,
+    actor: &Actor,
+    fields: &Fields,
+    input: &ChangeField,
+) -> Result<Vec<crate::records::options::Placed>, Failure> {
+    Ok(
+        if input
+            .edit
+            .as_ref()
+            .is_some_and(|edit| edit.options.is_some())
+        {
+            let key = input
+                .id
+                .as_deref()
+                .and_then(id)
+                .ok_or(Failure::InvalidRequest)?;
+            let before = fields
+                .all
+                .iter()
+                .find(|f| f.id == key && !f.removed)
+                .ok_or(Failure::FieldUnknown)?;
+            let list = format!("{}.{}", input.kind, before.key);
+            let matches = input.saw.as_ref().is_some_and(|saw| before.saw(saw));
+            options::form::snapshot(
+                write,
+                actor.workspace,
+                &list,
+                input,
+                (&before.name, before.ask),
+                matches,
+            )
+            .await?
+        } else {
+            Vec::new()
+        },
+    )
+}
+
 async fn apply(
     write: &mut Write,
     actor: &Actor,
@@ -417,35 +456,7 @@ pub(crate) async fn change(
         } else {
             options::alone(&mut write, actor.workspace).await?;
             let fields = Fields::read(&mut write, kinds, actor.workspace, &input.kind).await?;
-            let snapshot = if input
-                .edit
-                .as_ref()
-                .is_some_and(|edit| edit.options.is_some())
-            {
-                let key = input
-                    .id
-                    .as_deref()
-                    .and_then(id)
-                    .ok_or(Failure::InvalidRequest)?;
-                let before = fields
-                    .all
-                    .iter()
-                    .find(|f| f.id == key && !f.removed)
-                    .ok_or(Failure::FieldUnknown)?;
-                let list = format!("{}.{}", input.kind, before.key);
-                let matches = input.saw.as_ref().is_some_and(|saw| before.saw(saw));
-                options::form::snapshot(
-                    &mut write,
-                    actor.workspace,
-                    &list,
-                    &input,
-                    (&before.name, before.ask),
-                    matches,
-                )
-                .await?
-            } else {
-                Vec::new()
-            };
+            let snapshot = snapshot(&mut write, &actor, &fields, &input).await?;
             let mut field = apply(&mut write, &actor, &fields, &input).await?;
             let (options, done) =
                 options::form::save(&mut write, kinds, &actor, &field, &snapshot, &input).await?;

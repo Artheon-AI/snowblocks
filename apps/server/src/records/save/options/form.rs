@@ -62,11 +62,7 @@ pub(in crate::records::save) async fn save(
     }
     let workspace = actor.workspace;
     let name = format!("{}.{}", field.kind, field.key);
-    let list = Plain {
-        name: &name,
-        least: 0,
-        keep: None,
-    };
+    let list = Plain::own(&name);
     let offered = all.iter().filter(|row| !row.option.removed);
     let unchanged = offered.clone().map(|one| one.option.id).eq(rows
         .iter()
@@ -142,43 +138,7 @@ pub(in crate::records::save) async fn save(
     if !existing.is_empty() {
         return Err(Failure::InvalidRequest);
     }
-    go(
-        write,
-        workspace,
-        removed.iter().map(|(row, _)| row.option.id).collect(),
-    )
-    .await?;
-    let mut transfers = BTreeMap::new();
-    for (before, remove) in removed {
-        let key = before.option.id;
-        let to = match remove.to.as_deref() {
-            Some("none") => None,
-            Some(text) => {
-                Some(&super::offered(&active, id(text).ok_or(Failure::InvalidRequest)?)?.option)
-            }
-            None => {
-                let instead = active.first().map(|v| &v.option);
-                if let Some(why) = used(write, kinds, workspace, &list, key, instead).await? {
-                    return Err(why);
-                }
-                None
-            }
-        };
-        let mut after = before.clone();
-        after.option.removed = true;
-        after.option.successor = to.map(|one| one.id);
-        put(write, workspace, &list, before, &after).await?;
-        let mut change = told(
-            &list,
-            OptionDid::Removed,
-            before,
-            &after,
-            to.map(Into::into),
-        );
-        change.empty = remove.to.as_deref() == Some("none");
-        changes.push(change);
-        transfers.insert(key, after.option.successor);
-    }
+    let transfers = remove(write, kinds, actor, &list, &active, removed, &mut changes).await?;
     let done = if transfers.is_empty() {
         Vec::new()
     } else {
@@ -193,6 +153,50 @@ pub(in crate::records::save) async fn save(
         .await?
     };
     Ok(((!changes.is_empty()).then(|| json!(changes)), done))
+}
+
+async fn remove(
+    write: &mut Write,
+    kinds: Kinds,
+    actor: &Actor,
+    list: &dyn List,
+    active: &[Placed],
+    removed: Vec<(&Placed, &crate::records::options::RemoveOption)>,
+    changes: &mut Vec<ChangedOption>,
+) -> Result<BTreeMap<uuid::Uuid, Option<uuid::Uuid>>, Failure> {
+    let workspace = actor.workspace;
+    go(
+        write,
+        workspace,
+        removed.iter().map(|(row, _)| row.option.id).collect(),
+    )
+    .await?;
+    let mut transfers = BTreeMap::new();
+    for (before, remove) in removed {
+        let key = before.option.id;
+        let to = match remove.to.as_deref() {
+            Some("none") => None,
+            Some(text) => {
+                Some(&super::offered(active, id(text).ok_or(Failure::InvalidRequest)?)?.option)
+            }
+            None => {
+                let instead = active.first().map(|v| &v.option);
+                if let Some(why) = used(write, kinds, workspace, list, key, instead).await? {
+                    return Err(why);
+                }
+                None
+            }
+        };
+        let mut after = before.clone();
+        after.option.removed = true;
+        after.option.successor = to.map(|one| one.id);
+        put(write, workspace, list, before, &after).await?;
+        let mut change = told(list, OptionDid::Removed, before, &after, to.map(Into::into));
+        change.empty = remove.to.as_deref() == Some("none");
+        changes.push(change);
+        transfers.insert(key, after.option.successor);
+    }
+    Ok(transfers)
 }
 
 fn wish(row: &FieldOptionRow) -> OptionSays {

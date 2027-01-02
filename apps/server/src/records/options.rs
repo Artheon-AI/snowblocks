@@ -194,6 +194,16 @@ pub(crate) struct Plain<'a> {
     pub(crate) keep: Option<&'a str>,
 }
 
+impl<'a> Plain<'a> {
+    pub(super) fn own(name: &'a str) -> Self {
+        Self {
+            name,
+            least: 0,
+            keep: None,
+        }
+    }
+}
+
 impl List for Plain<'_> {
     fn name(&self) -> &str {
         self.name
@@ -419,7 +429,7 @@ mod tests {
     struct Closed;
 
     impl List for Closed {
-        fn name(&self) -> &str {
+        fn name(&self) -> &'static str {
             "closed"
         }
 

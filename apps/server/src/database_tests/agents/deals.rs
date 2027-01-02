@@ -455,7 +455,7 @@ async fn agents_and_people_change_options_with_the_same_rights() {
     let owner = agent(&door, &team.owner).await;
     let editor = agent(&door, &editor).await;
     let viewer = agent(&door, &joins(&door.db, &team, "viewer").await).await;
-    for who in [&owner, &editor, &viewer] {
+    for (who, manages) in [(&owner, true), (&editor, false), (&viewer, false)] {
         let (added, failed) = call(
             &door,
             who,
@@ -463,7 +463,7 @@ async fn agents_and_people_change_options_with_the_same_rights() {
             json!({"kind":"industry","name":"Logistics"}),
         )
         .await;
-        if std::ptr::eq(who, &owner) {
+        if manages {
             assert!(!failed, "{added}");
             assert!(added["change"].is_string());
             let (_, failed) = call(&door, who, "record_undo", json!({"id":added["change"]})).await;

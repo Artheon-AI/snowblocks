@@ -555,10 +555,10 @@ async fn inline_options_save_with_the_value_and_undo_with_it() {
         .post(who, "records/save", super::records::saving(mixed))
         .await;
     assert_eq!(denied.0, 403);
-    assert!(options().await.is_empty());
+    assert_eq!(options().await, Vec::<Value>::new());
     let refused = json!([add,{"kind":"contact","add":{"unknown":true}}]);
-    assert!(!office.refused(who, refused).await.is_empty());
-    assert!(options().await.is_empty());
+    assert_ne!(office.refused(who, refused).await, Vec::<Value>::new());
+    assert_eq!(options().await, Vec::<Value>::new());
     let save = super::records::saving(json!([add]));
     let saved = office.ok(who, "records/save", save.clone()).await;
     assert_eq!(office.ok(who, "records/save", save).await, saved);
@@ -577,10 +577,14 @@ async fn inline_options_save_with_the_value_and_undo_with_it() {
     assert_eq!(options().await.len(), 1);
     let another = office.add(who, json!({"first_name":"Ben"})).await;
     let silver = read().await[key].clone();
-    let fill = |id: &Value, name: &str| {
-        office.save(who,json!([edit(id,json!([{"field":key,"saw":if id.is_string() && id==&saved["records"][0]["id"]{silver.clone()}else{Value::Null},"want":{"new":name}}]))]))
+    let fill = |id: &Value, saw: Value, name: &str| {
+        let changes = json!([{"field":key,"saw":saw,"want":{"new":name}}]);
+        office.save(who, json!([edit(id, changes)]))
     };
-    let (a, b) = tokio::join!(fill(id, "Ice Blue"), fill(&json!(another), " Íce  BLUE "));
+    let (a, b) = tokio::join!(
+        fill(id, silver, "Ice Blue"),
+        fill(&json!(another), Value::Null, " Íce  BLUE ")
+    );
     assert_eq!(options().await.len(), 2, "{a} {b}");
     assert_eq!(read().await[key], office.read(who, &another).await[key]);
 }

@@ -90,11 +90,7 @@ pub(in crate::records::save) async fn give_back(
             returned.deferred.push(was.clone());
             continue;
         }
-        let plain = crate::records::Plain {
-            name: &was.list,
-            least: 0,
-            keep: None,
-        };
+        let plain = crate::records::Plain::own(&was.list);
         let list: &dyn List = match list_of(kinds, &was.list) {
             Some(one) => one,
             None => &plain,
@@ -127,43 +123,9 @@ pub(in crate::records::save) async fn give_back(
                 continue;
             }
         }
-        let mut after = before.clone();
-        let other_names = |name: &str| taken(&rest, changed, name);
-        if before.option.removed && was.what == OptionDid::Removed {
-            let because = if other_names(&before.option.name) {
-                Some(Stays::Taken)
-            } else if list.settle(&rest, None, &mut after.option).is_err() {
-                Some(Stays::Invalid)
-            } else {
-                None
-            };
-            if let Some(because) = because {
-                returned.kept.push((was.id, String::new(), None, because));
-                continue;
-            }
-        }
-        for one in &was.fields {
-            let now = before.said(&one.field);
-            let name = one.before.as_ref().and_then(Value::as_str);
-            let is_taken = || one.field == NAME && name.is_some_and(other_names);
-            let because = if now == one.before {
-                None
-            } else if now != one.after {
-                Some(Stays::Changed)
-            } else if is_taken() {
-                Some(Stays::Taken)
-            } else {
-                after.say(&one.field, one.before.as_ref());
-                None
-            };
-            let field = one.field.clone();
-            match because {
-                Some(because) => returned
-                    .kept
-                    .push((was.id, field, one.before.clone(), because)),
-                None => returned.fits.push((was.id, field)),
-            }
-        }
+        let Some(mut after) = restore(&mut returned, was, before, list, &rest, changed) else {
+            continue;
+        };
         let is_back = before.option.removed && !after.option.removed;
         // Somebody may have put another one there since.
         let same = |one: &Placed| one.option.id != was.id && one.place == after.place;
@@ -192,7 +154,67 @@ pub(in crate::records::save) async fn give_back(
             .moves
             .extend(moves(write, kinds, workspace, &name, &values, ahead).await?);
     }
-    if !returned.deferred.is_empty()
+    trash_added(write, kinds, workspace, ahead, back, &returned.deferred).await?;
+    Ok(returned)
+}
+
+fn restore(
+    returned: &mut Returned,
+    was: &ChangedOption,
+    before: &Placed,
+    list: &dyn List,
+    rest: &[&Choice],
+    changed: &[ChangedOption],
+) -> Option<Placed> {
+    let mut after = before.clone();
+    let other_names = |name: &str| taken(rest, changed, name);
+    if before.option.removed && was.what == OptionDid::Removed {
+        let because = if other_names(&before.option.name) {
+            Some(Stays::Taken)
+        } else if list.settle(rest, None, &mut after.option).is_err() {
+            Some(Stays::Invalid)
+        } else {
+            None
+        };
+        if let Some(because) = because {
+            returned.kept.push((was.id, String::new(), None, because));
+            return None;
+        }
+    }
+    for one in &was.fields {
+        let now = before.said(&one.field);
+        let name = one.before.as_ref().and_then(Value::as_str);
+        let is_taken = || one.field == NAME && name.is_some_and(other_names);
+        let because = if now == one.before {
+            None
+        } else if now != one.after {
+            Some(Stays::Changed)
+        } else if is_taken() {
+            Some(Stays::Taken)
+        } else {
+            after.say(&one.field, one.before.as_ref());
+            None
+        };
+        let field = one.field.clone();
+        match because {
+            Some(because) => returned
+                .kept
+                .push((was.id, field, one.before.clone(), because)),
+            None => returned.fits.push((was.id, field)),
+        }
+    }
+    Some(after)
+}
+
+async fn trash_added(
+    write: &mut Write,
+    kinds: Kinds,
+    workspace: Uuid,
+    ahead: &mut Ahead,
+    back: &mut [Back],
+    deferred: &[ChangedOption],
+) -> Result<(), Failure> {
+    if !deferred.is_empty()
         && back
             .iter()
             .any(|one| matches!(one.moves, Some(Move::ToTrash)))
@@ -200,7 +222,7 @@ pub(in crate::records::save) async fn give_back(
         // New records have no before-values in history. Remove their new
         // choices as they go to the trash, so restoring one remains safe.
         let shape = crate::records::shape::Shape::read(write.db(), kinds, workspace).await?;
-        for was in &returned.deferred {
+        for was in deferred {
             let list = list_of(kinds, &was.list);
             let all = options(write, workspace, &was.list).await?;
             let rest = others(&all, Some(was.id)).0;
@@ -224,7 +246,7 @@ pub(in crate::records::save) async fn give_back(
             }
         }
     }
-    Ok(returned)
+    Ok(())
 }
 
 impl Returned {

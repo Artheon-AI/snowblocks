@@ -43,7 +43,7 @@ pub(super) const LISTS: &[&dyn List] = &[
 struct Stages;
 
 impl List for Stages {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "stage"
     }
 

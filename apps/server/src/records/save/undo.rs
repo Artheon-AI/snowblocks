@@ -403,7 +403,6 @@ pub(super) async fn save(
     }
     let (changed, shape_change) =
         super::fields::changed_by(write, actor.workspace, undoes.revision).await?;
-    let has_fields = !shape_change.fields.is_empty();
     let has_options = !changed.is_empty();
     let mut ahead = Ahead::default();
     if has_options {
@@ -412,7 +411,7 @@ pub(super) async fn save(
         let those = touched_by(write, kinds, actor.workspace, undoes.revision).await?;
         ahead = Ahead::read(write, actor.workspace, &those).await?;
     }
-    if has_fields || has_options {
+    if !shape_change.fields.is_empty() || has_options {
         options::alone(write, actor.workspace).await?;
     } else {
         // A record whose stage was removed goes back to another one, and nobody knows it yet.

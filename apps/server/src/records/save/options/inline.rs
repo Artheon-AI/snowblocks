@@ -121,11 +121,7 @@ async fn resolve(
     let mut changed = Vec::new();
     let mut lists = HashMap::<String, Vec<Placed>>::new();
     for (name, value) in values {
-        let plain = Plain {
-            name: &name,
-            least: 0,
-            keep: None,
-        };
+        let plain = Plain::own(&name);
         let list: &dyn List = match list_of(kinds, &name) {
             Some(list) if actor.manages => list,
             Some(_) => return Err(Failure::Forbidden),

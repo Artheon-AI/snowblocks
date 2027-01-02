@@ -229,7 +229,7 @@ pub(super) async fn answer(
                 None => now.map(|(_, value)| value.clone()),
             },
             option: option.map(|(list, one)| OptionName {
-                list: (*list).to_owned(),
+                list: list.clone(),
                 name: one.option.name.clone(),
             }),
             kind: row.kind,

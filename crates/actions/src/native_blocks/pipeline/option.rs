@@ -266,6 +266,41 @@ impl<'p> Asked<'p> {
         ends.join(" and ")
     }
 
+    fn used(
+        &self,
+        work: &Work<'_>,
+        option: &str,
+        more: &mut Map<String, Value>,
+    ) -> (String, String) {
+        let kind = noun(&self.list);
+        let count = |key: &str| more.get(key).and_then(Value::as_i64).unwrap_or_default();
+        let (all, trashed) = (count("records"), count("trashed"));
+
+        let have = match (kind, all) {
+            (STAGE, 1) => format!("1 deal is in {option}"),
+            (STAGE, all) => format!("{all} deals are in {option}"),
+            ("reason", 1) => format!("1 deal was lost because of {option}"),
+            ("reason", all) => format!("{all} deals were lost because of {option}"),
+            (_, 1) => format!("1 record has {option}"),
+            (_, all) => format!("{all} records have {option}"),
+        };
+        let trash = match trashed {
+            0 => String::new(),
+            trashed if trashed == all => ", in the trash".to_owned(),
+            trashed => format!(", {trashed} of them in the trash"),
+        };
+        let to = more.remove("to").unwrap_or_default();
+        let to = self.offered.iter().find(|one| one["id"] == to);
+        let to = to.map_or("none", |one| text(&one["name"]));
+        more.insert("to".to_owned(), to.into());
+        (
+            format!("{have}{trash}, so it stays."),
+            work.said(&format!(
+                "Say in {{to}} which {kind} they get, such as {to}."
+            )),
+        )
+    }
+
     /// Say why it was refused, with what this list has.
     fn explained(&self, work: &Work<'_>, outcome: Outcome) -> Outcome {
         let Outcome::Refused {
@@ -284,34 +319,7 @@ impl<'p> Asked<'p> {
             one.map_or_default(|one| text(&one["name"]).to_owned())
         };
         let said = match &*reason {
-            "option_used" => {
-                let count = |key: &str| more.get(key).and_then(Value::as_i64).unwrap_or_default();
-                let (all, trashed) = (count("records"), count("trashed"));
-                let option = called("option");
-                let have = match (kind, all) {
-                    (STAGE, 1) => format!("1 deal is in {option}"),
-                    (STAGE, all) => format!("{all} deals are in {option}"),
-                    ("reason", 1) => format!("1 deal was lost because of {option}"),
-                    ("reason", all) => format!("{all} deals were lost because of {option}"),
-                    (_, 1) => format!("1 record has {option}"),
-                    (_, all) => format!("{all} records have {option}"),
-                };
-                let trash = match trashed {
-                    0 => String::new(),
-                    trashed if trashed == all => ", in the trash".to_owned(),
-                    trashed => format!(", {trashed} of them in the trash"),
-                };
-                let to = more.remove("to").unwrap_or_default();
-                let to = self.offered.iter().find(|one| one["id"] == to);
-                let to = to.map_or("none", |one| text(&one["name"]));
-                more.insert("to".to_owned(), to.into());
-                Some((
-                    format!("{have}{trash}, so it stays."),
-                    work.said(&format!(
-                        "Say in {{to}} which {kind} they get, such as {to}."
-                    )),
-                ))
-            }
+            "option_used" => Some(self.used(work, &called("option"), &mut more)),
             "last_option" if kind == STAGE => Some((
                 "It is the last open stage, and a deal needs one, so it stays.".to_owned(),
                 work.said(
@@ -372,7 +380,7 @@ impl<'p> Asked<'p> {
             }
             "option_name_taken" => Some((
                 format!(
-                    "There is a {kind} called {} already, so nothing was saved.",
+                    "This field already has an option called {}.",
                     work.text("name").unwrap_or_default().trim()
                 ),
                 "Choose another name.".to_owned(),

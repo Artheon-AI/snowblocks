@@ -148,3 +148,56 @@ async fn customer_stays_even_renamed_and_a_status_cannot_be_cleared() {
         );
     }
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn one_form_swaps_names_and_moves_several_choices_to_one_new_option() {
+    let office = Office::open().await;
+    let who = &office.business.owner;
+    let rows = ["A", "B", "C", "D"].map(|name| json!({"name":name}));
+    let create = ask(json!({"add":{"type":"several","name":"Rank","options":rows}}));
+    let made = office.ok(who, CHANGE, create).await;
+    let key = made["field"]["key"].as_str().unwrap();
+    let options = async || {
+        let all = office
+            .ok(who, "records/fields", json!({"kind":"contact"}))
+            .await;
+        let field = all["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["field"] == key)
+            .unwrap();
+        field["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|o| o["removed"] != true)
+            .map(|o| json!({"id":o["id"],"name":o["name"],"colour":o["colour"]}))
+            .collect::<Vec<_>>()
+    };
+    let before = options().await;
+    let [a, b, c, d] = [0, 1, 2, 3].map(|i| before[i]["id"].clone());
+    let id = office
+        .add(who, json!({"first_name":"Ada",(key):[a,b]}))
+        .await;
+    let added = Uuid::new_v4();
+    let form = ask(
+        json!({"id":made["field"]["id"],"saw":{"options":before},"edit":{"options":[
+            {"id":c,"name":"D"},{"id":d,"name":"C"},{"id":added,"new":true,"name":"E"},
+            {"id":a,"remove":{"to":added}},{"id":b,"remove":{"to":added}}
+        ]}}),
+    );
+    let saved = office.ok(who, CHANGE, form).await;
+    let after = options().await;
+    assert_eq!(after.len(), 3);
+    assert_eq!(office.read(who, &id).await[key], json!([added]));
+    let back = super::undo(&office, who, &saved["mark"]).await;
+    assert_eq!(options().await, before, "{back}");
+    let values = office.read(who, &id).await;
+    let values = values[key].as_array().unwrap();
+    assert!(values.contains(&a) && values.contains(&b) && values.len() == 2);
+    let redo = super::undo(&office, who, &back["undo"]).await;
+    assert_eq!(options().await, after, "{redo}");
+    assert_eq!(office.read(who, &id).await[key], json!([added]));
+}

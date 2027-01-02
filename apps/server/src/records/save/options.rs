@@ -223,6 +223,26 @@ impl<'a> Wish<'a> {
     }
 }
 
+async fn before_removing(
+    write: &mut Write,
+    kinds: Kinds,
+    workspace: Uuid,
+    list: &str,
+    wish: &Wish<'_>,
+) -> Result<Ahead, Failure> {
+    Ok(if let Wish::Remove(id, _, true) = *wish {
+        write.extend().await?;
+        let those = having(write, kinds, workspace, list, id).await?;
+        if those.iter().map(|(_, ids)| ids.len()).sum::<usize>() <= super::MOST {
+            Ahead::read(write, workspace, &those).await?
+        } else {
+            Ahead::default()
+        }
+    } else {
+        Ahead::default()
+    })
+}
+
 pub(crate) async fn change(
     db: &Database,
     kinds: Kinds,
@@ -230,11 +250,7 @@ pub(crate) async fn change(
     token: &str,
     destination: &str,
 ) -> Result<OptionChanged, Failure> {
-    let plain = Plain {
-        name: &input.list,
-        least: 0,
-        keep: None,
-    };
+    let plain = Plain::own(&input.list);
     let fixed = list_of(kinds, &input.list);
     let list: &dyn List = match fixed {
         Some(list) => list,
@@ -272,17 +288,7 @@ pub(crate) async fn change(
     if let Some((revision, _)) = earlier(&mut write, &actor, &operation).await? {
         return answered(&mut write, actor.workspace, revision).await;
     }
-    let ahead = if let Wish::Remove(id, _, true) = wish {
-        write.extend().await?;
-        let those = having(&mut write, kinds, actor.workspace, list.name(), id).await?;
-        if those.iter().map(|(_, ids)| ids.len()).sum::<usize>() <= super::MOST {
-            Ahead::read(&mut write, actor.workspace, &those).await?
-        } else {
-            Ahead::default()
-        }
-    } else {
-        Ahead::default()
-    };
+    let ahead = before_removing(&mut write, kinds, actor.workspace, list.name(), &wish).await?;
     alone(&mut write, actor.workspace).await?;
     if own {
         let shape = super::Shape::read(write.db(), kinds, actor.workspace).await?;
@@ -312,47 +318,16 @@ pub(crate) async fn change(
             }
         }
         Wish::Remove(id, to, decided) => {
-            if decided && to.is_none() && !list.allows_empty() {
-                return Err(Failure::OptionFixed);
-            }
-            go(&mut write, actor.workspace, BTreeSet::from([id])).await?;
-            let before = offered(&all, id)?;
-            let (rest, at) = others(&all, Some(id));
-            list.may_go(&rest, &before.option)?;
-            let to = to.map(|to| offered(&all, to)).transpose()?;
-            let to = to.map(|to| &to.option);
-            if to.is_some_and(|to| !list.takes(to)) {
-                return Err(Failure::OptionFixed);
-            }
-            let mut after = before.clone();
-            after.option.removed = true;
-            after.option.successor = to.map(|one| one.id);
-            put(&mut write, actor.workspace, list, before, &after).await?;
-            let done = if decided {
-                // The time counts from here, because many records can have it.
-                write.extend().await?;
-                Some(
-                    replace(
-                        &mut write,
-                        kinds,
-                        &actor,
-                        list.name(),
-                        &BTreeMap::from([(id, after.option.successor)]),
-                        ahead,
-                    )
-                    .await?,
-                )
-            } else {
-                let instead = list.instead(&rest, at.unwrap_or_default());
-                let used = used(&mut write, kinds, actor.workspace, list, id, instead).await?;
-                if let Some(used) = used {
-                    return Err(used);
-                }
-                None
-            };
-            let mut change = told(list, OptionDid::Removed, before, &after, to.map(Into::into));
-            change.empty = decided && to.is_none();
-            (change, done)
+            remove(
+                &mut write,
+                kinds,
+                &actor,
+                list,
+                &all,
+                (id, to, decided),
+                ahead,
+            )
+            .await?
         }
     };
     let done = done.unwrap_or_default();
@@ -368,6 +343,58 @@ pub(crate) async fn change(
         option: Some(changed),
         records: i64::try_from(records).unwrap_or(i64::MAX),
     })
+}
+
+async fn remove(
+    write: &mut Write,
+    kinds: Kinds,
+    actor: &super::Actor,
+    list: &dyn List,
+    all: &[Placed],
+    (id, to, decided): (Uuid, Option<Uuid>, bool),
+    ahead: Ahead,
+) -> Result<(ChangedOption, Option<Vec<super::Done>>), Failure> {
+    if decided && to.is_none() && !list.allows_empty() {
+        return Err(Failure::OptionFixed);
+    }
+    go(write, actor.workspace, BTreeSet::from([id])).await?;
+    let before = offered(all, id)?;
+    let (rest, at) = others(all, Some(id));
+    list.may_go(&rest, &before.option)?;
+    let to = to.map(|to| offered(all, to)).transpose()?;
+    let to = to.map(|to| &to.option);
+    if to.is_some_and(|to| !list.takes(to)) {
+        return Err(Failure::OptionFixed);
+    }
+    let mut after = before.clone();
+    after.option.removed = true;
+    after.option.successor = to.map(|one| one.id);
+    put(write, actor.workspace, list, before, &after).await?;
+    let done = if decided {
+        // The time counts from here, because many records can have it.
+        write.extend().await?;
+        Some(
+            replace(
+                write,
+                kinds,
+                actor,
+                list.name(),
+                &BTreeMap::from([(id, after.option.successor)]),
+                ahead,
+            )
+            .await?,
+        )
+    } else {
+        let instead = list.instead(&rest, at.unwrap_or_default());
+        let used = used(write, kinds, actor.workspace, list, id, instead).await?;
+        if let Some(used) = used {
+            return Err(used);
+        }
+        None
+    };
+    let mut change = told(list, OptionDid::Removed, before, &after, to.map(Into::into));
+    change.empty = decided && to.is_none();
+    Ok((change, done))
 }
 
 /// Change what an option says. Nothing if it says that already, and refused if whoever asks saw

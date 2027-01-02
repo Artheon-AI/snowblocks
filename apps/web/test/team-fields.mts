@@ -112,7 +112,8 @@ export async function browserTeamFields(database: Postgres, browser: Browser) {
   await Promise.all([table, driver(viewer)].map((page) => page.shows(ida, "Silver", key)));
   assert.match(options(), /Silver/);
   await cam.keyboard.press("ControlOrMeta+z");
-  await driver(viewer).shows(ida, "", key);
+  const gone = { state: "detached" } as const;
+  await viewer.getByText("Silver", { exact: true }).waitFor(gone);
   assert.equal(options(), "Gold");
 
   // Without the field the column is gone in both windows. What another Editor was typing stays.

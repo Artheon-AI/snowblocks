@@ -68,11 +68,7 @@ pub(in crate::records::save) async fn save(
     let name = format!("{}.{}", field.kind, field.key);
     let list = Plain::own(&name);
     let offered = all.iter().filter(|row| !row.option.removed);
-    let unchanged = offered.clone().map(|one| one.option.id).eq(rows
-        .iter()
-        .filter(|row| row.remove.is_none())
-        .filter_map(|row| row.id.as_deref().and_then(id)))
-        && !rows.iter().any(|row| row.id.is_none() || row.new);
+    let unchanged = same_order(all, rows);
     let mut renamed = BTreeSet::new();
     let mut existing = offered
         .map(|one| (one.option.id, one))
@@ -146,32 +142,16 @@ pub(in crate::records::save) async fn save(
     if !existing.is_empty() {
         return Err(Failure::InvalidRequest);
     }
-    let clear = removed
-        .iter()
-        .filter(|(_, r)| r.to.as_deref() == Some("none"))
-        .map(|(one, _)| one.option.id)
-        .collect();
-    let transfers = remove(write, kinds, actor, &list, &active, removed).await?;
-    let mut result = if transfers.is_empty() {
-        Moved::default()
-    } else {
-        Removal::new(list.name(), transfers, clear)
-            .execute(write, kinds, actor, &input.workspace, operation)
-            .await?
+    let mut result = match remove(write, kinds, actor, &list, &active, removed).await? {
+        None => Moved::default(),
+        Some(removal) => {
+            removal
+                .execute(write, kinds, actor, &input.workspace, operation)
+                .await?
+        }
     };
     if result.job.is_some() {
-        // All these choices must be valid together if the user stops.
-        if active.len() + rows.iter().filter(|row| row.remove.is_some()).count() > MOST_OPTIONS {
-            return Err(Failure::OptionLimit { most: MOST_OPTIONS });
-        }
-        let kept = active.iter().map(|one| &one.option).collect::<Vec<_>>();
-        if all.iter().any(|one| {
-            rows.iter().any(|row| {
-                row.remove.is_some() && row.id.as_deref().and_then(id) == Some(one.option.id)
-            }) && crate::records::options::is_taken(&kept, &one.option.name)
-        }) {
-            return Err(Failure::OptionNameTaken);
-        }
+        check_stopped(all, &active, rows)?;
     }
     changes.append(&mut result.changes);
     result.changes = changes;
@@ -185,7 +165,11 @@ async fn remove(
     list: &dyn List,
     active: &[Placed],
     removed: Vec<(&Placed, &crate::records::options::RemoveOption)>,
-) -> Result<BTreeMap<uuid::Uuid, Option<uuid::Uuid>>, Failure> {
+) -> Result<Option<Removal>, Failure> {
+    if removed.is_empty() {
+        return Ok(None);
+    }
+    let mut clear = BTreeSet::new();
     let workspace = actor.workspace;
     go(
         write,
@@ -197,7 +181,10 @@ async fn remove(
     for (before, remove) in removed {
         let key = before.option.id;
         let to = match remove.to.as_deref() {
-            Some("none") => None,
+            Some("none") => {
+                clear.insert(key);
+                None
+            }
             Some(text) => {
                 Some(&super::offered(active, id(text).ok_or(Failure::InvalidRequest)?)?.option)
             }
@@ -211,7 +198,7 @@ async fn remove(
         };
         transfers.insert(key, to.map(|one| one.id));
     }
-    Ok(transfers)
+    Ok(Some(Removal::new(list.name(), transfers, clear)))
 }
 
 fn wish(row: &FieldOptionRow) -> OptionSays {
@@ -221,4 +208,36 @@ fn wish(row: &FieldOptionRow) -> OptionSays {
         place: None,
         numbers: BTreeMap::new(),
     }
+}
+
+fn same_order(all: &[Placed], rows: &[FieldOptionRow]) -> bool {
+    all.iter()
+        .filter(|row| !row.option.removed)
+        .map(|one| one.option.id)
+        .eq(rows
+            .iter()
+            .filter(|row| row.remove.is_none())
+            .filter_map(|row| row.id.as_deref().and_then(id)))
+        && !rows.iter().any(|row| row.id.is_none() || row.new)
+}
+
+fn check_stopped(
+    all: &[Placed],
+    active: &[Placed],
+    rows: &[FieldOptionRow],
+) -> Result<(), Failure> {
+    // All these choices must be valid together if the user stops.
+    if active.len() + rows.iter().filter(|row| row.remove.is_some()).count() > MOST_OPTIONS {
+        return Err(Failure::OptionLimit { most: MOST_OPTIONS });
+    }
+    let kept = active.iter().map(|one| &one.option).collect::<Vec<_>>();
+    if all.iter().any(|one| {
+        rows.iter().any(|row| {
+            row.remove.is_some() && row.id.as_deref().and_then(id) == Some(one.option.id)
+        }) && crate::records::options::is_taken(&kept, &one.option.name)
+    }) {
+        return Err(Failure::OptionNameTaken);
+    }
+
+    Ok(())
 }

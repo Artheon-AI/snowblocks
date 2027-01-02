@@ -195,7 +195,7 @@ impl Removal {
         let workspace = actor.workspace;
         let kind = find(part.kinds, part.name).ok_or(Failure::Unavailable)?;
         let those = [(kind, part.ids.to_vec())];
-        let changes = if last {
+        let options = if last {
             let changes = self.finish(write, part.kinds, workspace).await?;
             Some(json!(changes))
         } else {
@@ -224,7 +224,7 @@ impl Removal {
                 &done,
                 Beside {
                     job: part.run,
-                    options: changes,
+                    options,
                     ..Default::default()
                 },
             )

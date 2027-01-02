@@ -228,6 +228,28 @@ impl<'a> Wish<'a> {
     }
 }
 
+fn operation(input: &ChangeOption) -> (&str, Vec<u8>) {
+    let request = json!([
+        input.list,
+        input.id,
+        input.add,
+        input.edit,
+        input.remove,
+        input.saw
+    ]);
+    (&input.operation_id, digest(&request.to_string()))
+}
+
+impl OptionChanged {
+    fn running(job: super::jobs::Job) -> Self {
+        Self {
+            records: job.total,
+            job: Some(job),
+            ..Self::default()
+        }
+    }
+}
+
 pub(crate) async fn change(
     db: &Database,
     kinds: Kinds,
@@ -244,15 +266,7 @@ pub(crate) async fn change(
     let own = fixed.is_none() && input.list.contains(".own.");
     let may = if own { Role::edits } else { Role::manages };
     let wish = Wish::of(&input).filter(|_| valid_operation(&input.operation_id));
-    let request = json!([
-        input.list,
-        input.id,
-        input.add,
-        input.edit,
-        input.remove,
-        input.saw
-    ]);
-    let operation = (&*input.operation_id, digest(&request.to_string()));
+    let operation = operation(&input);
     let Some(wish) = wish.filter(|_| fixed.is_some() || own) else {
         let workspace = input.workspace.at(destination)?;
         workspace.allows(db, token, may).await?;
@@ -274,11 +288,7 @@ pub(crate) async fn change(
         return answered(&mut write, actor.workspace, revision).await;
     }
     if let Some(job) = removal::earlier(&mut write, &actor, &input.workspace, &operation).await? {
-        return Ok(OptionChanged {
-            records: job.total,
-            job: Some(job),
-            ..Default::default()
-        });
+        return Ok(OptionChanged::running(job));
     }
     alone(&mut write, actor.workspace).await?;
     if own {
@@ -309,17 +319,13 @@ pub(crate) async fn change(
             }
         }
         Wish::Remove(id, to, decided) => {
-            let plan = remove(&mut write, kinds, &actor, list, &all, (id, to, decided)).await?;
-            let mut result = plan
+            let removal = remove(&mut write, kinds, &actor, list, &all, (id, to, decided)).await?;
+            let mut result = removal
                 .execute(&mut write, kinds, &actor, &input.workspace, &operation)
                 .await?;
             if let Some(job) = result.job {
                 write.finish().await?;
-                return Ok(OptionChanged {
-                    records: job.total,
-                    job: Some(job),
-                    ..Default::default()
-                });
+                return Ok(OptionChanged::running(job));
             }
             (
                 result.changes.pop().ok_or(Failure::Unavailable)?,

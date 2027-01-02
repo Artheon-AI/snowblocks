@@ -132,6 +132,16 @@ pub(crate) struct Progress {
 }
 
 impl News {
+    /// Retiring a choice first changes what people can choose. Stop
+    /// releases the choice even if the worker has saved no records yet.
+    pub(crate) fn with_reservations(mut self) -> Self {
+        self.options |= self
+            .progress
+            .iter()
+            .any(|job| !job.option_ids.is_empty() && (job.done == 0 || job.ended));
+        self
+    }
+
     /// Whether a client that waits since then has to hear of it. An undo that put nothing back
     /// changed no record, and still a change counts no more.
     pub(crate) fn is_any(&self, since: &Known) -> bool {

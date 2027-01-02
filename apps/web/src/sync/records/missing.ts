@@ -45,7 +45,7 @@ export function createGate<Shown>(
     /** What to show in place of an answer, as the same object while it is the same. */
     shown: () => shown,
     /** The fields can be others now. */
-    look() {
+    look: () => {
       const next = find();
       if (JSON.stringify(next) === JSON.stringify(missing)) return;
       missing = next;

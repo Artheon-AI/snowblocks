@@ -128,7 +128,7 @@ export function createRunner<Found>({
      * The server answered something else, so it can be reached again. Whatever failed without an
      * answer does not wait any longer. What it refused it would only refuse once more.
      */
-    reached() {
+    reached: () => {
       if (!isRefused && (failures.all || failures.more)) restart();
     },
   };

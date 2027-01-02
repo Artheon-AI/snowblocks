@@ -1,6 +1,6 @@
 /** So long a list or a timeline stays after the last one who looked at it. */
 const KEPT = 60_000;
-type LookedAt = { isShown: () => boolean; show: () => () => void };
+export type LookedAt = { isShown: () => boolean; show: () => () => void };
 const leaving = new WeakMap<object, ReturnType<typeof setTimeout>>();
 
 /** Say that nobody looks at it any more. It goes after a while, for whoever comes back to it. */

@@ -52,7 +52,7 @@ The first two sets of results used copies of the same data, which included two e
 - Search can check the names found by the search index separately and scan just the typed copy for own values. A query for the first matching IDs fell from 231 to 75 ms.
 - The server parses a date in a condition or cursor once per comparison instead of once per row. The count took 32 ms instead of 52.
 - The first places of each type stand first in the table. In PostgreSQL that saved 5 to 18% at the median in the six requests we compared.
-- A sum by a choice of the company reads 100,000 contacts from the index with their company and numbers, less than half the size of the table. In turns with a server without that index it took 55/78 ms instead of 72/101. A save and an import took as long as before.
+- A sum by a choice of the company reads 100,000 contacts from the index with their company and numbers, less than half the size of the table. Together with the order of the columns it took 55/78 ms instead of 72/101, asked in turns with a server that had neither. A save and an import took as long as before.
 
 When describing the fields, only a request for counts reads all the values, including those without a typed column. The count measurement adds 82 little-used number fields. The import creates 500 contacts at a time with five team fields in a separate workspace. Both run after the list measurements so they cannot change the size of the lists.
 

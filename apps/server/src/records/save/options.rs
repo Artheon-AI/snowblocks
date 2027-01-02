@@ -6,6 +6,10 @@
 //! locked. So no record gets an option that is gone, and whoever comes second hears that it was
 //! removed. A save that sets another one goes on meanwhile, because a removal can take a second.
 mod back;
+pub(super) mod form;
+pub(super) mod inline;
+pub(super) mod moving;
+use moving::{having, moves, replace, used};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,23 +19,17 @@ use uuid::Uuid;
 
 pub(super) use self::back::{Returned, give_back, now};
 use super::ahead::Ahead;
-use super::arrange::arrange;
-use super::decide::fit;
 use super::enter::By;
 use super::erase::earlier;
-use super::read::{new_id, read};
-use super::request::EditField;
-use super::store::store;
-use super::undo::Back;
-use super::{Actor, Asked, Beside, Done, Found, Given, Yields, record};
+use super::read::new_id;
+use super::{Asked, Beside, Given, record};
 use crate::platform::{Database, Failure, Role, Write, digest, id, valid_operation};
 use crate::records::field::{Choice, Description, Start, Type, find as described};
-use crate::records::kind::{Kind, Kinds, Loaded, find};
+use crate::records::kind::{Kinds, find};
 use crate::records::options::{
     ChangeOption, ChangedOption, List, OptionChanged, OptionDid, OptionSays, OtherOption, Placed,
-    changed as changed_since, difference, granted, others, stands,
+    Plain, changed as changed_since, difference, granted, others, stands,
 };
-use crate::records::shape::Shape;
 
 /// What a record that stayed is called in `record_undo_kept` if it is an option.
 pub(super) const KEPT: &str = "option";
@@ -66,7 +64,10 @@ impl Sets {
                 Given::Append(_) | Given::Finish { .. } => true,
                 Given::Add(given) => all.iter().all(|of| match given.get(&*of.key) {
                     Some(value) => names(kinds, of, Some(value), &mut these),
-                    None => !matches!(of.starts, Start::First) || !can_change(kinds, &of.is),
+                    None => {
+                        !matches!(of.starts, Start::First | Start::Means(_))
+                            || !can_change(kinds, &of.is)
+                    }
                 }),
                 Given::Change(edits, _) => edits.iter().all(|edit| {
                     let of = described(all, &edit.field);
@@ -185,6 +186,7 @@ async fn options(write: &mut Write, workspace: Uuid, list: &str) -> Result<Vec<P
             colour: row.colour,
             means: row.means,
             removed: row.removed,
+            successor: None,
             numbers: row.numbers.0,
         },
         place: row.place,
@@ -196,7 +198,7 @@ async fn options(write: &mut Write, workspace: Uuid, list: &str) -> Result<Vec<P
 enum Wish<'a> {
     Add(Uuid, &'a OptionSays),
     Edit(Uuid, &'a OptionSays),
-    Remove(Uuid, Option<Uuid>),
+    Remove(Uuid, Option<Uuid>, bool),
 }
 
 impl<'a> Wish<'a> {
@@ -210,14 +212,35 @@ impl<'a> Wish<'a> {
             (None, Some(says), None) => Some(Self::Edit(known?, says)),
             (None, None, Some(remove)) => {
                 let to = match &remove.to {
+                    Some(to) if to == "none" => None,
                     Some(to) => Some(id(to)?),
                     None => None,
                 };
-                (to != known).then_some(Self::Remove(known?, to))
+                (to != known).then_some(Self::Remove(known?, to, remove.to.is_some()))
             }
             _ => None,
         }
     }
+}
+
+async fn before_removing(
+    write: &mut Write,
+    kinds: Kinds,
+    workspace: Uuid,
+    list: &str,
+    wish: &Wish<'_>,
+) -> Result<Ahead, Failure> {
+    Ok(if let Wish::Remove(id, _, true) = *wish {
+        write.extend().await?;
+        let those = having(write, kinds, workspace, list, id).await?;
+        if those.iter().map(|(_, ids)| ids.len()).sum::<usize>() <= super::MOST {
+            Ahead::read(write, workspace, &those).await?
+        } else {
+            Ahead::default()
+        }
+    } else {
+        Ahead::default()
+    })
 }
 
 pub(crate) async fn change(
@@ -227,7 +250,14 @@ pub(crate) async fn change(
     token: &str,
     destination: &str,
 ) -> Result<OptionChanged, Failure> {
-    let list = list_of(kinds, &input.list);
+    let plain = Plain::own(&input.list);
+    let fixed = list_of(kinds, &input.list);
+    let list: &dyn List = match fixed {
+        Some(list) => list,
+        None => &plain,
+    };
+    let own = fixed.is_none() && input.list.contains(".own.");
+    let may = if own { Role::edits } else { Role::manages };
     let wish = Wish::of(&input).filter(|_| valid_operation(&input.operation_id));
     let request = json!([
         input.list,
@@ -238,9 +268,9 @@ pub(crate) async fn change(
         input.saw
     ]);
     let operation = (&*input.operation_id, digest(&request.to_string()));
-    let (Some(list), Some(wish)) = (list, wish) else {
+    let Some(wish) = wish.filter(|_| fixed.is_some() || own) else {
         let workspace = input.workspace.at(destination)?;
-        workspace.allows(db, token, Role::manages).await?;
+        workspace.allows(db, token, may).await?;
         return Err(Failure::InvalidRequest);
     };
     if input.workspace.workspace_id != destination {
@@ -250,7 +280,7 @@ pub(crate) async fn change(
         workspace: &input.workspace,
         token,
         agent: input.agent.as_deref(),
-        may: Role::manages,
+        may,
     };
     let line = format!("records/{}", input.workspace.workspace_id);
     let mut write = Write::in_line(db, &line).await?;
@@ -258,14 +288,19 @@ pub(crate) async fn change(
     if let Some((revision, _)) = earlier(&mut write, &actor, &operation).await? {
         return answered(&mut write, actor.workspace, revision).await;
     }
-    let ahead = if let Wish::Remove(id, Some(_)) = wish {
-        write.extend().await?;
-        let those = having(&mut write, kinds, actor.workspace, list.name(), id).await?;
-        Ahead::read(&mut write, actor.workspace, &those).await?
-    } else {
-        Ahead::default()
-    };
+    let ahead = before_removing(&mut write, kinds, actor.workspace, list.name(), &wish).await?;
     alone(&mut write, actor.workspace).await?;
+    if own {
+        let shape = super::Shape::read(write.db(), kinds, actor.workspace).await?;
+        if !kinds.iter().any(|kind| {
+            shape
+                .of(*kind)
+                .iter()
+                .any(|field| matches!(&field.is,Type::Choice{list,..} if list==&input.list))
+        }) {
+            return Err(Failure::FieldUnknown);
+        }
+    }
     let all = options(&mut write, actor.workspace, list.name()).await?;
     let (changed, done) = match wish {
         Wish::Add(id, says) => {
@@ -282,35 +317,17 @@ pub(crate) async fn change(
                 None => return Ok(OptionChanged::default()),
             }
         }
-        Wish::Remove(id, to) => {
-            go(&mut write, actor.workspace, BTreeSet::from([id])).await?;
-            let before = offered(&all, id)?;
-            let (rest, at) = others(&all, Some(id));
-            list.may_go(&rest, &before.option)?;
-            let to = to.map(|to| offered(&all, to)).transpose()?;
-            let to = to.map(|to| &to.option);
-            if to.is_some_and(|to| !list.takes(to)) {
-                return Err(Failure::OptionFixed);
-            }
-            let mut after = before.clone();
-            after.option.removed = true;
-            put(&mut write, actor.workspace, list, before, &after).await?;
-            let done = if let Some(to) = to {
-                // The time counts from here, because many records can have it.
-                write.extend().await?;
-                Some(replace(&mut write, kinds, &actor, list, (id, to.id), ahead).await?)
-            } else {
-                let instead = list.instead(&rest, at.unwrap_or_default());
-                let used = used(&mut write, kinds, actor.workspace, list, id, instead).await?;
-                if let Some(used) = used {
-                    return Err(used);
-                }
-                None
-            };
-            (
-                told(list, OptionDid::Removed, before, &after, to.map(Into::into)),
-                done,
+        Wish::Remove(id, to, decided) => {
+            remove(
+                &mut write,
+                kinds,
+                &actor,
+                list,
+                &all,
+                (id, to, decided),
+                ahead,
             )
+            .await?
         }
     };
     let done = done.unwrap_or_default();
@@ -326,6 +343,58 @@ pub(crate) async fn change(
         option: Some(changed),
         records: i64::try_from(records).unwrap_or(i64::MAX),
     })
+}
+
+async fn remove(
+    write: &mut Write,
+    kinds: Kinds,
+    actor: &super::Actor,
+    list: &dyn List,
+    all: &[Placed],
+    (id, to, decided): (Uuid, Option<Uuid>, bool),
+    ahead: Ahead,
+) -> Result<(ChangedOption, Option<Vec<super::Done>>), Failure> {
+    if decided && to.is_none() && !list.allows_empty() {
+        return Err(Failure::OptionFixed);
+    }
+    go(write, actor.workspace, BTreeSet::from([id])).await?;
+    let before = offered(all, id)?;
+    let (rest, at) = others(all, Some(id));
+    list.may_go(&rest, &before.option)?;
+    let to = to.map(|to| offered(all, to)).transpose()?;
+    let to = to.map(|to| &to.option);
+    if to.is_some_and(|to| !list.takes(to)) {
+        return Err(Failure::OptionFixed);
+    }
+    let mut after = before.clone();
+    after.option.removed = true;
+    after.option.successor = to.map(|one| one.id);
+    put(write, actor.workspace, list, before, &after).await?;
+    let done = if decided {
+        // The time counts from here, because many records can have it.
+        write.extend().await?;
+        Some(
+            replace(
+                write,
+                kinds,
+                actor,
+                list.name(),
+                &BTreeMap::from([(id, after.option.successor)]),
+                ahead,
+            )
+            .await?,
+        )
+    } else {
+        let instead = list.instead(&rest, at.unwrap_or_default());
+        let used = used(write, kinds, actor.workspace, list, id, instead).await?;
+        if let Some(used) = used {
+            return Err(used);
+        }
+        None
+    };
+    let mut change = told(list, OptionDid::Removed, before, &after, to.map(Into::into));
+    change.empty = decided && to.is_none();
+    Ok((change, done))
 }
 
 /// Change what an option says. Nothing if it says that already, and refused if whoever asks saw
@@ -418,6 +487,7 @@ fn told(
         what,
         fields: difference(before, after),
         to,
+        empty: false,
     }
 }
 
@@ -499,13 +569,16 @@ async fn add(
         "name": new.option.name, "colour": new.option.colour, "place": new.place,
     });
     row.extend(own.as_object().cloned().unwrap_or_default());
-    sqlx::query!(
+    let saved = sqlx::query!(
         "INSERT INTO record_options
-        SELECT o.* FROM jsonb_populate_record(NULL::record_options, $1) o",
+        SELECT o.* FROM jsonb_populate_record(NULL::record_options, $1) o ON CONFLICT DO NOTHING",
         Value::Object(row),
     )
     .execute(write.db())
     .await?;
+    if saved.rows_affected() == 0 {
+        return Err(Failure::InvalidRequest);
+    }
     Ok(())
 }
 
@@ -518,14 +591,14 @@ async fn put(
 ) -> Result<(), Failure> {
     sqlx::query!(
         "UPDATE record_options SET name = $3, colour = $4, place = $5::text::numeric,
-            removed_at = CASE WHEN $6 THEN coalesce(removed_at, now()) END
+            successor=CASE WHEN $6 THEN coalesce($7,successor) END, removed_at = CASE WHEN $6 THEN coalesce(removed_at, clock_timestamp()) END
         WHERE workspace_id = $1 AND id = $2",
         workspace,
         after.option.id,
         after.option.name,
         after.option.colour,
         after.place,
-        after.option.removed,
+        after.option.removed,after.option.successor,
     )
     .execute(write.db())
     .await?;
@@ -533,141 +606,4 @@ async fn put(
         list.write(write.db(), workspace, &after.option).await?;
     }
     Ok(())
-}
-
-/// The refusal for one that records still have.
-async fn used(
-    write: &mut Write,
-    kinds: Kinds,
-    workspace: Uuid,
-    list: &dyn List,
-    option: Uuid,
-    instead: Option<&Choice>,
-) -> Result<Option<Failure>, Failure> {
-    let (mut records, mut trashed) = (0, 0);
-    for (kind, ids) in having(write, kinds, workspace, list.name(), option).await? {
-        let all = kind.load(write.db(), workspace, &ids).await?;
-        let in_trash = all.iter().filter(|one| one.trashed_at.is_some());
-        trashed += i64::try_from(in_trash.count()).unwrap_or(i64::MAX);
-        records += i64::try_from(all.len()).unwrap_or(i64::MAX);
-    }
-    Ok((records > 0).then(|| Failure::OptionUsed {
-        records,
-        trashed,
-        to: instead.map(|one| one.id.to_string()),
-    }))
-}
-
-/// The records of each kind that say this option.
-async fn having(
-    write: &mut Write,
-    kinds: Kinds,
-    workspace: Uuid,
-    list: &str,
-    option: Uuid,
-) -> Result<Vec<(&'static dyn Kind, Vec<Uuid>)>, Failure> {
-    let mut all = Vec::new();
-    for kind in kinds {
-        if kind.lists().iter().any(|one| one.name() == list) {
-            let ids = kind.having(write.db(), workspace, list, option).await?;
-            if !ids.is_empty() {
-                all.push((*kind, ids));
-            }
-        }
-    }
-    Ok(all)
-}
-
-/// What gives each record that says this option another one.
-pub(super) async fn moves(
-    write: &mut Write,
-    kinds: Kinds,
-    workspace: Uuid,
-    list: &str,
-    both: (Uuid, Uuid),
-    ahead: &mut Ahead,
-) -> Result<Vec<Back>, Failure> {
-    let mut all = Vec::new();
-    for (kind, ids) in having(write, kinds, workspace, list, both.0).await? {
-        let records = ahead.now(write, workspace, kind, &ids).await?;
-        all.extend(records.filter_map(|one| moved(kind, one, list, both)));
-    }
-    Ok(all)
-}
-
-/// What gives this record the other option. None if it has the first one no more.
-fn moved(kind: &'static dyn Kind, record: &Loaded, list: &str, both: (Uuid, Uuid)) -> Option<Back> {
-    let edits = record.fields.iter().filter_map(|(field, value)| {
-        let of = described(kind.fields(), &field.name).filter(|of| of.made.is_none())?;
-        Some(EditField {
-            field: field.name.to_string(),
-            saw: Some(value.clone()),
-            want: Some(replaced(of, value, list, both)?),
-        })
-    });
-    let edits: Vec<_> = edits.collect();
-    (!edits.is_empty()).then_some(Back {
-        kind,
-        id: record.id,
-        edits,
-        moves: None,
-    })
-}
-
-/// This value with the other option, if it says the first one.
-fn replaced(
-    of: &Description,
-    value: &Value,
-    list: &str,
-    (from, to): (Uuid, Uuid),
-) -> Option<Value> {
-    let from = Value::from(from.to_string());
-    let is_it = |is: &Type| matches!(is, Type::Choice { list: own, .. } if own == list);
-    if is_it(&of.is) {
-        return (*value == from).then(|| to.to_string().into());
-    }
-    let parts = of.parts().iter().filter(|part| is_it(&part.is.is));
-    let says: Vec<_> = parts.filter(|part| value[part.key()] == from).collect();
-    (!says.is_empty()).then(|| {
-        let mut value = value.clone();
-        for part in says {
-            value[part.key()] = to.to_string().into();
-        }
-        value
-    })
-}
-
-/// Give every record that says this option the other one, as if somebody did it with each of them.
-async fn replace(
-    write: &mut Write,
-    kinds: Kinds,
-    actor: &Actor,
-    list: &dyn List,
-    both: (Uuid, Uuid),
-    ahead: Ahead,
-) -> Result<Vec<Done>, Failure> {
-    let those = having(write, kinds, actor.workspace, list.name(), both.0).await?;
-    let held = ahead.hold(write, actor.workspace, &those).await?;
-    let mut moves = Vec::new();
-    for (kind, ids) in those {
-        let records = ids.iter().filter_map(|id| held.get(id));
-        moves.extend(records.filter_map(|one| moved(kind, one, list.name(), both)));
-    }
-    if moves.is_empty() {
-        return Ok(Vec::new());
-    }
-    let asked: Vec<_> = moves
-        .iter()
-        .enumerate()
-        .map(|(at, one)| one.asked(at, Yields::Nothing, true))
-        .collect();
-    // It has the option that goes as one that was removed, and what already says that still fits.
-    let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
-    let (mut read, problems) = read(&asked, kinds, &shape, actor)?;
-    let nobody = BTreeSet::new();
-    let found = Found::with(write, actor.workspace, kinds, &shape, &read, &nobody, held).await?;
-    let done = fit(&mut read, &found, actor, problems).map_err(|_| Failure::Unavailable)?;
-    store(write, actor.workspace, kinds, &found, &done).await?;
-    arrange(write, actor.workspace, &asked, &done).await?;
-    Ok(done)
 }

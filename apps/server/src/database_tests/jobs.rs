@@ -506,16 +506,7 @@ async fn losing_an_option_of_an_own_field_ends_both_jobs() {
         )
         .await;
     let by=office.ok(owner,"records/change",json!({"operation_id":Uuid::new_v4(),"kind":"contact","where":[{"field":key,"is":"is_not","value":north,"or_empty":true}],"trash":true})).await;
-    // Options of a team field have no command to remove them yet.
-    let north = Uuid::parse_str(north.as_str().unwrap()).unwrap();
-    sqlx::query!(
-        "UPDATE record_options SET removed_at=now() WHERE workspace_id=$1 AND id=$2",
-        office.business.workspace,
-        north
-    )
-    .execute(office.db.pool().unwrap())
-    .await
-    .unwrap();
+    office.ok(owner,"records/options/change",json!({"operation_id":Uuid::new_v4(),"list":format!("contact.{key}"),"id":north,"remove":{}})).await;
     for started in [job, by] {
         let after = show(&office, &started["id"]).await;
         assert_eq!(after["total"], 501);
@@ -541,4 +532,54 @@ async fn five_hundred_are_one_save_even_when_one_name_would_be_too_long() {
     assert!(job["mark"].is_string());
     undo(&office, owner, &job["mark"]).await;
     assert!(office.read(owner, ids[1].as_str().unwrap()).await["last_name"].is_null());
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn inline_options_begin_with_the_first_successful_part_and_go_with_undo() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let ids = contacts(&office).await;
+    let workspace = office.business.workspace;
+    let part = || job_part(&office.db, KINDS, workspace);
+    let list = async || {
+        let all = office
+            .ok(owner, "records/fields", json!({"kind":"contact"}))
+            .await;
+        all["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["field"] == "source")
+            .unwrap()["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["name"] == "Seminar" && o["removed"] != true)
+            .map(|o| o["id"].clone())
+    };
+    let change = |ids: &[Value]| json!({"operation_id":Uuid::new_v4(),"kind":"contact","ids":ids,"set":{"source":{"new":"Seminar"}}});
+    let started = office.ok(owner, "records/change", change(&ids)).await;
+    assert!(list().await.is_none());
+    assert!(part().await.unwrap());
+    let source = list().await.unwrap();
+    while part().await.unwrap() {}
+    let ask = || json!({"operation_id":Uuid::new_v4(),"list":"source","id":source,"remove":{"to":"none"}});
+    let why = office.post(owner, "records/options/change", ask()).await.1;
+    assert_eq!(why, json!({"error":"option_many","records":501}));
+    assert_eq!(list().await, Some(source.clone()));
+    let editor = super::actions::joins(&office.db, &office.business, "editor").await;
+    let undoing = json!({"operation_id":Uuid::new_v4(),"id":started["run"]});
+    assert_eq!(
+        office.post(&editor, "records/undo", undoing).await.1["error"],
+        "options_for_admins"
+    );
+    undo(&office, owner, &started["run"]).await;
+    while part().await.unwrap() {}
+    assert!(list().await.is_none());
+    let small = office.ok(owner, "records/change", change(&ids[..2])).await;
+    assert_eq!(small["changed"], 2);
+    assert!(list().await.is_some());
+    undo(&office, owner, &small["mark"]).await;
+    assert!(list().await.is_none());
 }

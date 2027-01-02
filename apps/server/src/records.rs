@@ -46,7 +46,7 @@ pub(crate) use self::{
     },
     mentions::{Passage, Passages},
     news::{Known, News, subject},
-    options::List,
+    options::{List, Plain},
     query::{Adds, Condition, Cut, Each, Operator, Share, Sort, Sums, Worth},
     runs::{RunOnRecord, rules},
 };

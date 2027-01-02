@@ -276,7 +276,9 @@ async fn from_trash(
         .find(|f| f.id == id && f.removed)
         .ok_or(Failure::FieldUnknown)?;
     if input.saw.as_ref().is_some_and(|saw| !before.saw(saw)) {
-        return Err(Failure::FieldChanged);
+        return Err(Failure::FieldChanged {
+            now: json!({"name":before.name,"ask":before.ask}),
+        });
     }
     let kind = fields.kind.name();
     if input.erase {
@@ -296,6 +298,45 @@ async fn from_trash(
     };
     after.put(write, actor).await?;
     Ok(after.changed(kind, before, FieldDid::Restored, 0))
+}
+
+async fn snapshot(
+    write: &mut Write,
+    actor: &Actor,
+    fields: &Fields,
+    input: &ChangeField,
+) -> Result<Vec<crate::records::options::Placed>, Failure> {
+    Ok(
+        if input
+            .edit
+            .as_ref()
+            .is_some_and(|edit| edit.options.is_some())
+        {
+            let key = input
+                .id
+                .as_deref()
+                .and_then(id)
+                .ok_or(Failure::InvalidRequest)?;
+            let before = fields
+                .all
+                .iter()
+                .find(|f| f.id == key && !f.removed)
+                .ok_or(Failure::FieldUnknown)?;
+            let list = format!("{}.{}", input.kind, before.key);
+            let matches = input.saw.as_ref().is_some_and(|saw| before.saw(saw));
+            options::form::snapshot(
+                write,
+                actor.workspace,
+                &list,
+                input,
+                (&before.name, before.ask),
+                matches,
+            )
+            .await?
+        } else {
+            Vec::new()
+        },
+    )
 }
 
 async fn apply(
@@ -328,7 +369,9 @@ async fn apply(
         .find(|f| f.id == id && !f.removed)
         .ok_or(Failure::FieldUnknown)?;
     if input.saw.as_ref().is_some_and(|saw| !before.saw(saw)) {
-        return Err(Failure::FieldChanged);
+        return Err(Failure::FieldChanged {
+            now: json!({"name":before.name,"ask":before.ask}),
+        });
     }
     let mut after = before.clone();
     let (what, records) = match (&input.add, &input.edit, &input.remove) {
@@ -413,7 +456,13 @@ pub(crate) async fn change(
         } else {
             options::alone(&mut write, actor.workspace).await?;
             let fields = Fields::read(&mut write, kinds, actor.workspace, &input.kind).await?;
-            let field = apply(&mut write, &actor, &fields, &input).await?;
+            let snapshot = snapshot(&mut write, &actor, &fields, &input).await?;
+            let mut field = apply(&mut write, &actor, &fields, &input).await?;
+            let (options, done) =
+                options::form::save(&mut write, kinds, &actor, &field, &snapshot, &input).await?;
+            if options.is_some() {
+                field.what = FieldDid::Edited;
+            }
             if field.what == FieldDid::Unchanged {
                 return Ok(FieldChanged {
                     revision: None,
@@ -425,10 +474,11 @@ pub(crate) async fn change(
                 fields: vec![field],
             };
             let beside = Beside {
+                options,
                 shape: Some(json!(shape)),
                 ..Beside::default()
             };
-            let (revision, mark) = record(write, &actor, &operation, &[], beside).await?;
+            let (revision, mark) = record(write, &actor, &operation, &done, beside).await?;
             (
                 revision,
                 mark,

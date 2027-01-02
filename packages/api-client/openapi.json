@@ -9212,6 +9212,10 @@
           "fields"
         ],
         "properties": {
+          "empty": {
+            "type": "boolean",
+            "description": "An explicit choice to clear records, also on redo."
+          },
           "fields": {
             "type": "array",
             "items": {
@@ -10468,6 +10472,7 @@
           {
             "type": "object",
             "required": [
+              "now",
               "error"
             ],
             "properties": {
@@ -10476,7 +10481,8 @@
                 "enum": [
                   "field_changed"
                 ]
-              }
+              },
+              "now": {}
             }
           },
           {
@@ -10604,6 +10610,25 @@
                 "enum": [
                   "option_fixed"
                 ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "records",
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "option_many"
+                ]
+              },
+              "records": {
+                "type": "integer",
+                "minimum": 0
               }
             }
           },
@@ -11568,8 +11593,54 @@
           "removed": {
             "type": "boolean",
             "description": "Whether the team removed it. Then nobody is offered it, and what has it already still says it."
+          },
+          "successor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a removed option, the one offered in its place today, if any."
           }
         }
+      },
+      "FieldOptionRow": {
+        "type": "object",
+        "properties": {
+          "colour": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Omit for a new option or give a client UUID with new set."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "new": {
+            "type": "boolean"
+          },
+          "remove": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RemoveOption",
+                "description": "Include each removed row with its destination, or {} if unused."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "FieldPart": {
         "allOf": [
@@ -11648,6 +11719,16 @@
               "string",
               "null"
             ]
+          },
+          "options": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FieldOptionRow"
+            },
+            "description": "All offered options, in order. Send the original list in saw too."
           }
         },
         "additionalProperties": false
@@ -15720,7 +15801,7 @@
               "string",
               "null"
             ],
-            "description": "The option that its records get. Needed if any record has it, also in the trash."
+            "description": "The option ID, or \"none\" to clear an optional choice. Needed if any record has it, also in the trash."
           }
         },
         "additionalProperties": false

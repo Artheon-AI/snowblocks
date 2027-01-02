@@ -1,25 +1,22 @@
-//! The group `option`: the stages that a deal goes through and the reasons for losing one, as a team
-//! changes them. Also how a history says such a change.
+//! The options of a field and the words for a change in its history.
 use serde_json::{Map, Value, json};
 
-use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
-use crate::lookup::one;
+use super::fields;
+use crate::action::{Action, Argument, Effect, Group, Need, Refusal, Run};
 use crate::outcome::{Outcome, Problem};
-use crate::record::names::{Names, all, offered};
+use crate::record::names::{all, choice};
 use crate::text;
 use crate::work::{Place, Work};
 
-const DEAL: &str = "deal";
-const WHO: &str = "Only the Owner and Admins of a workspace can change its stages and reasons.";
+const WHO: &str =
+    "Editors change options of own fields. Only the Owner and Admins change the others.";
 const STAGE: &str = "stage";
 const LOST_BECAUSE: &str = "lost_because";
-pub const COLOURS: &[&str] = &[
-    "blue", "violet", "amber", "teal", "orange", "pink", "slate", "green", "red",
-];
+pub const COLOURS: &[&str] = &["grey", "blue", "violet", "amber", "teal", "green", "red"];
 
 pub const GROUP: Group = Group {
     name: "option",
-    about: "Adds, changes and removes the stages of deals and the reasons for losing one.",
+    about: "Adds, edits and removes the options of a field.",
     actions: &[ADD, EDIT, REMOVE],
     refusals: &[
         Refusal {
@@ -40,8 +37,12 @@ pub const GROUP: Group = Group {
     ],
 };
 
-const KIND: Argument =
-    Argument::new("kind", "KIND", Kind::Choice(&["stage", "reason"]), "").needed(Need::Required);
+const KIND: Argument = Argument::text(
+    "kind",
+    "FIELD",
+    "Field, e.g. industry, stage, reason or company.Tier",
+)
+.needed(Need::Required);
 const OPTION: Argument = Argument::text("option", "NAME", "").needed(Need::Required);
 /// Says that it goes to the end, where another one can be named.
 const LAST: &str = "last";
@@ -53,7 +54,7 @@ const DAYS: Argument = Argument::text("days", "DAYS", "Longer in a stage stands 
 
 pub const ADD: Action = Action {
     name: "add",
-    about: "Adds a stage of deals or a reason for losing one.",
+    about: "Adds an option.",
     more: "",
     arguments: &[
         KIND,
@@ -73,7 +74,7 @@ pub const ADD: Action = Action {
 
 pub const EDIT: Action = Action {
     name: "edit",
-    about: "Changes a stage or a reason.",
+    about: "Changes an option.",
     more: "Won and Lost take only another name.",
     arguments: &[
         KIND,
@@ -94,12 +95,12 @@ pub const EDIT: Action = Action {
 
 pub const REMOVE: Action = Action {
     name: "remove",
-    about: "Removes a stage or a reason.",
+    about: "Removes an option.",
     more: "{record undo} brings it back.",
     arguments: &[
         KIND,
         OPTION,
-        Argument::text("to", "OTHER", "What its deals get"),
+        Argument::text("to", "OTHER", "Replacement or none"),
     ],
     in_workspace: true,
     operations: &["changeOption"],
@@ -113,6 +114,7 @@ pub const REMOVE: Action = Action {
 fn noun(list: &str) -> &str {
     match list {
         LOST_BECAUSE => "reason",
+        list if list.contains(".own.") => "option",
         list => list,
     }
 }
@@ -121,23 +123,17 @@ fn noun(list: &str) -> &str {
 struct Asked<'p> {
     place: &'p Place,
     /// What the API calls the list.
-    list: &'static str,
+    list: String,
     offered: Vec<Value>,
 }
 
 impl<'p> Asked<'p> {
     async fn read(work: &mut Work<'_>, place: &'p Place) -> Result<Self, Outcome> {
-        let list = match work.text("kind") {
-            Some(STAGE) => STAGE,
-            _ => LOST_BECAUSE,
-        };
-        let mut names = Names::new(place);
-        names.describe(work, DEAL).await?;
-        let field = names.known(DEAL, list)?;
+        let field = fields::find(work, place).await?;
         Ok(Self {
             place,
-            list,
-            offered: offered(&field).cloned().collect(),
+            list: field.list,
+            offered: field.offered,
         })
     }
 
@@ -146,12 +142,7 @@ impl<'p> Asked<'p> {
         let Some(wanted) = work.text(argument).map(str::trim) else {
             return Ok(None);
         };
-        let same = |one: &&Value| text(&one["name"]).to_lowercase() == wanted.to_lowercase();
-        let mut like = self.offered.iter().filter(same);
-        if let (Some(only), None) = (like.next(), like.next()) {
-            return Ok(Some(only));
-        }
-        let found = one(noun(self.list), wanted, &self.offered, "id", "name");
+        let found = choice(noun(&self.list), wanted, &self.offered);
         let found = found.map_err(|problem| problem.with("argument", argument.into()))?;
         Ok(self.offered.iter().find(|one| one["id"] == found["id"]))
     }
@@ -168,7 +159,10 @@ impl<'p> Asked<'p> {
         }
         // Won and Lost stay behind the others.
         let own = self.named(work, "option").ok().flatten();
-        let others = self.offered.iter().filter(|one| one["means"].is_null());
+        let others = self
+            .offered
+            .iter()
+            .filter(|one| self.list != STAGE || one["means"].is_null());
         let mut others =
             others.filter(|one| Some(one["id"].as_str()) != own.map(|own| own["id"].as_str()));
         Ok(others.next_back().map(|one| json!({ "below": one["id"] })))
@@ -188,7 +182,10 @@ impl<'p> Asked<'p> {
                 let next = format!("Choose one of these: {}.", COLOURS.join(", "));
                 Problem::new("usage", message, next)
             })?;
-            says.insert("colour".to_owned(), (*colour).into());
+            says.insert(
+                "colour".to_owned(),
+                (if *colour == "grey" { "slate" } else { *colour }).into(),
+            );
         }
         if let Some(place) = self.place(work)? {
             says.insert("place".to_owned(), place);
@@ -213,7 +210,7 @@ impl<'p> Asked<'p> {
         }
         if !numbers.is_empty() {
             if self.list != STAGE {
-                let message = "A reason has no chance and no days, so nothing was saved.";
+                let message = "Only a stage has a chance or days.";
                 return Err(Problem::new("usage", message, "Leave them out."));
             }
             says.insert("numbers".to_owned(), numbers.into());
@@ -237,19 +234,21 @@ impl<'p> Asked<'p> {
         let done = work.call("changeOption", input).await;
         let done = done.map_err(|outcome| self.explained(work, outcome))?;
         let mut answer = json!({
-            "workspace": self.place.shown, "change": done["mark"], "kind": noun(self.list),
-            "deals": done["records"],
+            "workspace": self.place.shown, "change": done["mark"], "kind": noun(&self.list),
+            "records":done["records"],
             "did": Value::Null,
         });
+        if matches!(self.list.as_str(), STAGE | LOST_BECAUSE) {
+            answer["deals"] = done["records"].clone();
+        }
         if !done["option"].is_null() {
             answer["did"] = sentence(&done["option"], done["records"].as_i64()).into();
         }
         // It is saved by now, so nothing that fails here may say anything else.
-        let mut names = Names::new(self.place);
-        if names.describe(work, DEAL).await.is_ok()
-            && let Some(field) = names.field(DEAL, self.list)
+        if let Ok(field) = fields::find(work, self.place).await
+            && field.list == self.list
         {
-            answer["options"] = offered(field).map(short).collect();
+            answer["options"] = field.offered.iter().map(short).collect();
         }
         Ok(answer)
     }
@@ -267,6 +266,41 @@ impl<'p> Asked<'p> {
         ends.join(" and ")
     }
 
+    fn used(
+        &self,
+        work: &Work<'_>,
+        option: &str,
+        more: &mut Map<String, Value>,
+    ) -> (String, String) {
+        let kind = noun(&self.list);
+        let count = |key: &str| more.get(key).and_then(Value::as_i64).unwrap_or_default();
+        let (all, trashed) = (count("records"), count("trashed"));
+
+        let have = match (kind, all) {
+            (STAGE, 1) => format!("1 deal is in {option}"),
+            (STAGE, all) => format!("{all} deals are in {option}"),
+            ("reason", 1) => format!("1 deal was lost because of {option}"),
+            ("reason", all) => format!("{all} deals were lost because of {option}"),
+            (_, 1) => format!("1 record has {option}"),
+            (_, all) => format!("{all} records have {option}"),
+        };
+        let trash = match trashed {
+            0 => String::new(),
+            trashed if trashed == all => ", in the trash".to_owned(),
+            trashed => format!(", {trashed} of them in the trash"),
+        };
+        let to = more.remove("to").unwrap_or_default();
+        let to = self.offered.iter().find(|one| one["id"] == to);
+        let to = to.map_or("none", |one| text(&one["name"]));
+        more.insert("to".to_owned(), to.into());
+        (
+            format!("{have}{trash}, so it stays."),
+            work.said(&format!(
+                "Say in {{to}} which {kind} they get, such as {to}."
+            )),
+        )
+    }
+
     /// Say why it was refused, with what this list has.
     fn explained(&self, work: &Work<'_>, outcome: Outcome) -> Outcome {
         let Outcome::Refused {
@@ -279,38 +313,13 @@ impl<'p> Asked<'p> {
         else {
             return outcome;
         };
-        let kind = noun(self.list);
+        let kind = noun(&self.list);
         let called = |argument: &str| {
             let one = self.named(work, argument).ok().flatten();
             one.map_or_default(|one| text(&one["name"]).to_owned())
         };
         let said = match &*reason {
-            "option_used" => {
-                let count = |key: &str| more.get(key).and_then(Value::as_i64).unwrap_or_default();
-                let (all, trashed) = (count("records"), count("trashed"));
-                let option = called("option");
-                let have = match (kind, all) {
-                    (STAGE, 1) => format!("1 deal is in {option}"),
-                    (STAGE, all) => format!("{all} deals are in {option}"),
-                    (_, 1) => format!("1 deal was lost because of {option}"),
-                    (_, all) => format!("{all} deals were lost because of {option}"),
-                };
-                let trash = match trashed {
-                    0 => String::new(),
-                    trashed if trashed == all => ", in the trash".to_owned(),
-                    trashed => format!(", {trashed} of them in the trash"),
-                };
-                let to = more.remove("to").unwrap_or_default();
-                let to = self.offered.iter().find(|one| one["id"] == to);
-                let to = to.map_or_default(|one| text(&one["name"]));
-                more.insert("to".to_owned(), to.into());
-                Some((
-                    format!("{have}{trash}, so it stays."),
-                    work.said(&format!(
-                        "Say in {{to}} which {kind} they get, such as {to}."
-                    )),
-                ))
-            }
+            "option_used" => Some(self.used(work, &called("option"), &mut more)),
             "last_option" if kind == STAGE => Some((
                 "It is the last open stage, and a deal needs one, so it stays.".to_owned(),
                 work.said(
@@ -322,6 +331,21 @@ impl<'p> Asked<'p> {
                 work.said(
                     "Add another one first with {option add}, or give this one another name.",
                 ),
+            )),
+            "option_many" => Some((
+                format!(
+                    "{} records have this option. At most 500 can move at once.",
+                    more["records"]
+                ),
+                "Move some records first.".to_owned(),
+            )),
+            "option_fixed" if kind != "stage" => Some((
+                if self.is_fixed(work, "option") && work.text("to") != Some("none") {
+                    format!("{} has to stay.", called("option"))
+                } else {
+                    "This field cannot be empty.".to_owned()
+                },
+                "Choose another option.".to_owned(),
             )),
             "option_fixed" => {
                 let ends = self.ends();
@@ -344,7 +368,11 @@ impl<'p> Asked<'p> {
             }
             "option_limit" => {
                 let most = more.get("most").cloned().unwrap_or_default();
-                let what = ["reasons", "open stages"][usize::from(kind == STAGE)];
+                let what = match kind {
+                    STAGE => "open stages",
+                    "reason" => "reasons",
+                    _ => "options",
+                };
                 Some((
                     format!("There are {most} {what} already, which is the most."),
                     work.said("Remove one first with {option remove}."),
@@ -352,7 +380,7 @@ impl<'p> Asked<'p> {
             }
             "option_name_taken" => Some((
                 format!(
-                    "There is a {kind} called {} already, so nothing was saved.",
+                    "This field already has an option called {}.",
                     work.text("name").unwrap_or_default().trim()
                 ),
                 "Choose another name.".to_owned(),
@@ -372,7 +400,12 @@ impl<'p> Asked<'p> {
 
 /// An option without what only a page needs.
 fn short(one: &Value) -> Value {
-    let mut said = json!({ "name": one["name"], "colour": one["colour"] });
+    let colour = if one["colour"] == "slate" {
+        "grey"
+    } else {
+        text(&one["colour"])
+    };
+    let mut said = json!({ "name": one["name"], "colour":colour });
     for number in ["chance", "most_days"] {
         if let Some(value) = one["numbers"].get(number) {
             said[number] = value.clone();
@@ -405,9 +438,13 @@ async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let asked = Asked::read(work, &place).await?;
     let id = asked.named(work, "option")?.map(|one| one["id"].clone());
-    let to = asked.named(work, "to")?.map(|one| one["id"].clone());
+    let to = if work.text("to") == Some("none") {
+        Some(json!("none"))
+    } else {
+        asked.named(work, "to")?.map(|one| one["id"].clone())
+    };
     if to.is_some() && to == id {
-        let message = "Its deals cannot go to the one that is removed, so nothing was saved.";
+        let message = "Its records cannot go to the one that is removed, so nothing was saved.";
         let next = work.said("Name another one in {to}.");
         return Err(Problem::new("usage", message, next).into());
     }
@@ -419,13 +456,16 @@ async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
 /// that went with it, if somebody knows how many.
 pub fn sentence(change: &Value, records: Option<i64>) -> String {
     let (kind, name) = (noun(text(&change["list"])), text(&change["name"]));
-    let deals = records.map_or_else(
-        || "deals".to_owned(),
-        |count| match count {
-            1 => "1 deal".to_owned(),
-            count => format!("{count} deals"),
-        },
-    );
+    let record = if matches!(kind, STAGE | "reason" | "type" | "role") {
+        "deal"
+    } else {
+        "record"
+    };
+    let deals = match records {
+        None => format!("{record}s"),
+        Some(1) => format!("1 {record}"),
+        Some(n) => format!("{n} {record}s"),
+    };
     let to = change["to"]["name"].as_str().filter(|_| records != Some(0));
     match (text(&change["what"]), to) {
         ("added", _) => format!("added the {kind} {name}"),
@@ -492,7 +532,7 @@ pub(crate) fn stayed(one: &Value) -> Value {
         ("changed", "place") => "somebody moved it since".to_owned(),
         ("changed", _) => format!("somebody made it {now} since, and it was {want}"),
         ("taken", _) => format!("another {kind} is called {want} by now"),
-        ("linked", _) => "deals have it by now".to_owned(),
+        ("linked", _) => "records have it by now".to_owned(),
         ("last", _) => format!("it is the last {kind}"),
         (other, _) => other.to_owned(),
     };

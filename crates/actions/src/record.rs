@@ -69,7 +69,7 @@ pub const GROUP: Group = Group {
         },
         Refusal {
             reason: "options_for_admins",
-            message: "This changed a stage or a reason, and only the Owner and Admins take that back.",
+            message: "Only the Owner and Admins can undo changes to options of built-in fields.",
             next: "Ask one of them. Nothing was taken back.",
         },
     ],
@@ -149,7 +149,7 @@ pub const SHOW: Action = Action {
 pub const ADD: Action = Action {
     name: "add",
     about: "Adds up to 500 records of one kind.",
-    more: "See {record fields}. Use names or new_company and new_contact. Email can add a company. \
+    more: "See {record fields}. Use names or new_company and new_contact. Add a choice with new:NAME. Email can add a company. \
            also lists additions, similar possible duplicates. Deals need a company or contact and \
            can take its name. E.g. 1,500 + 600/month for 24 months. Tasks take title, due, owner \
            (no Viewers), about. Notes take title, text, about. In text @[contact:ID] mentions one. Days take YYYY-MM-DD, today, tomorrow or a weekday.",
@@ -175,7 +175,7 @@ pub const EDIT: Action = Action {
     name: "edit",
     about: "Edits records, returning old values.",
     more: "Give version read (required for note text). Disputed lines stay saved (conflicts). \
-           Other conflicts refuse all. Put new_company and new_contact under set. Stage wins, loses \
+           Other conflicts refuse all. Put new_company and new_contact under set. Add a choice with new:NAME. Stage wins, loses \
            (needs lost_because) or reopens. Wins can make customers.",
     arguments: &[Argument::new(
         "records",

@@ -287,7 +287,7 @@ struct Left {
 async fn left(reading: &mut Reading, wanted: Uuid, run: Uuid) -> Result<Rest, Failure> {
     let wanted = latest(reading, wanted).await?;
     let rows = sqlx::query!(
-        r#"SELECT c.revision, c.options IS NOT NULL AS "has_options!",
+        r#"SELECT c.revision, admin_options(c.options) AS "has_options!",
             EXISTS (SELECT FROM record_changes u WHERE u.workspace_id = $1 AND u.run = $3) AS "began!", (SELECT count(*) FROM changed_records r
                 WHERE r.workspace_id = $1 AND r.revision = c.revision) AS "records!"
         FROM record_changes c
@@ -403,7 +403,6 @@ pub(super) async fn save(
     }
     let (changed, shape_change) =
         super::fields::changed_by(write, actor.workspace, undoes.revision).await?;
-    let has_fields = !shape_change.fields.is_empty();
     let has_options = !changed.is_empty();
     let mut ahead = Ahead::default();
     if has_options {
@@ -412,7 +411,7 @@ pub(super) async fn save(
         let those = touched_by(write, kinds, actor.workspace, undoes.revision).await?;
         ahead = Ahead::read(write, actor.workspace, &those).await?;
     }
-    if has_fields || has_options {
+    if !shape_change.fields.is_empty() || has_options {
         options::alone(write, actor.workspace).await?;
     } else {
         // A record whose stage was removed goes back to another one, and nobody knows it yet.
@@ -428,7 +427,15 @@ pub(super) async fn save(
         // The time counts from here, because nobody waited until now.
         write.extend().await?;
         // They come back first, because a record only goes back to an option that is there.
-        returned = options::give_back(write, kinds, actor.workspace, &changed, &mut ahead).await?;
+        returned = options::give_back(
+            write,
+            kinds,
+            actor.workspace,
+            &changed,
+            &mut ahead,
+            &mut back,
+        )
+        .await?;
         stay_there(&mut back, &returned);
         go_along(&mut back, std::mem::take(&mut returned.moves));
     }
@@ -468,6 +475,7 @@ pub(super) async fn save(
     let batch = (&mut found, &mut done);
     follows::apply(write, actor, kinds, &shape, batch, from).await?;
     store(write, actor.workspace, kinds, &found, &done).await?;
+    returned.finish(write, kinds, workspace).await?;
     read.extend(erased);
     keep(write, actor.workspace, undoes, (&read, &returned)).await?;
     let request = digest(operation);

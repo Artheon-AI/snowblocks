@@ -49,6 +49,7 @@ impl By<'_> {
                 write.waited();
                 held.ok_or(Failure::Forbidden)?;
                 return Ok(Actor {
+                    manages: true,
                     workspace: *workspace,
                     account: None,
                     source: "server".to_owned(),
@@ -100,7 +101,7 @@ impl By<'_> {
         .await?;
         // An ended session is reported before missing access.
         let (account, source) = now.account.zip(now.source).ok_or(Failure::Unauthorized)?;
-        let (workspace, _) = waited
+        let (workspace, role) = waited
             .workspace
             .zip(now.role.filter(|role| may(*role)))
             .ok_or(Failure::Forbidden)?;
@@ -112,6 +113,7 @@ impl By<'_> {
             Some(_) => return Err(Failure::InvalidRequest),
         };
         Ok(Actor {
+            manages: role.manages(),
             workspace,
             account: Some(account),
             source,
@@ -178,6 +180,7 @@ impl Authority<'_> {
                     .enter(write, bytes, &workspace.actor.instance_id)
                     .await?;
                 Ok(Actor {
+                    manages: false,
                     workspace,
                     account: Some(account),
                     source: "agent".to_owned(),

@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT changes_options,needs_admin OR EXISTS(SELECT FROM record_changes\n            WHERE workspace_id=$1 AND run=$2 AND admin_options(options)) AS \"manages!\"\n        FROM jobs WHERE workspace_id=$1 AND run=$2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "changes_options",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "changes_options"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "manages!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "15b422125e3112365c0d6cf92e4348c709a15202924097d2c6b28b0d08579d46"
+}

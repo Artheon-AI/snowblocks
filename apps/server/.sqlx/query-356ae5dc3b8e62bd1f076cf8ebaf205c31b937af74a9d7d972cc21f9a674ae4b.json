@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.revision, c.options IS NOT NULL AS \"has_options!\",\n            EXISTS (SELECT FROM record_changes u WHERE u.workspace_id = $1 AND u.run = $3) AS \"began!\", (SELECT count(*) FROM changed_records r\n                WHERE r.workspace_id = $1 AND r.revision = c.revision) AS \"records!\"\n        FROM record_changes c\n        WHERE c.workspace_id = $1 AND (c.mark = $2 OR c.run = $2)\n            AND c.revision < coalesce((SELECT min(u.revision) FROM record_changes u\n                WHERE u.workspace_id = $1 AND u.run = $3), $4)\n            AND in_force($1, c.revision) AND NOT EXISTS (SELECT FROM record_changes u\n                WHERE u.workspace_id = $1 AND u.run = $3 AND u.undoes = c.revision)\n        ORDER BY c.revision DESC",
+  "query": "SELECT c.revision, admin_options(c.options) AS \"has_options!\",\n            EXISTS (SELECT FROM record_changes u WHERE u.workspace_id = $1 AND u.run = $3) AS \"began!\", (SELECT count(*) FROM changed_records r\n                WHERE r.workspace_id = $1 AND r.revision = c.revision) AS \"records!\"\n        FROM record_changes c\n        WHERE c.workspace_id = $1 AND (c.mark = $2 OR c.run = $2)\n            AND c.revision < coalesce((SELECT min(u.revision) FROM record_changes u\n                WHERE u.workspace_id = $1 AND u.run = $3), $4)\n            AND in_force($1, c.revision) AND NOT EXISTS (SELECT FROM record_changes u\n                WHERE u.workspace_id = $1 AND u.run = $3 AND u.undoes = c.revision)\n        ORDER BY c.revision DESC",
   "describe": {
     "columns": [
       {
@@ -48,5 +48,5 @@
       null
     ]
   },
-  "hash": "03e6489d4bfa33043391c762e5ffa33eddeb823b8d79adfd1b197c432366b444"
+  "hash": "356ae5dc3b8e62bd1f076cf8ebaf205c31b937af74a9d7d972cc21f9a674ae4b"
 }

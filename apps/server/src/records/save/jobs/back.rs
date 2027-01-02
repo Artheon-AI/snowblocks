@@ -15,9 +15,9 @@ pub(in crate::records::save) async fn undo(
     run: Uuid,
 ) -> Result<Option<(Uuid, Uuid)>, Failure> {
     let workspace = id(&context.workspace_id).ok_or(Failure::Forbidden)?;
-    let Some(admin) = sqlx::query_scalar!(
-        r#"SELECT needs_admin OR EXISTS(SELECT FROM record_changes
-            WHERE workspace_id=$1 AND run=$2 AND options IS NOT NULL) AS "manages!"
+    let Some(rights) = sqlx::query!(
+        r#"SELECT changes_options,needs_admin OR EXISTS(SELECT FROM record_changes
+            WHERE workspace_id=$1 AND run=$2 AND admin_options(options)) AS "manages!"
         FROM jobs WHERE workspace_id=$1 AND run=$2"#,
         workspace,
         target
@@ -27,6 +27,7 @@ pub(in crate::records::save) async fn undo(
     else {
         return Ok(None);
     };
+    let admin = rights.manages;
     let mut write = Write::in_line(db, &format!("records/{workspace}")).await?;
     let operation = run.to_string();
     let actor = By::Person {
@@ -42,7 +43,7 @@ pub(in crate::records::save) async fn undo(
         other => other,
     })?;
     let member = id(&context.membership_id).ok_or(Failure::Forbidden)?;
-    if admin {
+    if admin || rights.changes_options {
         options::alone(&mut write, workspace).await?;
     } else {
         options::hold(&mut write, workspace, &options::Sets::Any).await?;
@@ -128,8 +129,8 @@ async fn settle(
     let workspace = actor.workspace;
     let operation = run.to_string();
     let job = sqlx::query_scalar!(
-        "INSERT INTO jobs(workspace_id,operation_id,account_id,membership_id,source,agent,work,kind,needs,run,undoes,needs_admin,fields)
-        SELECT $1,$2,$3,$4,$5,$6,$7,$8,'{}',$9,$10,$11,fields FROM jobs
+        "INSERT INTO jobs(workspace_id,operation_id,account_id,membership_id,source,agent,work,kind,needs,run,undoes,needs_admin,fields,changes_options)
+        SELECT $1,$2,$3,$4,$5,$6,$7,$8,'{}',$9,$10,$11,fields,changes_options FROM jobs
             WHERE workspace_id=$1 AND run=$10 RETURNING id",
         workspace, operation, actor.account, member, actor.source, actor.agent,
         json!(Work::Undo), kind, run, target, admin

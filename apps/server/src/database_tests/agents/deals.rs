@@ -445,3 +445,56 @@ async fn a_name_that_two_kinds_have_means_the_one_with_these_fields() {
         assert_eq!(asked["error"], "ambiguous_name", "{asked}");
     }
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn agents_and_people_change_options_with_the_same_rights() {
+    let door = Door::open().await;
+    let team = Business::start(&door.db).await;
+    let editor = joins(&door.db, &team, "editor").await;
+    let owner = agent(&door, &team.owner).await;
+    let editor = agent(&door, &editor).await;
+    let viewer = agent(&door, &joins(&door.db, &team, "viewer").await).await;
+    for (who, manages) in [(&owner, true), (&editor, false), (&viewer, false)] {
+        let (added, failed) = call(
+            &door,
+            who,
+            "option_add",
+            json!({"kind":"industry","name":"Logistics"}),
+        )
+        .await;
+        if manages {
+            assert!(!failed, "{added}");
+            assert!(added["change"].is_string());
+            let (_, failed) = call(&door, who, "record_undo", json!({"id":added["change"]})).await;
+            assert!(!failed);
+        } else {
+            assert_eq!(added["error"], "forbidden", "{added}");
+        }
+    }
+    let (_, failed) = call(
+        &door,
+        &owner,
+        "field_add",
+        json!({"kind":"company","name":"Tier","type":"choice","options":"Gold, Silver"}),
+    )
+    .await;
+    assert!(!failed);
+    let add = json!({"kind":"company","records":[{"name":"Cloud","Tier":"Silver"}]});
+    let (saved, failed) = call(&door, &editor, "record_add", add).await;
+    assert!(!failed, "{saved}");
+    let show = json!({"record":saved["records"][0]["id"]});
+    let remove = json!({"kind":"company.Tier","option":"silver","to":"Gold"});
+    let (_, failed) = call(&door, &viewer, "option_remove", remove.clone()).await;
+    assert!(failed);
+    for who in [&editor, &owner] {
+        let (removed, failed) = call(&door, who, "option_remove", remove.clone()).await;
+        assert!(!failed, "{removed}");
+        let (record, _) = call(&door, who, "record_show", show.clone()).await;
+        assert!(record.to_string().contains("Gold"), "{record}");
+        let (back, failed) = call(&door, who, "record_undo", json!({"id":removed["change"]})).await;
+        assert!(!failed, "{back}");
+        let (record, _) = call(&door, who, "record_show", show.clone()).await;
+        assert!(record.to_string().contains("Silver"), "{record}");
+    }
+}

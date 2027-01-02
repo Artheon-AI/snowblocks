@@ -459,3 +459,35 @@ $$;
 -- An unsuccessful save retries the same part after 1, 2, 4, 8 and 16 seconds.
 ALTER TABLE jobs ADD COLUMN failures integer NOT NULL DEFAULT 0,
     ADD COLUMN retry_at timestamptz;
+
+-- Keep the immediate destination. Undoing a later removal then repairs
+-- every chain that passed through it. A removed row with NULL means empty.
+ALTER TABLE record_options ADD COLUMN successor uuid;
+UPDATE record_options o SET successor = (
+    SELECT (v->'to'->>'id')::uuid FROM record_changes c,
+        LATERAL jsonb_array_elements(c.options) v
+    WHERE c.workspace_id=o.workspace_id AND v->>'id'=o.id::text AND v->>'what'='removed'
+    ORDER BY c.revision DESC LIMIT 1
+) WHERE removed_at IS NOT NULL;
+
+CREATE FUNCTION offered_option(workspace uuid, wanted uuid) RETURNS uuid
+LANGUAGE sql STABLE AS $$
+    WITH RECURSIVE chain(id,removed_at,successor) AS (
+        SELECT id,removed_at,successor FROM record_options
+            WHERE workspace_id=workspace AND id=wanted
+        UNION
+        SELECT o.id,o.removed_at,o.successor FROM record_options o JOIN chain c ON o.id=c.successor
+            WHERE o.workspace_id=workspace AND c.removed_at IS NOT NULL
+    ) SELECT id FROM chain WHERE removed_at IS NULL
+$$;
+
+-- An undo can include options from more than one field.
+CREATE FUNCTION admin_options(changed jsonb) RETURNS boolean
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT EXISTS (SELECT FROM jsonb_array_elements(changed) o
+        WHERE o->>'list' NOT LIKE '%.own.%')
+$$;
+
+-- An editor's job can add an option of a team field. It takes the
+-- exclusive option lock without asking for an administrator's rights.
+ALTER TABLE jobs ADD COLUMN changes_options boolean NOT NULL DEFAULT false;

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SAVEPOINT adding_options",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "33645cbd68b758a2a9d61d250444aefd3df958b0a3afa6646fefb820ec6f0c75"
+}

@@ -3,6 +3,7 @@
 mod back;
 pub(super) use back::undo;
 mod change;
+mod choices;
 mod privacy;
 pub(super) use privacy::{erasing, expire, forget};
 
@@ -307,13 +308,20 @@ pub(crate) async fn start(
         }
         return status(&mut write, workspace, Some(old.id)).await;
     }
-    options::hold(&mut write, workspace, &options::Sets::Any).await?;
+    if input.set.values().any(options::inline::pending) {
+        options::alone(&mut write, workspace).await?;
+    } else {
+        options::hold(&mut write, workspace, &options::Sets::Any).await?;
+    }
     privacy::hold(&mut write, workspace).await?;
     let shape = Shape::read(write.db(), kinds, workspace).await?;
     let kind = find(kinds, &input.kind).ok_or(Failure::InvalidRequest)?;
     let query = Query::read(write.db(), workspace, (kind, &shape), input.selection()?).await?;
     let mut needs = query.needs();
-    change::check(shape.of(kind), &input.set, &mut needs)?;
+    let (changes_options, admin) = choices::check(
+        &mut write, kinds, &actor, kind, &shape, &mut input, &mut needs,
+    )
+    .await?;
     let size = if kind
         .board()
         .is_some_and(|b| input.set.contains_key(b.field))
@@ -329,8 +337,8 @@ pub(crate) async fn start(
     };
     let job = sqlx::query_scalar!(
         "INSERT INTO jobs (workspace_id,operation_id,request,account_id,membership_id,
-            source,agent,work,kind,needs,fields)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id",
+            source,agent,work,kind,needs,fields,changes_options,needs_admin)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id",
         workspace,
         input.operation_id,
         request,
@@ -341,7 +349,9 @@ pub(crate) async fn start(
         json!(work),
         input.kind,
         &needs,
-        &fields
+        &fields,
+        changes_options,
+        admin
     )
     .fetch_one(write.db())
     .await?;
@@ -402,7 +412,7 @@ pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result
     let mut write = Write::in_line(db, &format!("records/{workspace}")).await?;
     By::Server { workspace }.enter(&mut write, "").await?;
     let Some(next) = sqlx::query!(
-        "SELECT id,account_id,membership_id,needs_admin FROM jobs
+        "SELECT id,account_id,membership_id,needs_admin,changes_options FROM jobs
         WHERE workspace_id=$1 AND ended_at IS NULL ORDER BY started_at,id LIMIT 1",
         workspace
     )
@@ -424,7 +434,7 @@ pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result
     )
     .fetch_optional(write.db())
     .await?;
-    if next.needs_admin {
+    if next.needs_admin || next.changes_options {
         options::alone(&mut write, workspace).await?;
     } else {
         options::hold(&mut write, workspace, &options::Sets::Any).await?;
@@ -452,6 +462,7 @@ pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result
         return Ok(false);
     }
     let actor = Actor {
+        manages: role.is_some_and(Role::manages),
         workspace,
         account: Some(next.account_id),
         agent: job.agent,
@@ -513,7 +524,7 @@ async fn advance(
     };
     let result = match work {
         Work::Undo => back::save(write, &part, -row.part).await?,
-        Work::Change { set, trash } => change::save(write, &part, &set, trash).await?,
+        Work::Change { set, trash } => choices::save(write, &part, job, set, trash).await?,
     };
     let reasons = (!result.skipped.is_empty()).then(|| json!(result.skipped));
     let more=sqlx::query_scalar!(

@@ -73,6 +73,7 @@ pub(super) async fn save(
     part: &Part<'_>,
     set: &Values,
     trash: bool,
+    options: Option<Value>,
 ) -> Result<ResultOfPart, Failure> {
     if trash != set.is_empty() {
         return Err(Failure::Unavailable);
@@ -85,7 +86,16 @@ pub(super) async fn save(
             .execute(write.db())
             .await?;
         let before = result.skipped.len();
-        attempt(write, part, &shape, &ids, set, &mut result).await?;
+        attempt(
+            write,
+            part,
+            &shape,
+            &ids,
+            set,
+            &mut result,
+            options.as_ref(),
+        )
+        .await?;
         if result.mark.is_some() {
             break;
         }
@@ -128,6 +138,7 @@ async fn attempt(
     ids: &[Uuid],
     set: &Values,
     result: &mut ResultOfPart,
+    options: Option<&Value>,
 ) -> Result<(), Failure> {
     let (actor, kinds) = (part.actor, part.kinds);
     let workspace = actor.workspace;
@@ -217,6 +228,7 @@ async fn attempt(
         &done,
         Beside {
             job: part.run,
+            options: options.cloned(),
             ..Default::default()
         },
     )

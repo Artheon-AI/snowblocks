@@ -12,6 +12,7 @@ import { fieldsOf, keyOf } from "@/sync/records/entries";
 import type { About, Change, Entry as AnyEntry } from "@/sync/records/types";
 import { useActs, useFields, useOf, useSeen } from "@/sync/records/use-records";
 import { inWords, numbered, partsOf, whatOf, type Part } from "./changes";
+import { nameless } from "./fields/deleted";
 import { SaidOfField } from "./fields/said";
 import { useRecordLink } from "./record-link";
 import { Did, isLong, Listed, Named, Said, Saved, Whole } from "./sentence";
@@ -396,7 +397,8 @@ function Changed({ entry, about, ...said }: Said & { entry: Edited; about: About
     );
   const gone = (isFirst: boolean) => (
     <Fragment key="gone">
-      {undone ? "changing" : "changed"} a deleted field{isFirst && !isOwn && <> of {it}</>}
+      {undone ? "changing" : "changed"} {nameless}
+      {isFirst && !isOwn && <> of {it}</>}
     </Fragment>
   );
   if (hasGone && !parts.length)
@@ -438,7 +440,7 @@ function Changed({ entry, about, ...said }: Said & { entry: Edited; about: About
               <span className={cn(said.gone && "line-through decoration-text-3")}>
                 <Who entry={entry} /> {undone ? "took back" : "made"} {count}
                 {!isOwn && <> to {records.called(id) ?? `a ${kind}`}</>}
-                {`: ${inShort([...new Set([...parts.map(({ what }) => what), ...(hasGone ? ["a deleted field"] : [])])])}`}
+                {`: ${inShort([...new Set([...parts.map(({ what }) => what), ...(hasGone ? [nameless] : [])])])}`}
               </span>
               {said.end && <span className="text-text-3">{said.end}</span>}
             </Opener>

@@ -38,7 +38,7 @@ function Needing({ at, open }: { at: At; open: (() => void) | undefined }) {
   const source = useSource();
   const { records } = source;
   const cell = useCell(records, at);
-  const column = records.column(at)!;
+  const column = records.columnOnce(at)!;
   const today = useToday(source.zone);
   const isLine = at.kind === "task" && at.column === "line";
   const words = (text: string) =>

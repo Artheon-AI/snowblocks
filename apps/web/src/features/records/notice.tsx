@@ -3,17 +3,15 @@ import { Button } from "@/components/ui/button";
 import { linesOf } from "@/sync/records/columns";
 import type { At, Cell } from "@/sync/records/edits";
 import type { Column } from "@/sync/records/types";
-import { invalid, onlyReads } from "./refused";
+import { useGoneField } from "@/sync/records/use-records";
+import { DeletedField } from "./fields/deleted";
+import { invalid, onlyReads, removed } from "./refused";
 import { useSource, wordsOf } from "./source";
 import { whoIs } from "./who";
 
 /** Whether a cell waits for its person. */
 export const needsYou = ({ state }: Cell) =>
   state === "conflict" || state === "refused" || state === "unknown";
-
-/** The team took the option away that somebody chose. */
-export const removed = (label: string) =>
-  `This ${label === "Lost because" ? "reason" : label.toLowerCase()} was removed. Choose another one.`;
 
 /** Why the text of a cell is not saved. */
 export function reasonFor(
@@ -60,13 +58,19 @@ export function reasonFor(
 }
 
 /** Below a cell whose text is not saved: why, and what they can do about it. */
-export function Notice({
-  at,
-  cell,
-  column,
-  says,
-  done,
-}: {
+export function Notice(props: NoticeProps) {
+  const { at, cell, done } = props;
+  const { records } = useSource();
+  const words = useWordsOf(props);
+  const gone = useGoneField(records, at);
+  if (cell.problem !== "field_gone" || !gone) return <Why {...props} words={words} />;
+  const discard = () => {
+    records.useSaved(at);
+    done(false);
+  };
+  return <DeletedField {...{ gone, discard }} text={words(cell.text)} />;
+}
+type NoticeProps = {
   at: At;
   cell: Cell;
   column: Column;
@@ -74,13 +78,19 @@ export function Notice({
   says?: ((text: string) => string) | undefined;
   /** They chose, so the keyboard goes back to where it was. `typing` goes on with their text. */
   done: (typing: boolean) => void;
-}) {
+};
+function useWordsOf({ column, says }: NoticeProps) {
   const source = useSource();
-  const { records } = source;
-  const words = (text: string) =>
-    (column.isAll ? linesOf(text) : [text])
-      .map((one) => wordsOf(source, column.is, one))
-      .join(", ");
+  return (
+    says ??
+    ((text: string) =>
+      (column.isAll ? linesOf(text) : [text])
+        .map((one) => wordsOf(source, column.is, one))
+        .join(", "))
+  );
+}
+function Why({ at, cell, column, words, done }: NoticeProps & { words: (text: string) => string }) {
+  const { records, people } = useSource();
   const chooses =
     cell.state === "conflict" || (cell.state === "refused" && cell.problem === "restored");
   const act =
@@ -92,7 +102,7 @@ export function Notice({
   return (
     <div className="flex cursor-default flex-col gap-2 text-sm font-normal whitespace-normal">
       <p role="status" className="text-pretty wrap-anywhere">
-        {reasonFor(cell, column, says ?? words, source.people, records.together(at))}
+        {reasonFor(cell, column, words, people, records.together(at))}
       </p>
       <div className="flex flex-wrap justify-end gap-2">
         {cell.state === "unknown" ? (

@@ -13,7 +13,7 @@ export function goneFrom(records: RecordsOfPage, id: string) {
 }
 
 const throughOf = (records: RecordsOfPage, at: At) =>
-  records.borrows(at)?.through ?? records.column(at)!.through;
+  records.borrows(at)?.through ?? records.column(at)?.through;
 /**
  * The record that a cell needs to say something, such as the company of a job title. Empty if
  * there is none, and nothing for a cell that needs no other one.
@@ -37,10 +37,10 @@ export function useLinked(records: RecordsOfPage, at: At) {
 
 /**
  * The cell with the value that this one shows: itself, or that of the record which it is about, as
- * long as there is one.
+ * long as there is one. A cell whose field somebody just deleted is only itself.
  */
 export function shownAt(records: RecordsOfPage, at: At): At {
-  const { via } = records.column(at)!;
+  const via = records.column(at)?.via;
   const borrows = records.borrows(at);
   const there = via ?? (borrows && { ...borrows, column: at.column });
   const linked = there && linkedFrom(records, at);
@@ -66,12 +66,11 @@ export const isChosen = (is: FieldType) =>
  * the engine keeps it.
  */
 export function wayOf(records: RecordsOfPage, at: At, canEdit: boolean): Way {
-  if (!canEdit || records.column(at)!.made || goneFrom(records, at.id)) return "fixed";
+  const column = records.column(at);
+  if (!canEdit || !column || column.made || goneFrom(records, at.id)) return "fixed";
   if (!records.get(at.id))
-    return isChosen(records.column(at)!.is) || records.borrows(at) || records.column(at)!.via
-      ? "unread"
-      : "free";
-  if (records.column(at)!.via) {
+    return isChosen(column.is) || records.borrows(at) || column.via ? "unread" : "free";
+  if (column.via) {
     const its = shownAt(records, at);
     if (its === at) return "fixed";
     // Somebody who is new has no record yet that could keep what they type.

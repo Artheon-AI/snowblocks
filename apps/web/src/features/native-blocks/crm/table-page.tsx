@@ -58,7 +58,7 @@ export function TablePage({
   /** The cell of the table that shows this one, such as that of all addresses for the second. */
   const columnFor = (at: At) => {
     if (columns.some(({ name }) => name === at.column)) return at.column;
-    const { of, through } = records.column(at)!;
+    const { of, through } = records.columnOnce(at)!;
     const shows = columns.find(({ name }) => {
       const other = records.column({ ...at, column: name })!;
       return other.of === of && !!other.through === !!through;
@@ -126,7 +126,10 @@ export function TablePage({
         openerOf={(at) => {
           // On a phone, and in the other table, a cell is changed at its record. That has no line for the main
           // one of several, and there is none for a record that was erased.
-          const isThere = records.column(at)!.main !== at.column && !records.isMissing(at.id);
+          const is = records.column(at);
+          // Nowhere is a place for a field that somebody deleted, so it is said right here.
+          if (!is) return undefined;
+          const isThere = is.main !== at.column && !records.isMissing(at.id);
           const { kind: its, id } = at;
           if (isNarrow || its !== kind)
             return isThere && hasPage(its) ? () => open(its, id) : undefined;

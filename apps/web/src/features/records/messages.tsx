@@ -62,25 +62,29 @@ const needsReading = ({ state, undone, kept }: Act) =>
 const isMove = ({ did }: Act["what"]) => did === "moved" || did === "placed";
 /** It is about which option a record has, or what goes with that. */
 const isStanding = ({ did }: Act["what"]) => did === "moved" || did === "noted";
+/** The field of the team that it deleted, or brought back. */
+const fieldOf = ({ what }: Pick<Act, "what">) => (what.did === "field" ? what.key : undefined);
 /**
  * Whether something after it made its message wrong: it was taken back, wherever somebody pressed
  * that, or a record that it names went to the trash or came back since.
  */
 function isOutdated(act: Act, acts: Act[]) {
   const ids = idsOf(act.what);
+  const field = fieldOf(act);
   return acts.slice(acts.indexOf(act) + 1).some(
     ({ state, does, target, what }) =>
       state === "done" &&
-      (does === "undo"
-        ? (!!act.change && target === act.change) ||
-          // One of these is enough, and a card that moved again is not where the older one says.
-          (act.does === "undo" && !needsReading(act)) ||
-          (isMove(act.what) && isMove(what) && idsOf(what).some((id) => ids.includes(id)))
-        : does !== "add" &&
-          // What a record says can be taken back wherever it is, and says nothing about where that is.
-          ![what.did, act.what.did].some((did) => did === "set" || did === "placed") &&
-          (isStanding(what) === isStanding(act.what) || (isStanding(what) && !!act.stands)) &&
-          idsOf(what).some((id) => ids.includes(id))),
+      ((!!field && fieldOf({ what }) === field) ||
+        (does === "undo"
+          ? (!!act.change && target === act.change) ||
+            // One of these is enough, and a card that moved again is not where the older one says.
+            (act.does === "undo" && !needsReading(act)) ||
+            (isMove(act.what) && isMove(what) && idsOf(what).some((id) => ids.includes(id)))
+          : does !== "add" &&
+            // What a record says can be taken back wherever it is, and says nothing about where that is.
+            ![what.did, act.what.did].some((did) => did === "set" || did === "placed") &&
+            (isStanding(what) === isStanding(act.what) || (isStanding(what) && !!act.stands)) &&
+            idsOf(what).some((id) => ids.includes(id)))),
   );
 }
 
@@ -290,7 +294,9 @@ function Message({ act }: { act: Act }) {
   const { what, does, target, state, unsaved, change, undone, taken, kept = [] } = act;
   const [one, ...more] = idsOf(what);
   const id = what.did === "edited" ? what.at.id : more.length ? undefined : one;
-  const others = [...(undone?.stayed ?? []), ...(taken ?? []).flatMap(({ has }) => has ?? [])];
+  // A field or an option can stay too, and is no record.
+  const stayed = (undone?.stayed ?? []).filter(({ kind }) => kind !== "field" && kind !== "option");
+  const others = [...stayed, ...(taken ?? []).flatMap(({ has }) => has ?? [])];
   const { brought } = act;
   // Where nothing was changed, the first of these is the message itself.
   const left = useLeft()(act).slice(change ? 0 : 1);

@@ -57,7 +57,7 @@ it("keeps the line of a field that somebody deletes, and adds everything else", 
   fields.shift();
   await p.hearsOfFields();
   await expect
-    .element(dialog.getByText("Somebody deleted this field. This is not added."))
+    .element(dialog.getByText("Somebody deleted the field Rival. What you typed is not saved."))
     .toBeVisible();
   await expect.element(dialog.getByLabelText("Rival")).toHaveValue("Shiftly");
   await add.click();
@@ -78,7 +78,7 @@ it("says so when it hears of that only from the refusal", async () => {
   fields.shift();
   await add.click();
   await expect
-    .element(dialog.getByText("Somebody deleted this field. This is not added."))
+    .element(dialog.getByText("Somebody deleted the field Rival. What you typed is not saved."))
     .toBeVisible();
   await expect.element(dialog.getByLabelText("Rival")).toHaveValue("Shiftly");
   await add.click();

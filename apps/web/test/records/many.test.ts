@@ -47,6 +47,8 @@ async function open(...given: (Partial<RecordData> & Record<string, unknown>)[])
   const point = { revision: 1, mark: "at 1" };
   const requests = new Proxy(
     {
+      trashedFields: () => Promise.resolve([]),
+      countedFields: () => Promise.resolve({ records: 0, filled: {} }),
       fields: (kind) => Promise.resolve(now.fields[kind] ?? []),
       read: (ids) =>
         Promise.resolve({

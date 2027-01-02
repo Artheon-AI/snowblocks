@@ -1,4 +1,5 @@
-// An Editor adds a field of the team in a table and renames it, while a Viewer has the same table.
+// An Editor adds a field of the team in a table, renames it and deletes it, while a Viewer has the
+// same table.
 import assert from "node:assert/strict";
 
 import type { Browser, Page } from "playwright";
@@ -85,6 +86,23 @@ export async function browserTeamFields(database: Postgres, browser: Browser) {
   await cam.keyboard.type("Makes trains");
   await cam.keyboard.press("Enter");
   await driver(viewer).shows(ida, "Makes trains", "company.description");
+
+  // Without the field the column is gone in both windows. What another Editor was typing stays.
+  await table.select(ida, field);
+  await cam.keyboard.type("Idunka");
+  const id = database.sql(`SELECT id FROM record_fields WHERE key='${field}'`).trim();
+  const deletion = { kind: "contact", id, remove: { count: 2 }, saw: { name: "Called" } };
+  const by = { workspace: north.context, operation_id: crypto.randomUUID() };
+  await expect(await north.send("records/fields/change", { ...by, ...deletion }), 200);
+  await Promise.all(
+    [cam, viewer].map((page) => heading(page, "Called").waitFor({ state: "detached" })),
+  );
+  await cam.getByText("alex deleted the field Called. What you typed is not saved.").waitFor();
+  await cam.getByText("Ida, called: Idunka").waitFor();
+  // It comes back with its values, and what they typed is saved.
+  await button(cam, "Restore the field").click();
+  await Promise.all([cam, viewer].map((page) => heading(page, "Called").waitFor()));
+  await driver(viewer).shows(ida, "Idunka", field);
 
   await Promise.all(people.map(({ context }) => context.close()));
   await running.stop();

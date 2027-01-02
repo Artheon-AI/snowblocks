@@ -4,7 +4,7 @@ import { privateRequest } from "@/lib/api";
 import { knownRefusal } from "@/lib/refusal";
 import { asSent, knownFrom } from "./newcomers";
 import { withPaths } from "./paths";
-import type { Follows, OptionRefused, Query, Requests, Writes } from "./types";
+import type { FieldRefused, Follows, OptionRefused, Query, Requests, Writes } from "./types";
 
 type Schemas = components["schemas"];
 
@@ -80,6 +80,14 @@ export function requestsOf(
       return undefined;
     }
   }
+  /** What the records of a kind can say. */
+  const describing = (what: { kind: string; trash?: boolean; counts?: boolean }) =>
+    asking(
+      client.POST("/api/workspaces/{workspace_id}/records/fields", {
+        ...options(10_000),
+        body: { workspace, ...what },
+      }),
+    );
   /** What a board is asked for. */
   const boarded = ({ sort, where, any, search }: Query) => ({
     ...(sort && { sort }),
@@ -166,13 +174,18 @@ export function requestsOf(
         }),
       ),
     async fields(kind) {
-      const described = await asking(
-        client.POST("/api/workspaces/{workspace_id}/records/fields", {
-          ...options(10_000),
-          body: { workspace, kind },
-        }),
-      );
+      const described = await describing({ kind });
       return described && withPaths(described.fields, described.paths);
+    },
+    async trashedFields(kind) {
+      const described = await describing({ kind, trash: true });
+      return described && described.fields;
+    },
+    async countedFields(kind) {
+      const described = await describing({ kind, counts: true });
+      if (!described) return described;
+      const filled = described.fields.map(({ field, filled }) => [field, filled ?? 0] as const);
+      return { records: described.records ?? 0, filled: Object.fromEntries(filled) };
     },
     similar: (kind, add) =>
       reading(
@@ -274,11 +287,17 @@ export function requestsOf(
         });
         if (answer.data) {
           const { field, revision, mark } = answer.data;
-          return { field: field.key, ...(revision && mark && { revision, mark }) };
+          const { key, name } = field;
+          return { field: key, name, ...(revision && mark && { revision, mark }) };
         }
         const problem = knownRefusal(answer);
         if (problem === "forbidden" || problem === "unauthorized") refused();
-        return problem && { problem };
+        if (!problem) return undefined;
+        const { error: _, ...more } = answer.error as { error: string } & Omit<
+          FieldRefused,
+          "problem"
+        >;
+        return { problem, ...more };
       } catch {
         // Nobody answered.
         return undefined;

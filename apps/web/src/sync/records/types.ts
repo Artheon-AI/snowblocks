@@ -318,7 +318,19 @@ export type FieldChange = { kind: string } & (
   | { add: FieldSays & { type: OwnType; options: { name: string; colour: string }[] } }
   /** `saw` is what they saw of what they change. */
   | { id: string; edit: Partial<FieldSays>; saw: Partial<FieldSays> }
+  /** Without a count the server refuses, and says on how many records it has a value. */
+  | { id: string; remove: { count?: number }; saw: Partial<FieldSays> }
+  /** Out of the trash, with its values and options, or for good. */
+  | { id: string; restore: true }
+  | { id: string; erase: true }
 );
+/**
+ * Why a field stays as it is. `records` are those on which it has a value, and `views` what the
+ * shared views are called that it disappears from.
+ */
+export type FieldRefused = { problem: Problem; records?: number; views?: string[] };
+/** How many records of a kind there are, and on how many each field of the team says something. */
+export type Counted = { records: number; filled: Record<string, number> };
 /** Why a list stays as it is, with what the server says about it. */
 export type OptionRefused = { problem: Problem } & Partial<
   Pick<Extract<Schemas["Failure"], { error: "option_used" }>, "records" | "trashed" | "to"> &
@@ -405,11 +417,11 @@ export type Requests = {
     operation: string,
     change: OptionChange,
   ) => Promise<({ records: number } & Partial<RecordPoint>) | OptionRefused | undefined>;
-  /** Add or change a field of the team. `field` is what its records call it. */
+  /** Change the fields of the team. `field` is what the records call it, and `name` what people do. */
   field: (
     operation: string,
     change: FieldChange,
-  ) => Promise<({ field: string } & Partial<RecordPoint>) | { problem: Problem } | undefined>;
+  ) => Promise<({ field: string; name: string } & Partial<RecordPoint>) | FieldRefused | undefined>;
   /** Erase a record from the trash for good, if what goes with it is still what they `saw`. */
   erase: (operation: string, id: string, saw?: string) => Promise<Erased | undefined>;
   /** Take back a change or a run. The same operation goes on with it, until nothing is left. */
@@ -427,6 +439,10 @@ export type Requests = {
   history: (about: About, cursor?: string, limit?: number) => Answered<History>;
   /** What the records of a kind can say. */
   fields: (kind: string) => Answered<Field[]>;
+  /** The fields of the team that are in the trash. */
+  trashedFields: (kind: string) => Answered<Field[]>;
+  /** Takes the longer the more fields there are, so only where somebody looks at it. */
+  countedFields: (kind: string) => Answered<Counted>;
   /** The texts that a person looks at before a record is erased. */
   mentions: (id: string) => Promise<Mentions | undefined>;
   /** How many of each kind go on without this one, which is in the trash. */

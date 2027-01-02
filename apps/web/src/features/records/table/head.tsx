@@ -7,8 +7,11 @@ import {
   EyeOff,
   ListFilter,
   PencilLine,
+  Trash2,
 } from "lucide-react";
 import {
+  useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type ComponentProps,
@@ -19,9 +22,13 @@ import {
 
 import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
 import { Popover } from "@/components/ui/popover";
+import { useToldDeleted } from "@/features/records/fields/deleted";
+import { DeleteField } from "@/features/records/fields/delete-field";
 import { FieldPopover, mayClose } from "@/features/records/fields/field-form";
 import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
+import type { Field } from "@/sync/records/types";
+import { useFields } from "@/sync/records/use-records";
 import { canAsk } from "./chip";
 import { AddColumn } from "./columns";
 import { fittingWidth, isCounted, sortWords, type Shown, type Sort } from "./layout";
@@ -60,6 +67,8 @@ export function Headings({
   const [current, setCurrent] = useState(0);
   /** The gap in which the one that is being dragged would land. */
   const [gap, setGap] = useState<number>();
+  /** A field that they change or delete. Its column can go meanwhile, and what they do stays. */
+  const [acting, act] = useState<Acting>();
   const headings = () => [...row.current!.querySelectorAll<HTMLElement>("[data-column]")];
   /** The gap that is nearest to the pointer. The name stays first. */
   function gapAt(x: number) {
@@ -117,10 +126,47 @@ export function Headings({
             setTimeout(() => headings()[at - 1]?.querySelector("button")?.focus());
           }}
           onKeyDown={(event) => keydown(event, at)}
+          act={act}
         />
       ))}
+      {acting && (
+        <ActOnField
+          {...acting}
+          close={() => act(undefined)}
+          finalFocus={() =>
+            acting.heading.isConnected
+              ? acting.heading.querySelector("button")
+              : (headings()[0]?.querySelector("button") ?? true)
+          }
+        />
+      )}
       <AddColumn {...{ kind, columns, widthOf, arrange }} />
     </div>
+  );
+}
+
+type Acting = { does: "edit" | "delete"; kind: string; field: Field; heading: HTMLElement };
+function ActOnField({
+  does,
+  kind,
+  field,
+  heading,
+  close,
+  finalFocus,
+}: Acting & { close: () => void; finalFocus: () => HTMLElement | true | null }) {
+  const { records } = useSource();
+  const now = useFields(records, kind).fields?.find(({ id }) => id === field.id) ?? field;
+  /** Where its heading stood last, for a window whose column is gone. */
+  const [anchor] = useState(() => {
+    let last = heading.getBoundingClientRect();
+    const read = () => (heading.isConnected ? (last = heading.getBoundingClientRect()) : last);
+    return { getBoundingClientRect: read };
+  });
+  if (does === "delete") return <DeleteField {...{ kind, close, finalFocus }} field={now} />;
+  return (
+    <Popover open onOpenChange={(open, how) => !open && mayClose(how) && close()}>
+      <FieldPopover {...{ kind, anchor, finalFocus }} field={now} done={close} cancel={close} />
+    </Popover>
   );
 }
 
@@ -167,6 +213,7 @@ function Heading({
   filter,
   hasLead,
   onKeyDown,
+  act,
 }: {
   kind: string;
   column: Shown;
@@ -187,6 +234,7 @@ function Heading({
   filter: (name: string) => void;
   hasLead: boolean;
   onKeyDown: (event: KeyboardEvent) => void;
+  act: (on: Acting) => void;
 }) {
   const { records, canEdit } = useSource();
   /** A field of the team, which its people change from here. */
@@ -195,10 +243,13 @@ function Heading({
   const own = canEdit
     ? records.fields(from.kind)?.find((one) => one.own_type && one.field === from.column)
     : undefined;
-  const [isEditing, edit] = useState(false);
   const heading = useRef<HTMLDivElement>(null);
   const { label, is, by } = records.column({ kind, column: name })!;
   const [isOpen, setOpen] = useState(false);
+  // Its field can be deleted while the menu is open.
+  useToldDeleted({ kind, column: name }, () => isOpen);
+  const onEnd = useEffectEvent(() => isOpen && opened(false));
+  useEffect(() => () => void onEnd(), []);
   const isName = place === 0;
   const sorted = sort.find(({ field }) => field === by);
   const [up, down] = sortWords(is);
@@ -213,6 +264,10 @@ function Heading({
   };
   const isHeld = ({ currentTarget, pointerId }: PointerEvent) =>
     currentTarget.hasPointerCapture(pointerId);
+  const actOn = (does: Acting["does"]) => {
+    isFiltering.current = true;
+    act({ does, kind: from.kind, field: own!, heading: heading.current! });
+  };
   const Arrow = sorted?.descending ? ArrowDown : ArrowUp;
   return (
     <div
@@ -316,13 +371,11 @@ function Heading({
                   {own && (
                     <>
                       <MenuRule />
-                      <MenuItem
-                        onClick={() => {
-                          isFiltering.current = true;
-                          edit(true);
-                        }}
-                      >
+                      <MenuItem onClick={() => actOn("edit")}>
                         <PencilLine aria-hidden /> Edit field
+                      </MenuItem>
+                      <MenuItem tone="danger" onClick={() => actOn("delete")}>
+                        <Trash2 aria-hidden /> Delete field
                       </MenuItem>
                     </>
                   )}
@@ -332,20 +385,6 @@ function Heading({
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
-      {own && (
-        <Popover
-          open={isEditing}
-          onOpenChange={(open, how) => (open || mayClose(how)) && edit(open)}
-        >
-          <FieldPopover
-            {...{ kind: from.kind, anchor: heading }}
-            field={own}
-            finalFocus={() => heading.current?.querySelector("button") ?? true}
-            done={() => edit(false)}
-            cancel={() => edit(false)}
-          />
-        </Popover>
-      )}
       <span
         role="separator"
         aria-orientation="vertical"

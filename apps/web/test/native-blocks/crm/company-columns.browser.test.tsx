@@ -80,6 +80,8 @@ async function open({ layout = columns("name", "main_company"), canEdit = true }
   const nothing = () => Promise.resolve(undefined);
   const requests = new Proxy(
     {
+      trashedFields: () => Promise.resolve([]),
+      countedFields: () => Promise.resolve({ records: 0, filled: {} }),
       fields: (kind) => Promise.resolve([...(fields[kind] ?? [])]),
       list(query) {
         asked.lists.push(query);

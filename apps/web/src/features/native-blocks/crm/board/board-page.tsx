@@ -148,7 +148,8 @@ export function BoardPage({
         needing={needing}
         openerOf={(at) => {
           const { kind, id, column } = at;
-          const isThere = records.column(at)!.main !== column && !records.isMissing(id);
+          const is = records.column(at);
+          const isThere = !!is && is.main !== column && !records.isMissing(id);
           return isThere && hasPage(kind) ? () => openPage(kind, id) : undefined;
         }}
       />

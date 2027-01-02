@@ -219,6 +219,8 @@ export async function open({
         erase: nothing,
         run: nothing,
         keepRun: nothing,
+        trashedFields: nothing,
+        countedFields: nothing,
         option: nothing,
         field: nothing,
         mentions: nothing,

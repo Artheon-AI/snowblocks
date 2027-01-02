@@ -64,10 +64,12 @@ it("adds options with the record that needs them, and says there who removed one
   await userEvent.keyboard("East{Enter}nor{Enter}{Escape}");
   await dialog.getByLabelText("Level").click();
   await userEvent.keyboard("sou{Enter}");
-  // The list comes from ours here, and Nora is an Admin.
+  // Nora is an Admin, and still adds no stage here.
   await dialog.getByLabelText("Stage").click();
-  await userEvent.keyboard("Trial{Enter}");
-  await expect.element(dialog.getByLabelText("Stage")).toHaveTextContent("TrialNew");
+  await userEvent.keyboard("Trial");
+  await expect.element(page.getByText("No matches")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog.getByLabelText("Stage")).toHaveTextContent("New");
   expect(p.adds).toEqual([]);
   await add.click();
   await expect.element(dialog.getByText("Somebody removed South")).toBeVisible();
@@ -78,7 +80,6 @@ it("adds options with the record that needs them, and says there who removed one
   await expect.element(dialog).not.toBeInTheDocument();
   expect(p.adds.at(-1)!.all[0]!.add).toMatchObject({
     ...{ "own.several": [{ new: "East" }, "north"], "own.choice": { new: "Silver" } },
-    stage: { new: "Trial" },
   });
 });
 

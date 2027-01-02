@@ -65,6 +65,21 @@ fn steps(
         ("record_history", json!({ "record": contact }), EVERYONE),
         ("record_fields", json!({ "kind": "company" }), EVERYONE),
         (
+            "field_add",
+            json!({"kind":"company","name":"Tier","type":"choice","options":"Gold, Silver","ask":true}),
+            EDITORS,
+        ),
+        (
+            "field_edit",
+            json!({"kind":"company","field":"Tier","name":"Segment"}),
+            EDITORS,
+        ),
+        (
+            "field_remove",
+            json!({"kind":"company","field":"Segment","count":0}),
+            EDITORS,
+        ),
+        (
             "record_add",
             json!({ "kind": "contact", "records": [{ "name": "Omar" }] }),
             EDITORS,

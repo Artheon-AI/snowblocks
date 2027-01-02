@@ -75,7 +75,7 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let kinds: HashSet<_> = all(&undone["stayed"])
         .iter()
         .map(|one| text(&one["kind"]))
-        .filter(|kind| *kind != OPTION)
+        .filter(|kind| *kind != OPTION && *kind != "field")
         .collect();
     let mut labels = Vec::new();
     for kind in kinds {
@@ -86,6 +86,9 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     }
     let stayed = all(&undone["stayed"]).iter().map(|one| {
         let (kind, field) = (text(&one["kind"]), text(&one["field"]));
+        if kind == "field" {
+            return one.clone();
+        }
         if kind == OPTION {
             return stayed(one);
         }
@@ -117,6 +120,9 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "records": undone["records"], "options": options, "left": undone["left"], "stayed": stayed,
         "stayed_count": undone["stayed_count"], "next": next, "labels": labels,
     });
+    if undone["shapes"].is_array() {
+        said["shapes"] = undone["shapes"].take();
+    }
     if undone["not_returned"].is_array() {
         said["not_returned"] = undone["not_returned"].clone();
     }

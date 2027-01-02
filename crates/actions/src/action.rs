@@ -19,6 +19,7 @@ pub const GROUPS: &[&Group] = &[
     &workspace::GROUP,
     &block::GROUP,
     &record::GROUP,
+    &crate::field::GROUP,
     &record::task::GROUP,
     &record::note::GROUP,
     &file::GROUP,
@@ -121,6 +122,8 @@ pub enum Kind {
     Choice(&'static [&'static str]),
     /// Yes, or not given at all.
     Flag,
+    /// A whole number from zero, including an empty field.
+    Count,
     /// A whole number from 1.
     Number,
     /// A text that opens something for whoever has it. A terminal reads it unseen, and its name is
@@ -335,6 +338,7 @@ impl Kind {
                 format!("one of {}", all.join(", ")),
             ),
             Self::Flag => (value.is_boolean(), "true or false".to_owned()),
+            Self::Count => (value.is_u64(), "a whole number from 0".to_owned()),
             Self::Number => (
                 value.as_u64().is_some_and(|number| number > 0),
                 "a whole number from 1".to_owned(),

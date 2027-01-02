@@ -86,11 +86,21 @@ fn before<'a>(text: &'a str, word: &str) -> Option<&'a str> {
 }
 
 /// The field with which a text begins, by its key or by what people call it, and the rest of it.
-fn named<'t>(kind: &str, fields: &[Value], given: &'t str) -> Result<(Value, &'t str), Problem> {
+pub(super) fn named<'t>(
+    kind: &str,
+    fields: &[Value],
+    given: &'t str,
+) -> Result<(Value, &'t str), Problem> {
     let mut found: Vec<(&Value, bool, &str)> = Vec::new();
     for field in fields {
-        let key = behind(given, text(&field["field"])).map(|rest| (field, true, rest));
-        let label = behind(given, text(&field["name"])).map(|rest| (field, false, rest));
+        let key = behind(given, text(&field["field"]))
+            .or_else(|| field["id"].as_str().and_then(|id| behind(given, id)))
+            .map(|rest| (field, true, rest));
+        let label = text(&field["name"]);
+        let label = behind(given, label)
+            .or_else(|| behind(given, &format!("\"{label}\"")))
+            .or_else(|| behind(given, &format!("'{label}'")))
+            .map(|rest| (field, false, rest));
         found.extend(key.or(label));
     }
     // The longest one is meant, and of two that are called the same the one with this key.
@@ -692,6 +702,15 @@ mod tests {
         let both = refused("tier is X");
         assert_eq!(both["error"], "ambiguous_name");
         assert_eq!(both["choices"][1]["name"], "own.b");
+    }
+
+    #[test]
+    fn an_order_can_name_an_own_field_by_id_or_quoted_name() {
+        let own = json!({"field":"own.fit","name":"Likely.to buy","id":"a12"});
+        for by in ["a12", "\"Likely.to buy\"", "own.fit"] {
+            let order = sort("company", std::slice::from_ref(&own), by).unwrap();
+            assert_eq!(order[0]["field"], "own.fit");
+        }
     }
 
     #[test]

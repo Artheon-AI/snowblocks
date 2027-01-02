@@ -36,6 +36,7 @@ pub(super) fn history(answer: &Value, here: &Here) -> Text {
                     _ => continue,
                 }
             }
+            "save" if one["shape"]["fields"].is_array() => changed_fields(&one["shape"]),
             "save" => saved(one),
             "options" => String::new(),
             _ => continue,
@@ -147,6 +148,23 @@ fn did_to_options(one: &Value) -> String {
     all.collect::<Vec<_>>().join(", ")
 }
 
+fn changed_fields(shape: &Value) -> String {
+    shape["fields"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|one| {
+            format!(
+                "{} the field {} on {} records",
+                text(&one["what"]),
+                text(&one["name"]),
+                text(&one["kind"])
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// A change with all of its records.
 fn saved(one: &Value) -> String {
     let first = records(one);
@@ -177,6 +195,9 @@ pub(super) fn undone(answer: &Value, here: &Here) -> Text {
     if let did @ 1.. = answer["options"].as_array().map_or(0, Vec::len) {
         let what = if did == 1 { "It" } else { "They" };
         done = done.line(&format!("{what} {}", did_to_options(answer)));
+    }
+    for shape in answer["shapes"].as_array().into_iter().flatten() {
+        done = done.line(&format!("It {}", changed_fields(shape)));
     }
     for person in answer["not_returned"].as_array().into_iter().flatten() {
         done = done.line(&format!(

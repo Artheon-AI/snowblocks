@@ -273,6 +273,7 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
             Kind::Choice(choices) => arg
                 .value_name(value)
                 .value_parser(PossibleValuesParser::new(choices)),
+            Kind::Count => arg.value_name(value).value_parser(clap::value_parser!(u64)),
             Kind::Number => arg
                 .value_name(value)
                 .value_parser(clap::value_parser!(u64).range(1..)),
@@ -312,7 +313,7 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
 pub(crate) fn values(action: &Action, options: &[Arg], given: &Values) -> Result<Values, Problem> {
     let mut values = given.clone();
     let numbers = action.arguments.iter();
-    for number in numbers.filter(|argument| argument.kind == Kind::Number) {
+    for number in numbers.filter(|argument| matches!(argument.kind, Kind::Number | Kind::Count)) {
         if let Some(value) = values.get_mut(number.name) {
             // It was checked when it was read.
             *value = value

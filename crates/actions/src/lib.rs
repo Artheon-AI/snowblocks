@@ -29,6 +29,7 @@ pub mod amount;
 pub mod block;
 pub mod client;
 pub mod document;
+pub mod field;
 pub mod file;
 pub mod invite;
 pub mod link;

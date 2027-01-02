@@ -99,6 +99,7 @@ export function createUndoing({
       const to = isDone(act);
       if (to !== undefined) rows.left(ids.filter(isBack), to ? "done" : "open", true);
       else if (records && !stays.includes(what.did)) moved(ids.filter(isBack), isThere(act));
+      if (what.did === "large" && !what.fields.length) rows.settle(what.kind);
       wake();
       // The history does not know the order of a column, so what else was dropped there goes back too.
       if (state === "done" && what.did === "moved" && what.stood?.length)

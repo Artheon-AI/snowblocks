@@ -258,7 +258,8 @@ export function createActs({
     all: () => all,
     finishUndo: (act) => void undoing(act),
     steps: told,
-    over() {
+    over({ does, what }) {
+      if (does === "delete" && what.did === "large") rows.settle(what.kind);
       boards.refresh();
       wake();
     },

@@ -42,6 +42,8 @@ function server() {
   const asked: [name: string, what: unknown][] = [];
   const now = { refuses: undefined as { problem: Problem; records?: number } | undefined };
   const isDeaf = new Set<string>();
+  /** What a list of contacts has. */
+  const listed = [...ids];
   function add(more: Partial<Job>) {
     const id = `job-${String(jobs.size + 1)}`;
     const job: Job = {
@@ -61,6 +63,11 @@ function server() {
     {
       fields: () => Promise.resolve(fields),
       read: () => Promise.resolve({ revision: 1, mark: "1", records: [], linked: [], people: [] }),
+      list: () =>
+        Promise.resolve({
+          ...{ revision: 1, mark: "1", linked: [], people: [], depends_on: ["contact"] },
+          ...{ records: listed.map((id) => ({ id })), count: listed.length },
+        }),
       large(operation: string, what: Large) {
         return answer("large", what, () => {
           if (now.refuses) return now.refuses;
@@ -120,7 +127,7 @@ function server() {
     };
     return { records, hear, heard, act: () => records.acts().at(-1) };
   }
-  return { jobs, asked, now, isDeaf, add, step, page };
+  return { jobs, asked, now, isDeaf, listed, add, step, page };
 }
 
 test("more records than one save takes are changed by the server, with the filter of the page", async () => {
@@ -291,6 +298,11 @@ test("an undo of it goes on by itself, lets others go first, and goes on after a
   await settled();
   const stopped = () => p.records.acts().find(({ id }) => id === first.id);
   expect(stopped()).toMatchObject({ state: "stopped" });
+  // It can go on after a reload as well.
+  const later = await s.page();
+  await later.hear();
+  const same = later.records.acts().find(({ target }) => target === "run-1");
+  expect(same).toMatchObject({ does: "undo", state: "stopped" });
   const before = s.jobs.size;
   p.records.goOn(first.id);
   await settled();
@@ -301,6 +313,32 @@ test("an undo of it goes on by itself, lets others go first, and goes on after a
   s.step(again.job!.id, { state: "done", done: 600, changed: 600 });
   await p.hear(again.job!.id);
   expect(p.act()).toMatchObject({ state: "done", undone: { left: 0 } });
+});
+
+test("whoever deletes them sees them go and come back, unless a cell is open", async () => {
+  const s = server();
+  const p = await s.page();
+  const list = p.records.list({ kind: "contact" });
+  list.show();
+  // Their cursor is in the table, as after each deletion.
+  list.hold({ id: "id-1" });
+  await settled();
+  const those = ids.map((id) => ({ kind: "contact", id }));
+  p.records.deleteAll(those, "contacts");
+  await settled();
+  s.listed.length = 0;
+  s.step("job-1", { state: "done", done: 600, changed: 600 });
+  await p.hear("job-1");
+  expect(list.get()).toMatchObject({ ids: [], count: 0, isWaiting: false });
+  p.records.undoLast();
+  await settled();
+  const letGo = list.hold({ id: "id-1", isFirm: true });
+  s.listed.push(...ids);
+  s.step("job-2", { state: "done", done: 600, changed: 600 });
+  await p.hear("job-2");
+  expect(p.act()).toMatchObject({ does: "undo", state: "done" });
+  expect(list.get()).toMatchObject({ count: 0, isWaiting: true });
+  letGo();
 });
 
 test("a page that hears nothing for long asks how far its own is, and no other", async () => {
@@ -314,7 +352,11 @@ test("a page that hears nothing for long asks how far its own is, and no other",
   await settled();
   expect(s.asked).toEqual([]);
   s.step("job-2", { done: 500 });
-  await vi.advanceTimersByTimeAsync(11_000);
+  await vi.advanceTimersByTimeAsync(6000);
+  p.records.hear({ revision: 1, mark: "1", seen: [] }, undefined);
+  await settled();
+  expect(s.asked).toEqual([]);
+  // Without a record there are no news either, so it asks sooner.
   p.records.hear(undefined, undefined);
   await settled();
   expect(s.asked).toEqual([["job", "job-2"]]);

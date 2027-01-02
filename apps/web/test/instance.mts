@@ -63,6 +63,7 @@ import { browserPersonal, checkPersonalBlocks } from "./personal.mts";
 import { checkAttempts, checkFlood, checkTidying } from "./password-limits.mts";
 import { checkInterruptedPasswords, checkPasswords, checkRestoredPasswords } from "./passwords.mts";
 import { checkRename } from "./rename.mts";
+import { browserLargeChange } from "./large-change.mts";
 import { browserRun } from "./run.mts";
 import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mts";
 import { browserNames } from "./names.mts";
@@ -118,6 +119,7 @@ const inBrowser: Record<string, Journey | WithTwo> = {
   "live-browser": async (a, open) => browserLive(a, await open()),
   "reopen-restored": async (a, open) => browserReopenRestored(a, await open()),
   "contacts-browser": async (a, open) => browserContacts(a, await open()),
+  "large-change-browser": async (a, open) => browserLargeChange(a, await open()),
   "run-browser": async (a, open) => browserRun(a, await open()),
   "names-browser": async (a, open) => browserNames(a, await open()),
   "new-day-browser": async (a, open) => browserNewDay(a, await open()),

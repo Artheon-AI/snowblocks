@@ -65,7 +65,7 @@ export function LargePage({
     if (isRunning) return mayEnd ? ["Stop", () => records.jobs.stop(id)] : [];
     if (!canEdit || !run) return [];
     if (undo?.state === "stopped") return ["Go on", () => records.goOn(undo.id)];
-    if (!inForce) return [];
+    if (!inForce || !job.changed) return [];
     const isPartly = inForce < (entry?.of_run?.changes ?? 0);
     return [isPartly ? "Undo the rest" : "Undo all", () => void records.undo(run, what)];
   })();
@@ -83,7 +83,9 @@ export function LargePage({
         : isRunning
           ? `${said(job.done)} of ${said(job.total)}`
           : run && entry && !inForce
-            ? "All of it was taken back"
+            ? entry.of_run?.stayed
+              ? "Undone, but some of it stayed as it was"
+              : "All of it was taken back"
             : job.state === "done"
               ? ""
               : `${job.state === "stopped" ? "Stopped" : "Ended"} after ${said(job.done)} of ${said(job.total)}. ${why ?? ""}`.trim();
@@ -125,9 +127,9 @@ export function LargePage({
         </p>
       </header>
       <Numbers job={job} />
-      {act?.undone?.stayed.length ? <WhatStayed undone={act.undone} /> : null}
+      {act?.undone?.stayed.length && !act.job ? <WhatStayed undone={act.undone} /> : null}
       {act?.undone && <NotReturned undone={act.undone} />}
-      <WhySkipped job={job} />
+      <WhySkipped job={undo?.job ?? job} />
     </>
   );
 }
@@ -137,7 +139,7 @@ function Numbers({ job: { changed, skipped, same, fields, undoes } }: { job: Job
   const isPlain = !fields.length || undoes;
   const all: [string, number][] = [
     [undoes ? "Put back" : fields.length ? "Changed" : "Moved to the trash", changed],
-    [undoes ? "Stayed as they were" : "Skipped", skipped],
+    ...(skipped ? [[undoes ? "Stayed as they were" : "Skipped", skipped] as [string, number]] : []),
     ...(same && !isPlain ? [["Said that already", same] as [string, number]] : []),
   ];
   return (

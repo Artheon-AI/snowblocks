@@ -149,9 +149,11 @@ export function useLargeLine() {
     const isPart = isRunning || done < total;
     const some = isRunning
       ? counted(kind, total)
-      : isPart
-        ? `${said(changed)} of ${counted(kind, total)}`
-        : counted(kind, changed);
+      : !changed
+        ? `none of ${counted(kind, total)}`
+        : isPart
+          ? `${said(changed)} of ${counted(kind, total)}`
+          : counted(kind, changed);
     const so = isRunning ? `, ${said(done)} so far` : "";
     if (!fields.length) {
       if (isBack) return `${isRunning ? "is bringing" : "brought"} back ${some}${so}`;
@@ -166,6 +168,6 @@ export function useLargeLine() {
       : isRunning
         ? "is changing"
         : "changed";
-    return `${does} ${what} of ${some}${so}`;
+    return `${does} ${what} ${names === nameless ? "for" : "of"} ${some}${so}`;
   };
 }

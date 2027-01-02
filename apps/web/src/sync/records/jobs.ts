@@ -2,6 +2,8 @@ import type { Job, JobProgress, Requests } from "./types";
 
 /** Nobody heard of one for so long, so the page asks how far it is. */
 const SILENCE = 10_000;
+/** The same for a page that gets no news yet, because it has read no record. */
+const WITHOUT_NEWS = 5000;
 /** How one of them goes on, for whoever began it. Nothing where nobody can say any more. */
 type Over = (job: Job | undefined) => void;
 
@@ -104,10 +106,11 @@ export function createJobs({
       stale.forEach((id) => void read(id));
     },
     /** The server answered this page, so whatever is not known yet can be asked for. */
-    reached() {
+    reached(hasNews: boolean) {
+      const longest = hasNews ? SILENCE : WITHOUT_NEWS;
       const now = performance.now();
       for (const id of followed.keys())
-        if (isOpen(id) && now - (heard.get(id) ?? -Infinity) > SILENCE) stale.add(id);
+        if (isOpen(id) && now - (heard.get(id) ?? -Infinity) > longest) stale.add(id);
       stale.forEach((id) => void read(id));
     },
     take,

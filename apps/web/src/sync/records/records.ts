@@ -571,7 +571,7 @@ export function createRecords(
       timelines.forEach((timeline) => timeline.reached());
       team.reached();
       ofRuns.reached();
-      jobs.reached();
+      jobs.reached(!!asked);
       acts.large.find();
       store.load();
       edits.askAgain();

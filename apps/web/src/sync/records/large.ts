@@ -85,7 +85,7 @@ export function createLarge({
   };
   made: () => void;
   /** Nothing more of it changes. */
-  over: () => void;
+  over: (act: Act) => void;
 }) {
   /** What was asked for and refused because other records fit by now. */
   const asked = new Map<string, { what: Large; ids: string[] }>();
@@ -107,7 +107,7 @@ export function createLarge({
     if (act.does === "undo") return finishUndo(act);
     if (!last.changed) steps.dropped(act.id);
     set(act.id, { state: stateOf(last) });
-    over();
+    over(act);
   }
 
   async function start(

@@ -4,7 +4,7 @@ import { MOST_AT_ONCE } from "@/sync/records/acts";
 import type { Left } from "@/sync/records/for-many";
 import { idsOf } from "@/sync/records/steps";
 import type { Skipped } from "@/sync/records/types";
-import { small } from "./changes";
+import { nameless, small } from "./changes";
 import { NameOf } from "./record-link";
 import { useCount, useCounts } from "./record-mark";
 import { onlyReads, removed } from "./refused";
@@ -51,6 +51,9 @@ export function useWhy() {
     const [some, isOne] = [counted(kind, count), count === 1];
     const [has, is] = isOne ? ["has", "is"] : ["have", "are"];
     const at = { kind, column };
+    // The records are there, and what they said stood in a field that is not.
+    if (["trashed", "missing", "erased"].includes(why) && label === nameless)
+      return `${some} said it in ${nameless}`;
     switch (why) {
       case "borrowed":
         return `${some} ${has} the ${label} of the ${records.borrows(at)?.kind ?? "company"}`;

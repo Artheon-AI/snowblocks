@@ -19,6 +19,8 @@ export type Rows = {
   leave: (ids: string[], to: Leaving) => void;
   /** The server took that, or refused it. */
   left: (ids: string[], to: Leaving, isTaken: boolean) => void;
+  /** So many of this kind went to the trash or came back that only the server knows which. */
+  settle: (kind: string) => void;
 };
 
 /** Finishing what can be done, such as tasks, or opening it again. */

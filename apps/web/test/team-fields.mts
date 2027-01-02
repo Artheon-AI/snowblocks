@@ -24,9 +24,10 @@ export async function browserTeamFields(database: Postgres, browser: Browser) {
   const origin = await webOrigin("127.0.0.1", running.url);
   const at = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
   const people = await Promise.all(
-    ["cam", "dev"].map((who) => visit(browser, `${at}?page=crm-contacts`, "North", who, screen)),
+    ["cam", "dev"].map((who) => visit(browser, at, "North", who, screen)),
   );
   const [cam, viewer] = people.map(({ page }) => page) as [Page, Page];
+  await Promise.all([cam, viewer].map((page) => page.goto(`${at}?page=crm-contacts`)));
   const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
   const heading = (page: Page, name: string) => page.getByRole("columnheader", { name });
 

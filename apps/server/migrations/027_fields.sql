@@ -135,6 +135,11 @@ CREATE TABLE typed_companies (LIKE typed_contacts INCLUDING INDEXES,
 CREATE TABLE typed_deals (LIKE typed_contacts INCLUDING INDEXES,
     FOREIGN KEY (workspace_id, id) REFERENCES deals ON DELETE CASCADE);
 
+-- A list can use a field of the company alongside a field of its own
+-- without fetching the full record just to find the company.
+ALTER TABLE typed_contacts ADD COLUMN main_company uuid;
+ALTER TABLE typed_deals ADD COLUMN company uuid;
+
 -- Compile one projection for a whole statement. Keys are quoted as
 -- literals. An amount and its currency share a place, as do an ID and a
 -- boolean (only one of the two is ever present).
@@ -143,12 +148,15 @@ RETURNS text LANGUAGE plpgsql STABLE AS $$
 DECLARE
     f record;
     names text := 'name,trashed_at';
-    expressions text := 'name,trashed_at';
+    expressions text;
     source text := CASE WHEN rebuilding THEN records ELSE 'written' END;
     destination text := 'typed_' || records;
     updates text;
     incoming text;
 BEGIN
+    names := names || CASE of_kind WHEN 'contact' THEN ',main_company'
+        WHEN 'deal' THEN ',company' ELSE '' END;
+    expressions := names;
     FOR f IN SELECT type, slot, substr(key,5) AS key, field_pool(type) AS pool
         FROM record_fields WHERE workspace_id=workspace AND kind=of_kind AND slot IS NOT NULL
     LOOP

@@ -131,10 +131,6 @@ impl<'a> Groups<'a> {
         Ok(())
     }
 
-    pub(super) fn linked(&self) -> bool {
-        self.path.is_some()
-    }
-
     pub(super) fn local(&self) -> impl Iterator<Item = &'a Description> + '_ {
         self.sums
             .iter()

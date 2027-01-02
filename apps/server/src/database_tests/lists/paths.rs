@@ -233,6 +233,16 @@ async fn ratings_checks_and_linked_groups_open_on_their_exact_rows() {
         new("contact",&json!({"first_name":"Bo","companies":[{"id":at[1]}],(rating.clone()):5,(flag.clone()):false})),
         new("contact",&json!({"first_name":"Cy"}))
     ])).await;
+    let tier = format!("company.{choice}");
+    let totals = office
+        .ok(
+            who,
+            "records/list",
+            json!({"kind":"contact","group":tier,"sum":[rating]}),
+        )
+        .await;
+    assert_eq!(totals["groups"][0]["sums"][&rating]["total"], "2");
+    assert_eq!(totals["groups"][1]["sums"][&rating]["total"], "5");
     for (field, expected) in [
         (
             rating,

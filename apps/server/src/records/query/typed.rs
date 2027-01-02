@@ -12,12 +12,7 @@ pub(super) enum Source {
 
 impl Query<'_> {
     pub(super) fn source(&self, with: With<'_>, order: &[By<'_>]) -> Source {
-        let mut records = self
-            .conditions
-            .iter()
-            .chain(&self.any)
-            .any(|one| one.path.is_some())
-            || self.seen.is_some()
+        let mut records = self.seen.is_some()
             || self.named.is_some()
             || !self.words.is_empty()
             || matches!(with, With::Worth(_) | With::Board(_));
@@ -31,7 +26,6 @@ impl Query<'_> {
             added.push(field);
         }
         if let With::Groups(groups) = with {
-            records |= groups.linked();
             added.extend(groups.local());
         }
         let fields = self
@@ -48,7 +42,7 @@ impl Query<'_> {
         }
         for by in order {
             if by.path.is_some() {
-                records = true;
+                continue;
             } else if by.field.slot().is_some() {
                 typed = true;
             } else if !matches!(by.field.stored, Stored::Column)

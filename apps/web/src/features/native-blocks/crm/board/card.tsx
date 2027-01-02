@@ -1,39 +1,32 @@
 import { Clock, Pause, RotateCcw, UserRound } from "lucide-react";
-import {
-  memo,
-  useSyncExternalStore,
-  type KeyboardEvent,
-  type MouseEvent,
-  type PointerEvent,
-} from "react";
+import { memo, useSyncExternalStore, type FC } from "react";
 
 import { calledAmong, PersonPicture } from "@/components/person";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Mark } from "@/features/records/mark";
-import { BesideButton } from "@/features/records/beside-button";
 import { RecordMark } from "@/features/records/record-mark";
-import { personIn, useShown, useSource } from "@/features/records/source";
-import { Value } from "@/features/records/value";
+import { personIn, useSource } from "@/features/records/source";
 import { sayAmount, sayMoney, totalOf } from "@/lib/amounts";
 import { dayInside, daysSince, wholeDay } from "@/lib/days";
-import { useToday } from "@/lib/today";
 import type { RecordKind } from "@/lib/place";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
-import type { Column, Option, Query } from "@/sync/records/types";
+import type { Option } from "@/sync/records/types";
 import { useAside, useCell, useColumn, useOf, useSeen } from "@/sync/records/use-records";
 import type { Deal } from "@/features/native-blocks/crm/deals";
 import { isPaused as isPausedOn } from "@/features/native-blocks/crm/deals/days";
 import { useRest } from "@/features/native-blocks/crm/deals/use-ending";
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
 import { CardStep } from "@/features/native-blocks/crm/tasks/card-step";
-import { CardContextMenu, CardMenu } from "./card-menu";
+import { isOnlyHere, Loading, MarkOrTick, Ways, type CardProps } from "./card-head";
+import { CardContextMenu } from "./card-menu";
 import { namesOf } from "./card-names";
 import { linesOf } from "./card-shows";
 import { Ended } from "./ended";
+import { OfRecord, SaidOnCard } from "./record-card";
 import { nameIn } from "./words";
 
 /** Those of these that somebody may see, by what they are called. */
@@ -44,47 +37,12 @@ const calledIn = (records: RecordsOfPage, ids: string[]) =>
   });
 
 const twoLines = "line-clamp-2 text-pretty wrap-break-word";
-/** What only the pointer or the keyboard brings. */
-const isOnlyHere =
-  "opacity-0 group-focus-visible/card:opacity-100 group-has-focus-visible/card:opacity-100 group-hover/card:opacity-100 has-aria-expanded:opacity-100";
 /** What makes room for it. */
 const isElsewhere =
   "pointer-fine:sm:group-focus-visible/card:opacity-0 pointer-fine:sm:group-has-focus-visible/card:opacity-0 pointer-fine:sm:group-hover/card:opacity-0 pointer-fine:sm:group-has-aria-expanded/card:opacity-0";
 
-/** What somebody does with a card. These functions stay the same, so only what changed is drawn. */
-export type Acts = {
-  press: (event: MouseEvent, id: string) => void;
-  key: (event: KeyboardEvent, id: string) => void;
-  focus: (id: string) => void;
-  tick: (id: string) => void;
-  beside: (id: string) => void;
-  /** It can be the start of a drag. */
-  hold: (event: PointerEvent<HTMLElement>, id: string) => void;
-};
-type Props = {
-  kind: RecordKind;
-  id: string;
-  stage: Option;
-  /** The board that somebody goes through who opens it. */
-  from: Query;
-  /** The fields that it shows. */
-  shows: readonly string[];
-  /** The side view shows it. */
-  isOpened: boolean;
-  /** There is room beside the board. */
-  hasSide: boolean;
-  /** Whoever only looks has nothing to tick. */
-  canTick: boolean;
-  isTicked: boolean;
-  /** Some card is ticked, so each shows its box. */
-  isTicking: boolean;
-  /** It was moved just now, and lights up. */
-  isLanded: boolean;
-  acts: Acts;
-};
-
 /** One card of the board. */
-export const Card = memo(function Card(props: Props) {
+export const Card = memo(function Card(props: CardProps) {
   const { kind, id, from, stage, isOpened, canTick, isTicked, isLanded, acts } = props;
   const { records } = useSource();
   const name = useOf(records, id, () => records.called(id));
@@ -122,7 +80,7 @@ export const Card = memo(function Card(props: Props) {
 export const Copy = ({
   isTicked,
   ...props
-}: Pick<Props, "kind" | "id" | "from" | "stage" | "shows" | "isTicked">) => (
+}: Pick<CardProps, "kind" | "id" | "from" | "stage" | "shows" | "isTicked">) => (
   <div className="relative flex rotate-[1deg] cursor-grabbing flex-col rounded-lg border border-hair bg-card p-(--space-2-5) text-sm shadow-(--sh-lift) select-none motion-reduce:rotate-0">
     <Content {...props} {...quiet} {...{ isTicked }} canTick={isTicked} />
   </div>
@@ -139,20 +97,23 @@ const quiet = {
   },
 };
 
+function Content(props: CardProps & { isCopy?: boolean }) {
+  const Of = contents[props.kind];
+  return <Of {...props} />;
+}
+const contents: Record<RecordKind, FC<CardProps & { isCopy?: boolean }>> = {
+  ...{ company: OfRecord, contact: OfRecord },
+  deal: OfDeal,
+};
+
 /** What a deal says on the board. */
-function Content(props: Props & { isCopy?: boolean }) {
+function OfDeal(props: CardProps & { isCopy?: boolean }) {
   const { kind, id, stage, shows, isCopy } = props;
   const { records, zone, canEdit } = useSource();
   const rest = useRest();
   const deal = useSeen(records, id) as Deal | undefined;
   const today = useToday(zone);
-  if (!deal)
-    return (
-      <span className="flex h-26 flex-col gap-3" aria-label="Loading…">
-        <span className="skeleton h-3 w-32 rounded-xs" />
-        <span className="skeleton h-3 w-24 rounded-xs" />
-      </span>
-    );
+  if (!deal) return <Loading />;
   const { paused_until: until, lost_before: before } = deal;
   const hasEnded = stage.means === "won" || stage.means === "lost";
   const isPaused = !hasEnded && isPausedOn(deal, today);
@@ -164,7 +125,7 @@ function Content(props: Props & { isCopy?: boolean }) {
       {lines.length > 0 && (
         <dl className="flex flex-col gap-0.5">
           {lines.map((column) => (
-            <Line key={column} {...{ kind, id, column }} />
+            <Line key={column} at={{ kind, id, column }} />
           ))}
         </dl>
       )}
@@ -201,20 +162,8 @@ function Content(props: Props & { isCopy?: boolean }) {
 }
 
 /** Its mark or the box to tick, its names and what it is worth, and what can be done with it. */
-function Head({
-  kind,
-  id,
-  from,
-  shows,
-  isOpened,
-  hasSide,
-  canTick,
-  isTicked,
-  isTicking,
-  acts,
-  deal,
-  isPaused,
-}: Props & { deal: Deal; isPaused: boolean }) {
+function Head({ deal, isPaused, ...props }: CardProps & { deal: Deal; isPaused: boolean }) {
+  const { kind, id, shows } = props;
   const { board: by = "" } = recordKinds[kind];
   const { records } = useSource();
   const [company] = textsOf(deal, "company");
@@ -226,39 +175,15 @@ function Head({
   const value = isWorth ? deal.value : undefined;
   return (
     <div className="flex items-start gap-2">
-      <span data-pressed-alone="" className="relative grid size-5 shrink-0 place-items-center">
-        <span
-          className={cn(
-            isPaused && "opacity-60",
-            canTick &&
-              (isTicked || isTicking
-                ? "opacity-0"
-                : "pointer-fine:group-focus-visible/card:opacity-0 pointer-fine:group-has-focus-visible/card:opacity-0 pointer-fine:group-hover/card:opacity-0"),
-          )}
-        >
+      <MarkOrTick {...props} name={deal.name}>
+        <span className={cn(isPaused && "opacity-60")}>
           {companyName ? (
             <RecordMark kind="company" name={companyName} />
           ) : (
             <RecordMark {...{ kind }} name={deal.name} />
           )}
         </span>
-        {canTick && (
-          <span
-            className={cn(
-              "absolute inset-0 grid place-items-center",
-              !isTicked && !isTicking && [isOnlyHere, "pointer-coarse:hidden"],
-            )}
-          >
-            <Checkbox
-              checked={isTicked}
-              tabIndex={-1}
-              aria-label={`Select ${deal.name}`}
-              onClick={(event) => event.stopPropagation()}
-              onCheckedChange={() => acts.tick(id)}
-            />
-          </span>
-        )}
-      </span>
+      </MarkOrTick>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-start gap-2">
           <Mark cell={useCell(records, { kind, id, column: by })} className="mt-[7px]" />
@@ -289,19 +214,7 @@ function Head({
                 {sayAmount(value.monthly, value.currency)} a month
               </span>
             )}
-            <span
-              className={cn(
-                "absolute -right-1.5 flex rounded-md bg-card group-data-on/card:bg-(--card-hover) group-data-ticked/card:bg-(--card-hover)",
-                // A finger has nothing that it only points at, so there they stay.
-                "max-sm:static max-sm:-mr-1.5 max-sm:ml-1 max-sm:bg-transparent max-sm:opacity-100 pointer-coarse:static pointer-coarse:-mr-1.5 pointer-coarse:ml-1 pointer-coarse:bg-transparent pointer-coarse:opacity-100",
-                isOnlyHere,
-              )}
-            >
-              {hasSide && (
-                <BesideButton name={deal.name} isOpen={isOpened} press={() => acts.beside(id)} />
-              )}
-              <CardMenu {...{ kind, id, from }} name={deal.name} />
-            </span>
+            <Ways {...props} name={deal.name} />
           </span>
         </span>
       </span>
@@ -328,7 +241,7 @@ function Contacts({ ids }: { ids: string[] }) {
 }
 
 /** A field that somebody added to the cards. Its name stands there without a value too. */
-function Line(at: At) {
+function Line({ at }: { at: At }) {
   const { records } = useSource();
   const column = useColumn(records, at);
   if (!column) return null;
@@ -336,16 +249,10 @@ function Line(at: At) {
     <div className="flex min-w-0 justify-between gap-3">
       <dt className="shrink-0 text-text-3">{column.label}</dt>
       <dd className="flex min-w-0 items-center text-right">
-        <Said {...{ at, column }} />
+        <SaidOnCard {...{ at, column }} />
       </dd>
     </div>
   );
-}
-function Said({ at, column: { is } }: { at: At; column: Column }) {
-  const { records, zone } = useSource();
-  const text = useShown(is, useCell(records, at).text);
-  const aside = useAside(records, at, zone);
-  return <Value {...{ is, text, aside }} />;
 }
 
 /** Somebody opened it again. */
@@ -367,7 +274,7 @@ function Foot({
   deal,
   stage,
   shows,
-}: Pick<Props, "kind" | "id" | "stage" | "shows"> & { deal: Deal }) {
+}: Pick<CardProps, "kind" | "id" | "stage" | "shows"> & { deal: Deal }) {
   const source = useSource();
   const { records, zone, people } = source;
   const today = useToday(zone);

@@ -379,6 +379,8 @@ export function createRecords(
     fields: (kind: string) => fields.get(kind),
     hasNoFields: (kind: string) => learning.hasFailed(kind),
     learn,
+    /** The same, as they are from this moment on, or as they were if nobody answers. */
+    learnAnew: (kind: string) => learning.learnAnew(kind).then(() => fields.get(kind)),
     column,
     ...answers,
     /** Why nobody can change this cell while its record is as it is, or nothing if they can. */

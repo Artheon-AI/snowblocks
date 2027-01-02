@@ -101,7 +101,10 @@ export function Did({
   const said = (text: string) => <Said {...{ part, text, whole }} />;
   const verb = undone ? doing[did] : did;
   if (own) {
-    const pieces: Record<string, ReactNode> = { it, from: said(before), to: said(after) };
+    const whose = of && <> of {of}</>;
+    const pieces: Record<string, ReactNode> = {
+      ...{ it, of: whose, from: said(before), to: said(after) },
+    };
     const all = own.split(/\{(\w+)\}/);
     const [first = "", ...rest] = all[0]!.split(" ");
     return (

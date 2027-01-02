@@ -19,7 +19,20 @@ pub(super) fn check(
     set: &Values,
     needs: &mut Vec<Uuid>,
 ) -> Result<(), Failure> {
-    for key in set.keys() {
+    let mut plain = Map::new();
+    for (key, value) in set {
+        if let Some((link, main, part)) = through(all, key) {
+            if set.contains_key(link.key.as_ref()) || set.contains_key(main.key.as_ref()) {
+                return Err(Failure::InvalidRequest);
+            }
+            if !value.is_null() {
+                part.is
+                    .read(all, value)
+                    .map_err(|_| Failure::InvalidRequest)?;
+            }
+            continue;
+        }
+        plain.insert(key.clone(), value.clone());
         let field = described(all, key)
             .filter(|of| of.made.is_none())
             .ok_or(Failure::FieldUnknown)?;
@@ -28,7 +41,7 @@ pub(super) fn check(
         }
     }
     let mut wrong = Vec::new();
-    let values = read::added(all, set, &mut wrong);
+    let values = read::added(all, &plain, &mut wrong);
     if !wrong.is_empty() {
         return Err(Failure::InvalidRequest);
     }
@@ -88,9 +101,12 @@ pub(super) async fn save(
     Ok(result)
 }
 
-fn fields(set: &Values) -> Vec<EditField> {
+fn fields(set: &Values, all: &[Description]) -> Vec<EditField> {
     let mut edits = Vec::new();
     for (key, value) in set {
+        if through(all, key).is_some() {
+            continue;
+        }
         let values = value
             .as_array()
             .map_or_else(|| std::slice::from_ref(value), Vec::as_slice);
@@ -116,7 +132,7 @@ async fn attempt(
     let (actor, kinds) = (part.actor, part.kinds);
     let workspace = actor.workspace;
     let kind = find(kinds, part.name).ok_or(Failure::InvalidRequest)?;
-    let fields = fields(set);
+    let fields = fields(set, shape.of(kind));
     let trash = set.is_empty().then_some(Move::ToTrash);
     let asked = ids
         .iter()
@@ -135,6 +151,19 @@ async fn attempt(
     let (mut changes, mut problems) = read(&asked, kinds, shape, actor)?;
     let (mut found, also) = follows::hold(write, workspace, kinds, shape, &changes).await?;
     let before = result.skipped.len();
+    links(
+        write,
+        part,
+        &mut changes,
+        &mut found,
+        shape.of(kind),
+        set,
+        &mut result.skipped,
+    )
+    .await?;
+    if result.skipped.len() != before {
+        return Ok(());
+    }
     compare(write, part, &mut changes, &found, set, &mut result.skipped).await?;
     if result.skipped.len() != before {
         return Ok(());
@@ -152,7 +181,16 @@ async fn attempt(
                 if seen.insert(id) {
                     result.skipped.push(Skipped {
                         id,
-                        reason: problem.reason,
+                        reason: if problem.reason == Reason::Invalid
+                            && problem
+                                .field
+                                .as_deref()
+                                .is_some_and(|field| kind.subjects_needed().contains(&field))
+                        {
+                            Reason::Alone
+                        } else {
+                            problem.reason
+                        },
                     });
                 }
             }
@@ -197,7 +235,6 @@ async fn compare(
     set: &Values,
     skipped: &mut Vec<Skipped>,
 ) -> Result<(), Failure> {
-    let workspace = part.actor.workspace;
     let versions: HashMap<_, _> = part
         .ids
         .iter()
@@ -224,6 +261,24 @@ async fn compare(
         let What::Change(edits, _) = &mut one.what else {
             return Err(Failure::Unavailable);
         };
+        let kind = one.asked.kind;
+        if !kind
+            .board()
+            .is_some_and(|board| set.contains_key(board.field))
+            && set.keys().any(|field| {
+                kind.barred(
+                    &crate::records::Around::alone(one.fields),
+                    &record.fields,
+                    field,
+                )
+            })
+        {
+            skipped.push(Skipped {
+                id,
+                reason: Reason::Barred,
+            });
+            continue;
+        }
         if edits.iter().any(|edit| {
             let Some((kind, main)) = one.asked.kind.inherited(&edit.field.name) else {
                 return false;
@@ -237,7 +292,7 @@ async fn compare(
         }) {
             skipped.push(Skipped {
                 id,
-                reason: Reason::Inherited,
+                reason: Reason::Borrowed,
             });
             continue;
         }
@@ -272,24 +327,134 @@ async fn compare(
         }
     }
     if !newer.is_empty() {
-        let fields = set.keys().cloned().collect::<Vec<_>>();
-        let conflicts = sqlx::query_scalar!(
-            "SELECT DISTINCT r.record_id FROM changed_records r
+        conflicts(write, part, set, &newer, skipped).await?;
+    }
+    Ok(())
+}
+
+async fn conflicts(
+    write: &mut Write,
+    part: &Part<'_>,
+    set: &Values,
+    newer: &[Uuid],
+    skipped: &mut Vec<Skipped>,
+) -> Result<(), Failure> {
+    let workspace = part.actor.workspace;
+    let all = find(part.kinds, part.name)
+        .ok_or(Failure::Unavailable)?
+        .fields();
+    let mut fields = set.keys().cloned().collect::<Vec<_>>();
+    for key in set.keys() {
+        if let Some((link, main, _)) = through(all, key) {
+            fields.extend([link.key.to_string(), main.key.to_string()]);
+        }
+    }
+    let conflicts = sqlx::query_scalar!(
+        "SELECT DISTINCT r.record_id FROM changed_records r
             JOIN unnest($2::uuid[],$3::bigint[]) AS was(id,v) ON was.id=r.record_id
             WHERE r.workspace_id=$1 AND r.record_id=ANY($4) AND r.version>was.v
             AND EXISTS (SELECT FROM jsonb_array_elements(r.fields) f WHERE f->>'field'=ANY($5))",
-            workspace,
-            part.ids,
-            part.versions,
-            &newer,
-            &fields
-        )
-        .fetch_all(write.db())
-        .await?;
-        skipped.extend(conflicts.into_iter().map(|id| Skipped {
-            id,
-            reason: Reason::Changed,
-        }));
+        workspace,
+        part.ids,
+        part.versions,
+        newer,
+        &fields
+    )
+    .fetch_all(write.db())
+    .await?;
+    skipped.extend(conflicts.into_iter().map(|id| Skipped {
+        id,
+        reason: Reason::Changed,
+    }));
+    Ok(())
+}
+
+/// A column such as the title at the main employer edits one part of
+/// that link. Other links and the rest of the chosen link stay intact.
+fn through<'a>(
+    all: &'a [Description],
+    key: &str,
+) -> Option<(&'a Description, &'a Description, &'a crate::records::Part)> {
+    let (parent, _) = key.split_once('.')?;
+    let link = described(all, parent)?;
+    let part = link
+        .parts()
+        .iter()
+        .find(|p| p.is.key == key && matches!(p.is.is, Type::Text { .. }))?;
+    let main = all
+        .iter()
+        .find(|d| matches!(d.is,Type::MainOf(of) if of==parent))?;
+    Some((link, main, part))
+}
+
+async fn links(
+    write: &mut Write,
+    part: &Part<'_>,
+    changes: &mut [Read<'_>],
+    found: &mut Found,
+    all: &[Description],
+    set: &Values,
+    skipped: &mut Vec<Skipped>,
+) -> Result<(), Failure> {
+    for (key, value) in set {
+        let Some((link, main, of)) = through(all, key) else {
+            continue;
+        };
+        let kind = link
+            .link()
+            .and_then(crate::records::field::Link::only)
+            .and_then(|name| find(part.kinds, name))
+            .ok_or(Failure::InvalidRequest)?;
+        let main = main.field(String::new());
+        let target = |id: &Uuid| found.records.get(id)?.fields.get(&main).and_then(id_in);
+        let ids = found.records.keys().filter_map(target).collect::<Vec<_>>();
+        if !ids.is_empty() {
+            for row in kind.load(write.db(), part.actor.workspace, &ids).await? {
+                found.linked.insert(
+                    (kind.name(), row.id),
+                    super::super::There::new(kind, &row.fields, row.trashed_at.is_some()),
+                );
+            }
+        }
+        for one in &mut *changes {
+            let id = one.asked.id.ok_or(Failure::Unavailable)?;
+            let Some(record) = found.records.get(&id) else {
+                continue;
+            };
+            if record.trashed_at.is_some() {
+                continue;
+            }
+            let Some(to) = target(&id).filter(|to| {
+                found
+                    .linked
+                    .get(&(kind.name(), *to))
+                    .is_some_and(|row| !row.trashed)
+            }) else {
+                if !value.is_null() {
+                    skipped.push(Skipped {
+                        id,
+                        reason: Reason::Nowhere,
+                    });
+                }
+                continue;
+            };
+            let field = link.field(to.to_string());
+            let mut want = record
+                .fields
+                .get(&field)
+                .ok_or(Failure::Unavailable)?
+                .clone();
+            want[of.key()] = value.clone();
+            let (_, want) = link.read(all, &want).map_err(|_| Failure::InvalidRequest)?;
+            let What::Change(edits, _) = &mut one.what else {
+                return Err(Failure::Unavailable);
+            };
+            edits.push(Edit {
+                field,
+                saw: None,
+                want,
+            });
+        }
     }
     Ok(())
 }

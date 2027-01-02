@@ -26,6 +26,8 @@ pub(crate) struct Known {
     /// The `mark` of the last `runs` that the client was told, and empty before the first. Without
     /// it the answer says nothing of them.
     pub(crate) runs: Option<String>,
+    /// Progress can change without a new record revision.
+    pub(crate) jobs: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -88,6 +90,13 @@ pub(crate) struct News {
     /// What agents did, if a record changed or something else is so about them since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) runs: Option<RunNews>,
+    pub(crate) jobs: Option<i64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) progress: Vec<Progress>,
+    /// Only job parts since the last revision. No ordinary timeline edit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(crate) quiet: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -97,13 +106,30 @@ pub(crate) struct ChangedRecord {
     pub(crate) id: Uuid,
 }
 
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[schema(as=JobProgress)]
+pub(crate) struct Progress {
+    #[schema(value_type=String)]
+    id: Uuid,
+    #[schema(value_type=String)]
+    account_id: Uuid,
+    kind: String,
+    total: i64,
+    done: i64,
+    changed: i64,
+    skipped: i64,
+    same: i64,
+    ended: bool,
+}
+
 impl News {
     /// Whether a client that waits since then has to hear of it. An undo that put nothing back
     /// changed no record, and still a change counts no more.
     pub(crate) fn is_any(&self, since: &Known) -> bool {
         let runs = self.runs.as_ref();
         !self.known
-            || self.revision > since.revision
+            || !self.quiet && self.revision > since.revision
+            || !self.progress.is_empty()
             || runs.is_some_and(|runs| Some(&runs.mark) != since.runs.as_ref())
     }
 }

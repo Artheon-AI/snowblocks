@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,kind,agent,source,work,run FROM jobs\n        WHERE workspace_id=$1 AND id=$2 AND ended_at IS NULL FOR NO KEY UPDATE SKIP LOCKED",
+  "query": "SELECT id,kind,agent,source,work,run,done FROM jobs\n        WHERE workspace_id=$1 AND id=$2 AND ended_at IS NULL FOR NO KEY UPDATE SKIP LOCKED",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "run"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "done",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "done"
+          }
+        }
       }
     ],
     "parameters": {
@@ -82,8 +93,9 @@
       true,
       false,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "eaa932d50b8e95aa9f70bd5c5e0bc3f00715867456942e2c7fe452abb14e0e82"
+  "hash": "a5af4ba8b7e5ed9c8bb71f3777f05251d4b469e0a8ea2ffe0ff5f53abeae4ea1"
 }

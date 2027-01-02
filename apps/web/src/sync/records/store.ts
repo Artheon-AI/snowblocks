@@ -63,6 +63,7 @@ export function createStore({
   let refused = new Set<string>();
   /** Up to where the page heard of every change. */
   let point: RecordPoint | undefined;
+  let jobs: number | undefined;
   /** From here on it heard of them. */
   let start = Infinity;
   /**
@@ -312,7 +313,8 @@ export function createStore({
     showItself: (ids: () => string[]) => follow(askers, ids),
     history: () => history,
     /** What the page tells the server that it knows. Nothing before the first record. */
-    point: (): Relied | undefined => point && { ...point, seen },
+    point: (): Relied | undefined =>
+      point && { ...point, seen, ...(jobs === undefined ? {} : { jobs }) },
     /**
      * Take in what changed since `asked`. Only records in sight are read again. The others go until
      * somebody looks at them, because one of them can have been erased. Gives false if the page
@@ -321,6 +323,7 @@ export function createStore({
     hear(asked: Relied, news: News) {
       if (asked.mark !== point?.mark) return false;
       point = { revision: news.revision, mark: news.mark };
+      jobs = news.jobs ?? undefined;
       // Something in between can repeat an older answer, which knows nothing of the later ones.
       const checked = asked.seen.filter(({ revision }) => revision <= news.revision);
       const known = [point, ...checked].map(({ mark }) => mark);

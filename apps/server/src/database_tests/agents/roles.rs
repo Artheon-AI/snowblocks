@@ -211,6 +211,13 @@ async fn each_role_gets_its_refusals_with_a_next_step() {
         assert!(!failed, "{one}");
         let (job, failed) = call(&door, &access, "job_show", json!({"id":one["id"]})).await;
         assert!(!failed, "{job}");
+        let (stopped, failed) = call(&door, &access, "job_stop", json!({"id":one["id"]})).await;
+        assert_eq!(failed, at >= 2, "{role} {stopped}");
+        let (title, failed) = call(&door,&owner,"record_change",json!({
+            "kind":"contact","where":["name contains Nora"],"set":{"companies.job_title":"Buyer"},"count":1
+        })).await;
+        assert!(!failed, "{title}");
+        assert_eq!(title["reasons"][0]["reason"], "nowhere");
 
         for (tool, given, expected) in steps(
             &member,

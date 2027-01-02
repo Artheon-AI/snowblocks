@@ -262,7 +262,14 @@ pub(crate) enum Reason {
     /// The field has more values than it takes.
     TooMany,
     /// This field takes the value of a linked record.
-    Inherited,
+    #[serde(alias = "inherited")]
+    Borrowed,
+    /// The main link that would hold this value is absent.
+    Nowhere,
+    /// The current stage does not allow this field.
+    Barred,
+    /// Removing the last link would leave the record without a subject.
+    Alone,
     /// The field no longer says what was seen.
     Changed,
     /// It identifies another record.

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT needs_admin OR EXISTS(SELECT FROM record_changes\n            WHERE workspace_id=$1 AND run=$2 AND options IS NOT NULL) AS \"manages!\"\n        FROM jobs WHERE workspace_id=$1 AND run=$2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "manages!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cd432fd22cfd1717562273e79001cd817892809246bb40354bd125efcf2d7c91"
+}

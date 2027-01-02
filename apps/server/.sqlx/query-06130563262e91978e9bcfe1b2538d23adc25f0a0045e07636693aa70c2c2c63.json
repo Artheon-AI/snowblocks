@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            (SELECT count(*) FROM deal_stays WHERE workspace_id=$1 AND counts) AS \"stays!\",\n            (SELECT count(*) FROM deal_endings WHERE workspace_id=$1 AND counts) AS \"endings!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stays!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "endings!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "06130563262e91978e9bcfe1b2538d23adc25f0a0045e07636693aa70c2c2c63"
+}

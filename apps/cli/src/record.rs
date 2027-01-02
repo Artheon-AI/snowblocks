@@ -112,7 +112,9 @@ pub(crate) const GROUP: Group = Group {
              Example:\n  NAME record undo ID",
             &["id"],
             undone,
-        ),
+        )
+        .with(crate::job::options)
+        .by(|work| Box::pin(crate::job::follow(work))),
         Entry::of(
             &shared::ERASE,
             "Example:\n  NAME record erase ID",

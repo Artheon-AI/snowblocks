@@ -34,6 +34,9 @@ pub(crate) struct ReadHistory {
     /// also has what happened to those that belong to it now: a company to its contacts and deals,
     /// and a contact to the deals that they are in.
     id: Option<String>,
+    /// Only my changes, for finding my latest change in this workspace.
+    #[serde(default)]
+    mine: bool,
     /// Only what changed one of these fields of that record itself.
     fields: Option<Vec<String>>,
     /// Only this kind of timeline entry, such as `change`, `note`, `task` or `file`.
@@ -201,6 +204,9 @@ pub(super) async fn history(
         workspace, cursor, ..
     } = input;
     let mut reading = Reading::open(db, workspace, token).await?;
+    if input.mine && input.id.is_some() {
+        return Err(Failure::InvalidRequest);
+    }
     let about = match &input.id {
         None => About::All,
         Some(text) => about(&mut reading, text).await?,
@@ -250,7 +256,7 @@ pub(super) async fn history(
             let revisions = sqlx::query!(
                 r#"SELECT revision AS at, last_save($1, revision) AS "last!" FROM record_changes c
                 WHERE workspace_id = $1 AND revision < $2
-                    AND revision <= $3 AND NOT c.only_arranged AND NOT EXISTS (SELECT FROM changed_records r
+                    AND ($5::uuid IS NULL OR c.account_id=$5) AND revision <= $3 AND NOT c.only_arranged AND NOT EXISTS (SELECT FROM changed_records r
                         WHERE r.workspace_id=$1 AND r.revision=c.revision AND r.joined_into <= $3)
                     AND NOT EXISTS (SELECT FROM record_changes later
                         WHERE later.workspace_id = $1 AND later.run = c.run
@@ -260,6 +266,7 @@ pub(super) async fn history(
                 before,
                 until,
                 ENTRIES + 1,
+                reading.account.filter(|_|input.mine),
             )
             .fetch_all(reading.write.db())
             .await?;

@@ -230,7 +230,11 @@ pub const UNDO: Action = Action {
     more: "{record history} has the ID of each change. stayed is \
            what others changed since or still holds. An undo can be undone.",
     arguments: &[
-        Argument::text("id", "ID", "Of a change or run").needed(Need::Required),
+        Argument::text(
+            "id",
+            "ID",
+            "Of a change or run. Without it, your latest change",
+        ),
         Argument::text("record", "ID", "Only this record of a run"),
         Argument::text("field", "FIELD", "Only this field there"),
         Argument::text("undo", "UNDO", "From the last answer, until left is 0"),

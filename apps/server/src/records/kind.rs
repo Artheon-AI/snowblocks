@@ -417,6 +417,16 @@ pub(crate) trait Kind: Sync {
         None
     }
 
+    /// Whether a field is only available in a different stage.
+    fn barred(&self, _around: &Around<'_>, _record: &Fields, _field: &str) -> bool {
+        false
+    }
+
+    /// Which links, taken together, may never all be removed by hand.
+    fn subjects_needed(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// Which field a manager can hand over after somebody leaves.
     fn assignment(&self) -> Option<super::Assignment> {
         None

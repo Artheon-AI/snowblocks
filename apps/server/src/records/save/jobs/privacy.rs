@@ -44,7 +44,9 @@ pub(in crate::records::save) async fn forget(
     for job in active {
         let Some(work) = job.work else { continue };
         let work: super::Work = serde_json::from_value(work).map_err(|_| Failure::Unavailable)?;
-        let super::Work::Change { set, .. } = work;
+        let super::Work::Change { set, .. } = work else {
+            continue;
+        };
         if set.values().any(|value| mentions(value, people, gone)) {
             stop.push(job.id);
         }

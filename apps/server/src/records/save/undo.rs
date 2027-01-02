@@ -26,7 +26,8 @@ use super::read::read;
 use super::request::{EditField, Replaced};
 use super::store::store;
 use super::{
-    Actor, Asked, Beside, Done, Found, Given, MOST, Move, Read, Stays, Undoes, What, Yields, record,
+    Actor, Asked, Beside, Done, Found, Given, MOST, Move, Read, Stays, Undoes, What, Yields,
+    write_change,
 };
 use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest, id};
 use crate::records::answer::{Reading, Record, Somebody};
@@ -65,6 +66,9 @@ pub(crate) struct Undone {
     /// The ID of this undo.
     #[schema(value_type = String)]
     undo: Uuid,
+    /// An undo that continues on the server. Follow it with job show.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    job: Option<super::jobs::Job>,
     /// If one mark took back a whole stretch, how many saves belonged to it.
     #[serde(skip_serializing_if = "Option::is_none")]
     stretch: Option<String>,
@@ -76,7 +80,7 @@ pub(crate) struct Undone {
     /// if the undo was about more than that.
     #[schema(value_type = Option<String>)]
     change: Option<Uuid>,
-    /// How many changes are left. Repeat the request until there are none.
+    /// How many changes are left. With a job, the server continues on its own.
     left: i64,
     /// How many it left alone, because everything that they changed was erased since.
     #[serde(skip_serializing_if = "is_none")]
@@ -159,6 +163,30 @@ pub(crate) async fn undo(
         let by = (&workspace, token, input.agent.as_deref());
         return part::undo(db, kinds, &of, by, run).await;
     }
+    if let Some((job, undo)) = super::jobs::undo(
+        db,
+        kinds,
+        (&workspace, token, input.agent.as_deref()),
+        wanted,
+        run,
+    )
+    .await?
+    {
+        let mut reading = Reading::open(db, &workspace, token).await?;
+        let progress =
+            super::jobs::status(&mut reading.write, reading.workspace, Some(job)).await?;
+        let mut result = answer(&mut reading, kinds, (0, 0), undo).await?;
+        result.left = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "left!" FROM job_parts
+                WHERE workspace_id=$1 AND job_id=$2 AND changed IS NULL"#,
+            reading.workspace,
+            job
+        )
+        .fetch_one(reading.write.db())
+        .await?;
+        result.job = Some(progress);
+        return Ok(result);
+    }
     let left = {
         let mut reading = Reading::open(db, &workspace, token).await?;
         known(&mut reading, &workspace, wanted, run).await?;
@@ -217,6 +245,7 @@ async fn known(
                     AND NOT c.only_arranged AND NOT EXISTS
                     (SELECT FROM changed_records r WHERE r.workspace_id = $1
                         AND r.revision = c.revision AND r.what = 'erased')) AS "there!",
+            EXISTS (SELECT FROM jobs WHERE workspace_id=$1 AND run=$3) OR
             EXISTS (SELECT FROM record_changes u LEFT JOIN record_changes c
                 ON c.workspace_id = $1 AND c.revision = u.undoes AND (c.mark = $2 OR c.run = $2)
                 WHERE u.workspace_id = $1 AND u.run = $3
@@ -333,59 +362,33 @@ async fn try_back(
     let undoes = &current(&mut write, line, undoes).await?;
     let operation = format!("{}-{}", undoes.run, undoes.revision);
     let actor = by.enter(&mut write, &operation).await?;
-    one_at_a_time(&mut write, actor.workspace, undoes.revision).await?;
-    let (changed, shape_change) =
-        super::fields::changed_by(&mut write, actor.workspace, undoes.revision).await?;
-    let has_fields = !shape_change.fields.is_empty();
-    let has_options = !changed.is_empty();
-    let mut ahead = Ahead::default();
-    if has_options {
-        // Many records can have moved with an option.
-        write.extend().await?;
-        let those = touched_by(&mut write, kinds, actor.workspace, undoes.revision).await?;
-        ahead = Ahead::read(&mut write, actor.workspace, &those).await?;
-    }
-    if has_fields || has_options {
-        options::alone(&mut write, actor.workspace).await?;
-    } else {
-        // A record whose stage was removed goes back to another one, and nobody knows it yet.
-        options::hold(&mut write, actor.workspace, &options::Sets::Any).await?;
-    }
-    let said = said_by(&mut write, actor.workspace, undoes.revision).await?;
-    if said.is_empty() && current(&mut write, line, undoes).await?.revision != undoes.revision {
+    if save(&mut write, kinds, &actor, undoes, &operation)
+        .await?
+        .is_none()
+    {
         return Ok(false);
     }
-    let mut back = replaced_by(kinds, &said)?;
-    let mut returned = options::Returned::default();
-    if has_options {
-        // The time counts from here, because nobody waited until now.
-        write.extend().await?;
-        // They come back first, because a record only goes back to an option that is there.
-        returned =
-            options::give_back(&mut write, kinds, actor.workspace, &changed, &mut ahead).await?;
-        stay_there(&mut back, &returned);
-        go_along(&mut back, std::mem::take(&mut returned.moves));
-    }
-    let shape_back =
-        super::fields::give_back(&mut write, kinds, &actor, shape_change, &mut returned).await?;
-    let asked: Vec<_> = back
-        .iter()
-        .enumerate()
-        .map(|(at, one)| one.asked(at, Yields::Everything, has_options))
-        .collect();
-    let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
-    let (read, _) = read(&asked, kinds, &shape, &actor)?;
-    let alone = BTreeSet::new();
-    let mut held = HashMap::new();
-    if has_options {
-        let those = of_kinds(kinds, &back.iter().map(|one| (one.kind.name(), one.id)));
-        held = ahead.hold(&mut write, actor.workspace, &those).await?;
-    }
-    let workspace = actor.workspace;
-    let mut found = Found::with(&mut write, workspace, kinds, &shape, &read, &alone, held).await?;
-    if said_by(&mut write, workspace, undoes.revision).await? != said {
-        return Ok(false);
-    }
+    write.finish().await?;
+    Ok(true)
+}
+
+#[derive(Default)]
+pub(super) struct Backed {
+    pub(super) changed: BTreeSet<Uuid>,
+    pub(super) stayed: HashMap<Uuid, Stays>,
+}
+
+/// The caller commits the history together with any progress of its job.
+/// None asks it to roll back because the history changed under us.
+pub(super) async fn save(
+    write: &mut Write,
+    kinds: Kinds,
+    actor: &Actor,
+    undoes: &Undoes,
+    operation: &str,
+) -> Result<Option<Backed>, Failure> {
+    let line = &actor.workspace.to_string();
+    one_at_a_time(write, actor.workspace, undoes.revision).await?;
     let in_force = sqlx::query_scalar!(
         r#"SELECT in_force($1, $2) AND NOT EXISTS (SELECT FROM record_changes
             WHERE workspace_id = $1 AND operation_id = $3) AS "in_force!""#,
@@ -396,35 +399,88 @@ async fn try_back(
     .fetch_one(write.db())
     .await?;
     if !in_force {
-        return Ok(true);
+        return Ok(Some(Backed::default()));
+    }
+    let (changed, shape_change) =
+        super::fields::changed_by(write, actor.workspace, undoes.revision).await?;
+    let has_fields = !shape_change.fields.is_empty();
+    let has_options = !changed.is_empty();
+    let mut ahead = Ahead::default();
+    if has_options {
+        // Many records can have moved with an option.
+        write.extend().await?;
+        let those = touched_by(write, kinds, actor.workspace, undoes.revision).await?;
+        ahead = Ahead::read(write, actor.workspace, &those).await?;
+    }
+    if has_fields || has_options {
+        options::alone(write, actor.workspace).await?;
+    } else {
+        // A record whose stage was removed goes back to another one, and nobody knows it yet.
+        options::hold(write, actor.workspace, &options::Sets::Any).await?;
+    }
+    let said = said_by(write, actor.workspace, undoes.revision).await?;
+    if said.is_empty() && current(write, line, undoes).await?.revision != undoes.revision {
+        return Ok(None);
+    }
+    let mut back = replaced_by(kinds, &said)?;
+    let mut returned = options::Returned::default();
+    if has_options {
+        // The time counts from here, because nobody waited until now.
+        write.extend().await?;
+        // They come back first, because a record only goes back to an option that is there.
+        returned = options::give_back(write, kinds, actor.workspace, &changed, &mut ahead).await?;
+        stay_there(&mut back, &returned);
+        go_along(&mut back, std::mem::take(&mut returned.moves));
+    }
+    let shape_back =
+        super::fields::give_back(write, kinds, actor, shape_change, &mut returned).await?;
+    let asked: Vec<_> = back
+        .iter()
+        .enumerate()
+        .map(|(at, one)| one.asked(at, Yields::Everything, has_options))
+        .collect();
+    let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
+    let (read, _) = read(&asked, kinds, &shape, actor)?;
+    let alone = BTreeSet::new();
+    let mut held = HashMap::new();
+    if has_options {
+        let those = of_kinds(kinds, &back.iter().map(|one| (one.kind.name(), one.id)));
+        held = ahead.hold(write, actor.workspace, &those).await?;
+    }
+    let workspace = actor.workspace;
+    let mut found = Found::with(write, workspace, kinds, &shape, &read, &alone, held).await?;
+    if said_by(write, workspace, undoes.revision).await? != said {
+        return Ok(None);
     }
     let (mut read, erased) = remaining(read, &found);
     spare(
-        &mut write,
+        write,
         kinds,
-        &actor,
+        actor,
         (undoes.revision, &[], undoes.run),
         &found,
         &mut read,
     )
     .await?;
-    still_so(&mut write, kinds, &actor, undoes, &mut read).await?;
-    let mut done = compare(&mut write, &actor, &mut read, &found).await?;
+    still_so(write, kinds, actor, undoes, &mut read).await?;
+    let mut done = compare(write, actor, &mut read, &found).await?;
     let from = follows::Cause::Undo;
     let batch = (&mut found, &mut done);
-    follows::apply(&mut write, &actor, kinds, &shape, batch, from).await?;
-    store(&mut write, actor.workspace, kinds, &found, &done).await?;
+    follows::apply(write, actor, kinds, &shape, batch, from).await?;
+    store(write, actor.workspace, kinds, &found, &done).await?;
     read.extend(erased);
-    keep(&mut write, actor.workspace, undoes, (&read, &returned)).await?;
-    let request = digest(&operation);
+    keep(write, actor.workspace, undoes, (&read, &returned)).await?;
+    let request = digest(operation);
     let beside = Beside {
         options: returned.remembered()?,
         shape: shape_back,
         undoes: Some(undoes),
         ..Beside::default()
     };
-    record(write, &actor, &(&operation, request), &done, beside).await?;
-    Ok(true)
+    write_change(write, actor, &(operation, request), &done, beside).await?;
+    stayed::backed(write, actor.workspace, undoes, &read, &done, &said)
+        .await
+        .map(Some)
 }
 
 fn remaining<'a>(read: Vec<Read<'a>>, found: &Found) -> (Vec<Read<'a>>, Vec<Read<'a>>) {

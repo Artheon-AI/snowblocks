@@ -105,6 +105,7 @@ export function createActs({
   /** Undos of a step that is still being saved, by the step. */
   const waiting = new Map<string, (change: string | undefined) => void>();
   const stopping = new Set<string>();
+  const checking = new Map<string, () => void>();
 
   const isHere = ({ id }: Act) => all.some((act) => act.id === id);
   const now = (id: string) => all.find((act) => act.id === id);
@@ -217,7 +218,8 @@ export function createActs({
     const { what } = act;
     const over = moves.takeBack(act, done.undos[act.id]?.step.id);
     for (;;) {
-      const answer = await ask(act, () => requests.undo(act.id, target, part));
+      const stop = stopping.has(act.id) ? now(act.id)?.undone?.job?.id : undefined;
+      const answer = await ask(act, () => requests.undo(act.id, target, part, stop));
       if (!answer) return;
       if ("problem" in answer) {
         done = steps.dropped(done, act.id);
@@ -227,7 +229,7 @@ export function createActs({
       }
       const { revision, mark, linked, people, left, records } = answer;
       store.take({ revision, mark, records: [], linked, people });
-      const by = part ? answer.change : act.id;
+      const by = part ? answer.change : answer.undo;
       const change = records && by ? { change: by } : {};
       // Whatever it did not change is nothing that can be taken back.
       if (!left) undos.delete(target);
@@ -235,9 +237,25 @@ export function createActs({
       if (!left && !records && !isOfTeam) done = steps.dropped(done, act.id);
       // The history knows a part by the change that took it back.
       else if (part && by) done = steps.saved(done, act.id, by);
-      const state = !left ? "done" : stopping.has(act.id) ? "stopped" : "doing";
+      const stopped = answer.job
+        ? answer.job.state === "stopped" || answer.job.state === "failed"
+        : stopping.has(act.id);
+      const state = !left ? "done" : stopped ? "stopped" : "doing";
       // Whoever has the records says what they are called, for as long as they are there.
       set(act.id, { state, undone: { ...answer, linked: [], people: [] }, ...change });
+      if (answer.job && state === "doing") {
+        // Progress does not refresh lists. Stop wakes the request immediately.
+        if (stopping.has(act.id)) continue;
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 2000);
+          checking.set(act.id, () => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+        checking.delete(act.id);
+        continue;
+      }
       const ids = steps.idsOf(what);
       ids.forEach(store.reread);
       const isBack = (id: string) => !answer.stayed.some((one) => one.id === id && !one.field);
@@ -304,7 +322,10 @@ export function createActs({
     const act = now(id);
     if (act?.state !== "stopped") return;
     stopping.delete(id);
-    queue(() => undoing(act));
+    if (!act.undone?.job || !act.target) return queue(() => undoing(act));
+    // Stopping ended that job. A new undo settles only what is left.
+    undos.delete(act.target);
+    undo(act.target, act.what);
   }
 
   /** Take back a change or a run, whoever did it. One that was begun before goes on. */
@@ -516,7 +537,10 @@ export function createActs({
       return true;
     },
     /** Finish with the changes that the server is at. */
-    stop: (id: string) => void stopping.add(id),
+    stop: (id: string) => {
+      stopping.add(id);
+      checking.get(id)?.();
+    },
     goOn,
 
     /**

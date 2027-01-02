@@ -25,7 +25,7 @@ pub(super) async fn undo(office: &Office, who: &Person, id: &Value) -> Value {
     let asked = undoing(id);
     loop {
         let undone = office.ok(who, "records/undo", asked.clone()).await;
-        if undone["left"] == 0 {
+        if undone["left"] == 0 || undone["job"].is_object() {
             return undone;
         }
     }

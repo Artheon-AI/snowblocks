@@ -1,5 +1,7 @@
 //! A job owns a fixed set of records. A worker only holds a job while
 //! saving one part. Losing that transaction loses its progress as well.
+mod back;
+pub(super) use back::undo;
 mod change;
 mod privacy;
 pub(super) use privacy::{erasing, expire, forget};
@@ -49,6 +51,7 @@ pub(crate) struct ChangeRecords {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Work {
+    Undo,
     Change {
         set: Map<String, Value>,
         trash: bool,
@@ -62,7 +65,7 @@ pub(crate) struct ShowJob {
     id: Option<String>,
 }
 
-#[derive(Serialize, ToSchema)]
+#[derive(Debug, Serialize, ToSchema)]
 pub(crate) struct Job {
     #[schema(value_type=String)]
     id: Uuid,
@@ -72,6 +75,10 @@ pub(crate) struct Job {
     account_id: Uuid,
     kind: String,
     state: &'static str,
+    same: i64,
+    waiting_for: Option<WaitingFor>,
+    #[schema(value_type=Option<String>)]
+    undoes: Option<Uuid>,
     reason: Option<String>,
     total: i64,
     done: i64,
@@ -83,11 +90,66 @@ pub(crate) struct Job {
     reasons: Vec<Skipped>,
 }
 
-#[derive(Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Serialize, ToSchema)]
+struct WaitingFor {
+    #[schema(value_type=String)]
+    account_id: Uuid,
+    #[serde(flatten)]
+    person: crate::accounts::Named,
+    left: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 struct Skipped {
     #[schema(value_type=String)]
     id: Uuid,
     reason: super::Reason,
+}
+
+/// Always name the job, so a retry can never stop the next one.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StopJob {
+    workspace: WorkspaceContext,
+    id: String,
+}
+
+pub(crate) async fn stop(
+    db: &Database,
+    input: StopJob,
+    token: &str,
+    destination: &str,
+) -> Result<Job, Failure> {
+    let context = input.workspace.at(destination)?;
+    let mut write = Write::in_line(db, &format!("records/{destination}")).await?;
+    let actor = By::Person {
+        workspace: &context,
+        token,
+        agent: None,
+        may: Role::edits,
+    }
+    .enter(&mut write, &input.id)
+    .await?;
+    let job = id(&input.id).ok_or(Failure::ChangeUnknown)?;
+    let workspace = actor.workspace;
+    let allowed = sqlx::query_scalar!(
+        r#"SELECT j.membership_id=m.id OR m.role IN ('owner','admin') AS "allowed!"
+        FROM jobs j JOIN memberships m ON m.workspace_id=j.workspace_id AND m.id=$3
+        WHERE j.workspace_id=$1 AND j.id=$2 FOR NO KEY UPDATE OF j"#,
+        workspace,
+        job,
+        id(&context.membership_id)
+    )
+    .fetch_optional(write.db())
+    .await?
+    .ok_or(Failure::ChangeUnknown)?;
+    if !allowed {
+        return Err(Failure::Forbidden);
+    }
+    end(&mut write, workspace, job, "stopped").await?;
+    let result = status(&mut write, workspace, Some(job)).await?;
+    write.finish().await?;
+    Ok(result)
 }
 
 pub(crate) async fn show(
@@ -105,19 +167,43 @@ pub(crate) async fn show(
     status(&mut reading.write, reading.workspace, wanted).await
 }
 
-async fn status(write: &mut Write, workspace: Uuid, wanted: Option<Uuid>) -> Result<Job, Failure> {
+pub(super) async fn status(
+    write: &mut Write,
+    workspace: Uuid,
+    wanted: Option<Uuid>,
+) -> Result<Job, Failure> {
     let row = sqlx::query!(
-        r#"SELECT id, account_id, run, mark, kind, reason, total, done, changed, skipped,
+        r#"SELECT id, account_id, run, mark, kind, reason, total, done, changed, skipped,undoes,
           ended_at IS NOT NULL AS "ended!" FROM jobs
       WHERE workspace_id=$1 AND (id=$2 OR ($2::uuid IS NULL AND run IS NOT NULL))
-      ORDER BY CASE WHEN ended_at IS NULL THEN started_at END ASC NULLS LAST, started_at DESC LIMIT 1"#,
+      ORDER BY CASE WHEN ended_at IS NULL THEN started_at END ASC NULLS LAST, started_at DESC,id LIMIT 1"#,
         workspace,
         wanted
     )
     .fetch_optional(write.db())
     .await?
     .ok_or(Failure::ChangeUnknown)?;
-    let state = if row.reason.is_some() {
+    let waiting_for = if row.ended {
+        None
+    } else {
+        sqlx::query!(
+            r#"SELECT j.account_id AS "account_id!",a.username AS "username!",a.name AS "name!", m.id IS NULL AS "left!"
+            FROM jobs j JOIN accounts a ON a.id=j.account_id
+            LEFT JOIN memberships m ON m.workspace_id=$1 AND m.id=j.membership_id
+            WHERE j.workspace_id=$1 AND j.ended_at IS NULL
+                AND (j.started_at,j.id)<(SELECT started_at,id FROM jobs WHERE workspace_id=$1 AND id=$2)
+            ORDER BY j.started_at,j.id LIMIT 1"#,workspace,row.id
+        ).fetch_optional(write.db()).await?.map(|who|WaitingFor{
+            account_id:who.account_id,
+            person:crate::accounts::Named{username:who.username,name:who.name},
+            left:who.left,
+        })
+    };
+    let state = if waiting_for.is_some() {
+        "waiting"
+    } else if row.reason.as_deref() == Some("stopped") {
+        "stopped"
+    } else if row.reason.is_some() {
         "failed"
     } else if row.ended {
         "done"
@@ -141,6 +227,9 @@ async fn status(write: &mut Write, workspace: Uuid, wanted: Option<Uuid>) -> Res
         }
     }
     Ok(Job {
+        waiting_for,
+        same: row.done - row.changed - row.skipped,
+        undoes: row.undoes,
         mark: row.mark,
         reasons,
         id: row.id,
@@ -280,7 +369,10 @@ pub(crate) async fn work(db: Database, kinds: Kinds) {
         loop {
             let Ok(pool) = db.pool() else { return };
             let pending = sqlx::query_scalar!(
-                "SELECT DISTINCT workspace_id FROM jobs WHERE ended_at IS NULL"
+                "SELECT workspace_id FROM (
+                    SELECT DISTINCT ON (workspace_id) workspace_id,retry_at FROM jobs
+                    WHERE ended_at IS NULL ORDER BY workspace_id,started_at,id
+                ) first WHERE retry_at IS NULL OR retry_at<=clock_timestamp()"
             )
             .fetch_all(pool)
             .await;
@@ -289,7 +381,7 @@ pub(crate) async fn work(db: Database, kinds: Kinds) {
                 match part(&db, kinds, workspace).await {
                     Ok(more) => advanced |= more,
                     Err(error) => {
-                        tracing::warn!(?error, "Unable to save part of a job. Will try again.");
+                        tracing::warn!(?error, "Unable to save part of a job.");
                     }
                 }
             }
@@ -305,7 +397,7 @@ pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result
     let mut write = Write::in_line(db, &format!("records/{workspace}")).await?;
     By::Server { workspace }.enter(&mut write, "").await?;
     let Some(next) = sqlx::query!(
-        "SELECT id,account_id,membership_id FROM jobs
+        "SELECT id,account_id,membership_id,needs_admin FROM jobs
         WHERE workspace_id=$1 AND ended_at IS NULL ORDER BY started_at,id LIMIT 1",
         workspace
     )
@@ -327,10 +419,14 @@ pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result
     )
     .fetch_optional(write.db())
     .await?;
-    options::hold(&mut write, workspace, &options::Sets::Any).await?;
+    if next.needs_admin {
+        options::alone(&mut write, workspace).await?;
+    } else {
+        options::hold(&mut write, workspace, &options::Sets::Any).await?;
+    }
     privacy::hold(&mut write, workspace).await?;
     let Some(job) = sqlx::query!(
-        "SELECT id,kind,agent,source,work,run FROM jobs
+        "SELECT id,kind,agent,source,work,run,done FROM jobs
         WHERE workspace_id=$1 AND id=$2 AND ended_at IS NULL FOR NO KEY UPDATE SKIP LOCKED",
         workspace,
         next.id
@@ -340,21 +436,13 @@ pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result
     else {
         return Ok(false);
     };
-    if !role.is_some_and(Role::edits) {
+    if !role.is_some_and(Role::edits) || next.needs_admin && !role.is_some_and(Role::manages) {
         let why = if role.is_none() {
             "left"
         } else {
             "cannot_edit"
         };
-        sqlx::query!(
-            "UPDATE jobs SET work=NULL,reason=$3,ended_at=clock_timestamp()
-            WHERE workspace_id=$1 AND id=$2",
-            workspace,
-            job.id,
-            why
-        )
-        .execute(write.db())
-        .await?;
+        end(&mut write, workspace, job.id, why).await?;
         write.finish().await?;
         return Ok(false);
     }
@@ -364,11 +452,32 @@ pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result
         agent: job.agent,
         source: job.source,
     };
-    let work: Work = serde_json::from_value(job.work.ok_or(Failure::Unavailable)?)
-        .map_err(|_| Failure::Unavailable)?;
-    let more = advance(&mut write, kinds, &actor, job.id, job.run, &job.kind, work).await?;
-    write.finish().await?;
-    Ok(more)
+    let attempt = async {
+        let work: Work = serde_json::from_value(job.work.ok_or(Failure::Unavailable)?)
+            .map_err(|_| Failure::Unavailable)?;
+        let more = advance(&mut write, kinds, &actor, job.id, job.run, &job.kind, work).await?;
+        write.finish().await?;
+        Ok(more)
+    }
+    .await;
+    if attempt.is_err() {
+        // The failed transaction is gone. Never charge the next part for
+        // a lost reply after commit, or count time with PostgreSQL down.
+        sqlx::query!(
+            "UPDATE jobs SET failures=failures+1,
+                retry_at=clock_timestamp()+make_interval(secs=>least(16,1<<failures)),
+                reason=CASE WHEN failures>=5 THEN 'could_not_save' END,
+                ended_at=CASE WHEN failures>=5 THEN clock_timestamp() END,
+                work=CASE WHEN failures<5 THEN work END
+            WHERE workspace_id=$1 AND id=$2 AND done=$3 AND ended_at IS NULL",
+            workspace,
+            job.id,
+            job.done
+        )
+        .execute(db.pool()?)
+        .await?;
+    }
+    attempt
 }
 
 async fn advance(
@@ -398,6 +507,7 @@ async fn advance(
         versions: &row.versions,
     };
     let result = match work {
+        Work::Undo => back::save(write, &part, -row.part).await?,
         Work::Change { set, trash } => change::save(write, &part, &set, trash).await?,
     };
     let reasons = (!result.skipped.is_empty()).then(|| json!(result.skipped));
@@ -405,7 +515,7 @@ async fn advance(
         r#"WITH saved AS (
         UPDATE job_parts SET changed=$4,skipped=$5 WHERE workspace_id=$1 AND job_id=$2 AND part=$3
         RETURNING cardinality(ids) AS n)
-        UPDATE jobs SET done=done+n,changed=changed+cardinality($4),skipped=skipped+coalesce(jsonb_array_length($5),0),
+        UPDATE jobs SET failures=0,retry_at=NULL,done=done+n,changed=changed+cardinality($4),skipped=skipped+coalesce(jsonb_array_length($5),0),
             ended_at=CASE WHEN done+n=total THEN clock_timestamp() END,
             work=CASE WHEN done+n<total THEN work END,mark=CASE WHEN run IS NULL THEN $6::uuid END
         FROM saved WHERE workspace_id=$1 AND id=$2 RETURNING ended_at IS NULL AS "more!""#,
@@ -434,4 +544,17 @@ struct ResultOfPart {
     changed: Vec<Uuid>,
     skipped: Vec<Skipped>,
     mark: Option<Uuid>,
+}
+
+async fn end(write: &mut Write, workspace: Uuid, job: Uuid, why: &str) -> Result<(), Failure> {
+    sqlx::query!(
+        "UPDATE jobs SET work=NULL,reason=$3,ended_at=clock_timestamp()
+        WHERE workspace_id=$1 AND id=$2 AND ended_at IS NULL",
+        workspace,
+        job,
+        why
+    )
+    .execute(write.db())
+    .await?;
+    Ok(())
 }

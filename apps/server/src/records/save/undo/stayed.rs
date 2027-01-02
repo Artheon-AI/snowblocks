@@ -257,6 +257,7 @@ pub(super) async fn answer(
             .map(|(kind, one)| Record::new(&shape, *kind, one)),
     );
     Ok(Undone {
+        job: None,
         undo: run,
         stretch: stretch(reading, run, counts.saves, counts.stayed).await?,
         options: options_changed(reading, run).await?,
@@ -443,4 +444,61 @@ async fn not_returned(
             person,
         })
         .collect())
+}
+
+/// The per-record outcome of a part, including history cleared by erasure.
+pub(super) async fn backed(
+    write: &mut Write,
+    workspace: Uuid,
+    undoes: &Undoes,
+    read: &[Read<'_>],
+    done: &[super::Done],
+    said: &[super::SaidOf],
+) -> Result<super::Backed, Failure> {
+    let changed = done
+        .iter()
+        .filter(|one| one.changes())
+        .map(|one| one.record.id)
+        .collect();
+    let mut stayed: std::collections::HashMap<_, _> = read
+        .iter()
+        .filter_map(|one| Some((one.asked.id?, one.kept.first()?.because)))
+        .collect();
+    // keep() also knows whether a missing team field is in the trash
+    // or erased. Use the same reason here as in the detailed answer.
+    if stayed.values().any(|why| *why == Stays::Invalid) {
+        let ids = stayed.keys().copied().collect::<Vec<_>>();
+        let fields = sqlx::query!(
+            "SELECT record_id, because FROM record_undo_kept
+                WHERE workspace_id=$1 AND run=$2 AND record_id=ANY($3)
+                    AND field LIKE 'own.%' AND because IN ('erased','trashed')",
+            workspace,
+            undoes.run,
+            &ids
+        )
+        .fetch_all(write.db())
+        .await?;
+        for field in fields {
+            stayed.insert(
+                field.record_id,
+                if field.because == "erased" {
+                    Stays::Erased
+                } else {
+                    Stays::Trashed
+                },
+            );
+        }
+    }
+    for row in said {
+        if row.what == "edited"
+            && row
+                .fields
+                .as_ref()
+                .and_then(Value::as_array)
+                .is_some_and(Vec::is_empty)
+        {
+            stayed.insert(row.record_id, Stays::Erased);
+        }
+    }
+    Ok(super::Backed { changed, stayed })
 }

@@ -20,6 +20,10 @@ Date: 2027-01-02. Status: accepted.
 
 **An amount is copied with its currency** and converted when it is read. A new rate changes no row.
 
+**The first places of each type stand first in the table.** PostgreSQL walks over every column before the one it reads, also the empty ones, and a field takes the lowest free place.
+
+**One index has the company and all numbers of a contact.** Adding up numbers by a field of the company reads this index alone. One for companies saved nothing, so there is none.
+
 We measured the first rows with the count, in PostgreSQL alone, with 100,000 contacts. The number is the nineteenth of 20 answers.
 
 | | From JSON | From typed columns |

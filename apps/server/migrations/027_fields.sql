@@ -99,33 +99,35 @@ CREATE TRIGGER place_field BEFORE INSERT ON record_fields FOR EACH ROW EXECUTE F
 
 -- One row per record, including the trash. The name and date of deletion
 -- let an ordinary list find the first page without reading the full rows.
+-- PostgreSQL walks over every column before the one it wants, also the empty
+-- ones. The first places of each type are taken first, so they stand first.
 CREATE TABLE typed_companies (
     workspace_id uuid NOT NULL,
     id uuid NOT NULL,
     name text COLLATE neutral,
     trashed_at timestamptz,
     c1 uuid, c2 uuid, c3 uuid, c4 uuid, c5 uuid,
-    c6 uuid, c7 uuid, c8 uuid, c9 uuid, c10 uuid,
-    c11 uuid, c12 uuid, c13 uuid, c14 uuid, c15 uuid,
-    c16 uuid, c17 uuid, c18 uuid, c19 uuid, c20 uuid,
     n1 numeric, n2 numeric, n3 numeric, n4 numeric, n5 numeric,
-    n6 numeric, n7 numeric, n8 numeric, n9 numeric, n10 numeric,
-    n11 numeric, n12 numeric, n13 numeric, n14 numeric, n15 numeric,
-    n16 numeric, n17 numeric, n18 numeric, n19 numeric, n20 numeric,
     d1 date, d2 date, d3 date, d4 date, d5 date,
-    d6 date, d7 date, d8 date, d9 date, d10 date,
     t1 text COLLATE neutral, t2 text COLLATE neutral, t3 text COLLATE neutral, t4 text COLLATE neutral, t5 text COLLATE neutral,
-    t6 text COLLATE neutral, t7 text COLLATE neutral, t8 text COLLATE neutral, t9 text COLLATE neutral, t10 text COLLATE neutral,
-    t11 text COLLATE neutral, t12 text COLLATE neutral, t13 text COLLATE neutral, t14 text COLLATE neutral, t15 text COLLATE neutral,
     m1 uuid[], m2 uuid[], m3 uuid[], m4 uuid[], m5 uuid[],
-    m6 uuid[], m7 uuid[], m8 uuid[], m9 uuid[], m10 uuid[],
     b1 boolean, b2 boolean, b3 boolean, b4 boolean, b5 boolean,
-    b6 boolean, b7 boolean, b8 boolean, b9 boolean, b10 boolean,
-    b11 boolean, b12 boolean, b13 boolean, b14 boolean, b15 boolean,
-    b16 boolean, b17 boolean, b18 boolean, b19 boolean, b20 boolean,
     currency1 text, currency2 text, currency3 text, currency4 text, currency5 text,
+    c6 uuid, c7 uuid, c8 uuid, c9 uuid, c10 uuid,
+    n6 numeric, n7 numeric, n8 numeric, n9 numeric, n10 numeric,
+    d6 date, d7 date, d8 date, d9 date, d10 date,
+    t6 text COLLATE neutral, t7 text COLLATE neutral, t8 text COLLATE neutral, t9 text COLLATE neutral, t10 text COLLATE neutral,
+    m6 uuid[], m7 uuid[], m8 uuid[], m9 uuid[], m10 uuid[],
+    b6 boolean, b7 boolean, b8 boolean, b9 boolean, b10 boolean,
     currency6 text, currency7 text, currency8 text, currency9 text, currency10 text,
+    c11 uuid, c12 uuid, c13 uuid, c14 uuid, c15 uuid,
+    n11 numeric, n12 numeric, n13 numeric, n14 numeric, n15 numeric,
+    t11 text COLLATE neutral, t12 text COLLATE neutral, t13 text COLLATE neutral, t14 text COLLATE neutral, t15 text COLLATE neutral,
+    b11 boolean, b12 boolean, b13 boolean, b14 boolean, b15 boolean,
     currency11 text, currency12 text, currency13 text, currency14 text, currency15 text,
+    c16 uuid, c17 uuid, c18 uuid, c19 uuid, c20 uuid,
+    n16 numeric, n17 numeric, n18 numeric, n19 numeric, n20 numeric,
+    b16 boolean, b17 boolean, b18 boolean, b19 boolean, b20 boolean,
     currency16 text, currency17 text, currency18 text, currency19 text, currency20 text,
     PRIMARY KEY (workspace_id, id),
     FOREIGN KEY (workspace_id, id) REFERENCES companies ON DELETE CASCADE
@@ -134,6 +136,11 @@ CREATE TABLE typed_companies (
 -- without walking every slot or fetching the full record.
 CREATE TABLE typed_contacts (main_company uuid, LIKE typed_companies INCLUDING INDEXES,
     FOREIGN KEY (workspace_id, id) REFERENCES contacts ON DELETE CASCADE);
+-- Adding up numbers by a field of the company reads every contact. This has
+-- all that it needs and is a third as large.
+CREATE INDEX numbers_of_contacts ON typed_contacts (workspace_id, main_company)
+    INCLUDE (id, trashed_at, n1, n2, n3, n4, n5, n6, n7, n8, n9, n10,
+        n11, n12, n13, n14, n15, n16, n17, n18, n19, n20);
 CREATE TABLE typed_deals (company uuid, LIKE typed_companies INCLUDING INDEXES,
     FOREIGN KEY (workspace_id, id) REFERENCES deals ON DELETE CASCADE);
 

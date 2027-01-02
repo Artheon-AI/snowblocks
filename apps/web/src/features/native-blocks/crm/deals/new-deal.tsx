@@ -193,6 +193,7 @@ export function NewDeal({ known, show, close, finalFocus }: Adds) {
           />
         )}
         <AskedFields
+          kind="deal"
           {...{ fields, draft, wrong }}
           change={setOwn}
           say={(field, why) => setWrong((now) => ({ ...now, [field]: why }))}

@@ -15,7 +15,7 @@ export function StayedValue({ one }: { one: Stayed }) {
     return <>“{one.option.name}” stayed as it was. Somebody changed or uses it since.</>;
   if (one.kind === "field")
     return one.because === "erased" ? (
-      <>A field was erased and did not come back.</>
+      <>A field that is gone for good did not come back.</>
     ) : (
       <>
         The field {one.name ?? "of this change"} stayed as it was. Somebody changed or uses it

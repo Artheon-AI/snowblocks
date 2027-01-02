@@ -6,12 +6,15 @@ import type { Field } from "./types";
 export function createFields({
   ask,
   isWatched,
+  learned,
   told,
 }: {
   /** Null if the server refused, and nothing if nobody answered. */
   ask: (kind: string) => Promise<Field[] | null | undefined>;
   /** Whether anything on the page needs them. */
   isWatched: () => boolean;
+  /** The server said what there is, before anybody else hears of it. */
+  learned?: (kind: string, before: Field[] | undefined, now: Field[]) => void;
   /** Something is different. */
   told: () => void;
 }) {
@@ -52,11 +55,13 @@ export function createFields({
     const answer = await ask(kind);
     const isOld = learning.get(kind) === "again";
     if (answer) {
+      const before = answered.get(kind);
       answered.set(kind, answer);
       options.answered(kind, moment);
       fields.set(kind, options.over(kind, answer));
       learning.delete(kind);
       failures = 0;
+      learned?.(kind, before, answer);
     } else {
       learning.set(kind, answer === null ? "refused" : "failed");
       askLater();

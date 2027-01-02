@@ -45,7 +45,7 @@ export function useClipboard(
   /** All that something else in a cell takes away, such as a company with the job title there. */
   const seenIn = (cell: At) => {
     const seen = records.seen(cell.id);
-    return JSON.stringify(seen && records.column(cell)!.edit(seen, ""));
+    return JSON.stringify(seen && records.column(cell)?.edit(seen, ""));
   };
   async function paste(event: ClipboardEvent) {
     if (!selected || !event.clipboardData) return;

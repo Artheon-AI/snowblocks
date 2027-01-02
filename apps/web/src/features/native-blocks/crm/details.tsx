@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { FieldPopover, mayClose } from "@/features/records/fields/field-form";
+import { GoneLine } from "@/features/records/fields/gone-line";
 import { FieldLine, PartLine } from "@/features/records/field-line";
 import { useSource } from "@/features/records/source";
 import { goOnHere } from "@/lib/focus";
@@ -38,7 +39,7 @@ export function Details({ kind, id, fields }: { kind: RecordKind; id: string; fi
   const isFilled = ({ field }: Field) => columnOf(field).read(seen) !== "";
   /** Something in it is not saved, so it stays where somebody can see it. */
   const isOpen = ({ field }: Field) =>
-    open.some(({ column }) => column === field || columnOf(column).of === field);
+    open.some((at) => at.column === field || records.column(at)?.of === field);
   /** Nobody can fill it in now, so it is no empty field: only a lost deal says why it was lost. */
   const isNone = (one: Field) =>
     !!records.barred({ kind, id, column: one.field }) ||
@@ -53,7 +54,9 @@ export function Details({ kind, id, fields }: { kind: RecordKind; id: string; fi
       !isBorrowed(one),
   );
   const shown = all ? known : known.filter((one) => !empty.includes(one));
-  const lines = shown.map(({ field }) => field).join(" ");
+  /** Somebody typed there, and the field is deleted since. */
+  const lost = open.filter((at) => !records.column(at));
+  const lines = [...shown.map(({ field }) => field), ...lost.map(({ column }) => column)].join(" ");
   // A field that was just emptied folds, with the button in it that had the keyboard.
   useLayoutEffect(() => {
     if (last.current?.isConnected !== false) return;
@@ -77,6 +80,9 @@ export function Details({ kind, id, fields }: { kind: RecordKind; id: string; fi
           const Line = isBorrowed(one) ? BorrowedLine : FieldLine;
           return <Line key={one.field} at={{ kind, id, column: one.field }} />;
         })}
+        {lost.map((at) => (
+          <GoneLine key={at.column} at={at} />
+        ))}
       </dl>
       <div className="flex flex-wrap gap-x-(--space-4) empty:hidden">
         {(empty.length > 0 || all) && (

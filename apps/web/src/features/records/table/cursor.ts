@@ -144,8 +144,12 @@ export function useCursor(
       setLast({ list, row: row < 0 ? last.row : row, known: ids.length });
     if (isOther && lastOpened !== opened) setLastOpened(opened);
   }
-  // They hid its column.
-  if (selected && place < 0) setSelected({ id: selected.id, column: names[0]!, isEdited: false });
+  // They hid its column, or somebody deleted its field. Nobody asks what is in that any more.
+  const beside =
+    selected && place < 0 ? { id: selected.id, column: names[0]!, isEdited: false } : undefined;
+  // Whoever typed in there still has the keyboard in the table.
+  if (beside && selected?.isEdited) goTo(beside);
+  else if (beside) setSelected(beside);
 
   const [answered, setAnswered] = useState(asked);
   if (asked !== answered) {
@@ -245,7 +249,7 @@ export function useCursor(
   }
 
   const at: Selected | undefined = selected && {
-    ...selected,
+    ...(beside ?? selected),
     row: row < 0 ? last.row : row,
     isKnown: row >= 0,
   };

@@ -2,10 +2,9 @@ import { calledAmong } from "@/components/person";
 import type { Act, Kept } from "@/sync/records/act";
 import { idsOf } from "@/sync/records/steps";
 import { small } from "./changes";
-import { removed } from "./notice";
 import { NameOf } from "./record-link";
 import { useCount, useCounts } from "./record-mark";
-import { onlyReads } from "./refused";
+import { onlyReads, removed } from "./refused";
 import { personIn, useSource } from "./source";
 import { whoIs } from "./who";
 

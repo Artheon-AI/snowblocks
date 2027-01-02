@@ -57,6 +57,8 @@ async function open(kind: "company" | "contact" = "company", more: Record<string
   const server = { refuses: undefined as Problem | undefined };
   const requests = new Proxy(
     {
+      trashedFields: () => Promise.resolve([]),
+      countedFields: () => Promise.resolve({ records: 0, filled: {} }),
       fields: (kind) => Promise.resolve(now.fields[kind] ?? []),
       list({ kind }) {
         const records = [...all.values()].filter((one) => one.kind === kind);
@@ -209,8 +211,10 @@ it("changes nothing in a field that somebody deleted meanwhile, and keeps what w
   await userEvent.keyboard("Half a sentence");
   await p.offers(company.filter(({ field }) => field !== "own.text"));
   await expect
-    .element(editor.getByRole("alert"))
-    .toHaveTextContent("Nothing was changed. Somebody deleted this field.");
+    .element(editor.getByText("Somebody deleted the field text. What you typed is not saved."))
+    .toBeVisible();
+  await expect.element(editor.getByRole("button", { name: "Copy" })).toBeVisible();
+  await expect.element(editor.getByRole("button", { name: "Restore the field" })).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.element(editor.getByRole("textbox")).toHaveValue("Half a sentence");
   expect(p.sent).toEqual([]);

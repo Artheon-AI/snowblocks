@@ -1,11 +1,10 @@
 import { createQueue, type Queued } from "@/sync/queue";
+import { createAuthors } from "./authors";
 import { calledBy, edited, isClash, isLeftOut } from "./columns";
 import { newName, settled } from "./newcomers";
 import type { Store } from "./store";
 import type {
   By,
-  Change,
-  History,
   Column,
   EditField,
   Field,
@@ -78,15 +77,21 @@ export function createEdits({
   store,
   fields,
   columnOf,
+  isGone,
+  isGoneNow,
   requests,
   changed,
   made,
   ended,
 }: {
   store: Store;
-  /** What the records of a kind can say. */
+  /** What the records of a kind can say, and could until somebody deleted the field. */
   fields: (kind: string) => Field[];
   columnOf: (at: At) => Column;
+  /** Whether somebody deleted the field of this cell. */
+  isGone: (at: At) => boolean;
+  /** The same, asked anew. */
+  isGoneNow: (at: At) => Promise<boolean>;
   requests: Pick<Requests, "save" | "history">;
   /** A cell of this record says something else now. */
   changed: (id: string) => void;
@@ -101,8 +106,7 @@ export function createEdits({
   let held: Held[] = [];
   /** What else a save changed, while its edit goes. */
   const follows = new Map<string, Follows[]>();
-  /** Who made a record another one in a cell, by the version that they made. */
-  const authors = new Map<string, By | undefined>();
+  const authors = createAuthors({ store, history: requests.history, changed });
   /** The last answer for each cell of a record, so that one that says the same is the same. */
   const cells = new Map<string, Map<string, Cell>>();
 
@@ -214,6 +218,7 @@ export function createEdits({
       if (edit.retried) return edit;
       if (edit.after?.some((by) => of(held, edit.at.id).some((one) => one.by === by)))
         return undefined;
+      if (isGone(edit.at)) return "field_gone";
       const now = savedIn(edit.at);
       if (!now) return store.isGone(edit.at.id) ? "missing" : undefined;
       if (now.trashed_at) return "trashed";
@@ -241,6 +246,8 @@ export function createEdits({
       }
       if (["changed", "missing", "trashed", "erased"].includes(answer.problem)) store.reread(at.id);
       update((all) => all.map((e) => (e.id === id ? { ...e, has: answer.has } : e)));
+      // The server was told of its field before this page.
+      if (answer.problem === "invalid" && (await isGoneNow(at))) return "field_gone";
       return answer.problem;
     },
     // The save compares fields, so nothing has to be read before it is known what was refused.
@@ -297,19 +304,6 @@ export function createEdits({
       return undefined;
     return clashes(now, at, edit.saw, edit.want);
   }
-  const byVersion = (at: At) => `${keyOf(at)} ${String(store.get(at.id)?.version)}`;
-  /** Learn who changed the fields of a conflict. */
-  async function findAuthor(at: At, fields: EditField[]) {
-    const key = byVersion(at);
-    if (authors.has(key)) return;
-    // Asked once for each version, however often the cell is drawn.
-    authors.set(key, undefined);
-    const names = fields.map(({ field }) => field);
-    const history = await requests.history({ kind: at.kind, id: at.id, fields: names });
-    if (!history) return void authors.delete(key);
-    authors.set(key, authorOf(history.entries, names));
-    changed(at.id);
-  }
 
   function look(at: At): Cell {
     const column = columnOf(at);
@@ -317,10 +311,10 @@ export function createEdits({
     const [saved, seen] = [savedIn(at), seenIn(at)];
     const text = seen ? column.read(seen) : "";
     const clash = conflictIn(at);
-    if (clash?.length) void findAuthor(at, clash);
+    if (clash?.length) void authors.find(at, clash);
     const conflict = !!clash?.length && {
       state: "conflict" as const,
-      by: authors.get(byVersion(at)),
+      by: authors.of(at),
     };
     if (draft && isTyped(draft))
       return {
@@ -348,6 +342,8 @@ export function createEdits({
       };
     // Until it is read again, nobody can say what it was changed to.
     if (own.problem === "changed" && !store.isCurrent(at.id)) return { ...kept, state: "slow" };
+    // Whatever else was in the way, first its field has to be there.
+    if (isGone(at)) return { ...kept, state: "refused", problem: "field_gone" };
     const refused = { ...kept, state: "refused" as const, problem: own.problem };
     return {
       ...refused,
@@ -537,11 +533,24 @@ export function createEdits({
       // Somebody else saved the same. That leaves nothing to choose.
       for (const edit of of(edits, id))
         if (edit.state === "refused" && says(edit)) queue.discard(edit.id);
-      // Only the trash was in the way, and somebody brought the record back.
+      // Only the trash was in the way, and somebody brought the record or its field back.
+      const isRead = store.isCurrent(id);
       if (store.get(id) && !store.get(id)!.trashed_at)
         for (const { problem, at, saw, want } of of(edits, id))
-          if (problem === "trashed") add(at, saw, want);
+          if (problem === "trashed" || (problem === "field_gone" && isRead && !isGone(at)))
+            add(at, saw, want);
       queue.look();
+    },
+    /** Somebody deleted fields. What was typed there waits, and nothing of it is sent. */
+    fieldsWent() {
+      for (const draft of [...drafts.values()]) {
+        if (!isGone(draft)) continue;
+        if (!draft.saw) drafts.set(keyOf(draft), { ...draft, saw: bare(draft.kind, draft.id) });
+        leave(draft);
+      }
+      queue.look();
+      // It says another reason now, whatever it waited for.
+      new Set(edits.filter(({ at }) => isGone(at)).map(({ at }) => at.id)).forEach(changed);
     },
     /**
      * The database went back to a copy. What was not saved stays with its person, and is not sent
@@ -599,13 +608,3 @@ export function createEdits({
   }
 }
 export type Edits = ReturnType<typeof createEdits>;
-
-/** Who changed one of these fields last. */
-function authorOf(history: History["entries"], fields: string[]) {
-  const last = history.find(
-    (entry): entry is Extract<Change, { entry: "change" }> =>
-      entry.entry === "change" && entry.fields.some(({ field }) => fields.includes(field)),
-  );
-  // Nobody for what the server did by itself.
-  return last?.person ? last : undefined;
-}

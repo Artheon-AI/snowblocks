@@ -56,7 +56,15 @@ async function open({ notes = [], canEdit = true, failures = 0 }: Given = {}) {
         save: nothing,
         add: nothing,
       },
-      ...{ keepRun: nothing, mentions: nothing, stays: nothing, subjects: nothing, erase: nothing },
+      ...{
+        keepRun: nothing,
+        trashedFields: nothing,
+        countedFields: nothing,
+        mentions: nothing,
+        stays: nothing,
+        subjects: nothing,
+        erase: nothing,
+      },
       ...{ history: nothing, run: nothing, undo: nothing },
       fields: (kind) =>
         Promise.resolve(

@@ -10,11 +10,13 @@ import { useSource } from "@/features/records/source";
 import { usePaused } from "@/features/records/table/search";
 import { daysLeft, isAlmostErased } from "@/lib/dates";
 import { everyKind, type KindName } from "@/lib/kinds";
+import type { RecordKind } from "@/lib/place";
 import { useClock } from "@/lib/today";
 import { cn } from "@/lib/utils";
-import type { Query } from "@/sync/records/types";
-import { useLists, useOf, useShown } from "@/sync/records/use-records";
-import { allKinds } from "./kinds";
+import type { Field, Query } from "@/sync/records/types";
+import { useLists, useOf, useShown, useTrashedFields } from "@/sync/records/use-records";
+import { allKinds, recordKinds } from "./kinds";
+import { FieldInTrash } from "./trash-field";
 
 /** So many stand in the window at once. Whoever looks for another one types its name. */
 const MOST = 200;
@@ -25,12 +27,18 @@ const MANY = 8;
 const inTrash = (search = "") =>
   everyKind.map((kind): Query => ({ kind, trash: true, ...(search && { search }) }));
 const sum = (lists: { count?: number }[]) => lists.reduce((all, { count = 0 }) => all + count, 0);
-/** How much of every kind is in the trash. Nothing until that is known. */
+/** The kinds to which a team can add fields. */
+const withFields = Object.keys(recordKinds).join(" ");
+/** How much is in the trash: records of every kind, and fields. Nothing until that is known. */
 export function useTrashCount() {
   const { records } = useSource();
   const lists = useLists(records, inTrash());
-  return lists.some(({ count }) => count === undefined) ? undefined : sum(lists);
+  const { fields } = useTrashedFields(records, withFields);
+  const isKnown = !!fields && lists.every(({ count }) => count !== undefined);
+  return isKnown ? sum(lists) + fields.length : undefined;
 }
+/** Capitals and accents are no reason not to find a field. */
+const plain = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** Everything that somebody deleted, for as long as it can be brought back. */
 export function TrashWindow({
@@ -48,13 +56,23 @@ export function TrashWindow({
   useEffect(() => {
     lists.forEach(({ list }) => void list.reach(MOST));
   }, [lists]);
-  const items = useNewest(ids);
-  const isKnown = lists.every(({ count }) => count !== undefined);
-  const count = sum(lists);
+  const deleted = useTrashedFields(records, withFields);
+  const fields = (deleted.fields ?? []).filter(({ field }) =>
+    plain(field.name).includes(plain(search)),
+  );
+  const items = newestFirst<Item | DeletedField>([
+    ...useNewest(ids),
+    ...fields.map(({ kind, field }) => ({
+      ...{ kind: kind as RecordKind, id: field.id!, field, trashedAt: field.trashed_at! },
+    })),
+  ]);
+  const shown = items.map(({ id }) => id).join(" ");
+  const isKnown = !!deleted.fields && lists.every(({ count }) => count !== undefined);
+  const count = sum(lists) + fields.length;
   // The row with the button that had the keyboard is gone.
   useEffect(() => {
     if (document.activeElement === document.body) window.current?.focus({ preventScroll: true });
-  }, [items]);
+  }, [shown]);
   return (
     <FormWindow title="Trash" isSheet {...{ finalFocus }} initialFocus={window}>
       <div
@@ -77,14 +95,17 @@ export function TrashWindow({
           <p role="status" className="text-text-2">
             Nothing is in the trash.
           </p>
-        ) : !isKnown && lists.some(({ failed }) => failed) ? (
+        ) : !isKnown && (deleted.failed || lists.some(({ failed }) => failed)) ? (
           <div className="flex items-center justify-between gap-2">
             <p role="alert">Could not load the trash.</p>
             <Button
               variant="outline"
               size="sm"
               className="max-sm:h-11"
-              onClick={() => lists.forEach(({ list }) => list.retry())}
+              onClick={() => {
+                lists.forEach(({ list }) => list.retry());
+                if (deleted.failed) deleted.retry();
+              }}
             >
               Retry
             </Button>
@@ -98,9 +119,13 @@ export function TrashWindow({
             aria-label="In the trash"
             className="flex max-h-[60dvh] flex-col divide-y divide-hair overflow-y-auto"
           >
-            {items.map(({ kind, id, trashedAt }) => (
-              <Line key={id} {...{ kind, id, trashedAt }} leave={close} />
-            ))}
+            {items.map((item) =>
+              "field" in item ? (
+                <FieldInTrash key={item.id} kind={item.kind} field={item.field} />
+              ) : (
+                <Line key={item.id} {...item} leave={close} />
+              ),
+            )}
             {count > items.length && (
               <li className="py-3 text-text-2">
                 {items.length
@@ -123,7 +148,11 @@ export function TrashWindow({
   );
 }
 
+type DeletedField = { kind: RecordKind; id: string; field: Field; trashedAt: string };
 type Item = { kind: KindName; id: string; trashedAt: string };
+/** The one that was deleted last first, and no more than the window has room for. */
+const newestFirst = <T extends { trashedAt: string }>(all: T[]) =>
+  all.toSorted((a, b) => b.trashedAt.localeCompare(a.trashedAt)).slice(0, MOST);
 /** Those of these that are read, the one that was deleted last first. */
 function useNewest(ids: string[]) {
   const { records } = useSource();
@@ -136,7 +165,7 @@ function useNewest(ids: string[]) {
           ? [{ kind: record.kind as KindName, id, trashedAt: record.trashed_at }]
           : [];
       });
-      setItems(now.toSorted((a, b) => b.trashedAt.localeCompare(a.trashedAt)).slice(0, MOST));
+      setItems(newestFirst(now));
     };
     read();
     const stops = ids.map((id) => records.watch(id, read));

@@ -22,6 +22,8 @@ async function open(columns: Record<string, string[]>, where?: Query["where"]) {
       erase: nothing,
       run: nothing,
       keepRun: nothing,
+      trashedFields: nothing,
+      countedFields: nothing,
       option: nothing,
       field: nothing,
       mentions: nothing,

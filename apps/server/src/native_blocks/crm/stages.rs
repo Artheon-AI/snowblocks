@@ -11,7 +11,7 @@ const CHANCE: &str = "chance";
 const MOST_DAYS: &str = "most_days";
 /// A board with more open stages than this shows nobody anything.
 const MOST_OPEN: usize = 20;
-const MOST: usize = 50;
+use crate::records::Plain;
 
 pub(super) const LISTS: &[&dyn List] = &[
     &Stages,
@@ -120,40 +120,6 @@ impl List for Stages {
             .await?;
             Ok(())
         })
-    }
-}
-
-/// A list of names and colours.
-struct Plain {
-    name: &'static str,
-    /// So many always stay.
-    least: usize,
-}
-
-impl List for Plain {
-    fn name(&self) -> &'static str {
-        self.name
-    }
-
-    fn settle(
-        &self,
-        others: &[&Choice],
-        before: Option<&Choice>,
-        after: &mut Choice,
-    ) -> Result<(), Failure> {
-        if !after.numbers.is_empty() {
-            return Err(Failure::InvalidRequest);
-        }
-        if before.is_none() && others.len() >= MOST {
-            return Err(Failure::OptionLimit { most: MOST });
-        }
-        Ok(())
-    }
-
-    fn may_go(&self, others: &[&Choice], _option: &Choice) -> Result<(), Failure> {
-        (others.len() >= self.least)
-            .then_some(())
-            .ok_or(Failure::LastOption)
     }
 }
 

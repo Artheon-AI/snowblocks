@@ -177,6 +177,42 @@ pub(crate) trait List: Sync {
     }
 }
 
+const MOST: usize = 50;
+
+/// A list of names and colours.
+pub(crate) struct Plain {
+    pub(crate) name: &'static str,
+    /// So many always stay.
+    pub(crate) least: usize,
+}
+
+impl List for Plain {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+
+    fn settle(
+        &self,
+        others: &[&Choice],
+        before: Option<&Choice>,
+        after: &mut Choice,
+    ) -> Result<(), Failure> {
+        if !after.numbers.is_empty() {
+            return Err(Failure::InvalidRequest);
+        }
+        if before.is_none() && others.len() >= MOST {
+            return Err(Failure::OptionLimit { most: MOST });
+        }
+        Ok(())
+    }
+
+    fn may_go(&self, others: &[&Choice], _option: &Choice) -> Result<(), Failure> {
+        (others.len() >= self.least)
+            .then_some(())
+            .ok_or(Failure::LastOption)
+    }
+}
+
 /// An option with its place, which is an exact number as a text.
 #[derive(Clone, Debug)]
 pub(crate) struct Placed {

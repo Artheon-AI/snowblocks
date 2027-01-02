@@ -1,4 +1,5 @@
 import type { At } from "@/sync/records/edits";
+import { newName } from "@/sync/records/newcomers";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { ownType } from "@/sync/records/reading";
 import type { FieldType } from "@/sync/records/types";
@@ -34,6 +35,27 @@ export function useLinked(records: RecordsOfPage, at: At) {
   return useOf(records, id, () => linkedFrom(records, at));
 }
 
+/**
+ * The cell with the value that this one shows: itself, or that of the record which it is about, as
+ * long as there is one.
+ */
+export function shownAt(records: RecordsOfPage, at: At): At {
+  const { via } = records.column(at)!;
+  const borrows = records.borrows(at);
+  const there = via ?? (borrows && { ...borrows, column: at.column });
+  const linked = there && linkedFrom(records, at);
+  return linked ? { kind: there.kind, id: linked, column: there.column } : at;
+}
+/** The same, up to date. */
+export function useShownAt(records: RecordsOfPage, at: At): At {
+  // It is drawn again with another one, and then the cell is another one too.
+  useLinked(records, at);
+  return shownAt(records, at);
+}
+/** The cell that somebody changes in this one. What a record only borrows is changed elsewhere. */
+export const writtenAt = (records: RecordsOfPage, at: At) =>
+  records.borrows(at) ? at : shownAt(records, at);
+
 /** Whether somebody chooses the value from a list, and does not type it. */
 export const isChosen = (is: FieldType) =>
   ["choice", "person", "link"].includes(is.type) || ownType(is) === "rating";
@@ -43,13 +65,21 @@ export const isChosen = (is: FieldType) =>
  * where. Until its record is read, a list has nothing to offer. A text can be typed already, and
  * the engine keeps it.
  */
-export function wayOf(records: RecordsOfPage, at: At, canEdit: boolean) {
+export function wayOf(records: RecordsOfPage, at: At, canEdit: boolean): Way {
   if (!canEdit || records.column(at)!.made || goneFrom(records, at.id)) return "fixed";
   if (!records.get(at.id))
-    return isChosen(records.column(at)!.is) || records.borrows(at) ? "unread" : "free";
+    return isChosen(records.column(at)!.is) || records.borrows(at) || records.column(at)!.via
+      ? "unread"
+      : "free";
+  if (records.column(at)!.via) {
+    const its = shownAt(records, at);
+    if (its === at) return "fixed";
+    // Somebody who is new has no record yet that could keep what they type.
+    return newName(its.id) === undefined ? wayOf(records, its, canEdit) : "unread";
+  }
   if (records.barred(at)) return "fixed";
   const linked = linkedFrom(records, at);
   if (linked === undefined) return "free";
   return records.borrows(at) ? (linked ? "elsewhere" : "free") : linked ? "free" : "elsewhere";
 }
-export type Way = ReturnType<typeof wayOf>;
+export type Way = "free" | "fixed" | "unread" | "elsewhere";

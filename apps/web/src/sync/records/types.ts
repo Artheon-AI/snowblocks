@@ -48,7 +48,10 @@ export type PartOfRun = { record: string; field?: string };
 export type Mentions = Schemas["Mentions"];
 
 /** What the server says about one field of a kind: its name, its type and what it can hold. */
-export type Field = Schemas["FieldDescription"];
+export type Field = Schemas["FieldDescription"] & {
+  /** It leads to one other record, whose fields a list takes with this name and a dot before them. */
+  path?: { name: string; kind: string };
+};
 export type FieldType = Schemas["FieldType"];
 /** What a link says about both ends, such as a job title at a company. */
 export type FieldPart = Schemas["FieldPart"];
@@ -100,8 +103,11 @@ export type Column = {
   through?: string;
   /** The kind of record that the link leads to. */
   needs?: string;
-  /** It says something of the record that this other cell leads to, such as the status of a company. */
-  via?: { name: string; label: string };
+  /**
+   * It says something of the record that the cell with this `name` leads to, such as the status of a
+   * company. That is its cell `column`, which is called `called` there.
+   */
+  via?: { name: string; label: string; kind: string; column: string; called: string };
   /** What the link says there. */
   part?: FieldPart;
   /** The cell with all of the values, where people choose them together. */

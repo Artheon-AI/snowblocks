@@ -6,7 +6,7 @@ import { createActs } from "./acts";
 import { rowsOfDone, shownAsDone } from "./done-rows";
 import type { Move } from "./moves";
 import { createBoard, plainBoard, type Board } from "./board";
-import { calledBy, columnOf, textsOf } from "./columns";
+import { calledBy, textsOf } from "./columns";
 import { createDraft } from "./draft";
 import { createEdits, type At } from "./edits";
 import { createFind } from "./find";
@@ -16,6 +16,7 @@ import { createKinds } from "./kinds";
 import { createLines } from "./lines";
 import { createFields } from "./fields";
 import { createLinking } from "./linking";
+import { createColumns } from "./known-columns";
 import { createList, plainQuery, type List } from "./list";
 import { missingIn, type Missing } from "./missing";
 import { createNewDay } from "./new-day";
@@ -34,8 +35,6 @@ import type { KeptWritings } from "./written";
 import type {
   About,
   Adding,
-  Column,
-  Field,
   Kind,
   News,
   OwnRun,
@@ -147,10 +146,13 @@ export function createRecords(
       changed(id);
     },
   });
+  /** Counts what the page heard of fields. */
+  let fieldsAt = 0;
   const { fields, options, learn, ...learning } = createFields({
     ask: requests.fields,
     isWatched: () => told.isWatched("fields"),
     told() {
+      fieldsAt++;
       linking.go();
       each((one) => one.fieldsChanged());
       told.tell("fields");
@@ -158,21 +160,7 @@ export function createRecords(
   });
   const about = createKinds(kinds, fields);
   const { of: kindOf, isSaidElsewhere, onTimelineOf, optionIn, optionOf, answers } = about;
-  const columns = new Map<string, { of: Field[] | undefined; column: Column | undefined }>();
-  /** What a cell is about. Nothing as long as nobody knows the fields of its kind. */
-  function column({ kind, column: name }: Pick<At, "kind" | "column">) {
-    const [key, of] = [`${kind} ${name}`, fields.get(kind)];
-    const known = columns.get(key);
-    if (known && known.of === of) return known.column;
-    const made = columnOf(
-      kinds.find((one) => one.name === kind)!,
-      of ?? [],
-      name,
-      (id) => store.get(id)?.kind,
-    );
-    columns.set(key, { of, column: made });
-    return made;
-  }
+  const column = createColumns({ kinds, fields, kindOf: (id) => store.get(id)?.kind });
   const edits = createEdits({
     ...{ store, requests, changed },
     made(id, at) {
@@ -347,6 +335,13 @@ export function createRecords(
     },
     /** The same for whoever needs the long texts too, which a list leaves out. */
     showWhole: (ids: string[]) => store.show(() => ids, true),
+    /** The same for whoever needs what the server works out, which it says of no linked record. */
+    showItself(ids: string[]) {
+      const there = ids.filter((id) => newName(id) === undefined);
+      return store.showItself(() => there);
+    },
+    /** Whether this cell shows something that the server works out and did not say yet. */
+    awaits: (at: At) => answers.isWorkedOut(at) && !store.isItself(at.id),
     /** Whether this cell shows a text that is not there yet. It is not empty then. */
     lacks: edits.lacks,
     get: store.get,
@@ -377,6 +372,8 @@ export function createRecords(
     add,
     /** What the records of a kind can say. */
     fields: (kind: string) => fields.get(kind),
+    /** Another number as soon as the fields of any kind can be others. */
+    fieldsAt: () => fieldsAt,
     hasNoFields: (kind: string) => learning.hasFailed(kind),
     learn,
     /** The same, as they are from this moment on, or as they were if nobody answers. */

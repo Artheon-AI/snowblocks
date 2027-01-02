@@ -14,7 +14,7 @@ import { flushSync } from "react-dom";
 import { isLeft, type Leaving } from "@/features/records/leaving";
 import { emptyIn } from "@/features/records/picker";
 import { useSource } from "@/features/records/source";
-import { isChosen, wayOf } from "@/features/records/way";
+import { isChosen, writtenAt, wayOf } from "@/features/records/way";
 import type { Spot } from "@/features/records/way-back";
 import { isFree } from "@/lib/focus";
 import { isElsewhere } from "@/lib/keys";
@@ -42,6 +42,7 @@ import { useHold, type RowsHeld } from "./use-rows-held";
 import { useRows } from "./use-rows";
 import { useRowsInPlace } from "./use-rows-in-place";
 import { useSpot } from "./use-spot";
+import { useWorkedOut } from "./use-worked-out";
 
 /** How wide the column with the ticks is, and the one that adds a column. */
 const [TICK, ADD] = [36, 40];
@@ -146,13 +147,19 @@ export function RecordTable({
       follow(id) {
         if (closePeek && id !== opened) beside(kind, id, { from: query });
       },
-      finish: records.finish,
+      // What they typed can be about the company of the row.
+      finish(id) {
+        records.finish(id);
+        const its = selected && writtenAt(records, { kind, ...selected, id });
+        if (its && its.id !== id) records.finish(its.id);
+      },
     },
   );
   const selected = cursor.at;
   const at = selected && { kind, id: selected.id, column: selected.column };
   // Whoever scrolls away can still copy the cell that they chose.
   useShown(records, selected ? [...new Set([...shown, selected.id])] : shown);
+  useWorkedOut(records, kind, shown, names);
   const [hasMenu, setMenu] = useState(false);
   const [menu, setRowMenu] = useState<MenuAt>();
   /** The keyboard is in the table. Its cell stays selected while it is elsewhere. */
@@ -186,23 +193,26 @@ export function RecordTable({
     if (special) return special.opens(selected.id) ? cursor.edit(typed) : undefined;
     const way = at && wayOf(records, at, canEdit);
     if (!at || way === "fixed") return;
-    const { is } = records.column(at)!;
+    const its = writtenAt(records, at);
+    const { is, isAll } = records.column(its)!;
     if (is.type === "yes_no") {
       // A press turns it, and nothing opens. A letter counts only if it says yes or no.
-      const isYes = records.cell(at).text === "true";
+      const isYes = records.cell(its).text === "true";
       const next = typed === undefined ? !isYes : readValue(is, typed);
-      if (way === "free" && records.get(at.id) && typeof next === "boolean" && next !== isYes)
-        records.set(at, String(next));
+      if (way === "free" && records.get(its.id) && typeof next === "boolean" && next !== isYes)
+        records.set(its, String(next));
       return;
     }
-    if (isChosen(is) || records.column(at)!.isAll || isDayAt(at)) {
+    if (isChosen(is) || isAll || isDayAt(at)) {
       // A list opens once its record is there, with every letter until then.
       const before = isOpening ? selected?.typed : undefined;
       return cursor.edit(`${before ?? ""}${typed ?? ""}`);
     }
+    // There is no place yet for what they type, such as at a company that is being added.
+    if (way === "unread") return;
     // It takes the place of what is there. From here on the engine has it, whatever becomes of
     // the cell.
-    if (typed !== undefined && way === "free") records.type(at, typed);
+    if (typed !== undefined && way === "free") records.type(its, typed);
     cursor.edit();
   }
   // The cells keep the same functions, or each of them would be drawn again with the table.
@@ -250,7 +260,7 @@ export function RecordTable({
         if (!at) return;
         if (special) return say(special.keeps(at.id) ?? "");
         if (wayOf(records, at, canEdit) !== "free") return edit();
-        if (!records.column(at)!.needed) emptyIn(records, at);
+        if (!records.column(at)!.needed) emptyIn(records, writtenAt(records, at));
         return;
       case "tick":
         return at && ticks?.toggle(at.id, what.isStretch);

@@ -11,7 +11,7 @@ import { CardFields } from "./board/card-fields";
 import { useCrm } from "./around";
 import { recordKinds } from "./kinds";
 import { More } from "./page-menus";
-import { widthOf } from "./tables";
+import { widthIn } from "./tables";
 
 /** The line over the table of a kind: what is in it, how it looks, and what is about all of it. */
 export function RecordsToolbar({
@@ -73,7 +73,7 @@ export function RecordsToolbar({
       {!isNarrow && !isBoard && (
         <ColumnsButton
           {...{ kind, columns, arrange }}
-          widthOf={(name) => widthOf(kind, name, records.column({ kind, column: name })?.is)}
+          widthOf={(name) => widthIn(records, kind, name)}
         />
       )}
       {!isNarrow && isBoard && <CardFields {...{ kind, card, arrange }} />}

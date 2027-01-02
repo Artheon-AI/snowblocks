@@ -215,7 +215,7 @@ pub(super) async fn drafted(
         if single && !is_new {
             let value = names.value(work, &field, given).await?;
             draft.insert(name.to_owned(), value);
-        } else if !given.is_null() {
+        } else if !given.is_null() || for_many {
             let mut values = Vec::new();
             // A new one without a name is refused, and not left out like nothing at all.
             let given = if is_new {

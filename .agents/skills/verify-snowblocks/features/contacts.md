@@ -115,6 +115,8 @@ The people and companies a workspace knows. People change them in the table of t
 | `crm show` | `crm_show` |
 | `crm edit` | `crm_edit` |
 
+Use `set main_company=Falk`, `set main_phone=+420222333444` or `set main_email=ada@example.com` to replace just the main value. Give an empty value to remove it. Other values stay. Only one contact can have an email address. On deals, `set contacts=NAME` replaces the visible links. Links to the trash stay. The same fields go in `set` for `record_change`.
+
 Use `record change contact --where "status is customer" set owner=mara` or `record change contact --ids ID --ids ID --trash`. An agent must give the exact `--count`. Up to 500 records the command returns the result. For more, `--wait` follows progress and `--no-wait` returns the job. Ctrl+C leaves it running. Use `job show` or `job show ID` to see progress and skipped records. A second change waits and names whose turn it is. Use `job stop ID` to stop your own change, or anyone’s as Owner or Admin. Without an ID this stops the running one. Completed parts stay. Give their run to `record undo` to take them back together. Undoing a running change stops it first. A large undo has its own job and accepts the same wait flags.
 
 ```sh

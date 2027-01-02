@@ -1,5 +1,6 @@
 //! A server that goes away takes its unfinished part with it.
 mod back;
+mod cells;
 mod queue;
 mod removal;
 use super::{Person, records::Office, undo::undo};

@@ -59,8 +59,8 @@ async function page() {
     history: () => Promise.resolve({ ...around(), entries, next: null }),
     save(_: string, __: string, ___: string, [edit]: { field: string; want?: unknown }[]) {
       sent.push(`${edit!.field} ${String(edit!.want)}`);
-      if (!fields().some(({ field }) => field === edit!.field))
-        return Promise.resolve({ problem: "invalid" });
+      const isThere = fields().some(({ field }) => field === edit!.field);
+      if (!isThere || edit!.want === "Not this") return Promise.resolve({ problem: "invalid" });
       values[edit!.field] = edit!.want;
       revision++;
       return Promise.resolve({ version: 1, ...point() });
@@ -154,6 +154,15 @@ test("a save that is too late says that the field is deleted, and other fields g
   await settled();
   expect(p.records.cell(p.at)).toMatchObject({ text: "Silver", problem: "field_gone" });
   expect(p.values["own.size"]).toBe("Large");
+});
+
+test("what was refused before says that its field is deleted since", async () => {
+  const p = await page();
+  p.records.set(p.at, "Not this");
+  await settled();
+  expect(p.records.cell(p.at)).toMatchObject({ text: "Not this", problem: "invalid" });
+  await p.colleague("trash");
+  expect(p.records.cell(p.at)).toMatchObject({ text: "Not this", problem: "field_gone" });
 });
 
 test("somebody who only looked at a cell loses nothing, so nothing waits for them", async () => {

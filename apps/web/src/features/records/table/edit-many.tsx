@@ -295,7 +295,7 @@ export function EditField({ kind, ids, close }: Omit<About, "column">) {
     );
   return (
     <>
-      <p className="px-2 py-1.5 text-text-2">
+      <p className="mb-2.5 px-2 py-1.5 text-text-2">
         {now?.label ?? field.label} of {count(ids.length)}
       </p>
       <NewValue {...{ kind, ids, close }} column={field.column} />

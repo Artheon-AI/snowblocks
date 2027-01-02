@@ -72,7 +72,7 @@ pub const REMOVE: Action = Action {
     about: "Removes a member from a workspace.",
     more: "They lose access at once, and need a new invitation to come back. Their rail and their \
            personal blocks there are deleted. Their account and the blocks that everyone has \
-           stay. Records and open tasks stay with them unless you give {records_to}. Repeat to resume.",
+           stay. Records and open tasks stay with them unless you give {records_to}. Over 500 records start one job. Repeat after stopping to hand over the rest.",
     arguments: &[
         MEMBER,
         Argument::text(

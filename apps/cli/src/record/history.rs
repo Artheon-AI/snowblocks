@@ -72,6 +72,9 @@ pub(super) fn history(answer: &Value, here: &Here) -> Text {
         } else {
             "ID"
         };
+        if let Some(handover) = crate::job::handover(&one["of_run"]["job"]) {
+            rows.push(Row::new("Handover", &handover));
+        }
         rows.push(Row::new(label, text(&one["id"])));
         rows.extend(one["run"].as_str().map(|run| Row::new("Run", run)));
         // Among everything a run has one entry, whatever it did. Its own history has them all.

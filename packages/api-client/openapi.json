@@ -6150,7 +6150,7 @@
         "tags": [
           "records"
         ],
-        "summary": "Hands over up to 500 records of somebody who left. Repeat with a new operation until none are left.",
+        "summary": "Hands over up to 500 records in one save. For more, the server starts one job.",
         "operationId": "handOverRecords",
         "parameters": [
           {
@@ -6174,7 +6174,7 @@
         },
         "responses": {
           "200": {
-            "description": "Hands over up to 500 records of somebody who left. Repeat with a new operation until none are left.",
+            "description": "Hands over up to 500 records in one save. For more, the server starts one job.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12344,38 +12344,44 @@
         "additionalProperties": false
       },
       "HandedOver": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Receipt"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "job": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Job",
+                    "description": "Above 500 records the job continues on the server. Follow its counts instead."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "Handover": {
         "type": "object",
         "required": [
-          "moved",
-          "left"
+          "by",
+          "from",
+          "to"
         ],
         "properties": {
-          "left": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "integer",
-              "format": "int64"
-            },
-            "propertyNames": {
-              "type": "string"
-            }
+          "by": {
+            "$ref": "#/components/schemas/RecordPerson"
           },
-          "mark": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The change to undo. Absent when a colleague already moved the records."
+          "from": {
+            "$ref": "#/components/schemas/RecordPerson"
           },
-          "moved": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "integer",
-              "format": "int64"
-            },
-            "propertyNames": {
-              "type": "string"
-            }
+          "to": {
+            "$ref": "#/components/schemas/RecordPerson"
           }
         }
       },
@@ -12707,6 +12713,16 @@
             },
             "description": "The fields that it sets, by key. None if it moves records to the trash."
           },
+          "handover": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Handover"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -12718,13 +12734,19 @@
             "items": {
               "type": "string"
             },
-            "description": "All affected kinds for an option shared by several kinds."
+            "description": "All kinds involved in a handover or a shared option."
           },
           "mark": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "not_returned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotReturned"
+            }
           },
           "option_ids": {
             "type": "array",
@@ -12820,6 +12842,16 @@
             },
             "description": "The fields that it sets, by key. None if it moves records to the trash."
           },
+          "handover": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Handover"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -12831,7 +12863,7 @@
             "items": {
               "type": "string"
             },
-            "description": "All affected kinds for an option shared by several kinds."
+            "description": "All kinds involved in a handover or a shared option."
           },
           "option_ids": {
             "type": "array",
@@ -14721,6 +14753,42 @@
             }
           }
         ]
+      },
+      "Receipt": {
+        "type": "object",
+        "required": [
+          "moved",
+          "left"
+        ],
+        "properties": {
+          "left": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "mark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The change to undo. Absent when a colleague already moved the records."
+          },
+          "moved": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
       },
       "Record": {
         "type": "object",

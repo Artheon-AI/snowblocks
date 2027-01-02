@@ -216,7 +216,7 @@ pub(crate) async fn changes(
         -- Whoever has no access has no workspace here either.
         LEFT JOIN LATERAL record_news(w.id, $10, $11, $12) news
             ON w.id IS NOT NULL AND $10::bigint IS NOT NULL
-        LEFT JOIN LATERAL job_news(w.id,$10,$15) j ON news.revision IS NOT NULL
+        LEFT JOIN LATERAL job_news(w.id,$10,$15,(SELECT account_id FROM memberships WHERE id=actor.membership_id)) j ON news.revision IS NOT NULL
         -- What stands beside ON is asked too late: it was all worked out by then.
         LEFT JOIN LATERAL (SELECT CASE WHEN news.revision IS NOT NULL AND $13::text IS NOT NULL
                 THEN run_news(w.id, m.account_id, $13, CASE WHEN news.known THEN $10::bigint END, $14)

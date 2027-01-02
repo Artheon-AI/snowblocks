@@ -127,6 +127,19 @@ fn here_stop(work: &Work<'_>, job: &Value) -> String {
 fn active(job: &Value) -> bool {
     matches!(text(&job["state"]), "running" | "waiting")
 }
+pub(crate) fn handover(job: &Value) -> Option<String> {
+    use snowblocks_actions::person::called;
+    let h = &job["handover"];
+    h.is_object().then(|| {
+        format!(
+            "{} handed over {} records and open tasks from {} to {}",
+            called(&h["by"]),
+            job["changed"],
+            called(&h["from"]),
+            called(&h["to"])
+        )
+    })
+}
 fn progress(job: &Value) -> String {
     if job["state"] == "waiting" {
         let person = &job["waiting_for"];
@@ -140,6 +153,8 @@ fn progress(job: &Value) -> String {
     }
     let doing = if job["undoes"].is_string() {
         "Undoing changes"
+    } else if job["handover"].is_object() {
+        "Handing over records and open tasks"
     } else {
         "Changing records"
     };
@@ -158,6 +173,8 @@ pub(crate) fn shown(job: &Value, here: &Here) -> Text {
         let _ = write!(title, ", {} already the same", job["same"]);
     }
     let why = match text(&job["reason"]) {
+        "recipient_unavailable" => "The recipient left or became a Viewer. Choose another member.",
+        "access_changed" => "The former member joined again.",
         "could_not_save" => "Part of the change could not be saved.",
         "cannot_edit" => "Whoever started the change can no longer edit.",
         "left" => "Whoever started the change left the workspace.",
@@ -191,10 +208,21 @@ pub(crate) fn shown(job: &Value, here: &Here) -> Text {
         _ if job["changed"] == 0 || job["skipped"] != 0 => Text::default().line(&title),
         _ => Text::done(&title),
     };
+    if let Some(line) = handover(job) {
+        shown = shown.line(&line);
+    }
+    for person in job["not_returned"].as_array().into_iter().flatten() {
+        shown = shown.line(&format!(
+            "{} did not go back to {} because they had left.",
+            person["count"],
+            snowblocks_actions::person::called(person)
+        ));
+    }
     let reasons = job["reasons"]
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|one| one["reason"] != "missing" || !job["not_returned"].is_array())
         .map(|one| {
             let why = match text(&one["reason"]) {
                 "nowhere" => "Has no company for a job title.",

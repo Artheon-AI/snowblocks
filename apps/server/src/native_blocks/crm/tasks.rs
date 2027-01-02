@@ -81,6 +81,12 @@ impl Kind for Tasks {
         FIELDS
     }
 
+    fn travels_with(&self) -> &'static str {
+        "(SELECT m.deal_id FROM made_tasks m WHERE m.workspace_id=r.workspace_id AND m.task_id=r.id
+          AND m.stay=(SELECT s.number FROM deal_stays s WHERE s.workspace_id=m.workspace_id
+          AND s.deal_id=m.deal_id AND s.counts ORDER BY s.number DESC LIMIT 1) LIMIT 1)"
+    }
+
     fn completion(&self) -> Option<(&'static str, &'static str)> {
         Some(("finished_at", "finished_by"))
     }

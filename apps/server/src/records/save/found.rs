@@ -139,7 +139,6 @@ impl Found {
             .await?
         };
         Ok(Self {
-            companions: more,
             holders,
             used: used.into_iter().collect(),
             linked: linked(write, workspace, kinds, read, &records).await?,
@@ -164,9 +163,17 @@ async fn linked(
     let mut wanted: HashMap<&'static str, HashSet<Uuid>> = HashMap::new();
     for one in read {
         let inherits = matches!(&one.what,super::What::Change(edits,_) if edits.iter().any(|edit| one.asked.kind.inherited(&edit.field.name).is_some()));
-        let own = one.asked.id.filter(|_| one.borrows() || inherits);
-        let own = own.and_then(|id| records.get(&id)).into_iter();
-        for (field, value) in one.values().chain(own.flat_map(|one| &one.fields)) {
+        let all = one.borrows() || inherits;
+        let own = one
+            .asked
+            .id
+            .filter(|_| all || !one.setting.is_empty())
+            .and_then(|id| records.get(&id));
+        let current = own
+            .into_iter()
+            .flat_map(|one| &one.fields)
+            .filter(|(field, _)| all || one.setting.contains(&field.name.as_ref()));
+        for (field, value) in one.values().chain(current) {
             let link = described(one.fields, &field.name).and_then(Description::link);
             if let (Some(target), Some(id)) =
                 (link.and_then(|link| link.target(value)), id_in(value))

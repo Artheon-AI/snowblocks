@@ -4,6 +4,7 @@ mod back;
 pub(super) use back::undo;
 mod change;
 mod choices;
+pub(super) mod handover;
 mod privacy;
 pub(super) mod removal;
 pub(super) use privacy::{erasing, expire, forget};
@@ -19,7 +20,6 @@ use crate::platform::{
     Database, Failure, Role, WorkspaceContext, Write, digest, id, valid_operation,
 };
 use crate::records::{
-    answer::Reading,
     kind::find,
     query::{Asked, OnBoard, Query},
 };
@@ -54,6 +54,10 @@ pub(crate) struct ChangeRecords {
 #[serde(rename_all = "snake_case")]
 enum Work {
     Remove(removal::Removal),
+    HandOver {
+        from: Uuid,
+        to: Uuid,
+    },
     Undo,
     Change {
         set: Map<String, Value>,
@@ -61,204 +65,10 @@ enum Work {
     },
 }
 
-#[derive(Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ShowJob {
-    workspace: WorkspaceContext,
-    id: Option<String>,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub(crate) struct Job {
-    #[schema(value_type=String)]
-    id: Uuid,
-    #[schema(value_type=Option<String>)]
-    pub(super) run: Option<Uuid>,
-    #[schema(value_type=String)]
-    account_id: Uuid,
-    kind: String,
-    /// All affected kinds for an option shared by several kinds.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[schema(required = false)]
-    kinds: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[schema(required=false,value_type=Vec<String>)]
-    option_ids: Vec<Uuid>,
-    /// The fields that it sets, by key. None if it moves records to the trash.
-    fields: Vec<String>,
-    state: &'static str,
-    same: i64,
-    waiting_for: Option<WaitingFor>,
-    #[schema(value_type=Option<String>)]
-    undoes: Option<Uuid>,
-    reason: Option<String>,
-    pub(super) total: i64,
-    done: i64,
-    changed: i64,
-    skipped: i64,
-    #[schema(value_type=Option<String>)]
-    mark: Option<Uuid>,
-    /// Only IDs and fixed reasons. No values from the records.
-    reasons: Vec<Skipped>,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-struct WaitingFor {
-    #[schema(value_type=String)]
-    account_id: Uuid,
-    #[serde(flatten)]
-    person: crate::accounts::Named,
-    left: bool,
-}
-
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-struct Skipped {
-    #[schema(value_type=String)]
-    id: Uuid,
-    reason: super::Reason,
-}
-
-/// Always name the job, so a retry can never stop the next one.
-#[derive(Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct StopJob {
-    workspace: WorkspaceContext,
-    id: String,
-}
-
-pub(crate) async fn stop(
-    db: &Database,
-    input: StopJob,
-    token: &str,
-    destination: &str,
-) -> Result<Job, Failure> {
-    let context = input.workspace.at(destination)?;
-    let mut write = Write::in_line(db, &format!("records/{destination}")).await?;
-    let actor = By::Person {
-        workspace: &context,
-        token,
-        agent: None,
-        may: Role::edits,
-    }
-    .enter(&mut write, &input.id)
-    .await?;
-    let job = id(&input.id).ok_or(Failure::ChangeUnknown)?;
-    let workspace = actor.workspace;
-    let allowed = sqlx::query_scalar!(
-        r#"SELECT (j.membership_id=m.id AND NOT j.needs_admin) OR m.role IN ('owner','admin') AS "allowed!"
-        FROM jobs j JOIN memberships m ON m.workspace_id=j.workspace_id AND m.id=$3
-        WHERE j.workspace_id=$1 AND j.id=$2 FOR NO KEY UPDATE OF j"#,
-        workspace,
-        job,
-        id(&context.membership_id)
-    )
-    .fetch_optional(write.db())
-    .await?
-    .ok_or(Failure::ChangeUnknown)?;
-    if !allowed {
-        return Err(Failure::Forbidden);
-    }
-    end(&mut write, workspace, job, "stopped").await?;
-    let result = status(&mut write, workspace, Some(job)).await?;
-    write.finish().await?;
-    Ok(result)
-}
-
-pub(crate) async fn show(
-    db: &Database,
-    input: ShowJob,
-    token: &str,
-    destination: &str,
-) -> Result<Job, Failure> {
-    let context = input.workspace.at(destination)?;
-    let mut reading = Reading::open(db, &context, token).await?;
-    let wanted = input
-        .id
-        .map(|s| id(&s).ok_or(Failure::ChangeUnknown))
-        .transpose()?;
-    status(&mut reading.write, reading.workspace, wanted).await
-}
-
-pub(super) async fn status(
-    write: &mut Write,
-    workspace: Uuid,
-    wanted: Option<Uuid>,
-) -> Result<Job, Failure> {
-    let row = sqlx::query!(
-        r#"SELECT id, account_id, run, mark, kind, fields, kinds, option_ids, reason, total, done, changed, skipped,undoes,
-          ended_at IS NOT NULL AS "ended!" FROM jobs
-      WHERE workspace_id=$1 AND (id=$2 OR ($2::uuid IS NULL AND run IS NOT NULL))
-      ORDER BY CASE WHEN ended_at IS NULL THEN started_at END ASC NULLS LAST, started_at DESC,id LIMIT 1"#,
-        workspace,
-        wanted
-    )
-    .fetch_optional(write.db())
-    .await?
-    .ok_or(Failure::ChangeUnknown)?;
-    let waiting_for = if row.ended {
-        None
-    } else {
-        sqlx::query!(
-            r#"SELECT j.account_id AS "account_id!",a.username AS "username!",a.name AS "name!", m.id IS NULL AS "left!"
-            FROM jobs j JOIN accounts a ON a.id=j.account_id
-            LEFT JOIN memberships m ON m.workspace_id=$1 AND m.id=j.membership_id
-            WHERE j.workspace_id=$1 AND j.ended_at IS NULL
-                AND (j.started_at,j.id)<(SELECT started_at,id FROM jobs WHERE workspace_id=$1 AND id=$2)
-            ORDER BY j.started_at,j.id LIMIT 1"#,workspace,row.id
-        ).fetch_optional(write.db()).await?.map(|who|WaitingFor{
-            account_id:who.account_id,
-            person:crate::accounts::Named{username:who.username,name:who.name},
-            left:who.left,
-        })
-    };
-    let state = if waiting_for.is_some() {
-        "waiting"
-    } else if row.reason.as_deref() == Some("stopped") {
-        "stopped"
-    } else if row.reason.is_some() {
-        "failed"
-    } else if row.ended {
-        "done"
-    } else {
-        "running"
-    };
-    let mut reasons = Vec::new();
-    if row.skipped > 0 {
-        let parts = sqlx::query_scalar!(
-            "SELECT skipped FROM job_parts WHERE workspace_id=$1 AND job_id=$2
-                AND skipped IS NOT NULL ORDER BY part",
-            workspace,
-            row.id
-        )
-        .fetch_all(write.db())
-        .await?;
-        for part in parts.into_iter().flatten() {
-            reasons.extend(
-                serde_json::from_value::<Vec<Skipped>>(part).map_err(|_| Failure::Unavailable)?,
-            );
-        }
-    }
-    Ok(Job {
-        waiting_for,
-        same: row.done - row.changed - row.skipped,
-        undoes: row.undoes,
-        mark: row.mark,
-        reasons,
-        id: row.id,
-        run: row.run,
-        account_id: row.account_id,
-        kind: row.kind,
-        kinds: row.kinds,
-        option_ids: row.option_ids,
-        fields: row.fields,
-        reason: row.reason,
-        state,
-        total: row.total,
-        done: row.done,
-        changed: row.changed,
-        skipped: row.skipped,
-    })
-}
+mod status;
+use status::Skipped;
+pub(super) use status::status;
+pub(crate) use status::{Job, ShowJob, StopJob, show, stop};
 
 impl ChangeRecords {
     fn selection(&self) -> Result<Asked<'_>, Failure> {
@@ -317,7 +127,7 @@ pub(crate) async fn start(
         if old.membership_id != member || old.request.as_ref() != Some(&request) {
             return Err(Failure::OperationReused);
         }
-        return status(&mut write, workspace, Some(old.id)).await;
+        return status(&mut write, workspace, Some(old.id), actor.account).await;
     }
     if input.set.values().any(options::inline::pending) {
         options::alone(&mut write, workspace).await?;
@@ -385,7 +195,7 @@ pub(crate) async fn start(
     if run.is_none() && total > 0 {
         advance(&mut write, kinds, &actor, job, run, &input.kind, work).await?;
     }
-    let answer = status(&mut write, workspace, Some(job)).await?;
+    let answer = status(&mut write, workspace, Some(job), actor.account).await?;
     write.finish().await?;
     Ok(answer)
 }
@@ -421,9 +231,9 @@ pub(crate) async fn work(db: Database, kinds: Kinds) {
 
 pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result<bool, Failure> {
     let mut write = Write::in_line(db, &format!("records/{workspace}")).await?;
-    By::Server { workspace }.enter(&mut write, "").await?;
+
     let Some(next) = sqlx::query!(
-        "SELECT id,account_id,membership_id,needs_admin,changes_options FROM jobs
+        "SELECT id,account_id,membership_id,needs_admin,changes_options,handed_from FROM jobs
         WHERE workspace_id=$1 AND ended_at IS NULL ORDER BY started_at,id LIMIT 1",
         workspace
     )
@@ -432,6 +242,15 @@ pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result
     else {
         return Ok(false);
     };
+    if next.handed_from.is_some() {
+        sqlx::query!(
+            "SELECT id FROM workspaces WHERE id=$1 FOR NO KEY UPDATE",
+            workspace
+        )
+        .fetch_one(write.db())
+        .await?;
+    }
+    By::Server { workspace }.enter(&mut write, "").await?;
     // Hold the original account and membership until this part commits.
     // A session ending changes neither. A later membership cannot take over.
     let role = sqlx::query_scalar!(
@@ -445,14 +264,14 @@ pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result
     )
     .fetch_optional(write.db())
     .await?;
-    if next.needs_admin || next.changes_options {
+    if next.needs_admin && next.handed_from.is_none() || next.changes_options {
         options::alone(&mut write, workspace).await?;
     } else {
         options::hold(&mut write, workspace, &options::Sets::Any).await?;
     }
     privacy::hold(&mut write, workspace).await?;
     let Some(job) = sqlx::query!(
-        "SELECT id,kind,agent,source,work,run,done FROM jobs
+        "SELECT id,kind,agent,source,work,run,done,can_read_job(j,account_id) AS allowed FROM jobs j
         WHERE workspace_id=$1 AND id=$2 AND ended_at IS NULL FOR NO KEY UPDATE SKIP LOCKED",
         workspace,
         next.id
@@ -462,7 +281,10 @@ pub(crate) async fn part(db: &Database, kinds: Kinds, workspace: Uuid) -> Result
     else {
         return Ok(false);
     };
-    if !role.is_some_and(Role::edits) || next.needs_admin && !role.is_some_and(Role::manages) {
+    if job.allowed != Some(true)
+        || !role.is_some_and(Role::edits)
+        || next.needs_admin && !role.is_some_and(Role::manages)
+    {
         let why = if role.is_none() {
             "left"
         } else {
@@ -518,7 +340,7 @@ async fn advance(
 ) -> Result<bool, Failure> {
     let workspace = actor.workspace;
     let row = sqlx::query!(
-        r#"SELECT part,ids,versions,kind,undo_revision,
+        r#"SELECT part,ids,versions,kind,kinds,undo_revision,
         (SELECT cardinality(option_ids)>0 FROM jobs WHERE workspace_id=$1 AND id=$2) AS "removal!",
         NOT EXISTS (SELECT FROM job_parts later
         WHERE later.workspace_id=$1 AND later.job_id=$2 AND later.part>p.part AND later.changed IS NULL) AS "last!" FROM job_parts p WHERE workspace_id=$1 AND job_id=$2
@@ -538,6 +360,26 @@ async fn advance(
     };
     let mut last = row.last;
     let result = match work {
+        Work::HandOver { from, to } => {
+            let reason = match handover::eligible(write, workspace, from, to).await {
+                Ok(()) => None,
+                Err(Failure::AccessChanged) => Some("access_changed"),
+                Err(Failure::RecipientUnavailable) => Some("recipient_unavailable"),
+                Err(other) => return Err(other),
+            };
+            if let Some(reason) = reason {
+                end(write, workspace, job, reason).await?;
+                return Ok(false);
+            }
+            handover::transfer(
+                write,
+                &part,
+                row.kinds.as_deref().ok_or(Failure::Unavailable)?,
+                from,
+                to,
+            )
+            .await?
+        }
         Work::Remove(removal) if row.kind.is_some() => {
             if last {
                 last = removal.last(write, &part, job, row.part).await?;
@@ -582,7 +424,7 @@ async fn advance(
         RETURNING cardinality(ids) AS n)
         UPDATE jobs SET failures=0,retry_at=NULL,done=done+n,changed=changed+cardinality($4),skipped=skipped+coalesce(jsonb_array_length($5),0),
             ended_at=CASE WHEN $7 THEN clock_timestamp() END,
-            work=CASE WHEN NOT $7 THEN work END,mark=CASE WHEN run IS NULL THEN $6::uuid END
+            work=CASE WHEN NOT $7 THEN work END,mark=CASE WHEN run IS NULL OR (handed_from IS NOT NULL AND total<=500) THEN $6::uuid END
         FROM saved WHERE workspace_id=$1 AND id=$2 RETURNING ended_at IS NULL AS "more!""#,
         workspace,
         job,

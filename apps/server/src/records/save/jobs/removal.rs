@@ -53,7 +53,9 @@ pub(in crate::records::save) async fn earlier(
     {
         return Err(Failure::OperationReused);
     }
-    status(write, actor.workspace, Some(row.id)).await.map(Some)
+    status(write, actor.workspace, Some(row.id), actor.account)
+        .await
+        .map(Some)
 }
 
 impl Removal {
@@ -137,7 +139,7 @@ impl Removal {
         .execute(write.db())
         .await?;
         Ok(Moved {
-            job: Some(status(write, workspace, Some(job)).await?),
+            job: Some(status(write, workspace, Some(job), actor.account).await?),
             ..Default::default()
         })
     }

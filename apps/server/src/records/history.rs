@@ -389,14 +389,18 @@ async fn of_runs(reading: &mut Reading, runs: &[Uuid]) -> Result<HashMap<Uuid, O
                 FILTER (WHERE u.undoes IS NULL OR in_force($1, c.revision)), '{}') AS "in_force!",
             count(*) FILTER (WHERE u.undoes IS NOT NULL
                 AND stayed_of($1, c.revision) IS NOT NULL) AS "stayed!",
-            (SELECT j.progress FROM jobs j
+            (SELECT progress_of(j,$3) FROM jobs j
                 WHERE j.workspace_id = $1 AND j.run = c.run) AS "job: Json<super::news::Progress>"
         FROM record_changes c
         LEFT JOIN (SELECT DISTINCT undoes FROM record_changes
             WHERE workspace_id = $1 AND undoes IS NOT NULL) u ON u.undoes = c.revision
-        WHERE c.workspace_id = $1 AND c.run = ANY($2) GROUP BY c.run"#,
+        WHERE c.workspace_id = $1 AND c.run = ANY($2)
+            AND NOT EXISTS (SELECT FROM jobs j WHERE j.workspace_id=$1 AND j.run=c.run
+                AND NOT can_read_job(j,$3))
+        GROUP BY c.run"#,
         reading.workspace,
         runs,
+        reading.account,
     )
     .fetch_all(reading.write.db())
     .await?;

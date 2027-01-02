@@ -36,6 +36,11 @@ pub(super) fn check(
         let field = described(all, key)
             .filter(|of| of.made.is_none())
             .ok_or(Failure::FieldUnknown)?;
+        if let Type::MainOf(of) = field.is
+            && set.contains_key(of)
+        {
+            return Err(Failure::InvalidRequest);
+        }
         if let Stored::Own(own) = field.stored {
             needs.push(own.id);
         }
@@ -117,6 +122,16 @@ fn fields(set: &Values, all: &[Description]) -> Vec<EditField> {
         if through(all, key).is_some() {
             continue;
         }
+        // Claim the proposed identity and check its link in the ordinary lock order.
+        if let Some(Type::MainOf(of)) = described(all, key).map(|d| &d.is)
+            && !value.is_null()
+        {
+            edits.push(EditField {
+                field: (*of).to_owned(),
+                saw: None,
+                want: Some(value.clone()),
+            });
+        }
         let values = value
             .as_array()
             .map_or_else(|| std::slice::from_ref(value), Vec::as_slice);
@@ -129,6 +144,27 @@ fn fields(set: &Values, all: &[Description]) -> Vec<EditField> {
         }
     }
     edits
+}
+
+fn ask<'a>(
+    ids: &[Uuid],
+    kind: &'static dyn crate::records::Kind,
+    fields: &'a [EditField],
+    trash: Option<Move>,
+) -> Vec<Asked<'a>> {
+    ids.iter()
+        .enumerate()
+        .map(|(at, &id)| Asked {
+            at,
+            kind,
+            id: Some(id),
+            named: Some(id.to_string()),
+            given: Given::Change(fields, trash),
+            place: None,
+            replaces: false,
+            yields: Yields::Nothing,
+        })
+        .collect()
 }
 
 async fn attempt(
@@ -145,21 +181,19 @@ async fn attempt(
     let kind = find(kinds, part.name).ok_or(Failure::InvalidRequest)?;
     let fields = fields(set, shape.of(kind));
     let trash = set.is_empty().then_some(Move::ToTrash);
-    let asked = ids
-        .iter()
-        .enumerate()
-        .map(|(at, &id)| Asked {
-            at,
-            kind,
-            id: Some(id),
-            named: Some(id.to_string()),
-            given: Given::Change(&fields, trash),
-            place: None,
-            replaces: false,
-            yields: Yields::Nothing,
+    let asked = ask(ids, kind, &fields, trash);
+    let several = set
+        .keys()
+        .filter_map(|key| described(shape.of(kind), key))
+        .filter_map(|field| match field.is {
+            Type::MainOf(of) => Some(of),
+            _ => field.most.map(|_| field.key.as_ref()),
         })
         .collect::<Vec<_>>();
     let (mut changes, mut problems) = read(&asked, kinds, shape, actor)?;
+    for change in &mut changes {
+        change.setting = &several;
+    }
     let (mut found, also) = follows::hold(write, workspace, kinds, shape, &changes).await?;
     let before = result.skipped.len();
     links(
@@ -308,7 +342,7 @@ async fn compare(
             });
             continue;
         }
-        // A set replaces the whole field, including choices that must go.
+        // Compare with the values under lock, including the other values of this cell.
         for edit in &mut *edits {
             edit.saw = record.fields.get(&edit.field).cloned();
             // The same number alone can mean a different currency on each record.
@@ -322,17 +356,8 @@ async fn compare(
                 want["currency"] = currency.clone();
             }
         }
-        for (field, value) in &record.fields {
-            if field.repeats()
-                && set.contains_key(field.name.as_ref())
-                && !edits.iter().any(|e| e.field == *field)
-            {
-                edits.push(Edit {
-                    field: field.clone(),
-                    saw: Some(value.clone()),
-                    want: None,
-                });
-            }
+        if !one.setting.is_empty() {
+            cells(one.fields, set, &record.fields, found, edits)?;
         }
         if versions.get(&id) != Some(&record.version) && edits.iter().any(|e| e.want != e.saw) {
             newer.push(id);
@@ -357,6 +382,9 @@ async fn conflicts(
         .fields();
     let mut fields = set.keys().cloned().collect::<Vec<_>>();
     for key in set.keys() {
+        if let Some(Type::MainOf(of)) = described(all, key).map(|d| &d.is) {
+            fields.push((*of).to_owned());
+        }
         if let Some((link, main, _)) = through(all, key) {
             fields.extend([link.key.to_string(), main.key.to_string()]);
         }
@@ -466,6 +494,73 @@ async fn links(
                 saw: None,
                 want,
             });
+        }
+    }
+    Ok(())
+}
+
+/// Match the page's cell edits. Replacing the main value removes just
+/// that value. A link nobody sees is never removed by emptying a cell.
+fn cells(
+    all: &[Description],
+    set: &Values,
+    before: &Fields,
+    found: &Found,
+    edits: &mut Vec<Edit>,
+) -> Result<(), Failure> {
+    let hidden = |of: &Description, value: &Value| {
+        let target = of.link().and_then(|l| l.target(value)).zip(id_in(value));
+        target
+            .and_then(|key| found.linked.get(&key))
+            .is_some_and(|row| row.trashed)
+    };
+    for key in set.keys() {
+        let Some(main) = described(all, key) else {
+            continue;
+        };
+        let of = match main.is {
+            Type::MainOf(name) => described(all, name).ok_or(Failure::Unavailable)?,
+            _ if main.most.is_some() => main,
+            _ => continue,
+        };
+        // A link already there keeps its place and everything the team wrote on it.
+        if of.link().is_some() {
+            for edit in edits
+                .iter_mut()
+                .filter(|e| e.field.name == of.key && e.saw.is_some() && e.want.is_some())
+            {
+                edit.want = edit.saw.clone();
+            }
+        }
+        if let Type::MainOf(_) = main.is {
+            let Some(chosen) = edits.iter_mut().find(|e| e.field.name == main.key) else {
+                continue;
+            };
+            let Some(old) = chosen.saw.as_ref() else {
+                continue;
+            };
+            let (field, _) = of.read(all, old).map_err(|_| Failure::Unavailable)?;
+            if hidden(of, old) {
+                if chosen.want.is_none() {
+                    chosen.want = chosen.saw.clone();
+                }
+            } else if !edits.iter().any(|e| e.field == field) {
+                edits.push(Edit {
+                    saw: before.get(&field).cloned(),
+                    field,
+                    want: None,
+                });
+            }
+        } else {
+            for (field, value) in before.iter().filter(|(f, _)| f.name == main.key) {
+                if !hidden(main, value) && !edits.iter().any(|e| e.field == *field) {
+                    edits.push(Edit {
+                        field: field.clone(),
+                        saw: Some(value.clone()),
+                        want: None,
+                    });
+                }
+            }
         }
     }
     Ok(())

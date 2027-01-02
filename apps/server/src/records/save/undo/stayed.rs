@@ -395,10 +395,10 @@ pub(super) async fn later_deletions(
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub(super) struct NotReturned {
+pub(in crate::records::save) struct NotReturned {
     #[serde(flatten)]
-    person: crate::records::Somebody,
-    count: i64,
+    pub(in crate::records::save) person: crate::records::Somebody,
+    pub(in crate::records::save) count: i64,
 }
 
 /// Count the whole undo, including earlier requests of a run. Only fields for

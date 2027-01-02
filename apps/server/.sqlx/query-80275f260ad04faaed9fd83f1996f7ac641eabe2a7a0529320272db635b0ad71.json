@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id,kind,agent,source,work,run,done FROM jobs\n        WHERE workspace_id=$1 AND id=$2 AND ended_at IS NULL FOR NO KEY UPDATE SKIP LOCKED",
+  "query": "SELECT id,account_id,membership_id,needs_admin,changes_options,handed_from FROM jobs\n        WHERE workspace_id=$1 AND ended_at IS NULL ORDER BY started_at,id LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -16,86 +16,73 @@
       },
       {
         "ordinal": 1,
-        "name": "kind",
-        "type_info": "Text",
+        "name": "account_id",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "jobs",
-            "name": "kind"
+            "name": "account_id"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "agent",
-        "type_info": "Text",
+        "name": "membership_id",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "jobs",
-            "name": "agent"
+            "name": "membership_id"
           }
         }
       },
       {
         "ordinal": 3,
-        "name": "source",
-        "type_info": "Text",
+        "name": "needs_admin",
+        "type_info": "Bool",
         "origin": {
           "Table": {
             "table": "jobs",
-            "name": "source"
+            "name": "needs_admin"
           }
         }
       },
       {
         "ordinal": 4,
-        "name": "work",
-        "type_info": "Jsonb",
+        "name": "changes_options",
+        "type_info": "Bool",
         "origin": {
           "Table": {
             "table": "jobs",
-            "name": "work"
+            "name": "changes_options"
           }
         }
       },
       {
         "ordinal": 5,
-        "name": "run",
+        "name": "handed_from",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "jobs",
-            "name": "run"
-          }
-        }
-      },
-      {
-        "ordinal": 6,
-        "name": "done",
-        "type_info": "Int8",
-        "origin": {
-          "Table": {
-            "table": "jobs",
-            "name": "done"
+            "name": "handed_from"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
         "Uuid"
       ]
     },
     "nullable": [
       false,
       false,
-      true,
       false,
-      true,
-      true,
-      false
+      false,
+      false,
+      true
     ]
   },
-  "hash": "a5af4ba8b7e5ed9c8bb71f3777f05251d4b469e0a8ea2ffe0ff5f53abeae4ea1"
+  "hash": "80275f260ad04faaed9fd83f1996f7ac641eabe2a7a0529320272db635b0ad71"
 }

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO job_parts(workspace_id,job_id,part,ids,versions,kinds)\n        SELECT $1,$2,row_number() OVER (ORDER BY turn,n),ids,versions,kinds FROM (\n            SELECT p.*,row_number() OVER (PARTITION BY kinds[1] ORDER BY n) AS turn\n            FROM ROWS FROM(jsonb_to_recordset($3) AS (ids uuid[],versions bigint[],kinds text[]))\n            WITH ORDINALITY AS p(ids,versions,kinds,n)\n        ) ordered",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d4589c472040b3b1c25c00337c8857999a919d99d4a5d9297089121ec8f34eea"
+}

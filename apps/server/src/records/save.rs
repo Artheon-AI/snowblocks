@@ -27,9 +27,8 @@ mod fields;
 pub(crate) use fields::change as change_field;
 mod follows;
 mod found;
-mod handover;
 pub(crate) mod jobs;
-pub(crate) use handover::{HandOver, HandedOver, hand_over};
+pub(crate) use jobs::handover::{HandOver, HandedOver, hand_over};
 mod newcomers;
 mod options;
 mod read;
@@ -449,6 +448,8 @@ struct Read<'a> {
     /// What a record of its kind can say here.
     fields: &'a [Description],
     what: What,
+    /// A set can remove old values not named by its caller.
+    setting: &'a [&'a str],
     brings: Option<Brings>,
     /// What it gave up because it did not fit.
     kept: Vec<Kept>,
@@ -570,9 +571,11 @@ impl Read<'_> {
     /// the trash gives up all that it has, and one that comes back wants all of it again.
     fn identities(&self, records: &HashMap<Uuid, Loaded>) -> Vec<Identity> {
         let moves = matches!(self.what, What::Change(_, Some(_)));
-        let record = self.asked.id.filter(|_| moves);
+        let record = self.asked.id.filter(|_| moves || !self.setting.is_empty());
         let record = record.and_then(|id| records.get(&id)).into_iter();
-        let own = record.flat_map(|one| identities(self.asked.kind, &one.fields));
+        let own = record
+            .flat_map(|one| identities(self.asked.kind, &one.fields))
+            .filter(|(_, field, _)| moves || self.setting.contains(&field.name.as_ref()));
         let values = self.values();
         values
             .flat_map(|(field, value)| identified(self.fields, field, value))
@@ -587,8 +590,6 @@ pub(super) type Identity = (String, String);
 /// What is there now, held until the save ends.
 struct Found {
     records: HashMap<Uuid, Loaded>,
-    /// Records locked with their source, even if they were also named directly.
-    companions: Vec<(Uuid, &'static str, Uuid)>,
     /// Everything that the save adds or takes away and that identifies somebody, with the record
     /// that has it.
     holders: HashMap<Identity, Option<(String, Uuid)>>,

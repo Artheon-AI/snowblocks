@@ -39,7 +39,9 @@ pub(crate) const GROUP: Group = Group {
              with them. Won and lost deals go over too. The history keeps who owned them before.",
             &["member"],
             removed,
-        ),
+        )
+        .with(crate::job::options)
+        .by(|work| Box::pin(crate::job::follow(work))),
     ],
 };
 
@@ -123,6 +125,9 @@ fn changed(answer: &Value, here: &Here) -> Text {
 }
 
 fn removed(answer: &Value, here: &Here) -> Text {
+    if answer["handover"].is_object() {
+        return crate::job::shown(answer, here);
+    }
     let name = called(&answer["removed"]);
     let workspace = text(&answer["workspace"]["name"]);
     let mut done = if answer["already_left"] == true {

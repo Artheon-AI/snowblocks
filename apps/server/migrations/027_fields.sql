@@ -502,3 +502,63 @@ ALTER TABLE jobs ADD COLUMN option_ids uuid[] NOT NULL DEFAULT '{}',
 -- A removal can span several kinds. Undoing its undo sometimes adds
 -- parts for new records, before the revision which retires the option.
 ALTER TABLE job_parts ADD COLUMN kind text, ADD COLUMN undo_revision bigint;
+
+-- A handover keeps the two accounts by ID. Even a completed handover
+-- reads their names afresh. Its undo keeps the same subject for access.
+ALTER TABLE jobs ADD COLUMN handed_from uuid REFERENCES accounts,
+    ADD COLUMN handed_to uuid REFERENCES accounts,
+    ADD COLUMN giving_back boolean NOT NULL DEFAULT false,
+    ADD CHECK ((handed_from IS NULL) = (handed_to IS NULL));
+ALTER TABLE job_parts ADD COLUMN kinds text[],
+    ADD CHECK (cardinality(kinds) = cardinality(ids));
+
+CREATE FUNCTION can_read_job(j jobs, reader uuid) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT j.handed_from IS NULL OR EXISTS (
+        SELECT FROM memberships m WHERE m.workspace_id=j.workspace_id AND m.account_id=reader
+            AND (m.role='owner' OR (m.role='admin' AND NOT EXISTS (
+                SELECT FROM memberships o WHERE o.workspace_id=j.workspace_id
+                    AND o.account_id=j.handed_from AND o.role='owner'))))
+$$;
+
+CREATE FUNCTION job_person(workspace uuid, person uuid) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+    SELECT jsonb_build_object('account_id',a.id,'username',a.username,'name',a.name,
+        'left',NOT EXISTS(SELECT FROM memberships WHERE workspace_id=workspace AND account_id=a.id))
+    FROM accounts a WHERE a.id=person
+$$;
+
+CREATE FUNCTION handover_of(j jobs) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+    SELECT CASE WHEN j.handed_from IS NOT NULL THEN jsonb_build_object(
+        'by',job_person(j.workspace_id,j.account_id),
+        'from',job_person(j.workspace_id,CASE WHEN j.giving_back THEN j.handed_to ELSE j.handed_from END),
+        'to',job_person(j.workspace_id,CASE WHEN j.giving_back THEN j.handed_from ELSE j.handed_to END)) END
+$$;
+
+CREATE FUNCTION progress_of(j jobs, reader uuid) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+    SELECT CASE WHEN j.handed_from IS NULL THEN j.progress
+        WHEN can_read_job(j,reader) THEN j.progress || jsonb_build_object('handover',handover_of(j)) END
+$$;
+
+-- Every page still refreshes the affected kinds, including pages that
+-- may not see who handed over how many records.
+DROP FUNCTION job_news(uuid,bigint,bigint);
+CREATE FUNCTION job_news(workspace uuid, since bigint, heard bigint, reader uuid)
+RETURNS TABLE (jobs bigint, progress jsonb, refresh text[], quiet boolean)
+LANGUAGE sql STABLE AS $$
+    WITH notices AS MATERIALIZED (
+        SELECT progress_of(j,reader) AS progress,j.affected,j.refreshed FROM jobs j
+        WHERE j.workspace_id=workspace AND j.told IS NOT NULL
+            AND CASE WHEN heard IS NULL THEN j.ended_at IS NULL OR j.latest>since
+                ELSE j.told>heard END ORDER BY j.told
+    )
+    SELECT coalesce((SELECT position FROM job_clocks WHERE workspace_id=workspace),0),
+        coalesce((SELECT jsonb_agg(n.progress) FROM notices n WHERE n.progress IS NOT NULL),'[]'),
+        ARRAY(SELECT DISTINCT unnest(n.affected) FROM notices n
+            WHERE n.refreshed>coalesce(heard,0) ORDER BY 1),
+        NOT EXISTS (SELECT FROM record_changes c WHERE c.workspace_id=workspace AND c.revision>since
+            AND NOT EXISTS (SELECT FROM jobs j WHERE j.workspace_id=workspace AND j.run=c.run))
+        AND NOT EXISTS (SELECT FROM notices WHERE progress IS NULL AND refreshed>coalesce(heard,0))
+$$;

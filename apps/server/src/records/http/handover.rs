@@ -77,7 +77,7 @@ pub(super) async fn list_left(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Hands over up to 500 records of somebody who left. Repeat with a new operation until none are left.
+/// Hands over up to 500 records in one save. For more, the server starts one job.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/records/hand-over",
@@ -86,7 +86,7 @@ pub(super) async fn list_left(
     tag = "records",
     request_body = HandOver,
     responses(
-        (status = 200, description = "Hands over up to 500 records of somebody who left. Repeat with a new operation until none are left.", body = HandedOver),
+        (status = 200, description = "Hands over up to 500 records in one save. For more, the server starts one job.", body = HandedOver),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),

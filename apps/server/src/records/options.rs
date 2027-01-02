@@ -68,6 +68,8 @@ pub(crate) struct RemoveOption {
 /// What a change of an option did, also when it is repeated.
 #[derive(Debug, Default, Serialize, ToSchema)]
 pub(crate) struct OptionChanged {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) job: Option<super::save::jobs::Job>,
     /// None if it already was like this, so nothing changed.
     pub(super) revision: Option<i64>,
     /// Names this revision in this history. Give it to `undoRecords` to take the change back.

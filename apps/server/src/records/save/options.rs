@@ -1,15 +1,10 @@
-//! Changes the options of a list. Whoever removes one moves its records in the same change, however
-//! many there are: they are read, decided, written and remembered like in every other save, so what
-//! holds for one of them that somebody moves by hand holds here too.
-//!
-//! A save that sets an option and one that removes it wait for each other, before any record is
-//! locked. So no record gets an option that is gone, and whoever comes second hears that it was
-//! removed. A save that sets another one goes on meanwhile, because a removal can take a second.
+//! Setting and removing an option take the same lock, before any record.
+//! Under that lock, freeze a large removal or move a small one at once.
 mod back;
 pub(super) mod form;
 pub(super) mod inline;
 pub(super) mod moving;
-use moving::{having, moves, replace, used};
+use moving::{having, moves, used};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,9 +13,9 @@ use sqlx::types::Json;
 use uuid::Uuid;
 
 pub(super) use self::back::{Returned, give_back, now};
-use super::ahead::Ahead;
 use super::enter::By;
 use super::erase::earlier;
+use super::jobs::removal::{self, Removal};
 use super::read::new_id;
 use super::{Asked, Beside, Given, record};
 use crate::platform::{Database, Failure, Role, Write, digest, id, valid_operation};
@@ -142,7 +137,11 @@ pub(super) async fn alone(write: &mut Write, workspace: Uuid) -> Result<(), Fail
 
 /// Wait for whoever gives one of these to a record. Nobody does until this change is over, so whoever
 /// looks now for the records that have them finds all. Only for whoever is `alone`.
-async fn go(write: &mut Write, workspace: Uuid, options: BTreeSet<Uuid>) -> Result<(), Failure> {
+pub(super) async fn go(
+    write: &mut Write,
+    workspace: Uuid,
+    options: BTreeSet<Uuid>,
+) -> Result<(), Failure> {
     let options = options.into_iter().map(|id| key(workspace, id));
     take(write, options.collect()).await
 }
@@ -162,15 +161,20 @@ async fn take(write: &mut Write, keys: Vec<String>) -> Result<(), Failure> {
 }
 
 /// The list with this name, if a team can change it.
-fn list_of(kinds: Kinds, name: &str) -> Option<&'static dyn List> {
+pub(super) fn list_of(kinds: Kinds, name: &str) -> Option<&'static dyn List> {
     let mut all = kinds.iter().flat_map(|kind| kind.lists());
     all.find(|list| list.name() == name).copied()
 }
 
 /// All options of a list in their order, also those that were removed.
-async fn options(write: &mut Write, workspace: Uuid, list: &str) -> Result<Vec<Placed>, Failure> {
+pub(super) async fn options(
+    write: &mut Write,
+    workspace: Uuid,
+    list: &str,
+) -> Result<Vec<Placed>, Failure> {
     let rows = sqlx::query!(
-        r#"SELECT id, name, colour, means, removed_at IS NOT NULL AS "removed!",
+        r#"SELECT id, name, colour, means, removed_at IS NOT NULL AS "removed!", id IN (SELECT unnest(option_ids) FROM jobs WHERE workspace_id=$1
+                AND ended_at IS NULL AND removing) AS "removing!",
             trim_scale(place)::text AS "place!",
             option_numbers(o) AS "numbers!: Json<BTreeMap<String, i64>>"
         FROM record_options o WHERE workspace_id = $1 AND list = $2 ORDER BY o.place, id"#,
@@ -186,6 +190,7 @@ async fn options(write: &mut Write, workspace: Uuid, list: &str) -> Result<Vec<P
             colour: row.colour,
             means: row.means,
             removed: row.removed,
+            removing: row.removing,
             successor: None,
             numbers: row.numbers.0,
         },
@@ -223,24 +228,26 @@ impl<'a> Wish<'a> {
     }
 }
 
-async fn before_removing(
-    write: &mut Write,
-    kinds: Kinds,
-    workspace: Uuid,
-    list: &str,
-    wish: &Wish<'_>,
-) -> Result<Ahead, Failure> {
-    Ok(if let Wish::Remove(id, _, true) = *wish {
-        write.extend().await?;
-        let those = having(write, kinds, workspace, list, id).await?;
-        if those.iter().map(|(_, ids)| ids.len()).sum::<usize>() <= super::MOST {
-            Ahead::read(write, workspace, &those).await?
-        } else {
-            Ahead::default()
+fn operation(input: &ChangeOption) -> (&str, Vec<u8>) {
+    let request = json!([
+        input.list,
+        input.id,
+        input.add,
+        input.edit,
+        input.remove,
+        input.saw
+    ]);
+    (&input.operation_id, digest(&request.to_string()))
+}
+
+impl OptionChanged {
+    fn running(job: super::jobs::Job) -> Self {
+        Self {
+            records: job.total,
+            job: Some(job),
+            ..Self::default()
         }
-    } else {
-        Ahead::default()
-    })
+    }
 }
 
 pub(crate) async fn change(
@@ -259,15 +266,7 @@ pub(crate) async fn change(
     let own = fixed.is_none() && input.list.contains(".own.");
     let may = if own { Role::edits } else { Role::manages };
     let wish = Wish::of(&input).filter(|_| valid_operation(&input.operation_id));
-    let request = json!([
-        input.list,
-        input.id,
-        input.add,
-        input.edit,
-        input.remove,
-        input.saw
-    ]);
-    let operation = (&*input.operation_id, digest(&request.to_string()));
+    let operation = operation(&input);
     let Some(wish) = wish.filter(|_| fixed.is_some() || own) else {
         let workspace = input.workspace.at(destination)?;
         workspace.allows(db, token, may).await?;
@@ -288,7 +287,9 @@ pub(crate) async fn change(
     if let Some((revision, _)) = earlier(&mut write, &actor, &operation).await? {
         return answered(&mut write, actor.workspace, revision).await;
     }
-    let ahead = before_removing(&mut write, kinds, actor.workspace, list.name(), &wish).await?;
+    if let Some(job) = removal::earlier(&mut write, &actor, &input.workspace, &operation).await? {
+        return Ok(OptionChanged::running(job));
+    }
     alone(&mut write, actor.workspace).await?;
     if own {
         let shape = super::Shape::read(write.db(), kinds, actor.workspace).await?;
@@ -318,16 +319,18 @@ pub(crate) async fn change(
             }
         }
         Wish::Remove(id, to, decided) => {
-            remove(
-                &mut write,
-                kinds,
-                &actor,
-                list,
-                &all,
-                (id, to, decided),
-                ahead,
+            let removal = remove(&mut write, kinds, &actor, list, &all, (id, to, decided)).await?;
+            let mut result = removal
+                .execute(&mut write, kinds, &actor, &input.workspace, &operation)
+                .await?;
+            if let Some(job) = result.job {
+                write.finish().await?;
+                return Ok(OptionChanged::running(job));
+            }
+            (
+                result.changes.pop().ok_or(Failure::Unavailable)?,
+                Some(result.done),
             )
-            .await?
         }
     };
     let done = done.unwrap_or_default();
@@ -338,6 +341,7 @@ pub(crate) async fn change(
     let records = done.iter().filter(|one| one.changes()).count();
     let (revision, mark) = record(write, &actor, &operation, &done, beside).await?;
     Ok(OptionChanged {
+        job: None,
         revision: Some(revision),
         mark: Some(mark.to_string()),
         option: Some(changed),
@@ -352,49 +356,36 @@ async fn remove(
     list: &dyn List,
     all: &[Placed],
     (id, to, decided): (Uuid, Option<Uuid>, bool),
-    ahead: Ahead,
-) -> Result<(ChangedOption, Option<Vec<super::Done>>), Failure> {
+) -> Result<Removal, Failure> {
     if decided && to.is_none() && !list.allows_empty() {
         return Err(Failure::OptionFixed);
     }
     go(write, actor.workspace, BTreeSet::from([id])).await?;
     let before = offered(all, id)?;
-    let (rest, at) = others(all, Some(id));
+    let (mut rest, at) = others(all, Some(id));
+    let at = at.map(|n| rest[..n].iter().filter(|o| o.offered()).count());
+    rest.retain(|o| o.offered());
     list.may_go(&rest, &before.option)?;
     let to = to.map(|to| offered(all, to)).transpose()?;
     let to = to.map(|to| &to.option);
     if to.is_some_and(|to| !list.takes(to)) {
         return Err(Failure::OptionFixed);
     }
-    let mut after = before.clone();
-    after.option.removed = true;
-    after.option.successor = to.map(|one| one.id);
-    put(write, actor.workspace, list, before, &after).await?;
-    let done = if decided {
-        // The time counts from here, because many records can have it.
-        write.extend().await?;
-        Some(
-            replace(
-                write,
-                kinds,
-                actor,
-                list.name(),
-                &BTreeMap::from([(id, after.option.successor)]),
-                ahead,
-            )
-            .await?,
-        )
-    } else {
+    if !decided {
         let instead = list.instead(&rest, at.unwrap_or_default());
         let used = used(write, kinds, actor.workspace, list, id, instead).await?;
         if let Some(used) = used {
             return Err(used);
         }
-        None
-    };
-    let mut change = told(list, OptionDid::Removed, before, &after, to.map(Into::into));
-    change.empty = decided && to.is_none();
-    Ok((change, done))
+    }
+    Ok(Removal::new(
+        list.name(),
+        BTreeMap::from([(id, to.map(|one| one.id))]),
+        (decided && to.is_none())
+            .then_some(id)
+            .into_iter()
+            .collect(),
+    ))
 }
 
 /// Change what an option says. Nothing if it says that already, and refused if whoever asks saw
@@ -438,6 +429,7 @@ async fn answered(
     .fetch_one(write.db())
     .await?;
     Ok(OptionChanged {
+        job: None,
         revision: Some(revision),
         mark: Some(row.mark.to_string()),
         option: row.options.and_then(|Json(all)| all.into_iter().next()),
@@ -467,13 +459,13 @@ async fn by_whom(
     Ok(Failure::OptionChanged { by, agent })
 }
 
-fn offered(all: &[Placed], id: Uuid) -> Result<&Placed, Failure> {
+pub(super) fn offered(all: &[Placed], id: Uuid) -> Result<&Placed, Failure> {
     let mut all = all.iter();
-    let one = all.find(|one| one.option.id == id && !one.option.removed);
+    let one = all.find(|one| one.option.id == id && one.option.offered());
     one.ok_or(Failure::OptionUnknown)
 }
 
-fn told(
+pub(super) fn told(
     list: &dyn List,
     what: OptionDid,
     before: &Placed,
@@ -582,7 +574,7 @@ async fn add(
     Ok(())
 }
 
-async fn put(
+pub(super) async fn put(
     write: &mut Write,
     workspace: Uuid,
     list: &dyn List,

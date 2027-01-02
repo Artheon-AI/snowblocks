@@ -28,7 +28,7 @@ use self::changes::{replaced, without_made};
 use self::condition::Condition;
 use self::names::{Names, all};
 use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
-use crate::native_blocks::pipeline::option::sentence;
+use crate::native_blocks::pipeline::option::sentence_about;
 use crate::outcome::{Outcome, Problem};
 use crate::person;
 use crate::text;
@@ -510,7 +510,12 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
     names.learn(&told);
     let mut entries = told["entries"].take();
     let kinds = all(&entries).iter().map(|entry| text(&entry["kind"]));
+    let lists = all(&entries)
+        .iter()
+        .flat_map(|entry| all(&entry["options"]))
+        .filter_map(|one| text(&one["list"]).split_once(".own.").map(|(kind, _)| kind));
     let kinds: BTreeSet<_> = kinds
+        .chain(lists)
         .filter(|kind| !kind.is_empty())
         .map(String::from)
         .collect();
@@ -542,7 +547,16 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
         }
         let count = entry["count"].as_i64();
         if let Some(options) = entry["options"].as_array() {
-            entry["options"] = options.iter().map(|one| sentence(one, count)).collect();
+            entry["options"] = options
+                .iter()
+                .map(|one| {
+                    let field = text(&one["list"])
+                        .split_once('.')
+                        .and_then(|(kind, key)| names.field(kind, key))
+                        .and_then(|of| of["name"].as_str());
+                    sentence_about(one, count, field)
+                })
+                .collect();
         }
         // Only the few that were taken back say so.
         let Some(entry) = entry.as_object_mut() else {

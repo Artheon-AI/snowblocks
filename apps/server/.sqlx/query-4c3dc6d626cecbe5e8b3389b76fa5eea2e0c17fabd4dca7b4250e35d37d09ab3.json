@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT FROM record_changes c, jsonb_array_elements(c.options) o\n                    WHERE c.workspace_id=$1 AND c.run=$2 AND (o->>'id')::uuid=$3\n                    AND o->>'what'='removed' AND in_force($1,c.revision)) AS \"inside!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "inside!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4c3dc6d626cecbe5e8b3389b76fa5eea2e0c17fabd4dca7b4250e35d37d09ab3"
+}

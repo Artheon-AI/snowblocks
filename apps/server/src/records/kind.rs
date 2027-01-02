@@ -383,6 +383,11 @@ pub(crate) trait Kind: Sync {
         &[]
     }
 
+    /// A removal can require extra work for each record, such as a stay.
+    fn removal_size(&self, _list: &str) -> i64 {
+        250
+    }
+
     /// Its records that say this option of one of `lists`, also those in the trash.
     fn having<'a>(
         &'a self,

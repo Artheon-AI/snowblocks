@@ -2551,10 +2551,6 @@ export interface components {
             error: "option_fixed";
         } | {
             /** @enum {string} */
-            error: "option_many";
-            records: number;
-        } | {
-            /** @enum {string} */
             error: "option_used";
             /** Format: int64 */
             records: number;
@@ -2717,6 +2713,7 @@ export interface components {
         };
         FieldChanged: {
             field: components["schemas"]["ChangedField"];
+            job?: components["schemas"]["Job"] | null;
             mark?: string | null;
             /** Format: int64 */
             revision?: number | null;
@@ -2781,6 +2778,8 @@ export interface components {
             };
             /** @description Whether the team removed it. Then nobody is offered it, and what has it already still says it. */
             removed?: boolean;
+            /** @description Still present for lists and filters, but no new record can choose it. */
+            removing?: boolean;
             /** @description For a removed option, the one offered in its place today, if any. */
             successor?: string | null;
         };
@@ -3081,7 +3080,10 @@ export interface components {
             fields: string[];
             id: string;
             kind: string;
+            /** @description All affected kinds for an option shared by several kinds. */
+            kinds?: string[];
             mark?: string | null;
+            option_ids?: string[];
             reason?: string | null;
             /** @description Only IDs and fixed reasons. No values from the records. */
             reasons: components["schemas"]["Skipped"][];
@@ -3107,6 +3109,9 @@ export interface components {
             fields: string[];
             id: string;
             kind: string;
+            /** @description All affected kinds for an option shared by several kinds. */
+            kinds?: string[];
+            option_ids?: string[];
             /** Format: int64 */
             same: number;
             /** Format: int64 */
@@ -3441,6 +3446,7 @@ export interface components {
         };
         /** @description What a change of an option did, also when it is repeated. */
         OptionChanged: {
+            job?: components["schemas"]["Job"] | null;
             /** @description Names this revision in this history. Give it to `undoRecords` to take the change back. */
             mark?: string | null;
             option?: components["schemas"]["ChangedOption"] | null;

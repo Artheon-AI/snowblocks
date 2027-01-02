@@ -219,6 +219,19 @@ just snowblocks option edit company.Tier Bronze --name Copper --colour grey --be
 
 Check Solby gets Gold and then Silver again. Without `--to` the refusal counts the records that would move, including those in the trash. `--to none` clears an optional field. Add an option with `new:NAME` in a value and undo both together. Try the same with `option_add`, `option_edit`, `option_remove` and `record_undo`. Félix cannot add an industry and Mia cannot change either field.
 
+With more than 500 records, including the trash, the removal returns a job. Give Forum to contacts, companies and deals and add Fairground as another source. Keep a contact open on a second screen.
+
+```sh
+just snowblocks option remove source Forum --to Fairground --no-wait -w Tidewell --as nora
+just snowblocks record list contact --where "source is Forum" -w Tidewell --as felix
+just snowblocks record add contact first_name=Ada source=Forum -w Tidewell --as felix
+just snowblocks job stop JOB_ID -w Tidewell --as nora
+just snowblocks option remove source Forum --to Fairground --wait -w Tidewell --as nora
+just snowblocks record undo RUN --wait -w Tidewell --as nora
+```
+
+The filter finds the contacts still to move. The new contact is refused. After Stop, Forum is available again. Check how many moved across all three kinds. If more than 500 remain, use the second job's `run` for the undo. It brings Forum back first, then its records. Félix cannot undo this removal. On the other screen the contact follows each change without a reload.
+
 ### Stages and reasons
 
 The Owner and Admins change them. `--before last` is the end of the list, for a stage the last open place.

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "ROLLBACK TO SAVEPOINT returning_option",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "9b2d76ee7e1b9b46c4f513a11cb686a3f6b4d49284e3e6d1fbd3927f049017f2"
+}

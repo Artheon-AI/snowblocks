@@ -162,6 +162,7 @@ pub(crate) fn shown(job: &Value, here: &Here) -> Text {
         "cannot_edit" => "Whoever started the change can no longer edit.",
         "left" => "Whoever started the change left the workspace.",
         "field_removed" => "A field used by the change was removed.",
+        "option_name_taken" => "Another option has that name. Nothing was taken back.",
         "option_removed" => "An option used by the change was removed.",
         "erased" => "The new value named a record that was erased.",
         _ => "The change ended early.",

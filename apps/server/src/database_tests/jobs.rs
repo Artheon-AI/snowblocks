@@ -1,6 +1,7 @@
 //! A server that goes away takes its unfinished part with it.
 mod back;
 mod queue;
+mod removal;
 use super::{Person, records::Office, undo::undo};
 use crate::{native_blocks::crm::KINDS, platform::Write, records::job_part};
 use serde_json::{Value, json};
@@ -562,12 +563,8 @@ async fn inline_options_begin_with_the_first_successful_part_and_go_with_undo() 
     let started = office.ok(owner, "records/change", change(&ids)).await;
     assert!(list().await.is_none());
     assert!(part().await.unwrap());
-    let source = list().await.unwrap();
+    assert!(list().await.is_some());
     while part().await.unwrap() {}
-    let ask = || json!({"operation_id":Uuid::new_v4(),"list":"source","id":source,"remove":{"to":"none"}});
-    let why = office.post(owner, "records/options/change", ask()).await.1;
-    assert_eq!(why, json!({"error":"option_many","records":501}));
-    assert_eq!(list().await, Some(source.clone()));
     let editor = super::actions::joins(&office.db, &office.business, "editor").await;
     let refused = office.post(&editor, "records/change", change(&ids)).await.1;
     assert_eq!(refused["error"], "options_for_admins");

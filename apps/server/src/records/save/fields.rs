@@ -445,6 +445,7 @@ pub(crate) async fn change(
     if input.erase && (actor.agent.is_some() || actor.source == "agent") {
         return Err(Failure::Forbidden);
     }
+    let mut job = super::jobs::removal::earlier(&mut write, &actor, workspace, &operation).await?;
     let (revision, mark, field) =
         if let Some((revision, mark)) = earlier(&mut write, &actor, &operation).await? {
             let (_, mut shape) = changed_by(&mut write, actor.workspace, revision).await?;
@@ -458,13 +459,19 @@ pub(crate) async fn change(
             let fields = Fields::read(&mut write, kinds, actor.workspace, &input.kind).await?;
             let snapshot = snapshot(&mut write, &actor, &fields, &input).await?;
             let mut field = apply(&mut write, &actor, &fields, &input).await?;
-            let (options, done) =
-                options::form::save(&mut write, kinds, &actor, &field, &snapshot, &input).await?;
-            if options.is_some() {
+            let moved = options::form::save(
+                &mut write, kinds, &actor, &field, &snapshot, &input, &operation,
+            )
+            .await?;
+            let done = moved.done;
+            let options = (!moved.changes.is_empty()).then(|| json!(moved.changes));
+            job = moved.job;
+            if job.is_some() || options.is_some() {
                 field.what = FieldDid::Edited;
             }
             if field.what == FieldDid::Unchanged {
                 return Ok(FieldChanged {
+                    job: None,
                     revision: None,
                     mark: None,
                     field,
@@ -474,6 +481,7 @@ pub(crate) async fn change(
                 fields: vec![field],
             };
             let beside = Beside {
+                job: job.as_ref().and_then(|job| job.run),
                 options,
                 shape: Some(json!(shape)),
                 ..Beside::default()
@@ -489,6 +497,7 @@ pub(crate) async fn change(
         super::clearing::start(db.clone(), kinds, actor.workspace, field.id);
     }
     Ok(FieldChanged {
+        job,
         revision: Some(revision),
         mark: Some(mark.to_string()),
         field,

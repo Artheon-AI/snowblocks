@@ -1,6 +1,6 @@
 use super::*;
 
-async fn finish(office: &Office) {
+pub(super) async fn finish(office: &Office) {
     while job_part(&office.db, KINDS, office.business.workspace)
         .await
         .unwrap()

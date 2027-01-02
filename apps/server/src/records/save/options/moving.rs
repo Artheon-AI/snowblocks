@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::super::ahead::Ahead;
 use super::super::arrange::arrange;
 use super::super::decide::fit;
 use super::super::read::read;
@@ -19,7 +18,7 @@ use crate::records::options::List;
 use crate::records::shape::Shape;
 
 /// The refusal for one that records still have.
-pub(super) async fn used(
+pub(in crate::records::save) async fn used(
     write: &mut Write,
     kinds: Kinds,
     workspace: Uuid,
@@ -29,10 +28,10 @@ pub(super) async fn used(
 ) -> Result<Option<Failure>, Failure> {
     let (mut records, mut trashed) = (0, 0);
     for (kind, ids) in having(write, kinds, workspace, list.name(), option).await? {
-        let all = kind.load(write.db(), workspace, &ids).await?;
-        let in_trash = all.iter().filter(|one| one.trashed_at.is_some());
-        trashed += i64::try_from(in_trash.count()).unwrap_or(i64::MAX);
-        records += i64::try_from(all.len()).unwrap_or(i64::MAX);
+        let (count, trash) =
+            crate::records::query::option_count(write.db(), workspace, kind, ids).await?;
+        records += count;
+        trashed += trash;
     }
     Ok((records > 0).then(|| Failure::OptionUsed {
         records,
@@ -76,13 +75,16 @@ pub(super) async fn moves(
     workspace: Uuid,
     list: &str,
     transfers: &BTreeMap<Uuid, Option<Uuid>>,
-    ahead: &mut Ahead,
 ) -> Result<Vec<Back>, Failure> {
     let mut all = Vec::new();
     let shape = Shape::read(write.db(), kinds, workspace).await?;
     for (kind, ids) in affected(write, kinds, workspace, list, transfers).await? {
-        let records = ahead.now(write, workspace, kind, &ids).await?;
-        all.extend(records.filter_map(|one| moved(&shape, kind, one, list, transfers)));
+        let records = kind.load(write.db(), workspace, &ids).await?;
+        all.extend(
+            records
+                .iter()
+                .filter_map(|one| moved(&shape, kind, one, list, transfers)),
+        );
     }
     Ok(all)
 }
@@ -156,7 +158,7 @@ pub(super) fn moved(
 }
 
 /// Collect once per kind, even when several choices on one record go.
-async fn affected(
+pub(in crate::records::save) async fn affected(
     write: &mut Write,
     kinds: Kinds,
     workspace: Uuid,
@@ -178,23 +180,7 @@ async fn affected(
             ))
         })
         .collect();
-    let count = those.iter().map(|(_, ids)| ids.len()).sum::<usize>();
-    if count > super::super::MOST {
-        return Err(Failure::OptionMany { records: count });
-    }
     Ok(those)
-}
-
-pub(super) async fn replace(
-    write: &mut Write,
-    kinds: Kinds,
-    actor: &Actor,
-    list: &str,
-    transfers: &BTreeMap<Uuid, Option<Uuid>>,
-    ahead: Ahead,
-) -> Result<Vec<Done>, Failure> {
-    let those = affected(write, kinds, actor.workspace, list, transfers).await?;
-    move_part(write, kinds, actor, list, transfers, ahead, &those).await
 }
 
 /// Move a bounded set under the option lock. Recheck each record after
@@ -205,10 +191,18 @@ pub(in crate::records::save) async fn move_part(
     actor: &Actor,
     list: &str,
     transfers: &BTreeMap<Uuid, Option<Uuid>>,
-    ahead: Ahead,
-    those: &super::super::ahead::OfKinds,
+    those: &[(&'static dyn Kind, Vec<Uuid>)],
 ) -> Result<Vec<Done>, Failure> {
-    let held = ahead.hold(write, actor.workspace, those).await?;
+    let mut held = std::collections::HashMap::new();
+    for (kind, ids) in those {
+        kind.lock(write.db(), actor.workspace, ids).await?;
+        held.extend(
+            kind.load(write.db(), actor.workspace, ids)
+                .await?
+                .into_iter()
+                .map(|one| (one.id, one)),
+        );
+    }
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
     let mut moves = Vec::new();
     for (kind, ids) in those {

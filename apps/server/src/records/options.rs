@@ -310,6 +310,18 @@ pub(super) fn granted(
     id: Uuid,
     wish: &OptionSays,
 ) -> Result<Choice, Failure> {
+    let mut after = named(others, before, id, wish)?;
+    list.settle(others, before, &mut after)?;
+    Ok(after)
+}
+
+/// The rules of a name and a colour also hold for the first options of a new field.
+pub(super) fn named(
+    others: &[&Choice],
+    before: Option<&Choice>,
+    id: Uuid,
+    wish: &OptionSays,
+) -> Result<Choice, Failure> {
     let mut after = before.cloned().unwrap_or_else(|| Choice {
         colour: next_colour(others).to_owned(),
         ..Choice::only(id)
@@ -339,7 +351,6 @@ pub(super) fn granted(
             None => after.numbers.remove(name),
         };
     }
-    list.settle(others, before, &mut after)?;
     Ok(after)
 }
 

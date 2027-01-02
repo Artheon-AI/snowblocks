@@ -10,6 +10,7 @@ use uuid::Uuid;
 use super::answer::Reading;
 use super::field::{Choice, Description, LONGEST_TEXT, Part, Start, Stored, Type};
 use super::kind::{Kind, Kinds, find};
+use super::own::{MOST_OPTIONS, Own, OwnType};
 use super::query::{Operator, operators};
 use crate::platform::{Database, Failure, WorkspaceContext};
 
@@ -46,8 +47,8 @@ impl Shape {
             });
         }
         let own = sqlx::query!(
-            "SELECT kind, key, name, type FROM record_fields
-            WHERE workspace_id = $1 ORDER BY kind, place, key",
+            r#"SELECT kind, key, id, name, type AS "of!: OwnType", ask FROM record_fields
+            WHERE workspace_id = $1 AND removed_at IS NULL ORDER BY kind, place, key"#,
             workspace,
         )
         .fetch_all(&mut *db)
@@ -74,42 +75,45 @@ impl Shape {
             .map(|kind| (kind.name(), kind.fields().to_vec()))
             .collect();
         for row in own {
-            let is = match &*row.r#type {
-                "text" => Type::line(LONGEST_TEXT),
-                "number" => Type::Number,
-                "money" => Type::Money {
+            let is = match row.of {
+                OwnType::Text | OwnType::Link => Type::line(LONGEST_TEXT),
+                OwnType::Number | OwnType::Rating => Type::Number,
+                OwnType::Money => Type::Money {
                     currencies: Vec::new(),
                 },
                 // Nobody knows what a team notes there.
-                "date" => Type::Date { ahead: true },
-                "person" => Type::Person { edits: false },
-                "choice" => Type::Choice {
+                OwnType::Date => Type::Date { ahead: true },
+                OwnType::Person => Type::Person { edits: false },
+                OwnType::Choice | OwnType::Several => Type::Choice {
                     list: format!("{}.{}", row.kind, row.key).into(),
                     options: Vec::new(),
                 },
-                _ => return Err(Failure::Unavailable),
+                OwnType::YesNo => Type::YesNo,
             };
             if let Some(fields) = all.get_mut(&*row.kind) {
                 fields.push(Description {
                     key: row.key.into(),
                     name: row.name.into(),
                     is,
-                    most: None,
+                    most: (row.of == OwnType::Several).then_some(MOST_OPTIONS),
                     needed: false,
                     starts: Start::Empty,
                     made: None,
                     searched: false,
                     document: false,
-                    stored: Stored::Own,
+                    stored: Stored::Own(Own {
+                        id: row.id,
+                        of: row.of,
+                        ask: row.ask,
+                    }),
                     says: None,
                 });
             }
         }
         for field in all.values_mut().flatten() {
             if let Type::Money { currencies } = &mut field.is {
-                // A list compares what a field of the team says as plain numbers, so those are all in
-                // one currency.
-                let most = if matches!(field.stored, Stored::Own) {
+                // An own amount can start only in the currency of the workspace.
+                let most = if matches!(field.stored, Stored::Own(_)) {
                     1
                 } else {
                     money.len()
@@ -163,6 +167,14 @@ pub(crate) struct Described {
 #[derive(Serialize, ToSchema)]
 #[schema(as = FieldDescription)]
 struct DescribedField {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    /// The type as field add takes it. Several choices also have a most.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    own_type: Option<OwnType>,
+    /// Ask for it on the form for a new record.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ask: Option<bool>,
     /// What a record calls it, such as `first_name`. It never changes.
     field: String,
     /// What people call it.
@@ -203,6 +215,7 @@ struct FieldPart {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[schema(as = FieldType)]
 enum DescribedType {
+    YesNo,
     Text {
         longest: usize,
         /// Whether it can have several lines.
@@ -269,6 +282,7 @@ impl From<&Type> for DescribedType {
                 longest: *longest,
                 lines: *lines,
             },
+            Type::YesNo => Self::YesNo,
             Type::Count => Self::Number { whole: true },
             Type::Number => Self::Number { whole: false },
             Type::Money { currencies } => Self::Money {
@@ -312,7 +326,14 @@ impl DescribedField {
             is: (&part.is.is).into(),
             operators: operators(all, &part.is),
         };
+        let own = match one.stored {
+            Stored::Own(own) => Some(own),
+            _ => None,
+        };
         Self {
+            id: own.map(|one| one.id.to_string()),
+            own_type: own.map(|one| one.of),
+            ask: own.map(|one| one.ask),
             field: one.key.to_string(),
             name: one.name.to_string(),
             is: (&one.is).into(),

@@ -57,7 +57,7 @@ pub(crate) enum Stored {
     /// In the column with the same name.
     Column,
     /// In `own`, as what a team added.
-    Own,
+    Own(super::own::Own),
     /// Somewhere else, or not only there.
     Elsewhere(Elsewhere),
 }
@@ -194,6 +194,7 @@ pub(crate) enum Type {
     Count,
     /// Any number.
     Number,
+    YesNo,
     /// Amounts in one of these currencies, which `Shape` reads. The first is that of the workspace.
     Money {
         currencies: Vec<String>,
@@ -372,6 +373,13 @@ impl Description {
             let text = value::document(value, longest)?;
             return Ok((self.field(String::new()), text.map(Into::into)));
         }
+        if let Stored::Own(own) = self.stored
+            && own.of == super::own::OwnType::Rating
+            && !value.is_null()
+            && !matches!(value.as_u64(), Some(1..=5))
+        {
+            return Err(Invalid);
+        }
         match self.is.read(all, value)? {
             Some(Read { key, value }) => Ok((self.field(key), Some(value))),
             // Without a value nobody can tell which one it is.
@@ -470,6 +478,11 @@ impl Type {
                 }
             },
             Self::Number => Ok(once(number(value)?)),
+            Self::YesNo => match value {
+                Value::Null => Ok(None),
+                Value::Bool(yes) => Ok(once(Some(*yes))),
+                _ => Err(Invalid),
+            },
             Self::Money { currencies } => money::read(value, currencies),
             Self::Date { .. } => {
                 let day = text(value, LONGEST_NAME)?;
@@ -485,7 +498,10 @@ impl Type {
                 if chosen.is_some_and(|id| options.iter().all(|one| one.id != id)) {
                     return Err(Invalid);
                 }
-                Ok(once(chosen.map(|id| id.to_string())))
+                Ok(chosen.map(|id| Read {
+                    key: id.to_string(),
+                    value: id.to_string().into(),
+                }))
             }
             Self::Person { .. } => Ok(once(id_or_nothing(value)?.map(|id| id.to_string()))),
             Self::Email => typed(LONGEST_TEXT, email_key),
@@ -590,6 +606,12 @@ pub(super) fn unoffered<'a>(
         let (of, saw) = (find(all, &field.name)?, before.get(field));
         let mut replaces = saw.is_some();
         let reason = match &of.is {
+            Type::Money { .. }
+                if matches!(of.stored, Stored::Own(_))
+                    && saw.is_some_and(|was| was["currency"] != says["currency"]) =>
+            {
+                Reason::Invalid
+            }
             Type::Money { currencies } if !money::is_offered(currencies, saw, says) => {
                 Reason::Invalid
             }

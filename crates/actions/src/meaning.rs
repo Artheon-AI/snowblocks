@@ -348,8 +348,9 @@ mod tests {
                 ]
                 .contains(&word)
             });
+            // The key of a field of the team names it and opens nothing.
             assert!(
-                !sounds || is_secret(&name),
+                !sounds || is_secret(&name) || name == "key",
                 "{name} sounds like a secret. Add it to SECRETS, or allow it here if it is none."
             );
         }

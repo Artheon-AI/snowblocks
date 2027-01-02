@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE record_fields SET name=$3,ask=$4,\n                removed_at=CASE WHEN $5 THEN clock_timestamp() END,\n                removed_by=CASE WHEN $5 THEN $6::uuid END\n             WHERE workspace_id=$1 AND id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bool",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "067f36b11e8c8fa46f77274aca0b2cdf8e41ddc0c649e5840d47005fd25e37b8"
+}

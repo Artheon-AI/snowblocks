@@ -7,6 +7,7 @@ mod actions;
 mod address;
 mod administrators;
 mod agents;
+mod fields;
 mod invitations;
 mod links;
 mod lists;

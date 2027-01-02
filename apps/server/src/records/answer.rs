@@ -36,7 +36,7 @@ pub(crate) struct Record {
 }
 
 impl Record {
-    pub(super) fn new(kind: &dyn Kind, record: &Loaded) -> Self {
+    pub(super) fn new(shape: &Shape, kind: &dyn Kind, record: &Loaded) -> Self {
         let mut fields = Map::new();
         // Every record says its name, whether that is one of its fields or not.
         for (field, value) in record
@@ -44,6 +44,9 @@ impl Record {
             .iter()
             .filter(|(field, _)| field.name != "name")
         {
+            if field.name.starts_with("own.") && described(shape.of(kind), &field.name).is_none() {
+                continue;
+            }
             if field.repeats() {
                 let all = fields
                     .entry(field.name.to_string())
@@ -178,6 +181,7 @@ impl Reading {
     pub(super) async fn linked(
         &mut self,
         kinds: Kinds,
+        shape: &Shape,
         values: &[Said<'_>],
         known: &HashSet<Uuid>,
     ) -> Result<Vec<Record>, Failure> {
@@ -199,7 +203,7 @@ impl Reading {
             groups.push((kind, ids));
         }
         groups.sort_unstable_by_key(|(kind, _)| kind.name());
-        super::query::linked(self.write.db(), self.workspace, groups).await
+        super::query::linked(self.write.db(), self.workspace, shape, groups).await
     }
 
     /// Everybody whom these values name, each once.

@@ -5774,6 +5774,116 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/fields/change": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Adds, changes or removes one field of the team, for Editors, Admins and the Owner.",
+        "description": "Remove without a count first to learn how many records have a value.\nRepeat with that count to remove it. No record changes.",
+        "operationId": "changeField",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeField"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What this operation did, also when it is repeated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldChanged"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for Editors, Admins and the Owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This field is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A name is taken, the limit was reached, something changed, or the count needs confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Give the field and its options names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/records/hand-over": {
       "post": {
         "tags": [
@@ -8294,6 +8404,80 @@
         },
         "additionalProperties": false
       },
+      "ChangeField": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation_id",
+          "kind"
+        ],
+        "properties": {
+          "add": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "edit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FieldSays"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID from describeFields. Omit only when adding."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "remove": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RemoveField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saw": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FieldSays",
+                "description": "What the form showed before editing or removing."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "ChangeMade": {
         "type": "object",
         "description": "Who changed something, and when.",
@@ -8373,6 +8557,16 @@
               "null"
             ],
             "description": "What an agent did in one go has the same run, and so has all that one undo took back."
+          },
+          "shape": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShapeChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "source": {
             "type": "string",
@@ -8572,6 +8766,54 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChangedField": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "key",
+          "name",
+          "type",
+          "ask",
+          "what",
+          "records",
+          "fields"
+        ],
+        "properties": {
+          "ask": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacedField"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records with a value at removal."
+          },
+          "type": {
+            "$ref": "#/components/schemas/OwnType"
+          },
+          "what": {
+            "$ref": "#/components/schemas/FieldDid"
+          }
+        }
       },
       "ChangedMeanwhile": {
         "type": "object",
@@ -9808,6 +10050,81 @@
           },
           {
             "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "field_unknown"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "field_name_taken"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "field_limit"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "field_changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "records",
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "field_used"
+                ]
+              },
+              "records": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "The list has no such option, or the team removed it.",
             "required": [
               "error"
@@ -10648,6 +10965,30 @@
           }
         ]
       },
+      "FieldChanged": {
+        "type": "object",
+        "required": [
+          "field"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/ChangedField"
+          },
+          "mark": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "FieldDescription": {
         "allOf": [
           {
@@ -10663,9 +11004,22 @@
               "operators"
             ],
             "properties": {
+              "ask": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "Ask for it on the form for a new record."
+              },
               "field": {
                 "type": "string",
                 "description": "What a record calls it, such as `first_name`. It never changes."
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "made": {
                 "type": "boolean",
@@ -10693,6 +11047,17 @@
                   "$ref": "#/components/schemas/FilterOperator"
                 },
                 "description": "How a list filters by it. It sorts by every field."
+              },
+              "own_type": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/OwnType",
+                    "description": "The type as field add takes it. Several choices also have a most."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "parts": {
                 "type": "array",
@@ -10725,6 +11090,16 @@
             "description": "Today in the workspace, for reading days such as Friday."
           }
         }
+      },
+      "FieldDid": {
+        "type": "string",
+        "enum": [
+          "added",
+          "edited",
+          "removed",
+          "restored",
+          "unchanged"
+        ]
       },
       "FieldOption": {
         "type": "object",
@@ -10814,8 +11189,40 @@
           }
         ]
       },
+      "FieldSays": {
+        "type": "object",
+        "properties": {
+          "ask": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "FieldType": {
         "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "yes_no"
+                ]
+              }
+            }
+          },
           {
             "type": "object",
             "required": [
@@ -12501,6 +12908,32 @@
           }
         }
       },
+      "NewField": {
+        "type": "object",
+        "required": [
+          "name",
+          "type"
+        ],
+        "properties": {
+          "ask": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionSays"
+            },
+            "description": "Names and optional colours, in order."
+          },
+          "type": {
+            "$ref": "#/components/schemas/OwnType"
+          }
+        },
+        "additionalProperties": false
+      },
       "NewerVersion": {
         "type": "object",
         "description": "A version that somebody could update to. All of it is from a list that we signed.",
@@ -12798,6 +13231,21 @@
             "type": "string"
           }
         }
+      },
+      "OwnType": {
+        "type": "string",
+        "enum": [
+          "text",
+          "number",
+          "money",
+          "date",
+          "choice",
+          "several",
+          "yes_no",
+          "link",
+          "person",
+          "rating"
+        ]
       },
       "Paint": {
         "type": "string",
@@ -14058,7 +14506,7 @@
           },
           "options": {
             "type": "boolean",
-            "description": "Whether an option changed that records can say. Ask again what the fields are, and read lists\nagain that are sorted by one or say what is expected."
+            "description": "Whether a field or one of its options changed. Ask again what the fields are, and read lists\nagain that are sorted by one or say what is expected."
           },
           "revision": {
             "type": "integer",
@@ -14500,6 +14948,20 @@
           "domain": {
             "type": "string",
             "description": "The one that the administrator saw. Another one stays."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoveField": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Without it the answer says how many, and nothing changes."
           }
         },
         "additionalProperties": false
@@ -15382,6 +15844,18 @@
         },
         "additionalProperties": false
       },
+      "ShapeChange": {
+        "type": "object",
+        "description": "What one save did beside its records and options.",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedField"
+            }
+          }
+        }
+      },
       "ShareBlock": {
         "type": "object",
         "required": [
@@ -15660,7 +16134,14 @@
           },
           "kind": {
             "type": "string",
-            "description": "Such as `contact`, or `option` for an option of the team."
+            "description": "Such as `contact`, or `option` or `field` for a change to the shape."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The current name for a change to the field itself."
           },
           "now": {
             "description": "What is there now."
@@ -15969,6 +16450,12 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "shapes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShapeChange"
+            }
           },
           "stayed": {
             "type": "array",

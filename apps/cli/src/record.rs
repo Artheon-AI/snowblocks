@@ -184,6 +184,7 @@ fn field_said(record: &Value, field: &str, reads: &Value) -> String {
 fn said_as(value: &Value, reads: &Value) -> String {
     match value {
         Value::Null => String::new(),
+        Value::Bool(yes) => if *yes { "Yes" } else { "No" }.to_owned(),
         Value::String(text) => text.clone(),
         Value::Array(all) => {
             let all: Vec<_> = all.iter().map(|one| said_as(one, reads)).collect();
@@ -218,7 +219,7 @@ fn said_as(value: &Value, reads: &Value) -> String {
                 around.collect::<Vec<_>>().join(&name)
             })
         }
-        other => other.to_string(),
+        Value::Number(number) => number.to_string(),
     }
 }
 
@@ -563,6 +564,7 @@ fn fields(answer: &Value, here: &Here) -> Text {
             let most = one["most"].as_u64();
             let parts = [
                 text(&one["name"]).to_owned(),
+                text(&one["own_type"]).to_owned(),
                 options,
                 text(&one["about"]).to_owned(),
                 most.map_or_default(|most| format!("Up to {most}")),
@@ -749,6 +751,7 @@ mod tests {
         assert_eq!(said(&pounds), "£6,600 one-off, worth €7,590");
         pounds["worth"] = Value::Null;
         assert_eq!(said(&pounds), "£6,600 one-off, without a rate");
+        assert_eq!(said(&json!(true)), "Yes");
     }
 
     #[test]

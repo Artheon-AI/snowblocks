@@ -72,8 +72,10 @@ fn cast(field: &Description, is: &Type) -> &'static str {
         | Type::MainOf(_) => "::text COLLATE neutral",
         Type::Date { .. } if field.date().is_some() => "::date",
         Type::Email | Type::Phone | Type::Domain | Type::Date { .. } => "::text COLLATE \"C\"",
+        Type::YesNo => "::boolean",
+        Type::Choice { .. } if field.most.is_some() => "::text COLLATE neutral",
         Type::Count => "::bigint",
-        Type::Number if matches!(field.stored, Stored::Own) => "::jsonb",
+        Type::Number if matches!(field.stored, Stored::Own(_)) => "::jsonb",
         Type::Number | Type::Money { .. } => "::numeric",
         Type::Choice { .. } | Type::Days => "::int",
         Type::Moment => "::timestamptz",
@@ -84,6 +86,10 @@ impl By<'_> {
     /// What the list sorts by, as the key at this place.
     pub(super) fn key(&self, all: &mut Statement, at: usize) -> Result<(), Failure> {
         match (self.is, self.field.stored) {
+            (Type::Choice { list, .. }, Stored::Own(_)) if self.field.most.is_some() => {
+                all.sql("(SELECT string_agg(o.name, ', ' ORDER BY o.name COLLATE neutral) FROM record_options o WHERE o.workspace_id=$1 AND o.list=")
+                    .bind(list.to_string()).sql(" AND ").value(self.field)?.sql(" ? o.id::text)");
+            }
             (Type::Choice { options, .. }, stored) => {
                 // By their place, which is the order of this list. A list asks it of every record, and
                 // `array_position` takes longer.
@@ -94,7 +100,7 @@ impl By<'_> {
                 all.sql("CASE ").value(self.field)?;
                 for (place, Choice { id, .. }) in options.iter().enumerate() {
                     all.sql(" WHEN ");
-                    if matches!(stored, Stored::Own) {
+                    if matches!(stored, Stored::Own(_)) {
                         all.bind(id.to_string());
                     } else {
                         all.bind(*id);

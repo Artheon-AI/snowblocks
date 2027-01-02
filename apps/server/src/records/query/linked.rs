@@ -13,6 +13,7 @@ use crate::records::kind::{Kind, Row};
 pub(in crate::records) async fn linked(
     db: &mut PgConnection,
     workspace: Uuid,
+    shape: &crate::records::shape::Shape,
     mut groups: Vec<(&'static dyn Kind, Vec<Uuid>)>,
 ) -> Result<Vec<Record>, Failure> {
     if groups.is_empty() {
@@ -40,7 +41,7 @@ pub(in crate::records) async fn linked(
     for (at, Json(row)) in rows {
         let at = usize::try_from(at).map_err(|_| Failure::Unavailable)?;
         let (kind, _) = groups.get(at).ok_or(Failure::Unavailable)?;
-        linked.push(Record::new(*kind, &row.loaded(kind.fields())));
+        linked.push(Record::new(shape, *kind, &row.loaded(kind.fields())));
     }
     Ok(linked)
 }

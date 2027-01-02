@@ -281,7 +281,19 @@ fn edited(
             }
             value.map(|value| of.read(all, value)).transpose()
         };
-        let read = read(&edit.saw).and_then(|saw| Ok((saw, read(&edit.want)?)));
+        // An omitted currency means the one on the amount the writer saw.
+        // The ordinary comparison below still checks that amount under lock.
+        let mut want = std::borrow::Cow::Borrowed(&edit.want);
+        if of.is_some_and(|of| {
+            matches!(of.is, Type::Money { .. })
+                && matches!(of.stored, crate::records::field::Stored::Own(_))
+        }) && let Some(currency) = edit.saw.as_ref().and_then(|v| v.get("currency"))
+            && let Some(Value::Object(parts)) = want.to_mut()
+            && parts.get("currency").is_none_or(Value::is_null)
+        {
+            parts.insert("currency".to_owned(), currency.clone());
+        }
+        let read = read(&edit.saw).and_then(|saw| Ok((saw, read(&want)?)));
         let edit_of = match read {
             Ok((Some((field, saw)), Some((same, want)))) if field == same => {
                 Some(Edit { field, saw, want })

@@ -28,6 +28,7 @@ const GROUPS: &[&Group] = &[
     &workspace::GROUP,
     &block::GROUP,
     &record::GROUP,
+    &crate::field::GROUP,
     &record::task::GROUP,
     &record::note::GROUP,
     &file::GROUP,

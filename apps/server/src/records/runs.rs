@@ -356,9 +356,12 @@ pub(super) async fn read(
         .iter()
         .filter_map(|one| Some(values(find(kinds, &one.kind)?, &one.values)));
     let said: Vec<_> = said.flatten().collect();
-    let mut linked = reading.linked(kinds, &said, &known).await?;
-    linked.extend(own.values().map(|(kind, one)| Record::new(*kind, one)));
     let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
+    let mut linked = reading.linked(kinds, &shape, &said, &known).await?;
+    linked.extend(
+        own.values()
+            .map(|(kind, one)| Record::new(&shape, *kind, one)),
+    );
     let people = reading.people(&shape, &said).await?;
     Ok(Run {
         revision: reading.revision,

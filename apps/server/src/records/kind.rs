@@ -1,11 +1,12 @@
 //! What one kind of record brings along: its fields, the rules between them and the SQL of its own
 //! tables. `src/native_blocks/crm/contacts.rs` is the example to copy.
 mod following;
+mod loaded;
+pub(crate) use loaded::{Loaded, Row};
 
 pub(crate) use self::following::{Action, Caused, Change, Effect, Following, Settled, StandsFor};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
-use std::mem;
 use std::pin::Pin;
 
 use serde::{Deserialize, Serialize};
@@ -79,127 +80,6 @@ pub(crate) fn said<'a>(fields: &'a Fields, field: &Field) -> &'a str {
 /// A value that this field cannot have, or a field that the kind does not have.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Invalid;
-
-/// A record as it is saved.
-#[derive(Clone, Debug)]
-pub(crate) struct Loaded {
-    pub(crate) id: Uuid,
-    /// How often it was saved, from 1.
-    pub(crate) version: i64,
-    /// When it went to the trash. None for one that is not there.
-    pub(crate) trashed_at: Option<String>,
-    pub(crate) fields: Fields,
-}
-
-/// A record as the function of its kind in the migration gives it. Several values of one field are
-/// a list of keys with their values, and a main one is the key of its value. What is empty is null.
-#[derive(Debug, Deserialize)]
-pub(crate) struct Row {
-    id: Uuid,
-    version: i64,
-    trashed_at: Option<String>,
-    fields: Map<String, Value>,
-    /// What the fields of a team say, by their key without `OWN`.
-    own: Map<String, Value>,
-}
-
-/// A value without all that is empty in it.
-fn bare(mut value: Value) -> Value {
-    match &mut value {
-        Value::Object(all) => {
-            let full = mem::take(all).into_iter().filter(|(_, one)| !one.is_null());
-            *all = full.map(|(key, one)| (key, bare(one))).collect();
-        }
-        Value::Array(all) => all.iter_mut().for_each(|one| *one = bare(one.take())),
-        _ => {}
-    }
-    value
-}
-
-impl Row {
-    pub(super) const fn id(&self) -> Uuid {
-        self.id
-    }
-
-    /// `fields` are those of its kind.
-    pub(crate) fn loaded(self, fields: &[Description]) -> Loaded {
-        let (mut all, mut mains) = (Fields::new(), Vec::new());
-        let own = self.own.into_iter();
-        let own = own.map(|(key, value)| (format!("{OWN}{key}"), value));
-        let said = self.fields.into_iter().chain(own);
-        for (name, value) in said.filter(|(_, value)| !value.is_null()) {
-            let value = bare(value);
-            let of = described(fields, &name).map(|one| &one.is);
-            match (of, value) {
-                (Some(Type::MainOf(of)), key) => mains.push((name, *of, key)),
-                (_, Value::Array(several)) => {
-                    all.extend(several.into_iter().filter_map(|mut one| {
-                        let key = one[0].as_str()?.to_owned();
-                        let name = name.clone().into();
-                        Some((Field { name, key }, one[1].take()))
-                    }));
-                }
-                (_, value) => {
-                    let (name, key) = (name.into(), String::new());
-                    all.insert(Field { name, key }, value);
-                }
-            }
-        }
-        for (name, of, key) in mains {
-            let key = key.as_str().unwrap_or_default().to_owned();
-            let place = Field {
-                name: of.into(),
-                key,
-            };
-            let main = all.get(&place).zip(described(fields, of));
-            if let Some(value) = main.map(|(value, of)| of.is.called(value)) {
-                let (name, key) = (name.into(), String::new());
-                all.insert(Field { name, key }, value);
-            }
-        }
-        Loaded {
-            id: self.id,
-            version: self.version,
-            trashed_at: self.trashed_at,
-            fields: all,
-        }
-    }
-}
-
-impl Loaded {
-    /// The columns of its table, for `jsonb_to_recordset`. What it has several of is not in it, and
-    /// what the fields of a team say is together in `own`. `search` is what a search looks in. A
-    /// link is the ID of the other record, and each of its parts has a column with its whole key.
-    pub(crate) fn columns(&self, fields: &[Description]) -> Value {
-        let (mut row, mut own) = (Map::new(), Map::new());
-        row.insert("id".to_owned(), self.id.to_string().into());
-        row.insert("version".to_owned(), self.version.into());
-        row.insert("trashed_at".to_owned(), self.trashed_at.clone().into());
-        for (field, value) in self.fields.iter().filter(|(field, _)| !field.repeats()) {
-            if let Some(key) = field.name.strip_prefix(OWN) {
-                own.insert(key.to_owned(), value.clone());
-                continue;
-            }
-            let of = described(fields, &field.name);
-            if let Some(link) = of.and_then(Description::link) {
-                row.extend(link.columns(field, value));
-                continue;
-            }
-            let main = of.and_then(|of| of.key_of_main(fields, value));
-            row.insert(
-                field.name.to_string(),
-                main.map_or_else(|| value.clone(), Into::into),
-            );
-        }
-        row.insert("own".to_owned(), own.into());
-        let sought = self.fields.iter().filter_map(|(field, value)| {
-            described(fields, &field.name).and_then(|of| of.sought(field, value))
-        });
-        let search = sought.collect::<Vec<_>>().join(" ");
-        row.insert("search".to_owned(), search.into());
-        row.into()
-    }
-}
 
 /// The table of a kind. It has the columns `workspace_id`, `id`, `name`, `trashed_at` and `search`.
 pub(crate) struct Table {
@@ -437,6 +317,11 @@ pub(crate) trait Kind: Sync {
     /// Whether adding a record consumes one upload.
     fn needs_upload(&self) -> bool {
         false
+    }
+
+    /// The table and any other names on the page, if the team can add fields here.
+    fn own_fields(&self) -> Option<super::own::OwnFields> {
+        None
     }
 
     /// Where a list finds its records.

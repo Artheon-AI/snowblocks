@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 
 use serde_json::Value;
-use sqlx::types::Json;
 use uuid::Uuid;
 
 use super::super::Stays;
@@ -24,7 +23,9 @@ pub(in crate::records::save) struct Returned {
     /// What stays as it is: the option, the field or nothing for all of it, what the undo wanted, and
     /// why.
     pub(in crate::records::save) kept: Vec<(Uuid, String, Option<Value>, Stays)>,
-    /// The fields that this undo could put back.
+    /// Both kept and restored properties of the fields themselves.
+    pub(in crate::records::save) field_rows: Vec<Value>,
+    /// Option properties that could go back.
     pub(in crate::records::save) fits: Vec<(Uuid, String)>,
     /// The records that say an option which goes again.
     pub(in crate::records::save) moves: Vec<Back>,
@@ -35,23 +36,6 @@ impl Returned {
         let any = !self.options.is_empty();
         any.then(|| remembered(&self.options)).transpose()
     }
-}
-
-/// The options that a change was about.
-pub(in crate::records::save) async fn changed_by(
-    write: &mut Write,
-    workspace: Uuid,
-    revision: i64,
-) -> Result<Vec<ChangedOption>, Failure> {
-    let options = sqlx::query_scalar!(
-        r#"SELECT options AS "options: Json<Vec<ChangedOption>>" FROM record_changes
-        WHERE workspace_id = $1 AND revision = $2"#,
-        workspace,
-        revision,
-    )
-    .fetch_one(write.db())
-    .await?;
-    Ok(options.map_or_default(|Json(all)| all))
 }
 
 /// Put back what a change did to options, field by field like a record. The options are held alone.

@@ -94,6 +94,9 @@ The people and companies a workspace knows. People change them in the table of t
 | `record erase` | None. What an agent reads can mislead it, and nobody could take this back. What is in the trash goes by itself after 30 days. |
 | `record history` | `record_history` |
 | `record fields` | `record_fields` |
+| `field add` | `field_add` |
+| `field edit` | `field_edit` |
+| `field remove` | `field_remove` |
 | `crm show` | `crm_show` |
 | `crm edit` | `crm_edit` |
 
@@ -253,6 +256,24 @@ The trash has Ida first and then Jirka. Ida comes back without `ida@storm.exampl
 For a run, sign a terminal in as [Command line](command-line.md) says and let an agent change a few records there. `record history` without an ID has the `run`, and `record undo RUN` takes all of it back. Press Ctrl-C in between, and `record history` has the run of the undo for `--undo`.
 
 `just journey run-browser` lets an agent change 1,600 contacts in four saves and takes them back on the screen, with a stop, a reload and a lost answer. `just journey agent-tools` runs an agent beside a person. To see an agent in the history, connect one as [Agents](agents.md) shows, or let it use a terminal that is [signed in](command-line.md). Ask for two changes: both entries have its name and the same `run`.
+
+### Fields of the team
+
+As an Editor, add a field and ask for it in the form for a new company. The type can be `text`, `number`, `money`, `date`, `choice`, `several`, `yes_no`, `link`, `person` or `rating`. For a rating give 1 to 5. For several choices add or remove one at a time with `+=` or `-=`.
+
+```sh
+just snowblocks field add company Tier choice --options "Gold, Silver" --ask -w Tidewell --as felix
+just snowblocks record fields company -w Tidewell --as felix
+just snowblocks record add company name=Orchid Tier=Gold -w Tidewell --as felix
+just snowblocks field edit company Tier --name Segment --no-ask -w Tidewell --as felix
+just snowblocks record list company --where "Segment is Gold" -w Tidewell --as felix
+just snowblocks field remove company Segment -w Tidewell --as felix
+just snowblocks field remove company Segment --count 1 -w Tidewell --as felix
+```
+
+The first removal says how many records have a value and leaves the field in place. The second confirms the number. Give its change to `record undo` and read the company again. Its choice and the key are back. A Viewer can list fields but cannot change them.
+
+A tool takes the same arguments. For example, give `field_add` the arguments `{"workspace":"Tidewell","kind":"company","name":"Tier","type":"choice","options":"Gold, Silver","ask":true}`. Give `field_edit` the field by name, key or ID in `field`, and the new `name` or `ask`. Give `field_remove` the same `kind` and `field` and repeat with the confirmed `count`.
 
 ## Gotchas
 

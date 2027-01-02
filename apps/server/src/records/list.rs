@@ -324,12 +324,12 @@ pub(super) async fn list(
         for_day: (query.uses_today || days.is_some()).then(|| shape.today.clone()),
         days,
         people: reading.people(shape, &all).await?,
-        linked: reading.linked(kinds, &all, &known).await?,
+        linked: reading.linked(kinds, shape, &all, &known).await?,
         runs,
         lines,
         records: records
             .iter()
-            .map(|(kind, one)| worth.on(Record::new(*kind, one)))
+            .map(|(kind, one)| worth.on(Record::new(shape, *kind, one)))
             .collect(),
         worth: worth.each,
         next: next(listed.next.as_ref())?,

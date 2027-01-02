@@ -124,10 +124,45 @@ impl Row {
     /// `fields` are those of its kind.
     pub(crate) fn loaded(self, fields: &[Description]) -> Loaded {
         let (mut all, mut mains) = (Fields::new(), Vec::new());
-        let own = self.own.into_iter();
-        let own = own.map(|(key, value)| (format!("{OWN}{key}"), value));
-        let said = self.fields.into_iter().chain(own);
-        for (name, value) in said.filter(|(_, value)| !value.is_null()) {
+        // A kind loads records before it knows the workspace's fields. Several choices are
+        // stored as their distinct IDs in key order. Preserve any other JSON verbatim, including
+        // arrays that are not in this form and nulls inside objects.
+        for (key, value) in self.own {
+            let name = format!("{OWN}{key}");
+            if let Value::Array(values) = &value
+                && !values.is_empty()
+                && values
+                    .iter()
+                    .all(|one| one.as_str().is_some_and(|id| !id.is_empty()))
+                && values
+                    .windows(2)
+                    .all(|pair| pair[0].as_str() < pair[1].as_str())
+            {
+                for one in values {
+                    let key = one.as_str().unwrap_or_default().to_owned();
+                    all.insert(
+                        Field {
+                            name: name.clone().into(),
+                            key,
+                        },
+                        one.clone(),
+                    );
+                }
+            } else {
+                all.insert(
+                    Field {
+                        name: name.into(),
+                        key: String::new(),
+                    },
+                    value,
+                );
+            }
+        }
+        for (name, value) in self
+            .fields
+            .into_iter()
+            .filter(|(_, value)| !value.is_null())
+        {
             let value = bare(value);
             let of = described(fields, &name).map(|one| &one.is);
             match (of, value) {
@@ -175,9 +210,19 @@ impl Loaded {
         row.insert("id".to_owned(), self.id.to_string().into());
         row.insert("version".to_owned(), self.version.into());
         row.insert("trashed_at".to_owned(), self.trashed_at.clone().into());
-        for (field, value) in self.fields.iter().filter(|(field, _)| !field.repeats()) {
+        for (field, value) in &self.fields {
             if let Some(key) = field.name.strip_prefix(OWN) {
-                own.insert(key.to_owned(), value.clone());
+                if field.repeats() {
+                    let list = own.entry(key).or_insert_with(|| Value::Array(Vec::new()));
+                    if let Value::Array(values) = list {
+                        values.push(value.clone());
+                    }
+                } else {
+                    own.insert(key.to_owned(), value.clone());
+                }
+                continue;
+            }
+            if field.repeats() {
                 continue;
             }
             let of = described(fields, &field.name);
@@ -873,4 +918,19 @@ pub(super) fn find(kinds: Kinds, name: &str) -> Option<&'static dyn Kind> {
 
 pub(crate) fn names(kinds: Kinds) -> Vec<String> {
     kinds.iter().map(|kind| kind.name().to_owned()).collect()
+}
+
+#[test]
+fn a_save_keeps_every_own_value_it_does_not_know() {
+    use serde_json::json;
+
+    let own = json!({
+        "size": 0, "tiers": [["a", "a"], ["b", "b"]],
+        "other": ["one", "two"], "details": {"missing": null}, "empty": [], "nothing": null
+    });
+    let row: Row = serde_json::from_value(json!({
+        "id": Uuid::nil(), "version": 1, "fields": {}, "own": own
+    }))
+    .unwrap();
+    assert_eq!(row.loaded(&[]).columns(&[])["own"], own);
 }

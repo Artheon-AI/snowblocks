@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT part,ids,versions FROM job_parts WHERE workspace_id=$1 AND job_id=$2 AND changed IS NULL ORDER BY part LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "part",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "job_parts",
+            "name": "part"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "job_parts",
+            "name": "ids"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "versions",
+        "type_info": "Int8Array",
+        "origin": {
+          "Table": {
+            "table": "job_parts",
+            "name": "versions"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e4178337fed5d9e2d44bbd3f837141a61f9c1bc2b737137e0e82ef88170ed55d"
+}

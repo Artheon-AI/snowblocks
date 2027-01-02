@@ -7,6 +7,7 @@
 mod asked;
 mod condition;
 mod groups;
+mod settle;
 pub(super) use groups::{Groups, Head, Page as GroupPage, Within};
 mod linked;
 mod named;
@@ -185,6 +186,7 @@ enum With<'a> {
     Groups(&'a Groups<'a>),
     /// Nothing, for whoever only counts.
     Parts,
+    Versions,
     /// What it is worth, as `one`, `chance` and `valued`, for whoever adds up. That needs no order,
     /// which can take longer than all the rest.
     Worth(&'a Worth),
@@ -407,7 +409,7 @@ impl<'a> Query<'a> {
     fn rows_with(&self, all: &mut Statement, with: With<'_>) -> Result<(), Failure> {
         let hits = matches!(with, With::Hits);
         let order = match with {
-            With::Groups(_) | With::Parts | With::Worth(_) | With::Adds(..) => &[],
+            With::Groups(_) | With::Versions | With::Parts | With::Worth(_) | With::Adds(..) => &[],
             With::Board(_) | With::Keys | With::Hits => &self.order[..],
         };
         let source = self.source(with, order);
@@ -417,6 +419,9 @@ impl<'a> Query<'a> {
             all.sql("SELECT * FROM (");
         }
         all.sql("SELECT r.id");
+        if matches!(with, With::Versions) {
+            all.sql(", r.version");
+        }
         self.sort_keys(all, order)?;
         for (at, (field, when)) in self.cuts.iter().enumerate() {
             all.sql(", CASE WHEN ");

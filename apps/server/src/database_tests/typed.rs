@@ -52,15 +52,22 @@ async fn with_and_without_a_typed_column() {
     }
 }
 
+async fn rebuild(office: &Office) -> Vec<String> {
+    use sqlx::Row;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "exercise the operator's complete transaction"
+    )]
+    let command = sqlx::raw_sql(include_str!("../../rebuild-typed-values.sql"));
+    let changed = command.fetch_all(office.db.pool().unwrap()).await.unwrap();
+    changed
+        .iter()
+        .map(|row| row.get::<Uuid, _>("record_id").to_string())
+        .collect()
+}
+
 async fn agrees(office: &Office) {
-    let count = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "count!" FROM rebuild_typed_values($1)"#,
-        office.business.workspace
-    )
-    .fetch_one(office.db.pool().unwrap())
-    .await
-    .unwrap();
-    assert_eq!(count, 0);
+    assert_eq!(rebuild(office).await, Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -139,11 +146,7 @@ async fn a_repair_reports_only_the_records_that_differed() {
     .execute(db)
     .await
     .unwrap();
-    let changed =
-        sqlx::query_scalar!(r#"SELECT record_id::text AS "id!" FROM rebuild_typed_values()"#)
-            .fetch_all(db)
-            .await
-            .unwrap();
+    let changed = rebuild(&office).await;
     assert_eq!(changed.len(), 2);
     assert!(changed.contains(&id) && changed.contains(&second));
     agrees(&office).await;

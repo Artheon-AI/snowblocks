@@ -204,19 +204,17 @@ CREATE TRIGGER keep_added AFTER INSERT ON deals REFERENCING NEW TABLE AS written
 CREATE TRIGGER keep_changed AFTER UPDATE ON deals REFERENCING NEW TABLE AS written
     FOR EACH STATEMENT EXECUTE FUNCTION keep_values('deal');
 
--- An operator can run SELECT * FROM rebuild_typed_values(). Stop writes
--- while comparing so a repair can never put back an earlier version.
-CREATE FUNCTION rebuild_typed_values(only_workspace uuid DEFAULT NULL)
-RETURNS TABLE(workspace_id uuid,kind text,record_id uuid) LANGUAGE plpgsql AS $$
-DECLARE k record; w uuid;
+-- The migration and the operator's repair use the same projections.
+CREATE FUNCTION typed_projections()
+RETURNS TABLE(workspace_id uuid,kind text,statement text) LANGUAGE sql STABLE AS $$
+    SELECT w.id, k.of_kind, copy_values(w.id,k.of_kind,k.records,true)
+    FROM workspaces w CROSS JOIN (VALUES ('company','companies'),('contact','contacts'),('deal','deals'))
+        AS k(of_kind,records)
+$$;
+DO $$
+DECLARE projection record;
 BEGIN
-    LOCK TABLE record_fields,companies,contacts,deals IN SHARE ROW EXCLUSIVE MODE;
-    FOR k IN SELECT * FROM (VALUES ('company','companies'),('contact','contacts'),('deal','deals'))
-            AS kinds(of_kind,records) LOOP
-        FOR w IN SELECT id FROM workspaces WHERE only_workspace IS NULL OR id=only_workspace LOOP
-            RETURN QUERY EXECUTE copy_values(w,k.of_kind,k.records,true)
-                || ' RETURNING t.workspace_id,$2,t.id' USING w,k.of_kind;
-        END LOOP;
+    FOR projection IN SELECT * FROM typed_projections() LOOP
+        EXECUTE projection.statement USING projection.workspace_id;
     END LOOP;
 END $$;
-SELECT count(*) FROM rebuild_typed_values();

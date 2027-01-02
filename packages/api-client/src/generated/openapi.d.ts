@@ -2165,6 +2165,8 @@ export interface components {
         };
         /** @description What a change did to an option, with what it was called then. */
         ChangedOption: {
+            /** @description An explicit choice to clear records, also on redo. */
+            empty?: boolean;
             /**
              * @description `name`, `colour`, `place`, `removed` and the numbers of its list, as far as they changed. A
              *     place says only whether it moved.
@@ -2518,6 +2520,7 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "field_changed";
+            now: unknown;
         } | {
             /** @enum {string} */
             error: "field_used";
@@ -2546,6 +2549,10 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "option_fixed";
+        } | {
+            /** @enum {string} */
+            error: "option_many";
+            records: number;
         } | {
             /** @enum {string} */
             error: "option_used";
@@ -2774,6 +2781,16 @@ export interface components {
             };
             /** @description Whether the team removed it. Then nobody is offered it, and what has it already still says it. */
             removed?: boolean;
+            /** @description For a removed option, the one offered in its place today, if any. */
+            successor?: string | null;
+        };
+        FieldOptionRow: {
+            colour?: string | null;
+            /** @description Omit for a new option or give a client UUID with new set. */
+            id?: string | null;
+            name?: string | null;
+            new?: boolean;
+            remove?: components["schemas"]["RemoveOption"] | null;
         };
         FieldPart: components["schemas"]["FieldType"] & {
             /** @description What to offer while it is empty. */
@@ -2797,6 +2814,8 @@ export interface components {
         FieldSays: {
             ask?: boolean | null;
             name?: string | null;
+            /** @description All offered options, in order. Send the original list in saw too. */
+            options?: components["schemas"]["FieldOptionRow"][] | null;
         };
         FieldType: {
             /** @enum {string} */
@@ -4118,7 +4137,7 @@ export interface components {
             workspace: components["schemas"]["WorkspaceContext"];
         };
         RemoveOption: {
-            /** @description The option that its records get. Needed if any record has it, also in the trash. */
+            /** @description The option ID, or "none" to clear an optional choice. Needed if any record has it, also in the trash. */
             to?: string | null;
         };
         RemovePhoto: {

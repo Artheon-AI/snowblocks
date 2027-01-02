@@ -8,8 +8,8 @@ use uuid::Uuid;
 use super::deals::OPEN_OF_CONTACT;
 use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
-    All, Around, Beside, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Link, Loaded,
-    Part, Pending, Person, Row, Says, Table, Type, named, said,
+    All, Around, Beside, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Link, List,
+    Loaded, Part, Pending, Person, Plain, Row, Says, Table, Type, named, said,
 };
 
 const FIRST_NAME: Field = Field::once("first_name");
@@ -222,6 +222,41 @@ impl Kind for Contacts {
 
     fn goes_by(&self) -> &'static str {
         "coalesce(r.name, r.main_email, r.main_phone)"
+    }
+
+    fn lists(&self) -> &'static [&'static dyn List] {
+        &[
+            &Plain {
+                name: "source",
+                least: 0,
+                keep: None,
+            },
+            &Plain {
+                name: "status",
+                least: 1,
+                keep: Some("customer"),
+            },
+        ]
+    }
+
+    fn having<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        list: &'a str,
+        option: Uuid,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar!(
+                "SELECT id FROM contacts WHERE workspace_id=$1
+            AND (($2='source' AND source=$3) OR ($2='status' AND status=$3)) ORDER BY id",
+                workspace,
+                list,
+                option
+            )
+            .fetch_all(db)
+            .await?)
+        })
     }
 
     crate::records::own_fields!("contacts", ["Name", "Email", "Phone", "Company"]);

@@ -51,8 +51,7 @@ async fn an_option_that_stays_keeps_its_deals() {
     assert_eq!(sales.read(&id).await["contacts"][0]["role"], first);
 }
 
-/// A removed option does not take the place of one that is offered. Where nothing stands now it comes
-/// back by its name.
+/// Even an empty field cannot get a removed option back.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn an_undo_puts_no_removed_option_over_another_one() {
@@ -75,11 +74,12 @@ async fn an_undo_puts_no_removed_option_over_another_one() {
     let changed = sales.sets("deal", id, json!({ "type": second })).await;
     let emptied = sales.sets("deal", id, json!({ "type": null })).await;
     sales.gives("type", &second, &first).await;
-    undo(&sales.office, &emptied["mark"]).await;
-    assert_eq!(sales.read(id).await["type"], second);
-    // One that is offered takes the place of a removed one.
-    undo(&sales.office, &changed["mark"]).await;
-    assert_eq!(sales.read(id).await["type"], first);
+    let skipped = undo(&sales.office, &emptied["mark"]).await;
+    assert_eq!(stayed(&skipped), [["deal", "type", "invalid"]]);
+    assert!(sales.read(id).await["type"].is_null());
+    let skipped = undo(&sales.office, &changed["mark"]).await;
+    assert_eq!(stayed(&skipped), [["deal", "type", "changed"]]);
+    assert!(sales.read(id).await["type"].is_null());
 
     let nora = json!({ "first_name": "Nora" });
     let nora = sales.office.add(&sales.office.business.owner, nora).await;
@@ -124,4 +124,47 @@ async fn the_board_counts_a_removed_reason_by_its_name() {
         .sets("deal", id, json!({ "lost_because": timing }))
         .await;
     assert_eq!(reasons().await, [None, None]);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn one_source_moves_every_kind_and_follows_a_chain_back() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let sources = sales.offered("source").await;
+    let [a, b, c] = [0, 1, 2].map(|i| sources[i]["id"].clone());
+    let contact = office
+        .add(owner, json!({"first_name":"Ada","source":a}))
+        .await;
+    let firm = super::company(office, "Wind").await;
+    sales.sets("company", &firm, json!({"source":a})).await;
+    let sale = add(office, json!({"company":{"id":firm},"source":a})).await;
+    let check = async |expected: &Value| {
+        for record in [&sale, &firm, &contact] {
+            assert_eq!(office.read(owner, record).await["source"], *expected);
+        }
+    };
+    let remove = |id: &Value, to: &Value| json!({"operation_id":uuid::Uuid::new_v4(),"list":"source","id":id,"remove":{"to":to}});
+    let path = "records/options/change";
+    let why = office.post(owner, path, remove(&a, &Value::Null)).await.1;
+    assert_eq!(why["records"], 3);
+    let first = sales.gives("source", &a, &b).await;
+    assert_eq!(first["records"], 3);
+    check(&b).await;
+    let second = sales.gives("source", &b, &c).await;
+    check(&c).await;
+    let follows = async || {
+        let options = Options::of(office, "source").await;
+        options.0[0]["successor"].clone()
+    };
+    assert_eq!(follows().await, c);
+    let cleared = office.ok(owner, path, remove(&c, &json!("none"))).await;
+    check(&Value::Null).await;
+    assert_eq!(follows().await, Value::Null);
+    undo(office, &cleared["mark"]).await;
+    assert_eq!(follows().await, c);
+    undo(office, &second["mark"]).await;
+    assert_eq!(follows().await, b);
+    undo(office, &first["mark"]).await;
+    check(&a).await;
 }

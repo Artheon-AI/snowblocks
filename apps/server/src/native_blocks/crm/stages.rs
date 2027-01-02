@@ -16,17 +16,25 @@ use crate::records::Plain;
 pub(super) const LISTS: &[&dyn List] = &[
     &Stages,
     &Plain {
+        name: "source",
+        least: 0,
+        keep: None,
+    },
+    &Plain {
         name: "lost_because",
         // Nobody could lose a deal without one.
         least: 1,
+        keep: None,
     },
     &Plain {
         name: "type",
         least: 0,
+        keep: None,
     },
     &Plain {
         name: "role",
         least: 0,
+        keep: None,
     },
 ];
 
@@ -35,7 +43,7 @@ pub(super) const LISTS: &[&dyn List] = &[
 struct Stages;
 
 impl List for Stages {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "stage"
     }
 
@@ -138,6 +146,8 @@ pub(super) async fn having(
                 AND lost_because = $3
             UNION ALL
             SELECT id FROM deals WHERE $2 = 'type' AND workspace_id = $1 AND type = $3
+            UNION ALL
+            SELECT id FROM deals WHERE $2 = 'source' AND workspace_id = $1 AND source = $3
             UNION ALL
             SELECT deal_id FROM deal_contacts WHERE $2 = 'role' AND workspace_id = $1 AND role = $3
         ) found (id) ORDER BY 1"#,

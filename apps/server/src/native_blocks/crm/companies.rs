@@ -10,8 +10,8 @@ use uuid::Uuid;
 use super::deals::{OF_COMPANIES, OPEN_OF_COMPANY, still_customers};
 use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
-    Adds, All, Around, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Loaded, Pending,
-    Row, Says, Table, Type, Undoing, name_of_domain, named, said,
+    Adds, All, Around, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, List, Loaded,
+    Pending, Plain, Row, Says, Table, Type, Undoing, name_of_domain, named, said,
 };
 
 const NAME: Field = Field::once("name");
@@ -133,6 +133,40 @@ impl Kind for Companies {
             called: None,
             at_name: &[],
         }
+    }
+
+    fn lists(&self) -> &'static [&'static dyn List] {
+        &[
+            &Plain {
+                name: "source",
+                least: 0,
+                keep: None,
+            },
+            &Plain {
+                name: "status",
+                least: 1,
+                keep: Some("customer"),
+            },
+            &Plain {
+                name: "industry",
+                least: 0,
+                keep: None,
+            },
+        ]
+    }
+
+    fn having<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        list: &'a str,
+        option: Uuid,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar!("SELECT id FROM companies WHERE workspace_id=$1
+            AND (($2='source' AND source=$3) OR ($2='status' AND status=$3) OR ($2='industry' AND industry=$3)) ORDER BY id",
+                workspace,list,option).fetch_all(db).await?)
+        })
     }
 
     crate::records::own_fields!("companies", ["Phone"]);

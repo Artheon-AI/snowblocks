@@ -69,3 +69,16 @@ mod tests {
         assert_eq!(names(&many), "a, b, c, d, e and 2 more");
     }
 }
+
+/// A choice has the same name across clients, regardless of spacing,
+/// capitalisation or accents.
+pub fn option_name(name: &str) -> String {
+    use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+    name.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .collect()
+}

@@ -10,12 +10,12 @@ use crate::text::{Row, Text};
 
 pub(crate) const GROUP: Group = Group {
     of: &shared::GROUP,
-    help: "NAME record fields deal lists the stages and reasons that there are.",
+    help: "Use NAME record fields KIND for the choices. Give the field name or key.",
     commands: &[
         Entry::of(
             &shared::ADD,
             "Examples:\n  \
-             NAME option add stage Demo\n  \
+             NAME option add industry \"Logistics\"\n  NAME option add stage Demo\n  \
              NAME option add stage Demo --before Proposal --chance 40 --days 10\n  \
              NAME option add reason \"No budget\"\n\n\
              A new stage goes behind the open ones, with a chance halfway between the last one and Won.",
@@ -36,7 +36,7 @@ pub(crate) const GROUP: Group = Group {
         Entry::of(
             &shared::REMOVE,
             "Examples:\n  \
-             NAME option remove stage Demo --to Proposal\n  \
+             NAME option remove company.Tier Silver --to Gold\n  NAME option remove stage Demo --to Proposal\n  \
              NAME option remove reason Price --to Timing",
             &["kind", "option"],
             changed,
@@ -54,7 +54,7 @@ fn in_words(options: Vec<Arg>) -> Vec<Arg> {
             "colour" => return option.help(format!("One of {}", shared::COLOURS.join(", "))),
             "chance" => "How many deals of a stage are won in the end, 0 to 100",
             "days" => "After so many days in a stage a deal stands out, or none",
-            "to" => "What its deals get. Needed if it has any",
+            "to" => "What its records get, or none for an optional field",
             _ => return option,
         };
         option.help(help)

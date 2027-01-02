@@ -15,6 +15,8 @@ type Clear =
 
 pub(crate) struct OwnFields {
     pub(crate) clear: Clear,
+    pub(crate) having:
+        for<'a> fn(&'a mut PgConnection, Uuid, &'a str, Uuid) -> Pending<'a, Vec<Uuid>>,
     /// Names on the page that are not the name of a single field.
     pub(crate) labels: &'static [&'static str],
     pub(crate) filled: for<'a> fn(&'a mut PgConnection, Uuid, &'a str) -> Pending<'a, i64>,
@@ -25,6 +27,13 @@ macro_rules! own_fields {
         fn own_fields(&self) -> Option<$crate::records::OwnFields> {
             Some($crate::records::OwnFields {
                 labels: &$labels,
+                having: |db,workspace,key,option| {
+                    Box::pin(async move {
+                        Ok(sqlx::query_scalar!("SELECT id FROM " + $table
+                            + " WHERE workspace_id=$1 AND (own->$2) ? $3 ORDER BY id",
+                            workspace,key,option.to_string()).fetch_all(db).await?)
+                    })
+                },
                 clear: |db, workspace, key, after| {
                     Box::pin(async move {
                         Ok(sqlx::query_scalar!(
@@ -123,6 +132,21 @@ pub(super) struct NewField {
 pub(super) struct FieldSays {
     pub name: Option<String>,
     pub ask: Option<bool>,
+    /// All offered options, in order. Send the original list in saw too.
+    pub options: Option<Vec<FieldOptionRow>>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct FieldOptionRow {
+    /// Omit for a new option or give a client UUID with new set.
+    pub id: Option<String>,
+    #[serde(default)]
+    pub new: bool,
+    pub name: Option<String>,
+    pub colour: Option<String>,
+    /// Include each removed row with its destination, or {} if unused.
+    pub remove: Option<super::options::RemoveOption>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]

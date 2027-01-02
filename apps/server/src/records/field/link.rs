@@ -260,6 +260,7 @@ mod tests {
             colour: "blue".to_owned(),
             means: None,
             removed: false,
+            successor: None,
             numbers: BTreeMap::new(),
         }];
         let list = "role".into();

@@ -61,7 +61,7 @@ pub(crate) const GROUP: Group = Group {
             &shared::ADD,
             "Write a field again for each of its values. With - instead of them it reads a\n\
              list of records as JSON from standard input. For note text, use text=@PATH,\n\
-             text=- for a pipe or @@ for a literal @.\n\n\
+             text=- for a pipe or @@ for a literal @. Add a choice with new:NAME.\n\n\
              Examples:\n  \
              NAME record add task \"Send proposal\" due=2027-03-12 about=Lind owner=nora\n  \
              NAME record add note \"First meeting\" about=Lind text=\"Call in March.\"\n  \
@@ -79,7 +79,7 @@ pub(crate) const GROUP: Group = Group {
         Entry::of(
             &shared::EDIT,
             "For note text give --version NUMBER. Use text=@PATH, text=- for a pipe or @@\n\
-             for a literal @. Changes to other fields stay.\n\n\
+             for a literal @. Changes to other fields stay. Add a choice with new:NAME.\n\n\
              = sets a field, and with nothing behind it empties it. Where a field has several\n\
              values, += adds one and -= removes one. With - instead of the ID it reads a list\n\
              as JSON from standard input, each with id, version, set, add and remove.\n\n\

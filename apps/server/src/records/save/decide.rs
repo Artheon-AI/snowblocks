@@ -239,10 +239,8 @@ fn decide(
             .collect();
         wrong.extend(settle(one.read.fields, &one.before, &mut one.after));
         // An undo brings an amount back in its currency, also when the workspace no longer has that
-        // one. Leaving it out would lose what the record was worth. An option that is gone still has
-        // its name, which says more than nothing, but not more than one that is there.
-        let refuses =
-            |one: &Unoffered<'_>| !around.undoes() || one.reason == Reason::Removed && one.replaces;
+        // one. Removed options can still be named in history, but never assigned.
+        let refuses = |one: &Unoffered<'_>| !around.undoes() || one.reason == Reason::Removed;
         let unoffered = unoffered(one.read.fields, &one.before, &one.after);
         let unoffered = unoffered.into_iter().filter(refuses);
         problems.extend(unoffered.map(|gone| Problem {

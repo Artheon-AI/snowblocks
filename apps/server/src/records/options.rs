@@ -18,9 +18,7 @@ use crate::platform::{Failure, WorkspaceContext, valid_name};
 /// The most letters in the name of an option.
 const LONGEST: usize = 60;
 /// A new one gets the first of these that the fewest others have.
-const COLOURS: [&str; 9] = [
-    "blue", "violet", "amber", "teal", "orange", "pink", "slate", "green", "red",
-];
+const COLOURS: [&str; 7] = ["blue", "violet", "amber", "teal", "slate", "green", "red"];
 
 /// One change of a list: one of `add`, `edit` and `remove`.
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -63,7 +61,7 @@ pub(crate) struct OptionSays {
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RemoveOption {
-    /// The option that its records get. Needed if any record has it, also in the trash.
+    /// The option ID, or "none" to clear an optional choice. Needed if any record has it, also in the trash.
     pub(super) to: Option<String>,
 }
 
@@ -93,6 +91,10 @@ pub(crate) struct ChangedOption {
     /// Where its records went, or came back from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) to: Option<OtherOption>,
+    /// An explicit choice to clear records, also on redo.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(super) empty: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -132,7 +134,7 @@ impl From<&Choice> for OtherOption {
 /// What one list of options keeps to beside the rules of all of them.
 pub(crate) trait List: Sync {
     /// As a field with a choice names it.
-    fn name(&self) -> &'static str;
+    fn name(&self) -> &str;
 
     /// Refuse a new or another option that does not fit, and say what nobody decided about a new one.
     /// `others` are offered as well, in their order.
@@ -156,6 +158,10 @@ pub(crate) trait List: Sync {
     /// Refuse to remove one that has to stay beside these.
     fn may_go(&self, others: &[&Choice], option: &Choice) -> Result<(), Failure>;
 
+    fn allows_empty(&self) -> bool {
+        false
+    }
+
     /// Whether records can get this one in the place of one that goes.
     fn takes(&self, _option: &Choice) -> bool {
         true
@@ -177,17 +183,19 @@ pub(crate) trait List: Sync {
     }
 }
 
-const MOST: usize = 50;
+use super::own::MOST_OPTIONS;
 
 /// A list of names and colours.
-pub(crate) struct Plain {
-    pub(crate) name: &'static str,
+pub(crate) struct Plain<'a> {
+    pub(crate) name: &'a str,
     /// So many always stay.
     pub(crate) least: usize,
+    /// The meaning that another rule still needs, whatever its name.
+    pub(crate) keep: Option<&'a str>,
 }
 
-impl List for Plain {
-    fn name(&self) -> &'static str {
+impl List for Plain<'_> {
+    fn name(&self) -> &str {
         self.name
     }
 
@@ -200,13 +208,20 @@ impl List for Plain {
         if !after.numbers.is_empty() {
             return Err(Failure::InvalidRequest);
         }
-        if before.is_none() && others.len() >= MOST {
-            return Err(Failure::OptionLimit { most: MOST });
+        if before.is_none() && others.len() >= MOST_OPTIONS {
+            return Err(Failure::OptionLimit { most: MOST_OPTIONS });
         }
         Ok(())
     }
 
-    fn may_go(&self, others: &[&Choice], _option: &Choice) -> Result<(), Failure> {
+    fn allows_empty(&self) -> bool {
+        self.least == 0
+    }
+
+    fn may_go(&self, others: &[&Choice], option: &Choice) -> Result<(), Failure> {
+        if option.means.as_deref() == self.keep && self.keep.is_some() {
+            return Err(Failure::OptionFixed);
+        }
         (others.len() >= self.least)
             .then_some(())
             .ok_or(Failure::LastOption)
@@ -314,8 +329,9 @@ pub(super) fn others(all: &[Placed], id: Option<Uuid>) -> (Vec<&Choice>, Option<
 
 /// Whether another one is called like this. Commands go by the name, and people as well.
 pub(super) fn is_taken(others: &[&Choice], name: &str) -> bool {
-    let name = name.to_lowercase();
-    others.iter().any(|one| one.name.to_lowercase() == name)
+    use snowblocks_actions::words::option_name;
+    let name = option_name(name);
+    others.iter().any(|one| option_name(&one.name) == name)
 }
 
 /// Where somebody wants an option among the others.
@@ -376,7 +392,7 @@ pub(super) fn named(
         return Err(Failure::InvalidName);
     }
     if let Some(colour) = &wish.colour {
-        if !COLOURS.contains(&&**colour) {
+        if colour != &after.colour && !COLOURS.contains(&&**colour) {
             return Err(Failure::InvalidRequest);
         }
         after.colour.clone_from(colour);
@@ -403,7 +419,7 @@ mod tests {
     struct Closed;
 
     impl List for Closed {
-        fn name(&self) -> &'static str {
+        fn name(&self) -> &str {
             "closed"
         }
 

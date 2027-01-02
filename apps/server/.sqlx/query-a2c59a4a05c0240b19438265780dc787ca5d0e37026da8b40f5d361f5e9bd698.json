@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO jobs (workspace_id,operation_id,request,account_id,membership_id,\n            source,agent,work,kind,needs,fields)\n        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id",
+  "query": "INSERT INTO jobs(workspace_id,operation_id,account_id,membership_id,source,agent,work,kind,needs,run,undoes,needs_admin,fields,changes_options)\n        SELECT $1,$2,$3,$4,$5,$6,$7,$8,'{}',$9,$10,$11,fields,changes_options FROM jobs\n            WHERE workspace_id=$1 AND run=$10 RETURNING id",
   "describe": {
     "columns": [
       {
@@ -19,20 +19,20 @@
       "Left": [
         "Uuid",
         "Text",
-        "Bytea",
         "Uuid",
         "Uuid",
         "Text",
         "Text",
         "Jsonb",
         "Text",
-        "UuidArray",
-        "TextArray"
+        "Uuid",
+        "Uuid",
+        "Bool"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "fd7eb7e140dd692cd116f22a10ab1b84de6b391ea8dbbb48a364497951a299e8"
+  "hash": "a2c59a4a05c0240b19438265780dc787ca5d0e37026da8b40f5d361f5e9bd698"
 }

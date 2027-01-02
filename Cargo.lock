@@ -3712,6 +3712,7 @@ dependencies = [
  "serde_json",
  "snowblocks-local",
  "strsim",
+ "unicode-normalization",
  "url",
 ]
 

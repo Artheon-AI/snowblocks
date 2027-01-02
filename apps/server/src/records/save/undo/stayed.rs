@@ -206,7 +206,7 @@ pub(super) async fn answer(
     let whole = reading.load(kinds, &documents, true).await?;
     let of_options = rows.iter().filter(|row| row.kind == KEPT);
     let of_options: Vec<_> = of_options.map(|row| row.record_id).collect();
-    let options = options::now(&mut reading.write, kinds, reading.workspace, &of_options).await?;
+    let options = options::now(&mut reading.write, reading.workspace, &of_options).await?;
     let mut stayed = Vec::new();
     for row in rows {
         let current = whole
